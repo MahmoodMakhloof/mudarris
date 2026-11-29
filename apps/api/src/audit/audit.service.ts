@@ -25,6 +25,7 @@ export const AUDIT_ACTIONS = [
   'settings.slug_changed',
   'pending_registration.converted',
   'pending_registration.dismissed',
+  'teacher_link.deleted',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

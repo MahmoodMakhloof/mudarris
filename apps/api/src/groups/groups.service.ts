@@ -6,13 +6,13 @@ import { withTenant } from '../tenancy/with-tenant';
 
 type GroupRow = Selectable<GroupsTable>;
 
-const COLUMNS = [
+export const GROUP_COLUMNS = [
   'id', 'name', 'subject', 'stage', 'grade_year', 'schedule', 'max_students', 'billing_mode', 'price_per_month',
   'price_per_session', 'is_online', 'color', 'sort_order', 'status',
 ] as const;
 
 /** The group as REST and the change feed carry it (money as decimal strings). */
-export function groupView(r: Pick<GroupRow, (typeof COLUMNS)[number]>) {
+export function groupView(r: Pick<GroupRow, (typeof GROUP_COLUMNS)[number]>) {
   return {
     id: r.id,
     name: r.name,
@@ -39,7 +39,7 @@ export class GroupsService {
     return withTenant(this.db, tenantId, async (trx) => {
       const rows = await trx
         .selectFrom('groups')
-        .select(COLUMNS)
+        .select(GROUP_COLUMNS)
         .where('status', '<>', 'deleted')
         .orderBy('sort_order')
         .orderBy('name')
@@ -50,7 +50,7 @@ export class GroupsService {
 
   /** Feed loader: includes deleted groups (the feed carries status 'deleted'). */
   async load(trx: Transaction<DB>, ids: string[]): Promise<Map<string, object>> {
-    const rows = await trx.selectFrom('groups').select(COLUMNS).where('id', 'in', ids).execute();
+    const rows = await trx.selectFrom('groups').select(GROUP_COLUMNS).where('id', 'in', ids).execute();
     return new Map(rows.map((r) => [r.id, groupView(r)]));
   }
 }

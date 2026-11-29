@@ -164,6 +164,8 @@ describe('teacher profile, slug and links', () => {
     ]);
     const feed = await http().get('/sync/changes?after=0').set(bearer(a.accessToken));
     expect(feed.body.changes.find((c: { entity: string }) => c.entity === 'teacher_links')).toMatchObject({ id, op: 'delete', data: null });
+    const audit = await tdb.owner.query("select data from audit_log where action = 'teacher_link.deleted' and entity_id = $1", [id]);
+    expect(audit.rows).toEqual([{ data: { before: { id, platform: 'youtube', url: 'https://youtube.com/b', sortOrder: 2 } } }]);
   });
 
   it('PUT /profile/slug: set, taken -> 409, reserved/invalid -> 400, audited', async () => {

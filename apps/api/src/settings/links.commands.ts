@@ -5,7 +5,7 @@ import { Permission } from '../permissions/permission.enum';
 import { CommandRegistry } from '../sync/commands/command.registry';
 import { CommandRejection } from '../sync/commands/command.types';
 import { FeedRegistry } from '../sync/feed.registry';
-import { ProfileService } from './profile.service';
+import { linkView, ProfileService } from './profile.service';
 
 const PLATFORMS = ['website', 'youtube', 'facebook', 'tiktok', 'instagram', 'telegram', 'x', 'whatsapp'] as const;
 const platform = z.enum(PLATFORMS);
@@ -67,8 +67,21 @@ export class LinksCommands implements OnModuleInit {
       permission: Permission.ManageSettings,
       schema: deleteSchema,
       apply: async (ctx, p) => {
-        const gone = await ctx.trx.deleteFrom('teacher_links').where('platform', '=', p.platform).returning('id').executeTakeFirst();
+        const gone = await ctx.trx
+          .deleteFrom('teacher_links')
+          .where('platform', '=', p.platform)
+          .returning(['id', 'platform', 'url', 'sort_order'])
+          .executeTakeFirst();
         if (!gone) throw new CommandRejection('not_found', 'Link not found');
+        await ctx.audit.record(ctx.trx, {
+          tenantId: ctx.tenantId,
+          actorType: 'staff',
+          actorId: ctx.actor.sub,
+          action: 'teacher_link.deleted',
+          entity: 'teacher_link',
+          entityId: gone.id,
+          data: { before: linkView(gone) },
+        });
         return { entityId: gone.id };
       },
     });

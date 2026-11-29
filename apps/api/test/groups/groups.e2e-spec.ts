@@ -96,8 +96,9 @@ describe('groups via commands', () => {
       op: 'upsert',
       data: { status: 'deleted' },
     });
-    const audit = await tdb.owner.query("select 1 from audit_log where action = 'group.deleted' and entity_id = $1", [id]);
-    expect(audit.rowCount).toBe(1);
+    const audit = await tdb.owner.query("select data from audit_log where action = 'group.deleted' and entity_id = $1", [id]);
+    expect(audit.rows).toHaveLength(1);
+    expect(audit.rows[0].data.before).toMatchObject({ id, ...base, color: '#C9A45C', status: 'active' });
     expect(await one(a.accessToken, 'group.patch', { id, fields: { name: 'X' } })).toMatchObject({ status: 'rejected', code: 'entity_deleted' });
   });
 

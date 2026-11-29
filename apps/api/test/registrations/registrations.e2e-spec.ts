@@ -280,7 +280,9 @@ describe('public registrations', () => {
     const ok = await postCommands(app, a.accessToken, [cmd('pending_registration.dismiss', { id: mona.id })]);
     expect(ok.body.results[0].status).toBe('applied');
     expect(await rows(a)).toHaveLength(0);
-    expect((await tdb.owner.query("select 1 from audit_log where action = 'pending_registration.dismissed' and entity_id = $1", [mona.id])).rowCount).toBe(1);
+    const audit = await tdb.owner.query("select data from audit_log where action = 'pending_registration.dismissed' and entity_id = $1", [mona.id]);
+    expect(audit.rows).toHaveLength(1);
+    expect(audit.rows[0].data.before).toMatchObject({ id: mona.id, name: mona.name, parentPhone: mona.parent_phone });
     expect((await postCommands(app, a.accessToken, [cmd('pending_registration.dismiss', { id: mona.id })])).body.results[0]).toMatchObject({ code: 'not_found' });
   });
 });

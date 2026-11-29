@@ -51,7 +51,7 @@ export class RegistrationCommands implements OnModuleInit {
       permission: Permission.EditStudents,
       schema: dismissSchema,
       apply: async (ctx, p) => {
-        const gone = await ctx.trx.deleteFrom('pending_registrations').where('id', '=', p.id).returning('id').executeTakeFirst();
+        const gone = await ctx.trx.deleteFrom('pending_registrations').where('id', '=', p.id).returningAll().executeTakeFirst();
         if (!gone) throw new CommandRejection('not_found', 'Registration not found');
         await ctx.audit.record(ctx.trx, {
           tenantId: ctx.tenantId,
@@ -60,6 +60,7 @@ export class RegistrationCommands implements OnModuleInit {
           action: 'pending_registration.dismissed',
           entity: 'pending_registration',
           entityId: p.id,
+          data: { before: registrationView(gone) },
         });
         return { entityId: p.id };
       },

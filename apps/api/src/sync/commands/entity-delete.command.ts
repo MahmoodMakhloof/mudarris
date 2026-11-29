@@ -2,6 +2,8 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import { zUuid } from '../../common/uuid';
+import { groupView, GROUP_COLUMNS } from '../../groups/groups.service';
+import { LESSON_COLS, lessonView, resolveLessonId } from '../../lessons/lesson.view';
 import { loadStudentViews } from '../../students/student.view';
 import { Permission } from '../../permissions/permission.enum';
 import { CommandRegistry } from './command.registry';
@@ -10,7 +12,8 @@ import { type CommandContext, CommandRejection } from './command.types';
 /** One deletable entity kind: the permission it needs and how it is removed. */
 interface Deleter {
   permission: Permission;
-  run(ctx: CommandContext, id: string): Promise<void>;
+  /** Removes the entity; returns the id actually affected (differs for a lesson alias). Audits carry `before` (spec §4.4). */
+  run(ctx: CommandContext, id: string): Promise<string>;
 }
 
 const audit = (ctx: CommandContext, action: 'group.deleted' | 'lesson.deleted' | 'student.deleted', entity: string, id: string, data?: object) =>
@@ -29,12 +32,13 @@ const DELETERS: Record<string, Deleter> = {
   group: {
     permission: Permission.EditGroups,
     async run(ctx, id) {
-      const g = await ctx.trx.selectFrom('groups').select('status').where('id', '=', id).executeTakeFirst();
+      const g = await ctx.trx.selectFrom('groups').select(GROUP_COLUMNS).where('id', '=', id).executeTakeFirst();
       if (!g) throw new CommandRejection('not_found', 'Group not found');
       if (g.status !== 'deleted') {
         await ctx.trx.updateTable('groups').set({ status: 'deleted' }).where('id', '=', id).execute();
-        await audit(ctx, 'group.deleted', 'group', id);
+        await audit(ctx, 'group.deleted', 'group', id, { before: groupView(g) });
       }
+      return id;
     },
   },
   student: {
@@ -42,7 +46,7 @@ const DELETERS: Record<string, Deleter> = {
     async run(ctx, id) {
       const [before] = await loadStudentViews(ctx.trx, [id]);
       if (!before) throw new CommandRejection('not_found', 'Student not found');
-      if (before.deletedAt) return; // already deleted: idempotent
+      if (before.deletedAt) return id; // already deleted: idempotent
       await ctx.trx.updateTable('students').set({ deleted_at: sql<Date>`now()` }).where('id', '=', id).execute();
       // R11: a deleted student's codes stop working and their family devices are signed out, same transaction.
       const codes = ctx.trx.selectFrom('access_codes').select('id').where('student_id', '=', id).where('active', '=', true);
@@ -54,14 +58,18 @@ const DELETERS: Record<string, Deleter> = {
         .execute();
       await ctx.trx.updateTable('access_codes').set({ active: false, rotated_at: sql<Date>`now()` }).where('student_id', '=', id).where('active', '=', true).execute();
       await audit(ctx, 'student.deleted', 'student', id, { before });
+      return id;
     },
   },
   lesson: {
     permission: Permission.CreateExams,
-    async run(ctx, id) {
-      const gone = await ctx.trx.deleteFrom('lessons').where('id', '=', id).returning('id').executeTakeFirst();
+    async run(ctx, sentId) {
+      // R15: the client may still name the id a deduplicated lesson.create sent.
+      const { id } = await resolveLessonId(ctx.trx, sentId);
+      const gone = await ctx.trx.deleteFrom('lessons').where('id', '=', id).returning(LESSON_COLS).executeTakeFirst();
       if (!gone) throw new CommandRejection('not_found', 'Lesson not found');
-      await audit(ctx, 'lesson.deleted', 'lesson', id);
+      await audit(ctx, 'lesson.deleted', 'lesson', id, { before: lessonView(gone) });
+      return id;
     },
   },
 };
@@ -88,8 +96,7 @@ export class EntityDeleteCommand implements OnModuleInit {
         if (ctx.actor.role !== 'owner' && !ctx.actor.perms.includes(d.permission)) {
           throw new CommandRejection('forbidden', 'Not allowed');
         }
-        await d.run(ctx, p.id);
-        return { entityId: p.id };
+        return { entityId: await d.run(ctx, p.id) };
       },
     });
   }
