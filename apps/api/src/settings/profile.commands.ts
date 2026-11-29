@@ -36,7 +36,12 @@ const fieldsSchema = z
     billDay: z.number().int().min(1).max(28),
     halfMonthThreshold: z.number().int().min(1).max(28),
     graceDays: z.number().int().min(0).max(27),
-    siblingDiscountPercent: z.number().min(0).max(100),
+    // numeric(5,2): more than 2 decimals would be silently rounded by Postgres, so reject instead.
+    siblingDiscountPercent: z
+      .number()
+      .min(0)
+      .max(100)
+      .refine((n) => /^\d+(\.\d{1,2})?$/.test(String(n)), 'at most 2 decimal places'),
     exemptionReasons: z
       .array(z.object({ key: z.string().regex(/^[a-z0-9_]{1,32}$/), label: text(100).min(1) }).strict())
       .max(50)

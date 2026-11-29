@@ -108,6 +108,8 @@ describe('teacher profile, slug and links', () => {
       { timezone: 'Mars/Base' },
       { graceDays: 28 },
       { siblingDiscountPercent: 101 },
+      { siblingDiscountPercent: 12.345 },
+      { siblingDiscountPercent: 1e-7 },
       { gradesTaught: ['13th_grade'] },
       { contactPhone: '0131234567' },
       { exemptionReasons: [{ key: 'a', label: 'x' }, { key: 'a', label: 'y' }] },
@@ -118,12 +120,12 @@ describe('teacher profile, slug and links', () => {
     const r = await postCommands(app, a.accessToken, bad.map((fields) => cmd('profile.patch', { fields })));
     expect(r.body.results.map((x) => [x.status, x.code])).toEqual(bad.map(() => ['rejected', 'validation_failed']));
     const ok = await postCommands(app, a.accessToken, [
-      cmd('profile.patch', { fields: { contactPhone: '+20 101 234 5678', timezone: 'Africa/Cairo', siblingDiscountPercent: 25, billingMode: 'per_session' } }),
+      cmd('profile.patch', { fields: { contactPhone: '+20 101 234 5678', timezone: 'Africa/Cairo', siblingDiscountPercent: 12.5, billingMode: 'per_session' } }),
     ]);
     expect(ok.body.results[0].status).toBe('applied');
     const p = (await profile(a.accessToken)).body;
     expect(p.contactPhone).toBe('01012345678');
-    expect(p.billing).toMatchObject({ mode: 'per_session', siblingDiscountPercent: '25.00' });
+    expect(p.billing).toMatchObject({ mode: 'per_session', siblingDiscountPercent: '12.50' });
   });
 
   it('a cashier cannot patch the profile or links (forbidden) but can read it', async () => {

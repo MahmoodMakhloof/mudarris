@@ -17,9 +17,9 @@ Errors outside per-command results use `{ "error": { "code": "...", "message": "
 |---|---|
 | Ids | uuid. Client-generated ids are sent as uuid (any case accepted; the server lowercases them). Always compare and store ids lowercase. |
 | Money | JSON decimal **strings** matching `^\d{1,10}(\.\d{1,2})?$` (e.g. `"250.00"`). Never floats. |
-| Dates | `YYYY-MM-DD`, must be a real calendar date. Session dates mean the calendar day in the tenant time zone (default `Africa/Cairo`). |
-| Timestamps | ISO-8601 with offset (UTC from the server). |
-| Phones | Stored canonical `^01[0125][0-9]{8}$`. Input accepts spaces, dashes, dots, parentheses, Arabic-Indic and Persian digits, and `+20` / `0020` / `20` prefixes. Anything else is `validation_failed`. Feed data always carries the canonical form. |
+| Dates | `YYYY-MM-DD`, must be a real calendar date with a year from 1900 to 2999. Session dates mean the calendar day in the tenant time zone (default `Africa/Cairo`). |
+| Timestamps | ISO-8601 with seconds and a `Z` or numeric offset, year 1900 to 2999 (the server sends UTC). |
+| Phones | Stored canonical `^01[0125][0-9]{8}$`. Input accepts spaces, dashes, dots, parentheses, Arabic-Indic and Persian digits, and `+20` / `0020` / `20` prefixes. Anything else is `validation_failed`. Feed data always carries the canonical form. In commands, "no phone" is `null` (or omitting the key): an empty string `""` is **not** a phone and is `validation_failed` (the public registration form is the one exception, where `""` means none). |
 | Currency | `EGP` only. |
 | Stages | `primary`, `preparatory`, `secondary`. |
 | Grades | `1st_primary` … `6th_primary`, `1st_preparatory` … `3rd_preparatory`, `1st_secondary` … `3rd_secondary` (12 keys). A grade key must end in `_<stage>`. |
@@ -45,11 +45,15 @@ Object payloads are **strict**: an unknown key is `validation_failed`. Strings a
 ] }
 ```
 
-- `commandId`: client-generated uuid, unique per logical command. `clientTs`: device clock, ISO-8601 with offset;
-  stored for audit, **never** used for ordering in this phase.
+- `commandId`: client-generated uuid, unique per logical command. `clientTs`: device clock, ISO-8601 with seconds
+  and offset, year 1900 to 2999; stored for audit, **never** used for ordering in this phase.
 - `type`: 1 to 100 chars. `payload`: any JSON value (must be present; each type then validates it).
-- A malformed envelope (bad JSON shape, empty or more than 100 commands, bad uuid/timestamp) is a whole-request
-  `400 validation_failed`; nothing is applied. More than 512 KB is `413`.
+- A malformed **envelope** is a whole-request `400 validation_failed` and nothing is applied: body not an object,
+  `commands` not an array, empty or more than 100 commands, an entry that is not an object, or an entry whose
+  `commandId` is missing or not a uuid. More than 512 KB is `413`.
+- A malformed **command** inside a well-formed envelope (bad or missing `type`, missing `payload`, bad `clientTs`)
+  is **not** a whole-batch error: that command alone gets `rejected` `validation_failed` (stored under its
+  `commandId`, so a resend replays it) and the rest of the batch is processed normally.
 
 Response (HTTP 200):
 
@@ -64,7 +68,7 @@ Response (HTTP 200):
 |---|---|---|
 | `applied` | Done. | `entityId` (id of the affected entity, when the command has one; may differ from the one you sent, see `lesson.create`), `data` (only where a command documents it), `replayed: true` if this is a stored result. |
 | `rejected` | Permanently invalid. Retrying the same command can never succeed. | `code`, `message`, `replayed: true` on replay. |
-| `retry` | Transient server failure. Nothing was stored for this command or any later command in the batch. | none |
+| `retry` | Transient server failure (including a server-side timeout or rate limit). Nothing was stored for this command or any later command in the batch. | none |
 
 Semantics:
 
@@ -76,10 +80,13 @@ Semantics:
   (no rows, no feed entries, no seq). Re-sending the same `commandId` with a different `{type, payload}` is
   `rejected` `command_id_reused` (payload equality ignores key order). `retry` is never stored.
 - Batches of one tenant run one at a time; two identical batches sent concurrently apply once, the second replays.
-- Rejection codes a command can produce: `validation_failed`, `forbidden`, `not_found`, `entity_deleted`,
-  `already_exists`, `unknown_command`, `command_id_reused`.
+- Rejection codes a command can produce today: `validation_failed`, `forbidden`, `not_found`, `entity_deleted`,
+  `already_exists`, `unknown_command`, `command_id_reused`. **This is an open set**: later phases add codes. A
+  client must treat any `rejected` result as permanent whatever its `code`, and show a generic message for a code
+  it does not know (never retry it, never crash on it).
   - `validation_failed`: payload failed its schema, or a cross-field rule (message says which field).
-    A database CHECK violation also maps here.
+    A database CHECK or NOT NULL violation, or any Postgres data exception (out-of-range date, bad format,
+    numeric overflow), also maps here.
   - `forbidden`: the actor is not the owner and lacks the command's permission.
   - `not_found`: the entity does not exist **in this tenant**. Another tenant's id is indistinguishable from a
     random uuid. A database foreign-key violation also maps here.
@@ -108,6 +115,18 @@ Semantics:
 7. After a batch, pull the feed (the returned `seq` tells you the head). The feed is how the device learns the
    authoritative row, including server-assigned values.
 
+### Transport-level handling
+
+What to do when `POST /sync/commands` does not return HTTP 200 with `results`:
+
+| Response | Meaning | Client action |
+|---|---|---|
+| `401` | Access token expired or revoked. | Refresh the token, then resend the **identical** batch (same `commandId`s, same payloads). If the refresh also fails, sign the user in again; keep the outbox. |
+| `5xx`, timeout, connection reset | The batch may or may not have been applied. | Back off and resend the **identical** batch; already-applied commands come back `replayed: true`. |
+| `413` | Body over 512 KB. | Split the batch into smaller batches, keeping each command's `commandId` and payload and the outbox order. |
+| `400` (whole batch) | Malformed envelope: a client bug. | Do not resend as is. Quarantine the batch (keep it for diagnostics/support), alert, and continue with the rest of the outbox only if the bug is understood. |
+| `429` | Rate limited. | Back off, then resend the identical batch. |
+
 ### Last-arrival-wins per field
 
 There are no versions or vector clocks. Patch commands are per-column updates applied in the order the **server
@@ -133,7 +152,8 @@ Some entities converge across offline devices through a key instead of a server-
   The mark/clear result `entityId` is this id, and it is the id in the feed.
 - **Lessons** converge on `(subject, stage, gradeYear, term, name)` compared case-insensitively on subject and
   name, with null `gradeYear`/`term` equal to each other. Creating a duplicate returns `applied` with the
-  **existing** lesson's id as `entityId`; the client must re-key its local row to that id.
+  **existing** lesson's id as `entityId` and `data.canonicalId`; the client re-keys its local row to that id. The
+  server remembers the sent id as an alias, so already-queued commands naming it still apply (see `lesson.create`).
 - **Teacher links** are keyed by `platform` (one per platform). The id is server-generated.
 - **Student card codes** are generated by the client in `student.create` (8 chars, Crockford base32 uppercase
   `[0-9A-HJKMNP-TV-Z]`) so a card works offline immediately. On collision the server assigns a fresh code and
@@ -155,14 +175,14 @@ Payload (strict):
 | `id` | uuid | yes | |
 | `cardCode` | string | yes | `^[0-9A-HJKMNP-TV-Z]{8}$` |
 | `name` | string | yes | 1 to 200 |
-| `phone`, `parentPhone` | string or null | no | canonical Egyptian mobile after normalisation |
+| `phone`, `parentPhone` | string or null | no | canonical Egyptian mobile after normalisation; `""` is `validation_failed` (send `null` for none) |
 | `parentName` | string or null | no | max 200 |
 | `groupId` | uuid or null | no | must be a live (not deleted) group, else `not_found` |
 | `discountType` | enum | no | default `none` |
 | `discountValue` | money string | no | default `"0"` |
 | `discountIsPercent` | boolean | no | default `true`; when true `discountValue` must be at most 100 |
 | `exemptionReason` | string or null | no | max 100; a key from the teacher's `exemptionReasons` |
-| `familyId` | uuid or null | no | unknown id is `not_found` (FK) |
+| `familyId` | uuid or null | no | free grouping key chosen by the client (siblings share it); **no foreign key**: any uuid is accepted |
 | `isPrivate` | boolean | no | |
 | `customMonthlyFee` | money string or null | no | |
 | `privateSchedule` | array (max 14) of schedule items or null | no | schedule item below |
@@ -176,7 +196,7 @@ Schedule item (strict): `day` (`saturday` … `friday`, lowercase English), `tim
 Result: `applied` with `entityId = id`; `data: { "cardCode": "<new>" }` only when the server replaced a taken card
 code. The student is created together with its parent and student access codes.
 Rejections: `validation_failed` (including `discountType: "free"` without a known `exemptionReason`),
-`forbidden`, `already_exists` (id exists, including a soft-deleted student), `not_found` (group or family).
+`forbidden`, `already_exists` (id exists, including a soft-deleted student), `not_found` (group missing or deleted).
 
 ### `student.patch`
 
@@ -235,9 +255,15 @@ Permission: `create_exams`
 Payload (strict): `id` (uuid), `subject` (1 to 100), `stage`, `name` (1 to 200); optional `gradeYear` (grade key
 or null, must end in `_<stage>`), `term` (`term1`/`term2` or null), `sortOrder` (0 to 100000).
 
-Result: `applied`, `entityId` = `id`, **or the existing lesson's id** when a lesson with the same natural key
-already exists (nothing is written in that case).
-Rejections: `validation_failed`, `forbidden`, `already_exists` (only when `id` exists as a different lesson).
+Result: `applied`, `entityId` = `id`; **or**, when a lesson with the same natural key already exists, `applied`
+with `entityId` = the existing (canonical) lesson's id and `data: { "canonicalId": "<that id>" }`. In that case no
+lesson is written; the server records the sent `id` as an **alias** of the canonical lesson. The client should
+re-key its local row to `canonicalId`, but it does not have to rewrite queued commands: a later `lesson.patch` or
+`entity.delete` naming the alias id is applied to the canonical lesson. Aliases are server-side only (not in the
+feed) and disappear when the canonical lesson is deleted. A `lesson.create` naming an id that is already an alias
+returns the same canonical answer.
+Rejections: `validation_failed`, `forbidden`, `already_exists` (whenever `id` already exists as a lesson, whatever
+its fields, including in another tenant).
 
 ### `lesson.patch`
 
@@ -247,7 +273,10 @@ Payload: `{ "id": uuid, "fields": { ... } }`; `fields` any of `subject`, `stage`
 (nullable), `name`, `sortOrder`. The merged result must keep the stage/grade pairing and must not collide with
 another lesson's natural key.
 
-Result: `applied`, `entityId = id`.
+`id` may be an alias recorded by a deduplicated `lesson.create`; it is resolved to the canonical lesson first.
+
+Result: `applied`, `entityId` = the canonical lesson id (equal to `id` unless `id` was an alias, in which case
+`data: { "canonicalId": ... }` is also returned).
 Rejections: `validation_failed`, `forbidden`, `not_found`, `already_exists` (natural-key collision with another lesson).
 
 ### `profile.patch`
@@ -273,7 +302,7 @@ The teacher profile is one row per tenant; its id is the **tenant id**. Payload:
 | `billDay` | integer 1 to 28 |
 | `halfMonthThreshold` | integer 1 to 28 |
 | `graceDays` | integer 0 to 27 |
-| `siblingDiscountPercent` | number 0 to 100 |
+| `siblingDiscountPercent` | JSON number 0 to 100 with at most 2 decimal places (more is `validation_failed`); the feed returns it as a decimal **string** with 2 places (`12.5` comes back as `"12.50"`) |
 | `exemptionReasons` | array (max 50) of `{ "key": "^[a-z0-9_]{1,32}$", "label": string 1 to 100 }`, keys unique; replaces the whole list |
 
 Note the asymmetry: billing fields are sent flat here (`billingMode`, `billDay`, ...) but the feed carries them
@@ -297,7 +326,8 @@ Rejections: `validation_failed`, `forbidden`.
 
 Permission: `manage_settings`
 
-Payload (strict): `{ "platform": <platform> }`. Hard delete; the feed gets an `op:"delete"` entry.
+Payload (strict): `{ "platform": <platform> }`. Hard delete; the feed gets an `op:"delete"` entry. Audited
+(`teacher_link.deleted`, with the deleted link).
 
 Result: `applied`, `entityId` = the deleted link id.
 Rejections: `validation_failed`, `forbidden`, `not_found` (no link for that platform).
@@ -315,8 +345,9 @@ marking the same key converge on one row: the **last arrival wins** and the feed
 are not preserved). `markedBy` becomes the actor of the latest mark. A re-mark with identical status and notes by
 the same actor is a no-op (no feed entry).
 
-Constraints: `date` must be at most **tomorrow** in the tenant time zone. The student and the group must exist in
-the tenant; a **soft-deleted student is accepted** (offline work is never lost).
+Constraints: `date` must be at most **tomorrow** in the tenant time zone (the profile `timezone`). The student and
+the group must exist in the tenant; a **soft-deleted student and a deleted (or archived) group are both
+accepted** (offline work is never lost; the row stays visible in the feed).
 
 Result: `applied`, `entityId` = the natural-key id.
 Rejections: `validation_failed` (including date more than one day ahead), `forbidden`, `not_found` (student or group).
@@ -361,9 +392,11 @@ Payload (strict): `{ "entity": "group" | "student" | "lesson", "id": uuid }`. An
 |---|---|---|---|
 | `group` | `edit_groups` | Soft delete: `status` becomes `deleted`. Already deleted is a no-op success. | `groups` upsert with `status: "deleted"` |
 | `student` | `delete_students` | Soft delete: sets `deletedAt`; the student's access codes are deactivated and their family devices signed out in the same transaction. Already deleted is a no-op success. | `students` upsert with `deletedAt` set |
-| `lesson` | `create_exams` | Hard delete. | `lessons` `op:"delete"` |
+| `lesson` | `create_exams` | Hard delete. `id` may be a lesson alias (see `lesson.create`); the canonical lesson is deleted. | `lessons` `op:"delete"` |
 
-Result: `applied`, `entityId = id`.
+Every delete is audited with the entity as it was before the delete.
+
+Result: `applied`, `entityId` = the affected id (for a lesson alias: the canonical lesson id).
 Rejections: `validation_failed`, `forbidden`, `not_found`.
 
 ### `pending_registration.dismiss`
@@ -384,8 +417,8 @@ required and `id` and `cardCode` are optional (the server generates them). The r
 student plus its access codes created in one step.
 
 Result: `applied`, `entityId` = the **new student's id** (not the registration id).
-Rejections: `validation_failed`, `forbidden`, `not_found` (registration, group or family), `already_exists`
-(student id taken).
+Rejections: `validation_failed`, `forbidden`, `not_found` (registration missing, or group missing or deleted),
+`already_exists` (student id taken).
 
 ## Change feed
 
@@ -403,6 +436,7 @@ Rejections: `validation_failed`, `forbidden`, `not_found` (registration, group o
 - The feed is **compacted**: one entry per entity, at that entity's latest `seq`. Entries are ordered by `seq`.
   `seq` is a per-tenant, gapless, commit-ordered JSON number; the cursor is always a server seq, never a clock.
   A feed read from `0` is the device's initial load.
+- An entity's `id` never changes (the database refuses it), so `(entity, id)` is a stable local key.
 - `op:"upsert"`: `data` is the full current view (camelCase), replace your local row. `op:"delete"`: `data` is
   `null`; remove the local row. Tombstones are kept indefinitely. Soft-deleted entities (groups, students) arrive
   as upserts carrying their deleted marker.
@@ -428,7 +462,7 @@ Entity names are table names. "View permission": the permission the user needs t
 | `students` | `view_students` | `id` | `id`, `name`, `cardCode`, `phone`, `parentName`, `parentPhone`, `groupId`, `discountType`, `discountValue` (money string), `discountIsPercent`, `exemptionReason`, `familyId`, `isPrivate`, `customMonthlyFee` (money string or null), `privateSchedule`, `status`, `notes`, `joinDate`, `deletedAt` (ISO or null), `updatedAt` |
 | `groups` | `view_groups` | `id` | `id`, `name`, `subject`, `stage`, `gradeYear`, `schedule`, `maxStudents`, `billingMode`, `pricePerMonth`, `pricePerSession` (money strings), `isOnline`, `color`, `sortOrder`, `status` (includes `deleted`) |
 | `lessons` | `view_exams` | `id` | `id`, `subject`, `stage`, `gradeYear`, `term`, `name`, `sortOrder` |
-| `teacher_profiles` | any staff | tenant id | `displayName`, `honorific`, `gender`, `subjects`, `gradesTaught`, `timezone`, `currency`, `contactPhone`, `slogan`, `bio`, `registrationOpen`, `billing` { `mode`, `billDay`, `halfMonthThreshold`, `graceDays`, `siblingDiscountPercent`, `exemptionReasons` } (no `id` key in `data`; the entry's `id` is the tenant id) |
+| `teacher_profiles` | any staff | tenant id | `id`, `displayName`, `honorific`, `gender`, `subjects`, `gradesTaught`, `timezone`, `currency`, `contactPhone`, `slogan`, `bio`, `registrationOpen`, `billing` { `mode`, `billDay`, `halfMonthThreshold`, `graceDays`, `siblingDiscountPercent` (decimal string, 2 places), `exemptionReasons` }, plus `id` (= the tenant id, same as the entry's `id`) |
 | `teacher_links` | any staff | `id` | `id`, `platform`, `url`, `sortOrder` |
 | `attendance` | `view_attendance` | natural-key id | `id`, `studentId`, `groupId`, `date`, `status`, `notes`, `markedBy` |
 | `homework` | `view_homework` | natural-key id | `id`, `studentId`, `groupId`, `date`, `status`, `notes`, `markedBy` |
@@ -448,15 +482,21 @@ A pure "pull now" channel. Connect to `wss://<host>/sync/ws` (no query string, n
    pull.
 3. Whenever the tenant's head advances (any device, any API process), the server sends `{"type":"changes","seq":N}`.
    Pull the feed; do not trust `seq` as data.
+   A `changes` frame can arrive **before** `hello` (a write committed while the server was answering your auth);
+   treat both the same way: pull if `seq` is greater than your cursor.
 4. Frames from the client after the auth frame are ignored. Do not send anything else.
+5. Heartbeat: the server sends a WebSocket ping every 30 seconds and terminates a socket that has not answered
+   the previous ping with a pong (standard WebSocket libraries answer automatically). Clients may also send their
+   own pings to detect a dead connection sooner.
 
 Close codes:
 
 | Code | Meaning | Client action |
 |---|---|---|
-| `4401` | Missing/late first frame (5 s), binary or non-JSON frame, wrong frame shape, invalid or expired token, user or membership no longer matching the token, **user must still change their password**, or the **access token reached its expiry** (the server closes at the token's `exp`). | Refresh the access token (or send the user to password change), reconnect and re-auth. Do not retry with the same token. |
+| `4401` | Missing/late first frame, binary or non-JSON frame, wrong frame shape, invalid or expired token, user or membership no longer matching the token, **user must still change their password**, or the **access token reached its expiry** (the server closes at the token's `exp`). The 5 s timer runs until `hello` is sent, so a slow server can also produce `4401` for a valid token. | Refresh the access token (or send the user to password change), reconnect and re-auth. Only drop the stored credentials if the refresh itself fails; a `4401` alone is not proof the session is gone. |
 | `1009` | A frame larger than 4096 bytes was sent (message too big). | Client bug; do not send large frames. |
-| `1011` | Internal error while authenticating (Redis/DB hiccup); the credentials were not judged. | Reconnect with backoff using the same token. |
+| `1011` | Internal error while authenticating (Redis/DB hiccup); the credentials were not judged. | Reconnect with backoff using the same token; never drop credentials for this. |
+| `1006` | Abnormal close, including the server terminating a socket that missed a heartbeat pong. | Reconnect with backoff, then pull. |
 | normal / abnormal close | Network or server restart. | Reconnect with backoff, then pull. |
 
 Nudges are best effort. After every (re)connect, pull from your cursor; never depend on receiving a nudge.
@@ -476,7 +516,7 @@ the teacher through the `pending_registrations` feed entity.
 |---|---|
 | `name` | 5 to 80 chars after whitespace collapse |
 | `gradeYear` | grade key; must be one of the teacher's `gradesTaught` when that list is non-empty |
-| `phone` | optional Egyptian mobile; `""` or `null` means none |
+| `phone` | optional Egyptian mobile; `""` or `null` means none (unlike commands, where `""` is rejected) |
 | `parentPhone` | required Egyptian mobile |
 | `areaName` | 2 to 60 chars |
 | `exemptionReason` | optional; must be one of the teacher's reason keys |
@@ -496,12 +536,13 @@ Anti-abuse:
 - `403 captcha_failed` when Turnstile is enabled and the token fails verification.
 
 Env (server side): `FORM_TOKEN_SECRET` (at least 32 chars, required), `TURNSTILE_ENABLED` (default `false`),
-`TURNSTILE_SECRET` (required when enabled).
+`TURNSTILE_SECRET` (required when enabled). See `docs/RUNBOOK.md`.
 
 ## Quick reference for implementers
 
 - Every write is a command; never write rows over REST (REST reads exist only for web/admin).
 - Money: strings. Dates: `YYYY-MM-DD`. Phones: canonical `01xxxxxxxxx`.
 - Attendance/homework ids: derive with uuid v5; send commands in the order the user acted.
-- After a rejected command, drop it from the outbox and show the reason; after `retry`, stop and back off.
+- After a rejected command (any code, including unknown ones), drop it from the outbox and show the reason; after
+  `retry`, stop and back off. On 401 refresh and resend the identical batch; on 5xx/timeout resend it; on 413 split it.
 - Cursor: advance with `next`; on `cursor_ahead` or a `permsKey` change reset to `0`.
