@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { Logger } from '@nestjs/common';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import { Pool, PoolClient } from 'pg';
 import type { DB } from '../../src/db/schema';
@@ -237,6 +238,27 @@ describe('change feed core (DB level)', () => {
       expect(results.map((r) => r.result)).toEqual([s1, s2]);
       expect(results.map((r) => r.seq).sort((x, y) => x - y)).toEqual([initial + 2, initial + 4]);
       expect(await lastSeq(A)).toBe(initial + 4);
+    });
+
+    it('a throwing notifier never makes a committed write look failed', async () => {
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      try {
+        const writer = new SyncWriter(db, {
+          changed: () => {
+            throw new Error('redis down');
+          },
+        });
+        const s = randomUUID();
+        const r = await writer.run(A, async (trx) => {
+          await trx.insertInto('students').values({ id: s, tenant_id: A, name: 'n', card_code: 'cc' }).execute();
+          return 'ok';
+        });
+        expect(r).toEqual({ result: 'ok', seq: 1 });
+        expect(await changes(A)).toEqual([{ seq: 1, entity: 'students', entity_id: s, op: 'upsert' }]);
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('redis down'));
+      } finally {
+        warn.mockRestore();
+      }
     });
 
     it('notifies after commit only when seq advanced', async () => {

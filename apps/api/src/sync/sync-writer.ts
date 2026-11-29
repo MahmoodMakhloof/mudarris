@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Kysely, sql, Transaction } from 'kysely';
 import { KYSELY } from '../db/kysely';
 import type { DB } from '../db/schema';
@@ -22,15 +22,24 @@ export async function lockTenantSeq(trx: Transaction<DB>, tenantId: string): Pro
 /**
  * Runs tenant-scoped writes to synced tables.
  *
- * RULE: any transaction that may write two or more synced rows must go through
- * `SyncWriter.run`. The feed triggers lock the tenant counter on the first synced
- * write; without taking that lock up front, two transactions touching the same rows
- * in different orders can deadlock (40P01).
+ * RULE: EVERY transaction that writes a synced table must go through
+ * `SyncWriter.run` (or call `lockTenantSeq` as its first statement).
  *
- * After commit, if the tenant's seq advanced, the notifier is told the new seq.
+ * Why: the feed trigger (record_sync_change) is an AFTER ROW trigger, so it runs at
+ * the end of each statement, after that statement has already taken its row locks;
+ * only then does it lock the tenant counter. A transaction that writes a synced row
+ * without first locking the counter therefore holds an entity row lock while waiting
+ * for the counter, while a SyncWriter transaction holds the counter and may wait for
+ * that same row -> deadlock (40P01). This applies even to a single-row write.
+ * Taking the counter lock first makes all writers of a tenant serialise on it.
+ *
+ * After commit, if the tenant's seq advanced, the notifier is told the new seq. A
+ * notifier failure is logged and swallowed: the write is already committed.
  */
 @Injectable()
 export class SyncWriter {
+  private readonly logger = new Logger(SyncWriter.name);
+
   constructor(
     @Inject(KYSELY) private readonly db: Kysely<DB>,
     @Inject(SYNC_NOTIFIER) private readonly notifier: SyncNotifier,
@@ -47,7 +56,13 @@ export class SyncWriter {
         .executeTakeFirstOrThrow();
       return { result, before, after: Number(row.last_seq) };
     });
-    if (after > before) this.notifier.changed(tenantId, after);
+    if (after > before) {
+      try {
+        this.notifier.changed(tenantId, after);
+      } catch (err) {
+        this.logger.warn(`sync notifier failed for tenant ${tenantId} seq ${after}: ${(err as Error).message}`);
+      }
+    }
     return { result, seq: after };
   }
 }
