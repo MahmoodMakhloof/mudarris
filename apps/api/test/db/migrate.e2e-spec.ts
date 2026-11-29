@@ -21,12 +21,13 @@ const APP_GRANTS: Record<string, string[]> = {
   teacher_links: CRUD,
   groups: ['SELECT', 'INSERT', 'UPDATE'],
   lessons: CRUD,
+  lesson_aliases: ['SELECT', 'INSERT', 'DELETE'],
   attendance: CRUD,
   homework: CRUD,
   pending_registrations: CRUD,
 };
 /** Tenant tables deliberately outside the change feed. Every other tenant table must be synced. */
-const NOT_SYNCED = ['memberships', 'access_codes', 'family_devices', 'audit_log', 'tenant_sync_state', 'sync_changes', 'sync_commands'];
+const NOT_SYNCED = ['memberships', 'access_codes', 'family_devices', 'audit_log', 'tenant_sync_state', 'sync_changes', 'sync_commands', 'lesson_aliases'];
 
 describe('migrations', () => {
   let db: TestDb;

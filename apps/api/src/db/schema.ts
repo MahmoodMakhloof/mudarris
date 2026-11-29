@@ -142,6 +142,13 @@ export interface LessonsTable {
   updated_at: Timestamp;
 }
 
+export interface LessonAliasesTable {
+  tenant_id: Uuid;
+  alias_id: Uuid;
+  lesson_id: Uuid;
+  created_at: Timestamp;
+}
+
 export interface PendingRegistrationsTable {
   id: Uuid;
   tenant_id: Uuid;
@@ -257,6 +264,7 @@ export interface DB {
   teacher_links: TeacherLinksTable;
   groups: GroupsTable;
   lessons: LessonsTable;
+  lesson_aliases: LessonAliasesTable;
   attendance: AttendanceTable;
   homework: HomeworkTable;
   pending_registrations: PendingRegistrationsTable;

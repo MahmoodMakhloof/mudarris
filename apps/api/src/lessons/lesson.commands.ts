@@ -1,13 +1,14 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
-import { Selectable, sql, Transaction } from 'kysely';
+import { sql, Transaction } from 'kysely';
 import { z } from 'zod';
 import { GRADES, STAGES, TERMS } from '../common/egypt';
 import { zUuid } from '../common/uuid';
-import type { DB, LessonsTable } from '../db/schema';
+import type { DB } from '../db/schema';
 import { Permission } from '../permissions/permission.enum';
 import { CommandRegistry } from '../sync/commands/command.registry';
 import { CommandRejection } from '../sync/commands/command.types';
 import { FeedRegistry } from '../sync/feed.registry';
+import { LESSON_COLS as COLS, lessonView, resolveLessonId } from './lesson.view';
 
 const uuid = zUuid;
 const fields = {
@@ -37,19 +38,6 @@ const patchSchema = z
       .refine((f) => Object.values(f).some((v) => v !== undefined), 'at least one field is required'),
   })
   .strict();
-
-type LessonRow = Pick<Selectable<LessonsTable>, 'id' | 'subject' | 'stage' | 'grade_year' | 'term' | 'name' | 'sort_order'>;
-const COLS = ['id', 'subject', 'stage', 'grade_year', 'term', 'name', 'sort_order'] as const;
-
-const lessonView = (r: LessonRow) => ({
-  id: r.id,
-  subject: r.subject,
-  stage: r.stage,
-  gradeYear: r.grade_year,
-  term: r.term,
-  name: r.name,
-  sortOrder: r.sort_order,
-});
 
 /** Finds a lesson (other than `exceptId`) with the same natural key (case-insensitive subject/name). */
 function findByNaturalKey(
@@ -94,10 +82,17 @@ export class LessonCommands implements OnModuleInit {
       apply: async (ctx, p) => {
         const exists = await ctx.trx.selectFrom('lessons').select('id').where('id', '=', p.id).executeTakeFirst();
         if (exists) throw new CommandRejection('already_exists', 'Lesson already exists');
+        // Already deduplicated earlier (another command with the same client id): same answer.
+        const known = await resolveLessonId(ctx.trx, p.id);
+        if (known.aliased) return { entityId: known.id, data: { canonicalId: known.id } };
         const key = { subject: p.subject, stage: p.stage, gradeYear: p.gradeYear ?? null, term: p.term ?? null, name: p.name };
-        // Same natural key already present: applied, and the client re-keys to the existing id.
+        // Same natural key already present (R15): record the client's id as an alias so its
+        // later patch/delete commands still land, and tell the client to re-key.
         const dup = await findByNaturalKey(ctx.trx, key);
-        if (dup) return { entityId: dup.id };
+        if (dup) {
+          await ctx.trx.insertInto('lesson_aliases').values({ tenant_id: ctx.tenantId, alias_id: p.id, lesson_id: dup.id }).execute();
+          return { entityId: dup.id, data: { canonicalId: dup.id } };
+        }
         await ctx.trx
           .insertInto('lessons')
           .values({
@@ -120,7 +115,8 @@ export class LessonCommands implements OnModuleInit {
       permission: Permission.CreateExams,
       schema: patchSchema,
       apply: async (ctx, p) => {
-        const cur = await ctx.trx.selectFrom('lessons').select(COLS).where('id', '=', p.id).executeTakeFirst();
+        const target = await resolveLessonId(ctx.trx, p.id);
+        const cur = await ctx.trx.selectFrom('lessons').select(COLS).where('id', '=', target.id).executeTakeFirst();
         if (!cur) throw new CommandRejection('not_found', 'Lesson not found');
         const f = p.fields;
         const next = {
@@ -131,7 +127,7 @@ export class LessonCommands implements OnModuleInit {
           name: f.name ?? cur.name,
         };
         if (!gradeOk(next.gradeYear, next.stage)) throw new CommandRejection('validation_failed', 'gradeYear does not belong to stage');
-        if (await findByNaturalKey(ctx.trx, next, p.id)) throw new CommandRejection('already_exists', 'A lesson with this name already exists');
+        if (await findByNaturalKey(ctx.trx, next, cur.id)) throw new CommandRejection('already_exists', 'A lesson with this name already exists');
         await ctx.trx
           .updateTable('lessons')
           .set({
@@ -142,9 +138,9 @@ export class LessonCommands implements OnModuleInit {
             name: next.name,
             ...(f.sortOrder !== undefined ? { sort_order: f.sortOrder } : {}),
           })
-          .where('id', '=', p.id)
+          .where('id', '=', cur.id)
           .execute();
-        return { entityId: p.id };
+        return target.aliased ? { entityId: cur.id, data: { canonicalId: cur.id } } : { entityId: cur.id };
       },
     });
   }

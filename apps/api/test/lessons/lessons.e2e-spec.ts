@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
+import Redis from 'ioredis';
 import request from 'supertest';
+import { loadEnv } from '../../src/config/env';
 import { createTestApp } from '../support/app';
 import { createTestDb, TestDb } from '../support/db';
 import { cmd, postCommands, signupTeacher } from '../support/sync';
@@ -8,16 +10,24 @@ import { cmd, postCommands, signupTeacher } from '../support/sync';
 describe('lessons via commands', () => {
   let tdb: TestDb;
   let app: INestApplication;
+  let redis: Redis;
+  let prefix: string;
 
   beforeAll(async () => {
     tdb = await createTestDb();
-    ({ app } = await createTestApp(tdb));
+    ({ app, rateLimitPrefix: prefix } = await createTestApp(tdb));
+    redis = new Redis(loadEnv().REDIS_URL);
   });
   afterAll(async () => {
     await app?.close();
+    await redis?.quit();
     await tdb?.destroy();
   });
-  beforeEach(() => tdb.truncate());
+  beforeEach(async () => {
+    await tdb.truncate();
+    const keys = await redis.keys(`${prefix}:*`);
+    if (keys.length) await redis.del(...keys);
+  });
 
   const bearer = (t: string) => ({ Authorization: `Bearer ${t}` });
   const one = async (token: string, type: string, payload: object) => (await postCommands(app, token, [cmd(type, payload)])).body.results[0];
@@ -29,7 +39,7 @@ describe('lessons via commands', () => {
     const r1 = await one(a.accessToken, 'lesson.create', { id: id1, ...scope, name: 'Algebra' });
     const r2 = await one(a.accessToken, 'lesson.create', { id: id2, ...scope, name: 'algebra' });
     expect(r1).toMatchObject({ status: 'applied', entityId: id1 });
-    expect(r2).toMatchObject({ status: 'applied', entityId: id1 });
+    expect(r2).toMatchObject({ status: 'applied', entityId: id1, data: { canonicalId: id1 } });
     const rows = await tdb.owner.query('select id from lessons where tenant_id = $1', [a.tenantId]);
     expect(rows.rows).toEqual([{ id: id1 }]);
     expect(await one(a.accessToken, 'lesson.create', { id: id1, ...scope, name: 'Other' })).toMatchObject({ status: 'rejected', code: 'already_exists' });
@@ -53,8 +63,46 @@ describe('lessons via commands', () => {
     expect(await one(a.accessToken, 'entity.delete', { entity: 'lesson', id })).toMatchObject({ status: 'applied' });
     const feed = await request(app.getHttpServer()).get('/sync/changes?after=0').set(bearer(a.accessToken));
     expect(feed.body.changes.find((c: { id: string }) => c.id === id)).toMatchObject({ entity: 'lessons', op: 'delete', data: null });
-    expect((await tdb.owner.query("select 1 from audit_log where action = 'lesson.deleted' and entity_id = $1", [id])).rowCount).toBe(1);
+    const audit = await tdb.owner.query("select data from audit_log where action = 'lesson.deleted' and entity_id = $1", [id]);
+    expect(audit.rows).toEqual([{ data: { before: { id, ...scope, name: 'Algebra', sortOrder: 0 } } }]);
     expect(await one(a.accessToken, 'entity.delete', { entity: 'lesson', id })).toMatchObject({ code: 'not_found' });
     expect(await one(a.accessToken, 'entity.delete', { entity: 'bogus', id })).toMatchObject({ code: 'validation_failed' });
+  });
+
+  it('R15: a deduplicated create records the client id as an alias; patch and delete naming the alias hit the canonical lesson', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const [canonical, alias] = [randomUUID(), randomUUID()];
+    await one(a.accessToken, 'lesson.create', { id: canonical, ...scope, name: 'Algebra' });
+    // Device B created the same lesson offline under its own id.
+    expect(await one(a.accessToken, 'lesson.create', { id: alias, ...scope, name: 'ALGEBRA' })).toEqual(
+      expect.objectContaining({ status: 'applied', entityId: canonical, data: { canonicalId: canonical } }),
+    );
+    expect((await tdb.owner.query('select alias_id, lesson_id from lesson_aliases where tenant_id = $1', [a.tenantId])).rows).toEqual([
+      { alias_id: alias, lesson_id: canonical },
+    ]);
+    // A second create naming the alias (new command id) gives the same answer and writes nothing.
+    expect(await one(a.accessToken, 'lesson.create', { id: alias, ...scope, name: 'Algebra' })).toMatchObject({ status: 'applied', entityId: canonical });
+
+    // B's queued patch still names its own id.
+    expect(await one(a.accessToken, 'lesson.patch', { id: alias, fields: { name: 'Algebra I' } })).toEqual(
+      expect.objectContaining({ status: 'applied', entityId: canonical, data: { canonicalId: canonical } }),
+    );
+    expect((await tdb.owner.query('select id, name from lessons where tenant_id = $1', [a.tenantId])).rows).toEqual([{ id: canonical, name: 'Algebra I' }]);
+
+    // ... and so does its delete.
+    expect(await one(a.accessToken, 'entity.delete', { entity: 'lesson', id: alias })).toMatchObject({ status: 'applied', entityId: canonical });
+    expect((await tdb.owner.query('select 1 from lessons where tenant_id = $1', [a.tenantId])).rowCount).toBe(0);
+    expect((await tdb.owner.query('select 1 from lesson_aliases where tenant_id = $1', [a.tenantId])).rowCount).toBe(0); // cascade
+    expect(await one(a.accessToken, 'lesson.patch', { id: alias, fields: { name: 'x' } })).toMatchObject({ code: 'not_found' });
+  });
+
+  it('aliases are tenant-scoped: another tenant cannot resolve them', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const b = await signupTeacher(app, 'b@mail.com');
+    const [canonical, alias] = [randomUUID(), randomUUID()];
+    await one(a.accessToken, 'lesson.create', { id: canonical, ...scope, name: 'Algebra' });
+    await one(a.accessToken, 'lesson.create', { id: alias, ...scope, name: 'Algebra' });
+    expect(await one(b.accessToken, 'lesson.patch', { id: alias, fields: { name: 'x' } })).toMatchObject({ code: 'not_found' });
+    expect(await one(b.accessToken, 'entity.delete', { entity: 'lesson', id: alias })).toMatchObject({ code: 'not_found' });
   });
 });
