@@ -5,8 +5,12 @@ import { apiError } from './api-error';
 export function parseBody<S extends z.ZodType>(schema: S, body: unknown): z.output<S> {
   const r = schema.safeParse(body);
   if (!r.success) {
-    const msg = r.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ');
-    throw apiError(400, 'validation_failed', msg);
+    throw apiError(400, 'validation_failed', zodMessage(r.error, 'body'));
   }
   return r.data;
+}
+
+/** One human-readable line per issue: `path: message` (root issues use `root`). */
+export function zodMessage(error: z.ZodError, root: string): string {
+  return error.issues.map((i) => `${i.path.join('.') || root}: ${i.message}`).join('; ');
 }

@@ -17,6 +17,14 @@ export const AUDIT_ACTIONS = [
   'access_code.rotated',
   'family_device.redeemed',
   'family_device.revoked',
+  // Phase 2a (sync commands)
+  'student.deleted',
+  'group.deleted',
+  'lesson.deleted',
+  'settings.billing_rules_changed',
+  'settings.slug_changed',
+  'pending_registration.converted',
+  'pending_registration.dismissed',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import { json, type RequestHandler } from 'express';
 import type { Env } from './config/env';
 
 /**
@@ -9,4 +10,19 @@ export function applyProxySettings(app: INestApplication, env: Pick<Env, 'TRUST_
   if (env.TRUST_PROXY !== undefined) {
     (app.getHttpAdapter().getInstance() as { set(k: string, v: unknown): void }).set('trust proxy', env.TRUST_PROXY);
   }
+}
+
+/** POST /sync/commands carries up to 100 commands; everything else keeps the default 100 KB JSON limit. */
+export const SYNC_COMMANDS_BODY_LIMIT = '512kb';
+
+/**
+ * Call before app.init(). Registers a larger JSON parser for /sync/commands only;
+ * Nest's default parsers (registered at init, after this) skip bodies already read.
+ * The wrapper has its own name because Nest skips its default `jsonParser` when it
+ * finds a middleware of that name already mounted.
+ */
+export function applyBodyParsers(app: INestApplication): void {
+  const parse = json({ limit: SYNC_COMMANDS_BODY_LIMIT });
+  const syncCommandsBodyParser: RequestHandler = (req, res, next) => parse(req, res, next);
+  app.use('/sync/commands', syncCommandsBodyParser);
 }

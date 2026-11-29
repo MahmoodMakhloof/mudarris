@@ -1,26 +1,36 @@
 import { randomBytes } from 'node:crypto';
-import { INestApplication, Type } from '@nestjs/common';
+import { INestApplication, Provider, Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { AppModule } from '../../src/app.module';
 import { loadEnv } from '../../src/config/env';
 import { ENV } from '../../src/config/env.module';
-import { applyProxySettings } from '../../src/app.setup';
+import { applyBodyParsers, applyProxySettings } from '../../src/app.setup';
+import { SyncModule } from '../../src/sync/sync.module';
 import type { TestDb } from './db';
 
-/** Boots the full AppModule against the per-spec test database. */
+/**
+ * Boots the full AppModule against the per-spec test database. Extra `providers`
+ * (e.g. test-only command handlers) live in the root test module, which also
+ * imports SyncModule (the same singleton AppModule uses) so they can inject its registries.
+ */
 export async function createTestApp(
   tdb: TestDb,
-  opts: { trustProxy?: number; controllers?: Type<unknown>[] } = {},
+  opts: { trustProxy?: number; controllers?: Type<unknown>[]; providers?: Provider[] } = {},
 ): Promise<{ app: INestApplication; rateLimitPrefix: string }> {
   // Unique per app so parallel specs never share rate-limit counters.
   const rateLimitPrefix = `rl-test-${process.pid}-${randomBytes(3).toString('hex')}`;
   const env = { ...loadEnv(), DATABASE_URL: tdb.appUrl, RATE_LIMIT_PREFIX: rateLimitPrefix, TRUST_PROXY: opts.trustProxy };
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule], controllers: opts.controllers ?? [] })
+  const moduleRef = await Test.createTestingModule({
+    imports: [AppModule, SyncModule],
+    controllers: opts.controllers ?? [],
+    providers: opts.providers ?? [],
+  })
     .overrideProvider(ENV)
     .useValue(env)
     .compile();
   const app = moduleRef.createNestApplication();
   applyProxySettings(app, env);
+  applyBodyParsers(app);
   await app.init();
   return { app, rateLimitPrefix };
 }

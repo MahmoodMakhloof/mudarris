@@ -32,6 +32,14 @@ export class AllExceptionsFilter implements ExceptionFilter {
       res.status(status).json({ error: { code, message } });
       return;
     }
+    // body-parser (http-errors) failures: client errors with a safe status, e.g. 413 / malformed JSON.
+    const e = exception as { expose?: unknown; status?: unknown };
+    if (e && e.expose === true && typeof e.status === 'number' && e.status >= 400 && e.status < 500) {
+      const status = e.status;
+      const message = status === 413 ? 'Request body is too large' : 'Malformed request';
+      res.status(status).json({ error: { code: STATUS_CODES[status] ?? 'bad_request', message } });
+      return;
+    }
     this.logger.error(exception instanceof Error ? (exception.stack ?? exception.message) : String(exception));
     res.status(500).json({ error: { code: 'internal_error', message: 'Internal server error' } });
   }

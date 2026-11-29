@@ -1,11 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Kysely } from 'kysely';
+import { Kysely, Transaction } from 'kysely';
 import { AccessCodesService } from '../access-codes/access-codes.service';
 import { generateCardCode } from '../access-codes/codes';
 import { apiError } from '../common/api-error';
 import { newId } from '../common/ids';
 import { KYSELY } from '../db/kysely';
 import type { DB } from '../db/schema';
+import { SyncWriter } from '../sync/sync-writer';
 import { withTenant } from '../tenancy/with-tenant';
 
 export const studentView = (s: { id: string; name: string; card_code: string }) => ({ id: s.id, name: s.name, cardCode: s.card_code });
@@ -15,10 +16,12 @@ export class StudentsService {
   constructor(
     @Inject(KYSELY) private readonly db: Kysely<DB>,
     private readonly codes: AccessCodesService,
+    private readonly writer: SyncWriter,
   ) {}
 
   async create(tenantId: string, name: string) {
-    return withTenant(this.db, tenantId, async (trx) => {
+    // students is synced: write through SyncWriter (tenant seq lock first, R6).
+    const { result } = await this.writer.run(tenantId, async (trx) => {
       let student: { id: string; name: string; card_code: string } | undefined;
       for (let i = 0; i < 5 && !student; i++) {
         student = await trx
@@ -33,6 +36,23 @@ export class StudentsService {
       await this.codes.createCode(trx, tenantId, student.id, 'student');
       return studentView(student);
     });
+    return result;
+  }
+
+  /**
+   * Updates the given fields inside the caller's SyncWriter transaction; null when
+   * the student does not exist in this tenant. Unchanged values bump no seq (the
+   * feed trigger ignores no-op updates).
+   */
+  async patch(trx: Transaction<DB>, tenantId: string, id: string, fields: { name?: string }) {
+    const row = await trx
+      .updateTable('students')
+      .set(fields)
+      .where('id', '=', id)
+      .where('tenant_id', '=', tenantId)
+      .returning(['id', 'name', 'card_code'])
+      .executeTakeFirst();
+    return row ? studentView(row) : null;
   }
 
   async list(tenantId: string) {

@@ -108,6 +108,19 @@ export interface SyncChangesTable {
   op: 'upsert' | 'delete';
 }
 
+/** Idempotency log of POST /sync/commands (applied + rejected; retry is never stored). */
+export interface SyncCommandsTable {
+  tenant_id: Uuid;
+  command_id: Uuid;
+  type: string;
+  payload_hash: Buffer;
+  actor_id: Uuid;
+  client_ts: RequiredTimestamp;
+  received_at: Timestamp;
+  status: 'applied' | 'rejected';
+  result: ColumnType<object, string, string>;
+}
+
 export interface DB {
   tenants: TenantsTable;
   staff_users: StaffUsersTable;
@@ -119,4 +132,5 @@ export interface DB {
   audit_log: AuditLogTable;
   tenant_sync_state: TenantSyncStateTable;
   sync_changes: SyncChangesTable;
+  sync_commands: SyncCommandsTable;
 }
