@@ -1,14 +1,15 @@
 import { Controller, Get, Inject } from '@nestjs/common';
-import { Pool } from 'pg';
-import { PG_POOL } from '../database/database.module';
+import { Kysely, sql } from 'kysely';
+import { KYSELY } from '../db/kysely';
+import type { DB } from '../db/schema';
 
 @Controller('health')
 export class HealthController {
-  constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
+  constructor(@Inject(KYSELY) private readonly db: Kysely<DB>) {}
 
   @Get()
   async check() {
-    await this.pool.query('select 1');
+    await sql`select 1`.execute(this.db);
     return { status: 'ok', db: 'ok' };
   }
 }

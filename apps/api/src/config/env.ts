@@ -10,6 +10,8 @@ const schema = z.object({
   CODE_ENC_KEY: z
     .string()
     .refine((v) => Buffer.from(v, 'base64').length === 32, 'CODE_ENC_KEY must be base64 of 32 bytes'),
+  /** Dev/CI only: password the migrator sets on mudarris_app. Production sets it out of band. */
+  MUDARRIS_APP_PASSWORD: z.string().min(1).optional(),
   PORT: z.coerce.number().int().positive().default(3000),
 });
 

@@ -25,12 +25,13 @@ jobs:
           --health-cmd "redis-cli ping" --health-interval 5s
           --health-timeout 5s --health-retries 10
     env:
-      DATABASE_URL: postgres://postgres:postgres@localhost:5432/mudarris
+      DATABASE_URL: postgres://mudarris_app:mudarris_app_ci@localhost:5432/mudarris
       DATABASE_OWNER_URL: postgres://postgres:postgres@localhost:5432/mudarris
       REDIS_URL: redis://localhost:6379
       JWT_SECRET: ci-only-jwt-secret-0123456789abcdef0123456789
       CODE_PEPPER: ci-only-code-pepper-0123456789abcdef
       CODE_ENC_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+      MUDARRIS_APP_PASSWORD: mudarris_app_ci
       PORT: "3000"
     steps:
       - uses: actions/checkout@v4
@@ -41,5 +42,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm -C apps/api lint
+      - run: pnpm -C apps/api db:migrate
       - run: pnpm -C apps/api test
       - run: pnpm -C apps/api test:e2e
