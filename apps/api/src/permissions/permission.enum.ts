@@ -1,0 +1,28 @@
+export enum Permission {
+  ViewStudents = 'view_students',
+  EditStudents = 'edit_students',
+  DeleteStudents = 'delete_students',
+  ViewGroups = 'view_groups',
+  EditGroups = 'edit_groups',
+  ViewInvoices = 'view_invoices',
+  EditInvoices = 'edit_invoices',
+  CollectPayments = 'collect_payments',
+  ViewPayments = 'view_payments',
+  ViewExams = 'view_exams',
+  CreateExams = 'create_exams',
+  RunExams = 'run_exams',
+  ViewResults = 'view_results',
+  GradeExams = 'grade_exams',
+  MarkAttendance = 'mark_attendance',
+  ViewAttendance = 'view_attendance',
+  MarkHomework = 'mark_homework',
+  ViewHomework = 'view_homework',
+  SendWhatsapp = 'send_whatsapp',
+  ViewReports = 'view_reports',
+  ManageEmployees = 'manage_employees',
+  ManageSettings = 'manage_settings',
+  ManageBackup = 'manage_backup',
+  ManageAccessCodes = 'manage_access_codes',
+}
+
+export const ALL_PERMISSIONS: Permission[] = Object.values(Permission);

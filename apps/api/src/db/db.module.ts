@@ -4,12 +4,12 @@ import {
   Injectable,
   Module,
   OnApplicationShutdown,
-} from "@nestjs/common";
-import { Kysely } from "kysely";
-import { ENV, Env } from "../config/env.module";
-import { assertSafeDbRole } from "./assert-role";
-import { createKysely, KYSELY } from "./kysely";
-import type { DB } from "./schema";
+} from '@nestjs/common';
+import { Kysely } from 'kysely';
+import { ENV, Env } from '../config/env.module';
+import { assertSafeDbRole } from './assert-role';
+import { createKysely, KYSELY } from './kysely';
+import type { DB } from './schema';
 
 @Injectable()
 class KyselyShutdown implements OnApplicationShutdown {

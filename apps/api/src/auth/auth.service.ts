@@ -1,0 +1,182 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { Kysely } from 'kysely';
+import { apiError } from '../common/api-error';
+import { newId } from '../common/ids';
+import { KYSELY } from '../db/kysely';
+import type { DB } from '../db/schema';
+import { ALL_PERMISSIONS } from '../permissions/permission.enum';
+import { withTenant } from '../tenancy/with-tenant';
+import { hashPassword, verifyPassword } from './passwords';
+import { IssuedTokens, membershipForUser, sha256, TokensService } from './tokens';
+
+export interface SignupInput {
+  email: string;
+  password: string;
+  displayName: string;
+  teacherName: string;
+}
+
+// A valid argon2id hash of a random string, verified against when the email is unknown
+// so unknown-email and wrong-password cost the same.
+let dummyHash: Promise<string> | undefined;
+const getDummyHash = () => (dummyHash ??= hashPassword(newId()));
+
+const isUniqueViolation = (e: unknown) => (e as { code?: string })?.code === '23505';
+
+@Injectable()
+export class AuthService {
+  constructor(
+    @Inject(KYSELY) private readonly db: Kysely<DB>,
+    private readonly tokens: TokensService,
+  ) {}
+
+  private session(
+    t: IssuedTokens,
+    user: { id: string; email: string; displayName: string },
+    tenant: { id: string; displayName: string },
+  ) {
+    return { accessToken: t.accessToken, refreshToken: t.refreshToken, user, tenant };
+  }
+
+  async signup(input: SignupInput) {
+    const tenantId = newId();
+    const userId = newId();
+    const passwordHash = await hashPassword(input.password);
+    try {
+      // tenants/staff_users are not tenant-scoped; the membership insert needs the new tenant context.
+      return await withTenant(this.db, tenantId, async (trx) => {
+        await trx.insertInto('tenants').values({ id: tenantId, slug: null, display_name: input.teacherName }).execute();
+        await trx
+          .insertInto('staff_users')
+          .values({ id: userId, email: input.email, password_hash: passwordHash, display_name: input.displayName })
+          .execute();
+        await trx
+          .insertInto('memberships')
+          .values({ id: newId(), tenant_id: tenantId, user_id: userId, role: 'owner', permissions: [...ALL_PERMISSIONS] })
+          .execute();
+        const t = await this.tokens.issueTokens(userId, tenantId, null, undefined, trx);
+        return this.session(
+          t,
+          { id: userId, email: input.email, displayName: input.displayName },
+          { id: tenantId, displayName: input.teacherName },
+        );
+      });
+    } catch (e) {
+      if (isUniqueViolation(e)) throw apiError(409, 'email_taken', 'Email is already registered');
+      throw e;
+    }
+  }
+
+  async login(email: string, password: string, deviceName: string | null) {
+    const user = await this.db
+      .selectFrom('staff_users')
+      .select(['id', 'email', 'display_name', 'password_hash', 'must_change_password'])
+      .where('email', '=', email)
+      .executeTakeFirst();
+    const ok = await verifyPassword(user?.password_hash ?? (await getDummyHash()), password);
+    const m = user && ok ? await membershipForUser(this.db, user.id) : undefined;
+    if (!user || !ok || !m || m.status !== 'active') {
+      throw apiError(401, 'invalid_credentials', 'Invalid email or password');
+    }
+    const t = await this.tokens.issueTokens(user.id, m.tenant_id, deviceName);
+    const tenant = await this.db
+      .selectFrom('tenants')
+      .select(['id', 'display_name'])
+      .where('id', '=', m.tenant_id)
+      .executeTakeFirstOrThrow();
+    return {
+      ...this.session(
+        t,
+        { id: user.id, email: user.email, displayName: user.display_name },
+        { id: tenant.id, displayName: tenant.display_name },
+      ),
+      mustChangePassword: user.must_change_password,
+    };
+  }
+
+  private revokeFamily(familyId: string) {
+    return this.db
+      .updateTable('refresh_tokens')
+      .set({ revoked_at: new Date() })
+      .where('family_id', '=', familyId)
+      .where('revoked_at', 'is', null)
+      .execute();
+  }
+
+  async refresh(refreshToken: string) {
+    const row = await this.db
+      .selectFrom('refresh_tokens')
+      .selectAll()
+      .where('token_hash', '=', sha256(refreshToken))
+      .executeTakeFirst();
+    if (!row) throw apiError(401, 'invalid_token', 'Invalid refresh token');
+    const reused = async () => {
+      await this.revokeFamily(row.family_id);
+      return apiError(401, 'token_reused', 'Refresh token was already used');
+    };
+    if (row.rotated_at || row.revoked_at) throw await reused();
+    if (new Date(row.expires_at) <= new Date()) throw apiError(401, 'invalid_token', 'Refresh token expired');
+    const m = await membershipForUser(this.db, row.user_id);
+    if (!m || m.status !== 'active') throw apiError(401, 'invalid_token', 'Invalid refresh token');
+
+    // Atomic rotation: only one concurrent caller can flip rotated_at from NULL.
+    const next = await this.db.transaction().execute(async (trx) => {
+      const won = await trx
+        .updateTable('refresh_tokens')
+        .set({ rotated_at: new Date() })
+        .where('id', '=', row.id)
+        .where('rotated_at', 'is', null)
+        .where('revoked_at', 'is', null)
+        .returning('id')
+        .executeTakeFirst();
+      if (!won) return null;
+      return this.tokens.issueTokens(row.user_id, m.tenant_id, row.device_name, row.family_id, trx);
+    });
+    if (!next) throw await reused();
+    return { accessToken: next.accessToken, refreshToken: next.refreshToken };
+  }
+
+  async logout(refreshToken: string): Promise<void> {
+    const row = await this.db
+      .selectFrom('refresh_tokens')
+      .select('family_id')
+      .where('token_hash', '=', sha256(refreshToken))
+      .executeTakeFirst();
+    if (row) await this.revokeFamily(row.family_id);
+  }
+
+  /** Revokes every other refresh family of the user; `keepRefreshToken` (optional) identifies the caller's own. */
+  async changePassword(userId: string, currentPassword: string, newPassword: string, keepRefreshToken?: string) {
+    const user = await this.db
+      .selectFrom('staff_users')
+      .select('password_hash')
+      .where('id', '=', userId)
+      .executeTakeFirst();
+    if (!user || !(await verifyPassword(user.password_hash, currentPassword))) {
+      throw apiError(401, 'invalid_credentials', 'Current password is incorrect');
+    }
+    const hash = await hashPassword(newPassword);
+    await this.db.transaction().execute(async (trx) => {
+      await trx
+        .updateTable('staff_users')
+        .set({ password_hash: hash, must_change_password: false })
+        .where('id', '=', userId)
+        .execute();
+      let q = trx
+        .updateTable('refresh_tokens')
+        .set({ revoked_at: new Date() })
+        .where('user_id', '=', userId)
+        .where('revoked_at', 'is', null);
+      if (keepRefreshToken) {
+        const keep = await trx
+          .selectFrom('refresh_tokens')
+          .select('family_id')
+          .where('token_hash', '=', sha256(keepRefreshToken))
+          .where('user_id', '=', userId)
+          .executeTakeFirst();
+        if (keep) q = q.where('family_id', '!=', keep.family_id);
+      }
+      await q.execute();
+    });
+  }
+}

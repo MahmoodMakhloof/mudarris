@@ -1,0 +1,70 @@
+import { Body, Controller, Get, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
+import { z } from 'zod';
+import { parseBody } from '../common/validate';
+import { AuthService } from './auth.service';
+import { AllowMustChangePassword, JwtGuard } from './jwt.guard';
+import { LoginThrottleGuard } from './login-throttle.guard';
+import type { AccessClaims } from './tokens';
+
+const email = z.string().trim().toLowerCase().pipe(z.email());
+const name = z.string().trim().min(1).max(200);
+const deviceName = z.string().trim().max(200).optional();
+
+const signupSchema = z.object({
+  email,
+  password: z.string().min(8).max(200),
+  displayName: name,
+  teacherName: name,
+});
+const loginSchema = z.object({ email, password: z.string().min(1).max(200), deviceName });
+const tokenSchema = z.object({ refreshToken: z.string().min(1).max(200) });
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(200),
+  newPassword: z.string().min(8).max(200),
+  refreshToken: z.string().min(1).max(200).optional(),
+});
+
+@Controller('auth')
+export class AuthController {
+  constructor(private readonly auth: AuthService) {}
+
+  @Post('signup')
+  signup(@Body() body: unknown) {
+    return this.auth.signup(parseBody(signupSchema, body));
+  }
+
+  @Post('login')
+  @HttpCode(200)
+  @UseGuards(LoginThrottleGuard)
+  login(@Body() body: unknown) {
+    const b = parseBody(loginSchema, body);
+    return this.auth.login(b.email, b.password, b.deviceName ?? null);
+  }
+
+  @Post('refresh')
+  @HttpCode(200)
+  refresh(@Body() body: unknown) {
+    return this.auth.refresh(parseBody(tokenSchema, body).refreshToken);
+  }
+
+  @Post('logout')
+  @HttpCode(204)
+  async logout(@Body() body: unknown) {
+    await this.auth.logout(parseBody(tokenSchema, body).refreshToken);
+  }
+
+  @Post('change-password')
+  @HttpCode(204)
+  @UseGuards(JwtGuard)
+  @AllowMustChangePassword()
+  async changePassword(@Req() req: { user: AccessClaims }, @Body() body: unknown) {
+    const b = parseBody(changePasswordSchema, body);
+    await this.auth.changePassword(req.user.sub, b.currentPassword, b.newPassword, b.refreshToken);
+  }
+
+  @Get('me')
+  @UseGuards(JwtGuard)
+  me(@Req() req: { user: AccessClaims }) {
+    return req.user;
+  }
+}

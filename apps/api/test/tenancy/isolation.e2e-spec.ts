@@ -99,3 +99,9 @@ describe('tenant isolation via withTenant', () => {
     ).rejects.toThrow(/foreign key/);
   });
 });
+
+describe('withTenant input validation', () => {
+  it('rejects a non-uuid tenant id up front', async () => {
+    await expect(withTenant(null as never, 'not-a-uuid', async () => 1)).rejects.toThrow(/must be a uuid/);
+  });
+});
