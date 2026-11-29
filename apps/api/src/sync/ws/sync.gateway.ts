@@ -10,7 +10,10 @@ import { withTenant } from '../../tenancy/with-tenant';
 import { SyncHub } from './sync-hub';
 
 export const SYNC_WS_AUTH_TIMEOUT_MS = Symbol('SYNC_WS_AUTH_TIMEOUT_MS');
-const DEFAULT_AUTH_TIMEOUT_MS = 5000;
+/** Ping interval; a socket that has not answered the previous ping by the next tick is terminated. */
+export const SYNC_WS_HEARTBEAT_MS = Symbol('SYNC_WS_HEARTBEAT_MS');
+export const DEFAULT_AUTH_TIMEOUT_MS = 5000;
+export const DEFAULT_HEARTBEAT_MS = 30_000;
 const CLOSE_UNAUTHORIZED = 4401;
 const CLOSE_INTERNAL = 1011;
 
@@ -21,14 +24,17 @@ export class SyncGateway implements OnGatewayConnection, OnModuleDestroy {
   private readonly log = new Logger(SyncGateway.name);
   private readonly sockets = new Set<WebSocket>();
   private readonly authTimeoutMs: number;
+  private readonly heartbeatMs: number;
 
   constructor(
     private readonly tokens: TokensService,
     private readonly hub: SyncHub,
     @Inject(KYSELY) private readonly db: Kysely<DB>,
     @Optional() @Inject(SYNC_WS_AUTH_TIMEOUT_MS) authTimeoutMs?: number,
+    @Optional() @Inject(SYNC_WS_HEARTBEAT_MS) heartbeatMs?: number,
   ) {
     this.authTimeoutMs = authTimeoutMs ?? DEFAULT_AUTH_TIMEOUT_MS;
+    this.heartbeatMs = heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
   }
 
   handleConnection(client: WebSocket): void {
@@ -44,11 +50,28 @@ export class SyncGateway implements OnGatewayConnection, OnModuleDestroy {
     const reject = () => closeWith(CLOSE_UNAUTHORIZED, 'unauthorized');
     // Runs until `hello` is sent, so a hung DB/Redis step still closes the socket.
     const authTimer = setTimeout(reject, this.authTimeoutMs);
+    // Heartbeat: half-open sockets (phone lost network, NAT dropped the mapping) never
+    // send a close, so ping every interval and terminate a socket that missed the last pong.
+    let alive = true;
+    client.on('pong', () => {
+      alive = true;
+    });
+    const heartbeat = setInterval(() => {
+      if (!alive) return client.terminate();
+      alive = false;
+      try {
+        client.ping();
+      } catch {
+        client.terminate();
+      }
+    }, this.heartbeatMs);
+    heartbeat.unref();
     client.on('error', () => undefined);
     client.on('close', () => {
       closed = true;
       this.sockets.delete(client);
       clearTimeout(authTimer);
+      clearInterval(heartbeat);
       if (expiry) clearTimeout(expiry);
       unsubscribe?.();
     });

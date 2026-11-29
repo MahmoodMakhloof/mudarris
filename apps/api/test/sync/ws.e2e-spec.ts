@@ -6,7 +6,7 @@ import request from 'supertest';
 import { sign } from 'jsonwebtoken';
 import WebSocket from 'ws';
 import { loadEnv } from '../../src/config/env';
-import { SYNC_WS_AUTH_TIMEOUT_MS } from '../../src/sync/ws/sync.gateway';
+import { SYNC_WS_AUTH_TIMEOUT_MS, SYNC_WS_HEARTBEAT_MS } from '../../src/sync/ws/sync.gateway';
 import { createTestApp } from '../support/app';
 import { createTestDb, TestDb } from '../support/db';
 import { cmd, postCommands, signupTeacher } from '../support/sync';
@@ -24,7 +24,8 @@ describe('WebSocket /sync/ws', () => {
   beforeAll(async () => {
     tdb = await createTestDb();
     ({ app, rateLimitPrefix: prefix } = await createTestApp(tdb, {
-      overrides: [{ token: SYNC_WS_AUTH_TIMEOUT_MS, value: 200 }],
+      // Generous: a slow CI box must never trip the auth timer in tests that are not about it.
+      overrides: [{ token: SYNC_WS_AUTH_TIMEOUT_MS, value: 2000 }],
     }));
     await app.listen(0);
     port = (app.getHttpServer().address() as AddressInfo).port;
@@ -46,8 +47,8 @@ describe('WebSocket /sync/ws', () => {
   const bearer = (t: string) => ({ Authorization: `Bearer ${t}` });
 
   /** Connects and collects frames; `closed` resolves with the close code. */
-  function connect() {
-    const ws = new WebSocket(`ws://127.0.0.1:${port}/sync/ws`);
+  function connect(opts: { port?: number; autoPong?: boolean } = {}) {
+    const ws = new WebSocket(`ws://127.0.0.1:${opts.port ?? port}/sync/ws`, { autoPong: opts.autoPong ?? true });
     open.push(ws);
     const frames: Frame[] = [];
     const waiters: (() => void)[] = [];
@@ -71,8 +72,8 @@ describe('WebSocket /sync/ws', () => {
       });
     return { ws, opened, closed, next };
   }
-  async function authed(token: string) {
-    const c = connect();
+  async function authed(token: string, opts: { port?: number; autoPong?: boolean } = {}) {
+    const c = connect(opts);
     await c.opened;
     c.ws.send(JSON.stringify({ type: 'auth', token }));
     return c;
@@ -102,7 +103,7 @@ describe('WebSocket /sync/ws', () => {
     expect(await cb.next(500)).toBeNull();
   });
 
-  it('invalid token, non-auth first frame and missing auth all close with 4401', async () => {
+  it('invalid token and non-auth first frame close with 4401', async () => {
     const bad = connect();
     await bad.opened;
     bad.ws.send(JSON.stringify({ type: 'auth', token: 'nope' }));
@@ -113,9 +114,6 @@ describe('WebSocket /sync/ws', () => {
     other.ws.send(JSON.stringify({ type: 'ping' }));
     expect(await other.closed).toBe(4401);
 
-    const silent = connect();
-    await silent.opened;
-    expect(await silent.closed).toBe(4401);
   });
 
   it('a family device token is rejected', async () => {
@@ -194,5 +192,54 @@ describe('WebSocket /sync/ws', () => {
     const started = Date.now();
     expect(await c.closed).toBe(4401);
     expect(Date.now() - started).toBeLessThan(3500);
+  });
+
+  /** Timers under test: a dedicated app with a short auth timeout and heartbeat. */
+  describe('timers (dedicated app: 200 ms auth timeout, 150 ms heartbeat)', () => {
+    let fastApp: INestApplication;
+    let fastPort: number;
+
+    beforeAll(async () => {
+      ({ app: fastApp } = await createTestApp(tdb, {
+        overrides: [
+          { token: SYNC_WS_AUTH_TIMEOUT_MS, value: 200 },
+          { token: SYNC_WS_HEARTBEAT_MS, value: 150 },
+        ],
+      }));
+      await fastApp.listen(0);
+      fastPort = (fastApp.getHttpServer().address() as AddressInfo).port;
+    });
+    afterAll(async () => {
+      await fastApp?.close();
+    });
+
+    it('a socket that never sends the auth frame is closed 4401 by the auth timer', async () => {
+      const silent = connect({ port: fastPort });
+      await silent.opened;
+      const started = Date.now();
+      expect(await silent.closed).toBe(4401);
+      expect(Date.now() - started).toBeLessThan(1500);
+    });
+
+    it('pings an authenticated socket; one that answers stays open', async () => {
+      const t = await signupTeacher(app, 'a@mail.com');
+      const c = await authed(t.accessToken, { port: fastPort });
+      expect((await c.next(2000))?.type).toBe('hello');
+      let pings = 0;
+      c.ws.on('ping', () => pings++);
+      await new Promise((r) => setTimeout(r, 800));
+      expect(pings).toBeGreaterThanOrEqual(3);
+      expect(c.ws.readyState).toBe(WebSocket.OPEN);
+      c.ws.close();
+    });
+
+    it('terminates a socket that stops answering pings', async () => {
+      const t = await signupTeacher(app, 'a@mail.com');
+      const c = await authed(t.accessToken, { port: fastPort, autoPong: false });
+      expect((await c.next(2000))?.type).toBe('hello');
+      const started = Date.now();
+      expect(await c.closed).toBe(1006); // terminated: no close frame
+      expect(Date.now() - started).toBeLessThan(1500);
+    });
   });
 });
