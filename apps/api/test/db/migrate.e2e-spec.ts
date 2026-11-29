@@ -103,6 +103,39 @@ describe('migrations', () => {
     for (const r of rows) expect({ table: r.relname, feed: r.has_feed }).toEqual({ table: r.relname, feed: true });
   });
 
+  it('every table with the feed trigger also has the id-immutability guard on the same id column', async () => {
+    const { rows } = await db.owner.query(
+      `select c.relname,
+              (select encode(t.tgargs, 'escape') from pg_trigger t where t.tgrelid = c.oid and t.tgname = 'sync_change_feed') as feed_args,
+              (select encode(t.tgargs, 'escape') from pg_trigger t where t.tgrelid = c.oid and t.tgname = 'sync_forbid_id_change') as guard_args
+       from pg_class c
+       where exists (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = 'sync_change_feed' and not t.tgisinternal)
+       order by c.relname`,
+    );
+    expect(rows.map((r) => r.relname)).toContain('students');
+    for (const r of rows) expect({ table: r.relname, guard: r.guard_args }).toEqual({ table: r.relname, guard: r.feed_args });
+  });
+
+  it('the app role cannot change a synced row id or tenant_id (23514); other updates still work', async () => {
+    const [t, id] = [randomUUID(), randomUUID()];
+    await db.owner.query('insert into tenants(id, display_name) values ($1, $2)', [t, 'T']);
+    await db.owner.query("insert into students(id, tenant_id, name, card_code) values ($1, $2, 's', 'c1')", [id, t]);
+    const client = await db.app.connect();
+    try {
+      await client.query('begin');
+      await client.query("select set_config('app.tenant_id', $1, true)", [t]);
+      await client.query('savepoint s');
+      await expect(client.query('update students set id = $1 where id = $2', [randomUUID(), id])).rejects.toMatchObject({ code: '23514' });
+      await client.query('rollback to savepoint s');
+      await expect(client.query("update students set name = 'renamed' where id = $1", [id])).resolves.toMatchObject({ rowCount: 1 });
+      await client.query('commit');
+    } finally {
+      client.release();
+    }
+    await expect(db.owner.query('update teacher_links set tenant_id = tenant_id')).resolves.toBeDefined();
+    expect((await db.owner.query('select name from students where id = $1', [id])).rows).toEqual([{ name: 'renamed' }]);
+  });
+
   it('mudarris_app table privileges match the allow-list exactly', async () => {
     const { rows } = await db.owner.query(
       `select c.relname, array(select p from unnest($1::text[]) p where has_table_privilege('mudarris_app', c.oid, p)) as privs

@@ -140,7 +140,7 @@ describe('change feed core (DB level)', () => {
     expect(r.rows[0]).toEqual({ rec: false, ena: false });
   });
 
-  it('enable_change_feed installs the touch trigger only when the table has updated_at', async () => {
+  it('enable_change_feed installs the id guard always and the touch trigger only when the table has updated_at', async () => {
     await tdb.owner.query('create table scratch_feed(id uuid primary key, tenant_id uuid not null)');
     await tdb.owner.query(`select enable_change_feed('scratch_feed')`);
     await tdb.owner.query('create table scratch_feed2(key uuid primary key, tenant_id uuid not null, updated_at timestamptz not null default now())');
@@ -151,13 +151,17 @@ describe('change feed core (DB level)', () => {
     );
     expect(rows).toEqual([
       { t: 'scratch_feed', tgname: 'sync_change_feed' },
+      { t: 'scratch_feed', tgname: 'sync_forbid_id_change' },
       { t: 'scratch_feed2', tgname: 'sync_change_feed' },
+      { t: 'scratch_feed2', tgname: 'sync_forbid_id_change' },
       { t: 'scratch_feed2', tgname: 'sync_touch_updated_at' },
     ]);
     const k = randomUUID();
     await tdb.owner.query('insert into scratch_feed2(key, tenant_id) values ($1, $2)', [k, A]);
     const c = await tdb.owner.query('select entity, entity_id from sync_changes where tenant_id = $1', [A]);
     expect(c.rows).toEqual([{ entity: 'scratch_feed2', entity_id: k }]);
+    // The guard watches the configured id column ('key'), not 'id'.
+    await expect(tdb.owner.query('update scratch_feed2 set key = $1 where key = $2', [randomUUID(), k])).rejects.toMatchObject({ code: '23514' });
     await expect(tdb.owner.query(`select enable_change_feed('scratch_feed', 'nope')`)).rejects.toThrow(/nope/);
   });
 
