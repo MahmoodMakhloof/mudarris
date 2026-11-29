@@ -1,26 +1,30 @@
+import { createHash } from 'node:crypto';
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
-import { ThrottlerStorage } from '@nestjs/throttler';
-import { Inject } from '@nestjs/common';
-import { apiError } from '../common/api-error';
+import { RateLimiter, rateLimited } from '../rate-limit/rate-limiter';
 
 const WINDOW_MS = 60_000;
 const IP_LIMIT = 10;
 const EMAIL_LIMIT = 5;
 
-/** Login limits: 10/min per IP and 5/min per normalised email (Redis-backed throttler storage). */
+/** Redis keys never hold raw (attacker-chosen, PII) emails: a sha256 of the normalised, length-capped value. */
+export const emailKey = (raw: string) =>
+  createHash('sha256').update(raw.trim().toLowerCase().slice(0, 320)).digest('hex');
+
+/** Login limits: 10/min per IP and 5/min per normalised email. */
 @Injectable()
 export class LoginThrottleGuard implements CanActivate {
-  constructor(@Inject(ThrottlerStorage) private readonly storage: ThrottlerStorage) {}
+  constructor(private readonly limiter: RateLimiter) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const req = ctx.switchToHttp().getRequest<{ ip?: string; body?: { email?: unknown } }>();
-    const ip = await this.storage.increment(`login:ip:${req.ip ?? 'unknown'}`, WINDOW_MS, IP_LIMIT, 0, 'login-ip');
+    // A blocked IP must not keep burning a victim's per-email budget.
+    if (await this.limiter.hit(`login:ip:${req.ip ?? 'unknown'}`, IP_LIMIT, WINDOW_MS)) {
+      throw rateLimited('Too many login attempts');
+    }
     const raw = req.body?.email;
-    const email = typeof raw === 'string' ? raw.trim().toLowerCase() : undefined;
-    const em = email
-      ? await this.storage.increment(`login:email:${email}`, WINDOW_MS, EMAIL_LIMIT, 0, 'login-email')
-      : undefined;
-    if (ip.isBlocked || em?.isBlocked) throw apiError(429, 'rate_limited', 'Too many login attempts');
+    if (typeof raw === 'string' && (await this.limiter.hit(`login:email:${emailKey(raw)}`, EMAIL_LIMIT, WINDOW_MS))) {
+      throw rateLimited('Too many login attempts');
+    }
     return true;
   }
 }

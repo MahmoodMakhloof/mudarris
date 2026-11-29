@@ -188,23 +188,30 @@ export class AuthService {
     if (row) await this.revokeFamily(row.family_id);
   }
 
-  /** Revokes every other refresh family of the user; `keepRefreshToken` (required, must be the caller's) identifies the family to keep. */
+  /**
+   * Revokes every other refresh family of the user; `keepRefreshToken` (required, must be the caller's live
+   * token) identifies the family to keep. The token is checked before the password, so a bad token never
+   * reveals whether the password guess was right.
+   */
   async changePassword(userId: string, currentPassword: string, newPassword: string, keepRefreshToken: string) {
+    const keep = await this.db
+      .selectFrom('refresh_tokens')
+      .select(['family_id', 'expires_at'])
+      .where('token_hash', '=', sha256(keepRefreshToken))
+      .where('user_id', '=', userId)
+      .where('revoked_at', 'is', null)
+      .where('rotated_at', 'is', null)
+      .executeTakeFirst();
+    if (!keep || new Date(keep.expires_at) <= new Date()) throw apiError(401, 'invalid_token', 'Invalid refresh token');
     const user = await this.db
       .selectFrom('staff_users')
       .select('password_hash')
       .where('id', '=', userId)
       .executeTakeFirst();
+    // 400, not 401: a wrong current password is not an expired session.
     if (!user || !(await verifyPassword(user.password_hash, currentPassword))) {
-      throw apiError(401, 'invalid_credentials', 'Current password is incorrect');
+      throw apiError(400, 'wrong_password', 'Current password is incorrect');
     }
-    const keep = await this.db
-      .selectFrom('refresh_tokens')
-      .select('family_id')
-      .where('token_hash', '=', sha256(keepRefreshToken))
-      .where('user_id', '=', userId)
-      .executeTakeFirst();
-    if (!keep) throw apiError(401, 'invalid_token', 'Invalid refresh token');
     const hash = await hashPassword(newPassword);
     await this.db.transaction().execute(async (trx) => {
       await trx

@@ -5,7 +5,9 @@ import { AuthService } from './auth.service';
 import { AuthenticatedOnly } from '../permissions/require-permission.decorator';
 import { AllowMustChangePassword } from './jwt.guard';
 import { Public } from './public.decorator';
+import { ChangePasswordThrottleGuard } from './change-password-throttle.guard';
 import { LoginThrottleGuard } from './login-throttle.guard';
+import { SignupThrottleGuard } from './signup-throttle.guard';
 import type { AccessClaims } from './tokens';
 
 const email = z.string().trim().toLowerCase().pipe(z.email());
@@ -32,6 +34,7 @@ export class AuthController {
 
   @Public()
   @Post('signup')
+  @UseGuards(SignupThrottleGuard)
   signup(@Body() body: unknown) {
     return this.auth.signup(parseBody(signupSchema, body));
   }
@@ -63,6 +66,7 @@ export class AuthController {
   @HttpCode(204)
   @AuthenticatedOnly()
   @AllowMustChangePassword()
+  @UseGuards(ChangePasswordThrottleGuard)
   async changePassword(@Req() req: { user: AccessClaims }, @Body() body: unknown) {
     const b = parseBody(changePasswordSchema, body);
     await this.auth.changePassword(req.user.sub, b.currentPassword, b.newPassword, b.refreshToken);

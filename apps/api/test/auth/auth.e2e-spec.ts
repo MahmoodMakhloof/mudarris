@@ -1,6 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import Redis from 'ioredis';
 import { sign } from 'jsonwebtoken';
+import { emailKey } from '../../src/auth/login-throttle.guard';
 import request from 'supertest';
 import { loadEnv } from '../../src/config/env';
 import { Permission } from '../../src/permissions/permission.enum';
@@ -178,7 +179,8 @@ describe('staff auth', () => {
       .post('/auth/change-password')
       .set('Authorization', `Bearer ${s.body.accessToken}`)
       .send({ currentPassword: 'wrong-wrong', newPassword: 'brandnew123', refreshToken: s.body.refreshToken });
-    expect(bad.status).toBe(401);
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.code).toBe('wrong_password');
 
     const missing = await http()
       .post('/auth/change-password')
@@ -207,6 +209,60 @@ describe('staff auth', () => {
     // other family revoked; the caller's own family (s) survives
     expect((await http().post('/auth/refresh').send({ refreshToken: other.body.refreshToken })).status).toBe(401);
     expect((await http().post('/auth/refresh').send({ refreshToken: s.body.refreshToken })).status).toBe(200);
+  });
+
+  it('change-password checks the refresh token before the password (no password oracle)', async () => {
+    const s = await signup();
+    const auth = { Authorization: `Bearer ${s.body.accessToken}` };
+    const cp = (currentPassword: string, refreshToken: string) =>
+      http().post('/auth/change-password').set(auth).send({ currentPassword, newPassword: 'brandnew123', refreshToken });
+    const wrongBoth = await cp('wrong-wrong', 'not-mine');
+    const rightPw = await cp('secret123', 'not-mine');
+    expect(wrongBoth.status).toBe(401);
+    expect(wrongBoth.body).toEqual(rightPw.body);
+    expect(wrongBoth.body.error.code).toBe('invalid_token');
+    // A rotated (or revoked) token of the caller is not a valid "keep" token either.
+    const next = (await http().post('/auth/refresh').send({ refreshToken: s.body.refreshToken })).body.refreshToken;
+    const rotated = await cp('secret123', s.body.refreshToken);
+    expect(rotated.status).toBe(401);
+    expect(rotated.body.error.code).toBe('invalid_token');
+    await tdb.owner.query('update refresh_tokens set revoked_at = now()');
+    expect((await cp('secret123', next)).body.error.code).toBe('invalid_token');
+    const pw = await tdb.owner.query('select password_hash from staff_users');
+    expect(pw.rows[0].password_hash).toMatch(/^\$argon2id/);
+    expect((await login('ahmed@mail.com', 'secret123')).status).toBe(200); // unchanged
+  });
+
+  it('change-password is limited to 5/min per user -> 429', async () => {
+    const s = await signup();
+    const auth = { Authorization: `Bearer ${s.body.accessToken}` };
+    const cp = () =>
+      http()
+        .post('/auth/change-password')
+        .set(auth)
+        .send({ currentPassword: 'wrong-wrong', newPassword: 'brandnew123', refreshToken: s.body.refreshToken });
+    for (let i = 0; i < 5; i++) expect((await cp()).status).toBe(400);
+    const sixth = await cp();
+    expect(sixth.status).toBe(429);
+    expect(sixth.body.error.code).toBe('rate_limited');
+  });
+
+  it('signup is limited to 5 per 10 minutes per IP -> 429', async () => {
+    for (let i = 0; i < 5; i++) expect((await signup(`s${i}@mail.com`)).status).toBe(201);
+    const sixth = await signup('s5@mail.com');
+    expect(sixth.status).toBe(429);
+    expect(sixth.body.error.code).toBe('rate_limited');
+    const n = await tdb.owner.query('select count(*)::int n from tenants');
+    expect(n.rows[0].n).toBe(5);
+  });
+
+  it('login throttle keys emails by hash and stops counting them once the IP is blocked', async () => {
+    for (let i = 0; i < 10; i++) expect((await login(`u${i}@mail.com`, 'wrongpass1')).status).toBe(401);
+    for (let i = 0; i < 3; i++) expect((await login('Victim@Mail.com', 'wrongpass1')).status).toBe(429);
+    expect(await redis.get(`${prefix}:login:email:${emailKey('victim@mail.com')}`)).toBeNull();
+    expect(await redis.get(`${prefix}:login:email:${emailKey(' u0@MAIL.com')}`)).toBe('1');
+    const keys = await redis.keys(`${prefix}:*`);
+    expect(keys.some((k) => k.includes('@'))).toBe(false);
   });
 
   it('logout is allowed while must_change_password is set', async () => {

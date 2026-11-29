@@ -1,16 +1,14 @@
-import { CanActivate, ExecutionContext, Inject, Injectable } from '@nestjs/common';
-import { ThrottlerStorage } from '@nestjs/throttler';
-import { apiError } from '../common/api-error';
+import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
+import { RateLimiter, rateLimited } from '../rate-limit/rate-limiter';
 
 /** 10 redeem attempts/min per IP, counting successes and failures alike. */
 @Injectable()
 export class RedeemThrottleGuard implements CanActivate {
-  constructor(@Inject(ThrottlerStorage) private readonly storage: ThrottlerStorage) {}
+  constructor(private readonly limiter: RateLimiter) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const req = ctx.switchToHttp().getRequest<{ ip?: string }>();
-    const r = await this.storage.increment(`redeem:ip:${req.ip ?? 'unknown'}`, 60_000, 10, 0, 'redeem-ip');
-    if (r.isBlocked) throw apiError(429, 'rate_limited', 'Too many attempts');
+    if (await this.limiter.hit(`redeem:ip:${req.ip ?? 'unknown'}`, 10, 60_000)) throw rateLimited('Too many attempts');
     return true;
   }
 }

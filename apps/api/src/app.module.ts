@@ -17,6 +17,7 @@ import { StaffModule } from './staff/staff.module';
 import { StudentsModule } from './students/students.module';
 import { REDIS, RedisModule } from './redis/redis.module';
 import { RedisThrottlerStorage } from './redis/redis-throttler.storage';
+import { RateLimitModule } from './rate-limit/rate-limit.module';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { RedisThrottlerStorage } from './redis/redis-throttler.storage';
         storage: new RedisThrottlerStorage(redis, env.RATE_LIMIT_PREFIX),
       }),
     }),
+    RateLimitModule,
     AuditModule,
     AuthModule,
     StaffModule,
