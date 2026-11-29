@@ -14,7 +14,11 @@ const APP_GRANTS: Record<string, string[]> = {
   access_codes: CRUD,
   family_devices: CRUD,
   audit_log: ['SELECT', 'INSERT'],
+  tenant_sync_state: ['SELECT', 'INSERT', 'UPDATE'],
+  sync_changes: ['SELECT', 'INSERT', 'UPDATE'],
 };
+/** Tenant tables deliberately outside the change feed. Every other tenant table must be synced. */
+const NOT_SYNCED = ['memberships', 'access_codes', 'family_devices', 'audit_log', 'tenant_sync_state', 'sync_changes', 'sync_commands'];
 
 describe('migrations', () => {
   let db: TestDb;
@@ -73,6 +77,21 @@ describe('migrations', () => {
     for (const r of rows) {
       expect({ fk: r.conname, child: r.child_has, parent: r.parent_has }).toEqual({ fk: r.conname, child: true, parent: true });
     }
+  });
+
+  it('every tenant table outside NOT_SYNCED has the sync_change_feed trigger', async () => {
+    const { rows } = await db.owner.query(
+      `select c.relname,
+              exists (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = 'sync_change_feed' and not t.tgisinternal) as has_feed
+       from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+       join pg_attribute a on a.attrelid = c.oid and a.attname = 'tenant_id' and not a.attisdropped
+       where n.nspname = 'public' and c.relkind in ('r', 'p') and c.relname <> all($1::text[])
+       order by c.relname`,
+      [NOT_SYNCED],
+    );
+    expect(rows.map((r) => r.relname)).toContain('students');
+    for (const r of rows) expect({ table: r.relname, feed: r.has_feed }).toEqual({ table: r.relname, feed: true });
   });
 
   it('mudarris_app table privileges match the allow-list exactly', async () => {

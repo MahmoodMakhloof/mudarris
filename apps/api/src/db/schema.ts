@@ -53,6 +53,8 @@ export interface StudentsTable {
   name: string;
   card_code: string;
   created_at: Timestamp;
+  /** Server time; stamped by the sync_touch_updated_at trigger. */
+  updated_at: Timestamp;
 }
 
 export interface AccessCodesTable {
@@ -89,6 +91,23 @@ export interface AuditLogTable {
   at: Timestamp;
 }
 
+/** bigint: pg returns it as a string; convert with Number() at the service edge. */
+type BigIntCol = ColumnType<string, string | number | undefined, string | number>;
+
+export interface TenantSyncStateTable {
+  tenant_id: Uuid;
+  last_seq: BigIntCol;
+}
+
+/** Written only by the record_sync_change trigger. */
+export interface SyncChangesTable {
+  tenant_id: Uuid;
+  seq: ColumnType<string, string | number, string | number>;
+  entity: string;
+  entity_id: Uuid;
+  op: 'upsert' | 'delete';
+}
+
 export interface DB {
   tenants: TenantsTable;
   staff_users: StaffUsersTable;
@@ -98,4 +117,6 @@ export interface DB {
   access_codes: AccessCodesTable;
   family_devices: FamilyDevicesTable;
   audit_log: AuditLogTable;
+  tenant_sync_state: TenantSyncStateTable;
+  sync_changes: SyncChangesTable;
 }

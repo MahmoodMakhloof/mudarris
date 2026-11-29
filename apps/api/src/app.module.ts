@@ -15,6 +15,7 @@ import { AccessCodesModule } from './access-codes/access-codes.module';
 import { FamilyModule } from './family/family.module';
 import { StaffModule } from './staff/staff.module';
 import { StudentsModule } from './students/students.module';
+import { SyncModule } from './sync/sync.module';
 import { REDIS, RedisModule } from './redis/redis.module';
 import { RedisThrottlerStorage } from './redis/redis-throttler.storage';
 import { RateLimitModule } from './rate-limit/rate-limit.module';
@@ -39,6 +40,7 @@ import { RateLimitModule } from './rate-limit/rate-limit.module';
     AccessCodesModule,
     StudentsModule,
     FamilyModule,
+    SyncModule,
   ],
   controllers: [HealthController],
   providers: [
