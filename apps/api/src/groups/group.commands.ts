@@ -1,14 +1,14 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { z } from 'zod';
 import { GRADES, STAGES } from '../common/egypt';
-import { UUID_RE } from '../common/uuid';
+import { zUuid } from '../common/uuid';
 import { Permission } from '../permissions/permission.enum';
 import { CommandRegistry } from '../sync/commands/command.registry';
 import { CommandRejection } from '../sync/commands/command.types';
 import { FeedRegistry } from '../sync/feed.registry';
 import { GroupsService } from './groups.service';
 
-const uuid = z.string().regex(UUID_RE, 'must be a uuid');
+const uuid = zUuid;
 const money = z.string().regex(/^\d{1,10}(\.\d{1,2})?$/, 'must be a decimal string like "250.00"');
 
 export const scheduleItem = z

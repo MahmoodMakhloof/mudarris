@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { sql, Transaction } from 'kysely';
 import { isValidIsoDate } from '../common/dates';
-import { UUID_RE } from '../common/uuid';
+import { zUuid } from '../common/uuid';
 import type { DB } from '../db/schema';
 import type { Permission } from '../permissions/permission.enum';
 import type { CommandHandler } from '../sync/commands/command.types';
@@ -9,7 +9,7 @@ import { CommandRejection } from '../sync/commands/command.types';
 import type { FeedEntity } from '../sync/feed.registry';
 import { sessionRowId } from './session-ids';
 
-const uuid = z.string().regex(UUID_RE, 'must be a uuid');
+const uuid = zUuid;
 const date = z.string().refine(isValidIsoDate, 'must be a real date (YYYY-MM-DD)');
 const key = { studentId: uuid, groupId: uuid, date };
 
@@ -35,7 +35,8 @@ export function sessionHandlers(opts: {
       .selectFrom('teacher_profiles')
       .select(sql<boolean>`${day}::date <= (now() at time zone timezone)::date + 1`.as('ok'))
       .executeTakeFirst();
-    if (ok && !ok.ok) throw new CommandRejection('validation_failed', 'date cannot be more than one day ahead');
+    if (!ok) throw new CommandRejection('validation_failed', 'teacher profile is missing');
+    if (!ok.ok) throw new CommandRejection('validation_failed', 'date cannot be more than one day ahead');
   }
 
   const feed: FeedEntity = {
@@ -63,7 +64,7 @@ export function sessionHandlers(opts: {
     apply: async (ctx, p) => {
       await check(ctx.trx, p.studentId, p.groupId, p.date);
       const id = sessionRowId(kind, p.studentId, p.groupId, p.date);
-      const notes = p.notes ?? null;
+      const notes = p.notes || null;
       await ctx.trx
         .insertInto(kind)
         .values({ id, tenant_id: ctx.tenantId, student_id: p.studentId, group_id: p.groupId, date: p.date, status: p.status as never, marked_by: ctx.actor.sub, notes })
@@ -81,9 +82,8 @@ export function sessionHandlers(opts: {
     schema: clearSchema,
     apply: async (ctx, p) => {
       await check(ctx.trx, p.studentId, p.groupId, p.date);
-      const id = sessionRowId(kind, p.studentId, p.groupId, p.date);
-      await ctx.trx.deleteFrom(kind).where('id', '=', id).execute();
-      return { entityId: id };
+      await ctx.trx.deleteFrom(kind).where('student_id', '=', p.studentId).where('group_id', '=', p.groupId).where('date', '=', p.date).execute();
+      return { entityId: sessionRowId(kind, p.studentId, p.groupId, p.date) };
     },
   };
 

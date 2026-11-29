@@ -16,4 +16,9 @@ describe('sessionRowId', () => {
     expect(sessionRowId('attendance', g, s, '2026-12-01')).not.toBe(a);
     expect(sessionRowId('attendance', s, g, '2026-12-02')).not.toBe(a);
   });
+
+  it('is case-insensitive for student and group ids', () => {
+    const a = sessionRowId('attendance', s, g, '2026-12-01');
+    expect(sessionRowId('attendance', s.toUpperCase(), g.toUpperCase(), '2026-12-01')).toBe(a);
+  });
 });

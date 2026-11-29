@@ -1,7 +1,7 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { sql } from 'kysely';
 import { z } from 'zod';
-import { UUID_RE } from '../../common/uuid';
+import { zUuid } from '../../common/uuid';
 import { loadStudentViews } from '../../students/student.view';
 import { Permission } from '../../permissions/permission.enum';
 import { CommandRegistry } from './command.registry';
@@ -69,7 +69,7 @@ const DELETERS: Record<string, Deleter> = {
 const schema = z
   .object({
     entity: z.string().refine((e) => Object.hasOwn(DELETERS, e), 'unknown entity'),
-    id: z.string().regex(UUID_RE, 'must be a uuid'),
+    id: zUuid,
   })
   .strict();
 

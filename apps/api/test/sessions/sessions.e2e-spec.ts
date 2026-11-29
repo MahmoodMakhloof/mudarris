@@ -132,4 +132,16 @@ describe('attendance and homework via commands', () => {
     expect(await one(tok, 'attendance.mark', { ...k, status: 'present' })).toMatchObject({ status: 'rejected', code: 'forbidden' });
     expect(await one(tok, 'homework.mark', { ...k, status: 'done' })).toMatchObject({ status: 'applied' });
   });
+
+  it('uppercase ids normalise: clear with uppercase removes a lowercase-marked row; blank notes stored null', async () => {
+    const w = await world('a@mail.com');
+    const k = { studentId: w.studentId, groupId: w.groupId, date: DATE };
+    await one(w.accessToken, 'attendance.mark', { ...k, status: 'present', notes: '  ' });
+    expect((await tdb.owner.query('select notes from attendance where tenant_id = $1', [w.tenantId])).rows).toEqual([{ notes: null }]);
+    const up = { studentId: w.studentId.toUpperCase(), groupId: w.groupId.toUpperCase(), date: DATE };
+    expect(await one(w.accessToken, 'attendance.clear', up)).toMatchObject({ status: 'applied', entityId: sessionRowId('attendance', w.studentId, w.groupId, DATE) });
+    expect((await tdb.owner.query('select 1 from attendance where tenant_id = $1', [w.tenantId])).rowCount).toBe(0);
+    expect(await one(w.accessToken, 'student.patch', { id: w.studentId.toUpperCase(), fields: { name: 'Upper' } })).toMatchObject({ status: 'applied' });
+    expect((await tdb.owner.query('select name from students where id = $1', [w.studentId])).rows[0].name).toBe('Upper');
+  });
 });

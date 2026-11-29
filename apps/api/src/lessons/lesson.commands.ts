@@ -2,14 +2,14 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { Selectable, sql, Transaction } from 'kysely';
 import { z } from 'zod';
 import { GRADES, STAGES, TERMS } from '../common/egypt';
-import { UUID_RE } from '../common/uuid';
+import { zUuid } from '../common/uuid';
 import type { DB, LessonsTable } from '../db/schema';
 import { Permission } from '../permissions/permission.enum';
 import { CommandRegistry } from '../sync/commands/command.registry';
 import { CommandRejection } from '../sync/commands/command.types';
 import { FeedRegistry } from '../sync/feed.registry';
 
-const uuid = z.string().regex(UUID_RE, 'must be a uuid');
+const uuid = zUuid;
 const fields = {
   subject: z.string().trim().min(1).max(100),
   stage: z.enum(STAGES),
