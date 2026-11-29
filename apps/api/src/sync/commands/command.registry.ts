@@ -14,4 +14,9 @@ export class CommandRegistry {
   get(type: string): CommandHandler<unknown> | undefined {
     return this.handlers.get(type);
   }
+
+  /** Every registered handler (used by the protocol-doc drift test). */
+  all(): CommandHandler<unknown>[] {
+    return [...this.handlers.values()];
+  }
 }
