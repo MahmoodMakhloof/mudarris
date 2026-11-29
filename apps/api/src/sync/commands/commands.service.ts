@@ -106,7 +106,13 @@ export class CommandsService {
   private async applyOne(trx: Transaction<DB>, actor: AccessClaims, c: CommandInput): Promise<Stored> {
     const handler = this.registry.get(c.type);
     if (!handler) throw new CommandRejection('unknown_command', `Unknown command type: ${c.type}`);
-    const parsed = handler.schema.safeParse(c.payload);
+    // R10: a schema that throws (e.g. a refine) is a validation failure, never a retry that blocks the device queue.
+    let parsed: ReturnType<typeof handler.schema.safeParse>;
+    try {
+      parsed = handler.schema.safeParse(c.payload);
+    } catch {
+      throw new CommandRejection('validation_failed', 'Invalid payload');
+    }
     if (!parsed.success) throw new CommandRejection('validation_failed', zodMessage(parsed.error, 'payload'));
     if (handler.permission !== null && actor.role !== 'owner' && !actor.perms.includes(handler.permission)) {
       throw new CommandRejection('forbidden', 'You do not have permission for this command');

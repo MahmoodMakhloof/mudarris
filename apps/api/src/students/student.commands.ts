@@ -1,5 +1,6 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { z } from 'zod';
+import { isValidIsoDate } from '../common/dates';
 import { canonicalEgyptPhone } from '../common/egypt';
 import { UUID_RE } from '../common/uuid';
 import { scheduleItem } from '../groups/group.commands';
@@ -18,7 +19,7 @@ const phone = z
     return p as string;
   });
 const text = (max: number) => z.string().trim().max(max);
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((s) => new Date(`${s}T00:00:00Z`).toISOString().startsWith(s), 'must be a real date');
+const date = z.string().refine(isValidIsoDate, 'must be a real date (YYYY-MM-DD)');
 
 const fields = {
   name: text(200).min(1),

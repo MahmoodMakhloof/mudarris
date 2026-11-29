@@ -42,6 +42,22 @@ class NotFoundCommands implements OnModuleInit {
   }
 }
 
+/** Test-only handler whose schema refine throws (R10). */
+@Injectable()
+class ThrowingSchemaCommands implements OnModuleInit {
+  constructor(private readonly registry: CommandRegistry) {}
+  onModuleInit(): void {
+    this.registry.register({
+      type: 'test.throwing_schema',
+      permission: null,
+      schema: z.object({}).refine(() => {
+        throw new RangeError('bad');
+      }),
+      apply: async () => ({}),
+    });
+  }
+}
+
 describe('POST /sync/commands', () => {
   let tdb: TestDb;
   let app: INestApplication;
@@ -50,7 +66,7 @@ describe('POST /sync/commands', () => {
 
   beforeAll(async () => {
     tdb = await createTestDb();
-    ({ app, rateLimitPrefix: prefix } = await createTestApp(tdb, { providers: [BoomCommands, NotFoundCommands] }));
+    ({ app, rateLimitPrefix: prefix } = await createTestApp(tdb, { providers: [BoomCommands, NotFoundCommands, ThrowingSchemaCommands] }));
     redis = new Redis(loadEnv().REDIS_URL);
   });
   afterAll(async () => {
@@ -97,6 +113,15 @@ describe('POST /sync/commands', () => {
     const rf = await http().post('/auth/refresh').send({ refreshToken: l.body.refreshToken });
     return rf.body.accessToken;
   }
+
+  it('a schema that throws becomes a stored validation_failed, not retry (R10)', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const id = randomUUID();
+    const first = await postCommands(app, a.accessToken, [cmd('test.throwing_schema', {}, { commandId: id }), cmd('test.throwing_schema', {})]);
+    expect(first.body.results.map((r) => [r.status, r.code])).toEqual([['rejected', 'validation_failed'], ['rejected', 'validation_failed']]);
+    const again = await postCommands(app, a.accessToken, [cmd('test.throwing_schema', {}, { commandId: id })]);
+    expect(again.body.results[0]).toMatchObject({ status: 'rejected', code: 'validation_failed', replayed: true });
+  });
 
   it('applies student.patch: per-command result, row updated, seq = feed head', async () => {
     const a = await signupTeacher(app, 'a@mail.com');

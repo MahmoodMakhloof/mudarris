@@ -142,4 +142,33 @@ describe('students via commands', () => {
     const feed = await http().get('/sync/changes?after=0').set(bearer(a.accessToken));
     expect(feed.body.changes.some((c: { entity: string; id: string }) => c.entity === 'students' && c.id === res.body.id)).toBe(true);
   });
+
+  it('rejects impossible joinDate values with validation_failed (no retry)', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    for (const joinDate of ['2026-13-45', '2026-02-30', '2026-00-10']) {
+      expect((await make(a.accessToken, { joinDate })).r).toMatchObject({ status: 'rejected', code: 'validation_failed' });
+    }
+    expect((await make(a.accessToken, { joinDate: '2026-02-28' })).r.status).toBe('applied');
+  });
+
+  it("student.create with another tenant's id is already_exists", async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const b = await signupTeacher(app, 'b@mail.com');
+    const { id } = await make(b.accessToken);
+    const r = await one(a.accessToken, 'student.create', { id, cardCode: code(), name: 'X' });
+    expect(r).toMatchObject({ status: 'rejected', code: 'already_exists' });
+  });
+
+  it('deleting a student deactivates its codes and signs out family devices (R11)', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const { id } = await make(a.accessToken);
+    const codes = (await http().get(`/students/${id}/access-codes`).set(bearer(a.accessToken))).body as { parent: string };
+    const red = await http().post('/family/redeem').send({ code: codes.parent, deviceName: 'Phone' });
+    expect(red.status).toBe(200);
+    const fam = { Authorization: `Family ${red.body.deviceToken}` };
+    expect((await http().get('/family/me').set(fam)).status).toBe(200);
+    expect(await one(a.accessToken, 'entity.delete', { entity: 'student', id })).toMatchObject({ status: 'applied' });
+    expect((await http().get('/family/me').set(fam)).status).toBe(401);
+    expect((await http().post('/family/redeem').send({ code: codes.parent, deviceName: 'P2' })).status).toBeGreaterThanOrEqual(400);
+  });
 });

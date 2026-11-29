@@ -44,6 +44,15 @@ const DELETERS: Record<string, Deleter> = {
       if (!before) throw new CommandRejection('not_found', 'Student not found');
       if (before.deletedAt) return; // already deleted: idempotent
       await ctx.trx.updateTable('students').set({ deleted_at: sql<Date>`now()` }).where('id', '=', id).execute();
+      // R11: a deleted student's codes stop working and their family devices are signed out, same transaction.
+      const codes = ctx.trx.selectFrom('access_codes').select('id').where('student_id', '=', id).where('active', '=', true);
+      await ctx.trx
+        .updateTable('family_devices')
+        .set({ revoked_at: sql<Date>`now()` })
+        .where('access_code_id', 'in', codes)
+        .where('revoked_at', 'is', null)
+        .execute();
+      await ctx.trx.updateTable('access_codes').set({ active: false, rotated_at: sql<Date>`now()` }).where('student_id', '=', id).where('active', '=', true).execute();
       await audit(ctx, 'student.deleted', 'student', id, { before });
     },
   },
