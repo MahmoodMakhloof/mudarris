@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import type Redis from 'ioredis';
+import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { AllExceptionsFilter } from './common/all-exceptions.filter';
 import { ENV, Env } from './config/env.module';
@@ -24,6 +25,7 @@ import { RedisThrottlerStorage } from './redis/redis-throttler.storage';
         storage: new RedisThrottlerStorage(redis, env.RATE_LIMIT_PREFIX),
       }),
     }),
+    AuditModule,
     AuthModule,
   ],
   controllers: [HealthController],

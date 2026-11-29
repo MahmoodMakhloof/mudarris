@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Kysely } from 'kysely';
+import { AuditService } from '../audit/audit.service';
 import { apiError } from '../common/api-error';
 import { newId } from '../common/ids';
 import { KYSELY } from '../db/kysely';
@@ -28,6 +29,7 @@ export class AuthService {
   constructor(
     @Inject(KYSELY) private readonly db: Kysely<DB>,
     private readonly tokens: TokensService,
+    private readonly audit: AuditService,
   ) {}
 
   private session(
@@ -55,6 +57,14 @@ export class AuthService {
           .values({ id: newId(), tenant_id: tenantId, user_id: userId, role: 'owner', permissions: [...ALL_PERMISSIONS] })
           .execute();
         const t = await this.tokens.issueTokens(userId, tenantId, null, undefined, trx);
+        await this.audit.record(trx, {
+          tenantId,
+          actorType: 'staff',
+          actorId: userId,
+          action: 'auth.signup',
+          entity: 'tenant',
+          entityId: tenantId,
+        });
         return this.session(
           t,
           { id: userId, email: input.email, displayName: input.displayName },
@@ -76,14 +86,34 @@ export class AuthService {
     const ok = await verifyPassword(user?.password_hash ?? (await getDummyHash()), password);
     const m = user && ok ? await membershipForUser(this.db, user.id) : undefined;
     if (!user || !ok || !m || m.status !== 'active') {
+      // Outside any tenant context: tenant_id NULL is allowed by the audit_log insert policy. Never log the password.
+      await this.audit.record(this.db, {
+        tenantId: null,
+        actorType: 'staff',
+        actorId: null,
+        action: 'auth.login_failed',
+        entity: 'staff_user',
+        data: { email },
+      });
       throw apiError(401, 'invalid_credentials', 'Invalid email or password');
     }
-    const t = await this.tokens.issueTokens(user.id, m.tenant_id, deviceName);
-    const tenant = await this.db
-      .selectFrom('tenants')
-      .select(['id', 'display_name'])
-      .where('id', '=', m.tenant_id)
-      .executeTakeFirstOrThrow();
+    const { t, tenant } = await withTenant(this.db, m.tenant_id, async (trx) => {
+      const t = await this.tokens.issueTokens(user.id, m.tenant_id, deviceName, undefined, trx);
+      await this.audit.record(trx, {
+        tenantId: m.tenant_id,
+        actorType: 'staff',
+        actorId: user.id,
+        action: 'auth.login',
+        entity: 'staff_user',
+        entityId: user.id,
+      });
+      const tenant = await trx
+        .selectFrom('tenants')
+        .select(['id', 'display_name'])
+        .where('id', '=', m.tenant_id)
+        .executeTakeFirstOrThrow();
+      return { t, tenant };
+    });
     return {
       ...this.session(
         t,
@@ -112,6 +142,19 @@ export class AuthService {
     if (!row) throw apiError(401, 'invalid_token', 'Invalid refresh token');
     const reused = async () => {
       await this.revokeFamily(row.family_id);
+      // Own committed statement (not inside any throwing transaction), so it survives the 401.
+      const owner = await membershipForUser(this.db, row.user_id);
+      const entry = {
+        tenantId: owner?.tenant_id ?? null,
+        actorType: 'staff' as const,
+        actorId: row.user_id,
+        action: 'auth.token_reused' as const,
+        entity: 'refresh_token',
+        entityId: row.id,
+        data: { family_id: row.family_id },
+      };
+      if (entry.tenantId) await withTenant(this.db, entry.tenantId, (trx) => this.audit.record(trx, entry));
+      else await this.audit.record(this.db, entry);
       return apiError(401, 'token_reused', 'Refresh token was already used');
     };
     if (row.rotated_at || row.revoked_at) throw await reused();

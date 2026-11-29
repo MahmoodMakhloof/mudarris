@@ -1,0 +1,48 @@
+import { Injectable } from '@nestjs/common';
+import { Kysely, Transaction } from 'kysely';
+import { newId } from '../common/ids';
+import type { DB } from '../db/schema';
+
+export const AUDIT_ACTIONS = [
+  'auth.signup',
+  'auth.login',
+  'auth.login_failed',
+  'auth.token_reused',
+  'staff.created',
+  'staff.permissions_changed',
+  'staff.disabled',
+  'access_code.rotated',
+  'family_device.redeemed',
+  'family_device.revoked',
+] as const;
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+export interface AuditEvent {
+  tenantId: string | null;
+  actorType: 'staff' | 'family' | 'system' | 'admin';
+  actorId: string | null;
+  action: AuditAction;
+  entity: string;
+  entityId?: string;
+  data?: object;
+}
+
+@Injectable()
+export class AuditService {
+  /** Pass the caller's transaction so the entry commits/rolls back with the change it describes. */
+  async record(trx: Transaction<DB> | Kysely<DB>, e: AuditEvent): Promise<void> {
+    await trx
+      .insertInto('audit_log')
+      .values({
+        id: newId(),
+        tenant_id: e.tenantId,
+        actor_type: e.actorType,
+        actor_id: e.actorId,
+        action: e.action,
+        entity: e.entity,
+        entity_id: e.entityId ?? null,
+        data: JSON.stringify(e.data ?? {}),
+      })
+      .execute();
+  }
+}
