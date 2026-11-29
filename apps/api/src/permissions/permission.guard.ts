@@ -5,7 +5,10 @@ import type { AccessClaims } from '../auth/tokens';
 import { apiError } from '../common/api-error';
 import { AUTHENTICATED_ONLY, REQUIRED_PERMISSIONS } from './require-permission.decorator';
 
-/** Runs after JwtGuard. Fails closed: a non-owner needs an explicit @RequirePermission, @AuthenticatedOnly or @Public. */
+/**
+ * Runs after JwtGuard. Fails closed: a non-owner needs an explicit @RequirePermission, @AuthenticatedOnly or @Public.
+ * @AuthenticatedOnly never loosens a @RequirePermission declared on the class or the handler.
+ */
 @Injectable()
 export class PermissionGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}
@@ -16,9 +19,13 @@ export class PermissionGuard implements CanActivate {
     const user = ctx.switchToHttp().getRequest<{ user?: AccessClaims }>().user;
     if (!user) throw apiError(401, 'unauthorized', 'Authentication required');
     if (user.role === 'owner') return true;
-    if (this.reflector.getAllAndOverride<boolean>(AUTHENTICATED_ONLY, targets)) return true;
-    const required = this.reflector.getAllAndOverride<string[] | undefined>(REQUIRED_PERMISSIONS, targets);
-    if (required && required.every((p) => user.perms.includes(p))) return true;
+    // Class- and handler-level requirements add up: every listed permission is needed.
+    const required = this.reflector.getAllAndMerge<string[]>(REQUIRED_PERMISSIONS, targets);
+    if (required.length > 0) {
+      if (required.every((p) => user.perms.includes(p))) return true;
+    } else if (this.reflector.getAllAndOverride<boolean>(AUTHENTICATED_ONLY, targets)) {
+      return true;
+    }
     throw apiError(403, 'forbidden', 'You do not have permission to do this');
   }
 }

@@ -1,7 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import { createTestDb, TestDb } from '../support/db';
 
-const RLS_TABLES = ['memberships', 'students', 'access_codes', 'family_devices', 'audit_log'];
+const ALL_PRIVILEGES = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN'];
+const CRUD = ['SELECT', 'INSERT', 'UPDATE', 'DELETE'];
+/** Every table in public and exactly what mudarris_app may do on it. A new table must be added here on purpose. */
+const APP_GRANTS: Record<string, string[]> = {
+  schema_migrations: [],
+  tenants: ['SELECT', 'INSERT', 'UPDATE'],
+  staff_users: ['SELECT', 'INSERT', 'UPDATE'],
+  memberships: CRUD,
+  refresh_tokens: CRUD,
+  students: CRUD,
+  access_codes: CRUD,
+  family_devices: CRUD,
+  audit_log: ['SELECT', 'INSERT'],
+};
 
 describe('migrations', () => {
   let db: TestDb;
@@ -23,16 +36,56 @@ describe('migrations', () => {
     expect(rows).toEqual([{ rolbypassrls: false, rolsuper: false }]);
   });
 
-  it('enables and forces RLS on every tenant-scoped table', async () => {
-    const { rows } = await db.owner.query(
-      'select relname, relrowsecurity, relforcerowsecurity from pg_class where relname = any($1) order by relname',
-      [RLS_TABLES],
-    );
-    expect(rows.map((r) => r.relname)).toEqual([...RLS_TABLES].sort());
+  it('every public table with a tenant_id column forces RLS and has a tenant policy', async () => {
+    const { rows } = await db.owner.query(`
+      select c.relname, c.relrowsecurity, c.relforcerowsecurity,
+             exists (
+               select 1 from pg_policies p
+               where p.schemaname = 'public' and p.tablename = c.relname
+                 and (coalesce(p.qual, '') || coalesce(p.with_check, '')) like '%app.tenant_id%'
+             ) as has_tenant_policy
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      join pg_attribute a on a.attrelid = c.oid and a.attname = 'tenant_id' and not a.attisdropped
+      where n.nspname = 'public' and c.relkind in ('r', 'p')
+      order by c.relname`);
+    expect(rows.length).toBeGreaterThanOrEqual(5);
     for (const r of rows) {
-      expect(r.relrowsecurity).toBe(true);
-      expect(r.relforcerowsecurity).toBe(true);
+      const got = { table: r.relname, rls: r.relrowsecurity, force: r.relforcerowsecurity, policy: r.has_tenant_policy };
+      expect(got).toEqual({ table: r.relname, rls: true, force: true, policy: true });
     }
+  });
+
+  it('every FK between two tenant-scoped tables includes tenant_id on both sides', async () => {
+    const { rows } = await db.owner.query(`
+      select con.conname,
+             exists (select 1 from unnest(con.conkey) k
+                     join pg_attribute a on a.attrelid = con.conrelid and a.attnum = k where a.attname = 'tenant_id') as child_has,
+             exists (select 1 from unnest(con.confkey) k
+                     join pg_attribute a on a.attrelid = con.confrelid and a.attnum = k where a.attname = 'tenant_id') as parent_has
+      from pg_constraint con
+      join pg_namespace n on n.oid = con.connamespace
+      where con.contype = 'f' and n.nspname = 'public'
+        and exists (select 1 from pg_attribute a where a.attrelid = con.conrelid and a.attname = 'tenant_id' and not a.attisdropped)
+        and exists (select 1 from pg_attribute a where a.attrelid = con.confrelid and a.attname = 'tenant_id' and not a.attisdropped)
+      order by con.conname`);
+    expect(rows.length).toBeGreaterThanOrEqual(2);
+    for (const r of rows) {
+      expect({ fk: r.conname, child: r.child_has, parent: r.parent_has }).toEqual({ fk: r.conname, child: true, parent: true });
+    }
+  });
+
+  it('mudarris_app table privileges match the allow-list exactly', async () => {
+    const { rows } = await db.owner.query(
+      `select c.relname, array(select p from unnest($1::text[]) p where has_table_privilege('mudarris_app', c.oid, p)) as privs
+       from pg_class c join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'S', 'f')
+       order by c.relname`,
+      [ALL_PRIVILEGES],
+    );
+    const actual = Object.fromEntries(rows.map((r) => [r.relname, [...r.privs].sort()]));
+    const expected = Object.fromEntries(Object.entries(APP_GRANTS).map(([t, p]) => [t, [...p].sort()]));
+    expect(actual).toEqual(expected);
   });
 
   it('isolates tenants for the app role', async () => {

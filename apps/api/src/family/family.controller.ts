@@ -1,29 +1,15 @@
-import { Body, Controller, Get, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
-import { z } from 'zod';
-import { Public } from '../auth/public.decorator';
-import { parseBody } from '../common/validate';
-import { FamilyAuthGuard, FamilyContext } from './family-auth.guard';
+import { Controller, Get, Req } from '@nestjs/common';
+import { FamilyAuthenticated } from './family-auth.decorator';
+import type { FamilyContext } from './family-auth.guard';
 import { FamilyService } from './family.service';
-import { RedeemThrottleGuard } from './redeem-throttle.guard';
 
-const deviceName = z.string().trim().min(1).max(100).optional();
-
+/** Every route here requires a family device token (class-level guard); add new Family-data routes here. */
 @Controller('family')
-@Public() // bypasses the staff guards; family routes authenticate via FamilyAuthGuard
+@FamilyAuthenticated()
 export class FamilyController {
   constructor(private readonly family: FamilyService) {}
 
-  @Post('redeem')
-  @HttpCode(200)
-  @UseGuards(RedeemThrottleGuard)
-  redeem(@Body() body: { code?: unknown; deviceName?: unknown } | undefined) {
-    // A bad code is always 404 invalid_code, whatever its shape.
-    const name = parseBody(z.object({ deviceName }).passthrough(), { deviceName: body?.deviceName ?? undefined }).deviceName;
-    return this.family.redeem(body?.code, name ?? null);
-  }
-
   @Get('me')
-  @UseGuards(FamilyAuthGuard)
   me(@Req() req: { family: FamilyContext }) {
     return this.family.me(req.family);
   }

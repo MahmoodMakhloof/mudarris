@@ -4,7 +4,7 @@ import request from 'supertest';
 import { loadEnv } from '../../src/config/env';
 import { Permission } from '../../src/permissions/permission.enum';
 import { ROLE_PRESETS } from '../../src/permissions/role-presets';
-import { RequirePermission } from '../../src/permissions/require-permission.decorator';
+import { AuthenticatedOnly, RequirePermission } from '../../src/permissions/require-permission.decorator';
 import { createTestApp } from '../support/app';
 import { createTestDb, TestDb } from '../support/db';
 
@@ -22,6 +22,26 @@ class ProbeController {
   }
 }
 
+// Class + handler requirements must add up (all required), never override each other.
+@Controller('merge-probe')
+@RequirePermission(Permission.ViewStudents)
+class MergeProbeController {
+  @Get('class-only')
+  classOnly() {
+    return { ok: true };
+  }
+  @Get('both')
+  @RequirePermission(Permission.ViewReports)
+  both() {
+    return { ok: true };
+  }
+  @Get('authenticated')
+  @AuthenticatedOnly()
+  authenticated() {
+    return { ok: true };
+  }
+}
+
 describe('staff & permissions', () => {
   let tdb: TestDb;
   let app: INestApplication;
@@ -30,7 +50,7 @@ describe('staff & permissions', () => {
 
   beforeAll(async () => {
     tdb = await createTestDb();
-    ({ app, rateLimitPrefix: prefix } = await createTestApp(tdb, { controllers: [ProbeController] }));
+    ({ app, rateLimitPrefix: prefix } = await createTestApp(tdb, { controllers: [ProbeController, MergeProbeController] }));
     redis = new Redis(loadEnv().REDIS_URL);
   });
   afterAll(async () => {
@@ -153,6 +173,26 @@ describe('staff & permissions', () => {
     expect((await http().get('/guard-probe/needs-reports').set(bearer(owner.accessToken))).status).toBe(200);
     // public routes remain public
     expect((await http().get('/health')).status).toBe(200);
+  });
+
+  it('class-level and handler-level permissions are merged (all required)', async () => {
+    const owner = await signup('owner@mail.com');
+    const c = await createStaff(owner.accessToken, {
+      email: 'cash@mail.com', displayName: 'C', role: 'cashier', permissions: ['view_reports'],
+    });
+    const s = await activeStaffSession('cash@mail.com', c.body.initialPassword);
+    const get = (path: string) => http().get(`/merge-probe/${path}`).set(bearer(s.accessToken));
+    // Only view_reports: the class-level view_students still applies to every route.
+    for (const path of ['class-only', 'both', 'authenticated']) expect((await get(path)).status).toBe(403);
+    await http().patch(`/staff/${c.body.id}`).set(bearer(owner.accessToken)).send({ permissions: ['view_students'] });
+    expect((await get('class-only')).status).toBe(200);
+    expect((await get('authenticated')).status).toBe(200);
+    expect((await get('both')).status).toBe(403);
+    await http()
+      .patch(`/staff/${c.body.id}`)
+      .set(bearer(owner.accessToken))
+      .send({ permissions: ['view_students', 'view_reports'] });
+    expect((await get('both')).status).toBe(200);
   });
 
   it('owner disables cashier: refresh -> 401, access token rejected at once, login fails; re-enable works', async () => {

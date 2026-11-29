@@ -1,9 +1,25 @@
-import { INestApplication } from '@nestjs/common';
+import { Controller, Get, INestApplication, Req } from '@nestjs/common';
+import { GUARDS_METADATA } from '@nestjs/common/constants';
 import Redis from 'ioredis';
 import request from 'supertest';
 import { loadEnv } from '../../src/config/env';
+import { IS_PUBLIC } from '../../src/auth/public.decorator';
+import { FamilyAuthenticated } from '../../src/family/family-auth.decorator';
+import { FamilyAuthGuard, FamilyContext } from '../../src/family/family-auth.guard';
+import { FamilyController } from '../../src/family/family.controller';
+import { FamilyRedeemController } from '../../src/family/family-redeem.controller';
 import { createTestApp } from '../support/app';
 import { createTestDb, TestDb } from '../support/db';
+
+// A family controller route with no per-route decorators: the class-level marker alone must demand a device token.
+@Controller('family-probe')
+@FamilyAuthenticated()
+class FamilyProbeController {
+  @Get('bare')
+  bare(@Req() req: { family: FamilyContext }) {
+    return { studentId: req.family.studentId };
+  }
+}
 
 describe('access codes & family devices', () => {
   let tdb: TestDb;
@@ -13,7 +29,7 @@ describe('access codes & family devices', () => {
 
   beforeAll(async () => {
     tdb = await createTestDb();
-    ({ app, rateLimitPrefix: prefix } = await createTestApp(tdb));
+    ({ app, rateLimitPrefix: prefix } = await createTestApp(tdb, { controllers: [FamilyProbeController] }));
     redis = new Redis(loadEnv().REDIS_URL);
   });
   afterAll(async () => {
@@ -149,6 +165,19 @@ describe('access codes & family devices', () => {
     expect((await http().get('/family/me').set(family(a.accessToken))).status).toBe(401);
     expect((await http().get('/family/me')).status).toBe(401);
     expect((await http().get('/family/me').set(family('x'.repeat(43)))).status).toBe(401);
+  });
+
+  it('family routes require a device token class-wide; only redeem is public', async () => {
+    expect(Reflect.getMetadata(GUARDS_METADATA, FamilyController)).toContain(FamilyAuthGuard);
+    expect(Reflect.getMetadata(IS_PUBLIC, FamilyRedeemController)).toBeUndefined();
+    const a = await signup('a@mail.com');
+    const s = await student(a.accessToken);
+    const tok = (await redeem((await codes(a.accessToken, s.id)).parent)).body.deviceToken as string;
+    expect((await http().get('/family-probe/bare')).status).toBe(401);
+    expect((await http().get('/family-probe/bare').set(bearer(a.accessToken))).status).toBe(401);
+    const ok = await http().get('/family-probe/bare').set(family(tok));
+    expect(ok.status).toBe(200);
+    expect(ok.body).toEqual({ studentId: s.id });
   });
 
   it('last_seen_at is set once and not rewritten within the hour', async () => {
