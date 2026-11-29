@@ -8,7 +8,7 @@ import { KYSELY } from '../db/kysely';
 import type { DB } from '../db/schema';
 import { withTenant } from '../tenancy/with-tenant';
 
-const view = (s: { id: string; name: string; card_code: string }) => ({ id: s.id, name: s.name, cardCode: s.card_code });
+export const studentView = (s: { id: string; name: string; card_code: string }) => ({ id: s.id, name: s.name, cardCode: s.card_code });
 
 @Injectable()
 export class StudentsService {
@@ -31,7 +31,7 @@ export class StudentsService {
       if (!student) throw new Error('could not generate a unique card code');
       await this.codes.createCode(trx, tenantId, student.id, 'parent');
       await this.codes.createCode(trx, tenantId, student.id, 'student');
-      return view(student);
+      return studentView(student);
     });
   }
 
@@ -39,7 +39,7 @@ export class StudentsService {
     const rows = await withTenant(this.db, tenantId, (trx) =>
       trx.selectFrom('students').select(['id', 'name', 'card_code']).where('tenant_id', '=', tenantId).orderBy('created_at').orderBy('id').execute(),
     );
-    return rows.map(view);
+    return rows.map(studentView);
   }
 
   async get(tenantId: string, id: string) {
@@ -47,6 +47,6 @@ export class StudentsService {
       trx.selectFrom('students').select(['id', 'name', 'card_code']).where('id', '=', id).where('tenant_id', '=', tenantId).executeTakeFirst(),
     );
     if (!row) throw apiError(404, 'not_found', 'Student not found');
-    return view(row);
+    return studentView(row);
   }
 }
