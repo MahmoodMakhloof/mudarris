@@ -1,8 +1,15 @@
-import { Global, Inject, Injectable, Module, OnApplicationShutdown } from '@nestjs/common';
-import { Kysely } from 'kysely';
-import { ENV, Env } from '../config/env.module';
-import { createKysely, KYSELY } from './kysely';
-import type { DB } from './schema';
+import {
+  Global,
+  Inject,
+  Injectable,
+  Module,
+  OnApplicationShutdown,
+} from "@nestjs/common";
+import { Kysely } from "kysely";
+import { ENV, Env } from "../config/env.module";
+import { assertSafeDbRole } from "./assert-role";
+import { createKysely, KYSELY } from "./kysely";
+import type { DB } from "./schema";
 
 @Injectable()
 class KyselyShutdown implements OnApplicationShutdown {
@@ -16,7 +23,20 @@ class KyselyShutdown implements OnApplicationShutdown {
 @Global()
 @Module({
   providers: [
-    { provide: KYSELY, inject: [ENV], useFactory: (env: Env) => createKysely(env.DATABASE_URL) },
+    {
+      provide: KYSELY,
+      inject: [ENV],
+      useFactory: async (env: Env) => {
+        const db = createKysely(env.DATABASE_URL);
+        try {
+          await assertSafeDbRole(db);
+        } catch (err) {
+          await db.destroy();
+          throw err;
+        }
+        return db;
+      },
+    },
     KyselyShutdown,
   ],
   exports: [KYSELY],

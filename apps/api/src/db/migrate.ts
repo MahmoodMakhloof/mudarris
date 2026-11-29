@@ -38,7 +38,16 @@ export async function migrate(ownerUrl: string, appPassword?: string): Promise<s
     if (appPassword) {
       // DDL cannot be parameterised; escape as a literal.
       const literal = `'${appPassword.replace(/'/g, "''")}'`;
-      await client.query(`alter role mudarris_app password ${literal}`);
+      // Roles are cluster-wide; concurrent migrators (parallel test DBs) can collide on the catalog row.
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await client.query(`alter role mudarris_app password ${literal}`);
+          break;
+        } catch (err) {
+          if (attempt >= 5 || !/tuple concurrently updated/.test((err as Error).message)) throw err;
+          await new Promise((r) => setTimeout(r, 50 * (attempt + 1)));
+        }
+      }
     }
     await client.query('select pg_advisory_unlock(727001)');
   } finally {
