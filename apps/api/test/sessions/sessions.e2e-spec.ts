@@ -93,6 +93,28 @@ describe('attendance and homework via commands', () => {
     expect(await one(w.accessToken, 'attendance.mark', { ...k, date: tomorrow, status: 'present' })).toMatchObject({ status: 'applied' });
   });
 
+  it("the 'at most tomorrow' bound follows the tenant time zone (Kiritimati UTC+14 vs Pago Pago UTC-11)", async () => {
+    const w = await world('a@mail.com');
+    const k = { studentId: w.studentId, groupId: w.groupId };
+    const tomorrowIn = async (tz: string) =>
+      (await tdb.owner.query("select to_char((now() at time zone $1)::date + 1, 'YYYY-MM-DD') as d", [tz])).rows[0].d as string;
+    const setZone = async (timezone: string) =>
+      expect(await one(w.accessToken, 'profile.patch', { fields: { timezone } })).toMatchObject({ status: 'applied' });
+    // Kiritimati's date is always 1 or 2 days ahead of Pago Pago's (25 h apart), so its "tomorrow"
+    // is always beyond Pago Pago's: rejected there, accepted once the tenant is in Kiritimati.
+    for (let attempt = 0; ; attempt++) {
+      const kiriTomorrow = await tomorrowIn('Pacific/Kiritimati');
+      await setZone('Pacific/Pago_Pago');
+      const there = await one(w.accessToken, 'attendance.mark', { ...k, date: kiriTomorrow, status: 'present' });
+      await setZone('Pacific/Kiritimati');
+      const here = await one(w.accessToken, 'attendance.mark', { ...k, date: kiriTomorrow, status: 'present' });
+      if ((await tomorrowIn('Pacific/Kiritimati')) !== kiriTomorrow && attempt === 0) continue; // crossed midnight mid-test
+      expect(there).toMatchObject({ status: 'rejected', code: 'validation_failed' });
+      expect(here).toMatchObject({ status: 'applied' });
+      break;
+    }
+  });
+
   it('cross-tenant student is not_found, identical to a random id, and changes nothing in B', async () => {
     const a = await world('a@mail.com');
     const b = await world('b@mail.com');

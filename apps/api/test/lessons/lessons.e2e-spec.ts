@@ -5,7 +5,7 @@ import request from 'supertest';
 import { loadEnv } from '../../src/config/env';
 import { createTestApp } from '../support/app';
 import { createTestDb, TestDb } from '../support/db';
-import { cmd, postCommands, signupTeacher } from '../support/sync';
+import { cmd, postCommands, signupTeacher, staffSession } from '../support/sync';
 
 describe('lessons via commands', () => {
   let tdb: TestDb;
@@ -104,5 +104,17 @@ describe('lessons via commands', () => {
     await one(a.accessToken, 'lesson.create', { id: alias, ...scope, name: 'Algebra' });
     expect(await one(b.accessToken, 'lesson.patch', { id: alias, fields: { name: 'x' } })).toMatchObject({ code: 'not_found' });
     expect(await one(b.accessToken, 'entity.delete', { entity: 'lesson', id: alias })).toMatchObject({ code: 'not_found' });
+  });
+
+  it('the feed carries lessons only to users with view_exams', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const id = randomUUID();
+    await one(a.accessToken, 'lesson.create', { id, ...scope, name: 'Algebra' });
+    const without = await staffSession(app, a.accessToken, { email: 'no@mail.com', role: 'assistant', permissions: ['view_groups'] });
+    const withPerm = await staffSession(app, a.accessToken, { email: 'yes@mail.com', role: 'assistant', permissions: ['view_exams'] });
+    const lessonsIn = async (token: string) =>
+      (await request(app.getHttpServer()).get('/sync/changes?after=0').set(bearer(token))).body.changes.filter((c: { entity: string }) => c.entity === 'lessons');
+    expect(await lessonsIn(without)).toEqual([]);
+    expect(await lessonsIn(withPerm)).toEqual([expect.objectContaining({ id, op: 'upsert', data: expect.objectContaining({ name: 'Algebra' }) })]);
   });
 });

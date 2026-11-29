@@ -5,7 +5,7 @@ import request from 'supertest';
 import { loadEnv } from '../../src/config/env';
 import { createTestApp } from '../support/app';
 import { createTestDb, TestDb } from '../support/db';
-import { cmd, postCommands, signupTeacher } from '../support/sync';
+import { cmd, postCommands, signupTeacher, staffSession } from '../support/sync';
 
 describe('groups via commands', () => {
   let tdb: TestDb;
@@ -126,5 +126,18 @@ describe('groups via commands', () => {
 
   it('GET /groups requires view_groups', async () => {
     await http().get('/groups').expect(401);
+  });
+
+  it('the feed carries groups only to users with view_groups', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const id = randomUUID();
+    await one(a.accessToken, 'group.create', { id, ...base });
+    const without = await staffSession(app, a.accessToken, { email: 'no@mail.com', role: 'assistant', permissions: ['view_students'] });
+    const withPerm = await staffSession(app, a.accessToken, { email: 'yes@mail.com', role: 'assistant', permissions: ['view_groups'] });
+    const groupsIn = async (token: string) =>
+      (await http().get('/sync/changes?after=0').set(bearer(token))).body.changes.filter((c: { entity: string }) => c.entity === 'groups');
+    expect(await groupsIn(without)).toEqual([]);
+    expect(await groupsIn(withPerm)).toEqual([expect.objectContaining({ id, op: 'upsert', data: expect.objectContaining({ name: 'Math A' }) })]);
+    expect((await http().get('/groups').set(bearer(without))).status).toBe(403);
   });
 });

@@ -42,11 +42,17 @@ describe('students via commands', () => {
 
   it('student.create normalises phone, defaults, join date, and creates both access codes', async () => {
     const a = await signupTeacher(app, 'a@mail.com');
+    // "Today" exactly as the server computes it (DB clock, tenant zone), read on both sides
+    // of the request so a run across Cairo midnight still passes.
+    const cairoToday = async () =>
+      (await tdb.owner.query("select to_char((now() at time zone 'Africa/Cairo')::date, 'YYYY-MM-DD') as d")).rows[0].d as string;
+    const before = await cairoToday();
     const { r, id } = await make(a.accessToken, { parentPhone: '+20 101 234 5678' });
+    const after = await cairoToday();
     expect(r).toMatchObject({ status: 'applied', entityId: id });
     const v = await get(a.accessToken, id);
-    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
-    expect(v).toMatchObject({ id, name: 'Omar', parentPhone: '01012345678', phone: null, discountType: 'none', discountValue: '0.00', discountIsPercent: true, status: 'active', joinDate: today, deletedAt: null, isPrivate: false });
+    expect([before, after]).toContain(v.joinDate);
+    expect(v).toMatchObject({ id, name: 'Omar', parentPhone: '01012345678', phone: null, discountType: 'none', discountValue: '0.00', discountIsPercent: true, status: 'active', deletedAt: null, isPrivate: false });
     const codes = await tdb.owner.query('select scope from access_codes where student_id=$1 order by scope', [id]);
     expect(codes.rows).toEqual([{ scope: 'parent' }, { scope: 'student' }]);
   });

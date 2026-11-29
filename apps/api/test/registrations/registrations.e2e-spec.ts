@@ -101,6 +101,40 @@ describe('public registrations', () => {
     expect(typeof e.data.submittedAt).toBe('string');
   });
 
+  it('GET -> POST round trip: the served form token works after 4 s and not before, and expires after 2 h', async () => {
+    const a = await teacher('mr-ahmed');
+    const form = async () => (await http().get('/public/t/mr-ahmed/registration-form')).body.formToken as string;
+    const { formToken: _signed, ...rest } = body(a);
+    void _signed;
+
+    // Served at NOW, submitted 1 s later: too fast -> silent 202, nothing stored.
+    const early = await form();
+    now = NOW + 1_000;
+    expect((await submit('mr-ahmed', { ...rest, formToken: early })).status).toBe(202);
+    expect(await rows(a)).toHaveLength(0);
+
+    // Served at NOW, submitted 5 s later: stored.
+    now = NOW;
+    const ok = await form();
+    now = NOW + 5_000;
+    expect((await submit('mr-ahmed', { ...rest, formToken: ok })).status).toBe(202);
+    expect(await rows(a)).toHaveLength(1);
+
+    // Served at NOW, submitted after 2 h: expired -> 400.
+    now = NOW;
+    const stale = await form();
+    now = NOW + 2 * 3600_000 + 1_000;
+    const late = await submit('mr-ahmed', { ...body(a), formToken: stale });
+    expect([late.status, late.body.error?.code]).toEqual([400, 'validation_failed']);
+
+    // A token served for another teacher never works here.
+    now = NOW;
+    await teacher('ms-mona');
+    const foreign = (await http().get('/public/t/ms-mona/registration-form')).body.formToken as string;
+    now = NOW + 5_000;
+    expect((await submit('mr-ahmed', { ...body(a), formToken: foreign })).status).toBe(400);
+  });
+
   it('dedupes the same child (spaces/case) and keeps one row', async () => {
     const a = await teacher('mr-ahmed');
     expect((await submit('mr-ahmed', body(a, { name: 'Mona Ali Hassan' }))).status).toBe(202);
