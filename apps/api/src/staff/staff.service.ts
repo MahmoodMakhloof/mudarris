@@ -94,8 +94,10 @@ export class StaffService {
       assertWithinCaller(actor, cur.permissions);
 
       const role = patch.role ?? (cur.role as StaffRole);
-      // Changing only the role resets permissions to that role's preset.
-      const permissions: string[] = patch.permissions ?? (patch.role ? ROLE_PRESETS[patch.role] : cur.permissions);
+      // Actually changing the role (without explicit permissions) resets permissions to that role's preset;
+      // re-sending the current role keeps any custom permissions.
+      const roleChanged = patch.role !== undefined && patch.role !== cur.role;
+      const permissions: string[] = patch.permissions ?? (roleChanged ? ROLE_PRESETS[role] : cur.permissions);
       const status = patch.status ?? cur.status;
       assertWithinCaller(actor, permissions);
       await trx

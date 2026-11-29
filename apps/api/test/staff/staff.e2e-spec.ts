@@ -232,6 +232,28 @@ describe('staff & permissions', () => {
     expect((await http().patch(`/staff/${c.body.id}`).set(bearer(owner.accessToken)).send({ role: 'owner' })).status).toBe(400);
   });
 
+  it('PATCH with the unchanged role keeps custom permissions; an actual role change resets them', async () => {
+    const owner = await signup('owner@mail.com');
+    const c = await createStaff(owner.accessToken, {
+      email: 'cash@mail.com', displayName: 'C', role: 'cashier', permissions: ['view_reports'],
+    });
+    const same = await http().patch(`/staff/${c.body.id}`).set(bearer(owner.accessToken)).send({ role: 'cashier' });
+    expect(same.status).toBe(200);
+    expect(same.body.permissions).toEqual(['view_reports']);
+    const row = await tdb.owner.query('select role, permissions from memberships where user_id=$1', [c.body.id]);
+    expect(row.rows[0]).toEqual({ role: 'cashier', permissions: ['view_reports'] });
+    const changes = await tdb.owner.query("select 1 from audit_log where action = 'staff.permissions_changed'");
+    expect(changes.rowCount).toBe(0);
+    // An explicit permissions list still wins over the preset on a real role change.
+    const both = await http()
+      .patch(`/staff/${c.body.id}`)
+      .set(bearer(owner.accessToken))
+      .send({ role: 'assistant', permissions: ['view_students'] });
+    expect(both.body).toMatchObject({ role: 'assistant', permissions: ['view_students'] });
+    const reset = await http().patch(`/staff/${c.body.id}`).set(bearer(owner.accessToken)).send({ role: 'cashier' });
+    expect([...reset.body.permissions].sort()).toEqual([...ROLE_PRESETS.cashier].sort());
+  });
+
   it('owner membership cannot be edited or disabled (403); unknown or other-tenant id is 404', async () => {
     const a = await signup('owner-a@mail.com');
     const b = await signup('owner-b@mail.com');
