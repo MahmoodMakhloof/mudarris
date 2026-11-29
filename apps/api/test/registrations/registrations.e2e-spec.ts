@@ -162,6 +162,24 @@ describe('public registrations', () => {
     expect(r.status).toBe(429);
   });
 
+  it('bot and invalid submissions never consume the tenant budget', async () => {
+    const a = await teacher('mr-ahmed');
+    for (let i = 0; i < 65; i++) {
+      const extra = i % 2 ? { website: 'x' } : { name: 'abc' };
+      const r = await submit('mr-ahmed', body(a, extra));
+      expect([202, 400]).toContain(r.status);
+    }
+    expect((await submit('mr-ahmed', body(a))).status).toBe(202);
+    expect(await rows(a)).toHaveLength(1);
+  });
+
+  it('rejects a 3-emoji name (code points) with 400, not 500', async () => {
+    const a = await teacher('mr-ahmed');
+    const r = await submit('mr-ahmed', body(a, { name: '😀😀😀', areaName: '😀' }));
+    expect(r.status).toBe(400);
+    expect(r.body.error.code).toBe('validation_failed');
+  });
+
   it('limits waiting children per parent phone to 5', async () => {
     const a = await teacher('mr-ahmed');
     for (let i = 0; i < 5; i++) expect((await submit('mr-ahmed', body(a, { name: `Child Number ${i}` }), `10.4.0.${i}`)).status).toBe(202);

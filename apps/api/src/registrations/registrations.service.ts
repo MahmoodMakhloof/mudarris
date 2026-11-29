@@ -12,6 +12,7 @@ import type { DB } from '../db/schema';
 import { RateLimiter, rateLimited } from '../rate-limit/rate-limiter';
 import { SyncWriter } from '../sync/sync-writer';
 import { withTenant } from '../tenancy/with-tenant';
+import { ipBucket } from './ip-bucket';
 import { signFormToken, verifyFormToken } from './form-token';
 import { TURNSTILE_VERIFIER, type TurnstileVerifier } from './turnstile';
 
@@ -23,14 +24,18 @@ const phone = z.string().transform((s, ctx) => {
   return p as string;
 });
 
+/** Length in code points, matching Postgres char_length. */
+const cpLen = (min: number, max: number) =>
+  z.string().refine((s) => [...s].length >= min && [...s].length <= max, `must be ${min}-${max} characters`);
+
 const spaces = (s: string) => s.trim().replace(/\s+/g, ' ');
 
 const submitSchema = z.object({
-  name: z.string().transform(spaces).pipe(z.string().min(5).max(80)),
+  name: z.string().transform(spaces).pipe(cpLen(5, 80)),
   gradeYear: z.enum(GRADES),
   phone: z.union([phone, z.literal('').transform(() => null), z.null()]).optional(),
   parentPhone: phone,
-  areaName: z.string().transform(spaces).pipe(z.string().min(2).max(60)),
+  areaName: z.string().transform(spaces).pipe(cpLen(2, 60)),
   exemptionReason: z.string().trim().max(100).nullable().optional(),
   formToken: z.string().max(512),
   website: z.string().max(500).nullish(),
@@ -69,7 +74,8 @@ export class RegistrationsService {
             .executeTakeFirst(),
         )
       : undefined;
-    if (!tenantId || !profile || !profile.registration_open) throw apiError(404, 'not_found', 'Registration page not found');
+    if (!tenantId || !profile || !profile.registration_open)
+      throw apiError(404, 'not_found', 'Registration page not found');
     return { tenantId, gradesTaught: profile.grades_taught, exemptionReasons: profile.exemption_reasons };
   }
 
@@ -84,9 +90,9 @@ export class RegistrationsService {
   }
 
   async submit(slug: string, rawBody: unknown, ip: string) {
-    if (await this.limiter.hit(`reg:ip:${ip}`, 5, 10 * 60_000)) throw rateLimited('Too many registrations from this address');
+    if (await this.limiter.hit(`reg:ip:${ipBucket(ip)}`, 5, 10 * 60_000))
+      throw rateLimited('Too many registrations from this address');
     const p = await this.openProfile(slug);
-    if (await this.limiter.hit(`reg:t:${p.tenantId}`, 60, 3600_000)) throw rateLimited('Too many registrations for this page');
 
     const b = parseBody(submitSchema, rawBody);
     if (p.gradesTaught.length && !p.gradesTaught.includes(b.gradeYear)) {
@@ -97,7 +103,8 @@ export class RegistrationsService {
     }
 
     const tokenStatus = verifyFormToken(this.env.FORM_TOKEN_SECRET, b.formToken, p.tenantId, this.clock());
-    if (tokenStatus === 'invalid' || tokenStatus === 'expired') throw apiError(400, 'validation_failed', 'formToken: invalid or expired');
+    if (tokenStatus === 'invalid' || tokenStatus === 'expired')
+      throw apiError(400, 'validation_failed', 'formToken: invalid or expired');
 
     if (this.env.TURNSTILE_ENABLED && !(b.turnstileToken && (await this.turnstile.verify(b.turnstileToken, ip)))) {
       throw apiError(403, 'captcha_failed', 'Captcha verification failed');
@@ -107,37 +114,48 @@ export class RegistrationsService {
     if (b.website || tokenStatus === 'too_fast') return RECEIVED;
 
     const nameNorm = b.name.toLowerCase();
-    const outcome = await this.writer.run(p.tenantId, async (trx) => {
-      const dup = await trx
-        .selectFrom('pending_registrations')
-        .select('id')
-        .where('parent_phone', '=', b.parentPhone)
-        .where('name_norm', '=', nameNorm)
-        .executeTakeFirst();
-      if (dup) return 'duplicate' as const;
-      const waiting = await trx
-        .selectFrom('pending_registrations')
-        .select((eb) => eb.fn.countAll<string>().as('n'))
-        .where('parent_phone', '=', b.parentPhone)
-        .executeTakeFirstOrThrow();
-      if (Number(waiting.n) >= MAX_PENDING_PER_PARENT_PHONE) return 'too_many' as const;
-      await trx
-        .insertInto('pending_registrations')
-        .values({
-          id: newId(),
-          tenant_id: p.tenantId,
-          name: b.name,
-          name_norm: nameNorm,
-          grade_year: b.gradeYear,
-          phone: b.phone ?? null,
-          parent_phone: b.parentPhone,
-          area_name: b.areaName,
-          exemption_reason: b.exemptionReason || null,
-        })
-        .execute();
-      return 'created' as const;
-    });
-    if (outcome.result === 'too_many') throw apiError(422, 'too_many_pending', 'Too many waiting registrations for this parent phone');
+    const outcome = await this.writer
+      .run(p.tenantId, async (trx) => {
+        const dup = await trx
+          .selectFrom('pending_registrations')
+          .select('id')
+          .where('parent_phone', '=', b.parentPhone)
+          .where('name_norm', '=', nameNorm)
+          .executeTakeFirst();
+        if (dup) return 'duplicate' as const;
+        const waiting = await trx
+          .selectFrom('pending_registrations')
+          .select((eb) => eb.fn.countAll<string>().as('n'))
+          .where('parent_phone', '=', b.parentPhone)
+          .executeTakeFirstOrThrow();
+        if (Number(waiting.n) >= MAX_PENDING_PER_PARENT_PHONE) return 'too_many' as const;
+        // Only rows actually created count against the tenant's hourly budget (bots/duplicates never do).
+        if (await this.limiter.hit(`reg:t:${p.tenantId}`, 60, 3600_000)) return 'limited' as const;
+        await trx
+          .insertInto('pending_registrations')
+          .values({
+            id: newId(),
+            tenant_id: p.tenantId,
+            name: b.name,
+            name_norm: nameNorm,
+            grade_year: b.gradeYear,
+            phone: b.phone ?? null,
+            parent_phone: b.parentPhone,
+            area_name: b.areaName,
+            exemption_reason: b.exemptionReason || null,
+          })
+          .execute();
+        return 'created' as const;
+      })
+      .catch((err: unknown) => {
+        // A CHECK violation on this anonymous route is bad input, never a 500.
+        if ((err as { code?: string }).code === '23514')
+          throw apiError(400, 'validation_failed', 'invalid registration data');
+        throw err;
+      });
+    if (outcome.result === 'limited') throw rateLimited('Too many registrations for this page');
+    if (outcome.result === 'too_many')
+      throw apiError(422, 'too_many_pending', 'Too many waiting registrations for this parent phone');
     return RECEIVED;
   }
 }
