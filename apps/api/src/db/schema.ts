@@ -1,6 +1,12 @@
 import type { ColumnType, Generated } from 'kysely';
 
+// timestamptz columns: pg returns Date; inserts/updates accept Date or an ISO string.
+/** NOT NULL with a DB default (optional on insert). */
 type Timestamp = ColumnType<Date, Date | string | undefined, Date | string>;
+/** NOT NULL without a default (required on insert). */
+type RequiredTimestamp = ColumnType<Date, Date | string, Date | string>;
+/** Nullable (optional on insert, defaults to NULL). */
+type NullableTimestamp = ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
 type Uuid = string;
 
 export interface TenantsTable {
@@ -26,7 +32,7 @@ export interface MembershipsTable {
   user_id: Uuid;
   role: 'owner' | 'supervisor' | 'cashier' | 'assistant';
   permissions: Generated<string[]>;
-  status: Generated<string>;
+  status: Generated<'active' | 'disabled'>;
 }
 
 export interface RefreshTokensTable {
@@ -34,9 +40,9 @@ export interface RefreshTokensTable {
   user_id: Uuid;
   family_id: Uuid;
   token_hash: Buffer;
-  expires_at: Date | string;
-  rotated_at: Date | string | null;
-  revoked_at: Date | string | null;
+  expires_at: RequiredTimestamp;
+  rotated_at: NullableTimestamp;
+  revoked_at: NullableTimestamp;
   device_name: string | null;
 }
 
@@ -57,7 +63,7 @@ export interface AccessCodesTable {
   code_enc: Buffer;
   active: Generated<boolean>;
   created_at: Timestamp;
-  rotated_at: Date | string | null;
+  rotated_at: NullableTimestamp;
 }
 
 export interface FamilyDevicesTable {
@@ -66,8 +72,8 @@ export interface FamilyDevicesTable {
   access_code_id: Uuid;
   token_hash: Buffer;
   device_name: string | null;
-  last_seen_at: Date | string | null;
-  revoked_at: Date | string | null;
+  last_seen_at: NullableTimestamp;
+  revoked_at: NullableTimestamp;
 }
 
 export interface AuditLogTable {
