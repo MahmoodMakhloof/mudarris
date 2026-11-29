@@ -64,6 +64,19 @@ describe('migrations', () => {
     }
   });
 
+  it('memberships: one tenant per user, status limited to active/disabled', async () => {
+    const [a, b, u] = [randomUUID(), randomUUID(), randomUUID()];
+    await db.owner.query('insert into tenants(id, display_name) values ($1,$2),($3,$4)', [a, 'A', b, 'B']);
+    await db.owner.query("insert into staff_users(id, email, password_hash, display_name) values ($1,'u@x.com','h','U')", [u]);
+    await db.owner.query("insert into memberships(id, tenant_id, user_id, role) values ($1,$2,$3,'owner')", [randomUUID(), a, u]);
+    await expect(
+      db.owner.query("insert into memberships(id, tenant_id, user_id, role) values ($1,$2,$3,'cashier')", [randomUUID(), b, u]),
+    ).rejects.toThrow(/memberships_user_id_key/);
+    await expect(db.owner.query("update memberships set status = 'banned' where user_id = $1", [u])).rejects.toThrow(
+      /memberships_status_check/,
+    );
+  });
+
   it('lets audit_log take tenant-less inserts but never reads them back', async () => {
     await db.app.query(
       "insert into audit_log(id, actor_type, action, entity) values ($1,'anonymous','login.failed','user')",

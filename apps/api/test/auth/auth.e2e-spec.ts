@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import Redis from 'ioredis';
+import { sign } from 'jsonwebtoken';
 import request from 'supertest';
 import { loadEnv } from '../../src/config/env';
 import { Permission } from '../../src/permissions/permission.enum';
@@ -142,6 +143,21 @@ describe('staff auth', () => {
     expect(out.status).toBe(204);
     const res = await http().post('/auth/refresh').send({ refreshToken: s.body.refreshToken });
     expect(res.status).toBe(401);
+  });
+
+  it('a JWT whose tid is not the user\'s membership tenant -> 401 (no cross-tenant role reuse)', async () => {
+    const a = await signup('a@mail.com');
+    const b = await signup('b@mail.com');
+    const forged = sign(
+      { sub: a.body.user.id, tid: b.body.tenant.id, role: 'owner', perms: [] },
+      loadEnv().JWT_SECRET,
+      { algorithm: 'HS256', expiresIn: 60 },
+    );
+    const res = await http().get('/auth/me').set('Authorization', `Bearer ${forged}`);
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe('unauthorized');
+    const students = await http().get('/students').set('Authorization', `Bearer ${forged}`);
+    expect(students.status).toBe(401);
   });
 
   it('missing access token -> 401 unauthorized', async () => {

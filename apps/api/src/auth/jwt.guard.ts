@@ -32,14 +32,22 @@ export class JwtGuard implements CanActivate {
       throw apiError(401, 'unauthorized', 'Invalid or expired access token');
     }
     // One query: password flag + membership status (memberships is RLS-forced, hence the definer function).
-    const r = await sql<{ must_change_password: boolean; status: string | null; role: string | null; permissions: string[] | null }>`
-      select u.must_change_password, m.status, m.role, m.permissions
+    const r = await sql<{
+      must_change_password: boolean;
+      tenant_id: string | null;
+      status: string | null;
+      role: string | null;
+      permissions: string[] | null;
+    }>`
+      select u.must_change_password, m.tenant_id, m.status, m.role, m.permissions
       from staff_users u
       left join lateral auth_membership_for_user(u.id) m on true
       where u.id = ${claims.sub}::uuid`.execute(this.db);
     const user = r.rows[0];
     if (!user) throw apiError(401, 'unauthorized', 'Unknown user');
     if (user.status !== 'active') throw apiError(401, 'unauthorized', 'Account is not active');
+    // Role/permissions below belong to this membership: never pair them with a different tenant.
+    if (user.tenant_id !== claims.tid) throw apiError(401, 'unauthorized', 'Token tenant does not match membership');
     const allowed = this.reflector.getAllAndOverride<boolean>(ALLOW_MUST_CHANGE_PASSWORD, [
       ctx.getHandler(),
       ctx.getClass(),
