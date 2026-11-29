@@ -1,6 +1,8 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
+import { sql } from 'kysely';
 import { z } from 'zod';
 import { UUID_RE } from '../../common/uuid';
+import { loadStudentViews } from '../../students/student.view';
 import { Permission } from '../../permissions/permission.enum';
 import { CommandRegistry } from './command.registry';
 import { type CommandContext, CommandRejection } from './command.types';
@@ -11,7 +13,7 @@ interface Deleter {
   run(ctx: CommandContext, id: string): Promise<void>;
 }
 
-const audit = (ctx: CommandContext, action: 'group.deleted' | 'lesson.deleted', entity: string, id: string) =>
+const audit = (ctx: CommandContext, action: 'group.deleted' | 'lesson.deleted' | 'student.deleted', entity: string, id: string, data?: object) =>
   ctx.audit.record(ctx.trx, {
     tenantId: ctx.tenantId,
     actorType: 'staff',
@@ -19,9 +21,10 @@ const audit = (ctx: CommandContext, action: 'group.deleted' | 'lesson.deleted', 
     action,
     entity,
     entityId: id,
+    data,
   });
 
-/** Per-entity deleters. Task 7 adds `student` here. */
+/** Per-entity deleters. */
 const DELETERS: Record<string, Deleter> = {
   group: {
     permission: Permission.EditGroups,
@@ -32,6 +35,16 @@ const DELETERS: Record<string, Deleter> = {
         await ctx.trx.updateTable('groups').set({ status: 'deleted' }).where('id', '=', id).execute();
         await audit(ctx, 'group.deleted', 'group', id);
       }
+    },
+  },
+  student: {
+    permission: Permission.DeleteStudents,
+    async run(ctx, id) {
+      const [before] = await loadStudentViews(ctx.trx, [id]);
+      if (!before) throw new CommandRejection('not_found', 'Student not found');
+      if (before.deletedAt) return; // already deleted: idempotent
+      await ctx.trx.updateTable('students').set({ deleted_at: sql<Date>`now()` }).where('id', '=', id).execute();
+      await audit(ctx, 'student.deleted', 'student', id, { before });
     },
   },
   lesson: {

@@ -1,21 +1,31 @@
 import { INestApplication } from '@nestjs/common';
+import Redis from 'ioredis';
 import request from 'supertest';
+import { loadEnv } from '../../src/config/env';
 import { createTestApp } from '../support/app';
 import { createTestDb, TestDb } from '../support/db';
 
 describe('students', () => {
   let tdb: TestDb;
   let app: INestApplication;
+  let redis: Redis;
+  let prefix: string;
 
   beforeAll(async () => {
     tdb = await createTestDb();
-    ({ app } = await createTestApp(tdb));
+    ({ app, rateLimitPrefix: prefix } = await createTestApp(tdb));
+    redis = new Redis(loadEnv().REDIS_URL);
   });
   afterAll(async () => {
     await app?.close();
+    await redis?.quit();
     await tdb?.destroy();
   });
-  beforeEach(() => tdb.truncate());
+  beforeEach(async () => {
+    await tdb.truncate();
+    const keys = await redis.keys(`${prefix}:*`);
+    if (keys.length) await redis.del(...keys);
+  });
 
   const http = () => request(app.getHttpServer());
   const bearer = (t: string) => ({ Authorization: `Bearer ${t}` });

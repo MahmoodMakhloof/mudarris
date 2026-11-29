@@ -52,6 +52,23 @@ export interface StudentsTable {
   tenant_id: Uuid;
   name: string;
   card_code: string;
+  phone: string | null;
+  parent_name: string | null;
+  parent_phone: string | null;
+  group_id: string | null;
+  discount_type: Generated<'none' | 'sibling' | 'free' | 'custom'>;
+  discount_value: ColumnType<string, string | undefined, string>;
+  discount_is_percent: Generated<boolean>;
+  exemption_reason: string | null;
+  family_id: string | null;
+  is_private: Generated<boolean>;
+  custom_monthly_fee: string | null;
+  private_schedule: unknown | null;
+  status: Generated<'active' | 'inactive' | 'suspended'>;
+  notes: string | null;
+  /** `date`; selected as YYYY-MM-DD text (see student.view.ts). */
+  join_date: string | null;
+  deleted_at: NullableTimestamp;
   created_at: Timestamp;
   /** Server time; stamped by the sync_touch_updated_at trigger. */
   updated_at: Timestamp;

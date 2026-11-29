@@ -11,7 +11,7 @@ import { GroupsService } from './groups.service';
 const uuid = z.string().regex(UUID_RE, 'must be a uuid');
 const money = z.string().regex(/^\d{1,10}(\.\d{1,2})?$/, 'must be a decimal string like "250.00"');
 
-const scheduleItem = z
+export const scheduleItem = z
   .object({
     day: z.enum(['saturday', 'sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday']),
     time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be HH:MM (24h)'),
