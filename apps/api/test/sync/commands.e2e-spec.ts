@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { INestApplication, Injectable, OnModuleInit } from '@nestjs/common';
 import Redis from 'ioredis';
 import request from 'supertest';
+import { sql } from 'kysely';
 import { z } from 'zod';
 import { apiError } from '../../src/common/api-error';
 import { loadEnv } from '../../src/config/env';
@@ -58,6 +59,33 @@ class ThrowingSchemaCommands implements OnModuleInit {
   }
 }
 
+/** Test-only handlers: a Postgres data exception (class 22) and transient 408/429 HttpExceptions. */
+@Injectable()
+class DataExceptionCommands implements OnModuleInit {
+  constructor(private readonly registry: CommandRegistry) {}
+  onModuleInit(): void {
+    this.registry.register({
+      type: 'test.year_zero',
+      permission: null,
+      schema: z.object({}),
+      apply: async (ctx) => {
+        await sql`select '0000-01-01'::date`.execute(ctx.trx); // 22008 datetime_field_overflow
+        return {};
+      },
+    });
+    for (const status of [408, 429]) {
+      this.registry.register({
+        type: `test.http${status}`,
+        permission: null,
+        schema: z.object({}),
+        apply: async () => {
+          throw apiError(status, status === 429 ? 'rate_limited' : 'timeout', 'Try later');
+        },
+      });
+    }
+  }
+}
+
 describe('POST /sync/commands', () => {
   let tdb: TestDb;
   let app: INestApplication;
@@ -66,7 +94,7 @@ describe('POST /sync/commands', () => {
 
   beforeAll(async () => {
     tdb = await createTestDb();
-    ({ app, rateLimitPrefix: prefix } = await createTestApp(tdb, { providers: [BoomCommands, NotFoundCommands, ThrowingSchemaCommands] }));
+    ({ app, rateLimitPrefix: prefix } = await createTestApp(tdb, { providers: [BoomCommands, NotFoundCommands, ThrowingSchemaCommands, DataExceptionCommands] }));
     redis = new Redis(loadEnv().REDIS_URL);
   });
   afterAll(async () => {
@@ -200,24 +228,94 @@ describe('POST /sync/commands', () => {
     expect(r.body.seq).toBe(4);
   });
 
-  it('validates the envelope: 0 or 101 commands, bad ids/timestamps -> 400; 401 without a token', async () => {
+  it('validates the envelope: not an object, 0 or 101 commands, non-object entries, bad commandIds -> 400; 401 without a token', async () => {
     const a = await signupTeacher(app, 'a@mail.com');
     const id = await addStudent(a.accessToken, 'Omar');
     const many = Array.from({ length: 101 }, () => cmd('student.patch', { id, fields: { name: 'X' } }));
-    const bad = [
+    const bad: unknown[] = [
       { commands: [] },
       { commands: many },
+      { commands: 'nope' },
+      { commands: [42] },
       { commands: [{ ...cmd('student.patch', {}), commandId: 'nope' }] },
-      { commands: [{ ...cmd('student.patch', {}), clientTs: 'yesterday' }] },
-      { commands: [{ commandId: randomUUID(), type: 'student.patch', clientTs: new Date().toISOString() }] },
+      { commands: [{ type: 'student.patch', payload: {}, clientTs: new Date().toISOString() }] },
       {},
+      [],
     ];
     for (const body of bad) {
-      const r = await http().post('/sync/commands').set(bearer(a.accessToken)).send(body);
+      const r = await http().post('/sync/commands').set(bearer(a.accessToken)).send(body as object);
       expect([r.status, r.body.error?.code]).toEqual([400, 'validation_failed']);
     }
     expect((await counts(a.tenantId)).commands).toBe(0);
     expect((await http().post('/sync/commands').send({ commands: [] })).status).toBe(401);
+  });
+
+  it('a bad type, missing payload or bad clientTs is a per-command stored rejection, not a whole-batch 400', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const id = await addStudent(a.accessToken, 'Omar');
+    const good = cmd('student.patch', { id, fields: { name: 'Omar A' } });
+    const batch = [
+      { ...cmd('student.patch', { id, fields: { name: 'X' } }), clientTs: 'yesterday' },
+      { ...cmd('student.patch', { id, fields: { name: 'Y' } }), clientTs: '0000-01-01T00:00:00Z' }, // Postgres rejects year 0
+      { ...cmd('student.patch', { id, fields: { name: 'Z' } }), type: 5 },
+      { ...cmd('student.patch', {}), type: '' },
+      { commandId: randomUUID(), type: 'student.patch', clientTs: new Date().toISOString() }, // no payload
+      good,
+    ];
+    const send = () => http().post('/sync/commands').set(bearer(a.accessToken)).send({ commands: batch });
+    const r = await send();
+    expect(r.status).toBe(200);
+    expect(r.body.results.map((x: { status: string; code?: string }) => [x.status, x.code])).toEqual([
+      ['rejected', 'validation_failed'],
+      ['rejected', 'validation_failed'],
+      ['rejected', 'validation_failed'],
+      ['rejected', 'validation_failed'],
+      ['rejected', 'validation_failed'],
+      ['applied', undefined],
+    ]);
+    expect(r.body.results[0].message).toMatch(/clientTs/);
+    expect(r.body.results[2].message).toMatch(/type/);
+    expect(r.body.results[4].message).toMatch(/payload/);
+    expect(await nameOf(a.accessToken, id)).toBe('Omar A');
+    expect((await counts(a.tenantId)).commands).toBe(6);
+    // Replay-stable: the identical batch returns the stored rejections.
+    const again = await send();
+    expect(again.body.results.map((x: { replayed?: boolean }) => x.replayed)).toEqual([true, true, true, true, true, true]);
+    expect(again.body.results.map((x: { code?: string }) => x.code)).toEqual(r.body.results.map((x: { code?: string }) => x.code));
+    expect((await counts(a.tenantId)).commands).toBe(6);
+  });
+
+  it('a Postgres data exception (class 22) is a stored validation_failed, never retry (I1)', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const c = cmd('test.year_zero', {});
+    const r = await postCommands(app, a.accessToken, [c, cmd('test.year_zero', {})]);
+    expect(r.body.results.map((x) => [x.status, x.code])).toEqual([['rejected', 'validation_failed'], ['rejected', 'validation_failed']]);
+    const again = await postCommands(app, a.accessToken, [c]);
+    expect(again.body.results[0]).toMatchObject({ status: 'rejected', code: 'validation_failed', replayed: true });
+  });
+
+  it('a year-0 attendance date is a stored validation_failed, replay-stable (I1)', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const studentId = await addStudent(a.accessToken, 'Omar');
+    const groupId = randomUUID();
+    await postCommands(app, a.accessToken, [
+      cmd('group.create', { id: groupId, name: 'G', subject: 'Math', stage: 'secondary', gradeYear: '1st_secondary' }),
+    ]);
+    const c = cmd('attendance.mark', { studentId, groupId, date: '0000-01-01', status: 'present' });
+    const r = await postCommands(app, a.accessToken, [c]);
+    expect(r.body.results[0]).toMatchObject({ status: 'rejected', code: 'validation_failed' });
+    const again = await postCommands(app, a.accessToken, [c]);
+    expect(again.body.results[0]).toMatchObject({ status: 'rejected', code: 'validation_failed', replayed: true });
+    expect((await tdb.owner.query('select count(*)::int as n from attendance')).rows[0].n).toBe(0);
+  });
+
+  it('408 / 429 HttpExceptions from reused service code are transient: retry, not stored', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    for (const type of ['test.http408', 'test.http429']) {
+      const r = await postCommands(app, a.accessToken, [cmd(type, {})]);
+      expect(r.body.results[0].status).toBe('retry');
+    }
+    expect((await counts(a.tenantId)).commands).toBe(0);
   });
 
   it('accepts bodies up to 512 KB on this route only', async () => {

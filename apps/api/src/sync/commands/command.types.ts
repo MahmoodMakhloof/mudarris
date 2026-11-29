@@ -12,6 +12,11 @@ export interface CommandInput {
   payload: unknown;
   /** ISO-8601; stored, never compared with server time in 2a. */
   clientTs: string;
+  /**
+   * Set by the controller when `type`, `payload` or `clientTs` is malformed: the command
+   * is rejected `validation_failed` with this message (stored like any rejection).
+   */
+  invalid?: string;
 }
 
 export type CommandStatus = 'applied' | 'rejected' | 'retry';

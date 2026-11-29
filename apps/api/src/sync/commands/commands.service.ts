@@ -15,12 +15,15 @@ import { mapPgError } from './pg-errors';
 export const payloadHash = (type: string, payload: unknown): Buffer =>
   createHash('sha256').update(canonicalJson({ type, payload })).digest();
 
-/** CommandRejection, a 4xx HttpException from reused service code (R8), or a mapped pg error; else null (= retry). */
+/**
+ * CommandRejection, a 4xx HttpException from reused service code (R8), or a mapped pg
+ * error; else null (= retry). 408 and 429 are transient (timeout / rate limit), so retry.
+ */
 function toRejection(err: unknown): { code: string; message: string } | null {
   if (err instanceof CommandRejection) return { code: err.code, message: err.message };
   if (err instanceof HttpException) {
     const status = err.getStatus();
-    if (status < 400 || status >= 500) return null;
+    if (status < 400 || status >= 500 || status === 408 || status === 429) return null;
     const body = err.getResponse();
     const b = typeof body === 'object' && body !== null ? (body as { code?: unknown; error?: { code?: unknown } }) : {};
     const code = typeof b.code === 'string' ? b.code : typeof b.error?.code === 'string' ? b.error.code : 'validation_failed';
@@ -104,6 +107,7 @@ export class CommandsService {
 
   /** Runs one command's checks and handler; throws CommandRejection / pg errors to reject. */
   private async applyOne(trx: Transaction<DB>, actor: AccessClaims, c: CommandInput): Promise<Stored> {
+    if (c.invalid !== undefined) throw new CommandRejection('validation_failed', c.invalid);
     const handler = this.registry.get(c.type);
     if (!handler) throw new CommandRejection('unknown_command', `Unknown command type: ${c.type}`);
     // R10: a schema that throws (e.g. a refine) is a validation failure, never a retry that blocks the device queue.
