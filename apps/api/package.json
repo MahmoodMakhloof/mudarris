@@ -17,7 +17,9 @@
     "@nestjs/common": "^11.2.12",
     "@nestjs/core": "^11.2.12",
     "@nestjs/platform-express": "^11.2.12",
+    "@nestjs/platform-ws": "^11.2.12",
     "@nestjs/throttler": "^6.8.0",
+    "@nestjs/websockets": "^11.2.12",
     "argon2": "^0.45.2",
     "dotenv": "^18.0.10",
     "express": "5.2.1",
@@ -28,6 +30,7 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "uuid": "^11.1.1",
+    "ws": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -40,6 +43,7 @@
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
     "@types/supertest": "^7.2.1",
+    "@types/ws": "^8.18.2",
     "eslint": "^10.16.0",
     "globals": "^17.14.0",
     "jest": "^30.5.2",

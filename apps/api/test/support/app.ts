@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { INestApplication, Provider, Type } from '@nestjs/common';
+import { WsAdapter } from '@nestjs/platform-ws';
 import { Test } from '@nestjs/testing';
 import { AppModule } from '../../src/app.module';
 import { type Env, loadEnv } from '../../src/config/env';
@@ -38,6 +39,7 @@ export async function createTestApp(
   for (const o of opts.overrides ?? []) builder = builder.overrideProvider(o.token).useValue(o.value);
   const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication();
+  app.useWebSocketAdapter(new WsAdapter(app));
   applyProxySettings(app, env);
   applyBodyParsers(app);
   await app.init();

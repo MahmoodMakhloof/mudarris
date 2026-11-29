@@ -1,0 +1,165 @@
+import { randomUUID } from 'node:crypto';
+import { AddressInfo } from 'node:net';
+import { INestApplication } from '@nestjs/common';
+import Redis from 'ioredis';
+import request from 'supertest';
+import WebSocket from 'ws';
+import { loadEnv } from '../../src/config/env';
+import { SYNC_WS_AUTH_TIMEOUT_MS } from '../../src/sync/ws/sync.gateway';
+import { createTestApp } from '../support/app';
+import { createTestDb, TestDb } from '../support/db';
+import { cmd, postCommands, signupTeacher } from '../support/sync';
+
+type Frame = Record<string, unknown>;
+
+describe('WebSocket /sync/ws', () => {
+  let tdb: TestDb;
+  let app: INestApplication;
+  let redis: Redis;
+  let prefix: string;
+  let port: number;
+  const open: WebSocket[] = [];
+
+  beforeAll(async () => {
+    tdb = await createTestDb();
+    ({ app, rateLimitPrefix: prefix } = await createTestApp(tdb, {
+      overrides: [{ token: SYNC_WS_AUTH_TIMEOUT_MS, value: 200 }],
+    }));
+    await app.listen(0);
+    port = (app.getHttpServer().address() as AddressInfo).port;
+    redis = new Redis(loadEnv().REDIS_URL);
+  });
+  afterAll(async () => {
+    for (const s of open) s.terminate();
+    await app?.close();
+    await redis?.quit();
+    await tdb?.destroy();
+  });
+  beforeEach(async () => {
+    await tdb.truncate();
+    const keys = await redis.keys(`${prefix}:*`);
+    if (keys.length) await redis.del(...keys);
+  });
+
+  const http = () => request(app.getHttpServer());
+  const bearer = (t: string) => ({ Authorization: `Bearer ${t}` });
+
+  /** Connects and collects frames; `closed` resolves with the close code. */
+  function connect() {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/sync/ws`);
+    open.push(ws);
+    const frames: Frame[] = [];
+    const waiters: (() => void)[] = [];
+    ws.on('message', (d) => {
+      frames.push(JSON.parse(d.toString()));
+      waiters.splice(0).forEach((w) => w());
+    });
+    const closed = new Promise<number>((res) => ws.on('close', (c) => res(c)));
+    const opened = new Promise<void>((res, rej) => {
+      ws.on('open', () => res());
+      ws.on('error', rej);
+    });
+    const next = (ms: number): Promise<Frame | null> =>
+      new Promise((res) => {
+        if (frames.length) return res(frames.shift()!);
+        const t = setTimeout(() => res(null), ms);
+        waiters.push(() => {
+          clearTimeout(t);
+          res(frames.shift() ?? null);
+        });
+      });
+    return { ws, opened, closed, next };
+  }
+  async function authed(token: string) {
+    const c = connect();
+    await c.opened;
+    c.ws.send(JSON.stringify({ type: 'auth', token }));
+    return c;
+  }
+  const addStudent = async (token: string, name = 'Omar') => {
+    const r = await http().post('/students').set(bearer(token)).send({ name });
+    expect(r.status).toBe(201);
+  };
+
+  it('hello with the tenant seq, then a changes nudge after a write', async () => {
+    const t = await signupTeacher(app, 'a@mail.com');
+    const c = await authed(t.accessToken);
+    const hello = await c.next(2000);
+    expect(hello).toMatchObject({ type: 'hello' });
+    const head = hello!.seq as number;
+    expect(head).toBe((await http().get('/sync/changes?after=0').set(bearer(t.accessToken))).body.next);
+    await addStudent(t.accessToken);
+    expect(await c.next(2000)).toEqual({ type: 'changes', seq: head + 1 });
+  });
+
+  it("another tenant's socket receives nothing", async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const b = await signupTeacher(app, 'b@mail.com');
+    const cb = await authed(b.accessToken);
+    expect((await cb.next(2000))?.type).toBe('hello');
+    await addStudent(a.accessToken);
+    expect(await cb.next(500)).toBeNull();
+  });
+
+  it('invalid token, non-auth first frame and missing auth all close with 4401', async () => {
+    const bad = connect();
+    await bad.opened;
+    bad.ws.send(JSON.stringify({ type: 'auth', token: 'nope' }));
+    expect(await bad.closed).toBe(4401);
+
+    const other = connect();
+    await other.opened;
+    other.ws.send(JSON.stringify({ type: 'ping' }));
+    expect(await other.closed).toBe(4401);
+
+    const silent = connect();
+    await silent.opened;
+    expect(await silent.closed).toBe(4401);
+  });
+
+  it('a family device token is rejected', async () => {
+    const t = await signupTeacher(app, 'a@mail.com');
+    const s = await http().post('/students').set(bearer(t.accessToken)).send({ name: 'Omar' });
+    const codes = await http().get(`/students/${s.body.id}/access-codes`).set(bearer(t.accessToken));
+    const red = await http().post('/family/redeem').send({ code: codes.body.parent, deviceName: 'Phone' });
+    expect(red.status).toBe(200);
+    const c = await authed(red.body.deviceToken);
+    expect(await c.closed).toBe(4401);
+  });
+
+  it("a disabled assistant's still-valid access token is rejected", async () => {
+    const owner = await signupTeacher(app, 'a@mail.com');
+    const created = await http()
+      .post('/staff')
+      .set(bearer(owner.accessToken))
+      .send({ email: 'asst@mail.com', displayName: 'A', role: 'assistant', permissions: ['view_groups'] });
+    const initial = created.body.initialPassword;
+    const l = await http().post('/auth/login').send({ email: 'asst@mail.com', password: initial });
+    await http()
+      .post('/auth/change-password')
+      .set(bearer(l.body.accessToken))
+      .send({ currentPassword: initial, newPassword: 'newsecret123', refreshToken: l.body.refreshToken })
+      .expect(204);
+    const rf = await http().post('/auth/refresh').send({ refreshToken: l.body.refreshToken });
+    const token = rf.body.accessToken;
+    const ok = await authed(token);
+    expect((await ok.next(2000))?.type).toBe('hello');
+    ok.ws.close();
+    await http().patch(`/staff/${created.body.id}`).set(bearer(owner.accessToken)).send({ status: 'disabled' }).expect(200);
+    const c = await authed(token);
+    expect(await c.closed).toBe(4401);
+  });
+
+  it('a replayed batch produces no second nudge', async () => {
+    const t = await signupTeacher(app, 'a@mail.com');
+    const c = await authed(t.accessToken);
+    await c.next(2000);
+    const batch = [cmd('student.create', { id: randomUUID(), cardCode: 'ABCD2345', name: 'Omar' })];
+    const first = await postCommands(app, t.accessToken, batch);
+    expect(first.body.results[0].status).toBe('applied');
+    expect((await c.next(2000))?.type).toBe('changes');
+    const again = await postCommands(app, t.accessToken, batch);
+    expect(again.body.results[0]).toMatchObject({ replayed: true });
+    expect(await c.next(500)).toBeNull();
+  });
+});
