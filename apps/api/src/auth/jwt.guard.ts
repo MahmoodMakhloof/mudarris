@@ -32,8 +32,8 @@ export class JwtGuard implements CanActivate {
       throw apiError(401, 'unauthorized', 'Invalid or expired access token');
     }
     // One query: password flag + membership status (memberships is RLS-forced, hence the definer function).
-    const r = await sql<{ must_change_password: boolean; status: string | null }>`
-      select u.must_change_password, m.status
+    const r = await sql<{ must_change_password: boolean; status: string | null; role: string | null; permissions: string[] | null }>`
+      select u.must_change_password, m.status, m.role, m.permissions
       from staff_users u
       left join lateral auth_membership_for_user(u.id) m on true
       where u.id = ${claims.sub}::uuid`.execute(this.db);
@@ -47,7 +47,8 @@ export class JwtGuard implements CanActivate {
     if (user.must_change_password && !allowed) {
       throw apiError(403, 'must_change_password', 'Password change required');
     }
-    req.user = { sub: claims.sub, tid: claims.tid, role: claims.role, perms: claims.perms };
+    // Role/permissions come from the DB row read above, never from the (up to 15 min stale) JWT.
+    req.user = { sub: claims.sub, tid: claims.tid, role: user.role ?? claims.role, perms: user.permissions ?? [] };
     return true;
   }
 }

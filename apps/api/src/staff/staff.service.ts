@@ -16,6 +16,11 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 // No 0/O/1/l/I: the owner reads this out to the new assistant.
 const PASSWORD_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
 const generatePassword = () => Array.from({ length: 10 }, () => PASSWORD_ALPHABET[randomInt(PASSWORD_ALPHABET.length)]).join('');
+/** Non-owners may only hand out / touch access that is a subset of their own (current, DB-read) permissions. */
+const assertWithinCaller = (actor: AccessClaims, perms: readonly string[]) => {
+  if (actor.role === 'owner') return;
+  if (!perms.every((p) => actor.perms.includes(p))) throw apiError(403, 'forbidden', 'You cannot grant or change access beyond your own');
+};
 const isUniqueViolation = (e: unknown) => (e as { code?: string })?.code === '23505';
 
 export interface PatchInput {
@@ -36,6 +41,7 @@ export class StaffService {
     const initialPassword = generatePassword();
     const passwordHash = await hashPassword(initialPassword);
     const permissions = input.permissions ?? ROLE_PRESETS[input.role];
+    assertWithinCaller(actor, permissions);
     try {
       await withTenant(this.db, actor.tid, async (trx) => {
         await trx
@@ -87,11 +93,13 @@ export class StaffService {
       if (!cur) throw apiError(404, 'not_found', 'Staff member not found');
       if (cur.role === 'owner') throw apiError(403, 'forbidden', 'The owner cannot be edited');
       if (userId === actor.sub) throw apiError(403, 'forbidden', 'You cannot edit your own access');
+      assertWithinCaller(actor, cur.permissions);
 
       const role = patch.role ?? (cur.role as StaffRole);
       // Changing only the role resets permissions to that role's preset.
       const permissions: string[] = patch.permissions ?? (patch.role ? ROLE_PRESETS[patch.role] : cur.permissions);
       const status = patch.status ?? cur.status;
+      assertWithinCaller(actor, permissions);
       await trx
         .updateTable('memberships')
         .set({ role, permissions: [...permissions], status })

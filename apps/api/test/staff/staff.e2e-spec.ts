@@ -229,4 +229,56 @@ describe('staff & permissions', () => {
     expect(r.rows[1].data.before.permissions.sort()).toEqual([...ROLE_PRESETS.cashier].sort());
     expect(r.rows[1].data.after.permissions).toEqual(['view_students']);
   });
+
+  describe('delegated manage_employees holder cannot escalate', () => {
+    async function holder(owner: { accessToken: string }, perms = ['view_students', 'manage_employees']) {
+      const c = await createStaff(owner.accessToken, { email: 'h@mail.com', displayName: 'H', role: 'cashier', permissions: perms });
+      const s = await activeStaffSession('h@mail.com', c.body.initialPassword);
+      return { id: c.body.id as string, ...s };
+    }
+
+    it('POST: supervisor / extra permissions 403; subset 201', async () => {
+      const owner = await signup('owner@mail.com');
+      const h = await holder(owner);
+      const sup = await createStaff(h.accessToken, { email: 's@mail.com', displayName: 'S', role: 'supervisor' });
+      expect(sup.status).toBe(403);
+      expect(sup.body.error.code).toBe('forbidden');
+      const extra = await createStaff(h.accessToken, { email: 's@mail.com', displayName: 'S', role: 'cashier', permissions: ['view_students', 'view_reports'] });
+      expect(extra.status).toBe(403);
+      const none = await tdb.owner.query("select 1 from staff_users where email='s@mail.com'");
+      expect(none.rowCount).toBe(0);
+      const ok = await createStaff(h.accessToken, { email: 's@mail.com', displayName: 'S', role: 'cashier', permissions: ['view_students'] });
+      expect(ok.status).toBe(201);
+    });
+
+    it('PATCH: granting beyond own 403; touching a more-powerful target 403; self-edit 403', async () => {
+      const owner = await signup('owner@mail.com');
+      const h = await holder(owner);
+      const low = await createStaff(owner.accessToken, { email: 'l@mail.com', displayName: 'L', role: 'cashier', permissions: ['view_students'] });
+      const grant = await http().patch(`/staff/${low.body.id}`).set(bearer(h.accessToken)).send({ permissions: ['view_students', 'view_reports'] });
+      expect(grant.status).toBe(403);
+      const ok = await http().patch(`/staff/${low.body.id}`).set(bearer(h.accessToken)).send({ permissions: [] });
+      expect(ok.status).toBe(200);
+      const strong = await createStaff(owner.accessToken, { email: 'st@mail.com', displayName: 'St', role: 'supervisor' });
+      for (const body of [{ status: 'disabled' }, { role: 'assistant' }, { permissions: ['view_students'] }]) {
+        const r = await http().patch(`/staff/${strong.body.id}`).set(bearer(h.accessToken)).send(body);
+        expect(r.status).toBe(403);
+      }
+      const still = await tdb.owner.query('select status, role from memberships where user_id=$1', [strong.body.id]);
+      expect(still.rows[0]).toEqual({ status: 'active', role: 'supervisor' });
+      const self = await http().patch(`/staff/${h.id}`).set(bearer(h.accessToken)).send({ permissions: ['view_students'] });
+      expect(self.status).toBe(403);
+      expect(self.body.error.code).toBe('forbidden');
+    });
+
+    it('owner revoking manage_employees takes effect on the very next request', async () => {
+      const owner = await signup('owner@mail.com');
+      const h = await holder(owner);
+      expect((await http().get('/staff').set(bearer(h.accessToken))).status).toBe(200);
+      await http().patch(`/staff/${h.id}`).set(bearer(owner.accessToken)).send({ permissions: ['view_students'] });
+      const r = await http().get('/staff').set(bearer(h.accessToken));
+      expect(r.status).toBe(403);
+      expect(r.body.error.code).toBe('forbidden');
+    });
+  });
 });
