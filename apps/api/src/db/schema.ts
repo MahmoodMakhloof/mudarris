@@ -142,6 +142,32 @@ export interface LessonsTable {
   updated_at: Timestamp;
 }
 
+export interface AttendanceTable {
+  id: Uuid;
+  tenant_id: Uuid;
+  student_id: Uuid;
+  group_id: Uuid;
+  date: ColumnType<string, string, string>;
+  status: 'present' | 'absent' | 'late';
+  marked_by: Uuid;
+  notes: string | null;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+export interface HomeworkTable {
+  id: Uuid;
+  tenant_id: Uuid;
+  student_id: Uuid;
+  group_id: Uuid;
+  date: ColumnType<string, string, string>;
+  status: 'not_submitted' | 'done' | 'not_done' | 'late';
+  marked_by: Uuid;
+  notes: string | null;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
 export interface AccessCodesTable {
   id: Uuid;
   tenant_id: Uuid;
@@ -216,6 +242,8 @@ export interface DB {
   teacher_links: TeacherLinksTable;
   groups: GroupsTable;
   lessons: LessonsTable;
+  attendance: AttendanceTable;
+  homework: HomeworkTable;
   access_codes: AccessCodesTable;
   family_devices: FamilyDevicesTable;
   audit_log: AuditLogTable;
