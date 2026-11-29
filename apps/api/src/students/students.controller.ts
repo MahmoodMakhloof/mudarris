@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, Post, Req } from '@nestjs/common';
 import { z } from 'zod';
 import type { AccessClaims } from '../auth/tokens';
+import { ParseUuidOr404Pipe } from '../common/uuid';
 import { parseBody } from '../common/validate';
 import { Permission } from '../permissions/permission.enum';
 import { RequirePermission } from '../permissions/require-permission.decorator';
@@ -26,7 +27,7 @@ export class StudentsController {
 
   @Get(':id')
   @RequirePermission(Permission.ViewStudents)
-  get(@Req() req: { user: AccessClaims }, @Param('id') id: string) {
+  get(@Req() req: { user: AccessClaims }, @Param('id', new ParseUuidOr404Pipe('Student')) id: string) {
     return this.students.get(req.user.tid, id);
   }
 }

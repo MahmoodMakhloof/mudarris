@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, Patch, Post, Req } from '@nestjs/common';
 import { z } from 'zod';
 import type { AccessClaims } from '../auth/tokens';
+import { ParseUuidOr404Pipe } from '../common/uuid';
 import { parseBody } from '../common/validate';
 import { Permission } from '../permissions/permission.enum';
 import { RequirePermission } from '../permissions/require-permission.decorator';
@@ -39,7 +40,7 @@ export class StaffController {
 
   /** `:id` is the staff user id (the same `id` GET /staff returns). */
   @Patch(':id')
-  update(@Req() req: { user: AccessClaims }, @Param('id') id: string, @Body() body: unknown) {
+  update(@Req() req: { user: AccessClaims }, @Param('id', new ParseUuidOr404Pipe('Staff member')) id: string, @Body() body: unknown) {
     return this.staff.update(req.user, id, parseBody(patchSchema, body) as never);
   }
 }

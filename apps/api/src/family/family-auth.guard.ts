@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { CanActivate, ExecutionContext, Inject, Injectable } from '@nestjs/common';
 import { Kysely, sql } from 'kysely';
+import type { AccessScope } from '../common/access-scope';
 import { apiError } from '../common/api-error';
 import { KYSELY } from '../db/kysely';
 import type { DB } from '../db/schema';
@@ -9,7 +10,7 @@ import { withTenant } from '../tenancy/with-tenant';
 export interface FamilyContext {
   tenantId: string;
   studentId: string;
-  scope: 'parent' | 'student';
+  scope: AccessScope;
   deviceId: string;
 }
 
@@ -24,7 +25,7 @@ export class FamilyAuthGuard implements CanActivate {
     const token = header?.startsWith('Family ') ? header.slice(7).trim() : undefined;
     if (!token) throw apiError(401, 'unauthorized', 'Missing device token');
     const hash = createHash('sha256').update(token).digest();
-    const r = await sql<{ device_id: string; tenant_id: string; student_id: string; scope: 'parent' | 'student' }>`
+    const r = await sql<{ device_id: string; tenant_id: string; student_id: string; scope: AccessScope }>`
       select * from family_device_lookup(${hash})`.execute(this.db);
     const d = r.rows[0];
     if (!d) throw apiError(401, 'unauthorized', 'Invalid device token');

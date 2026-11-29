@@ -1,4 +1,5 @@
 import type { ColumnType, Generated } from 'kysely';
+import type { AccessScope } from '../common/access-scope';
 
 // timestamptz columns: pg returns Date; inserts/updates accept Date or an ISO string.
 /** NOT NULL with a DB default (optional on insert). */
@@ -58,7 +59,7 @@ export interface AccessCodesTable {
   id: Uuid;
   tenant_id: Uuid;
   student_id: Uuid;
-  scope: 'parent' | 'student';
+  scope: AccessScope;
   code_hmac: Buffer;
   code_enc: Buffer;
   active: Generated<boolean>;

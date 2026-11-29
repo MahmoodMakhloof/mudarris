@@ -8,7 +8,6 @@ import { KYSELY } from '../db/kysely';
 import type { DB } from '../db/schema';
 import { withTenant } from '../tenancy/with-tenant';
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const view = (s: { id: string; name: string; card_code: string }) => ({ id: s.id, name: s.name, cardCode: s.card_code });
 
 @Injectable()
@@ -44,7 +43,6 @@ export class StudentsService {
   }
 
   async get(tenantId: string, id: string) {
-    if (!UUID_RE.test(id)) throw apiError(404, 'not_found', 'Student not found');
     const row = await withTenant(this.db, tenantId, (trx) =>
       trx.selectFrom('students').select(['id', 'name', 'card_code']).where('id', '=', id).where('tenant_id', '=', tenantId).executeTakeFirst(),
     );

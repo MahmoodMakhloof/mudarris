@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Kysely, Transaction } from 'kysely';
 import { AuditService } from '../audit/audit.service';
 import type { AccessClaims } from '../auth/tokens';
+import type { AccessScope } from '../common/access-scope';
 import { apiError } from '../common/api-error';
 import { newId } from '../common/ids';
 import { ENV, Env } from '../config/env.module';
@@ -10,8 +11,6 @@ import type { DB } from '../db/schema';
 import { withTenant } from '../tenancy/with-tenant';
 import { decryptCode, encryptCode, formatCode, generateCode, hmacCode } from './codes';
 
-export type Scope = 'parent' | 'student';
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @Injectable()
 export class AccessCodesService {
@@ -22,7 +21,7 @@ export class AccessCodesService {
   ) {}
 
   /** Inserts an active code for (student, scope); retries on the (astronomically rare) code_hmac collision. */
-  async createCode(trx: Transaction<DB>, tenantId: string, studentId: string, scope: Scope): Promise<string> {
+  async createCode(trx: Transaction<DB>, tenantId: string, studentId: string, scope: AccessScope): Promise<string> {
     for (let i = 0; i < 5; i++) {
       const code = generateCode();
       const inserted = await trx
@@ -44,7 +43,6 @@ export class AccessCodesService {
   }
 
   private async requireStudent(trx: Transaction<DB>, tenantId: string, studentId: string): Promise<void> {
-    if (!UUID_RE.test(studentId)) throw apiError(404, 'not_found', 'Student not found');
     const s = await trx.selectFrom('students').select('id').where('id', '=', studentId).where('tenant_id', '=', tenantId).executeTakeFirst();
     if (!s) throw apiError(404, 'not_found', 'Student not found');
   }
@@ -65,7 +63,7 @@ export class AccessCodesService {
     });
   }
 
-  async rotate(user: AccessClaims, studentId: string, scope: Scope): Promise<{ code: string }> {
+  async rotate(user: AccessClaims, studentId: string, scope: AccessScope): Promise<{ code: string }> {
     return withTenant(this.db, user.tid, async (trx) => {
       await this.requireStudent(trx, user.tid, studentId);
       const old = await trx
@@ -117,7 +115,6 @@ export class AccessCodesService {
   async revokeDevice(user: AccessClaims, studentId: string, deviceId: string): Promise<void> {
     await withTenant(this.db, user.tid, async (trx) => {
       await this.requireStudent(trx, user.tid, studentId);
-      if (!UUID_RE.test(deviceId)) throw apiError(404, 'not_found', 'Device not found');
       const dev = await trx
         .selectFrom('family_devices as d')
         .innerJoin('access_codes as c', (j) => j.onRef('c.id', '=', 'd.access_code_id').onRef('c.tenant_id', '=', 'd.tenant_id'))

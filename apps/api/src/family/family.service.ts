@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Kysely, sql } from 'kysely';
 import { hmacCode, normalizeCode } from '../access-codes/codes';
 import { AuditService } from '../audit/audit.service';
+import type { AccessScope } from '../common/access-scope';
 import { apiError } from '../common/api-error';
 import { newId } from '../common/ids';
 import { ENV, Env } from '../config/env.module';
@@ -23,7 +24,7 @@ export class FamilyService {
     const invalid = () => apiError(404, 'invalid_code', 'Invalid code');
     const code = typeof rawCode === 'string' ? normalizeCode(rawCode) : null;
     if (!code) throw invalid();
-    const r = await sql<{ access_code_id: string; tenant_id: string; student_id: string; scope: 'parent' | 'student' }>`
+    const r = await sql<{ access_code_id: string; tenant_id: string; student_id: string; scope: AccessScope }>`
       select * from redeem_lookup(${hmacCode(code, this.env.CODE_PEPPER)})`.execute(this.db);
     const hit = r.rows[0];
     if (!hit) throw invalid();
@@ -59,7 +60,7 @@ export class FamilyService {
     return withTenant(this.db, f.tenantId, (trx) => this.profile(trx, f.tenantId, f.studentId, f.scope));
   }
 
-  private async profile(trx: Kysely<DB>, tenantId: string, studentId: string, scope: 'parent' | 'student') {
+  private async profile(trx: Kysely<DB>, tenantId: string, studentId: string, scope: AccessScope) {
     const s = await trx.selectFrom('students').select(['id', 'name']).where('id', '=', studentId).where('tenant_id', '=', tenantId).executeTakeFirst();
     const t = await trx.selectFrom('tenants').select(['id', 'display_name']).where('id', '=', tenantId).executeTakeFirst();
     if (!s || !t) throw apiError(401, 'unauthorized', 'Invalid device token');

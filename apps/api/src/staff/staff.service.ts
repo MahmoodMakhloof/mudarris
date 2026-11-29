@@ -12,7 +12,6 @@ import { Permission } from '../permissions/permission.enum';
 import { ROLE_PRESETS, StaffRole } from '../permissions/role-presets';
 import { withTenant } from '../tenancy/with-tenant';
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // No 0/O/1/l/I: the owner reads this out to the new assistant.
 const PASSWORD_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
 const generatePassword = () => Array.from({ length: 10 }, () => PASSWORD_ALPHABET[randomInt(PASSWORD_ALPHABET.length)]).join('');
@@ -87,7 +86,6 @@ export class StaffService {
   }
 
   async update(actor: AccessClaims, userId: string, patch: PatchInput) {
-    if (!UUID_RE.test(userId)) throw apiError(404, 'not_found', 'Staff member not found');
     return withTenant(this.db, actor.tid, async (trx) => {
       const cur = await this.query(trx).where('m.user_id', '=', userId).forUpdate().executeTakeFirst();
       if (!cur) throw apiError(404, 'not_found', 'Staff member not found');
