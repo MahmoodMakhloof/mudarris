@@ -161,8 +161,22 @@ describe('staff auth', () => {
     const bad = await http()
       .post('/auth/change-password')
       .set('Authorization', `Bearer ${s.body.accessToken}`)
-      .send({ currentPassword: 'wrong-wrong', newPassword: 'brandnew123' });
+      .send({ currentPassword: 'wrong-wrong', newPassword: 'brandnew123', refreshToken: s.body.refreshToken });
     expect(bad.status).toBe(401);
+
+    const missing = await http()
+      .post('/auth/change-password')
+      .set('Authorization', `Bearer ${s.body.accessToken}`)
+      .send({ currentPassword: 'secret123', newPassword: 'brandnew123' });
+    expect(missing.status).toBe(400);
+    expect(missing.body.error.code).toBe('validation_failed');
+
+    const foreign = await http()
+      .post('/auth/change-password')
+      .set('Authorization', `Bearer ${s.body.accessToken}`)
+      .send({ currentPassword: 'secret123', newPassword: 'brandnew123', refreshToken: 'not-mine' });
+    expect(foreign.status).toBe(401);
+    expect(foreign.body.error.code).toBe('invalid_token');
 
     const ok = await http()
       .post('/auth/change-password')
@@ -197,5 +211,34 @@ describe('staff auth', () => {
   it('login is limited to 10/min per IP across emails', async () => {
     for (let i = 0; i < 10; i++) expect((await login(`u${i}@mail.com`, 'wrongpass1')).status).toBe(401);
     expect((await login('u11@mail.com', 'wrongpass1')).status).toBe(429);
+  });
+
+  describe('trust proxy', () => {
+    let proxied: INestApplication;
+    let proxiedPrefix: string;
+    beforeAll(async () => {
+      ({ app: proxied, rateLimitPrefix: proxiedPrefix } = await createTestApp(tdb, { trustProxy: 1 }));
+    });
+    afterAll(async () => {
+      const keys = await redis.keys(`${proxiedPrefix}:*`);
+      if (keys.length) await redis.del(...keys);
+      await proxied.close();
+    });
+    const loginFrom = (a: INestApplication, xff: string, n: number) =>
+      request(a.getHttpServer())
+        .post('/auth/login')
+        .set('X-Forwarded-For', xff)
+        .send({ email: `p${n}@mail.com`, password: 'wrongpass1', deviceName: 'x' });
+
+    it('TRUST_PROXY=1: different client IPs get independent per-IP counters', async () => {
+      for (let i = 0; i < 10; i++) expect((await loginFrom(proxied, '1.1.1.1', i)).status).toBe(401);
+      expect((await loginFrom(proxied, '1.1.1.1', 99)).status).toBe(429);
+      expect((await loginFrom(proxied, '2.2.2.2', 100)).status).toBe(401);
+    });
+
+    it('unset: X-Forwarded-For is ignored, so spoofing cannot bypass the IP limit', async () => {
+      for (let i = 0; i < 10; i++) expect((await loginFrom(app, `9.9.9.${i}`, i)).status).toBe(401);
+      expect((await loginFrom(app, '8.8.8.8', 99)).status).toBe(429);
+    });
   });
 });

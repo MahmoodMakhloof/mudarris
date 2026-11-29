@@ -14,6 +14,8 @@ const schema = z.object({
   MUDARRIS_APP_PASSWORD: z.string().min(1).optional(),
   /** Redis key prefix for rate-limit counters (tests use a unique one per app). */
   RATE_LIMIT_PREFIX: z.string().min(1).default('rl'),
+  /** Number of reverse-proxy hops in front of the API (Caddy = 1). Unset = ignore X-Forwarded-For. */
+  TRUST_PROXY: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().nonnegative().optional()),
   PORT: z.coerce.number().int().positive().default(3000),
 });
 

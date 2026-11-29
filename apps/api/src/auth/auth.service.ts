@@ -145,8 +145,8 @@ export class AuthService {
     if (row) await this.revokeFamily(row.family_id);
   }
 
-  /** Revokes every other refresh family of the user; `keepRefreshToken` (optional) identifies the caller's own. */
-  async changePassword(userId: string, currentPassword: string, newPassword: string, keepRefreshToken?: string) {
+  /** Revokes every other refresh family of the user; `keepRefreshToken` (required, must be the caller's) identifies the family to keep. */
+  async changePassword(userId: string, currentPassword: string, newPassword: string, keepRefreshToken: string) {
     const user = await this.db
       .selectFrom('staff_users')
       .select('password_hash')
@@ -155,6 +155,13 @@ export class AuthService {
     if (!user || !(await verifyPassword(user.password_hash, currentPassword))) {
       throw apiError(401, 'invalid_credentials', 'Current password is incorrect');
     }
+    const keep = await this.db
+      .selectFrom('refresh_tokens')
+      .select('family_id')
+      .where('token_hash', '=', sha256(keepRefreshToken))
+      .where('user_id', '=', userId)
+      .executeTakeFirst();
+    if (!keep) throw apiError(401, 'invalid_token', 'Invalid refresh token');
     const hash = await hashPassword(newPassword);
     await this.db.transaction().execute(async (trx) => {
       await trx
@@ -162,21 +169,13 @@ export class AuthService {
         .set({ password_hash: hash, must_change_password: false })
         .where('id', '=', userId)
         .execute();
-      let q = trx
+      await trx
         .updateTable('refresh_tokens')
         .set({ revoked_at: new Date() })
         .where('user_id', '=', userId)
-        .where('revoked_at', 'is', null);
-      if (keepRefreshToken) {
-        const keep = await trx
-          .selectFrom('refresh_tokens')
-          .select('family_id')
-          .where('token_hash', '=', sha256(keepRefreshToken))
-          .where('user_id', '=', userId)
-          .executeTakeFirst();
-        if (keep) q = q.where('family_id', '!=', keep.family_id);
-      }
-      await q.execute();
+        .where('revoked_at', 'is', null)
+        .where('family_id', '!=', keep.family_id)
+        .execute();
     });
   }
 }

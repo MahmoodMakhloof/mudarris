@@ -21,7 +21,7 @@ const tokenSchema = z.object({ refreshToken: z.string().min(1).max(200) });
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1).max(200),
   newPassword: z.string().min(8).max(200),
-  refreshToken: z.string().min(1).max(200).optional(),
+  refreshToken: z.string().min(1).max(200),
 });
 
 @Controller('auth')
