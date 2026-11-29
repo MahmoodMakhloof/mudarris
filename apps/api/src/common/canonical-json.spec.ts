@@ -17,4 +17,10 @@ describe('canonicalJson', () => {
     expect(canonicalJson({ a: '1' })).not.toBe(canonicalJson({ a: 1 }));
     expect(canonicalJson([1, 2])).not.toBe(canonicalJson([2, 1]));
   });
+
+  it('keeps a __proto__ own key (JSON.parse creates one) instead of dropping it', () => {
+    const withProto = JSON.parse('{"a":1,"__proto__":{"x":1}}');
+    expect(canonicalJson(withProto)).not.toBe(canonicalJson({ a: 1 }));
+    expect(canonicalJson(withProto)).toBe('{"__proto__":{"x":1},"a":1}');
+  });
 });

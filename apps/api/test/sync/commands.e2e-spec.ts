@@ -3,6 +3,7 @@ import { INestApplication, Injectable, OnModuleInit } from '@nestjs/common';
 import Redis from 'ioredis';
 import request from 'supertest';
 import { z } from 'zod';
+import { apiError } from '../../src/common/api-error';
 import { loadEnv } from '../../src/config/env';
 import { CommandRegistry } from '../../src/sync/commands/command.registry';
 import { createTestApp } from '../support/app';
@@ -25,6 +26,22 @@ class BoomCommands implements OnModuleInit {
   }
 }
 
+/** Test-only handler: reused-service style 4xx HttpException. */
+@Injectable()
+class NotFoundCommands implements OnModuleInit {
+  constructor(private readonly registry: CommandRegistry) {}
+  onModuleInit(): void {
+    this.registry.register({
+      type: 'test.http404',
+      permission: null,
+      schema: z.object({}),
+      apply: async () => {
+        throw apiError(404, 'not_found', 'Thing not found');
+      },
+    });
+  }
+}
+
 describe('POST /sync/commands', () => {
   let tdb: TestDb;
   let app: INestApplication;
@@ -33,7 +50,7 @@ describe('POST /sync/commands', () => {
 
   beforeAll(async () => {
     tdb = await createTestDb();
-    ({ app, rateLimitPrefix: prefix } = await createTestApp(tdb, { providers: [BoomCommands] }));
+    ({ app, rateLimitPrefix: prefix } = await createTestApp(tdb, { providers: [BoomCommands, NotFoundCommands] }));
     redis = new Redis(loadEnv().REDIS_URL);
   });
   afterAll(async () => {
@@ -239,5 +256,15 @@ describe('POST /sync/commands', () => {
     const after = await counts(a.tenantId);
     expect(after.lastSeq).toBe(before.lastSeq + 2);
     expect(after.commands).toBe(2);
+  });
+
+  it('maps a thrown 4xx HttpException to a stored, replay-stable rejection (R8)', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const c = cmd('test.http404', {});
+    const r1 = await postCommands(app, a.accessToken, [c]);
+    expect(r1.body.results).toEqual([{ commandId: c.commandId, status: 'rejected', code: 'not_found', message: 'Thing not found' }]);
+    expect((await counts(a.tenantId)).commands).toBe(1);
+    const r2 = await postCommands(app, a.accessToken, [c]);
+    expect(r2.body.results).toEqual([{ ...r1.body.results[0], replayed: true }]);
   });
 });

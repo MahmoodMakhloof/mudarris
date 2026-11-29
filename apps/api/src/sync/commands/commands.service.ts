@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { Injectable, Logger } from '@nestjs/common';
+import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { sql, Transaction } from 'kysely';
 import { AuditService } from '../../audit/audit.service';
 import type { AccessClaims } from '../../auth/tokens';
@@ -14,6 +14,20 @@ import { mapPgError } from './pg-errors';
 /** sha256 over the canonical JSON of {type, payload}: key order never changes it. */
 export const payloadHash = (type: string, payload: unknown): Buffer =>
   createHash('sha256').update(canonicalJson({ type, payload })).digest();
+
+/** CommandRejection, a 4xx HttpException from reused service code (R8), or a mapped pg error; else null (= retry). */
+function toRejection(err: unknown): { code: string; message: string } | null {
+  if (err instanceof CommandRejection) return { code: err.code, message: err.message };
+  if (err instanceof HttpException) {
+    const status = err.getStatus();
+    if (status < 400 || status >= 500) return null;
+    const body = err.getResponse();
+    const b = typeof body === 'object' && body !== null ? (body as { code?: unknown; error?: { code?: unknown } }) : {};
+    const code = typeof b.code === 'string' ? b.code : typeof b.error?.code === 'string' ? b.error.code : 'validation_failed';
+    return { code, message: err.message };
+  }
+  return mapPgError(err);
+}
 
 type Stored = Omit<CommandResult, 'replayed'> & { status: 'applied' | 'rejected' };
 
@@ -67,7 +81,7 @@ export class CommandsService {
           await this.store(trx, actor, c, hash, stored);
         } catch (err) {
           await sql`rollback to savepoint c`.execute(trx);
-          const rejection = err instanceof CommandRejection ? { code: err.code, message: err.message } : mapPgError(err);
+          const rejection = toRejection(err);
           if (!rejection) {
             this.logger.error(
               `command ${c.type} ${c.commandId} (tenant ${tenantId}) failed; it and ${commands.length - i - 1} later command(s) get retry: ${
