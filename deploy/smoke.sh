@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Smoke test: ./deploy/smoke.sh <base-url>   e.g. http://localhost or https://api.mudarris.online
+set -uo pipefail
+BASE="${1:?usage: smoke.sh <base-url>}"
+BASE="${BASE%/}"
+fail=0
+ok() { echo "OK   $1"; }
+bad() { echo "FAIL $1 :: $2"; fail=1; }
+need() { command -v "$1" >/dev/null || { echo "missing dependency: $1"; exit 2; }; }
+need curl; need jq
+
+# $1=label, $2=expected status, rest=curl args. Sets BODY.
+call() {
+  local label="$1" want="$2"; shift 2
+  local out code
+  out=$(curl -sS -m 15 -w $'\n%{http_code}' "$@") || { bad "$label" "curl failed"; BODY=""; return 1; }
+  code="${out##*$'\n'}"; BODY="${out%$'\n'*}"
+  if [ "$code" = "$want" ]; then ok "$label"; else bad "$label" "status $code (want $want): $BODY"; return 1; fi
+}
+
+RUN="$(date +%s)-$RANDOM"
+EMAIL="smoke+$RUN@example.com"
+PASS="Smoke-pass-$RUN"
+J=(-H 'content-type: application/json')
+
+call "health" 200 "$BASE/health" || exit 1
+
+call "signup" 201 "${J[@]}" -X POST "$BASE/auth/signup" \
+  -d "$(jq -nc --arg e "$EMAIL" --arg p "$PASS" '{email:$e,password:$p,displayName:"Smoke Owner",teacherName:"Smoke Teacher"}')" || exit 1
+SIGNUP_TOKEN=$(jq -r .accessToken <<<"$BODY")
+[ -n "$SIGNUP_TOKEN" ] && [ "$SIGNUP_TOKEN" != null ] || { bad "signup token" "missing accessToken"; exit 1; }
+
+call "login" 200 "${J[@]}" -X POST "$BASE/auth/login" \
+  -d "$(jq -nc --arg e "$EMAIL" --arg p "$PASS" '{email:$e,password:$p,deviceName:"smoke"}')" || exit 1
+TOKEN=$(jq -r .accessToken <<<"$BODY")
+[ -n "$TOKEN" ] && [ "$TOKEN" != null ] || { bad "login token" "missing accessToken"; exit 1; }
+AUTH=(-H "authorization: Bearer $TOKEN")
+
+call "create student" 201 "${J[@]}" "${AUTH[@]}" -X POST "$BASE/students" -d '{"name":"Smoke Student"}' || exit 1
+SID=$(jq -r .id <<<"$BODY")
+
+call "access codes" 200 "${AUTH[@]}" "$BASE/students/$SID/access-codes" || exit 1
+CODE=$(jq -r .parent <<<"$BODY")
+[ -n "$CODE" ] && [ "$CODE" != null ] || { bad "access codes" "no parent code: $BODY"; exit 1; }
+
+call "family redeem" 200 "${J[@]}" -X POST "$BASE/family/redeem" \
+  -d "$(jq -nc --arg c "$CODE" '{code:$c,deviceName:"smoke-phone"}')" || exit 1
+DEV=$(jq -r .deviceToken <<<"$BODY")
+[ -n "$DEV" ] && [ "$DEV" != null ] || { bad "family redeem" "no deviceToken"; exit 1; }
+
+call "family me" 200 -H "authorization: Family $DEV" "$BASE/family/me" || exit 1
+
+call "unauthenticated students rejected" 401 "$BASE/students" || true
+
+if [ "$fail" = 0 ]; then echo "SMOKE PASSED ($BASE)"; else echo "SMOKE FAILED ($BASE)"; exit 1; fi

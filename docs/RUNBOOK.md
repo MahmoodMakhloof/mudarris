@@ -1,0 +1,55 @@
+# Mudarris API runbook
+
+Stack (`deploy/docker-compose.yml`): postgres:17, redis:7, a one-shot `migrate` service, `api`, and `caddy`
+(automatic TLS for `api.mudarris.online`). Image: `apps/api/Dockerfile` (node:22-alpine, non-root, `/health` healthcheck).
+
+## First deploy
+1. Server with Docker + compose plugin, DNS `api.mudarris.online` pointing at it, ports 80/443 open.
+2. `cp deploy/.env.example deploy/.env`, fill every `change-me` value (`openssl rand -hex 32`; `CODE_ENC_KEY` = `openssl rand -base64 32`).
+   `MUDARRIS_APP_PASSWORD` must equal the password inside `DATABASE_URL`. Keep `TRUST_PROXY=1`.
+3. `docker compose -f deploy/docker-compose.yml up -d --build` (postgres -> migrate -> api -> caddy; api starts only if migrate succeeded).
+4. `deploy/smoke.sh https://api.mudarris.online` must end with `SMOKE PASSED`.
+5. Add the nightly backup (below).
+
+Local run without TLS: set `API_DOMAIN=http://localhost`, `HTTP_PORT=8080` in `deploy/.env`, then `deploy/smoke.sh http://localhost:8080`.
+
+## Deploy an update / migrate
+`git pull && docker compose -f deploy/docker-compose.yml up -d --build`. The `migrate` service re-runs on every `up`
+(idempotent, advisory-locked, applies only pending `apps/api/migrations/*.sql`, runs as `DATABASE_OWNER_URL`) and
+re-sets the `mudarris_app` password from `MUDARRIS_APP_PASSWORD`. Run alone: `docker compose -f deploy/docker-compose.yml run --rm migrate`.
+The API refuses to boot if `mudarris_app` is superuser/BYPASSRLS; check `docker compose logs api` if it exits.
+
+## Rollback
+Migrations are forward-only. Roll the code back by checking out the previous tag/commit and `up -d --build`
+(only safe if no destructive migration shipped in between). For a bad migration, restore the pre-deploy backup
+(see `deploy/backup/restore.md`, section 3). Take a manual backup (`deploy/backup/backup.sh`) before every deploy that adds migrations.
+
+## Rotate secrets
+- `JWT_SECRET`: edit `deploy/.env`, `up -d api`. All access tokens become invalid (users re-login via refresh/login).
+- `CODE_PEPPER` / `CODE_ENC_KEY`: changing them invalidates existing access codes (hashes/ciphertext); do not rotate without a re-issue plan.
+- `MUDARRIS_APP_PASSWORD` (+ the matching part of `DATABASE_URL`): edit both, run `run --rm migrate` (alters the role), then `up -d api`.
+- Postgres superuser password: `ALTER ROLE` inside psql, then update `POSTGRES_PASSWORD` and `DATABASE_OWNER_URL`.
+- Restic repository password: `restic key add` / `restic key remove`, then update `.env`.
+
+## Backups
+`deploy/backup/backup.sh` streams `pg_dump -Fc` into a restic repository (`RESTIC_REPOSITORY`: S3-compatible URL in prod, plus `AWS_*` keys),
+then `forget --keep-daily 14 --keep-weekly 8 --prune` and `restic check`. Schedule nightly on the host (`crontab -e`):
+
+    15 3 * * * /srv/mudarris/deploy/backup/backup.sh >> /var/log/mudarris-backup.log 2>&1
+
+Restore commands: `deploy/backup/restore.md`. Do a restore drill after any change to the backup setup and quarterly.
+
+## Known hardening items (later)
+- Migrations currently run as the postgres container superuser, which creates `mudarris_app`. Later: a dedicated non-superuser owner role
+  owns the schema and the SECURITY DEFINER functions. Under FORCE ROW LEVEL SECURITY a non-superuser owner cannot read tenant-less
+  audit rows without an explicit policy, so that change needs a policy review.
+- `ALTER ROLE ... PASSWORD` can appear in Postgres server logs if `log_statement` is `ddl` or `all`; keep it at `none`/`mod` or use a pre-hashed password.
+- WAL archiving / PITR (RPO is 24h with nightly dumps). Redis is persisted (AOF) but holds only rate-limit counters.
+
+## Status
+| Item | State |
+|---|---|
+| Image build, local compose, `smoke.sh` | Done 2026-11-29 (local) |
+| Local restore drill | Done 2026-11-29: `tenants` 3/3, `staff_users` 3/3, `students` 2/2 (prod vs scratch DB), PASS |
+| Staging VPS deploy + `smoke.sh https://api.mudarris.online` | PENDING: owner to provide server and DNS |
+| Restore drill on the VPS | PENDING (same procedure as `restore.md` section 2, record result here) |

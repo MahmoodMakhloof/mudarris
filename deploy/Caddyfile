@@ -1,0 +1,6 @@
+# API_DOMAIN defaults to the production host (automatic TLS). For a local run use API_DOMAIN=http://localhost
+# (explicit http:// disables TLS).
+{$API_DOMAIN:api.mudarris.online} {
+	encode gzip
+	reverse_proxy api:3000
+}
