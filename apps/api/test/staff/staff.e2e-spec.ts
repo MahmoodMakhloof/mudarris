@@ -274,15 +274,23 @@ describe('staff & permissions', () => {
     expect(list.body.map((s: { email: string }) => s.email)).toEqual(['owner-b@mail.com']);
   });
 
-  it('audits created / permissions_changed / disabled with the calling user as actor', async () => {
+  it('audits created / permissions_changed / disabled / enabled with the calling user as actor', async () => {
     const owner = await signup('owner@mail.com');
     const c = await createStaff(owner.accessToken, { email: 'cash@mail.com', displayName: 'C', role: 'cashier' });
     await http().patch(`/staff/${c.body.id}`).set(bearer(owner.accessToken)).send({ permissions: ['view_students'] });
     await http().patch(`/staff/${c.body.id}`).set(bearer(owner.accessToken)).send({ status: 'disabled' });
+    await http().patch(`/staff/${c.body.id}`).set(bearer(owner.accessToken)).send({ status: 'active' });
+    await http().patch(`/staff/${c.body.id}`).set(bearer(owner.accessToken)).send({ status: 'active' }); // no-op
     const r = await tdb.owner.query(
-      "select action, actor_id, entity_id, data from audit_log where action like 'staff.%' order by id",
+      "select action, actor_id, entity_id, tenant_id, data from audit_log where action like 'staff.%' order by id",
     );
-    expect(r.rows.map((x) => x.action)).toEqual(['staff.created', 'staff.permissions_changed', 'staff.disabled']);
+    expect(r.rows.map((x) => x.action)).toEqual([
+      'staff.created',
+      'staff.permissions_changed',
+      'staff.disabled',
+      'staff.enabled',
+    ]);
+    expect(r.rows[3].tenant_id).toBe(owner.tenant.id);
     for (const row of r.rows) {
       expect(row.actor_id).toBe(owner.user.id);
       expect(row.entity_id).toBe(c.body.id);

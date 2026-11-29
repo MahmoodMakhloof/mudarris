@@ -124,8 +124,8 @@ export class AuthService {
     };
   }
 
-  private revokeFamily(familyId: string) {
-    return this.db
+  private revokeFamily(familyId: string, exec: Kysely<DB> = this.db) {
+    return exec
       .updateTable('refresh_tokens')
       .set({ revoked_at: new Date() })
       .where('family_id', '=', familyId)
@@ -182,10 +182,25 @@ export class AuthService {
   async logout(refreshToken: string): Promise<void> {
     const row = await this.db
       .selectFrom('refresh_tokens')
-      .select('family_id')
+      .select(['id', 'family_id', 'user_id'])
       .where('token_hash', '=', sha256(refreshToken))
       .executeTakeFirst();
-    if (row) await this.revokeFamily(row.family_id);
+    if (!row) return;
+    const m = await membershipForUser(this.db, row.user_id);
+    const run = async (trx: Kysely<DB>) => {
+      await this.revokeFamily(row.family_id, trx);
+      await this.audit.record(trx, {
+        tenantId: m?.tenant_id ?? null,
+        actorType: 'staff',
+        actorId: row.user_id,
+        action: 'auth.logout',
+        entity: 'refresh_token',
+        entityId: row.id,
+        data: { family_id: row.family_id },
+      });
+    };
+    if (m) await withTenant(this.db, m.tenant_id, run);
+    else await this.db.transaction().execute(run);
   }
 
   /**
@@ -193,7 +208,13 @@ export class AuthService {
    * token) identifies the family to keep. The token is checked before the password, so a bad token never
    * reveals whether the password guess was right.
    */
-  async changePassword(userId: string, currentPassword: string, newPassword: string, keepRefreshToken: string) {
+  async changePassword(
+    userId: string,
+    tenantId: string,
+    currentPassword: string,
+    newPassword: string,
+    keepRefreshToken: string,
+  ) {
     const keep = await this.db
       .selectFrom('refresh_tokens')
       .select(['family_id', 'expires_at'])
@@ -213,7 +234,7 @@ export class AuthService {
       throw apiError(400, 'wrong_password', 'Current password is incorrect');
     }
     const hash = await hashPassword(newPassword);
-    await this.db.transaction().execute(async (trx) => {
+    await withTenant(this.db, tenantId, async (trx) => {
       await trx
         .updateTable('staff_users')
         .set({ password_hash: hash, must_change_password: false })
@@ -226,6 +247,14 @@ export class AuthService {
         .where('revoked_at', 'is', null)
         .where('family_id', '!=', keep.family_id)
         .execute();
+      await this.audit.record(trx, {
+        tenantId,
+        actorType: 'staff',
+        actorId: userId,
+        action: 'auth.password_changed',
+        entity: 'staff_user',
+        entityId: userId,
+      });
     });
   }
 }

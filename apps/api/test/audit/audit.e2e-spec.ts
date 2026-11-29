@@ -57,6 +57,28 @@ describe('audit log', () => {
     expect(r[2].tenant_id).toBe(su.body.tenant.id);
   });
 
+  it('records password_changed (only on success) and logout with tenant and actor', async () => {
+    const su = await http()
+      .post('/auth/signup')
+      .send({ email: 'a@mail.com', password: 'secret123', displayName: 'A', teacherName: 'T' })
+      .expect(201);
+    const auth = { Authorization: `Bearer ${su.body.accessToken}` };
+    const body = { newPassword: 'brandnew123', refreshToken: su.body.refreshToken };
+    await http().post('/auth/change-password').set(auth).send({ ...body, currentPassword: 'wrong-wrong' }).expect(400);
+    await http().post('/auth/change-password').set(auth).send({ ...body, currentPassword: 'secret123' }).expect(204);
+    await http().post('/auth/logout').send({ refreshToken: su.body.refreshToken }).expect(204);
+    await http().post('/auth/logout').send({ refreshToken: 'unknown-token' }).expect(204);
+
+    const r = (await rows()).filter((x) => x.action !== 'auth.signup');
+    expect(r.map((x) => x.action)).toEqual(['auth.password_changed', 'auth.logout']);
+    for (const x of r) {
+      expect(x.tenant_id).toBe(su.body.tenant.id);
+      expect(x.actor_id).toBe(su.body.user.id);
+    }
+    expect(r[1].data.family_id).toEqual(expect.any(String));
+    expect(JSON.stringify(r)).not.toContain('brandnew123');
+  });
+
   it('records token_reused for the owner tenant even though the request 401s', async () => {
     const su = await http()
       .post('/auth/signup')

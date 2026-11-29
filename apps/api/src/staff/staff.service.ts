@@ -106,7 +106,7 @@ export class StaffService {
         .where('user_id', '=', userId)
         .execute();
 
-      const audit = (action: 'staff.permissions_changed' | 'staff.disabled', data: object) =>
+      const audit = (action: 'staff.permissions_changed' | 'staff.disabled' | 'staff.enabled', data: object) =>
         this.audit.record(trx, { tenantId: actor.tid, actorType: 'staff', actorId: actor.sub, action, entity: 'staff_user', entityId: userId, data });
       const sameSet = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
       if (role !== cur.role || !sameSet(permissions, cur.permissions)) {
@@ -124,6 +124,7 @@ export class StaffService {
           .execute();
         await audit('staff.disabled', {});
       }
+      if (status === 'active' && cur.status === 'disabled') await audit('staff.enabled', {});
       return this.view({ ...cur, role, permissions, status });
     });
   }

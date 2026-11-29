@@ -69,7 +69,7 @@ export class AuthController {
   @UseGuards(ChangePasswordThrottleGuard)
   async changePassword(@Req() req: { user: AccessClaims }, @Body() body: unknown) {
     const b = parseBody(changePasswordSchema, body);
-    await this.auth.changePassword(req.user.sub, b.currentPassword, b.newPassword, b.refreshToken);
+    await this.auth.changePassword(req.user.sub, req.user.tid, b.currentPassword, b.newPassword, b.refreshToken);
   }
 
   @Get('me')
