@@ -9,9 +9,11 @@ export type { CommandInput, CommandResult };
 export async function signupTeacher(
   app: INestApplication,
   email: string,
+  headers: Record<string, string> = {},
 ): Promise<{ accessToken: string; tenantId: string; userId: string }> {
   const r = await request(app.getHttpServer())
     .post('/auth/signup')
+    .set(headers)
     .send({ email, password: 'secret123', displayName: 'Owner', teacherName: 'Teacher' });
   if (r.status !== 201) throw new Error(`signupTeacher failed: ${r.status} ${JSON.stringify(r.body)}`);
   return { accessToken: r.body.accessToken, tenantId: r.body.tenant.id, userId: r.body.user.id };

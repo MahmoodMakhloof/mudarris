@@ -1,0 +1,143 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { Kysely } from 'kysely';
+import { z } from 'zod';
+import { apiError } from '../common/api-error';
+import { CLOCK, type Clock } from '../common/clock';
+import { canonicalEgyptPhone, GRADES } from '../common/egypt';
+import { newId } from '../common/ids';
+import { parseBody } from '../common/validate';
+import { ENV, type Env } from '../config/env.module';
+import { KYSELY } from '../db/kysely';
+import type { DB } from '../db/schema';
+import { RateLimiter, rateLimited } from '../rate-limit/rate-limiter';
+import { SyncWriter } from '../sync/sync-writer';
+import { withTenant } from '../tenancy/with-tenant';
+import { signFormToken, verifyFormToken } from './form-token';
+import { TURNSTILE_VERIFIER, type TurnstileVerifier } from './turnstile';
+
+export const MAX_PENDING_PER_PARENT_PHONE = 5;
+
+const phone = z.string().transform((s, ctx) => {
+  const p = canonicalEgyptPhone(s);
+  if (!p) ctx.addIssue({ code: 'custom', message: 'must be an Egyptian mobile number' });
+  return p as string;
+});
+
+const spaces = (s: string) => s.trim().replace(/\s+/g, ' ');
+
+const submitSchema = z.object({
+  name: z.string().transform(spaces).pipe(z.string().min(5).max(80)),
+  gradeYear: z.enum(GRADES),
+  phone: z.union([phone, z.literal('').transform(() => null), z.null()]).optional(),
+  parentPhone: phone,
+  areaName: z.string().transform(spaces).pipe(z.string().min(2).max(60)),
+  exemptionReason: z.string().trim().max(100).nullable().optional(),
+  formToken: z.string().max(512),
+  website: z.string().max(500).nullish(),
+  turnstileToken: z.string().max(4096).nullish(),
+});
+
+const RECEIVED = { status: 'received' } as const;
+
+@Injectable()
+export class RegistrationsService {
+  constructor(
+    @Inject(KYSELY) private readonly db: Kysely<DB>,
+    @Inject(ENV) private readonly env: Env,
+    @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(TURNSTILE_VERIFIER) private readonly turnstile: TurnstileVerifier,
+    private readonly limiter: RateLimiter,
+    private readonly writer: SyncWriter,
+  ) {}
+
+  /** Slug -> tenant id (the tenants table is global, outside RLS); null when unknown. */
+  private async resolveTenant(slug: string): Promise<string | null> {
+    if (slug.length > 64) return null;
+    const t = await this.db.selectFrom('tenants').select('id').where('slug', '=', slug).executeTakeFirst();
+    return t?.id ?? null;
+  }
+
+  /** The profile of an open registration page; 404 when the slug is unknown or registration is closed. */
+  private async openProfile(slug: string) {
+    const tenantId = await this.resolveTenant(slug);
+    const profile = tenantId
+      ? await withTenant(this.db, tenantId, (trx) =>
+          trx
+            .selectFrom('teacher_profiles')
+            .select(['registration_open', 'grades_taught', 'exemption_reasons'])
+            .where('tenant_id', '=', tenantId)
+            .executeTakeFirst(),
+        )
+      : undefined;
+    if (!tenantId || !profile || !profile.registration_open) throw apiError(404, 'not_found', 'Registration page not found');
+    return { tenantId, gradesTaught: profile.grades_taught, exemptionReasons: profile.exemption_reasons };
+  }
+
+  async form(slug: string) {
+    const p = await this.openProfile(slug);
+    return {
+      formToken: signFormToken(this.env.FORM_TOKEN_SECRET, p.tenantId, this.clock()),
+      gradeYears: p.gradesTaught.length ? GRADES.filter((g) => p.gradesTaught.includes(g)) : [...GRADES],
+      exemptionReasons: p.exemptionReasons,
+      turnstileSiteKeyRequired: this.env.TURNSTILE_ENABLED,
+    };
+  }
+
+  async submit(slug: string, rawBody: unknown, ip: string) {
+    if (await this.limiter.hit(`reg:ip:${ip}`, 5, 10 * 60_000)) throw rateLimited('Too many registrations from this address');
+    const p = await this.openProfile(slug);
+    if (await this.limiter.hit(`reg:t:${p.tenantId}`, 60, 3600_000)) throw rateLimited('Too many registrations for this page');
+
+    const b = parseBody(submitSchema, rawBody);
+    if (p.gradesTaught.length && !p.gradesTaught.includes(b.gradeYear)) {
+      throw apiError(400, 'validation_failed', 'gradeYear: not offered by this teacher');
+    }
+    if (b.exemptionReason && !p.exemptionReasons.some((r) => r.key === b.exemptionReason)) {
+      throw apiError(400, 'validation_failed', 'exemptionReason: unknown reason');
+    }
+
+    const tokenStatus = verifyFormToken(this.env.FORM_TOKEN_SECRET, b.formToken, p.tenantId, this.clock());
+    if (tokenStatus === 'invalid' || tokenStatus === 'expired') throw apiError(400, 'validation_failed', 'formToken: invalid or expired');
+
+    if (this.env.TURNSTILE_ENABLED && !(b.turnstileToken && (await this.turnstile.verify(b.turnstileToken, ip)))) {
+      throw apiError(403, 'captcha_failed', 'Captcha verification failed');
+    }
+
+    // Bots (honeypot, too-fast fill) get the same answer as real submissions.
+    if (b.website || tokenStatus === 'too_fast') return RECEIVED;
+
+    const nameNorm = b.name.toLowerCase();
+    const outcome = await this.writer.run(p.tenantId, async (trx) => {
+      const dup = await trx
+        .selectFrom('pending_registrations')
+        .select('id')
+        .where('parent_phone', '=', b.parentPhone)
+        .where('name_norm', '=', nameNorm)
+        .executeTakeFirst();
+      if (dup) return 'duplicate' as const;
+      const waiting = await trx
+        .selectFrom('pending_registrations')
+        .select((eb) => eb.fn.countAll<string>().as('n'))
+        .where('parent_phone', '=', b.parentPhone)
+        .executeTakeFirstOrThrow();
+      if (Number(waiting.n) >= MAX_PENDING_PER_PARENT_PHONE) return 'too_many' as const;
+      await trx
+        .insertInto('pending_registrations')
+        .values({
+          id: newId(),
+          tenant_id: p.tenantId,
+          name: b.name,
+          name_norm: nameNorm,
+          grade_year: b.gradeYear,
+          phone: b.phone ?? null,
+          parent_phone: b.parentPhone,
+          area_name: b.areaName,
+          exemption_reason: b.exemptionReason || null,
+        })
+        .execute();
+      return 'created' as const;
+    });
+    if (outcome.result === 'too_many') throw apiError(422, 'too_many_pending', 'Too many waiting registrations for this parent phone');
+    return RECEIVED;
+  }
+}

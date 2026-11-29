@@ -7,6 +7,7 @@ const valid = () => ({
   JWT_SECRET: 'x'.repeat(32),
   CODE_PEPPER: 'p'.repeat(16),
   CODE_ENC_KEY: randomBytes(32).toString('base64'),
+  FORM_TOKEN_SECRET: 'f'.repeat(32),
 });
 
 describe('loadEnv', () => {
@@ -22,6 +23,16 @@ describe('loadEnv', () => {
   it('rejects CODE_ENC_KEY that is not 32 bytes', () => {
     const env = { ...valid(), CODE_ENC_KEY: randomBytes(16).toString('base64') };
     expect(() => loadEnv(env)).toThrow(/CODE_ENC_KEY/);
+  });
+
+  it('requires TURNSTILE_SECRET only when Turnstile is enabled', () => {
+    expect(loadEnv(valid()).TURNSTILE_ENABLED).toBe(false);
+    expect(() => loadEnv({ ...valid(), TURNSTILE_ENABLED: 'true' })).toThrow(/TURNSTILE_SECRET/);
+    expect(loadEnv({ ...valid(), TURNSTILE_ENABLED: 'true', TURNSTILE_SECRET: 's' }).TURNSTILE_ENABLED).toBe(true);
+  });
+
+  it('requires a 32+ char FORM_TOKEN_SECRET', () => {
+    expect(() => loadEnv({ ...valid(), FORM_TOKEN_SECRET: 'short' })).toThrow(/FORM_TOKEN_SECRET/);
   });
 
   it('API env needs no owner credentials and does not expose them', () => {

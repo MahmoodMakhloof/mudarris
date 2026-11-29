@@ -15,6 +15,7 @@ import { AccessCodesModule } from './access-codes/access-codes.module';
 import { FamilyModule } from './family/family.module';
 import { GroupsModule } from './groups/groups.module';
 import { LessonsModule } from './lessons/lessons.module';
+import { RegistrationsModule } from './registrations/registrations.module';
 import { SessionsModule } from './sessions/sessions.module';
 import { SettingsModule } from './settings/settings.module';
 import { StaffModule } from './staff/staff.module';
@@ -48,6 +49,7 @@ import { RateLimitModule } from './rate-limit/rate-limit.module';
     GroupsModule,
     LessonsModule,
     SessionsModule,
+    RegistrationsModule,
     SyncModule,
   ],
   controllers: [HealthController],

@@ -142,6 +142,21 @@ export interface LessonsTable {
   updated_at: Timestamp;
 }
 
+export interface PendingRegistrationsTable {
+  id: Uuid;
+  tenant_id: Uuid;
+  name: string;
+  name_norm: string;
+  grade_year: string;
+  phone: string | null;
+  parent_phone: string;
+  area_name: string;
+  exemption_reason: string | null;
+  /** Server time. */
+  submitted_at: Timestamp;
+  updated_at: Timestamp;
+}
+
 export interface AttendanceTable {
   id: Uuid;
   tenant_id: Uuid;
@@ -244,6 +259,7 @@ export interface DB {
   lessons: LessonsTable;
   attendance: AttendanceTable;
   homework: HomeworkTable;
+  pending_registrations: PendingRegistrationsTable;
   access_codes: AccessCodesTable;
   family_devices: FamilyDevicesTable;
   audit_log: AuditLogTable;

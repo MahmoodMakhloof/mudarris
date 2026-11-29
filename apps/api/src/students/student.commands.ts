@@ -43,7 +43,7 @@ const fields = {
 const CROCKFORD_8 = /^[0-9A-HJKMNP-TV-Z]{8}$/;
 
 const optionalFields = fields;
-const createSchema = z
+export const studentCreateSchema = z
   .object({ id: uuid, cardCode: z.string().regex(CROCKFORD_8, 'must be 8 Crockford base32 chars'), name: fields.name })
   .extend({
     phone: optionalFields.phone.optional(),
@@ -87,7 +87,7 @@ export class StudentCommands implements OnModuleInit {
     this.registry.register({
       type: 'student.create',
       permission: Permission.EditStudents,
-      schema: createSchema,
+      schema: studentCreateSchema,
       apply: async (ctx, p) => {
         const exists = await ctx.trx.selectFrom('students').select('id').where('id', '=', p.id).executeTakeFirst();
         if (exists) throw new CommandRejection('already_exists', 'Student already exists');

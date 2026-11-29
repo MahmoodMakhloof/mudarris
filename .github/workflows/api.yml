@@ -31,6 +31,7 @@ jobs:
       JWT_SECRET: ci-only-jwt-secret-0123456789abcdef0123456789
       CODE_PEPPER: ci-only-code-pepper-0123456789abcdef
       CODE_ENC_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+      FORM_TOKEN_SECRET: ci-only-form-token-secret-0123456789abcdef
       MUDARRIS_APP_PASSWORD: mudarris_app_ci
       PORT: "3000"
     steps:

@@ -10,5 +10,6 @@ import { StudentsService } from './students.service';
   imports: [AccessCodesModule, SyncModule],
   controllers: [StudentsController],
   providers: [StudentsService, StudentsFeed, StudentCommands],
+  exports: [StudentsService],
 })
 export class StudentsModule {}

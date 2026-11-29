@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { INestApplication, Provider, Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { AppModule } from '../../src/app.module';
-import { loadEnv } from '../../src/config/env';
+import { type Env, loadEnv } from '../../src/config/env';
 import { ENV } from '../../src/config/env.module';
 import { applyBodyParsers, applyProxySettings } from '../../src/app.setup';
 import { SyncModule } from '../../src/sync/sync.module';
@@ -15,19 +15,28 @@ import type { TestDb } from './db';
  */
 export async function createTestApp(
   tdb: TestDb,
-  opts: { trustProxy?: number; controllers?: Type<unknown>[]; providers?: Provider[] } = {},
+  opts: {
+    trustProxy?: number;
+    controllers?: Type<unknown>[];
+    providers?: Provider[];
+    /** Env overrides applied after loadEnv() (e.g. TURNSTILE_ENABLED). */
+    env?: Partial<Env>;
+    /** Replaces existing providers (e.g. CLOCK, TURNSTILE_VERIFIER). */
+    overrides?: { token: unknown; value: unknown }[];
+  } = {},
 ): Promise<{ app: INestApplication; rateLimitPrefix: string }> {
   // Unique per app so parallel specs never share rate-limit counters.
   const rateLimitPrefix = `rl-test-${process.pid}-${randomBytes(3).toString('hex')}`;
-  const env = { ...loadEnv(), DATABASE_URL: tdb.appUrl, RATE_LIMIT_PREFIX: rateLimitPrefix, TRUST_PROXY: opts.trustProxy };
-  const moduleRef = await Test.createTestingModule({
+  const env = { ...loadEnv(), DATABASE_URL: tdb.appUrl, RATE_LIMIT_PREFIX: rateLimitPrefix, TRUST_PROXY: opts.trustProxy, ...opts.env };
+  let builder = Test.createTestingModule({
     imports: [AppModule, SyncModule],
     controllers: opts.controllers ?? [],
     providers: opts.providers ?? [],
   })
     .overrideProvider(ENV)
-    .useValue(env)
-    .compile();
+    .useValue(env);
+  for (const o of opts.overrides ?? []) builder = builder.overrideProvider(o.token).useValue(o.value);
+  const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication();
   applyProxySettings(app, env);
   applyBodyParsers(app);

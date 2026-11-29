@@ -1,0 +1,90 @@
+import { Injectable, OnModuleInit } from '@nestjs/common';
+import { z } from 'zod';
+import { zUuid } from '../common/uuid';
+import { Permission } from '../permissions/permission.enum';
+import { studentCreateSchema } from '../students/student.commands';
+import { StudentsService } from '../students/students.service';
+import { CommandRegistry } from '../sync/commands/command.registry';
+import { CommandRejection } from '../sync/commands/command.types';
+import { FeedRegistry } from '../sync/feed.registry';
+import type { Selectable } from 'kysely';
+import type { PendingRegistrationsTable } from '../db/schema';
+
+const dismissSchema = z.object({ id: zUuid }).strict();
+const convertSchema = z
+  .object({ id: zUuid, student: studentCreateSchema.partial({ id: true, cardCode: true }) })
+  .strict();
+
+type Row = Selectable<PendingRegistrationsTable>;
+export const registrationView = (r: Row) => ({
+  id: r.id,
+  name: r.name,
+  gradeYear: r.grade_year,
+  phone: r.phone,
+  parentPhone: r.parent_phone,
+  areaName: r.area_name,
+  exemptionReason: r.exemption_reason,
+  submittedAt: r.submitted_at,
+});
+
+/** The `pending_registrations` feed entity and its dismiss / convert commands. */
+@Injectable()
+export class RegistrationCommands implements OnModuleInit {
+  constructor(
+    private readonly commands: CommandRegistry,
+    private readonly feed: FeedRegistry,
+    private readonly students: StudentsService,
+  ) {}
+
+  onModuleInit(): void {
+    this.feed.register({
+      entity: 'pending_registrations',
+      permission: Permission.ViewStudents,
+      load: async (trx, ids) => {
+        const rows = await trx.selectFrom('pending_registrations').selectAll().where('id', 'in', ids).execute();
+        return new Map(rows.map((r) => [r.id, registrationView(r)]));
+      },
+    });
+
+    this.commands.register({
+      type: 'pending_registration.dismiss',
+      permission: Permission.EditStudents,
+      schema: dismissSchema,
+      apply: async (ctx, p) => {
+        const gone = await ctx.trx.deleteFrom('pending_registrations').where('id', '=', p.id).returning('id').executeTakeFirst();
+        if (!gone) throw new CommandRejection('not_found', 'Registration not found');
+        await ctx.audit.record(ctx.trx, {
+          tenantId: ctx.tenantId,
+          actorType: 'staff',
+          actorId: ctx.actor.sub,
+          action: 'pending_registration.dismissed',
+          entity: 'pending_registration',
+          entityId: p.id,
+        });
+        return { entityId: p.id };
+      },
+    });
+
+    this.commands.register({
+      type: 'pending_registration.convert',
+      permission: Permission.EditStudents,
+      schema: convertSchema,
+      apply: async (ctx, p) => {
+        const reg = await ctx.trx.selectFrom('pending_registrations').select('id').where('id', '=', p.id).executeTakeFirst();
+        if (!reg) throw new CommandRejection('not_found', 'Registration not found');
+        const student = await this.students.createInTrx(ctx.trx, ctx.tenantId, p.student);
+        await ctx.trx.deleteFrom('pending_registrations').where('id', '=', p.id).execute();
+        await ctx.audit.record(ctx.trx, {
+          tenantId: ctx.tenantId,
+          actorType: 'staff',
+          actorId: ctx.actor.sub,
+          action: 'pending_registration.converted',
+          entity: 'pending_registration',
+          entityId: p.id,
+          data: { studentId: student.id },
+        });
+        return { entityId: student.id };
+      },
+    });
+  }
+}
