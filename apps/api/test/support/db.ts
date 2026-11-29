@@ -49,9 +49,12 @@ export async function createTestDb(): Promise<TestDb> {
     ownerUrl,
     appUrl,
     async truncate() {
-      await owner.query(
-        'truncate audit_log, family_devices, access_codes, students, refresh_tokens, memberships, staff_users, tenants cascade',
+      const { rows } = await owner.query<{ t: string }>(
+        `select format('%I.%I', schemaname, tablename) as t from pg_tables
+         where schemaname = 'public' and tablename <> 'schema_migrations'`,
       );
+      if (rows.length === 0) return;
+      await owner.query(`truncate ${rows.map((r) => r.t).join(', ')} restart identity cascade`);
     },
     /** Always drops the database, even if closing a pool fails; call after app.close(). */
     async destroy() {

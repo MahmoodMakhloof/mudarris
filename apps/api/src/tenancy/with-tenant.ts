@@ -12,9 +12,12 @@ export async function withTenant<T>(
   db: Kysely<DB>,
   tenantId: string,
   fn: (trx: Transaction<DB>) => Promise<T>,
+  opts: { isolation?: 'read committed' | 'repeatable read' } = {},
 ): Promise<T> {
   if (!isUuid(tenantId)) throw new Error(`withTenant: tenantId must be a uuid, got ${JSON.stringify(tenantId)}`);
-  return await db.transaction().execute(async (trx) => {
+  let builder = db.transaction();
+  if (opts.isolation) builder = builder.setIsolationLevel(opts.isolation);
+  return await builder.execute(async (trx) => {
     await sql`select set_config('app.tenant_id', ${tenantId}, true)`.execute(trx);
     return fn(trx);
   });
