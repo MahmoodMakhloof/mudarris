@@ -3,12 +3,15 @@ import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import type Redis from 'ioredis';
 import { AuditModule } from './audit/audit.module';
+import { JwtGuard } from './auth/jwt.guard';
 import { AuthModule } from './auth/auth.module';
 import { AllExceptionsFilter } from './common/all-exceptions.filter';
 import { ENV, Env } from './config/env.module';
 import { EnvModule } from './config/env.module';
 import { DbModule } from './db/db.module';
 import { HealthController } from './health/health.controller';
+import { PermissionGuard } from './permissions/permission.guard';
+import { StaffModule } from './staff/staff.module';
 import { REDIS, RedisModule } from './redis/redis.module';
 import { RedisThrottlerStorage } from './redis/redis-throttler.storage';
 
@@ -27,11 +30,15 @@ import { RedisThrottlerStorage } from './redis/redis-throttler.storage';
     }),
     AuditModule,
     AuthModule,
+    StaffModule,
   ],
   controllers: [HealthController],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
+    // Authentication then authorisation for every route; opt out with @Public().
+    { provide: APP_GUARD, useClass: JwtGuard },
+    { provide: APP_GUARD, useClass: PermissionGuard },
   ],
 })
 export class AppModule {}

@@ -2,7 +2,9 @@ import { Body, Controller, Get, HttpCode, Post, Req, UseGuards } from '@nestjs/c
 import { z } from 'zod';
 import { parseBody } from '../common/validate';
 import { AuthService } from './auth.service';
-import { AllowMustChangePassword, JwtGuard } from './jwt.guard';
+import { AuthenticatedOnly } from '../permissions/require-permission.decorator';
+import { AllowMustChangePassword } from './jwt.guard';
+import { Public } from './public.decorator';
 import { LoginThrottleGuard } from './login-throttle.guard';
 import type { AccessClaims } from './tokens';
 
@@ -28,11 +30,13 @@ const changePasswordSchema = z.object({
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
+  @Public()
   @Post('signup')
   signup(@Body() body: unknown) {
     return this.auth.signup(parseBody(signupSchema, body));
   }
 
+  @Public()
   @Post('login')
   @HttpCode(200)
   @UseGuards(LoginThrottleGuard)
@@ -41,12 +45,14 @@ export class AuthController {
     return this.auth.login(b.email, b.password, b.deviceName ?? null);
   }
 
+  @Public()
   @Post('refresh')
   @HttpCode(200)
   refresh(@Body() body: unknown) {
     return this.auth.refresh(parseBody(tokenSchema, body).refreshToken);
   }
 
+  @Public()
   @Post('logout')
   @HttpCode(204)
   async logout(@Body() body: unknown) {
@@ -55,7 +61,7 @@ export class AuthController {
 
   @Post('change-password')
   @HttpCode(204)
-  @UseGuards(JwtGuard)
+  @AuthenticatedOnly()
   @AllowMustChangePassword()
   async changePassword(@Req() req: { user: AccessClaims }, @Body() body: unknown) {
     const b = parseBody(changePasswordSchema, body);
@@ -63,7 +69,7 @@ export class AuthController {
   }
 
   @Get('me')
-  @UseGuards(JwtGuard)
+  @AuthenticatedOnly()
   me(@Req() req: { user: AccessClaims }) {
     return req.user;
   }

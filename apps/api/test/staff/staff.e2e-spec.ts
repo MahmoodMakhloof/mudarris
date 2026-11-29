@@ -1,0 +1,232 @@
+import { Controller, Get, INestApplication } from '@nestjs/common';
+import Redis from 'ioredis';
+import request from 'supertest';
+import { loadEnv } from '../../src/config/env';
+import { Permission } from '../../src/permissions/permission.enum';
+import { ROLE_PRESETS } from '../../src/permissions/role-presets';
+import { RequirePermission } from '../../src/permissions/require-permission.decorator';
+import { createTestApp } from '../support/app';
+import { createTestDb, TestDb } from '../support/db';
+
+// A route with neither @RequirePermission nor @Public: must fail closed for non-owners.
+@Controller('guard-probe')
+class ProbeController {
+  @Get('bare')
+  bare() {
+    return { ok: true };
+  }
+  @Get('needs-reports')
+  @RequirePermission(Permission.ViewReports)
+  needsReports() {
+    return { ok: true };
+  }
+}
+
+describe('staff & permissions', () => {
+  let tdb: TestDb;
+  let app: INestApplication;
+  let redis: Redis;
+  let prefix: string;
+
+  beforeAll(async () => {
+    tdb = await createTestDb();
+    ({ app, rateLimitPrefix: prefix } = await createTestApp(tdb, { controllers: [ProbeController] }));
+    redis = new Redis(loadEnv().REDIS_URL);
+  });
+  afterAll(async () => {
+    await app.close();
+    await redis.quit();
+    await tdb.destroy();
+  });
+  beforeEach(async () => {
+    await tdb.truncate();
+    const keys = await redis.keys(`${prefix}:*`);
+    if (keys.length) await redis.del(...keys);
+  });
+
+  const http = () => request(app.getHttpServer());
+  const bearer = (t: string) => ({ Authorization: `Bearer ${t}` });
+
+  async function signup(email: string) {
+    const r = await http().post('/auth/signup').send({ email, password: 'secret123', displayName: 'Owner', teacherName: 'T' });
+    expect(r.status).toBe(201);
+    return r.body as { accessToken: string; refreshToken: string; user: { id: string }; tenant: { id: string } };
+  }
+  async function createStaff(token: string, body: object) {
+    return http().post('/staff').set(bearer(token)).send(body);
+  }
+  /** Logs in a freshly created staff member and completes the forced password change. */
+  async function activeStaffSession(email: string, initialPassword: string) {
+    const l = await http().post('/auth/login').send({ email, password: initialPassword });
+    expect(l.status).toBe(200);
+    expect(l.body.mustChangePassword).toBe(true);
+    const c = await http()
+      .post('/auth/change-password')
+      .set(bearer(l.body.accessToken))
+      .send({ currentPassword: initialPassword, newPassword: 'newsecret123', refreshToken: l.body.refreshToken });
+    expect(c.status).toBe(204);
+    const r = await http().post('/auth/refresh').send({ refreshToken: l.body.refreshToken });
+    expect(r.status).toBe(200);
+    return { ...r.body, user: l.body.user } as { accessToken: string; refreshToken: string; user: { id: string } };
+  }
+
+  it('owner creates a cashier: initialPassword once, preset permissions, must_change_password', async () => {
+    const owner = await signup('owner@mail.com');
+    const res = await createStaff(owner.accessToken, { email: 'Cash@Mail.com ', displayName: 'Cashier', role: 'cashier' });
+    expect(res.status).toBe(201);
+    expect(res.body.email).toBe('cash@mail.com');
+    expect(res.body.initialPassword).toMatch(/^[A-Za-z0-9]{10}$/);
+    const m = await tdb.owner.query(
+      'select m.role, m.permissions, u.must_change_password from memberships m join staff_users u on u.id=m.user_id where u.id=$1',
+      [res.body.id],
+    );
+    expect(m.rows[0].role).toBe('cashier');
+    expect([...m.rows[0].permissions].sort()).toEqual([...ROLE_PRESETS.cashier].sort());
+    expect(m.rows[0].must_change_password).toBe(true);
+    const list = await http().get('/staff').set(bearer(owner.accessToken));
+    expect(list.status).toBe(200);
+    expect(list.body.map((s: { email: string }) => s.email).sort()).toEqual(['cash@mail.com', 'owner@mail.com']);
+    expect(JSON.stringify(list.body)).not.toContain('initialPassword');
+  });
+
+  it('accepts explicit permissions; rejects invalid role/permissions/owner role with 400', async () => {
+    const owner = await signup('owner@mail.com');
+    const ok = await createStaff(owner.accessToken, {
+      email: 'a@mail.com', displayName: 'A', role: 'assistant', permissions: ['view_students'],
+    });
+    expect(ok.status).toBe(201);
+    const row = await tdb.owner.query('select permissions from memberships where user_id=$1', [ok.body.id]);
+    expect(row.rows[0].permissions).toEqual(['view_students']);
+    for (const bad of [
+      { role: 'owner' },
+      { role: 'janitor' },
+      { role: 'cashier', permissions: ['fly_to_moon'] },
+    ]) {
+      const r = await createStaff(owner.accessToken, { email: 'b@mail.com', displayName: 'B', ...bad });
+      expect(r.status).toBe(400);
+      expect(r.body.error.code).toBe('validation_failed');
+    }
+  });
+
+  it('duplicate email anywhere (even another tenant) -> 409 email_taken', async () => {
+    const a = await signup('owner-a@mail.com');
+    const b = await signup('owner-b@mail.com');
+    expect((await createStaff(a.accessToken, { email: 'x@mail.com', displayName: 'X', role: 'cashier' })).status).toBe(201);
+    const same = await createStaff(a.accessToken, { email: 'X@mail.com', displayName: 'X', role: 'cashier' });
+    expect(same.status).toBe(409);
+    expect(same.body.error.code).toBe('email_taken');
+    const cross = await createStaff(b.accessToken, { email: 'x@mail.com', displayName: 'X', role: 'cashier' });
+    expect(cross.status).toBe(409);
+    const own = await createStaff(b.accessToken, { email: 'owner-a@mail.com', displayName: 'X', role: 'cashier' });
+    expect(own.body.error.code).toBe('email_taken');
+  });
+
+  it('cashier: forced password change, then GET /staff is 403 forbidden', async () => {
+    const owner = await signup('owner@mail.com');
+    const c = await createStaff(owner.accessToken, { email: 'cash@mail.com', displayName: 'C', role: 'cashier' });
+    const login = await http().post('/auth/login').send({ email: 'cash@mail.com', password: c.body.initialPassword });
+    const blocked = await http().get('/staff').set(bearer(login.body.accessToken));
+    expect(blocked.status).toBe(403);
+    expect(blocked.body.error.code).toBe('must_change_password');
+    const s = await activeStaffSession('cash@mail.com', c.body.initialPassword);
+    const res = await http().get('/staff').set(bearer(s.accessToken));
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('forbidden');
+    const post = await createStaff(s.accessToken, { email: 'z@mail.com', displayName: 'Z', role: 'cashier' });
+    expect(post.status).toBe(403);
+    // AuthenticatedOnly routes stay open to any staff.
+    expect((await http().get('/auth/me').set(bearer(s.accessToken))).status).toBe(200);
+  });
+
+  it('no token -> 401 on /staff; fail-closed probe routes', async () => {
+    expect((await http().get('/staff')).status).toBe(401);
+    const owner = await signup('owner@mail.com');
+    const c = await createStaff(owner.accessToken, { email: 'cash@mail.com', displayName: 'C', role: 'cashier' });
+    const s = await activeStaffSession('cash@mail.com', c.body.initialPassword);
+    const bare = await http().get('/guard-probe/bare').set(bearer(s.accessToken));
+    expect(bare.status).toBe(403);
+    expect(bare.body.error.code).toBe('forbidden');
+    // cashier preset lacks view_reports
+    expect((await http().get('/guard-probe/needs-reports').set(bearer(s.accessToken))).status).toBe(403);
+    // owner passes both
+    expect((await http().get('/guard-probe/bare').set(bearer(owner.accessToken))).status).toBe(200);
+    expect((await http().get('/guard-probe/needs-reports').set(bearer(owner.accessToken))).status).toBe(200);
+    // public routes remain public
+    expect((await http().get('/health')).status).toBe(200);
+  });
+
+  it('owner disables cashier: refresh -> 401, access token rejected at once, login fails; re-enable works', async () => {
+    const owner = await signup('owner@mail.com');
+    const c = await createStaff(owner.accessToken, { email: 'cash@mail.com', displayName: 'C', role: 'cashier' });
+    const s = await activeStaffSession('cash@mail.com', c.body.initialPassword);
+    const p = await http().patch(`/staff/${c.body.id}`).set(bearer(owner.accessToken)).send({ status: 'disabled' });
+    expect(p.status).toBe(200);
+    expect((await http().post('/auth/refresh').send({ refreshToken: s.refreshToken })).status).toBe(401);
+    const me = await http().get('/auth/me').set(bearer(s.accessToken));
+    expect(me.status).toBe(401);
+    expect((await http().post('/auth/login').send({ email: 'cash@mail.com', password: 'newsecret123' })).status).toBe(401);
+    const live = await tdb.owner.query('select count(*)::int n from refresh_tokens where user_id=$1 and revoked_at is null', [c.body.id]);
+    expect(live.rows[0].n).toBe(0);
+    const re = await http().patch(`/staff/${c.body.id}`).set(bearer(owner.accessToken)).send({ status: 'active' });
+    expect(re.status).toBe(200);
+    expect((await http().post('/auth/login').send({ email: 'cash@mail.com', password: 'newsecret123' })).status).toBe(200);
+  });
+
+  it('PATCH changes role/permissions; applies to the access token after refresh', async () => {
+    const owner = await signup('owner@mail.com');
+    const c = await createStaff(owner.accessToken, { email: 'cash@mail.com', displayName: 'C', role: 'cashier' });
+    const s = await activeStaffSession('cash@mail.com', c.body.initialPassword);
+    expect((await http().get('/guard-probe/needs-reports').set(bearer(s.accessToken))).status).toBe(403);
+    const p = await http()
+      .patch(`/staff/${c.body.id}`)
+      .set(bearer(owner.accessToken))
+      .send({ permissions: ['view_reports'] });
+    expect(p.status).toBe(200);
+    expect(p.body.permissions).toEqual(['view_reports']);
+    const r = await http().post('/auth/refresh').send({ refreshToken: s.refreshToken });
+    expect((await http().get('/guard-probe/needs-reports').set(bearer(r.body.accessToken))).status).toBe(200);
+    // Changing only the role resets permissions to the new role's preset.
+    const p2 = await http().patch(`/staff/${c.body.id}`).set(bearer(owner.accessToken)).send({ role: 'assistant' });
+    expect([...p2.body.permissions].sort()).toEqual([...ROLE_PRESETS.assistant].sort());
+    expect((await http().patch(`/staff/${c.body.id}`).set(bearer(owner.accessToken)).send({})).status).toBe(400);
+    expect((await http().patch(`/staff/${c.body.id}`).set(bearer(owner.accessToken)).send({ role: 'owner' })).status).toBe(400);
+  });
+
+  it('owner membership cannot be edited or disabled (403); unknown or other-tenant id is 404', async () => {
+    const a = await signup('owner-a@mail.com');
+    const b = await signup('owner-b@mail.com');
+    const c = await createStaff(a.accessToken, { email: 'cash@mail.com', displayName: 'C', role: 'cashier' });
+    const own = await http().patch(`/staff/${a.user.id}`).set(bearer(a.accessToken)).send({ status: 'disabled' });
+    expect(own.status).toBe(403);
+    expect(own.body.error.code).toBe('forbidden');
+    const cross = await http().patch(`/staff/${c.body.id}`).set(bearer(b.accessToken)).send({ status: 'disabled' });
+    expect(cross.status).toBe(404);
+    expect(cross.body.error.code).toBe('not_found');
+    const missing = await http().patch('/staff/018f0000-0000-7000-8000-000000000000').set(bearer(a.accessToken)).send({ status: 'disabled' });
+    expect(missing.status).toBe(404);
+    expect((await http().patch('/staff/not-a-uuid').set(bearer(a.accessToken)).send({ status: 'disabled' })).status).toBe(404);
+    const still = await tdb.owner.query('select status from memberships where user_id=$1', [c.body.id]);
+    expect(still.rows[0].status).toBe('active');
+    // B's list never shows A's staff
+    const list = await http().get('/staff').set(bearer(b.accessToken));
+    expect(list.body.map((s: { email: string }) => s.email)).toEqual(['owner-b@mail.com']);
+  });
+
+  it('audits created / permissions_changed / disabled with the calling user as actor', async () => {
+    const owner = await signup('owner@mail.com');
+    const c = await createStaff(owner.accessToken, { email: 'cash@mail.com', displayName: 'C', role: 'cashier' });
+    await http().patch(`/staff/${c.body.id}`).set(bearer(owner.accessToken)).send({ permissions: ['view_students'] });
+    await http().patch(`/staff/${c.body.id}`).set(bearer(owner.accessToken)).send({ status: 'disabled' });
+    const r = await tdb.owner.query(
+      "select action, actor_id, entity_id, data from audit_log where action like 'staff.%' order by id",
+    );
+    expect(r.rows.map((x) => x.action)).toEqual(['staff.created', 'staff.permissions_changed', 'staff.disabled']);
+    for (const row of r.rows) {
+      expect(row.actor_id).toBe(owner.user.id);
+      expect(row.entity_id).toBe(c.body.id);
+    }
+    expect(r.rows[0].data).toEqual({ email: 'cash@mail.com', role: 'cashier' });
+    expect(r.rows[1].data.before.permissions.sort()).toEqual([...ROLE_PRESETS.cashier].sort());
+    expect(r.rows[1].data.after.permissions).toEqual(['view_students']);
+  });
+});
