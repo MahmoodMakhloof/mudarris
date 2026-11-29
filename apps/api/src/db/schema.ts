@@ -91,6 +91,40 @@ export interface TeacherLinksTable {
   updated_at: Timestamp;
 }
 
+export interface GroupsTable {
+  id: Uuid;
+  tenant_id: Uuid;
+  name: string;
+  subject: string;
+  stage: 'primary' | 'preparatory' | 'secondary';
+  grade_year: string;
+  /** jsonb: write JSON.stringify(...). */
+  schedule: Generated<unknown[]>;
+  max_students: Generated<number>;
+  billing_mode: Generated<'monthly' | 'per_session'>;
+  price_per_month: ColumnType<string, string | undefined, string>;
+  price_per_session: ColumnType<string, string | undefined, string>;
+  is_online: Generated<boolean>;
+  color: string | null;
+  sort_order: Generated<number>;
+  status: Generated<'active' | 'archived' | 'deleted'>;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+export interface LessonsTable {
+  id: Uuid;
+  tenant_id: Uuid;
+  subject: string;
+  stage: 'primary' | 'preparatory' | 'secondary';
+  grade_year: string | null;
+  term: 'term1' | 'term2' | null;
+  name: string;
+  sort_order: Generated<number>;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
 export interface AccessCodesTable {
   id: Uuid;
   tenant_id: Uuid;
@@ -163,6 +197,8 @@ export interface DB {
   students: StudentsTable;
   teacher_profiles: TeacherProfilesTable;
   teacher_links: TeacherLinksTable;
+  groups: GroupsTable;
+  lessons: LessonsTable;
   access_codes: AccessCodesTable;
   family_devices: FamilyDevicesTable;
   audit_log: AuditLogTable;

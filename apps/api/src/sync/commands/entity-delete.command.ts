@@ -1,0 +1,74 @@
+import { Injectable, OnModuleInit } from '@nestjs/common';
+import { z } from 'zod';
+import { UUID_RE } from '../../common/uuid';
+import { Permission } from '../../permissions/permission.enum';
+import { CommandRegistry } from './command.registry';
+import { type CommandContext, CommandRejection } from './command.types';
+
+/** One deletable entity kind: the permission it needs and how it is removed. */
+interface Deleter {
+  permission: Permission;
+  run(ctx: CommandContext, id: string): Promise<void>;
+}
+
+const audit = (ctx: CommandContext, action: 'group.deleted' | 'lesson.deleted', entity: string, id: string) =>
+  ctx.audit.record(ctx.trx, {
+    tenantId: ctx.tenantId,
+    actorType: 'staff',
+    actorId: ctx.actor.sub,
+    action,
+    entity,
+    entityId: id,
+  });
+
+/** Per-entity deleters. Task 7 adds `student` here. */
+const DELETERS: Record<string, Deleter> = {
+  group: {
+    permission: Permission.EditGroups,
+    async run(ctx, id) {
+      const g = await ctx.trx.selectFrom('groups').select('status').where('id', '=', id).executeTakeFirst();
+      if (!g) throw new CommandRejection('not_found', 'Group not found');
+      if (g.status !== 'deleted') {
+        await ctx.trx.updateTable('groups').set({ status: 'deleted' }).where('id', '=', id).execute();
+        await audit(ctx, 'group.deleted', 'group', id);
+      }
+    },
+  },
+  lesson: {
+    permission: Permission.CreateExams,
+    async run(ctx, id) {
+      const gone = await ctx.trx.deleteFrom('lessons').where('id', '=', id).returning('id').executeTakeFirst();
+      if (!gone) throw new CommandRejection('not_found', 'Lesson not found');
+      await audit(ctx, 'lesson.deleted', 'lesson', id);
+    },
+  },
+};
+
+const schema = z
+  .object({
+    entity: z.string().refine((e) => Object.hasOwn(DELETERS, e), 'unknown entity'),
+    id: z.string().regex(UUID_RE, 'must be a uuid'),
+  })
+  .strict();
+
+/** entity.delete: declares `permission: null` and checks the entity-specific permission itself. */
+@Injectable()
+export class EntityDeleteCommand implements OnModuleInit {
+  constructor(private readonly commands: CommandRegistry) {}
+
+  onModuleInit(): void {
+    this.commands.register({
+      type: 'entity.delete',
+      permission: null,
+      schema,
+      apply: async (ctx, p) => {
+        const d = DELETERS[p.entity];
+        if (ctx.actor.role !== 'owner' && !ctx.actor.perms.includes(d.permission)) {
+          throw new CommandRejection('forbidden', 'Not allowed');
+        }
+        await d.run(ctx, p.id);
+        return { entityId: p.id };
+      },
+    });
+  }
+}

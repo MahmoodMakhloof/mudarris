@@ -19,6 +19,8 @@ const APP_GRANTS: Record<string, string[]> = {
   sync_commands: ['SELECT', 'INSERT'],
   teacher_profiles: ['SELECT', 'INSERT', 'UPDATE'],
   teacher_links: CRUD,
+  groups: ['SELECT', 'INSERT', 'UPDATE'],
+  lessons: CRUD,
 };
 /** Tenant tables deliberately outside the change feed. Every other tenant table must be synced. */
 const NOT_SYNCED = ['memberships', 'access_codes', 'family_devices', 'audit_log', 'tenant_sync_state', 'sync_changes', 'sync_commands'];
