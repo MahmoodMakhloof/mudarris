@@ -8,7 +8,7 @@ describe('startup DB role assertion', () => {
     tdb = await createTestDb();
   });
   afterAll(async () => {
-    await tdb.destroy();
+    await tdb?.destroy();
   });
 
   it('accepts the mudarris_app role', async () => {
@@ -40,7 +40,7 @@ describe('app role grant surface', () => {
     tdb = await createTestDb();
   });
   afterAll(async () => {
-    await tdb.destroy();
+    await tdb?.destroy();
   });
 
   it('cannot read schema_migrations', async () => {

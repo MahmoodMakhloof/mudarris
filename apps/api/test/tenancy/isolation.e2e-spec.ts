@@ -16,8 +16,8 @@ describe('tenant isolation via withTenant', () => {
     db = createKysely(tdb.appUrl);
   });
   afterAll(async () => {
-    await db.destroy();
-    await tdb.destroy();
+    await db?.destroy();
+    await tdb?.destroy();
   });
   beforeEach(async () => {
     await tdb.truncate();

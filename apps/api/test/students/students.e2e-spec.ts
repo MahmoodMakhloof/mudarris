@@ -12,8 +12,8 @@ describe('students', () => {
     ({ app } = await createTestApp(tdb));
   });
   afterAll(async () => {
-    await app.close();
-    await tdb.destroy();
+    await app?.close();
+    await tdb?.destroy();
   });
   beforeEach(() => tdb.truncate());
 

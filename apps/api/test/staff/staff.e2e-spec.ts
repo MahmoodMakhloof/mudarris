@@ -34,9 +34,9 @@ describe('staff & permissions', () => {
     redis = new Redis(loadEnv().REDIS_URL);
   });
   afterAll(async () => {
-    await app.close();
-    await redis.quit();
-    await tdb.destroy();
+    await app?.close();
+    await redis?.quit();
+    await tdb?.destroy();
   });
   beforeEach(async () => {
     await tdb.truncate();

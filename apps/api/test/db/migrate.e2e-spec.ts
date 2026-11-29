@@ -10,7 +10,7 @@ describe('migrations', () => {
     db = await createTestDb();
   });
   afterAll(async () => {
-    await db.destroy();
+    await db?.destroy();
   });
   beforeEach(async () => {
     await db.truncate();

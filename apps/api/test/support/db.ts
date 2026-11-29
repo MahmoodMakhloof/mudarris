@@ -53,12 +53,15 @@ export async function createTestDb(): Promise<TestDb> {
         'truncate audit_log, family_devices, access_codes, students, refresh_tokens, memberships, staff_users, tenants cascade',
       );
     },
+    /** Always drops the database, even if closing a pool fails; call after app.close(). */
     async destroy() {
-      await app.end();
-      await owner.end();
+      await Promise.allSettled([app.end(), owner.end()]);
       const a = new Pool({ connectionString: baseOwnerUrl, max: 1 });
-      await a.query(`drop database if exists ${name} with (force)`);
-      await a.end();
+      try {
+        await a.query(`drop database if exists ${name} with (force)`);
+      } finally {
+        await a.end();
+      }
     },
   };
 }

@@ -28,9 +28,9 @@ describe('staff auth', () => {
     redis = new Redis(loadEnv().REDIS_URL);
   });
   afterAll(async () => {
-    await app.close();
-    await redis.quit();
-    await tdb.destroy();
+    await app?.close();
+    await redis?.quit();
+    await tdb?.destroy();
   });
   beforeEach(async () => {
     await tdb.truncate();
@@ -294,7 +294,7 @@ describe('staff auth', () => {
     afterAll(async () => {
       const keys = await redis.keys(`${proxiedPrefix}:*`);
       if (keys.length) await redis.del(...keys);
-      await proxied.close();
+      await proxied?.close();
     });
     const loginFrom = (a: INestApplication, xff: string, n: number) =>
       request(a.getHttpServer())

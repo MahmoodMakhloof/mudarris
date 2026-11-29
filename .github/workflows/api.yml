@@ -44,4 +44,4 @@ jobs:
       - run: pnpm -C apps/api lint
       - run: pnpm -C apps/api db:migrate
       - run: pnpm -C apps/api test
-      - run: pnpm -C apps/api test:e2e
+      - run: pnpm -C apps/api test:e2e --maxWorkers=2

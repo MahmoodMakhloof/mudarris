@@ -13,7 +13,7 @@ describe('GET /health', () => {
   });
 
   afterAll(async () => {
-    await app.close();
+    await app?.close();
   });
 
   it('returns ok with db ok', async () => {
