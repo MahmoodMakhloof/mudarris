@@ -3,6 +3,7 @@ import { AddressInfo } from 'node:net';
 import { INestApplication } from '@nestjs/common';
 import Redis from 'ioredis';
 import request from 'supertest';
+import { sign } from 'jsonwebtoken';
 import WebSocket from 'ws';
 import { loadEnv } from '../../src/config/env';
 import { SYNC_WS_AUTH_TIMEOUT_MS } from '../../src/sync/ws/sync.gateway';
@@ -161,5 +162,37 @@ describe('WebSocket /sync/ws', () => {
     const again = await postCommands(app, t.accessToken, batch);
     expect(again.body.results[0]).toMatchObject({ replayed: true });
     expect(await c.next(500)).toBeNull();
+  });
+
+  it('an oversized frame is refused (1009) before auth', async () => {
+    const c = connect();
+    await c.opened;
+    c.ws.send('x'.repeat(10_000));
+    expect(await c.closed).toBe(1009);
+  });
+
+  it('a user who must still change their password is refused', async () => {
+    const owner = await signupTeacher(app, 'a@mail.com');
+    const created = await http()
+      .post('/staff')
+      .set(bearer(owner.accessToken))
+      .send({ email: 'asst@mail.com', displayName: 'A', role: 'assistant', permissions: ['view_groups'] });
+    const l = await http().post('/auth/login').send({ email: 'asst@mail.com', password: created.body.initialPassword });
+    expect(l.status).toBe(200);
+    const c = await authed(l.body.accessToken);
+    expect(await c.closed).toBe(4401);
+  });
+
+  it('the socket is closed 4401 when the access token expires', async () => {
+    const t = await signupTeacher(app, 'a@mail.com');
+    const token = sign({ sub: t.userId, tid: t.tenantId, role: 'owner', perms: [] }, loadEnv().JWT_SECRET, {
+      algorithm: 'HS256',
+      expiresIn: 2,
+    });
+    const c = await authed(token);
+    expect((await c.next(1500))?.type).toBe('hello');
+    const started = Date.now();
+    expect(await c.closed).toBe(4401);
+    expect(Date.now() - started).toBeLessThan(3500);
   });
 });

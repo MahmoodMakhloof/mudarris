@@ -12,10 +12,11 @@ import { SyncHub } from './sync-hub';
 export const SYNC_WS_AUTH_TIMEOUT_MS = Symbol('SYNC_WS_AUTH_TIMEOUT_MS');
 const DEFAULT_AUTH_TIMEOUT_MS = 5000;
 const CLOSE_UNAUTHORIZED = 4401;
+const CLOSE_INTERNAL = 1011;
 
 /** Pure "pull now" nudges: data never travels over the socket. */
 @Injectable()
-@WebSocketGateway({ path: '/sync/ws' })
+@WebSocketGateway({ path: '/sync/ws', maxPayload: 4096 })
 export class SyncGateway implements OnGatewayConnection, OnModuleDestroy {
   private readonly log = new Logger(SyncGateway.name);
   private readonly sockets = new Set<WebSocket>();
@@ -37,9 +38,11 @@ export class SyncGateway implements OnGatewayConnection, OnModuleDestroy {
     let gotFirstFrame = false;
     let closed = false;
 
-    const reject = () => {
-      if (client.readyState === client.OPEN || client.readyState === client.CONNECTING) client.close(CLOSE_UNAUTHORIZED, 'unauthorized');
+    const closeWith = (code: number, reason: string) => {
+      if (client.readyState === client.OPEN || client.readyState === client.CONNECTING) client.close(code, reason);
     };
+    const reject = () => closeWith(CLOSE_UNAUTHORIZED, 'unauthorized');
+    // Runs until `hello` is sent, so a hung DB/Redis step still closes the socket.
     const authTimer = setTimeout(reject, this.authTimeoutMs);
     client.on('error', () => undefined);
     client.on('close', () => {
@@ -53,7 +56,6 @@ export class SyncGateway implements OnGatewayConnection, OnModuleDestroy {
     client.on('message', (data, isBinary) => {
       if (gotFirstFrame) return; // inbound frames after auth are ignored
       gotFirstFrame = true;
-      clearTimeout(authTimer);
       void this.authenticate(data, isBinary)
         .then(async (claims) => {
           if (!claims || closed) return reject();
@@ -65,12 +67,13 @@ export class SyncGateway implements OnGatewayConnection, OnModuleDestroy {
           const seq = await this.tenantSeq(claims.tid);
           if (closed) return;
           client.send(JSON.stringify({ type: 'hello', seq }));
+          clearTimeout(authTimer);
           const ms = Math.max(0, claims.exp * 1000 - Date.now());
           expiry = setTimeout(reject, ms);
         })
         .catch((e: unknown) => {
           this.log.warn(`ws auth failed: ${e instanceof Error ? e.message : String(e)}`);
-          reject();
+          closeWith(CLOSE_INTERNAL, 'internal error'); // not a credentials problem: the client should just reconnect
         });
     });
   }
@@ -92,7 +95,8 @@ export class SyncGateway implements OnGatewayConnection, OnModuleDestroy {
     }
     if (typeof claims.exp !== 'number' || typeof claims.sub !== 'string' || typeof claims.tid !== 'string') return null;
     const user = await loadAccessUser(this.db, claims.sub);
-    if (!user || !membershipMatchesClaims(user, claims)) return null;
+    // R14: a user who still has to change their password gets no live channel.
+    if (!user || user.must_change_password || !membershipMatchesClaims(user, claims)) return null;
     return claims as AccessClaims & { exp: number };
   }
 
