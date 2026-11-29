@@ -1,0 +1,134 @@
+import { Injectable, OnModuleInit } from '@nestjs/common';
+import { z } from 'zod';
+import { canonicalEgyptPhone, GRADES } from '../common/egypt';
+import { Permission } from '../permissions/permission.enum';
+import { CommandRegistry } from '../sync/commands/command.registry';
+import { CommandRejection } from '../sync/commands/command.types';
+import { FeedRegistry } from '../sync/feed.registry';
+import { BILLING_FIELDS, ProfileService } from './profile.service';
+
+const TIMEZONES = new Set<string>(Intl.supportedValuesOf('timeZone'));
+
+const text = (max: number) => z.string().trim().max(max);
+
+const fieldsSchema = z
+  .object({
+    displayName: text(200).min(1),
+    honorific: z.enum(['mister', 'ustaz', 'miss', 'ustaza']),
+    gender: z.enum(['male', 'female']),
+    subjects: z.array(text(60).min(1)).max(30),
+    gradesTaught: z.array(z.enum(GRADES)).max(GRADES.length),
+    timezone: z.string().refine((z) => TIMEZONES.has(z), 'unknown time zone'),
+    currency: z.literal('EGP'),
+    contactPhone: z
+      .string()
+      .nullable()
+      .transform((v, ctx) => {
+        if (v === null) return null;
+        const p = canonicalEgyptPhone(v);
+        if (p === null) ctx.addIssue({ code: 'custom', message: 'must be an Egyptian mobile number' });
+        return p;
+      }),
+    slogan: text(200).nullable(),
+    bio: text(2000).nullable(),
+    registrationOpen: z.boolean(),
+    billingMode: z.enum(['monthly', 'per_session']),
+    billDay: z.number().int().min(1).max(28),
+    halfMonthThreshold: z.number().int().min(1).max(28),
+    graceDays: z.number().int().min(0).max(27),
+    siblingDiscountPercent: z.number().min(0).max(100),
+    exemptionReasons: z
+      .array(z.object({ key: z.string().regex(/^[a-z0-9_]{1,32}$/), label: text(100).min(1) }).strict())
+      .max(50)
+      .refine((a) => new Set(a.map((r) => r.key)).size === a.length, 'exemption keys must be unique'),
+  })
+  .partial()
+  .strict()
+  .refine((f) => Object.values(f).some((v) => v !== undefined), 'at least one field is required');
+
+const patchSchema = z.object({ fields: fieldsSchema }).strict();
+
+const COLUMNS = {
+  displayName: 'display_name',
+  honorific: 'honorific',
+  gender: 'gender',
+  subjects: 'subjects',
+  gradesTaught: 'grades_taught',
+  timezone: 'timezone',
+  currency: 'currency',
+  contactPhone: 'contact_phone',
+  slogan: 'slogan',
+  bio: 'bio',
+  registrationOpen: 'registration_open',
+  ...BILLING_FIELDS,
+} as const;
+
+/** profile.patch command + the `teacher_profiles` feed entity (id = tenant id). */
+@Injectable()
+export class ProfileCommands implements OnModuleInit {
+  constructor(
+    private readonly commands: CommandRegistry,
+    private readonly feed: FeedRegistry,
+    private readonly profile: ProfileService,
+  ) {}
+
+  onModuleInit(): void {
+    this.feed.register({ entity: 'teacher_profiles', permission: null, load: (trx, ids) => this.profile.loadProfiles(trx, ids) });
+    this.commands.register({
+      type: 'profile.patch',
+      permission: Permission.ManageSettings,
+      schema: patchSchema,
+      apply: async (ctx, { fields }) => {
+        const cur = await ctx.trx
+          .selectFrom('teacher_profiles')
+          .selectAll()
+          .where('tenant_id', '=', ctx.tenantId)
+          .executeTakeFirst();
+        if (!cur) throw new CommandRejection('not_found', 'Profile not found');
+
+        const honorific = fields.honorific ?? cur.honorific;
+        const gender = fields.gender ?? cur.gender;
+        if ((honorific === 'mister' || honorific === 'ustaz') !== (gender === 'male')) {
+          throw new CommandRejection('validation_failed', 'honorific and gender do not match');
+        }
+
+        const set: Record<string, unknown> = {};
+        for (const [key, col] of Object.entries(COLUMNS)) {
+          const v = fields[key as keyof typeof fields];
+          if (v === undefined) continue;
+          set[col] = col === 'exemption_reasons' ? JSON.stringify(v) : v;
+        }
+        const updated = await ctx.trx
+          .updateTable('teacher_profiles')
+          .set(set)
+          .where('tenant_id', '=', ctx.tenantId)
+          .returning(['billing_mode', 'bill_day', 'half_month_threshold', 'grace_days', 'sibling_discount_percent', 'exemption_reasons'])
+          .executeTakeFirstOrThrow();
+
+        const before: Record<string, unknown> = {};
+        const after: Record<string, unknown> = {};
+        for (const [key, col] of Object.entries(BILLING_FIELDS)) {
+          if (fields[key as keyof typeof fields] === undefined) continue;
+          const b = cur[col];
+          const a = updated[col];
+          if (JSON.stringify(b) !== JSON.stringify(a)) {
+            before[key] = b;
+            after[key] = a;
+          }
+        }
+        if (Object.keys(after).length > 0) {
+          await ctx.audit.record(ctx.trx, {
+            tenantId: ctx.tenantId,
+            actorType: 'staff',
+            actorId: ctx.actor.sub,
+            action: 'settings.billing_rules_changed',
+            entity: 'teacher_profile',
+            entityId: ctx.tenantId,
+            data: { before, after },
+          });
+        }
+        return { entityId: ctx.tenantId };
+      },
+    });
+  }
+}

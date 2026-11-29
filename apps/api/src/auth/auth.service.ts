@@ -5,6 +5,7 @@ import { apiError } from '../common/api-error';
 import { newId } from '../common/ids';
 import { KYSELY } from '../db/kysely';
 import type { DB } from '../db/schema';
+import { lockTenantSeq } from '../sync/sync-writer';
 import { ALL_PERMISSIONS } from '../permissions/permission.enum';
 import { withTenant } from '../tenancy/with-tenant';
 import { hashPassword, verifyPassword } from './passwords';
@@ -48,6 +49,10 @@ export class AuthService {
       // tenants/staff_users are not tenant-scoped; the membership insert needs the new tenant context.
       return await withTenant(this.db, tenantId, async (trx) => {
         await trx.insertInto('tenants').values({ id: tenantId, slug: null, display_name: input.teacherName }).execute();
+        // Signup now writes a synced table (R6): take the tenant seq lock first. It can only follow the
+        // tenants insert (tenant_sync_state references it); nobody else can see this tenant yet.
+        await lockTenantSeq(trx, tenantId);
+        await trx.insertInto('teacher_profiles').values({ tenant_id: tenantId, display_name: input.teacherName }).execute();
         await trx
           .insertInto('staff_users')
           .values({ id: userId, email: input.email, password_hash: passwordHash, display_name: input.displayName })

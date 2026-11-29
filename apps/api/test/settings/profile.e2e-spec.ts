@@ -1,0 +1,199 @@
+import { randomUUID } from 'node:crypto';
+import { INestApplication } from '@nestjs/common';
+import Redis from 'ioredis';
+import request from 'supertest';
+import { loadEnv } from '../../src/config/env';
+import { createTestApp } from '../support/app';
+import { createTestDb, TestDb } from '../support/db';
+import { cmd, postCommands, signupTeacher } from '../support/sync';
+
+describe('teacher profile, slug and links', () => {
+  let tdb: TestDb;
+  let app: INestApplication;
+  let redis: Redis;
+  let prefix: string;
+
+  beforeAll(async () => {
+    tdb = await createTestDb();
+    ({ app, rateLimitPrefix: prefix } = await createTestApp(tdb));
+    redis = new Redis(loadEnv().REDIS_URL);
+  });
+  afterAll(async () => {
+    await app?.close();
+    await redis?.quit();
+    await tdb?.destroy();
+  });
+  beforeEach(async () => {
+    await tdb.truncate();
+    const keys = await redis.keys(`${prefix}:*`);
+    if (keys.length) await redis.del(...keys);
+  });
+
+  const http = () => request(app.getHttpServer());
+  const bearer = (t: string) => ({ Authorization: `Bearer ${t}` });
+  const profile = (t: string) => http().get('/profile').set(bearer(t));
+  async function cashierSession(ownerToken: string): Promise<string> {
+    const created = await http().post('/staff').set(bearer(ownerToken)).send({ email: 'cash@mail.com', displayName: 'C', role: 'cashier' });
+    expect(created.status).toBe(201);
+    const initial = created.body.initialPassword;
+    const l = await http().post('/auth/login').send({ email: 'cash@mail.com', password: initial });
+    await http()
+      .post('/auth/change-password')
+      .set(bearer(l.body.accessToken))
+      .send({ currentPassword: initial, newPassword: 'newsecret123', refreshToken: l.body.refreshToken })
+      .expect(204);
+    return (await http().post('/auth/refresh').send({ refreshToken: l.body.refreshToken })).body.accessToken;
+  }
+
+  it('a fresh signup has the default profile (Egypt billing defaults) and no links', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const r = await profile(a.accessToken);
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({
+      displayName: 'Teacher',
+      honorific: 'ustaz',
+      gender: 'male',
+      subjects: [],
+      gradesTaught: [],
+      timezone: 'Africa/Cairo',
+      currency: 'EGP',
+      contactPhone: null,
+      slogan: null,
+      bio: null,
+      registrationOpen: true,
+      slug: null,
+      billing: {
+        mode: 'monthly',
+        billDay: 25,
+        halfMonthThreshold: 15,
+        graceDays: 5,
+        siblingDiscountPercent: '50.00',
+        exemptionReasons: [{ key: 'father_deceased', label: 'الأب متوفى' }],
+      },
+      links: [],
+    });
+    expect((await http().get('/profile')).status).toBe(401);
+    const feed = await http().get('/sync/changes?after=0').set(bearer(a.accessToken));
+    expect(feed.body.changes).toEqual([
+      expect.objectContaining({ entity: 'teacher_profiles', id: a.tenantId, op: 'upsert', data: expect.objectContaining({ displayName: 'Teacher' }) }),
+    ]);
+  });
+
+  it('profile.patch applies, audits billing changes with before/after, and bumps the feed', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const c = cmd('profile.patch', { fields: { honorific: 'miss', gender: 'female', billDay: 1, subjects: ['math'], gradesTaught: ['1st_secondary'] } });
+    const r = await postCommands(app, a.accessToken, [c]);
+    expect(r.body.results).toEqual([{ commandId: c.commandId, status: 'applied', entityId: a.tenantId }]);
+    const p = (await profile(a.accessToken)).body;
+    expect(p).toMatchObject({ honorific: 'miss', gender: 'female', subjects: ['math'], gradesTaught: ['1st_secondary'] });
+    expect(p.billing.billDay).toBe(1);
+    const audit = await tdb.owner.query("select data from audit_log where tenant_id=$1 and action='settings.billing_rules_changed'", [a.tenantId]);
+    expect(audit.rows).toHaveLength(1);
+    expect(audit.rows[0].data).toEqual({ before: { billDay: 25 }, after: { billDay: 1 } });
+
+    // a non-billing patch writes no billing audit; a no-op patch bumps no seq
+    const before = (await postCommands(app, a.accessToken, [cmd('profile.patch', { fields: { slogan: 'hi' } })])).body.seq;
+    const again = await postCommands(app, a.accessToken, [cmd('profile.patch', { fields: { slogan: 'hi' } })]);
+    expect(again.body.seq).toBe(before);
+    expect((await tdb.owner.query("select 1 from audit_log where action='settings.billing_rules_changed'")).rowCount).toBe(1);
+  });
+
+  it('profile.patch rejects invalid values', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const bad = [
+      { billDay: 29 },
+      { billDay: 0 },
+      { honorific: 'miss' }, // gender still male
+      { gender: 'female' },
+      { timezone: 'Mars/Base' },
+      { graceDays: 28 },
+      { siblingDiscountPercent: 101 },
+      { gradesTaught: ['13th_grade'] },
+      { contactPhone: '0131234567' },
+      { exemptionReasons: [{ key: 'a', label: 'x' }, { key: 'a', label: 'y' }] },
+      { exemptionReasons: [{ key: 'Bad Key', label: 'x' }] },
+      { billingMode: 'weekly' },
+      {},
+    ];
+    const r = await postCommands(app, a.accessToken, bad.map((fields) => cmd('profile.patch', { fields })));
+    expect(r.body.results.map((x) => [x.status, x.code])).toEqual(bad.map(() => ['rejected', 'validation_failed']));
+    const ok = await postCommands(app, a.accessToken, [
+      cmd('profile.patch', { fields: { contactPhone: '+20 101 234 5678', timezone: 'Africa/Cairo', siblingDiscountPercent: 25, billingMode: 'per_session' } }),
+    ]);
+    expect(ok.body.results[0].status).toBe('applied');
+    const p = (await profile(a.accessToken)).body;
+    expect(p.contactPhone).toBe('01012345678');
+    expect(p.billing).toMatchObject({ mode: 'per_session', siblingDiscountPercent: '25.00' });
+  });
+
+  it('a cashier cannot patch the profile or links (forbidden) but can read it', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const t = await cashierSession(a.accessToken);
+    const r = await postCommands(app, t, [
+      cmd('profile.patch', { fields: { billDay: 2 } }),
+      cmd('teacher_link.set', { platform: 'youtube', url: 'https://y.com/x' }),
+      cmd('teacher_link.delete', { platform: 'youtube' }),
+    ]);
+    expect(r.body.results.map((x) => [x.status, x.code])).toEqual(Array(3).fill(['rejected', 'forbidden']));
+    expect((await profile(t)).status).toBe(200);
+    expect((await http().put('/profile/slug').set(bearer(t)).send({ slug: 'cash-slug' })).status).toBe(403);
+  });
+
+  it('teacher_link.set upserts per platform (same id), validates https; delete leaves a tombstone', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const r1 = await postCommands(app, a.accessToken, [cmd('teacher_link.set', { platform: 'youtube', url: 'https://youtube.com/a', sortOrder: 2 })]);
+    const id = r1.body.results[0].entityId as string;
+    expect(r1.body.results[0].status).toBe('applied');
+    const r2 = await postCommands(app, a.accessToken, [cmd('teacher_link.set', { platform: 'youtube', url: 'https://youtube.com/b' })]);
+    expect(r2.body.results[0].entityId).toBe(id);
+    const rows = await tdb.owner.query('select id, url, sort_order from teacher_links where tenant_id=$1', [a.tenantId]);
+    expect(rows.rows).toEqual([{ id, url: 'https://youtube.com/b', sort_order: 2 }]);
+    expect((await profile(a.accessToken)).body.links).toEqual([{ id, platform: 'youtube', url: 'https://youtube.com/b', sortOrder: 2 }]);
+
+    const bad = await postCommands(app, a.accessToken, [
+      cmd('teacher_link.set', { platform: 'youtube', url: 'http://youtube.com/a' }),
+      cmd('teacher_link.set', { platform: 'myspace', url: 'https://m.com' }),
+      cmd('teacher_link.set', { platform: 'x', url: 'https://' }),
+    ]);
+    expect(bad.body.results.map((x) => x.code)).toEqual(Array(3).fill('validation_failed'));
+
+    const del = await postCommands(app, a.accessToken, [cmd('teacher_link.delete', { platform: 'youtube' }), cmd('teacher_link.delete', { platform: 'youtube' })]);
+    expect(del.body.results.map((x) => [x.status, x.code, x.entityId])).toEqual([
+      ['applied', undefined, id],
+      ['rejected', 'not_found', undefined],
+    ]);
+    const feed = await http().get('/sync/changes?after=0').set(bearer(a.accessToken));
+    expect(feed.body.changes.find((c: { entity: string }) => c.entity === 'teacher_links')).toMatchObject({ id, op: 'delete', data: null });
+  });
+
+  it('PUT /profile/slug: set, taken -> 409, reserved/invalid -> 400, audited', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const b = await signupTeacher(app, 'b@mail.com');
+    const ok = await http().put('/profile/slug').set(bearer(a.accessToken)).send({ slug: 'mr-ahmed' });
+    expect(ok.status).toBe(200);
+    expect(ok.body).toEqual({ slug: 'mr-ahmed' });
+    expect((await profile(a.accessToken)).body.slug).toBe('mr-ahmed');
+    expect((await tdb.owner.query("select 1 from audit_log where tenant_id=$1 and action='settings.slug_changed'", [a.tenantId])).rowCount).toBe(1);
+
+    const taken = await http().put('/profile/slug').set(bearer(b.accessToken)).send({ slug: 'mr-ahmed' });
+    expect(taken.status).toBe(409);
+    expect(taken.body.error.code).toBe('slug_taken');
+    expect((await http().put('/profile/slug').set(bearer(b.accessToken)).send({ slug: 'MR-AHMED' })).status).toBe(400);
+
+    for (const slug of ['admin', 'a', '-ab', 'ab-', 'has space', 'x'.repeat(33), 'mudarris', 123, undefined]) {
+      const r = await http().put('/profile/slug').set(bearer(b.accessToken)).send({ slug });
+      expect([slug, r.status, r.body.error.code]).toEqual([slug, 400, 'validation_failed']);
+    }
+    expect((await http().put('/profile/slug').send({ slug: 'free-one' })).status).toBe(401);
+  });
+
+  it('profile data is tenant-isolated', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const b = await signupTeacher(app, 'b@mail.com');
+    await postCommands(app, a.accessToken, [cmd('profile.patch', { fields: { slogan: 'only A' } })]);
+    expect((await profile(b.accessToken)).body.slogan).toBeNull();
+    // cannot invent another tenant's id: handler ignores payload ids
+    const r = await postCommands(app, b.accessToken, [cmd('profile.patch', { id: randomUUID(), fields: { slogan: 'x' } })]);
+    expect(r.body.results[0].code).toBe('validation_failed');
+  });
+});

@@ -63,24 +63,26 @@ describe('GET /sync/changes', () => {
 
     const all = await feed(a.accessToken, 'after=0');
     expect(all.status).toBe(200);
-    expect(all.body.changes.map((c: { seq: number }) => c.seq)).toEqual([1, 2, 3]);
-    expect(all.body.changes.map((c: { id: string }) => c.id)).toEqual(ids);
-    expect(all.body.changes[0]).toMatchObject({ entity: 'students', op: 'upsert', data: { id: ids[0], name: 'S1' } });
-    expect(all.body).toMatchObject({ next: 3, hasMore: false });
+    // seq 1 is the default teacher profile written at signup
+    expect(all.body.changes.map((c: { seq: number }) => c.seq)).toEqual([1, 2, 3, 4]);
+    expect(all.body.changes[0]).toMatchObject({ entity: 'teacher_profiles', id: a.tenantId });
+    expect(all.body.changes.slice(1).map((c: { id: string }) => c.id)).toEqual(ids);
+    expect(all.body.changes[1]).toMatchObject({ entity: 'students', op: 'upsert', data: { id: ids[0], name: 'S1' } });
+    expect(all.body).toMatchObject({ next: 4, hasMore: false });
     expect(all.body.permsKey).toMatch(/^[0-9a-f]{16}$/);
 
     const p1 = await feed(a.accessToken, 'after=0&limit=2');
     expect(p1.body.changes).toHaveLength(2);
     expect(p1.body).toMatchObject({ hasMore: true, next: 2 });
     const p2 = await feed(a.accessToken, 'after=2&limit=2');
-    expect(p2.body.changes).toHaveLength(1);
-    expect(p2.body).toMatchObject({ hasMore: false, next: 3 });
+    expect(p2.body.changes).toHaveLength(2);
+    expect(p2.body).toMatchObject({ hasMore: false, next: 4 });
 
     await tdb.owner.query("update students set name='S1b' where id=$1", [ids[0]]);
     const after = await feed(a.accessToken, 'after=0');
-    expect(after.body.changes.map((c: { id: string }) => c.id)).toEqual([ids[1], ids[2], ids[0]]);
-    expect(after.body.changes[2].data.name).toBe('S1b');
-    expect(after.body.next).toBe(4);
+    expect(after.body.changes.map((c: { id: string }) => c.id)).toEqual([a.tenantId, ids[1], ids[2], ids[0]]);
+    expect(after.body.changes[3].data.name).toBe('S1b');
+    expect(after.body.next).toBe(5);
   });
 
   it('isolates tenants, rejects a cursor ahead of head, and validates the query', async () => {
@@ -88,12 +90,14 @@ describe('GET /sync/changes', () => {
     const b = await signupTeacher(app, 'b@mail.com');
     for (const n of ['S1', 'S2', 'S3']) await addStudent(a.accessToken, n);
     const fb = await feed(b.accessToken, 'after=0');
-    expect(fb.body).toMatchObject({ changes: [], next: 0, hasMore: false });
+    // b sees only its own signup profile, none of a's students
+    expect(fb.body).toMatchObject({ next: 1, hasMore: false });
+    expect(fb.body.changes.map((c: { entity: string; id: string }) => [c.entity, c.id])).toEqual([['teacher_profiles', b.tenantId]]);
 
     const ahead = await feed(a.accessToken, 'after=99');
     expect(ahead.status).toBe(409);
     expect(ahead.body.error.code).toBe('cursor_ahead');
-    expect((await feed(a.accessToken, 'after=3')).status).toBe(200);
+    expect((await feed(a.accessToken, 'after=4')).status).toBe(200);
     for (const qs of ['after=-1', 'after=0&limit=1001', 'after=0&limit=0', 'after=abc']) {
       const r = await feed(a.accessToken, qs);
       expect([qs, r.status, r.body.error?.code]).toEqual([qs, 400, 'validation_failed']);
@@ -108,9 +112,11 @@ describe('GET /sync/changes', () => {
 
     const s = await feed(staffToken, 'after=0');
     expect(s.status).toBe(200);
-    expect(s.body).toMatchObject({ changes: [], next: 3, hasMore: false });
+    // students are hidden from this staff; the profile (permission null) is not
+    expect(s.body).toMatchObject({ next: 4, hasMore: false });
+    expect(s.body.changes.map((c: { entity: string }) => c.entity)).toEqual(['teacher_profiles']);
     const o = await feed(owner.accessToken, 'after=0');
-    expect(o.body.changes).toHaveLength(3);
+    expect(o.body.changes).toHaveLength(4);
     expect(s.body.permsKey).not.toBe(o.body.permsKey);
   });
 
@@ -128,18 +134,18 @@ describe('GET /sync/changes', () => {
       );
       await c.query("insert into students(id, tenant_id, name, card_code) values (gen_random_uuid(), $1, 'Late', 'LATECODE')", [a.tenantId]);
 
-      const during = await feed(a.accessToken, 'after=3');
+      const during = await feed(a.accessToken, 'after=4');
       expect(during.status).toBe(200);
-      expect(during.body).toMatchObject({ changes: [], next: 3 });
+      expect(during.body).toMatchObject({ changes: [], next: 4 });
 
       await c.query('commit');
     } finally {
       c.release();
     }
-    const done = await feed(a.accessToken, 'after=3');
+    const done = await feed(a.accessToken, 'after=4');
     expect(done.body.changes).toHaveLength(1);
-    expect(done.body.changes[0]).toMatchObject({ seq: 4, data: { name: 'Late' } });
-    expect(done.body.next).toBe(4);
+    expect(done.body.changes[0]).toMatchObject({ seq: 5, data: { name: 'Late' } });
+    expect(done.body.next).toBe(5);
   });
 
   it('pages past a hidden entity type: non-final next is the last returned seq, next page returns the rest', async () => {
@@ -152,10 +158,10 @@ describe('GET /sync/changes', () => {
     await addStudent(owner.accessToken, 'S1');
     await addStudent(owner.accessToken, 'S2');
     await tdb.owner.query(
-      "insert into sync_changes(tenant_id, seq, entity, entity_id, op) values ($1,3,'hidden_things',gen_random_uuid(),'upsert'),($1,4,'hidden_things',gen_random_uuid(),'upsert')",
+      "insert into sync_changes(tenant_id, seq, entity, entity_id, op) values ($1,4,'hidden_things',gen_random_uuid(),'upsert'),($1,5,'hidden_things',gen_random_uuid(),'upsert')",
       [owner.tenantId],
     );
-    await tdb.owner.query('update tenant_sync_state set last_seq = 4 where tenant_id = $1', [owner.tenantId]);
+    await tdb.owner.query('update tenant_sync_state set last_seq = 5 where tenant_id = $1', [owner.tenantId]);
     await addStudent(owner.accessToken, 'S5');
     const staffToken = await staffSession(owner.accessToken, 's@mail.com', ['view_students']);
 
@@ -163,7 +169,7 @@ describe('GET /sync/changes', () => {
     expect(p1.body.changes.map((c: { seq: number }) => c.seq)).toEqual([1, 2]);
     expect(p1.body).toMatchObject({ hasMore: true, next: 2 });
     const p2 = await feed(staffToken, 'after=2&limit=2');
-    expect(p2.body.changes.map((c: { seq: number }) => c.seq)).toEqual([5]);
-    expect(p2.body).toMatchObject({ hasMore: false, next: 5 });
+    expect(p2.body.changes.map((c: { seq: number }) => c.seq)).toEqual([3, 6]);
+    expect(p2.body).toMatchObject({ hasMore: false, next: 6 });
   });
 });

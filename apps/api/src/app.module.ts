@@ -13,6 +13,7 @@ import { HealthController } from './health/health.controller';
 import { PermissionGuard } from './permissions/permission.guard';
 import { AccessCodesModule } from './access-codes/access-codes.module';
 import { FamilyModule } from './family/family.module';
+import { SettingsModule } from './settings/settings.module';
 import { StaffModule } from './staff/staff.module';
 import { StudentsModule } from './students/students.module';
 import { SyncModule } from './sync/sync.module';
@@ -40,6 +41,7 @@ import { RateLimitModule } from './rate-limit/rate-limit.module';
     AccessCodesModule,
     StudentsModule,
     FamilyModule,
+    SettingsModule,
     SyncModule,
   ],
   controllers: [HealthController],

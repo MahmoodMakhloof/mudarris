@@ -57,6 +57,40 @@ export interface StudentsTable {
   updated_at: Timestamp;
 }
 
+export interface TeacherProfilesTable {
+  tenant_id: Uuid;
+  display_name: string;
+  honorific: Generated<'mister' | 'ustaz' | 'miss' | 'ustaza'>;
+  gender: Generated<'male' | 'female'>;
+  subjects: Generated<string[]>;
+  grades_taught: Generated<string[]>;
+  timezone: Generated<string>;
+  currency: Generated<'EGP'>;
+  contact_phone: string | null;
+  slogan: string | null;
+  bio: string | null;
+  registration_open: Generated<boolean>;
+  billing_mode: Generated<'monthly' | 'per_session'>;
+  bill_day: Generated<number>;
+  half_month_threshold: Generated<number>;
+  grace_days: Generated<number>;
+  /** numeric(5,2): pg returns a string such as "50.00". */
+  sibling_discount_percent: ColumnType<string, number | string | undefined, number | string>;
+  /** jsonb: write JSON.stringify(...). */
+  exemption_reasons: ColumnType<{ key: string; label: string }[], string | undefined, string>;
+  /** Server time; stamped by the sync_touch_updated_at trigger. */
+  updated_at: Timestamp;
+}
+
+export interface TeacherLinksTable {
+  id: Uuid;
+  tenant_id: Uuid;
+  platform: 'website' | 'youtube' | 'facebook' | 'tiktok' | 'instagram' | 'telegram' | 'x' | 'whatsapp';
+  url: string;
+  sort_order: Generated<number>;
+  updated_at: Timestamp;
+}
+
 export interface AccessCodesTable {
   id: Uuid;
   tenant_id: Uuid;
@@ -127,6 +161,8 @@ export interface DB {
   memberships: MembershipsTable;
   refresh_tokens: RefreshTokensTable;
   students: StudentsTable;
+  teacher_profiles: TeacherProfilesTable;
+  teacher_links: TeacherLinksTable;
   access_codes: AccessCodesTable;
   family_devices: FamilyDevicesTable;
   audit_log: AuditLogTable;
