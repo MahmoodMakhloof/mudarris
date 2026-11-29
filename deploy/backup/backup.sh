@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Nightly Postgres backup: pg_dump -Fc streamed into a restic repository, then retention + prune.
+# Nightly Postgres backup: pg_dump -Fc to a validated temp file, backed up to restic (tag pgdump), then retention + prune.
 # Reads deploy/.env (RESTIC_REPOSITORY, RESTIC_PASSWORD, AWS_* for S3). Run from anywhere.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -17,8 +17,22 @@ restic() {
 }
 
 restic cat config >/dev/null 2>&1 || restic init
-"${COMPOSE[@]}" exec -T postgres sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' \
-  | restic backup --host mudarris --stdin --stdin-filename mudarris.dump --tag postgres
-restic forget --tag postgres --keep-daily 14 --keep-weekly 8 --prune
+
+# Dump to a private temp file and validate it BEFORE it reaches restic, so a failed or truncated
+# pg_dump can never become a snapshot (and therefore never become "latest").
+umask 077
+WORK="$(mktemp -d "$HERE/.tmp.XXXXXX")"   # inside the repo tree so Docker VM file sharing can mount it
+trap 'rm -rf "$WORK"' EXIT
+DUMP="$WORK/mudarris.dump"
+"${COMPOSE[@]}" exec -T -e BACKUP_DB postgres sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "${BACKUP_DB:-$POSTGRES_DB}"' >"$DUMP"
+[ -s "$DUMP" ] || { echo "backup aborted: pg_dump produced no output" >&2; exit 1; }
+"${COMPOSE[@]}" exec -T postgres pg_restore -l <"$DUMP" >/dev/null \
+  || { echo "backup aborted: dump failed pg_restore -l validation" >&2; exit 1; }
+
+DOCKER_MOUNT=(-v "$WORK:/dump:ro")
+docker run --rm "${MOUNT[@]}" "${DOCKER_MOUNT[@]}" \
+  -e RESTIC_REPOSITORY -e RESTIC_PASSWORD -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY \
+  restic/restic backup --host mudarris --tag pgdump /dump/mudarris.dump
+restic forget --tag pgdump --keep-daily 14 --keep-weekly 8 --prune
 restic check
 echo "backup done: $(date -u +%FT%TZ)"

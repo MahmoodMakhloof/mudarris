@@ -36,16 +36,10 @@ services:
     image: mudarris-api:${API_TAG:-latest}
     command: ["node", "dist/db/migrate.js"]
     restart: "no"
-    environment: &apienv
-      DATABASE_URL: ${DATABASE_URL:?}
+    # Owner credentials live only here; the api service never receives them.
+    environment:
       DATABASE_OWNER_URL: ${DATABASE_OWNER_URL:?}
-      REDIS_URL: ${REDIS_URL:?}
-      JWT_SECRET: ${JWT_SECRET:?}
-      CODE_PEPPER: ${CODE_PEPPER:?}
-      CODE_ENC_KEY: ${CODE_ENC_KEY:?}
       MUDARRIS_APP_PASSWORD: ${MUDARRIS_APP_PASSWORD:?}
-      TRUST_PROXY: ${TRUST_PROXY:-1}
-      PORT: "3000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -53,7 +47,14 @@ services:
   api:
     image: mudarris-api:${API_TAG:-latest}
     restart: unless-stopped
-    environment: *apienv
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?}
+      REDIS_URL: ${REDIS_URL:?}
+      JWT_SECRET: ${JWT_SECRET:?}
+      CODE_PEPPER: ${CODE_PEPPER:?}
+      CODE_ENC_KEY: ${CODE_ENC_KEY:?}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      PORT: "3000"
     depends_on:
       migrate:
         condition: service_completed_successfully

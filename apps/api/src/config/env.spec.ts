@@ -1,9 +1,8 @@
 import { randomBytes } from 'node:crypto';
-import { loadEnv } from './env';
+import { loadEnv, loadMigrateEnv } from './env';
 
 const valid = () => ({
   DATABASE_URL: 'postgres://u:p@localhost:5432/db',
-  DATABASE_OWNER_URL: 'postgres://u:p@localhost:5432/db',
   REDIS_URL: 'redis://localhost:6379',
   JWT_SECRET: 'x'.repeat(32),
   CODE_PEPPER: 'p'.repeat(16),
@@ -23,5 +22,16 @@ describe('loadEnv', () => {
   it('rejects CODE_ENC_KEY that is not 32 bytes', () => {
     const env = { ...valid(), CODE_ENC_KEY: randomBytes(16).toString('base64') };
     expect(() => loadEnv(env)).toThrow(/CODE_ENC_KEY/);
+  });
+
+  it('API env needs no owner credentials and does not expose them', () => {
+    const env = loadEnv({ ...valid(), DATABASE_OWNER_URL: 'postgres://o', MUDARRIS_APP_PASSWORD: 'x' });
+    expect(env).not.toHaveProperty('DATABASE_OWNER_URL');
+    expect(env).not.toHaveProperty('MUDARRIS_APP_PASSWORD');
+  });
+
+  it('migrate env requires only the owner URL', () => {
+    expect(loadMigrateEnv({ DATABASE_OWNER_URL: 'postgres://o' }).DATABASE_OWNER_URL).toBe('postgres://o');
+    expect(() => loadMigrateEnv({})).toThrow(/DATABASE_OWNER_URL/);
   });
 });

@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Client } from 'pg';
-import { loadEnv } from '../config/env';
+import { loadMigrateEnv } from '../config/env';
 
 const MIGRATIONS_DIR = join(__dirname, '..', '..', 'migrations');
 
@@ -57,7 +57,7 @@ export async function migrate(ownerUrl: string, appPassword?: string): Promise<s
 }
 
 if (require.main === module) {
-  const env = loadEnv();
+  const env = loadMigrateEnv();
   migrate(env.DATABASE_OWNER_URL, env.MUDARRIS_APP_PASSWORD)
     .then((applied) => {
       console.log(applied.length ? `applied: ${applied.join(', ')}` : 'no pending migrations');

@@ -16,13 +16,13 @@ restic() { docker run --rm -i $MOUNT -e RESTIC_REPOSITORY -e RESTIC_PASSWORD -e 
 ## 1. List snapshots
 
 ```bash
-restic snapshots --tag postgres
+restic snapshots --tag pgdump
 ```
 
 ## 2. Restore into a scratch database (drill / inspection; production untouched)
 
 ```bash
-restic dump latest mudarris.dump > /tmp/mudarris.dump          # or a snapshot id instead of "latest"
+restic dump --tag pgdump latest /dump/mudarris.dump > /tmp/mudarris.dump   # or a snapshot id instead of "latest"
 $COMPOSE exec -T postgres sh -c 'createdb -U "$POSTGRES_USER" mudarris_restore'
 $COMPOSE exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d mudarris_restore --no-owner --exit-on-error' < /tmp/mudarris.dump
 # compare counts
@@ -44,7 +44,7 @@ Delete `/tmp/mudarris.dump` afterwards. The superuser bypasses row-level securit
    `$COMPOSE run --rm migrate` (creates `mudarris_app` and the empty schema).
 3. Restore over it:
    ```bash
-   restic dump latest mudarris.dump \
+   restic dump --tag pgdump latest /dump/mudarris.dump \
      | $COMPOSE exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner --exit-on-error'
    ```
 4. Re-run `$COMPOSE run --rm migrate` (applies migrations newer than the dump; re-sets the `mudarris_app` password).
