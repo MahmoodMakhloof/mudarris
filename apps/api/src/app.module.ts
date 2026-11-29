@@ -11,7 +11,10 @@ import { EnvModule } from './config/env.module';
 import { DbModule } from './db/db.module';
 import { HealthController } from './health/health.controller';
 import { PermissionGuard } from './permissions/permission.guard';
+import { AccessCodesModule } from './access-codes/access-codes.module';
+import { FamilyModule } from './family/family.module';
 import { StaffModule } from './staff/staff.module';
+import { StudentsModule } from './students/students.module';
 import { REDIS, RedisModule } from './redis/redis.module';
 import { RedisThrottlerStorage } from './redis/redis-throttler.storage';
 
@@ -31,6 +34,9 @@ import { RedisThrottlerStorage } from './redis/redis-throttler.storage';
     AuditModule,
     AuthModule,
     StaffModule,
+    AccessCodesModule,
+    StudentsModule,
+    FamilyModule,
   ],
   controllers: [HealthController],
   providers: [
