@@ -11,6 +11,16 @@ Stack (`deploy/docker-compose.yml`): postgres:17, redis:7, a one-shot `migrate` 
 4. `deploy/smoke.sh https://api.mudarris.online` must end with `SMOKE PASSED`.
 5. Add the nightly backup (below).
 
+### API environment (public registration)
+The `api` service needs these in `deploy/.env` (passed through by `deploy/docker-compose.yml`; the API refuses to boot
+if a required one is missing or invalid):
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `FORM_TOKEN_SECRET` | yes, at least 32 chars (`openssl rand -hex 32`) | HMAC key for the public registration form tokens (`GET /public/t/:slug/registration-form`). Compose fails fast (`:?`) if unset. |
+| `TURNSTILE_ENABLED` | no, default `false` | `true` makes `POST /public/t/:slug/registrations` require a Cloudflare Turnstile token. |
+| `TURNSTILE_SECRET` | only when `TURNSTILE_ENABLED=true` | Turnstile secret key (from the Cloudflare dashboard) used to verify that token server-side. |
+
 Local run without TLS: set `API_DOMAIN=http://localhost`, `HTTP_PORT=8080` in `deploy/.env`, then `deploy/smoke.sh http://localhost:8080`.
 
 ## Deploy an update / migrate
@@ -29,6 +39,10 @@ Migrations are forward-only. Roll the code back by checking out the previous tag
 - `CODE_PEPPER` / `CODE_ENC_KEY`: changing them invalidates existing access codes (hashes/ciphertext); do not rotate without a re-issue plan.
 - `MUDARRIS_APP_PASSWORD` (+ the matching part of `DATABASE_URL`): edit both, run `run --rm migrate` (alters the role), then `up -d api`.
 - Postgres superuser password: `ALTER ROLE` inside psql, then update `POSTGRES_PASSWORD` and `DATABASE_OWNER_URL`.
+- `FORM_TOKEN_SECRET`: edit `deploy/.env`, `up -d api`. Forms opened before the change (tokens live at most 2 h) fail with
+  `400 validation_failed`; visitors just reload the page.
+- `TURNSTILE_SECRET`: rotate in the Cloudflare dashboard, update `deploy/.env`, `up -d api`. To switch Turnstile off in an
+  emergency set `TURNSTILE_ENABLED=false` and `up -d api`.
 - Restic repository password: `restic key add` / `restic key remove`, then update `.env`.
 
 ## Backups
