@@ -42,8 +42,11 @@ export class AccessCodesService {
     throw new Error('could not generate a unique access code');
   }
 
-  private async requireStudent(trx: Transaction<DB>, tenantId: string, studentId: string): Promise<void> {
-    const s = await trx.selectFrom('students').select('id').where('id', '=', studentId).where('tenant_id', '=', tenantId).executeTakeFirst();
+  /** 404 unless the student exists in this tenant; `lock` row-locks it to serialise code rotation per student. */
+  private async requireStudent(trx: Transaction<DB>, tenantId: string, studentId: string, lock = false): Promise<void> {
+    const q = trx.selectFrom('students').select('id').where('id', '=', studentId).where('tenant_id', '=', tenantId);
+    // FOR NO KEY UPDATE: serialises rotations without blocking FK inserts (KEY SHARE) that reference the student.
+    const s = await (lock ? q.forNoKeyUpdate() : q).executeTakeFirst();
     if (!s) throw apiError(404, 'not_found', 'Student not found');
   }
 
@@ -64,8 +67,21 @@ export class AccessCodesService {
   }
 
   async rotate(user: AccessClaims, studentId: string, scope: AccessScope): Promise<{ code: string }> {
+    try {
+      return await this.rotateLocked(user, studentId, scope);
+    } catch (e) {
+      // Concurrent rotations are serialised by the student lock; this is only a last-resort guard.
+      const pg = e as { code?: string; constraint?: string };
+      if (pg?.code === '23505' && pg.constraint === 'access_codes_one_active_idx') {
+        throw apiError(409, 'conflict', 'The code was rotated concurrently; try again');
+      }
+      throw e;
+    }
+  }
+
+  private rotateLocked(user: AccessClaims, studentId: string, scope: AccessScope): Promise<{ code: string }> {
     return withTenant(this.db, user.tid, async (trx) => {
-      await this.requireStudent(trx, user.tid, studentId);
+      await this.requireStudent(trx, user.tid, studentId, true);
       const old = await trx
         .selectFrom('access_codes')
         .select('id')

@@ -232,6 +232,43 @@ describe('access codes & family devices', () => {
     expect(r.body.error.code).toBe('not_found');
   });
 
+  it('concurrent rotations of one scope: never 500, exactly one active code afterwards', async () => {
+    const a = await signup('a@mail.com');
+    const s = await student(a.accessToken);
+    const rs = await Promise.all(
+      Array.from({ length: 6 }, () => http().post(`/students/${s.id}/access-codes/parent/rotate`).set(bearer(a.accessToken))),
+    );
+    for (const r of rs) expect([201, 409]).toContain(r.status);
+    expect(rs.some((r) => r.status === 201)).toBe(true);
+    const active = await tdb.owner.query(
+      "select count(*)::int n from access_codes where student_id=$1 and scope='parent' and active",
+      [s.id],
+    );
+    expect(active.rows[0].n).toBe(1);
+    const last = rs.filter((r) => r.status === 201).map((r) => r.body.code);
+    expect(last).toContain((await codes(a.accessToken, s.id)).parent);
+  });
+
+  it('teacher A cannot revoke tenant B\'s device (404) and B\'s device keeps working', async () => {
+    const a = await signup('a@mail.com');
+    const b = await signup('b@mail.com');
+    const sa = await student(a.accessToken);
+    const sb = await student(b.accessToken);
+    const tok = (await redeem((await codes(b.accessToken, sb.id)).parent)).body.deviceToken as string;
+    const devB = (await http().get(`/students/${sb.id}/devices`).set(bearer(b.accessToken))).body[0].id as string;
+    for (const path of [`/students/${sb.id}/devices/${devB}`, `/students/${sa.id}/devices/${devB}`]) {
+      const r = await http().delete(path).set(bearer(a.accessToken));
+      expect(r.status).toBe(404);
+      expect(r.body.error.code).toBe('not_found');
+    }
+    expect((await http().delete(`/students/${sa.id}/devices/not-a-uuid`).set(bearer(a.accessToken))).status).toBe(404);
+    const row = await tdb.owner.query('select revoked_at from family_devices where id=$1', [devB]);
+    expect(row.rows[0].revoked_at).toBeNull();
+    expect((await http().get('/family/me').set(family(tok))).status).toBe(200);
+    const aud = await tdb.owner.query("select 1 from audit_log where action='family_device.revoked'");
+    expect(aud.rowCount).toBe(0);
+  });
+
   it('assistants need manage_access_codes', async () => {
     const a = await signup('a@mail.com');
     const s = await student(a.accessToken);
