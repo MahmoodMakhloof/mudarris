@@ -1,0 +1,118 @@
+<link href="https://fonts.googleapis.com/css2?family=El+Messiri:wght@600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--onyx:#0A0A0B;--onyx2:#161618;--ivory:#FAF7F0;--paper:#FFFFFF;--line:#ECE6DA;--muted:#77716A;--gold:#C9A45C;--gold2:#F1DDAE;--ok:#2F7D5B;--warn:#B5542F}
+  .phones{display:flex;gap:28px;justify-content:center;flex-wrap:wrap;direction:rtl}
+  .ph{width:330px;border-radius:36px;padding:10px;background:#1b1b1d;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+  .scr{border-radius:28px;overflow:hidden;font-family:'IBM Plex Sans Arabic',sans-serif;min-height:640px}
+  .t{font-family:'El Messiri';font-weight:700}
+  .row{display:flex;align-items:center;justify-content:space-between}
+  .pill{font-size:11px;padding:3px 9px;border-radius:99px}
+  .gold-txt{background:linear-gradient(135deg,#F6E7C1,#D9B46A 45%,#A67C34);-webkit-background-clip:text;color:transparent}
+  .cap{font-size:12px;color:var(--muted)}
+  .lbl{text-align:center;font-family:'IBM Plex Sans Arabic';font-size:13px;margin-top:10px;color:#666}
+</style>
+
+<h2 dir="rtl">اتجاه الـ UI: «أسود وشامبانيا»</h2>
+<p class="subtitle" dir="rtl">شاشتين عشان تحس بالروح: الرئيسية في تطبيق المدرس (فاتح) وتطبيق الأسرة (غامق). الفكرة: خلفيات هادية بلون العاج، ونص فحمي، والذهب بيظهر بس في الحاجات المهمة. مفيش ألوان كتير ولا زحمة.</p>
+
+<div class="phones">
+
+  <!-- Teacher app, light -->
+  <div>
+  <div class="ph"><div class="scr" style="background:var(--ivory);color:var(--onyx)">
+    <div style="padding:18px 18px 8px" class="row">
+      <div><div class="cap">صباح الخير</div><div class="t" style="font-size:22px">أ/ محمد سامي</div></div>
+      <div style="width:40px;height:40px;border-radius:12px;background:var(--onyx);display:flex;align-items:center;justify-content:center">
+        <svg width="26" height="14" viewBox="0 0 60 30"><path d="M4 24 C10 8,16 8,18 22 C20 8,28 8,30 22 C32 8,40 6,56 14" fill="none" stroke="#D9B46A" stroke-width="5" stroke-linecap="round"/></svg>
+      </div>
+    </div>
+
+    <div style="margin:10px 16px;border-radius:20px;padding:18px;background:var(--onyx);color:#F3E9D2">
+      <div class="cap" style="color:#A9A196">تحصيل نوفمبر</div>
+      <div class="row" style="margin-top:6px">
+        <div class="t gold-txt" style="font-size:34px">48,250 ج</div>
+        <span class="pill" style="background:#2a2a2d;color:var(--gold2)">٨٢٪ من المتوقع</span>
+      </div>
+      <div style="height:6px;border-radius:9px;background:#2a2a2d;margin-top:12px"><div style="width:82%;height:100%;border-radius:9px;background:linear-gradient(90deg,#A67C34,#F1DDAE)"></div></div>
+      <div class="row" style="margin-top:10px;font-size:12px;color:#A9A196"><span>٣٧ فاتورة متأخرة</span><span>١٠,٦٠٠ ج متبقي</span></div>
+    </div>
+
+    <div style="padding:6px 18px 4px" class="row"><div class="t" style="font-size:16px">مجموعات النهارده</div><span class="cap">٣ مجموعات</span></div>
+    <div style="margin:0 16px;display:flex;flex-direction:column;gap:8px">
+      <div style="background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:12px 14px" class="row">
+        <div><div style="font-weight:600">تالتة ثانوي – أ</div><div class="cap">٤:٠٠ م · سنتر النور · ٢٨ طالب</div></div>
+        <span class="pill" style="background:#EEF6F1;color:var(--ok)">الحضور اتاخد ✓</span>
+      </div>
+      <div style="background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:12px 14px" class="row">
+        <div><div style="font-weight:600">تانية ثانوي – ب</div><div class="cap">٦:٣٠ م · أونلاين · ٣٤ طالب</div></div>
+        <span class="pill" style="background:var(--onyx);color:var(--gold2)">امسح الحضور</span>
+      </div>
+      <div style="background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:12px 14px" class="row">
+        <div><div style="font-weight:600">امتحان الشهر – تالتة</div><div class="cap">٨:٠٠ م · ٦٢ طالب · ٢٠ سؤال</div></div>
+        <span class="pill" style="border:1px solid var(--gold);color:#8a6a2c">جاهز</span>
+      </div>
+    </div>
+
+    <div style="margin:14px 16px 0;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center;font-size:11px">
+      <div style="background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:10px 4px">💳<br>تحصيل</div>
+      <div style="background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:10px 4px">📷<br>حضور</div>
+      <div style="background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:10px 4px">📝<br>امتحان</div>
+      <div style="background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:10px 4px">💬<br>رسائل</div>
+    </div>
+
+    <div style="margin-top:18px;border-top:1px solid var(--line);background:var(--paper);display:flex;justify-content:space-around;padding:12px 0 16px;font-size:11px;color:var(--muted)">
+      <span style="color:var(--onyx);font-weight:600">● الرئيسية</span><span>الطلاب</span><span>المجموعات</span><span>الفواتير</span><span>المزيد</span>
+    </div>
+  </div></div>
+  <div class="lbl">تطبيق المدرس – فاتح</div>
+  </div>
+
+  <!-- Family app, dark -->
+  <div>
+  <div class="ph"><div class="scr" style="background:var(--onyx);color:#F3E9D2">
+    <div style="padding:18px 18px 6px" class="row">
+      <div class="t" style="font-size:20px">يوسف ▾</div>
+      <span class="pill" style="background:#1f1f22;color:#A9A196">+ إضافة مدرس</span>
+    </div>
+    <div style="display:flex;gap:8px;padding:6px 16px 10px;overflow:hidden">
+      <span class="pill" style="background:linear-gradient(135deg,#F6E7C1,#C9A45C);color:#1a1408;font-weight:600;padding:7px 12px">فيزيا – أ/ محمد سامي</span>
+      <span class="pill" style="background:#1f1f22;color:#A9A196;padding:7px 12px">كيميا – مس منى</span>
+    </div>
+
+    <div style="margin:4px 16px;border-radius:20px;padding:18px;background:linear-gradient(160deg,#1c1c1f,#111113);border:1px solid #2a2a2d">
+      <div class="cap" style="color:#A9A196">آخر امتحان · امتحان الشهر</div>
+      <div class="row" style="margin-top:6px"><div class="t gold-txt" style="font-size:40px">18 / 20</div><span class="pill" style="background:#20251f;color:#9fd3b5">الترتيب ٤ من ٦٢</span></div>
+      <svg viewBox="0 0 280 60" style="width:100%;margin-top:8px"><polyline points="0,45 45,38 90,42 135,28 180,30 225,18 280,12" fill="none" stroke="#C9A45C" stroke-width="2.5"/><circle cx="280" cy="12" r="4" fill="#F1DDAE"/></svg>
+    </div>
+
+    <div style="margin:10px 16px;display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <div style="background:#141416;border:1px solid #242427;border-radius:16px;padding:14px"><div class="cap" style="color:#A9A196">الحضور</div><div class="t" style="font-size:24px;margin-top:4px">7 / 8</div><div class="cap" style="color:#A9A196">غاب الخميس</div></div>
+      <div style="background:#141416;border:1px solid #242427;border-radius:16px;padding:14px"><div class="cap" style="color:#A9A196">الواجب</div><div class="t" style="font-size:24px;margin-top:4px">6 / 7</div><div class="cap" style="color:#A9A196">واجب واحد ناقص</div></div>
+    </div>
+
+    <div style="margin:0 16px;background:#141416;border:1px solid #242427;border-radius:16px;padding:14px" class="row">
+      <div><div style="font-weight:600">فاتورة نوفمبر</div><div class="cap" style="color:#A9A196">٤٥٠ ج</div></div>
+      <span class="pill" style="background:#1d2a22;color:#9fd3b5">مدفوعة ✓</span>
+    </div>
+
+    <div style="margin:10px 16px 0;background:#141416;border:1px solid #242427;border-radius:16px;padding:14px">
+      <div class="row"><div style="font-weight:600">🔔 حضر يوسف درس النهارده</div><span class="cap" style="color:#A9A196">٤:٠٥ م</span></div>
+    </div>
+
+    <div style="margin-top:22px;border-top:1px solid #222;display:flex;justify-content:space-around;padding:12px 0 16px;font-size:11px;color:#77716A">
+      <span style="color:var(--gold2);font-weight:600">● الرئيسية</span><span>الامتحانات</span><span>الحضور</span><span>الفلوس</span><span>الإشعارات</span>
+    </div>
+  </div></div>
+  <div class="lbl">تطبيق الأسرة – غامق</div>
+  </div>
+
+</div>
+
+<div style="direction:rtl;margin-top:22px;font-family:'IBM Plex Sans Arabic';font-size:14px;line-height:1.9">
+  <b>اللي هيتثبت في كل التطبيقات والموقع:</b><br>
+  • الخطوط: <span style="font-family:'El Messiri';font-weight:700">El Messiri</span> للعناوين والأرقام الكبيرة، و IBM Plex Sans Arabic لكل النصوص التانية (واضح جداً في الأحجام الصغيرة).<br>
+  • الألوان: فحمي #0A0A0B، وعاجي #FAF7F0، وذهب شامبانيا متدرّج للحاجات المهمة بس. وأخضر وطوبي هاديين للحالات (مدفوع / متأخر).<br>
+  • الشكل: كروت بحواف مدوّرة، وخطوط فاصلة رفيعة، ومساحات واسعة، ولون الذهب ميظهرش إلا في الحاجة اللي تستاهل.<br>
+  • كل تطبيق فيه وضع فاتح وغامق، ويحترم إعداد الموبايل.<br>
+  • تطبيق الأسرة جوه كل مدرس هيبان بلون المدرس واللوجو بتاعه، فوق الهيكل ده.
+</div>
