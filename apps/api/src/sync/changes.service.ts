@@ -64,7 +64,9 @@ export class ChangesService {
         }
         const hydrated = new Map<string, Map<string, object>>();
         for (const [entity, ids] of idsByEntity) {
-          hydrated.set(entity, await this.registry.get(entity)!.load(trx, ids));
+          const fe = this.registry.get(entity);
+          if (!fe) throw new Error(`feed bug: no registered feed entity for ${entity}`);
+          hydrated.set(entity, await fe.load(trx, ids));
         }
 
         const changes: FeedChange[] = page.map((r) => {

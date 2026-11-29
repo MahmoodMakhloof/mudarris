@@ -2,6 +2,8 @@ import { INestApplication } from '@nestjs/common';
 import Redis from 'ioredis';
 import request from 'supertest';
 import { loadEnv } from '../../src/config/env';
+import { FeedRegistry } from '../../src/sync/feed.registry';
+import { Permission } from '../../src/permissions/permission.enum';
 import { createTestApp } from '../support/app';
 import { createTestDb, TestDb } from '../support/db';
 import { signupTeacher } from '../support/sync';
@@ -35,6 +37,24 @@ describe('GET /sync/changes', () => {
     const r = await http().post('/students').set(bearer(token)).send({ name });
     expect(r.status).toBe(201);
     return r.body.id;
+  }
+
+  async function staffSession(ownerToken: string, email: string, permissions: string[] = ['view_groups']): Promise<string> {
+    const created = await http()
+      .post('/staff')
+      .set(bearer(ownerToken))
+      .send({ email: email, displayName: 'Staff', role: 'assistant', permissions });
+    expect(created.status).toBe(201);
+    const initial = created.body.initialPassword;
+    const l = await http().post('/auth/login').send({ email: email, password: initial });
+    await http()
+      .post('/auth/change-password')
+      .set(bearer(l.body.accessToken))
+      .send({ currentPassword: initial, newPassword: 'newsecret123', refreshToken: l.body.refreshToken })
+      .expect(204);
+    const rf = await http().post('/auth/refresh').send({ refreshToken: l.body.refreshToken });
+    return rf.body.accessToken;
+
   }
 
   it('returns upserts in seq order with hydrated data, paginates, and compacts updates', async () => {
@@ -84,20 +104,7 @@ describe('GET /sync/changes', () => {
   it('hides entities the caller may not view but still advances the cursor; permsKey differs', async () => {
     const owner = await signupTeacher(app, 'o@mail.com');
     for (const n of ['S1', 'S2', 'S3']) await addStudent(owner.accessToken, n);
-    const created = await http()
-      .post('/staff')
-      .set(bearer(owner.accessToken))
-      .send({ email: 's@mail.com', displayName: 'Staff', role: 'assistant', permissions: ['view_groups'] });
-    expect(created.status).toBe(201);
-    const initial = created.body.initialPassword;
-    const l = await http().post('/auth/login').send({ email: 's@mail.com', password: initial });
-    await http()
-      .post('/auth/change-password')
-      .set(bearer(l.body.accessToken))
-      .send({ currentPassword: initial, newPassword: 'newsecret123', refreshToken: l.body.refreshToken })
-      .expect(204);
-    const rf = await http().post('/auth/refresh').send({ refreshToken: l.body.refreshToken });
-    const staffToken = rf.body.accessToken;
+    const staffToken = await staffSession(owner.accessToken, 's@mail.com');
 
     const s = await feed(staffToken, 'after=0');
     expect(s.status).toBe(200);
@@ -133,5 +140,30 @@ describe('GET /sync/changes', () => {
     expect(done.body.changes).toHaveLength(1);
     expect(done.body.changes[0]).toMatchObject({ seq: 4, data: { name: 'Late' } });
     expect(done.body.next).toBe(4);
+  });
+
+  it('pages past a hidden entity type: non-final next is the last returned seq, next page returns the rest', async () => {
+    const owner = await signupTeacher(app, 'o@mail.com');
+    app.get(FeedRegistry, { strict: false }).register({
+      entity: 'hidden_things',
+      permission: Permission.ManageBackup,
+      load: async (_trx, ids) => new Map(ids.map((id) => [id, { id }])),
+    });
+    await addStudent(owner.accessToken, 'S1');
+    await addStudent(owner.accessToken, 'S2');
+    await tdb.owner.query(
+      "insert into sync_changes(tenant_id, seq, entity, entity_id, op) values ($1,3,'hidden_things',gen_random_uuid(),'upsert'),($1,4,'hidden_things',gen_random_uuid(),'upsert')",
+      [owner.tenantId],
+    );
+    await tdb.owner.query('update tenant_sync_state set last_seq = 4 where tenant_id = $1', [owner.tenantId]);
+    await addStudent(owner.accessToken, 'S5');
+    const staffToken = await staffSession(owner.accessToken, 's@mail.com', ['view_students']);
+
+    const p1 = await feed(staffToken, 'after=0&limit=2');
+    expect(p1.body.changes.map((c: { seq: number }) => c.seq)).toEqual([1, 2]);
+    expect(p1.body).toMatchObject({ hasMore: true, next: 2 });
+    const p2 = await feed(staffToken, 'after=2&limit=2');
+    expect(p2.body.changes.map((c: { seq: number }) => c.seq)).toEqual([5]);
+    expect(p2.body).toMatchObject({ hasMore: false, next: 5 });
   });
 });

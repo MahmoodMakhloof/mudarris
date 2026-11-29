@@ -12,9 +12,7 @@ export interface FeedEntity {
   load(trx: Transaction<DB>, ids: string[]): Promise<Map<string, object>>;
 }
 
-/** Multi-provider style registry: feature modules register their FeedEntity at init. */
-export const FEED_ENTITIES = Symbol('FEED_ENTITIES');
-
+/** Feature modules register their FeedEntity at init (no multi-provider token, per R7). */
 @Injectable()
 export class FeedRegistry {
   private readonly entities = new Map<string, FeedEntity>();
