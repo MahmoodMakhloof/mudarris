@@ -42,6 +42,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm -C apps/api lint
+      - run: pnpm -C apps/api typecheck
+      - run: pnpm -C apps/api build
       - run: pnpm -C apps/api db:migrate
       - run: pnpm -C apps/api test
       - run: pnpm -C apps/api test:e2e --maxWorkers=2
