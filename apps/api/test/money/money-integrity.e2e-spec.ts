@@ -31,9 +31,12 @@ describe('money integrity constraints (DB)', () => {
 
   const event = (x: { t: string; u: string; student: string; inv: string | null; month: string | null; kind?: string; amount?: number | null }) =>
     db.owner.query(
-      `insert into payment_events(id, tenant_id, student_id, invoice_id, month, kind, amount, seen_collected, client_ts, effective_ts, actor_id)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, now(), now(), $9)`,
-      [randomUUID(), x.t, x.student, x.inv, x.month, x.kind ?? 'payment', x.amount === undefined ? 100 : x.amount, x.kind === 'reopen' ? 0 : null, x.u],
+      `insert into payment_events(id, tenant_id, student_id, invoice_id, month, kind, amount, seen_collected, seen_event_ids, client_ts, effective_ts, actor_id)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, now(), now(), $10)`,
+      [
+        randomUUID(), x.t, x.student, x.inv, x.month, x.kind ?? 'payment', x.amount === undefined ? 100 : x.amount,
+        x.kind === 'reopen' ? 0 : null, x.kind === 'reopen' ? '[]' : null, x.u,
+      ],
     );
 
   it('a payment or credit event for another student than the invoice\'s fails the composite FK (23503)', async () => {
@@ -53,18 +56,50 @@ describe('money integrity constraints (DB)', () => {
     await expect(event({ t, u, student: s1, inv: null, month: '2026-11', kind: 'refund' })).rejects.toMatchObject({ code: '23514' });
   });
 
-  it('seen_collected is required on a reopen and forbidden on other kinds (23514)', async () => {
+  it('seen_collected and seen_event_ids (an array of ≤ 200) are required on a reopen and forbidden on other kinds (23514)', async () => {
     const { t, u, s1, inv } = await seed();
-    const insert = (kind: string, amount: number | null, seen: number | null) =>
+    const insert = (kind: string, amount: number | null, seen: number | null, ids: string | null = kind === 'reopen' ? '[]' : null) =>
       db.owner.query(
-        `insert into payment_events(id, tenant_id, student_id, invoice_id, month, kind, amount, seen_collected, client_ts, effective_ts, actor_id)
-         values ($1, $2, $3, $4, '2026-11', $5, $6, $7, now(), now(), $8)`,
-        [randomUUID(), t, s1, inv, kind, amount, seen, u],
+        `insert into payment_events(id, tenant_id, student_id, invoice_id, month, kind, amount, seen_collected, seen_event_ids, client_ts, effective_ts, actor_id)
+         values ($1, $2, $3, $4, '2026-11', $5, $6, $7, $8, now(), now(), $9)`,
+        [randomUUID(), t, s1, inv, kind, amount, seen, ids, u],
       );
     await expect(insert('reopen', null, null)).rejects.toMatchObject({ code: '23514' });
     await expect(insert('payment', 10, 0)).rejects.toMatchObject({ code: '23514' });
     await expect(insert('reopen', null, -1)).rejects.toMatchObject({ code: '23514' });
+    await expect(insert('reopen', null, 0, null)).rejects.toMatchObject({ code: '23514' });
+    await expect(insert('reopen', null, 0, '{}')).rejects.toMatchObject({ code: '23514' });
+    await expect(insert('reopen', null, 0, JSON.stringify(Array.from({ length: 201 }, () => randomUUID())))).rejects.toMatchObject({ code: '23514' });
+    await expect(insert('payment', 10, null, '[]')).rejects.toMatchObject({ code: '23514' });
     await insert('reopen', null, 0);
+  });
+
+  it('a restore points at a payment event of the same invoice (23503), exactly once (23505), and only a restore does (23514)', async () => {
+    const { t, u, s1, inv } = await seed();
+    const other = randomUUID();
+    await db.owner.query(
+      `insert into invoices(id, tenant_id, student_id, month, mode, pricing, gross, discount, issued_on, due_on, origin)
+       values ($1, $2, $3, '2026-12', 'monthly', '{}', 250, 0, '2026-12-25', '2026-12-31', 'manual')`,
+      [other, t, s1],
+    );
+    const pay = randomUUID();
+    await db.owner.query(
+      `insert into payment_events(id, tenant_id, student_id, invoice_id, month, kind, amount, method, client_ts, effective_ts, actor_id)
+       values ($1, $2, $3, $4, '2026-11', 'payment', 100, 'cash', now(), now(), $5)`,
+      [pay, t, s1, inv, u],
+    );
+    const restore = (invoice: string, month: string, method: string, of: string | null) =>
+      db.owner.query(
+        `insert into payment_events(id, tenant_id, student_id, invoice_id, month, kind, amount, method, restores_event_id, client_ts, effective_ts, actor_id)
+         values ($1, $2, $3, $4, $5, 'payment', 100, $6, $7, now(), now(), $8)`,
+        [randomUUID(), t, s1, invoice, month, method, of, u],
+      );
+    await expect(restore(other, '2026-12', 'restore', pay)).rejects.toMatchObject({ code: '23503' });
+    await expect(restore(inv, '2026-11', 'restore', randomUUID())).rejects.toMatchObject({ code: '23503' });
+    await expect(restore(inv, '2026-11', 'restore', null)).rejects.toMatchObject({ code: '23514' });
+    await expect(restore(inv, '2026-11', 'cash', pay)).rejects.toMatchObject({ code: '23514' });
+    await restore(inv, '2026-11', 'restore', pay);
+    await expect(restore(inv, '2026-11', 'restore', pay)).rejects.toMatchObject({ code: '23505' });
   });
 
   it('a money conflict bound to an invoice must name that invoice\'s student (23503)', async () => {

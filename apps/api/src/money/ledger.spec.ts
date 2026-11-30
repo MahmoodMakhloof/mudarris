@@ -1,4 +1,4 @@
-import { deriveInvoiceState, displayStatus, LedgerEvent, unseenVoided, voidedBy } from './ledger';
+import { deriveInvoiceState, displayStatus, LedgerEvent, reopenEffectiveTs, unseenVoidedEvents, voidedBy, voidedPaymentConflict } from './ledger';
 
 const at = (iso: string): Date => new Date(iso);
 const pay = (id: string, amount: bigint, ts: string): LedgerEvent => ({ id, kind: 'payment', amount, effectiveTs: at(ts) });
@@ -157,60 +157,71 @@ describe('displayStatus', () => {
   });
 });
 
-describe('unseenVoided (voided_payment conflict amount)', () => {
-  const seenReopen = (id: string, ts: string, seen: bigint): LedgerEvent => ({ id, kind: 'reopen', amount: null, effectiveTs: at(ts), seenCollected: seen });
+describe('voidedPaymentConflict (R13: per-event voided_payment)', () => {
+  const ro = (id: string, ts: string, seen: string[]): LedgerEvent => ({ id, kind: 'reopen', amount: null, effectiveTs: at(ts), seenEventIds: seen });
+  const restore = (id: string, of: string, amount: bigint, ts: string): LedgerEvent => ({ ...pay(id, amount, ts), restoresEventId: of });
+  const none = new Set<string>();
   const P0 = pay('p0', 10000n, '2026-11-01T09:00:00Z');
   const P1 = pay('p1', 20000n, '2026-11-01T12:00:00Z');
-  const R = seenReopen('r', '2026-11-01T10:00:00Z', 10000n);
+  const R = ro('r', '2026-11-01T10:00:00Z', ['p0']);
   const P2 = pay('p2', 5000n, '2026-11-01T09:30:00Z');
 
-  it('Review Focus 2: R saw P0 (100.00) but also voids the late P2 → 50.00, identical for all 24 arrival orders', () => {
-    for (const order of permutations([P0, P1, R, P2])) expect(unseenVoided(order)).toBe(5000n);
-    expect(unseenVoided([P0, P1, R])).toBe(0n);
+  it('Review Focus 2: R saw P0 but also voids the late P2 → {p2} 50.00, identical for all 24 arrival orders', () => {
+    for (const order of permutations([P0, P1, R, P2])) expect(voidedPaymentConflict(order, none)).toEqual({ amount: 5000n, eventIds: ['p2'] });
+    expect(voidedPaymentConflict([P0, P1, R], none)).toEqual({ amount: 0n, eventIds: [] });
   });
 
-  it('no reopen → 0; a reopen that saw nothing voids everything older', () => {
-    expect(unseenVoided([P0, P1])).toBe(0n);
-    expect(unseenVoided([P0, seenReopen('r0', '2026-11-01T10:00:00Z', 0n)])).toBe(10000n);
+  it('no reopen → nothing; a reopen that saw nothing flags every older payment', () => {
+    expect(voidedPaymentConflict([P0, P1], none)).toEqual({ amount: 0n, eventIds: [] });
+    expect(voidedPaymentConflict([P0, P2, ro('r0', '2026-11-01T10:00:00Z', [])], none)).toEqual({ amount: 15000n, eventIds: ['p0', 'p2'] });
   });
 
-  it('two reopens: each covers its own window [previous reopen, reopen)', () => {
-    const events = [
-      P0, // window of r1
-      seenReopen('r1', '2026-11-01T10:00:00Z', 10000n),
-      pay('p3', 7000n, '2026-11-01T10:30:00Z'), // window of r2, seen
-      pay('p4', 3000n, '2026-11-01T10:45:00Z'), // window of r2, unseen
-      seenReopen('r2', '2026-11-01T11:00:00Z', 7000n),
-    ];
-    for (const order of permutations(events)) expect(unseenVoided(order)).toBe(3000n);
+  it('(3) mixed cash + credit: the reopen saw the cash, the credit is never a conflict → nothing (old window formula: 100.00)', () => {
+    const mixed = [pay('p', 10000n, '2026-11-01T08:00:00Z'), credit('c', 15000n, '2026-11-01T08:30:00Z'), ro('r', '2026-11-01T09:00:00Z', ['p'])];
+    for (const order of permutations(mixed)) expect(voidedPaymentConflict(order, none)).toEqual({ amount: 0n, eventIds: [] });
+    // Nothing seen: only the cash, never the credit.
+    expect(voidedPaymentConflict([mixed[0], mixed[1], ro('r', '2026-11-01T09:00:00Z', [])], none)).toEqual({ amount: 10000n, eventIds: ['p'] });
   });
 
-  it('R12: a voided credit is never lost cash (it returns to the balance); unseen voiding is charged to cash first, capped at the cash', () => {
-    const c = (id: string, amount: bigint, ts: string): LedgerEvent => ({ id, kind: 'credit', amount, effectiveTs: at(ts) });
-    expect(unseenVoided([c('c', 25000n, '2026-11-01T09:00:00Z'), seenReopen('r', '2026-11-01T10:00:00Z', 0n)])).toBe(0n);
-    // 100.00 cash + 150.00 credit voided, nothing seen → only the cash is missing.
-    const mixed = [pay('p', 10000n, '2026-11-01T08:00:00Z'), c('c', 15000n, '2026-11-01T09:00:00Z'), seenReopen('r', '2026-11-01T10:00:00Z', 0n)];
-    for (const order of permutations(mixed)) expect(unseenVoided(order)).toBe(10000n);
-    // Saw 200.00 of the 250.00: 50.00 unseen, charged to cash.
-    expect(unseenVoided([mixed[0], mixed[1], seenReopen('r', '2026-11-01T10:00:00Z', 20000n)])).toBe(5000n);
+  it('(4) an older reopen B (seen []) and a newer A (seen [P1]) → P1 was knowingly voided: nothing, in every order', () => {
+    const events = [pay('P1', 10000n, '2026-11-01T09:00:00Z'), ro('B', '2026-11-01T10:00:00Z', []), ro('A', '2026-11-01T11:00:00Z', ['P1'])];
+    for (const order of permutations(events)) expect(voidedPaymentConflict(order, none)).toEqual({ amount: 0n, eventIds: [] });
   });
 
-  it('R12: restore events offset unseen cash once; growth leaves only the growth; a later reopen voiding a restore counts only if unseen', () => {
-    const restore = (id: string, amount: bigint, ts: string): LedgerEvent => ({ ...pay(id, amount, ts), restore: true });
-    const base = [P0, P1, R, P2]; // unseen 50.00
-    const s1 = restore('s1', 5000n, '2026-11-02T00:00:00Z');
-    expect(unseenVoided([...base, s1])).toBe(0n);
-    const P3 = pay('p3', 2000n, '2026-11-01T09:45:00Z'); // late, in R's window
-    for (const order of permutations([P0, R, P2, s1, P3])) expect(unseenVoided(order)).toBe(2000n);
-    const s2 = restore('s2', 2000n, '2026-11-02T01:00:00Z');
-    expect(unseenVoided([...base, P3, s1, s2])).toBe(0n);
-    // A reopen after both restores that saw everything (P1 200.00 + 70.00 restored): no double count.
-    expect(unseenVoided([...base, P3, s1, s2, seenReopen('r2', '2026-11-03T00:00:00Z', 27000n)])).toBe(0n);
-    // The same reopen having seen only P1: the 70.00 restored cash is voided unseen again.
-    expect(unseenVoided([...base, P3, s1, s2, seenReopen('r2', '2026-11-03T00:00:00Z', 20000n)])).toBe(7000n);
+  it('a reopen listing an event it did not void (event at or after it) does not count as seeing it', () => {
+    const late = pay('late', 7000n, '2026-11-01T10:30:00Z');
+    const events = [late, ro('r1', '2026-11-01T10:00:00Z', ['late']), ro('r2', '2026-11-01T11:00:00Z', [])];
+    expect(voidedPaymentConflict(events, none)).toEqual({ amount: 7000n, eventIds: ['late'] });
   });
 
-  it('a reopen without seenCollected is a corrupt ledger', () => {
-    expect(() => unseenVoided([reopen('r', '2026-11-01T10:00:00Z')])).toThrow(/seenCollected/);
+  it('(5) acknowledged events stay out; a later voided event opens with only itself', () => {
+    const R0 = ro('r', '2026-11-01T10:00:00Z', []);
+    expect(voidedPaymentConflict([P0, R0], new Set(['p0']))).toEqual({ amount: 0n, eventIds: [] });
+    for (const order of permutations([P0, R0, P2])) expect(voidedPaymentConflict(order, new Set(['p0']))).toEqual({ amount: 5000n, eventIds: ['p2'] });
+  });
+
+  it('restored events stay out exactly by id; a later unseen reopen of a restore flags the restore event itself', () => {
+    const base = [P0, P1, R, P2];
+    const s1 = restore('s1', 'p2', 5000n, '2026-11-02T00:00:00Z');
+    expect(voidedPaymentConflict([...base, s1], none)).toEqual({ amount: 0n, eventIds: [] });
+    const P3 = pay('p3', 2000n, '2026-11-01T09:45:00Z');
+    for (const order of permutations([P0, R, P2, s1, P3])) expect(voidedPaymentConflict(order, none)).toEqual({ amount: 2000n, eventIds: ['p3'] });
+    // A reopen after the restore that saw P1 and the restore: nothing counted twice.
+    expect(voidedPaymentConflict([...base, s1, ro('r2', '2026-11-03T00:00:00Z', ['p1', 's1'])], none)).toEqual({ amount: 0n, eventIds: [] });
+    // The same reopen having seen only P1 (voided, but seen): the restore itself is voided unseen (once, by its own id).
+    expect(voidedPaymentConflict([...base, s1, ro('r2', '2026-11-03T00:00:00Z', ['p1'])], none)).toEqual({ amount: 5000n, eventIds: ['s1'] });
+  });
+
+  it('a reopen without seenEventIds is a corrupt ledger', () => {
+    expect(() => unseenVoidedEvents([P0, reopen('r', '2026-11-01T10:00:00Z')])).toThrow(/seenEventIds/);
+  });
+});
+
+describe('reopenEffectiveTs (R13)', () => {
+  it('raises the clamped client time to 1 ms after the newest seen event; never lowers it', () => {
+    const seen = [pay('a', 1n, '2026-11-01T10:00:00.000Z'), pay('b', 1n, '2026-11-01T10:05:00.123Z')];
+    expect(reopenEffectiveTs(at('2026-11-01T08:00:00Z'), seen)).toEqual(at('2026-11-01T10:05:00.124Z'));
+    expect(reopenEffectiveTs(at('2026-11-01T11:00:00Z'), seen)).toEqual(at('2026-11-01T11:00:00Z'));
+    expect(reopenEffectiveTs(at('2026-11-01T11:00:00Z'), [])).toEqual(at('2026-11-01T11:00:00Z'));
   });
 });

@@ -1,15 +1,15 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { sql, type Transaction } from 'kysely';
 import { z } from 'zod';
 import { zMonth } from '../common/dates';
-import { formatMoney, parseMoney, zMoney, zPositiveMoney } from '../common/money';
+import { formatMoney, parseMoney, sumMoney, zCommandAmount, zMoney } from '../common/money';
 import { zUuid } from '../common/uuid';
 import type { DB } from '../db/schema';
 import { Permission } from '../permissions/permission.enum';
 import { CommandRegistry } from '../sync/commands/command.registry';
 import { type CommandContext, type CommandHandler, CommandRejection } from '../sync/commands/command.types';
 import { InvoiceLedger } from './invoice-ledger.service';
-import { type LedgerEvent, voidedBy } from './ledger';
+import { reopenEffectiveTs, voidedBy } from './ledger';
 import { assertMoneyMonth, assertStudent, resultOf, staff } from './money.helpers';
 
 /**
@@ -19,17 +19,6 @@ import { assertMoneyMonth, assertStudent, resultOf, staff } from './money.helper
 export async function effectiveTs(trx: Transaction<DB>, clientTs: Date): Promise<Date> {
   const { rows } = await sql<{ ts: Date }>`select least(${clientTs}::timestamptz, date_trunc('milliseconds', now()) + interval '5 minutes') as ts`.execute(trx);
   return rows[0].ts;
-}
-
-/** Every payment/credit/reopen event of the invoice as ledger input. */
-async function ledgerEvents(trx: Transaction<DB>, id: string): Promise<LedgerEvent[]> {
-  const rows = await trx
-    .selectFrom('payment_events')
-    .select(['id', 'kind', 'amount', 'effective_ts'])
-    .where('invoice_id', '=', id)
-    .where('kind', 'in', ['payment', 'credit', 'reopen'])
-    .execute();
-  return rows.map((e) => ({ id: e.id, kind: e.kind as LedgerEvent['kind'], amount: e.amount == null ? null : parseMoney(e.amount), effectiveTs: e.effective_ts }));
 }
 
 const optionalText = z
@@ -43,17 +32,23 @@ const recordSchema = z
   .object({
     studentId: zUuid,
     month: zMonth,
-    amount: zPositiveMoney,
+    amount: zCommandAmount,
     method: z.enum(['cash', 'instapay', 'wallet', 'other']).default('cash'),
     note: optionalText,
   })
   .strict();
 
+/** R13: at most this many seen event ids per reopen (an invoice-month never has more counted events in practice). */
+export const MAX_SEEN_EVENT_IDS = 200;
+
 const reopenSchema = z
   .object({
     studentId: zUuid,
     month: zMonth,
+    /** Audit / cross-check only (R13): the `collected` the device showed. */
     seenCollected: zMoney,
+    /** R13: ids of the counted payment/credit events the device showed (local state incl. its own outbox). */
+    seenEventIds: z.array(zUuid).max(MAX_SEEN_EVENT_IDS),
     reason: optionalText,
   })
   .strict();
@@ -65,6 +60,8 @@ const reopenSchema = z
  */
 @Injectable()
 export class PaymentCommands implements OnModuleInit {
+  private readonly logger = new Logger(PaymentCommands.name);
+
   constructor(
     private readonly commands: CommandRegistry,
     private readonly ledger: InvoiceLedger,
@@ -113,7 +110,7 @@ export class PaymentCommands implements OnModuleInit {
         .execute();
 
       // A payment older than the latest reopen is stored but not counted; recompute derives
-      // the invoice's voided_payment conflict from the event set (R7).
+      // the invoice's voided_payment conflict from the event set (R13).
       const { before, after } = await this.ledger.recompute(trx, tenantId, id, staff(ctx));
       await ctx.audit.record(trx, {
         tenantId,
@@ -139,9 +136,26 @@ export class PaymentCommands implements OnModuleInit {
       // R8: a reopen of a month whose invoice this server has not created yet creates it (no lost reopen).
       const id = await this.ensure(ctx, p.studentId, p.month);
       const inv = await trx.selectFrom('invoices').select(['last_reopen_ts']).where('id', '=', id).executeTakeFirstOrThrow();
+      const events = await this.ledger.ledgerEvents(trx, id);
 
-      const effective = await effectiveTs(trx, ctx.clientTs);
-      const voided = voidedBy(effective, await ledgerEvents(trx, id), inv.last_reopen_ts);
+      // R13: the seen events this invoice has; any other id (another invoice's, or one not on the
+      // server yet) is stored as sent but never moves the reopen time.
+      const seenIds = [...new Set(p.seenEventIds)];
+      const byId = new Map(events.filter((e) => e.kind !== 'reopen').map((e) => [e.id, e]));
+      const seen = seenIds.flatMap((sid) => byId.get(sid) ?? []);
+      const unknown = seenIds.filter((sid) => !byId.has(sid));
+      if (unknown.length) {
+        this.logger.warn(`reopen ${ctx.commandId} (tenant ${tenantId}, invoice ${id}): ${unknown.length} seen event id(s) not on this invoice: ${unknown.slice(0, 5).join(', ')}`);
+      }
+      const seenSum = sumMoney(seen.map((e) => e.amount ?? 0n));
+      const seenCollected = parseMoney(p.seenCollected);
+      if (seenSum !== seenCollected) {
+        this.logger.warn(`reopen ${ctx.commandId} (tenant ${tenantId}, invoice ${id}): seenCollected ${formatMoney(seenCollected)} != sum of seen events ${formatMoney(seenSum)}`);
+      }
+
+      // effective_ts = max(clamped clientTs, newest seen event + 1 ms): a device clock behind still voids what it saw.
+      const effective = reopenEffectiveTs(await effectiveTs(trx, ctx.clientTs), seen);
+      const voided = voidedBy(effective, events, inv.last_reopen_ts);
       await trx
         .insertInto('payment_events')
         .values({
@@ -155,13 +169,14 @@ export class PaymentCommands implements OnModuleInit {
           method: null,
           note: p.reason,
           seen_collected: p.seenCollected,
+          seen_event_ids: JSON.stringify(seenIds),
           client_ts: ctx.clientTs,
           effective_ts: effective,
           actor_id: ctx.actor.sub,
         })
         .execute();
 
-      // Payments it voided beyond seenCollected become the derived voided_payment conflict (recompute, R7).
+      // Payment events it voided without seeing them become the derived voided_payment conflict (recompute, R13).
       const { before, after } = await this.ledger.recompute(trx, tenantId, id, staff(ctx));
       await ctx.audit.record(trx, {
         tenantId,
@@ -174,7 +189,10 @@ export class PaymentCommands implements OnModuleInit {
           studentId: p.studentId,
           month: p.month,
           reopenEventId: ctx.commandId,
-          seenCollected: formatMoney(parseMoney(p.seenCollected)),
+          seenCollected: formatMoney(seenCollected),
+          seenSum: formatMoney(seenSum),
+          seenEventIds: seenIds,
+          unknownSeenEventIds: unknown,
           voided: formatMoney(voided),
           reason: p.reason,
           before,

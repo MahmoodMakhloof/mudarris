@@ -6,7 +6,7 @@ import { newId } from '../common/ids';
 import { formatMoney, parseMoney, sumMoney } from '../common/money';
 import type { DB, InvoicesTable } from '../db/schema';
 import { CommandRejection } from '../sync/commands/command.types';
-import { deriveInvoiceState, type InvoiceStatus, type LedgerEvent, unseenVoided } from './ledger';
+import { deriveInvoiceState, type InvoiceStatus, type LedgerEvent, voidedPaymentConflict } from './ledger';
 import { invoiceId } from './money-ids';
 import { computeInvoiceAmount, type PricingSource, pricingInputsFor, unbillablePricing } from './pricing';
 
@@ -75,6 +75,8 @@ export class InvoiceLedger {
       if (sessionCount === 0 && opts.skipEmptySessions) return null;
     }
     const amount = computeInvoiceAmount(pricing, sessionCount ?? 0);
+    // I1: the stored status is derived like any recompute (no events yet): net 0 → paid, else pending.
+    const status = deriveInvoiceState(parseMoney(amount.net), false, []).status;
 
     const inserted = await trx
       .insertInto('invoices')
@@ -92,6 +94,7 @@ export class InvoiceLedger {
         issued_on: `${month}-${String(billDay).padStart(2, '0')}`,
         due_on: lastDayOfMonth(month),
         origin,
+        status,
       })
       .onConflict((oc) => oc.columns(['tenant_id', 'student_id', 'month']).doNothing())
       .returning(['id'])
@@ -110,7 +113,7 @@ export class InvoiceLedger {
         month,
         origin,
         before: null,
-        after: { gross: amount.gross, discount: amount.discount, net: amount.net, collected: '0.00', status: 'pending' } satisfies InvoiceMoney,
+        after: { gross: amount.gross, discount: amount.discount, net: amount.net, collected: '0.00', status } satisfies InvoiceMoney,
       },
     });
     return { id, created: true };
@@ -156,24 +159,18 @@ export class InvoiceLedger {
       invoiceId: id,
       amount: state.overpaid,
     });
-    // R7/R12: derived from the event set (never raised at arrival time), so arrival order cannot change it;
-    // unseen voided payment cash only (a voided credit returns to the balance), net of restores.
-    await this.syncConflict(trx, tenantId, actor, {
-      kind: 'voided_payment',
-      studentId: inv.student_id,
-      invoiceId: id,
-      amount: unseenVoided(events),
-    });
+    // R13: derived per event from the event set (never raised at arrival time), so arrival order cannot change it.
+    await this.syncVoidedConflict(trx, tenantId, actor, inv.student_id, id, events);
     await this.recomputeCredit(trx, tenantId, inv.student_id, actor);
 
     return { before: moneyOf(inv), after: moneyOf({ ...inv, collected, status: state.status }) };
   }
 
-  /** Every payment/credit/reopen event of the invoice as ledger input (restore events flagged). */
+  /** Every payment/credit/reopen event of the invoice as ledger input (with seen ids and restore pointers). */
   async ledgerEvents(trx: Transaction<DB>, id: string): Promise<LedgerEvent[]> {
     const rows = await trx
       .selectFrom('payment_events')
-      .select(['id', 'kind', 'amount', 'method', 'effective_ts', 'seen_collected'])
+      .select(['id', 'kind', 'amount', 'effective_ts', 'seen_event_ids', 'restores_event_id'])
       .where('invoice_id', '=', id)
       .where('kind', 'in', ['payment', 'credit', 'reopen'])
       .execute();
@@ -182,9 +179,81 @@ export class InvoiceLedger {
       kind: e.kind as LedgerEvent['kind'],
       amount: e.amount == null ? null : parseMoney(e.amount),
       effectiveTs: e.effective_ts,
-      seenCollected: e.seen_collected == null ? null : parseMoney(e.seen_collected),
-      restore: e.method === 'restore',
+      seenEventIds: e.seen_event_ids,
+      restoresEventId: e.restores_event_id,
     }));
+  }
+
+  /** Event ids staff acknowledged on the invoice's resolved voided_payment conflicts (R13). */
+  async acknowledgedVoidedEventIds(trx: Transaction<DB>, invoiceId: string): Promise<Set<string>> {
+    const rows = await trx
+      .selectFrom('money_conflicts')
+      .select('acknowledged_event_ids')
+      .where('invoice_id', '=', invoiceId)
+      .where('kind', '=', 'voided_payment')
+      .where('acknowledged_event_ids', 'is not', null)
+      .execute();
+    return new Set(rows.flatMap((r) => r.acknowledged_event_ids ?? []));
+  }
+
+  /**
+   * R13: keeps at most one open voided_payment conflict per invoice covering exactly the unseen,
+   * unrestored, unacknowledged voided payment events (ledger.voidedPaymentConflict): opens it,
+   * follows its event set while open, resolves it `cleared` when the set becomes empty. A newly
+   * voided event after an acknowledgement opens a conflict holding only the new event.
+   */
+  private async syncVoidedConflict(
+    trx: Transaction<DB>,
+    tenantId: string,
+    actor: AuditActor,
+    studentId: string,
+    invoiceId: string,
+    events: LedgerEvent[],
+  ): Promise<void> {
+    const derived = voidedPaymentConflict(events, await this.acknowledgedVoidedEventIds(trx, invoiceId));
+    const open = await trx
+      .selectFrom('money_conflicts')
+      .select(['id', 'amount', 'event_ids'])
+      .where('status', '=', 'open')
+      .where('kind', '=', 'voided_payment')
+      .where('invoice_id', '=', invoiceId)
+      .executeTakeFirst();
+    const amount = formatMoney(derived.amount);
+    const eventIds = JSON.stringify(derived.eventIds);
+
+    if (derived.eventIds.length > 0) {
+      if (!open) {
+        const id = newId();
+        await trx
+          .insertInto('money_conflicts')
+          .values({ id, tenant_id: tenantId, student_id: studentId, invoice_id: invoiceId, kind: 'voided_payment', amount, event_ids: eventIds })
+          .execute();
+        await this.audit.record(trx, {
+          tenantId,
+          ...auditActor(actor),
+          action: 'money_conflict.raised',
+          entity: 'money_conflict',
+          entityId: id,
+          data: { kind: 'voided_payment', studentId, invoiceId, amount, eventIds: derived.eventIds },
+        });
+      } else if (open.amount !== amount || JSON.stringify(open.event_ids ?? []) !== eventIds) {
+        await trx.updateTable('money_conflicts').set({ amount, event_ids: eventIds }).where('id', '=', open.id).execute();
+      }
+    } else if (open) {
+      await trx
+        .updateTable('money_conflicts')
+        .set({ status: 'resolved', resolution: 'cleared', resolved_by: actor.type === 'staff' ? actor.id : null, resolved_at: sql<Date>`now()` })
+        .where('id', '=', open.id)
+        .execute();
+      await this.audit.record(trx, {
+        tenantId,
+        ...auditActor(actor),
+        action: 'money_conflict.resolved',
+        entity: 'money_conflict',
+        entityId: open.id,
+        data: { kind: 'voided_payment', studentId, invoiceId, resolution: 'cleared' },
+      });
+    }
   }
 
   /**
@@ -223,7 +292,7 @@ export class InvoiceLedger {
   }
 
   /**
-   * Keeps at most one open conflict of `kind` per invoice (overpayment, voided_payment) or
+   * Keeps at most one open conflict of `kind` per invoice (overpayment) or
    * per student (credit_overdrawn): opens it when amount > 0, follows the amount while open, and
    * resolves it as `cleared` when the amount returns to 0.
    *
@@ -232,12 +301,13 @@ export class InvoiceLedger {
    * conflict is open, a derived amount up to that watermark stays resolved; a smaller amount
    * lowers the watermark (so money that vanishes and reappears is flagged again); growth beyond
    * it consumes the watermark (→ 0) and opens a new conflict for the full amount.
+   * (voided_payment is per event instead: syncVoidedConflict, R13.)
    */
   private async syncConflict(
     trx: Transaction<DB>,
     tenantId: string,
     actor: AuditActor,
-    c: { kind: 'overpayment' | 'voided_payment' | 'credit_overdrawn'; studentId: string; invoiceId: string | null; amount: bigint },
+    c: { kind: 'overpayment' | 'credit_overdrawn'; studentId: string; invoiceId: string | null; amount: bigint },
   ): Promise<void> {
     let q = trx.selectFrom('money_conflicts').select(['id', 'amount']).where('status', '=', 'open').where('kind', '=', c.kind);
     q = c.kind === 'credit_overdrawn' ? q.where('student_id', '=', c.studentId) : q.where('invoice_id', '=', c.invoiceId);

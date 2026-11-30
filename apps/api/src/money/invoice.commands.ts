@@ -3,7 +3,7 @@ import { sql } from 'kysely';
 import { z } from 'zod';
 import { zMonth } from '../common/dates';
 import { newId } from '../common/ids';
-import { formatMoney, parseMoney, zSignedMoney } from '../common/money';
+import { formatMoney, parseMoney, zCommandDelta } from '../common/money';
 import { zUuid } from '../common/uuid';
 import { Permission } from '../permissions/permission.enum';
 import { CommandRegistry } from '../sync/commands/command.registry';
@@ -17,7 +17,7 @@ const keySchema = z.object({ studentId: zUuid, month: zMonth });
 const createSchema = keySchema.strict();
 const cancelSchema = keySchema.extend({ reason: z.string().trim().max(200).optional() }).strict();
 const uncancelSchema = keySchema.strict();
-const adjustSchema = keySchema.extend({ delta: zSignedMoney, reason: z.string().trim().min(1).max(200) }).strict();
+const adjustSchema = keySchema.extend({ delta: zCommandDelta, reason: z.string().trim().min(1).max(200) }).strict();
 
 type Key = z.infer<typeof keySchema>;
 
@@ -114,7 +114,7 @@ export class InvoiceCommands implements OnModuleInit {
     apply: async (ctx, p) => {
       const inv = await this.existing(ctx, p);
       const delta = parseMoney(p.delta);
-      if (parseMoney(inv.net) + delta < 0n) throw new CommandRejection('validation_failed', 'The adjustment would make the invoice net negative');
+      if (parseMoney(inv.net) + delta < 0n) throw new CommandRejection('net_would_be_negative', 'The adjustment would make the invoice net negative');
       await ctx.trx
         .updateTable('invoices')
         .set({ adjustments_total: formatMoney(parseMoney(inv.adjustments_total) + delta) })

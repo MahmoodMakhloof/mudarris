@@ -12,3 +12,12 @@ export function invoiceId(studentId: string, month: string): string {
 export function calendarRowId(month: string): string {
   return v5(`billing_calendar|${month}`, MONEY_ID_NAMESPACE);
 }
+
+/**
+ * Id of the restore event a money_conflict.resolve restore_payment appends for one voided
+ * event (R13): uuid v5 of `<commandId lowercase>|<eventId lowercase>`. Deterministic, so a
+ * replayed or retried command can never append a second restore of the same event.
+ */
+export function restoreEventId(commandId: string, eventId: string): string {
+  return v5(`${commandId.toLowerCase()}|${eventId.toLowerCase()}`, MONEY_ID_NAMESPACE);
+}

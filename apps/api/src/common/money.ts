@@ -41,6 +41,19 @@ export const zSignedMoney = z
   .regex(SIGNED_RE, MONEY_FORMAT_MESSAGE)
   .refine((s) => SIGNED_RE.test(s) && toPiastres(s) !== 0n, 'must not be zero');
 
+/** M5: the largest amount one money command may carry (1,000,000.00 EGP), so sums never near numeric(12,2). */
+export const MAX_COMMAND_AMOUNT = '1000000.00';
+const MAX_COMMAND_PIASTRES = toPiastres(MAX_COMMAND_AMOUNT);
+const CAP_MESSAGE = `must be at most ${MAX_COMMAND_AMOUNT}`;
+/** A command amount: > 0 and ≤ MAX_COMMAND_AMOUNT. */
+export const zCommandAmount = zPositiveMoney.refine((s) => UNSIGNED_RE.test(s) && toPiastres(s) <= MAX_COMMAND_PIASTRES, CAP_MESSAGE);
+/** A command delta: non-zero and |delta| ≤ MAX_COMMAND_AMOUNT. */
+export const zCommandDelta = zSignedMoney.refine((s) => {
+  if (!SIGNED_RE.test(s)) return false;
+  const p = toPiastres(s);
+  return (p < 0n ? -p : p) <= MAX_COMMAND_PIASTRES;
+}, CAP_MESSAGE);
+
 const PERCENT_RE = /^\d{1,3}(\.\d{1,2})?$/;
 
 /** Basis points (1/100 of a percent) of a percent given as number or decimal string. */

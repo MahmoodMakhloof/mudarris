@@ -293,7 +293,8 @@ describe('repricing, adjustment proposals, billing calendar', () => {
       await pay(token, studentId, '100.00');
       await groupPrice(token, groupId, '300.00');
       const [p] = await proposed(studentId);
-      await applied(token, cmd('payment.reopen', { studentId, month: M, seenCollected: '100.00' }));
+      const seenEventIds = (await tdb.owner.query("select id from payment_events where student_id = $1 and kind = 'payment'", [studentId])).rows.map((r) => r.id);
+      await applied(token, cmd('payment.reopen', { studentId, month: M, seenCollected: '100.00', seenEventIds }));
       await applied(token, cmd('invoice.cancel', { studentId, month: M }));
       expect((await adjustments(studentId)).map((x) => x.status)).toEqual(['superseded']);
       expect(await one(token, cmd('invoice_adjustment.confirm', { id: p.id }))).toMatchObject({ status: 'rejected', code: 'adjustment_not_open' });

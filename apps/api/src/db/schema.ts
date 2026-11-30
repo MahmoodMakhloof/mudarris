@@ -316,6 +316,10 @@ export interface PaymentEventsTable {
   note: string | null;
   /** Reopen only (required there, NULL otherwise): the `collected` the reopening device showed. */
   seen_collected: ColumnType<string | null, string | null | undefined, never>;
+  /** Reopen only (R13, required there, NULL otherwise): the event ids its device saw, a jsonb array of uuid strings. */
+  seen_event_ids: ColumnType<string[] | null, string | null | undefined, never>;
+  /** Restore only (method 'restore', R13): the payment event of the same invoice it re-adds; unique (exactly once). */
+  restores_event_id: ColumnType<Uuid | null, Uuid | null | undefined, never>;
   client_ts: RequiredTimestamp;
   effective_ts: RequiredTimestamp;
   received_at: Timestamp;
@@ -345,6 +349,10 @@ export interface MoneyConflictsTable {
   resolved_at: NullableTimestamp;
   /** R9: the derived amount a staff resolution accepted (acknowledged / payment_restored only); see InvoiceLedger.syncConflict. */
   acknowledged_amount: Money | null;
+  /** voided_payment only (R13): the payment event ids the conflict covers (sorted). */
+  event_ids: ColumnType<string[] | null, string | null | undefined, string | null>;
+  /** voided_payment only (R13): the event ids staff acknowledged (resolution 'acknowledged'). */
+  acknowledged_event_ids: ColumnType<string[] | null, string | null | undefined, string | null>;
   created_at: Timestamp;
   updated_at: Timestamp;
 }

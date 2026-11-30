@@ -1,4 +1,4 @@
-import { formatMoney, maxMoney, minMoney, parseMoney, percentOf, sumMoney, zMoney, zPositiveMoney, zSignedMoney } from './money';
+import { formatMoney, maxMoney, minMoney, parseMoney, percentOf, sumMoney, zCommandAmount, zCommandDelta, zMoney, zPositiveMoney, zSignedMoney } from './money';
 
 describe('parseMoney / formatMoney', () => {
   it('converts to piastres and back', () => {
@@ -61,5 +61,16 @@ describe('min/max/sum', () => {
     expect(maxMoney(1n, 2n)).toBe(2n);
     expect(sumMoney([1n, 2n, 3n])).toBe(6n);
     expect(sumMoney([])).toBe(0n);
+  });
+  it('M5: command amounts are capped at 1,000,000.00 (deltas by absolute value)', () => {
+    expect(zCommandAmount.safeParse('1000000.00').success).toBe(true);
+    expect(zCommandAmount.safeParse('1000000').success).toBe(true);
+    expect(zCommandAmount.safeParse('1000000.01').success).toBe(false);
+    expect(zCommandAmount.safeParse('9999999999.99').success).toBe(false);
+    expect(zCommandAmount.safeParse('0').success).toBe(false);
+    expect(zCommandDelta.safeParse('-1000000.00').success).toBe(true);
+    expect(zCommandDelta.safeParse('-1000000.01').success).toBe(false);
+    expect(zCommandDelta.safeParse('1000000.01').success).toBe(false);
+    expect(zCommandDelta.safeParse('0').success).toBe(false);
   });
 });

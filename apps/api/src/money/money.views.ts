@@ -59,7 +59,8 @@ export async function loadInvoiceViews(trx: Transaction<DB>, ids: string[]): Pro
 // ---- payment events ------------------------------------------------------------------
 
 export const PAYMENT_EVENT_COLUMNS = [
-  'id', 'student_id', 'invoice_id', 'month', 'kind', 'amount', 'method', 'note', 'seen_collected', 'client_ts', 'effective_ts', 'received_at', 'actor_id',
+  'id', 'student_id', 'invoice_id', 'month', 'kind', 'amount', 'method', 'note', 'seen_collected', 'seen_event_ids', 'restores_event_id',
+  'client_ts', 'effective_ts', 'received_at', 'actor_id',
 ] as const;
 
 export function paymentEventView(r: Selectable<Pick<PaymentEventsTable, (typeof PAYMENT_EVENT_COLUMNS)[number]>>) {
@@ -73,6 +74,10 @@ export function paymentEventView(r: Selectable<Pick<PaymentEventsTable, (typeof 
     method: r.method,
     note: r.note,
     seenCollected: r.seen_collected,
+    /** Reopen only (R13): the event ids its device saw. */
+    seenEventIds: r.seen_event_ids,
+    /** Restore only (method 'restore', R13): the voided payment event it re-adds. */
+    restoresEventId: r.restores_event_id,
     clientTs: r.client_ts.toISOString(),
     effectiveTs: r.effective_ts.toISOString(),
     receivedAt: r.received_at.toISOString(),
@@ -103,7 +108,8 @@ export async function loadStudentCreditViews(trx: Transaction<DB>, studentIds: s
 // ---- money conflicts -----------------------------------------------------------------
 
 export const MONEY_CONFLICT_COLUMNS = [
-  'id', 'student_id', 'invoice_id', 'kind', 'amount', 'payment_event_id', 'status', 'resolution', 'resolved_by', 'resolved_at', 'acknowledged_amount', 'created_at',
+  'id', 'student_id', 'invoice_id', 'kind', 'amount', 'payment_event_id', 'status', 'resolution', 'resolved_by', 'resolved_at', 'acknowledged_amount',
+  'event_ids', 'acknowledged_event_ids', 'created_at',
 ] as const;
 
 export function moneyConflictView(r: Selectable<Pick<MoneyConflictsTable, (typeof MONEY_CONFLICT_COLUMNS)[number]>>) {
@@ -119,6 +125,10 @@ export function moneyConflictView(r: Selectable<Pick<MoneyConflictsTable, (typeo
     resolvedBy: r.resolved_by,
     resolvedAt: iso(r.resolved_at),
     acknowledgedAmount: r.acknowledged_amount,
+    /** voided_payment only (R13): the payment event ids the conflict covers (amount = their sum). */
+    eventIds: r.event_ids,
+    /** voided_payment only (R13): the event ids staff acknowledged. */
+    acknowledgedEventIds: r.acknowledged_event_ids,
     createdAt: r.created_at.toISOString(),
   };
 }

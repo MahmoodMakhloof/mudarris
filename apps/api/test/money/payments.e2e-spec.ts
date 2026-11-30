@@ -39,8 +39,13 @@ describe('payment.record / payment.reopen', () => {
       { studentId, month: opts.month ?? month, amount, ...(opts.method ? { method: opts.method } : {}) },
       { clientTs: opts.clientTs, commandId: opts.commandId },
     );
-  const reopen = (studentId: string, seenCollected: string, opts: { month?: string; clientTs?: string } = {}) =>
-    cmd('payment.reopen', { studentId, month: opts.month ?? month, seenCollected }, { clientTs: opts.clientTs });
+  /** `seen`: the counted events the reopening device showed (R13 seenEventIds). */
+  const reopen = (studentId: string, seenCollected: string, opts: { month?: string; clientTs?: string; seen?: CommandInput[] } = {}) =>
+    cmd(
+      'payment.reopen',
+      { studentId, month: opts.month ?? month, seenCollected, seenEventIds: (opts.seen ?? []).map((c) => c.commandId) },
+      { clientTs: opts.clientTs },
+    );
   const lastSeq = async (tenantId: string) => Number((await tdb.owner.query('select last_seq from tenant_sync_state where tenant_id = $1', [tenantId])).rows[0]?.last_seq ?? 0);
   const count = async (q: string, params: unknown[] = []) => (await tdb.owner.query(`select count(*)::int as n from (${q}) x`, params)).rows[0].n as number;
   const conflicts = async (kind: string) =>
@@ -132,12 +137,15 @@ describe('payment.record / payment.reopen', () => {
   /** Review Focus 2 timeline: day1 = two days ago (UTC), net 300.00. */
   const day1 = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
   const at = (hhmm: string) => `${day1}T${hhmm}:00.000Z`;
-  const focus2 = (studentId: string) => ({
-    P0: pay(studentId, '100.00', { clientTs: at('09:00') }),
-    P1: pay(studentId, '200.00', { clientTs: at('12:00') }),
-    R: reopen(studentId, '100.00', { clientTs: at('10:00') }),
-    P2: pay(studentId, '50.00', { clientTs: at('09:30') }),
-  });
+  const focus2 = (studentId: string) => {
+    const P0 = pay(studentId, '100.00', { clientTs: at('09:00') });
+    return {
+      P0,
+      P1: pay(studentId, '200.00', { clientTs: at('12:00') }),
+      R: reopen(studentId, '100.00', { clientTs: at('10:00'), seen: [P0] }),
+      P2: pay(studentId, '50.00', { clientTs: at('09:30') }),
+    };
+  };
 
   it('Review Focus 2: P0, P1, late reopen R, then P2 older than R → collected 200.00 partial; one derived voided_payment 50.00', async () => {
     const { a, studentId } = await teacher('a@mail.com', '300.00');
@@ -151,15 +159,19 @@ describe('payment.record / payment.reopen', () => {
 
     expect(await invoiceOf(tdb, a.tenantId, studentId, month)).toMatchObject({ collected: '200.00', status: 'partial', last_reopen_ts: new Date(at('10:00')) });
     expect(await count('select 1 from payment_events')).toBe(4);
-    // R7: derived per invoice from the event set: R voids P0 + P2 = 150.00 but saw 100.00.
+    // R13: derived per event from the event set: R voids P0 and P2 but saw only P0.
     expect(await conflicts('voided_payment')).toEqual([{ amount: '50.00', payment_event_id: null, status: 'open' }]);
-    const reopenRow = await tdb.owner.query("select seen_collected from payment_events where kind = 'reopen'");
-    expect(reopenRow.rows).toEqual([{ seen_collected: '100.00' }]);
+    expect((await tdb.owner.query("select event_ids from money_conflicts where kind = 'voided_payment'")).rows).toEqual([{ event_ids: [c.P2.commandId] }]);
+    const reopenRow = await tdb.owner.query("select seen_collected, seen_event_ids from payment_events where kind = 'reopen'");
+    expect(reopenRow.rows).toEqual([{ seen_collected: '100.00', seen_event_ids: [c.P0.commandId] }]);
     const audit = await tdb.owner.query("select data from audit_log where action = 'payment.reopened'");
     expect(audit.rows).toEqual([
       {
         data: expect.objectContaining({
           seenCollected: '100.00',
+          seenSum: '100.00',
+          seenEventIds: [c.P0.commandId],
+          unknownSeenEventIds: [],
           voided: '100.00',
           before: expect.objectContaining({ collected: '300.00', status: 'paid' }),
           after: expect.objectContaining({ collected: '200.00', status: 'partial' }),
@@ -237,6 +249,9 @@ describe('payment.record / payment.reopen', () => {
   it('rejections: zero amount and out-of-range month → validation_failed; foreign or unknown student → identical not_found; permissions', async () => {
     const { a, studentId } = await teacher();
     expect(await one(a.accessToken, pay(studentId, '0'))).toMatchObject({ status: 'rejected', code: 'validation_failed' });
+    // M5: one command carries at most 1,000,000.00.
+    expect(await one(a.accessToken, pay(studentId, '1000000.01'))).toMatchObject({ status: 'rejected', code: 'validation_failed' });
+    expect(await one(a.accessToken, pay(studentId, '9999999999.99'))).toMatchObject({ status: 'rejected', code: 'validation_failed' });
     expect(await one(a.accessToken, pay(studentId, '10.00', { month: addMonths(month, 3) }))).toMatchObject({ status: 'rejected', code: 'validation_failed' });
     expect(await one(a.accessToken, pay(studentId, '10.00', { month: '2019-12' }))).toMatchObject({ status: 'rejected', code: 'validation_failed' });
     expect(await one(a.accessToken, pay(studentId, '10.00', { month: addMonths(month, 2) }))).toMatchObject({ status: 'applied' });

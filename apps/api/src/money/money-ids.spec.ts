@@ -1,4 +1,5 @@
-import { calendarRowId, invoiceId, MONEY_ID_NAMESPACE } from './money-ids';
+import { v5 } from 'uuid';
+import { calendarRowId, invoiceId, MONEY_ID_NAMESPACE, restoreEventId } from './money-ids';
 
 const S = '0b0e7d52-3c1a-4e8f-9d11-aa22bb33cc44';
 const V5 = /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -17,5 +18,12 @@ describe('money ids', () => {
     expect(calendarRowId('2026-11')).toBe(calendarRowId('2026-11'));
     expect(calendarRowId('2026-11')).not.toBe(calendarRowId('2026-12'));
     expect(calendarRowId('2026-11')).not.toBe(invoiceId(S, '2026-11'));
+  });
+  it('restoreEventId = v5(`<commandId>|<eventId>`), lowercased, distinct per event', () => {
+    const C = '9f8e7d6c-5b4a-4321-8fed-cba987654321';
+    expect(restoreEventId(C, S)).toBe(v5(`${C}|${S}`, MONEY_ID_NAMESPACE));
+    expect(restoreEventId(C.toUpperCase(), S.toUpperCase())).toBe(restoreEventId(C, S));
+    expect(restoreEventId(C, S)).toMatch(V5);
+    expect(restoreEventId(C, S)).not.toBe(restoreEventId(S, C));
   });
 });

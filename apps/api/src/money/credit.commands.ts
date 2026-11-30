@@ -2,22 +2,23 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import { zMonth } from '../common/dates';
-import { formatMoney, parseMoney, zPositiveMoney } from '../common/money';
+import { formatMoney, parseMoney, sumMoney, zCommandAmount } from '../common/money';
 import { zUuid } from '../common/uuid';
 import { Permission } from '../permissions/permission.enum';
 import { CommandRegistry } from '../sync/commands/command.registry';
 import { type CommandContext, type CommandHandler, CommandRejection } from '../sync/commands/command.types';
 import { type InvoiceMoney, InvoiceLedger, moneyOf } from './invoice-ledger.service';
-import { unseenVoided } from './ledger';
+import { type LedgerEvent, unseenVoidedEvents } from './ledger';
+import { restoreEventId } from './money-ids';
 import { assertMoneyMonth, assertStudent, resultOf, staff } from './money.helpers';
 import { effectiveTs } from './payment.commands';
 
-const applySchema = z.object({ studentId: zUuid, month: zMonth, amount: zPositiveMoney }).strict();
+const applySchema = z.object({ studentId: zUuid, month: zMonth, amount: zCommandAmount }).strict();
 
 const refundSchema = z
   .object({
     studentId: zUuid,
-    amount: zPositiveMoney,
+    amount: zCommandAmount,
     note: z
       .string()
       .trim()
@@ -70,6 +71,7 @@ export class CreditCommands implements OnModuleInit {
       if (amount > parseMoney(remaining)) throw new CommandRejection('exceeds_remaining', `The invoice has ${remaining} remaining`);
 
       const inv = await trx.selectFrom('invoices').select('month').where('id', '=', id).executeTakeFirstOrThrow();
+      const effective = await effectiveTs(trx, ctx.clientTs);
       await trx
         .insertInto('payment_events')
         .values({
@@ -81,7 +83,7 @@ export class CreditCommands implements OnModuleInit {
           kind: 'credit',
           amount: p.amount,
           client_ts: ctx.clientTs,
-          effective_ts: await effectiveTs(trx, ctx.clientTs),
+          effective_ts: effective,
           actor_id: ctx.actor.sub,
         })
         .execute();
@@ -89,6 +91,10 @@ export class CreditCommands implements OnModuleInit {
       // recompute also re-derives the student's credit (a counted credit event spends it).
       const { before, after } = await this.ledger.recompute(trx, tenantId, id, staff(ctx));
       const balanceAfter = await balanceOf(ctx, p.studentId);
+      // M2: a credit event older than the invoice's latest reopen is stored but voided at once
+      // (ordered by clientTs like payments): it spends nothing and pays nothing.
+      const { last_reopen_ts: lastReopen } = await trx.selectFrom('invoices').select('last_reopen_ts').where('id', '=', id).executeTakeFirstOrThrow();
+      const counted = lastReopen == null || effective.getTime() >= lastReopen.getTime();
       await ctx.audit.record(trx, {
         tenantId,
         actorType: 'staff',
@@ -103,11 +109,12 @@ export class CreditCommands implements OnModuleInit {
           amount: formatMoney(amount),
           balanceBefore: formatMoney(balanceBefore),
           balanceAfter: formatMoney(balanceAfter),
+          counted,
           before,
           after,
         },
       });
-      return { entityId: id, data: await resultOf(trx, id) };
+      return { entityId: id, data: { ...(await resultOf(trx, id)), counted } };
     },
   };
 
@@ -154,19 +161,24 @@ export class CreditCommands implements OnModuleInit {
   };
 
   /**
-   * Staff resolution of a derived conflict (R9): records the amount acknowledged, so recompute
-   * re-opens the kind only when the derived amount grows beyond it.
+   * Staff resolution of a derived conflict.
    *
-   * restore_payment (voided_payment only, ruling R12) never edits the voided event
-   * (payment_events is append-only). It appends a new `payment` event with method 'restore',
-   * `id` = commandId, `client_ts` = `effective_ts` = server now (raised to the invoice's latest
-   * reopen if that is ahead of now, so the restored cash always counts), note
-   * `restored <conflict id>`, of the amount still missing, recomputed from the events here:
-   * unseen voided PAYMENT cash net of every earlier restore (ledger.unseenVoided). Voided credit
-   * is never restored (it already returned to the balance). If nothing is missing (≤ 0, not
-   * reachable for an open conflict, which recompute keeps current) nothing is appended and the
-   * conflict is resolved `cleared`. The derived amount then drops by the restored amount, so
-   * the acknowledged watermark follows it down and only later growth opens a new conflict.
+   * overpayment / credit_overdrawn (R9): `acknowledge` records the amount acknowledged
+   * (acknowledged_amount), so recompute re-opens the kind only when the derived amount grows
+   * beyond it. restore_payment → validation_failed.
+   *
+   * voided_payment (R13, per event): the conflict covers `event_ids`, the unseen, unrestored,
+   * unacknowledged voided payment events (re-derived here, so an event seen or restored since
+   * is skipped).
+   * - `acknowledge` stores those ids (acknowledged_event_ids): accepted as lost / settled outside
+   *   the system; they are never flagged again, while a later newly voided event opens a new
+   *   conflict holding only that event.
+   * - `restore_payment` appends ONE restore event per event: a `payment`, method 'restore',
+   *   id = restoreEventId(commandId, eventId), restores_event_id = the event (partial unique →
+   *   exactly once), amount = that event's amount, client_ts = effective_ts = server now (raised to
+   *   the invoice's latest reopen if that is ahead, so it always counts), note
+   *   `restored <conflict id>`. Credits are never in the conflict, so voided credit is never
+   *   turned into cash. Nothing left to restore → resolved `cleared`, nothing appended.
    */
   readonly resolve: CommandHandler<z.infer<typeof resolveSchema>> = {
     type: 'money_conflict.resolve',
@@ -176,7 +188,7 @@ export class CreditCommands implements OnModuleInit {
       const { trx, tenantId } = ctx;
       const conflict = await trx
         .selectFrom('money_conflicts')
-        .select(['id', 'kind', 'student_id', 'invoice_id', 'amount', 'status'])
+        .select(['id', 'kind', 'student_id', 'invoice_id', 'amount', 'status', 'event_ids'])
         .where('id', '=', p.id)
         .forUpdate()
         .executeTakeFirst();
@@ -193,39 +205,48 @@ export class CreditCommands implements OnModuleInit {
       let after = before;
 
       let resolution: 'acknowledged' | 'payment_restored' | 'cleared' = 'acknowledged';
-      let restored = 0n;
-      let restoredPaymentEventId: string | null = null;
-      if (p.action === 'restore_payment') {
-        // voided_payment conflicts are always invoice-bound.
+      let targets: LedgerEvent[] = [];
+      const restoredPaymentEventIds: string[] = [];
+      if (conflict.kind === 'voided_payment') {
+        // voided_payment conflicts are always invoice-bound. The events still qualifying, limited to what the conflict showed.
+        const events = await this.ledger.ledgerEvents(trx, conflict.invoice_id!);
+        const acknowledged = await this.ledger.acknowledgedVoidedEventIds(trx, conflict.invoice_id!);
+        const shown = new Set(conflict.event_ids ?? []);
+        targets = unseenVoidedEvents(events).filter((e) => !acknowledged.has(e.id) && (conflict.event_ids == null || shown.has(e.id)));
+        if (targets.length === 0) resolution = 'cleared';
+        else if (p.action === 'restore_payment') resolution = 'payment_restored';
+      }
+
+      if (resolution === 'payment_restored') {
         const inv = await trx.selectFrom('invoices').select(['id', 'month', 'last_reopen_ts']).where('id', '=', conflict.invoice_id!).executeTakeFirstOrThrow();
-        restored = unseenVoided(await this.ledger.ledgerEvents(trx, inv.id));
-        resolution = restored > 0n ? 'payment_restored' : 'cleared';
-        if (restored > 0n) {
-          const { rows } = await sql<{ ts: Date }>`select greatest(date_trunc('milliseconds', now()), ${inv.last_reopen_ts}::timestamptz) as ts`.execute(trx);
-          const now = rows[0].ts;
+        const { rows } = await sql<{ ts: Date }>`select greatest(date_trunc('milliseconds', now()), ${inv.last_reopen_ts}::timestamptz) as ts`.execute(trx);
+        const now = rows[0].ts;
+        for (const e of targets) {
+          const id = restoreEventId(ctx.commandId, e.id);
           await trx
             .insertInto('payment_events')
             .values({
-              id: ctx.commandId,
+              id,
               tenant_id: tenantId,
               student_id: conflict.student_id,
               invoice_id: inv.id,
               month: inv.month,
               kind: 'payment',
-              amount: formatMoney(restored),
+              amount: formatMoney(e.amount!),
               method: 'restore',
+              restores_event_id: e.id,
               note: `restored ${conflict.id}`,
               client_ts: now,
               effective_ts: now,
               actor_id: ctx.actor.sub,
             })
             .execute();
-          restoredPaymentEventId = ctx.commandId;
+          restoredPaymentEventIds.push(id);
         }
       }
 
-      // Resolve before recomputing: the recompute then sees the acknowledged watermark (R9) and lowers it
-      // to the derived amount that remains after the restore.
+      const eventIds = targets.map((e) => e.id);
+      // Resolve before recomputing: the recompute then sees the acknowledgement (R9 watermark / R13 event ids).
       await trx
         .updateTable('money_conflicts')
         .set({
@@ -233,12 +254,15 @@ export class CreditCommands implements OnModuleInit {
           resolution,
           resolved_by: ctx.actor.sub,
           resolved_at: sql<Date>`now()`,
-          acknowledged_amount: resolution === 'cleared' ? null : conflict.amount,
+          ...(conflict.kind === 'voided_payment'
+            ? { acknowledged_event_ids: resolution === 'acknowledged' ? JSON.stringify(eventIds) : null, ...(eventIds.length ? { event_ids: JSON.stringify(eventIds) } : {}) }
+            : { acknowledged_amount: conflict.amount }),
         })
         .where('id', '=', conflict.id)
         .execute();
-      if (restoredPaymentEventId) ({ before, after } = await this.ledger.recompute(trx, tenantId, conflict.invoice_id!, staff(ctx)));
+      if (conflict.invoice_id && conflict.kind === 'voided_payment') ({ before, after } = await this.ledger.recompute(trx, tenantId, conflict.invoice_id, staff(ctx)));
 
+      const restoredAmount = resolution === 'payment_restored' ? formatMoney(sumMoney(targets.map((e) => e.amount!))) : p.action === 'restore_payment' ? '0.00' : null;
       await ctx.audit.record(trx, {
         tenantId,
         actorType: 'staff',
@@ -252,13 +276,14 @@ export class CreditCommands implements OnModuleInit {
           invoiceId: conflict.invoice_id,
           resolution,
           amount: conflict.amount,
-          restoredAmount: p.action === 'restore_payment' ? formatMoney(restored) : null,
-          restoredPaymentEventId,
+          eventIds: conflict.kind === 'voided_payment' ? eventIds : null,
+          restoredAmount,
+          restoredPaymentEventIds,
           before,
           after,
         },
       });
-      return { entityId: conflict.id, data: { status: 'resolved', resolution, invoiceId: conflict.invoice_id, restoredPaymentEventId } };
+      return { entityId: conflict.id, data: { status: 'resolved', resolution, invoiceId: conflict.invoice_id, restoredPaymentEventIds } };
     },
   };
 }

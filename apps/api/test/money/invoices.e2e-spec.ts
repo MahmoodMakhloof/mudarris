@@ -97,14 +97,17 @@ describe('invoice.create / cancel / uncancel / adjust', () => {
     expect(un.rows[0].data).toMatchObject({ cancelReason: 'manual', before: { status: 'cancelled' }, after: { status: 'partial' } });
   });
 
-  it('invoice.adjust: -50.00 → net 200.00; -500.00 → validation_failed; audited', async () => {
+  it('invoice.adjust: -50.00 → net 200.00; -500.00 → net_would_be_negative (M4); above 1,000,000.00 → validation_failed (M5); audited', async () => {
     const { a, studentId } = await teacher();
     await one(a.accessToken, cmd('invoice.create', key(studentId)));
     const r = await one(a.accessToken, cmd('invoice.adjust', { ...key(studentId), delta: '-50.00', reason: 'sibling favour' }));
     expect(r.status).toBe('applied');
     expect((await invoiceOf(tdb, a.tenantId, studentId, month))?.net).toBe('200.00');
     const bad = await one(a.accessToken, cmd('invoice.adjust', { ...key(studentId), delta: '-500.00', reason: 'too much' }));
-    expect(bad).toMatchObject({ status: 'rejected', code: 'validation_failed' });
+    expect(bad).toMatchObject({ status: 'rejected', code: 'net_would_be_negative' });
+    for (const delta of ['1000000.01', '-1000000.01']) {
+      expect(await one(a.accessToken, cmd('invoice.adjust', { ...key(studentId), delta, reason: 'cap' }))).toMatchObject({ status: 'rejected', code: 'validation_failed' });
+    }
     expect((await invoiceOf(tdb, a.tenantId, studentId, month))?.net).toBe('200.00');
     const audit = await tdb.owner.query("select data from audit_log where action = 'invoice.adjusted'");
     expect(audit.rows).toHaveLength(1);

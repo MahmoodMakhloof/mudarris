@@ -1,5 +1,5 @@
 import { isValidIsoDate } from '../common/dates';
-import { maxMoney, minMoney, sumMoney } from '../common/money';
+import { maxMoney, sumMoney } from '../common/money';
 
 /**
  * Pure invoice ledger derivation (spec §5, SYNC_ARCHITECTURE §3.3). The invoice state is a
@@ -13,10 +13,10 @@ export type LedgerEvent = {
   kind: 'payment' | 'credit' | 'reopen';
   amount: bigint | null;
   effectiveTs: Date;
-  /** Reopen only: the `collected` the reopening device showed (what it knowingly voided). */
-  seenCollected?: bigint | null;
-  /** Payment only: a money_conflict.resolve restore_payment event (method 'restore'), not new cash. */
-  restore?: boolean;
+  /** Reopen only (R13): ids of the counted events the reopening device showed (what it knowingly voided). */
+  seenEventIds?: readonly string[] | null;
+  /** Restore payment only (method 'restore', R13): the voided payment event it re-adds. */
+  restoresEventId?: string | null;
 };
 export type InvoiceStatus = 'pending' | 'partial' | 'paid' | 'cancelled';
 
@@ -48,10 +48,7 @@ function assertValidTimestamps(events: LedgerEvent[]): void {
 
 export function deriveInvoiceState(net: bigint, cancelled: boolean, events: LedgerEvent[]): InvoiceState {
   assertValidTimestamps(events);
-  let lastReopenMs: number | null = null;
-  for (const e of events) {
-    if (e.kind === 'reopen' && (lastReopenMs === null || e.effectiveTs.getTime() > lastReopenMs)) lastReopenMs = e.effectiveTs.getTime();
-  }
+  const lastReopenMs = latestReopenMs(events);
 
   const counted = events.filter((e) => isMoneyEvent(e) && (lastReopenMs === null || e.effectiveTs.getTime() >= lastReopenMs));
   const collected = sumMoney(counted.map(amountOf));
@@ -81,39 +78,56 @@ export function voidedBy(reopenTs: Date, events: LedgerEvent[], priorLastReopenT
 }
 
 /**
- * The `voided_payment` conflict amount of an invoice (R7, ruling R12): payment cash voided by
- * reopens whose devices never saw it, minus what restore_payment already re-added.
- *
- * Reopens are taken in (effectiveTs, id) order; reopen R_i voids the events in [R_{i-1}, R_i):
- * payment cash P_i (restore events included: a restored payment voided again is cash voided
- * again) and credits C_i. It saw `seenCollected` s_i of them. The unseen part is attributed to
- * cash first (the safe side for money) but never exceeds the cash, because a voided credit is
- * not lost money: it simply returns to the student's credit balance.
- *   unseenCash = Σ_i min(P_i, max(0, P_i + C_i − s_i))
- *   amount     = max(0, unseenCash − Σ restore events (counted or not))
- * Every restore event offsets unseen cash once: if a later reopen voids it unseen, it is
- * counted again in that reopen's window (it needs restoring again); if that reopen saw it,
- * nothing changes. A pure function of the event SET, so every arrival order gives the same
- * amount. A late payment older than a reopen lands in that reopen's window and raises it.
+ * The latest reopen time of the ledger (ms), or null. Equal-ts reopens are interchangeable here.
  */
-export function unseenVoided(events: LedgerEvent[]): bigint {
+function latestReopenMs(events: LedgerEvent[]): number | null {
+  let last: number | null = null;
+  for (const e of events) if (e.kind === 'reopen' && (last === null || e.effectiveTs.getTime() > last)) last = e.effectiveTs.getTime();
+  return last;
+}
+
+/**
+ * Ruling R13: the payment events a reopen voided that nobody knowingly voided and nobody put
+ * back. A pure function of the event SET (every arrival order gives the same list):
+ * - a `payment` event e (restore events included) is VOIDED iff e.effectiveTs < the latest reopen;
+ * - SEEN iff some reopen R with e.effectiveTs < R.effectiveTs lists e.id in its seenEventIds
+ *   (that device showed e as counted and voided it on purpose);
+ * - RESTORED iff a restore event points at it (restoresEventId = e.id).
+ * Returned: voided ∧ ¬seen ∧ ¬restored, sorted by id. Credits are never returned: a voided
+ * credit is not lost money, it simply returns to the student's credit balance.
+ */
+export function unseenVoidedEvents(events: LedgerEvent[]): LedgerEvent[] {
   assertValidTimestamps(events);
-  const reopens = events
-    .filter((e) => e.kind === 'reopen')
-    .sort((a, b) => a.effectiveTs.getTime() - b.effectiveTs.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  let prev: number | null = null;
-  let unseenCash = 0n;
-  for (const r of reopens) {
-    if (r.seenCollected == null) throw new Error(`Ledger reopen event ${r.id} has no seenCollected`);
-    const end = r.effectiveTs.getTime();
-    const inWindow = events.filter((e) => isMoneyEvent(e) && e.effectiveTs.getTime() < end && (prev === null || e.effectiveTs.getTime() >= prev));
-    const cash = sumMoney(inWindow.filter((e) => e.kind === 'payment').map(amountOf));
-    const credits = sumMoney(inWindow.filter((e) => e.kind === 'credit').map(amountOf));
-    unseenCash += minMoney(cash, maxMoney(0n, cash + credits - r.seenCollected));
-    prev = end;
-  }
-  const restored = sumMoney(events.filter((e) => e.kind === 'payment' && e.restore).map(amountOf));
-  return maxMoney(0n, unseenCash - restored);
+  const last = latestReopenMs(events);
+  if (last === null) return [];
+  const reopens = events.filter((e) => e.kind === 'reopen');
+  for (const r of reopens) if (!r.seenEventIds) throw new Error(`Ledger reopen event ${r.id} has no seenEventIds`);
+  const restored = new Set(events.filter((e) => e.kind === 'payment' && e.restoresEventId).map((e) => e.restoresEventId as string));
+  const seen = (e: LedgerEvent) => reopens.some((r) => e.effectiveTs.getTime() < r.effectiveTs.getTime() && r.seenEventIds!.includes(e.id));
+  return events
+    .filter((e) => e.kind === 'payment' && e.effectiveTs.getTime() < last && !seen(e) && !restored.has(e.id))
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/**
+ * The invoice's voided_payment conflict (R13): the unseen voided payment events staff have not
+ * acknowledged (`acknowledged` = event ids of acknowledged voided_payment conflicts), with
+ * their total. Empty → no open conflict. A newly voided event later opens a conflict with
+ * only that event.
+ */
+export function voidedPaymentConflict(events: LedgerEvent[], acknowledged: ReadonlySet<string>): { amount: bigint; eventIds: string[] } {
+  const open = unseenVoidedEvents(events).filter((e) => !acknowledged.has(e.id));
+  return { amount: sumMoney(open.map(amountOf)), eventIds: open.map((e) => e.id) };
+}
+
+/**
+ * R13: a reopen's effective time is its (clamped) client time, raised to 1 ms after the newest
+ * event it saw on this invoice, so a device whose clock is behind still voids what it saw.
+ */
+export function reopenEffectiveTs(clamped: Date, seen: readonly LedgerEvent[]): Date {
+  let ms = msOf(clamped, 'reopen');
+  for (const e of seen) ms = Math.max(ms, msOf(e.effectiveTs, `seen event ${e.id}`) + 1);
+  return new Date(ms);
 }
 
 /** Day number (days since epoch) of a YYYY-MM-DD calendar date. */

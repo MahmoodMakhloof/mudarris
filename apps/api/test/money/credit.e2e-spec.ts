@@ -3,7 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import Redis from 'ioredis';
 import request from 'supertest';
 import { loadEnv } from '../../src/config/env';
-import { invoiceId } from '../../src/money/money-ids';
+import { invoiceId, restoreEventId } from '../../src/money/money-ids';
 import { createTestApp } from '../support/app';
 import { createTestDb, TestDb } from '../support/db';
 import { currentCairoMonth, invoiceOf, seedBillableStudent } from '../support/money';
@@ -38,8 +38,9 @@ describe('credit.apply / credit.refund / money_conflict.resolve', () => {
   const one = async (token: string, c: CommandInput) => (await postCommands(app, token, [c])).body.results[0];
   const pay = (studentId: string, amount: string, opts: { month?: string; clientTs?: string } = {}) =>
     cmd('payment.record', { studentId, month: opts.month ?? month, amount }, { clientTs: opts.clientTs });
-  const reopen = (studentId: string, seenCollected: string, opts: { month?: string; clientTs?: string } = {}) =>
-    cmd('payment.reopen', { studentId, month: opts.month ?? month, seenCollected }, { clientTs: opts.clientTs });
+  /** `seen`: ids of the counted events the reopening device showed (R13 seenEventIds). */
+  const reopen = (studentId: string, seenCollected: string, opts: { month?: string; clientTs?: string; seen?: string[] } = {}) =>
+    cmd('payment.reopen', { studentId, month: opts.month ?? month, seenCollected, seenEventIds: opts.seen ?? [] }, { clientTs: opts.clientTs });
   const apply = (studentId: string, amount: string, m = next) => cmd('credit.apply', { studentId, month: m, amount });
   const refund = (studentId: string, amount: string, note?: string) => cmd('credit.refund', { studentId, amount, ...(note ? { note } : {}) });
   const resolve = (id: string, action: string) => cmd('money_conflict.resolve', { id, action });
@@ -47,7 +48,7 @@ describe('credit.apply / credit.refund / money_conflict.resolve', () => {
   const conflicts = async (kind: string) =>
     (
       await tdb.owner.query(
-        'select id, amount, status, resolution, resolved_by, acknowledged_amount from money_conflicts where kind = $1 order by created_at, status',
+        'select id, amount, status, resolution, resolved_by, acknowledged_amount, event_ids, acknowledged_event_ids from money_conflicts where kind = $1 order by created_at, status',
         [kind],
       )
     ).rows;
@@ -56,11 +57,12 @@ describe('credit.apply / credit.refund / money_conflict.resolve', () => {
   async function focus1() {
     const a = await signupTeacher(app, 'a@mail.com');
     const { studentId } = await seedBillableStudent(app, a.accessToken, { price: '250.00' });
-    for (const p of [pay(studentId, '250.00', { clientTs: minutesAgo(10) }), pay(studentId, '250.00', { clientTs: minutesAgo(9) })]) {
+    const payments = [pay(studentId, '250.00', { clientTs: minutesAgo(10) }), pay(studentId, '250.00', { clientTs: minutesAgo(9) })];
+    for (const p of payments) {
       expect(await one(a.accessToken, p)).toMatchObject({ status: 'applied' });
     }
     expect(await balance()).toEqual(['250.00']);
-    return { a, studentId };
+    return { a, studentId, paymentIds: payments.map((p) => p.commandId) };
   }
 
   it('credit.apply 250.00 to next month → paid via one credit event; credit 0.00; the overpayment conflict stays open; 1.00 more → insufficient_credit', async () => {
@@ -70,7 +72,7 @@ describe('credit.apply / credit.refund / money_conflict.resolve', () => {
       commandId: c.commandId,
       status: 'applied',
       entityId: invoiceId(studentId, next),
-      data: { status: 'paid', collected: '250.00', remaining: '0.00', overpaid: '0.00' },
+      data: { status: 'paid', collected: '250.00', remaining: '0.00', overpaid: '0.00', counted: true },
     });
     expect(await invoiceOf(tdb, a.tenantId, studentId, next)).toMatchObject({ origin: 'manual', net: '250.00', collected: '250.00', status: 'paid' });
     const ev = await tdb.owner.query("select id, kind, amount, invoice_id, month, effective_ts <= received_at + interval '5 minutes' as clamped from payment_events where kind = 'credit'");
@@ -89,6 +91,7 @@ describe('credit.apply / credit.refund / money_conflict.resolve', () => {
           creditEventId: c.commandId,
           amount: '250.00',
           balanceAfter: '0.00',
+          counted: true,
           before: expect.objectContaining({ collected: '0.00', status: 'pending' }),
           after: expect.objectContaining({ collected: '250.00', status: 'paid' }),
         }),
@@ -114,6 +117,30 @@ describe('credit.apply / credit.refund / money_conflict.resolve', () => {
     expect(await one(a.accessToken, apply(studentId, '0'))).toMatchObject({ status: 'rejected', code: 'validation_failed' });
   });
 
+  it('M2: a credit.apply older than the target invoice\'s latest reopen is stored but not counted (counted: false); the credit stays', async () => {
+    const { a, studentId } = await focus1();
+    expect(await one(a.accessToken, reopen(studentId, '0.00', { month: next }))).toMatchObject({ status: 'applied' });
+    const c = cmd('credit.apply', { studentId, month: next, amount: '100.00' }, { clientTs: minutesAgo(5) });
+    expect(await one(a.accessToken, c)).toEqual({
+      commandId: c.commandId,
+      status: 'applied',
+      entityId: invoiceId(studentId, next),
+      data: { status: 'pending', collected: '0.00', remaining: '250.00', overpaid: '0.00', counted: false },
+    });
+    expect(await tdb.owner.query("select 1 from payment_events where kind = 'credit'")).toMatchObject({ rowCount: 1 });
+    expect(await balance()).toEqual(['250.00']);
+    // A credit is never a voided_payment conflict (it simply stays in the balance).
+    expect(await tdb.owner.query("select 1 from money_conflicts where kind = 'voided_payment'")).toMatchObject({ rowCount: 0 });
+    expect((await tdb.owner.query("select data from audit_log where action = 'credit.applied'")).rows).toEqual([{ data: expect.objectContaining({ counted: false, balanceAfter: '250.00' }) }]);
+  });
+
+  it('M5: credit.apply / credit.refund above 1,000,000.00 → validation_failed', async () => {
+    const { a, studentId } = await focus1();
+    expect(await one(a.accessToken, apply(studentId, '1000000.01'))).toMatchObject({ status: 'rejected', code: 'validation_failed' });
+    expect(await one(a.accessToken, refund(studentId, '1000000.01'))).toMatchObject({ status: 'rejected', code: 'validation_failed' });
+    expect(await one(a.accessToken, refund(studentId, '1000000.00'))).toMatchObject({ status: 'rejected', code: 'insufficient_credit' });
+  });
+
   it('credit.refund 100.00 of 250.00 → balance 150.00 and one refund event without invoice; 200.00 → insufficient_credit', async () => {
     const { a, studentId } = await focus1();
     const r = refund(studentId, '100.00', ' cash back ');
@@ -136,9 +163,9 @@ describe('credit.apply / credit.refund / money_conflict.resolve', () => {
   });
 
   it('credit overdrawn: apply 250.00, then reopen the source (seen 500.00) → source 0.00, balance -250.00, one open credit_overdrawn 250.00', async () => {
-    const { a, studentId } = await focus1();
+    const { a, studentId, paymentIds } = await focus1();
     expect(await one(a.accessToken, apply(studentId, '250.00'))).toMatchObject({ status: 'applied' });
-    expect(await one(a.accessToken, reopen(studentId, '500.00'))).toMatchObject({ status: 'applied', data: { collected: '0.00', status: 'pending' } });
+    expect(await one(a.accessToken, reopen(studentId, '500.00', { seen: paymentIds }))).toMatchObject({ status: 'applied', data: { collected: '0.00', status: 'pending' } });
     expect(await invoiceOf(tdb, a.tenantId, studentId, month)).toMatchObject({ collected: '0.00', overpaid: '0.00' });
     expect(await balance()).toEqual(['-250.00']);
     expect(await conflicts('credit_overdrawn')).toEqual([expect.objectContaining({ amount: '250.00', status: 'open' })]);
@@ -165,37 +192,45 @@ describe('credit.apply / credit.refund / money_conflict.resolve', () => {
     const { studentId } = await seedBillableStudent(app, a.accessToken, { price: '300.00' });
     const day1 = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
     const at = (hhmm: string) => `${day1}T${hhmm}:00.000Z`;
-    for (const c of [
-      pay(studentId, '100.00', { clientTs: at('09:00') }),
-      pay(studentId, '200.00', { clientTs: at('12:00') }),
-      reopen(studentId, '100.00', { clientTs: at('10:00') }),
-      pay(studentId, '50.00', { clientTs: at('09:30') }),
-    ]) {
+    const P0 = pay(studentId, '100.00', { clientTs: at('09:00') });
+    const P1 = pay(studentId, '200.00', { clientTs: at('12:00') });
+    const P2 = pay(studentId, '50.00', { clientTs: at('09:30') });
+    for (const c of [P0, P1, reopen(studentId, '100.00', { clientTs: at('10:00'), seen: [P0.commandId] }), P2]) {
       expect(await one(a.accessToken, c)).toMatchObject({ status: 'applied' });
     }
     const [conflict] = await conflicts('voided_payment');
-    expect(conflict).toMatchObject({ amount: '50.00', status: 'open' });
-    return { a, studentId, at, conflictId: conflict.id as string };
+    expect(conflict).toMatchObject({ amount: '50.00', status: 'open', event_ids: [P2.commandId] });
+    return { a, studentId, at, conflictId: conflict.id as string, P0: P0.commandId, P1: P1.commandId, P2: P2.commandId };
   }
 
-  it('restore_payment on the Review Focus 2 voided_payment → a new counted 50.00 event; conflict resolved payment_restored and stays resolved', async () => {
-    const { a, studentId, conflictId } = await focus2();
+  it('restore_payment on the Review Focus 2 voided_payment → one restore event for P2 (50.00); conflict resolved payment_restored and stays resolved', async () => {
+    const { a, studentId, conflictId, P2 } = await focus2();
     const c = resolve(conflictId, 'restore_payment');
+    const restoreId = restoreEventId(c.commandId, P2);
     expect(await one(a.accessToken, c)).toEqual({
       commandId: c.commandId,
       status: 'applied',
       entityId: conflictId,
-      data: { status: 'resolved', resolution: 'payment_restored', invoiceId: invoiceId(studentId, month), restoredPaymentEventId: c.commandId },
+      data: { status: 'resolved', resolution: 'payment_restored', invoiceId: invoiceId(studentId, month), restoredPaymentEventIds: [restoreId] },
     });
     const ev = await tdb.owner.query(
-      "select kind, amount, method, note, client_ts = effective_ts as same_ts, effective_ts >= (select last_reopen_ts from invoices where id = invoice_id) as counted from payment_events where id = $1",
-      [c.commandId],
+      "select kind, amount, method, note, restores_event_id, client_ts = effective_ts as same_ts, effective_ts >= (select last_reopen_ts from invoices where id = invoice_id) as counted from payment_events where id = $1",
+      [restoreId],
     );
-    expect(ev.rows).toEqual([{ kind: 'payment', amount: '50.00', method: 'restore', note: `restored ${conflictId}`, same_ts: true, counted: true }]);
+    expect(ev.rows).toEqual([{ kind: 'payment', amount: '50.00', method: 'restore', note: `restored ${conflictId}`, restores_event_id: P2, same_ts: true, counted: true }]);
     expect(await invoiceOf(tdb, a.tenantId, studentId, month)).toMatchObject({ collected: '250.00', status: 'partial' });
-    // R12: the restore offsets the unseen 50.00, so the derived amount is 0 and the watermark follows it down (R9).
+    // R13: P2 is restored, so nothing is left to flag; voided_payment never carries a numeric watermark.
     expect(await conflicts('voided_payment')).toEqual([
-      { id: conflictId, amount: '50.00', status: 'resolved', resolution: 'payment_restored', resolved_by: a.userId, acknowledged_amount: '0.00' },
+      {
+        id: conflictId,
+        amount: '50.00',
+        status: 'resolved',
+        resolution: 'payment_restored',
+        resolved_by: a.userId,
+        acknowledged_amount: null,
+        event_ids: [P2],
+        acknowledged_event_ids: null,
+      },
     ]);
     const audit = await tdb.owner.query("select entity_id, data from audit_log where action = 'money_conflict.resolved'");
     expect(audit.rows).toEqual([
@@ -205,16 +240,20 @@ describe('credit.apply / credit.refund / money_conflict.resolve', () => {
           kind: 'voided_payment',
           resolution: 'payment_restored',
           amount: '50.00',
+          eventIds: [P2],
           restoredAmount: '50.00',
-          restoredPaymentEventId: c.commandId,
+          restoredPaymentEventIds: [restoreId],
           before: { gross: '300.00', discount: '0.00', net: '300.00', collected: '200.00', status: 'partial' },
           after: { gross: '300.00', discount: '0.00', net: '300.00', collected: '250.00', status: 'partial' },
         }),
       },
     ]);
-    // (d) the feed carries the restore event with method 'restore'.
+    // (d) the feed carries the restore event with method 'restore' and its pointer.
     const feed = await request(app.getHttpServer()).get('/sync/changes?after=0&limit=1000').set({ Authorization: `Bearer ${a.accessToken}` });
-    expect(feed.body.changes.find((x: { id: string }) => x.id === c.commandId)).toMatchObject({ entity: 'payment_events', data: { kind: 'payment', method: 'restore', amount: '50.00' } });
+    expect(feed.body.changes.find((x: { id: string }) => x.id === restoreId)).toMatchObject({
+      entity: 'payment_events',
+      data: { kind: 'payment', method: 'restore', amount: '50.00', restoresEventId: P2 },
+    });
 
     // Another payment recomputes the invoice: still no new voided_payment conflict.
     expect(await one(a.accessToken, pay(studentId, '10.00'))).toMatchObject({ status: 'applied', data: { collected: '260.00' } });
@@ -224,52 +263,55 @@ describe('credit.apply / credit.refund / money_conflict.resolve', () => {
     expect(await one(a.accessToken, resolve(conflictId, 'acknowledge'))).toMatchObject({ status: 'rejected', code: 'conflict_not_open' });
   });
 
-  it('R12 (b): restore → a late payment older than the reopen → the second restore re-adds only the growth (20.00)', async () => {
+  it('R13: restore → a late payment older than the reopen → the second restore re-adds only that event (20.00)', async () => {
     const { a, studentId, at, conflictId } = await focus2();
     expect(await one(a.accessToken, resolve(conflictId, 'restore_payment'))).toMatchObject({ status: 'applied' });
-    expect(await one(a.accessToken, pay(studentId, '20.00', { clientTs: at('09:45') }))).toMatchObject({ status: 'applied', data: { collected: '250.00' } });
+    const P3 = pay(studentId, '20.00', { clientTs: at('09:45') });
+    expect(await one(a.accessToken, P3)).toMatchObject({ status: 'applied', data: { collected: '250.00' } });
     const rows = await conflicts('voided_payment');
-    expect(rows).toEqual([expect.objectContaining({ id: conflictId, status: 'resolved' }), expect.objectContaining({ amount: '20.00', status: 'open' })]);
+    expect(rows).toEqual([
+      expect.objectContaining({ id: conflictId, status: 'resolved' }),
+      expect.objectContaining({ amount: '20.00', status: 'open', event_ids: [P3.commandId] }),
+    ]);
     const c = resolve(rows[1].id, 'restore_payment');
     expect(await one(a.accessToken, c)).toMatchObject({ status: 'applied', data: { resolution: 'payment_restored' } });
-    expect((await tdb.owner.query('select amount from payment_events where id = $1', [c.commandId])).rows).toEqual([{ amount: '20.00' }]);
+    expect((await tdb.owner.query('select amount from payment_events where id = $1', [restoreEventId(c.commandId, P3.commandId)])).rows).toEqual([{ amount: '20.00' }]);
     expect(await invoiceOf(tdb, a.tenantId, studentId, month)).toMatchObject({ collected: '270.00' });
     expect(await tdb.owner.query("select 1 from money_conflicts where kind = 'voided_payment' and status = 'open'")).toMatchObject({ rowCount: 0 });
   });
 
-  it('R12 (c): a later reopen that voids a restore it saw counts nothing twice; one that did not see it flags the restored cash once', async () => {
-    const { a, studentId, conflictId } = await focus2();
-    expect(await one(a.accessToken, resolve(conflictId, 'restore_payment'))).toMatchObject({ status: 'applied' });
-    // Saw everything (P1 200.00 + restored 50.00 = 250.00): no conflict.
+  it('R13: a later reopen that saw a restore voids it knowingly; one that did not see it flags the restore event once', async () => {
+    const { a, studentId, conflictId, P1, P2 } = await focus2();
+    const r1 = resolve(conflictId, 'restore_payment');
+    expect(await one(a.accessToken, r1)).toMatchObject({ status: 'applied' });
+    // Saw everything counted (P1 + the restore of P2): no conflict.
     // Reopen times are set ahead (clamped to +5 min) so they follow the server-stamped restore whatever the DB clock skew.
-    expect(await one(a.accessToken, reopen(studentId, '250.00', { clientTs: inAMinute() }))).toMatchObject({ status: 'applied', data: { collected: '0.00' } });
+    expect(
+      await one(a.accessToken, reopen(studentId, '250.00', { clientTs: inAMinute(), seen: [P1, restoreEventId(r1.commandId, P2)] })),
+    ).toMatchObject({ status: 'applied', data: { collected: '0.00' } });
     expect(await tdb.owner.query("select 1 from money_conflicts where kind = 'voided_payment' and status = 'open'")).toMatchObject({ rowCount: 0 });
 
-    // A second student: the reopen saw P1 only, so the restored 50.00 is voided unseen → exactly 50.00, not 100.00.
-    const s2 = await (async () => {
-      const { studentId: sid } = await seedBillableStudent(app, a.accessToken, { price: '300.00' });
-      return sid;
-    })();
+    // A second student: the reopen saw P1 only, so the restore event is voided unseen → exactly its 50.00.
+    const { studentId: s2 } = await seedBillableStudent(app, a.accessToken, { price: '300.00' });
     const day1 = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
     const t = (hhmm: string) => `${day1}T${hhmm}:00.000Z`;
-    for (const c of [
-      pay(s2, '100.00', { clientTs: t('09:00') }),
-      pay(s2, '200.00', { clientTs: t('12:00') }),
-      reopen(s2, '100.00', { clientTs: t('10:00') }),
-      pay(s2, '50.00', { clientTs: t('09:30') }),
-    ]) {
+    const q0 = pay(s2, '100.00', { clientTs: t('09:00') });
+    const q1 = pay(s2, '200.00', { clientTs: t('12:00') });
+    const q2 = pay(s2, '50.00', { clientTs: t('09:30') });
+    for (const c of [q0, q1, reopen(s2, '100.00', { clientTs: t('10:00'), seen: [q0.commandId] }), q2]) {
       expect(await one(a.accessToken, c)).toMatchObject({ status: 'applied' });
     }
     const open2 = (await tdb.owner.query("select id from money_conflicts where student_id = $1 and kind = 'voided_payment' and status = 'open'", [s2])).rows;
-    expect(await one(a.accessToken, resolve(open2[0].id, 'restore_payment'))).toMatchObject({ status: 'applied' });
-    expect(await one(a.accessToken, reopen(s2, '200.00', { clientTs: inAMinute() }))).toMatchObject({ status: 'applied', data: { collected: '0.00' } });
-    const again = (await tdb.owner.query("select id, amount from money_conflicts where student_id = $1 and kind = 'voided_payment' and status = 'open'", [s2])).rows;
-    expect(again).toEqual([{ id: expect.any(String), amount: '50.00' }]);
+    const r2 = resolve(open2[0].id, 'restore_payment');
+    expect(await one(a.accessToken, r2)).toMatchObject({ status: 'applied' });
+    expect(await one(a.accessToken, reopen(s2, '200.00', { clientTs: inAMinute(), seen: [q1.commandId] }))).toMatchObject({ status: 'applied', data: { collected: '0.00' } });
+    const again = (await tdb.owner.query("select id, amount, event_ids from money_conflicts where student_id = $1 and kind = 'voided_payment' and status = 'open'", [s2])).rows;
+    expect(again).toEqual([{ id: expect.any(String), amount: '50.00', event_ids: [restoreEventId(r2.commandId, q2.commandId)] }]);
     expect(await one(a.accessToken, resolve(again[0].id, 'restore_payment'))).toMatchObject({ status: 'applied' });
     expect(await invoiceOf(tdb, a.tenantId, s2, month)).toMatchObject({ collected: '50.00' });
   });
 
-  it('R12 (a): voided credit is never restored as cash: Σ(collected − overpaid) + credit balance + refunds = cash received', async () => {
+  it('R12/R13: voided credit is never restored as cash: Σ(collected − overpaid) + credit balance + refunds = cash received', async () => {
     const a = await signupTeacher(app, 'a@mail.com');
     const { studentId } = await seedBillableStudent(app, a.accessToken, { price: '250.00' });
     const invariant = async () => {
@@ -312,16 +354,18 @@ describe('credit.apply / credit.refund / money_conflict.resolve', () => {
     expect(await invariant()).toBe('600.00');
   });
 
-  it('R9: a later reopen voiding more unseen money re-opens voided_payment only for growth beyond the acknowledged amount', async () => {
-    const { a, studentId, conflictId } = await focus2();
-    expect(await one(a.accessToken, resolve(conflictId, 'acknowledge'))).toMatchObject({ status: 'applied', data: { resolution: 'acknowledged' } });
-    expect(await conflicts('voided_payment')).toEqual([expect.objectContaining({ id: conflictId, status: 'resolved', acknowledged_amount: '50.00' })]);
-    // A reopen now that saw 0.00 of the 200.00 it voids: the unseen total grows 50.00 → 250.00.
+  it('R13: acknowledging stores the event ids; a later reopen voiding P1 unseen opens a conflict for P1 only (not the acknowledged P2)', async () => {
+    const { a, studentId, conflictId, P1, P2 } = await focus2();
+    expect(await one(a.accessToken, resolve(conflictId, 'acknowledge'))).toMatchObject({ status: 'applied', data: { resolution: 'acknowledged', restoredPaymentEventIds: [] } });
+    expect(await conflicts('voided_payment')).toEqual([
+      expect.objectContaining({ id: conflictId, status: 'resolved', acknowledged_amount: null, acknowledged_event_ids: [P2] }),
+    ]);
+    // A reopen now that saw nothing: it voids P1 (200.00) unseen; P2 stays acknowledged.
     expect(await one(a.accessToken, reopen(studentId, '0.00'))).toMatchObject({ status: 'applied', data: { collected: '0.00' } });
     const rows = await conflicts('voided_payment');
     expect(rows).toEqual([
       expect.objectContaining({ id: conflictId, status: 'resolved', resolution: 'acknowledged' }),
-      expect.objectContaining({ amount: '250.00', status: 'open', resolution: null, acknowledged_amount: null }),
+      expect.objectContaining({ amount: '200.00', status: 'open', resolution: null, acknowledged_amount: null, event_ids: [P1] }),
     ]);
   });
 
@@ -336,7 +380,7 @@ describe('credit.apply / credit.refund / money_conflict.resolve', () => {
       commandId: c.commandId,
       status: 'applied',
       entityId: over.id,
-      data: { status: 'resolved', resolution: 'acknowledged', invoiceId: invoiceId(studentId, month), restoredPaymentEventId: null },
+      data: { status: 'resolved', resolution: 'acknowledged', invoiceId: invoiceId(studentId, month), restoredPaymentEventIds: [] },
     });
     expect(await tdb.owner.query("select 1 from payment_events where note like 'restored %'")).toMatchObject({ rowCount: 0 });
     expect(await conflicts('overpayment')).toEqual([expect.objectContaining({ id: over.id, status: 'resolved', acknowledged_amount: '250.00' })]);
