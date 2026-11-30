@@ -487,7 +487,9 @@ Payload (strict): `studentId` (uuid), `month` (`YYYY-MM`). Creates the invoice f
 `origin: "manual"`. If it already exists the command is `applied` with the existing id (idempotent across command ids).
 
 Result: `applied`, `entityId` = the invoice id, `data: { status, collected, remaining, overpaid }`.
-Rejections: `validation_failed`, `forbidden`, `not_found` (student), `not_billable` (no group and not private, or no sessions).
+Rejections: `validation_failed`, `forbidden`, `not_found` (student), `not_billable` (no live group and not
+private with a custom fee, or a monthly holiday month at 0%). A per-session student with no attended sessions yet
+gets a `0.00` invoice.
 
 ### `invoice.cancel`
 
@@ -506,7 +508,7 @@ Permission: `edit_invoices`
 
 Payload (strict): `studentId`, `month`. Clears the cancellation and re-derives the invoice (payments taken while it was
 cancelled count again; their overpayment and credit clear). Not cancelled is `applied` with no write. Audited
-`invoice.uncancelled`.
+`invoice.uncancelled` (`cancelReason`: the previous `manual`/`holiday`/`no_sessions`, `before`/`after`).
 
 Result: `applied`, `entityId` = the invoice id, `data: { status, collected, remaining, overpaid }`.
 Rejections: `validation_failed`, `forbidden`, `not_found`.

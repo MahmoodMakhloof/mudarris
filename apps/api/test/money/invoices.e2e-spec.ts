@@ -92,7 +92,9 @@ describe('invoice.create / cancel / uncancel / adjust', () => {
     const after = await tdb.owner.query("select status, resolution from money_conflicts where kind = 'overpayment'");
     expect(after.rows).toEqual([{ status: 'resolved', resolution: 'cleared' }]);
     expect((await credit()).rows[0].balance).toBe('0.00');
-    expect(await count("select 1 from audit_log where action = 'invoice.uncancelled'")).toBe(1);
+    const un = await tdb.owner.query("select data from audit_log where action = 'invoice.uncancelled'");
+    expect(un.rows).toHaveLength(1);
+    expect(un.rows[0].data).toMatchObject({ cancelReason: 'manual', before: { status: 'cancelled' }, after: { status: 'partial' } });
   });
 
   it('invoice.adjust: -50.00 → net 200.00; -500.00 → validation_failed; audited', async () => {

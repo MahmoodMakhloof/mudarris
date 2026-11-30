@@ -8,7 +8,7 @@ import { CommandRegistry } from '../sync/commands/command.registry';
 import { type CommandContext, type CommandHandler, CommandRejection } from '../sync/commands/command.types';
 import { InvoiceLedger } from './invoice-ledger.service';
 import { invoiceId } from './money-ids';
-import { assertMoneyMonth, assertStudent, resultOf, staff } from './payment.commands';
+import { assertMoneyMonth, assertStudent, resultOf, staff } from './money.helpers';
 
 const keySchema = z.object({ studentId: zUuid, month: zMonth });
 
@@ -36,7 +36,7 @@ export class InvoiceCommands implements OnModuleInit {
     await assertStudent(ctx.trx, p.studentId);
     await assertMoneyMonth(ctx.trx, p.month);
     const id = invoiceId(p.studentId, p.month);
-    const inv = await ctx.trx.selectFrom('invoices').select(['id', 'collected', 'status', 'adjustments_total', 'net']).where('id', '=', id).forUpdate().executeTakeFirst();
+    const inv = await ctx.trx.selectFrom('invoices').select(['id', 'collected', 'status', 'cancel_reason', 'adjustments_total', 'net']).where('id', '=', id).forUpdate().executeTakeFirst();
     if (!inv) throw new CommandRejection('not_found', 'Invoice not found');
     return inv;
   }
@@ -87,7 +87,13 @@ export class InvoiceCommands implements OnModuleInit {
       if (inv.status !== 'cancelled') return { entityId: inv.id, data: await resultOf(ctx.trx, inv.id) };
       await ctx.trx.updateTable('invoices').set({ cancelled_at: null, cancel_reason: null, status: 'pending' }).where('id', '=', inv.id).execute();
       const { after } = await this.ledger.recompute(ctx.trx, ctx.tenantId, inv.id, staff(ctx));
-      await this.audit(ctx, 'invoice.uncancelled', inv.id, { studentId: p.studentId, month: p.month, before: { ...after, status: 'cancelled' }, after });
+      await this.audit(ctx, 'invoice.uncancelled', inv.id, {
+        studentId: p.studentId,
+        month: p.month,
+        cancelReason: inv.cancel_reason,
+        before: { ...after, status: 'cancelled' },
+        after,
+      });
       return { entityId: inv.id, data: await resultOf(ctx.trx, inv.id) };
     },
   };

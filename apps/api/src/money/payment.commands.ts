@@ -1,31 +1,16 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { sql, type Transaction } from 'kysely';
 import { z } from 'zod';
-import { addMonths, zMonth } from '../common/dates';
-import { formatMoney, maxMoney, parseMoney, zMoney, zPositiveMoney } from '../common/money';
+import { zMonth } from '../common/dates';
+import { formatMoney, parseMoney, zMoney, zPositiveMoney } from '../common/money';
 import { zUuid } from '../common/uuid';
 import type { DB } from '../db/schema';
 import { Permission } from '../permissions/permission.enum';
 import { CommandRegistry } from '../sync/commands/command.registry';
 import { type CommandContext, type CommandHandler, CommandRejection } from '../sync/commands/command.types';
-import { type AuditActor, InvoiceLedger } from './invoice-ledger.service';
+import { InvoiceLedger } from './invoice-ledger.service';
 import { type LedgerEvent, voidedBy } from './ledger';
-
-/** Earliest month any money command may name. */
-export const MIN_MONEY_MONTH = '2020-01';
-
-/**
- * A money command may name any month from MIN_MONEY_MONTH up to the tenant's current
- * month + 2 (parents prepay), the current month taken in the profile time zone.
- */
-export async function assertMoneyMonth(trx: Transaction<DB>, month: string): Promise<void> {
-  const row = await trx.selectFrom('teacher_profiles').select(sql<string>`to_char(now() at time zone timezone, 'YYYY-MM')`.as('month')).executeTakeFirst();
-  if (!row) throw new CommandRejection('validation_failed', 'teacher profile is missing');
-  const max = addMonths(row.month, 2);
-  if (month < MIN_MONEY_MONTH || month > max) {
-    throw new CommandRejection('validation_failed', `month must be between ${MIN_MONEY_MONTH} and ${max}`);
-  }
-}
+import { assertMoneyMonth, assertStudent, resultOf, staff } from './money.helpers';
 
 /**
  * The server-side ordering time of a money event: the client clock, but never more than
@@ -34,12 +19,6 @@ export async function assertMoneyMonth(trx: Transaction<DB>, month: string): Pro
 export async function effectiveTs(trx: Transaction<DB>, clientTs: Date): Promise<Date> {
   const { rows } = await sql<{ ts: Date }>`select least(${clientTs}::timestamptz, date_trunc('milliseconds', now()) + interval '5 minutes') as ts`.execute(trx);
   return rows[0].ts;
-}
-
-/** The student must exist in the tenant (RLS); soft-deleted students are included (never refuse money). */
-export async function assertStudent(trx: Transaction<DB>, studentId: string): Promise<void> {
-  const s = await trx.selectFrom('students').select('id').where('id', '=', studentId).executeTakeFirst();
-  if (!s) throw new CommandRejection('not_found', 'Student not found');
 }
 
 /** Every payment/credit/reopen event of the invoice as ledger input. */
@@ -53,14 +32,6 @@ async function ledgerEvents(trx: Transaction<DB>, id: string): Promise<LedgerEve
   return rows.map((e) => ({ id: e.id, kind: e.kind as LedgerEvent['kind'], amount: e.amount == null ? null : parseMoney(e.amount), effectiveTs: e.effective_ts }));
 }
 
-/** The command result: the invoice's derived money state after the write. */
-export async function resultOf(trx: Transaction<DB>, id: string): Promise<{ status: string; collected: string; remaining: string; overpaid: string }> {
-  const inv = await trx.selectFrom('invoices').select(['net', 'collected', 'overpaid', 'status']).where('id', '=', id).executeTakeFirstOrThrow();
-  const remaining = inv.status === 'cancelled' ? 0n : maxMoney(0n, parseMoney(inv.net) - parseMoney(inv.collected));
-  return { status: inv.status, collected: inv.collected, remaining: formatMoney(remaining), overpaid: inv.overpaid };
-}
-
-export const staff = (ctx: CommandContext): AuditActor => ({ type: 'staff', id: ctx.actor.sub });
 const optionalText = z
   .string()
   .trim()
