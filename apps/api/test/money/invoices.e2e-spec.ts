@@ -41,6 +41,18 @@ describe('invoice.create / cancel / uncancel / adjust', () => {
     return { a, ...s };
   }
 
+  it('I1: invoice.create for a per-session student with 0 sessions (net 0.00) → paid, audited paid', async () => {
+    const a = await signupTeacher(app, 'ps@mail.com');
+    const { studentId } = await seedBillableStudent(app, a.accessToken, { price: '50.00', mode: 'per_session' });
+    expect(await one(a.accessToken, cmd('invoice.create', key(studentId)))).toMatchObject({
+      status: 'applied',
+      data: { status: 'paid', collected: '0.00', remaining: '0.00', overpaid: '0.00' },
+    });
+    expect(await invoiceOf(tdb, a.tenantId, studentId, month)).toMatchObject({ net: '0.00', status: 'paid' });
+    const audit = await tdb.owner.query("select data from audit_log where action = 'invoice.created'");
+    expect(audit.rows).toEqual([{ data: expect.objectContaining({ after: expect.objectContaining({ net: '0.00', status: 'paid' }) }) }]);
+  });
+
   it('invoice.create is idempotent across command ids; an unbillable student is not_billable', async () => {
     const { a, studentId } = await teacher();
     const r1 = await one(a.accessToken, cmd('invoice.create', key(studentId)));

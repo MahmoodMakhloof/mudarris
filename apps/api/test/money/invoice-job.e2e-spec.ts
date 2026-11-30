@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import Redis from 'ioredis';
+import request from 'supertest';
 import { CLOCK } from '../../src/common/clock';
 import { loadEnv } from '../../src/config/env';
 import { InvoiceJob } from '../../src/money/invoice-job';
@@ -176,6 +177,18 @@ describe('InvoiceJob (monthly invoice job)', () => {
       expect(await job.runOnce(now)).toEqual({ tenants: 1, created: 0, failed: [] });
       expect(await invoiceOf(tdb, a.tenantId, s, '2026-11')).toEqual(before);
       expect(await lastSeq(a.tenantId)).toBe(seq);
+    });
+
+    it('I1: a free student (net 0.00) is generated paid, audited paid, and never reported overdue', async () => {
+      const { a, studentIds } = await teacher(1, { joinDate: '2026-07-01' });
+      await tdb.owner.query("update students set discount_type = 'free' where id = $1", [studentIds[0]]);
+      expect(await job.runOnce(new Date('2026-07-25T08:00:00Z'))).toEqual({ tenants: 1, created: 1, failed: [] });
+      expect(await invoiceOf(tdb, a.tenantId, studentIds[0], '2026-07')).toMatchObject({ net: '0.00', collected: '0.00', status: 'paid' });
+      const audit = await tdb.owner.query("select data from audit_log where action = 'invoice.generated'");
+      expect(audit.rows).toEqual([{ data: expect.objectContaining({ after: { gross: '250.00', discount: '250.00', net: '0.00', collected: '0.00', status: 'paid' } }) }]);
+      // July is long past its due date: a pending net-0 invoice would count as overdue.
+      const report = await request(app.getHttpServer()).get('/reports/money?month=2026-07').set({ Authorization: `Bearer ${a.accessToken}` });
+      expect(report.body).toMatchObject({ expected: '0.00', outstanding: '0.00', counts: { invoices: 1, paid: 1, pending: 0, overdue: 0 } });
     });
 
     it('a suspended tenant still gets invoices', async () => {
