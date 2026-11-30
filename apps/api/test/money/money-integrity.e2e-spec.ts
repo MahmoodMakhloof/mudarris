@@ -7,7 +7,7 @@ describe('money integrity constraints (DB)', () => {
 
   beforeAll(async () => {
     db = await createTestDb();
-  });
+  }, 120_000);
   afterAll(async () => {
     await db?.destroy();
   });

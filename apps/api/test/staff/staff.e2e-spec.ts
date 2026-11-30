@@ -52,7 +52,7 @@ describe('staff & permissions', () => {
     tdb = await createTestDb();
     ({ app, rateLimitPrefix: prefix } = await createTestApp(tdb, { controllers: [ProbeController, MergeProbeController] }));
     redis = new Redis(loadEnv().REDIS_URL);
-  });
+  }, 120_000);
   afterAll(async () => {
     await app?.close();
     await redis?.quit();

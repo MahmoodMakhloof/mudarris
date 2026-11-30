@@ -41,7 +41,7 @@ describe('migrations', () => {
 
   beforeAll(async () => {
     db = await createTestDb();
-  });
+  }, 120_000);
   afterAll(async () => {
     await db?.destroy();
   });

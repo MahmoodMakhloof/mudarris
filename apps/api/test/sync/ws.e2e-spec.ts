@@ -30,7 +30,7 @@ describe('WebSocket /sync/ws', () => {
     await app.listen(0);
     port = (app.getHttpServer().address() as AddressInfo).port;
     redis = new Redis(loadEnv().REDIS_URL);
-  });
+  }, 120_000);
   afterAll(async () => {
     for (const s of open) s.terminate();
     await app?.close();
@@ -208,7 +208,7 @@ describe('WebSocket /sync/ws', () => {
       }));
       await fastApp.listen(0);
       fastPort = (fastApp.getHttpServer().address() as AddressInfo).port;
-    });
+    }, 120_000);
     afterAll(async () => {
       await fastApp?.close();
     });

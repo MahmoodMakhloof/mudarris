@@ -28,7 +28,7 @@ describe('invoice ledger (DB)', () => {
     redis = new Redis(loadEnv().REDIS_URL);
     ledger = app.get(InvoiceLedger);
     writer = app.get(SyncWriter);
-  });
+  }, 120_000);
   afterAll(async () => {
     await app?.close();
     await redis?.quit();

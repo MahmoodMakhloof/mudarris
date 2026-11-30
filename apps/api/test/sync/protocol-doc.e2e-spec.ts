@@ -18,7 +18,7 @@ describe('docs/SYNC_PROTOCOL.md matches the registries', () => {
     tdb = await createTestDb();
     ({ app } = await createTestApp(tdb));
     doc = readFileSync(DOC, 'utf8');
-  });
+  }, 120_000);
   afterAll(async () => {
     await app?.close();
     await tdb?.destroy();

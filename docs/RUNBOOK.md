@@ -63,6 +63,20 @@ then `forget --keep-daily 14 --keep-weekly 8 --prune` and `restic check`. Schedu
 
 Restore commands: `deploy/backup/restore.md`. Do a restore drill after any change to the backup setup and quarterly.
 
+## Running the tests
+Postgres and Redis from `deploy/docker-compose.yml` (or local ones) and `apps/api/.env` (copy `.env.example`):
+
+    pnpm -C apps/api db:migrate          # dev database
+    pnpm -C apps/api test                # unit
+    pnpm -C apps/api test:e2e            # e2e, 4 workers (jest-e2e.json maxWorkers)
+    pnpm -C apps/api test:e2e -w 3       # e2e with 3 workers (fewer on a small machine; CI uses 2)
+
+The e2e `globalSetup` migrates one `mudarris_test_template` database (and sets the `mudarris_app`
+password once); each spec file copies it with `CREATE DATABASE … TEMPLATE`. `globalTeardown` drops the
+template and any `mudarris_test_%` database a crashed run left behind, so do not run two e2e runs against
+the same Postgres at once. Test pools are capped at 4 connections (the API's pool via `DATABASE_POOL_MAX`;
+unset in production = pg default 10).
+
 ## Known hardening items (later)
 - Migrations currently run as the postgres container superuser, which creates `mudarris_app`. Later: a dedicated non-superuser owner role
   owns the schema and the SECURITY DEFINER functions. Under FORCE ROW LEVEL SECURITY a non-superuser owner cannot read tenant-less

@@ -2,11 +2,9 @@ import { randomBytes } from 'node:crypto';
 import { config as loadDotenv } from 'dotenv';
 import { Pool } from 'pg';
 import { migrate } from '../../src/db/migrate';
+import { TEMPLATE_DB, TEST_POOL_MAX, testAppPassword, withDb } from './db-names';
 
 loadDotenv({ quiet: true });
-
-// The role is cluster-wide, so tests must reuse the dev/CI password rather than clobber it.
-const TEST_APP_PASSWORD = process.env.MUDARRIS_APP_PASSWORD ?? 'mudarris_app_test';
 
 export interface TestDb {
   /** Superuser/owner connection: sees across tenants, bypasses RLS. */
@@ -19,29 +17,46 @@ export interface TestDb {
   destroy(): Promise<void>;
 }
 
-function withDb(url: string, db: string, user?: string, password?: string): string {
-  const u = new URL(url);
-  u.pathname = `/${db}`;
-  if (user) u.username = user;
-  if (password) u.password = password;
-  return u.toString();
-}
+const pgCode = (err: unknown): string | undefined => (err as { code?: string }).code;
 
-/** Creates a fresh, fully migrated database for this Jest worker. */
+/**
+ * Creates a fresh, fully migrated database for this spec file: a copy of the template the
+ * jest globalSetup migrated (test/support/global-setup.ts). Without a template (a spec run
+ * outside the e2e config) it falls back to migrating the new database itself.
+ */
 export async function createTestDb(): Promise<TestDb> {
   const baseOwnerUrl = process.env.DATABASE_OWNER_URL;
   if (!baseOwnerUrl) throw new Error('DATABASE_OWNER_URL is required for DB tests');
   const name = `mudarris_test_${process.pid}_${randomBytes(3).toString('hex')}`;
 
   const admin = new Pool({ connectionString: baseOwnerUrl, max: 1 });
-  await admin.query(`create database ${name}`);
-  await admin.end();
+  let fromTemplate = true;
+  try {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await admin.query(`create database ${name} template ${TEMPLATE_DB}`);
+        break;
+      } catch (err) {
+        if (pgCode(err) === '3D000') {
+          // No template (globalSetup did not run): plain database, migrated below.
+          await admin.query(`create database ${name}`);
+          fromTemplate = false;
+          break;
+        }
+        // 55006: the template is momentarily in use (another worker's copy is connecting); retry.
+        if (attempt >= 20 || pgCode(err) !== '55006') throw err;
+        await new Promise((r) => setTimeout(r, 100 * (attempt + 1)));
+      }
+    }
+  } finally {
+    await admin.end();
+  }
 
   const ownerUrl = withDb(baseOwnerUrl, name);
-  await migrate(ownerUrl, TEST_APP_PASSWORD);
-  const appUrl = withDb(baseOwnerUrl, name, 'mudarris_app', TEST_APP_PASSWORD);
-  const owner = new Pool({ connectionString: ownerUrl });
-  const app = new Pool({ connectionString: appUrl });
+  if (!fromTemplate) await migrate(ownerUrl, testAppPassword());
+  const appUrl = withDb(baseOwnerUrl, name, 'mudarris_app', testAppPassword());
+  const owner = new Pool({ connectionString: ownerUrl, max: TEST_POOL_MAX });
+  const app = new Pool({ connectionString: appUrl, max: TEST_POOL_MAX });
 
   return {
     owner,

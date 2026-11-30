@@ -4,6 +4,8 @@ import { z } from 'zod';
 const schema = z
   .object({
     DATABASE_URL: z.string().min(1),
+    /** Max connections of the API's pg pool. Unset = the pg default (10); tests use a small pool. */
+    DATABASE_POOL_MAX: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().positive().max(100).optional()),
     REDIS_URL: z.string().min(1),
     JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 chars'),
     CODE_PEPPER: z.string().min(16, 'CODE_PEPPER must be at least 16 chars'),

@@ -26,7 +26,7 @@ describe('staff auth', () => {
     tdb = await createTestDb();
     ({ app, rateLimitPrefix: prefix } = await createTestApp(tdb));
     redis = new Redis(loadEnv().REDIS_URL);
-  });
+  }, 120_000);
   afterAll(async () => {
     await app?.close();
     await redis?.quit();
@@ -290,7 +290,7 @@ describe('staff auth', () => {
     let proxiedPrefix: string;
     beforeAll(async () => {
       ({ app: proxied, rateLimitPrefix: proxiedPrefix } = await createTestApp(tdb, { trustProxy: 1 }));
-    });
+    }, 120_000);
     afterAll(async () => {
       const keys = await redis.keys(`${proxiedPrefix}:*`);
       if (keys.length) await redis.del(...keys);

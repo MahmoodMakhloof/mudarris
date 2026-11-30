@@ -28,7 +28,7 @@ describe('public registrations', () => {
         { token: TURNSTILE_VERIFIER, value: { verify: async () => turnstileResult } },
       ],
     }));
-  });
+  }, 120_000);
   afterAll(async () => {
     await app?.close();
     await tdb?.destroy();

@@ -27,7 +27,7 @@ class KyselyShutdown implements OnApplicationShutdown {
       provide: KYSELY,
       inject: [ENV],
       useFactory: async (env: Env) => {
-        const db = createKysely(env.DATABASE_URL);
+        const db = createKysely(env.DATABASE_URL, env.DATABASE_POOL_MAX);
         try {
           await assertSafeDbRole(db);
         } catch (err) {

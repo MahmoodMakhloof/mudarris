@@ -96,7 +96,7 @@ describe('POST /sync/commands', () => {
     tdb = await createTestDb();
     ({ app, rateLimitPrefix: prefix } = await createTestApp(tdb, { providers: [BoomCommands, NotFoundCommands, ThrowingSchemaCommands, DataExceptionCommands] }));
     redis = new Redis(loadEnv().REDIS_URL);
-  });
+  }, 120_000);
   afterAll(async () => {
     await app?.close();
     await redis?.quit();

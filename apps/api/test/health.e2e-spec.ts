@@ -12,7 +12,7 @@ describe('GET /health', () => {
     app = moduleRef.createNestApplication();
     app.useWebSocketAdapter(new WsAdapter(app));
     await app.init();
-  });
+  }, 120_000);
 
   afterAll(async () => {
     await app?.close();

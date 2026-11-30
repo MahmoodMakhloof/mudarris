@@ -12,7 +12,7 @@ describe('tenant table helpers', () => {
   beforeAll(async () => {
     tdb = await createTestDb();
     db = new Kysely<DB>({ dialect: new PostgresDialect({ pool: new Pool({ connectionString: tdb.appUrl }) }) });
-  });
+  }, 120_000);
   afterAll(async () => {
     await db?.destroy();
     await tdb?.destroy();

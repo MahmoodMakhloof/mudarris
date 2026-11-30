@@ -6,7 +6,7 @@ describe('startup DB role assertion', () => {
   let tdb: TestDb;
   beforeAll(async () => {
     tdb = await createTestDb();
-  });
+  }, 120_000);
   afterAll(async () => {
     await tdb?.destroy();
   });
@@ -38,7 +38,7 @@ describe('app role grant surface', () => {
   let tdb: TestDb;
   beforeAll(async () => {
     tdb = await createTestDb();
-  });
+  }, 120_000);
   afterAll(async () => {
     await tdb?.destroy();
   });

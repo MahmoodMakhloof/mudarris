@@ -8,6 +8,7 @@ import { ENV } from '../../src/config/env.module';
 import { applyBodyParsers, applyProxySettings } from '../../src/app.setup';
 import { SyncModule } from '../../src/sync/sync.module';
 import type { TestDb } from './db';
+import { TEST_POOL_MAX } from './db-names';
 
 /**
  * Boots the full AppModule against the per-spec test database. Extra `providers`
@@ -28,7 +29,7 @@ export async function createTestApp(
 ): Promise<{ app: INestApplication; rateLimitPrefix: string }> {
   // Unique per app so parallel specs never share rate-limit counters.
   const rateLimitPrefix = `rl-test-${process.pid}-${randomBytes(3).toString('hex')}`;
-  const env = { ...loadEnv(), DATABASE_URL: tdb.appUrl, RATE_LIMIT_PREFIX: rateLimitPrefix, TRUST_PROXY: opts.trustProxy, INVOICE_JOB_ENABLED: false, ...opts.env };
+  const env = { ...loadEnv(), DATABASE_URL: tdb.appUrl, RATE_LIMIT_PREFIX: rateLimitPrefix, TRUST_PROXY: opts.trustProxy, INVOICE_JOB_ENABLED: false, DATABASE_POOL_MAX: TEST_POOL_MAX, ...opts.env };
   let builder = Test.createTestingModule({
     imports: [AppModule, SyncModule],
     controllers: opts.controllers ?? [],

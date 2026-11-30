@@ -24,7 +24,7 @@ describe('InvoiceJob (monthly invoice job)', () => {
     ({ app, rateLimitPrefix: prefix } = await createTestApp(tdb));
     redis = new Redis(loadEnv().REDIS_URL);
     job = app.get(InvoiceJob);
-  });
+  }, 120_000);
   afterAll(async () => {
     await app?.close();
     await redis?.quit();
@@ -225,7 +225,7 @@ describe('InvoiceScheduler', () => {
 
   beforeAll(async () => {
     tdb = await createTestDb();
-  });
+  }, 120_000);
   afterAll(async () => {
     await app?.close();
     await tdb?.destroy();
