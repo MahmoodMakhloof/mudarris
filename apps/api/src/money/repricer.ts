@@ -80,7 +80,7 @@ export class Repricer {
   private async repriceInvoice(trx: Transaction<DB>, tenantId: string, id: string, reason: RepriceReason, actor: AuditActor, out: RepriceOutcome): Promise<void> {
     const inv = await trx
       .selectFrom('invoices')
-      .select(['id', 'student_id', 'month', 'mode', 'group_id', 'session_count', 'pricing', 'gross', 'discount', 'net', 'collected', 'status', 'cancel_reason'])
+      .select(['id', 'student_id', 'month', 'mode', 'group_id', 'session_count', 'pricing', 'gross', 'discount', 'adjustments_total', 'net', 'collected', 'status', 'cancel_reason'])
       .where('id', '=', id)
       .forUpdate()
       .executeTakeFirstOrThrow();
@@ -90,10 +90,15 @@ export class Repricer {
     const freshAmount = fresh ? computeInvoiceAmount(fresh, count ?? 0) : null;
     const before = moneyOf(inv);
     const base = { studentId: inv.student_id, month: inv.month, reason };
+    // R10: repricing never rejects the triggering edit. invoices.net = gross - discount +
+    // adjustments_total must stay >= 0 (CHECK), so an amount that would break it with the
+    // invoice's manual adjustments is never written in place: the teacher decides via a proposal.
+    const adjustments = parseMoney(inv.adjustments_total);
+    const fits = (a: { gross: string; discount: string }): boolean => net(a) + adjustments >= 0n;
 
     // Cancelled: only a holiday / no-sessions cancellation comes back, when the month bills again.
     if (inv.status === 'cancelled') {
-      if ((inv.cancel_reason === 'holiday' || inv.cancel_reason === 'no_sessions') && fresh && freshAmount && parseMoney(freshAmount.net) > 0n) {
+      if ((inv.cancel_reason === 'holiday' || inv.cancel_reason === 'no_sessions') && fresh && freshAmount && parseMoney(freshAmount.net) > 0n && fits(freshAmount)) {
         await this.writePricing(trx, id, fresh, freshAmount, count, { cancelled_at: null, cancel_reason: null, status: 'pending' });
         const { after } = await this.ledger.recompute(trx, tenantId, id, actor);
         await this.record(trx, tenantId, actor, 'invoice.uncancelled', 'invoice', id, { ...base, cancelReason: inv.cancel_reason, before, after });
@@ -102,10 +107,12 @@ export class Repricer {
       return;
     }
 
-    // Unpaid (including fully voided by a reopen): rewrite in place, never a proposal.
-    if (parseMoney(inv.collected) === 0n) {
+    // Unpaid (including fully voided by a reopen): rewrite in place, no proposal, unless the new
+    // amount would take the net below zero with the manual adjustments (then: proposal, below).
+    if (parseMoney(inv.collected) === 0n && (!freshAmount || fits(freshAmount))) {
       let action: 'invoice.cancelled' | 'invoice.repriced' | null = null;
-      if (!fresh && reason === 'calendar_changed') {
+      // Only a 0% calendar month is a holiday; an otherwise unbillable invoice is left alone.
+      if (!fresh && reason === 'calendar_changed' && src.calendarPercent === 0) {
         await trx.updateTable('invoices').set({ cancelled_at: new Date(), cancel_reason: 'holiday', status: 'cancelled' }).where('id', '=', id).execute();
         action = 'invoice.cancelled';
         out.cancelled.push(id);
@@ -134,11 +141,13 @@ export class Repricer {
       return;
     }
 
-    // Money on it: the amount it was billed at stays (a per-session count still follows attendance).
+    // Money on it (or an in-place rewrite that would go negative): the amount it was billed at
+    // stays (a per-session count still follows attendance, when the net stays >= 0).
     let kept = { gross: inv.gross, discount: inv.discount };
     if (inv.mode === 'per_session') {
       kept = computeInvoiceAmount(inv.pricing as PricingInputs, count ?? 0);
-      if (kept.gross !== inv.gross || kept.discount !== inv.discount || inv.session_count !== count) {
+      if (!fits(kept)) kept = { gross: inv.gross, discount: inv.discount };
+      else if (kept.gross !== inv.gross || kept.discount !== inv.discount || inv.session_count !== count) {
         await trx.updateTable('invoices').set({ gross: kept.gross, discount: kept.discount, session_count: count }).where('id', '=', id).execute();
       }
     }

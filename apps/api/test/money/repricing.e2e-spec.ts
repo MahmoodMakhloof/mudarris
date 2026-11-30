@@ -255,4 +255,49 @@ describe('repricing, adjustment proposals, billing calendar', () => {
       },
     });
   });
+
+  describe('R10: repricing never rejects the triggering edit', () => {
+    it('a negative manual adjustment: group.patch applies, the invoice keeps its net, a proposal is raised; confirming it → net_would_be_negative', async () => {
+      const { a, token, studentId, groupId } = await teacher('250.00');
+      await invoice(token, studentId);
+      await applied(token, cmd('invoice.adjust', { studentId, month: M, delta: '-100.00', reason: 'favour' }));
+      expect(await one(token, cmd('group.patch', { id: groupId, fields: { pricePerMonth: '80.00' } }))).toMatchObject({ status: 'applied' });
+      expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ gross: '250.00', net: '150.00', status: 'pending' });
+      const [p] = await proposed(studentId);
+      expect(p).toMatchObject({ kind: 'rules', delta: '-170.00', proposed_gross: '80.00', reason: 'group_changed' });
+      expect(await one(token, cmd('invoice_adjustment.confirm', { id: p.id }))).toMatchObject({ status: 'rejected', code: 'net_would_be_negative' });
+      expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ net: '150.00' });
+      expect((await proposed(studentId)).map((x) => x.id)).toEqual([p.id]);
+    });
+
+    it('a 20% calendar month on such an invoice: billing_calendar.set applies, proposal instead of in place', async () => {
+      const { a, token, studentId } = await teacher('250.00');
+      await invoice(token, studentId);
+      await applied(token, cmd('invoice.adjust', { studentId, month: M, delta: '-100.00', reason: 'favour' }));
+      expect(await one(token, cmd('billing_calendar.set', { month: M, percent: 20 }))).toMatchObject({ status: 'applied', data: { proposed: 1, repriced: 0 } });
+      expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ gross: '250.00', net: '150.00' });
+      expect(await proposed(studentId)).toEqual([expect.objectContaining({ delta: '-200.00', proposed_gross: '50.00', reason: 'calendar_changed' })]);
+    });
+
+    it('a calendar change cancels as holiday only at 0%: an unbillable (no group) invoice in a 50% month stays', async () => {
+      const { a, token, studentId } = await teacher('250.00');
+      await invoice(token, studentId);
+      await applied(token, cmd('student.patch', { id: studentId, fields: { groupId: null } }));
+      await applied(token, cmd('billing_calendar.set', { month: M, percent: 50 }));
+      expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ status: 'pending', net: '250.00' });
+    });
+
+    it('invoice.cancel supersedes the open proposal; it can no longer be confirmed', async () => {
+      const { a, token, studentId, groupId } = await teacher('250.00');
+      await invoice(token, studentId);
+      await pay(token, studentId, '100.00');
+      await groupPrice(token, groupId, '300.00');
+      const [p] = await proposed(studentId);
+      await applied(token, cmd('payment.reopen', { studentId, month: M, seenCollected: '100.00' }));
+      await applied(token, cmd('invoice.cancel', { studentId, month: M }));
+      expect((await adjustments(studentId)).map((x) => x.status)).toEqual(['superseded']);
+      expect(await one(token, cmd('invoice_adjustment.confirm', { id: p.id }))).toMatchObject({ status: 'rejected', code: 'adjustment_not_open' });
+      expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ status: 'cancelled', net: '250.00' });
+    });
+  });
 });

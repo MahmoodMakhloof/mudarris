@@ -74,6 +74,13 @@ export class InvoiceCommands implements OnModuleInit {
         .set({ cancelled_at: new Date(), cancel_reason: 'manual', status: 'cancelled' })
         .where('id', '=', inv.id)
         .execute();
+      // A cancelled invoice has no open repricing proposal.
+      await ctx.trx
+        .updateTable('invoice_adjustments')
+        .set({ status: 'superseded', decided_by: ctx.actor.sub, decided_at: sql<Date>`now()` })
+        .where('invoice_id', '=', inv.id)
+        .where('status', '=', 'proposed')
+        .execute();
       const { before, after } = await this.ledger.recompute(ctx.trx, ctx.tenantId, inv.id, staff(ctx));
       await this.audit(ctx, 'invoice.cancelled', inv.id, { studentId: p.studentId, month: p.month, reason: p.reason ?? null, before: { ...before, status: inv.status }, after });
       return { entityId: inv.id, data: await resultOf(ctx.trx, inv.id) };

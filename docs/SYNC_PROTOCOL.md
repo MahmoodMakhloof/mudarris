@@ -496,7 +496,7 @@ gets a `0.00` invoice.
 Permission: `edit_invoices`
 
 Payload (strict): `studentId`, `month`, optional `reason` (trimmed, max 200; audit only). Sets `status: "cancelled"`
-(`cancelReason: "manual"`). Refused with `invoice_has_payments` while anything is collected (`payment.reopen` first).
+(`cancelReason: "manual"`) and supersedes the invoice's open repricing proposal. Refused with `invoice_has_payments` while anything is collected (`payment.reopen` first).
 Already cancelled is `applied` with no write. Audited `invoice.cancelled`.
 
 Result: `applied`, `entityId` = the invoice id, `data: { status, collected, remaining, overpaid }` (`remaining` `"0.00"`).
@@ -535,15 +535,19 @@ Not a command: these edits reprice existing invoices **in the same command** (th
 | `student.patch` | `fields` has `groupId`, `discountType`, `discountValue`, `discountIsPercent`, `isPrivate`, `customMonthlyFee` or `joinDate` | the student's, month >= tenant current month | `student_changed` |
 | `group.patch` | `fields` has `billingMode`, `pricePerMonth` or `pricePerSession` | billed to the group or of its current students, month >= current | `group_changed` |
 | `profile.patch` | `fields` has `siblingDiscountPercent` or `halfMonthThreshold` | all, month >= current | `rules_changed` |
-| `billing_calendar.set` | always | exactly that month | `calendar_changed` |
+| `billing_calendar.set` | always | exactly that month, past months included (the window does not apply) | `calendar_changed` |
 
 Per invoice, with `fresh` = the current rules for that student-month:
 
 - **Cancelled**: only a `holiday`/`no_sessions` cancellation whose month now bills a net above `0.00` comes back
   (`pending`, new amounts; audited `invoice.uncancelled`). Others are left alone.
-- **Nothing collected**: rewritten in place (`invoice.repriced`, `before`/`after`), never a proposal; a monthly
-  invoice whose month became a 0% holiday is cancelled with `cancelReason: "holiday"`. Any open proposal is
-  `superseded`.
+- **Nothing collected**: rewritten in place (`invoice.repriced`, `before`/`after`); a monthly invoice whose month
+  became a **0%** holiday is cancelled with `cancelReason: "holiday"` (only at 0%: an invoice unbillable for another
+  reason, e.g. no group, is left as is). Any open proposal is `superseded`.
+- **Never below zero**: `net = gross - discount + adjustmentsTotal` must stay >= 0. When the new amounts would take it
+  below zero with the invoice's manual adjustments (`invoice.adjust`), nothing is written in place: the invoice keeps
+  its amounts and gets a proposal (as below), even if nothing is collected. A restore that would go negative is not
+  done (the invoice stays cancelled). Repricing never rejects the edit that triggered it.
 - **Money collected**: the billed amount stays (a per-session invoice still follows its attendance count). If the
   rules give a different net, an `invoice_adjustments` row `{ kind: "rules", status: "proposed", delta,
   proposedGross, proposedDiscount }` is raised (audited `adjustment.proposed`); a previous open proposal becomes
@@ -557,13 +561,16 @@ Clients see the outcome through the feed (`invoices`, `invoice_adjustments`).
 
 Permission: `edit_invoices`
 
-Payload (strict): `{ "id": uuid }` (an `invoice_adjustments` id). Only a `proposed` adjustment: copies its proposed
+Payload (strict): `{ "id": uuid }` (an `invoice_adjustments` id). Only a `proposed` adjustment of a non-cancelled
+invoice (`invoice.cancel` supersedes the invoice's open proposal): copies its proposed
 pricing, `gross` and `discount` into the invoice, marks it `confirmed` and re-derives the invoice (a lower net over
 what was collected becomes `overpaid`, credit and an `overpayment` conflict). Audited `adjustment.confirmed`
 (`before`/`after`).
 
 Result: `applied`, `entityId` = the adjustment id, `data: { invoiceId, status, collected, remaining, overpaid }`.
-Rejections: `validation_failed`, `forbidden`, `not_found`, `adjustment_not_open` (confirmed, dismissed or superseded).
+Rejections: `validation_failed`, `forbidden`, `not_found`, `adjustment_not_open` (confirmed, dismissed or superseded,
+or its invoice is cancelled), `net_would_be_negative` (proposed gross − discount + the invoice's `adjustmentsTotal`
+would be below zero: adjust the invoice first, or dismiss).
 
 ### `invoice_adjustment.dismiss`
 

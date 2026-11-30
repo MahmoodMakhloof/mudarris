@@ -1,6 +1,7 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { sql } from 'kysely';
 import { z } from 'zod';
+import { parseMoney } from '../common/money';
 import { zUuid } from '../common/uuid';
 import { Permission } from '../permissions/permission.enum';
 import { CommandRegistry } from '../sync/commands/command.registry';
@@ -50,10 +51,16 @@ export class AdjustmentCommands implements OnModuleInit {
       const { trx, tenantId } = ctx;
       const inv = await trx
         .selectFrom('invoices')
-        .select(['gross', 'discount', 'net', 'collected', 'status'])
+        .select(['gross', 'discount', 'adjustments_total', 'net', 'collected', 'status'])
         .where('id', '=', adj.invoice_id)
         .forUpdate()
         .executeTakeFirstOrThrow();
+      // invoice.cancel supersedes open proposals; this is the defensive backstop.
+      if (inv.status === 'cancelled') throw new CommandRejection('adjustment_not_open', 'The invoice is cancelled');
+      const resulting = parseMoney(adj.proposed_gross as string) - parseMoney(adj.proposed_discount as string) + parseMoney(inv.adjustments_total);
+      if (resulting < 0n) {
+        throw new CommandRejection('net_would_be_negative', 'Confirming would make the invoice net negative with its manual adjustments');
+      }
       // An open proposal is always kind 'rules', so it carries all proposed_* (CHECK).
       const pricing = adj.proposed_pricing as PricingInputs;
       const count = pricing.mode === 'per_session' ? await this.ledger.sessionCount(trx, adj.student_id, adj.month) : null;
