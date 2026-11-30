@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { HttpException, Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { sql, Transaction } from 'kysely';
 import { AuditService } from '../../audit/audit.service';
 import type { AccessClaims } from '../../auth/tokens';
@@ -9,30 +9,11 @@ import type { DB } from '../../db/schema';
 import { SyncWriter } from '../sync-writer';
 import { CommandRegistry } from './command.registry';
 import { CommandRejection, type CommandInput, type CommandResult } from './command.types';
-import { mapPgError } from './pg-errors';
+import { toRejection } from './rejections';
 
 /** sha256 over the canonical JSON of {type, payload}: key order never changes it. */
 export const payloadHash = (type: string, payload: unknown): Buffer =>
   createHash('sha256').update(canonicalJson({ type, payload })).digest();
-
-/**
- * CommandRejection, a 4xx HttpException from reused service code (R8), or a mapped pg
- * error; else null (= retry). 408 and 429 are transient (timeout / rate limit), so retry.
- */
-function toRejection(err: unknown, log: (sqlState: string) => void): { code: string; message: string } | null {
-  if (err instanceof CommandRejection) return { code: err.code, message: err.message };
-  if (err instanceof HttpException) {
-    const status = err.getStatus();
-    if (status < 400 || status >= 500 || status === 408 || status === 429) return null;
-    const body = err.getResponse();
-    const b = typeof body === 'object' && body !== null ? (body as { code?: unknown; error?: { code?: unknown } }) : {};
-    const code = typeof b.code === 'string' ? b.code : typeof b.error?.code === 'string' ? b.error.code : 'validation_failed';
-    return { code, message: err.message };
-  }
-  const mapped = mapPgError(err);
-  if (mapped) log(String((err as { code: unknown }).code));
-  return mapped;
-}
 
 type Stored = Omit<CommandResult, 'replayed'> & { status: 'applied' | 'rejected' };
 

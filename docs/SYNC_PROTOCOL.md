@@ -565,6 +565,11 @@ Per invoice, with `fresh` = the current rules for that student-month:
   `superseded` (at most one open per invoice). No proposal is raised when the open one already proposes the same
   amounts, or when the latest **dismissed** one did (a dismissal is not re-proposed). A net back at the billed amount
   supersedes the open proposal.
+- **Per-session (ruling R11)**: when both the invoice and the rules are per-session, the proposal is keyed on the
+  **pricing** (unit price + discount rules), not on the net delta. A snapshot that differs from the rules always has
+  one open proposal, even at 0 sessions (then `delta: "0.00"`, e.g. a prepaid month before any session); it is
+  superseded only when the rules return to the snapshot pricing, and attendance keeps it at the current count. A
+  dismissal suppresses re-proposing that same pricing (a new price is proposed again).
 
 Clients see the outcome through the feed (`invoices`, `invoice_adjustments`).
 
@@ -582,22 +587,26 @@ It runs only when the student bills per session now (the current pricing mode: a
 student's attendance never creates or touches an invoice.
 
 - **No invoice**: created with `origin: "attendance"` (audited `invoice.created`, actor = the marking staff) once the
-  month has at least one session; a clear on a month without an invoice creates nothing.
+  month has at least one session, and only for a month inside the money window (`2020-01` .. tenant current month
+  + 2); outside it, or on a clear, nothing is created (no error).
 - **Current month or later**: repriced exactly as in Repricing (`reason` in audit data: `attendance`), except:
   - an **unpaid** invoice whose count drops to **0** is cancelled with `cancelReason: "no_sessions"` (audited
     `invoice.cancelled`); the next session restores it (`pending`, audited `invoice.uncancelled`);
   - an invoice **with money on it** follows the count in place (`kept`; e.g. `150.00` paid on 3 x `75.00` →
     `net 225.00`, `partial`); a prepayment on a 0-session invoice is `overpaid` until the sessions catch up, and its
     `overpayment` conflict follows the excess and is `cleared` at 0;
-  - attendance **never raises a proposal** by itself (a count change is not a rule change). An open proposal (from a
-    `pricePerSession` change, say) is refreshed to the new count: superseded by one with the same `reason` and the
-    new `delta`.
+  - a count change is not a rule change: an open proposal (from a `pricePerSession` change, say) is refreshed to
+    the new count (superseded by one with the same `reason` and the new `delta`), and stays open at 0 sessions.
+    For a per-session invoice whose snapshot pricing differs from the rules with no open proposal (and not
+    dismissed), attendance raises it (R11). For a monthly/mode-switch invoice attendance only refreshes an open one.
 - **An earlier month**: counted at the invoice's **own pricing snapshot** (never the current rules; repricing
-  windows never reach the past); its proposals are left alone. A past monthly invoice is never touched.
+  windows never reach the past). Its proposals are left alone (neither raised, refreshed nor superseded), except that
+  a `no_sessions` cancellation supersedes them as `invoice.cancel` does. A past monthly invoice is never touched.
 
-R10 (never lose attendance): if the refresh would be rejected (a `CommandRejection` or a Postgres error that maps to
-one), it is rolled back on its own and the mark/clear still applies; the invoice catches up on the next mark of
-that month. A transient failure (connection, serialization) makes the whole command `retry`, as usual.
+R10 (never lose attendance): if the refresh would be rejected (anything the engine stores as a rejection: a
+`CommandRejection`, a 4xx error, or a Postgres error that maps to one), its writes are rolled back on their own, an
+`invoice.refresh_skipped` audit `{ studentId, month, code }` is written in the same transaction, and the mark/clear
+still applies; the invoice catches up on the next mark of that month. A transient failure (connection, serialization) makes the whole command `retry`, as usual.
 
 ### `invoice_adjustment.confirm`
 

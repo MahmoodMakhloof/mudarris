@@ -2,13 +2,14 @@ import { Injectable } from '@nestjs/common';
 import { sql, type Transaction } from 'kysely';
 import { AuditService } from '../audit/audit.service';
 import { canonicalJson } from '../common/canonical-json';
+import { addMonths } from '../common/dates';
 import { newId } from '../common/ids';
 import { formatMoney, parseMoney } from '../common/money';
 import type { DB, InvoiceAdjustmentsTable } from '../db/schema';
-import { type AuditActor, auditActor, InvoiceLedger, moneyOf } from './invoice-ledger.service';
+import { type AuditActor, auditActor, InvoiceLedger, type InvoiceMoney, moneyOf } from './invoice-ledger.service';
 import { invoiceId } from './money-ids';
-import { tenantCurrentMonth } from './money.helpers';
-import { computeInvoiceAmount, type PricingInputs, pricingInputsFor, unbillablePricing } from './pricing';
+import { MIN_MONEY_MONTH, tenantCurrentMonth } from './money.helpers';
+import { computeInvoiceAmount, type PricingInputs, type PricingSource, pricingInputsFor, unbillablePricing } from './pricing';
 
 export type RepriceReason = Exclude<InvoiceAdjustmentsTable['reason'], 'manual'>;
 
@@ -90,6 +91,8 @@ export class Repricer {
     const perSessionNow = async () => pricingInputsFor((await this.ledger.loadPricingSource(trx, tenantId, studentId, month)).src)?.mode === 'per_session';
 
     if (!inv) {
+      // R11: attendance creates invoices only inside the money window (2020-01 .. current + 2).
+      if (month < MIN_MONEY_MONTH || month > addMonths(await tenantCurrentMonth(trx), 2)) return out;
       if (await perSessionNow()) await this.ledger.ensureInvoice(trx, tenantId, studentId, month, 'attendance', { skipEmptySessions: true, actor });
       return out;
     }
@@ -98,7 +101,6 @@ export class Repricer {
     await this.repriceInvoice(trx, tenantId, id, 'attendance', actor, out, { attendance: true, snapshot: past });
     return out;
   }
-
 
   private async repriceAll(trx: Transaction<DB>, tenantId: string, rows: { id: string }[], reason: RepriceReason, actor: AuditActor): Promise<RepriceOutcome> {
     const out: RepriceOutcome = { repriced: [], proposed: [], cancelled: [], restored: [] };
@@ -185,7 +187,8 @@ export class Repricer {
           }
         }
       }
-      await this.supersedeOpen(trx, id, actor);
+      // A past month refreshed by attendance (snapshot) leaves its proposals alone.
+      if (!opts.snapshot) await this.supersedeOpen(trx, id, actor);
       const { after } = await this.ledger.recompute(trx, tenantId, id, actor);
       if (action === 'invoice.cancelled') await this.record(trx, tenantId, actor, action, 'invoice', id, { ...base, cancelReason: 'holiday', before, after });
       if (action === 'invoice.repriced') await this.record(trx, tenantId, actor, action, 'invoice', id, { ...base, before, after });
@@ -204,83 +207,122 @@ export class Repricer {
         keptRepriced = kept.gross !== inv.gross || kept.discount !== inv.discount;
       }
     }
-    // Attendance never opens a proposal (a count change is not a rule change); it only keeps an
-    // open one current. A past month (snapshot pricing) leaves its proposals alone.
-    const skipProposals = async (): Promise<boolean> =>
-      !!opts.attendance &&
-      (!!opts.snapshot || !(await trx.selectFrom('invoice_adjustments').select('id').where('invoice_id', '=', id).where('status', '=', 'proposed').executeTakeFirst()));
-    if (await skipProposals()) {
-      const { after } = await this.ledger.recompute(trx, tenantId, id, actor);
-      if (keptRepriced) await this.record(trx, tenantId, actor, 'invoice.repriced', 'invoice', id, { ...base, kept: true, sessionCount: count, before, after });
-      if (keptRepriced) out.repriced.push(id);
-      return;
-    }
-    const target = freshAmount ?? { gross: '0.00', discount: '0.00' };
-    const delta = net(target) - net(kept);
-    const open = await trx
-      .selectFrom('invoice_adjustments')
-      .select(['id', 'proposed_gross', 'proposed_discount', 'reason'])
-      .where('invoice_id', '=', id)
-      .where('status', '=', 'proposed')
-      .forUpdate()
-      .executeTakeFirst();
-    const same = (a: { proposed_gross: string | null; proposed_discount: string | null } | undefined) =>
-      !!a && a.proposed_gross === target.gross && a.proposed_discount === target.discount;
-
-    if (delta === 0n) {
-      await this.supersedeOpen(trx, id, actor);
-    } else if (!same(open)) {
-      await this.supersedeOpen(trx, id, actor);
-      const dismissed = await trx
-        .selectFrom('invoice_adjustments')
-        .select(['proposed_gross', 'proposed_discount'])
-        .where('invoice_id', '=', id)
-        .where('status', '=', 'dismissed')
-        .orderBy('decided_at', 'desc')
-        .orderBy('created_at', 'desc')
-        .limit(1)
-        .executeTakeFirst();
-      // A dismissal is not re-proposed: the staff already said no to exactly this amount.
-      if (!same(dismissed)) {
-        const adjId = newId();
-        const proposedPricing = fresh ?? unbillablePricing(src);
-        await trx
-          .insertInto('invoice_adjustments')
-          .values({
-            id: adjId,
-            tenant_id: tenantId,
-            invoice_id: id,
-            student_id: inv.student_id,
-            month: inv.month,
-            kind: 'rules',
-            delta: formatMoney(delta),
-            proposed_pricing: JSON.stringify(proposedPricing),
-            proposed_gross: target.gross,
-            proposed_discount: target.discount,
-            // An attendance refresh keeps the reason of the proposal it replaces.
-            reason: opts.attendance && open ? (open.reason as RepriceReason) : (reason as RepriceReason),
-            note: null,
-            status: 'proposed',
-            created_by: actorId(actor),
-          })
-          .execute();
-        await this.record(trx, tenantId, actor, 'adjustment.proposed', 'invoice_adjustment', adjId, {
-          ...base,
-          invoiceId: id,
-          delta: formatMoney(delta),
-          kept,
-          proposed: { gross: target.gross, discount: target.discount, net: formatMoney(net(target)) },
-          before,
-        });
-        out.proposed.push(id);
-      }
-    }
+    await this.propose(trx, tenantId, inv, fresh, freshAmount, kept, count, src, reason, actor, out, opts);
     const { after } = await this.ledger.recompute(trx, tenantId, id, actor);
     // Carried from Task 7 review: the kept-amount (count) rewrite of a paid invoice is audited.
     if (keptRepriced) {
       await this.record(trx, tenantId, actor, 'invoice.repriced', 'invoice', id, { ...base, kept: true, sessionCount: count, before, after });
       out.repriced.push(id);
     }
+  }
+
+  /**
+   * The proposal step for an invoice with money on it (`kept` = what it stays billed at).
+   *
+   * Ruling R11: when both the invoice and the current rules are per-session, the proposal is keyed
+   * on PRICING (unit price + discount rules), not on the amount delta: a snapshot that differs
+   * from the rules always has an open proposal, even at 0 sessions (delta 0), and attendance keeps
+   * it at the current count. A dismissal suppresses re-proposing that same pricing. Otherwise
+   * (monthly, or a mode switch) the proposal is keyed on the net delta as before, and attendance
+   * only refreshes an open one. A past month refreshed by attendance (snapshot) is left alone.
+   */
+  private async propose(
+    trx: Transaction<DB>,
+    tenantId: string,
+    inv: { id: string; student_id: string; month: string; mode: string; pricing: unknown; gross: string; discount: string; net: string; collected: string; status: InvoiceMoney['status'] },
+    fresh: PricingInputs | null,
+    freshAmount: { gross: string; discount: string } | null,
+    kept: { gross: string; discount: string },
+    count: number | null,
+    src: PricingSource,
+    reason: RepriceReason | 'attendance',
+    actor: AuditActor,
+    out: RepriceOutcome,
+    opts: { attendance?: boolean; snapshot?: boolean },
+  ): Promise<void> {
+    if (opts.attendance && opts.snapshot) return;
+    const id = inv.id;
+    const perSessionKeyed = inv.mode === 'per_session' && fresh?.mode === 'per_session';
+    const rulesKey = (p: unknown): string | null => {
+      const x = p as PricingInputs | null;
+      return x ? canonicalJson({ unitPrice: x.unitPrice, discount: x.discount }) : null;
+    };
+    const target = freshAmount ?? { gross: '0.00', discount: '0.00' };
+    const delta = net(target) - net(kept);
+    const open = await trx
+      .selectFrom('invoice_adjustments')
+      .select(['id', 'proposed_gross', 'proposed_discount', 'proposed_pricing', 'reason'])
+      .where('invoice_id', '=', id)
+      .where('status', '=', 'proposed')
+      .forUpdate()
+      .executeTakeFirst();
+    type Proposal = { proposed_gross: string | null; proposed_discount: string | null; proposed_pricing: unknown };
+    const sameAmount = (a: Proposal | undefined) => !!a && a.proposed_gross === target.gross && a.proposed_discount === target.discount;
+    const samePricing = (a: Proposal | undefined) => !!a && rulesKey(a.proposed_pricing) === rulesKey(fresh);
+
+    const needed = perSessionKeyed ? rulesKey(inv.pricing) !== rulesKey(fresh) : delta !== 0n;
+    if (!needed) {
+      await this.supersedeOpen(trx, id, actor);
+      return;
+    }
+    if (sameAmount(open) && (!perSessionKeyed || samePricing(open))) return;
+    // Attendance is not a rule change: outside the per-session keying it only refreshes an open proposal.
+    if (opts.attendance && !perSessionKeyed && !open) return;
+
+    // Refreshing the open proposal of the same pricing to a new count is never suppressed.
+    const refreshing = perSessionKeyed ? samePricing(open) : !!open && !!opts.attendance;
+    let suppressed = false;
+    if (!refreshing) {
+      const dismissed = await trx
+        .selectFrom('invoice_adjustments')
+        .select(['proposed_gross', 'proposed_discount', 'proposed_pricing'])
+        .where('invoice_id', '=', id)
+        .where('status', '=', 'dismissed')
+        .orderBy('decided_at', 'desc')
+        .orderBy('created_at', 'desc')
+        .limit(1)
+        .executeTakeFirst();
+      // A dismissal is not re-proposed: the staff already said no to exactly this pricing/amount.
+      suppressed = perSessionKeyed ? samePricing(dismissed) : sameAmount(dismissed);
+    }
+    await this.supersedeOpen(trx, id, actor);
+    if (suppressed) return;
+
+    const adjId = newId();
+    const proposedPricing = fresh ?? unbillablePricing(src);
+    // An attendance-triggered proposal keeps the reason of the one it replaces.
+    const proposalReason: RepriceReason = reason !== 'attendance' ? reason : open ? (open.reason as RepriceReason) : 'rules_changed';
+    await trx
+      .insertInto('invoice_adjustments')
+      .values({
+        id: adjId,
+        tenant_id: tenantId,
+        invoice_id: id,
+        student_id: inv.student_id,
+        month: inv.month,
+        kind: 'rules',
+        delta: formatMoney(delta),
+        proposed_pricing: JSON.stringify(proposedPricing),
+        proposed_gross: target.gross,
+        proposed_discount: target.discount,
+        reason: proposalReason,
+        note: null,
+        status: 'proposed',
+        created_by: actorId(actor),
+      })
+      .execute();
+    await this.record(trx, tenantId, actor, 'adjustment.proposed', 'invoice_adjustment', adjId, {
+      studentId: inv.student_id,
+      month: inv.month,
+      reason,
+      invoiceId: id,
+      delta: formatMoney(delta),
+      sessionCount: count,
+      kept,
+      proposed: { gross: target.gross, discount: target.discount, net: formatMoney(net(target)) },
+      before: moneyOf(inv),
+    });
+    out.proposed.push(id);
   }
 
   /** Writes a pricing snapshot and its amounts (plus any extra columns) onto the invoice. */

@@ -4,6 +4,7 @@ import Redis from 'ioredis';
 import { addMonths } from '../../src/common/dates';
 import { loadEnv } from '../../src/config/env';
 import { invoiceId } from '../../src/money/money-ids';
+import { InvoiceLedger } from '../../src/money/invoice-ledger.service';
 import { Repricer } from '../../src/money/repricer';
 import { CommandRejection } from '../../src/sync/commands/command.types';
 import { createTestApp } from '../support/app';
@@ -52,6 +53,9 @@ describe('per-session invoices follow attendance', () => {
         invoiceId(studentId, month),
       ])
     ).rows;
+  const remaining = async (studentId: string, month = M) =>
+    (await tdb.owner.query('select greatest(net - collected, 0)::text as r from invoices where id = $1', [invoiceId(studentId, month)])).rows[0]?.r;
+  const open = async (studentId: string) => (await proposals(studentId)).filter((p) => p.status === 'proposed');
   const conflicts = async (kind: string) => (await tdb.owner.query('select amount, status, resolution from money_conflicts where kind = $1 order by created_at', [kind])).rows;
 
   /** Days of the current month a mark may name (date <= tenant tomorrow). */
@@ -109,6 +113,7 @@ describe('per-session invoices follow attendance', () => {
     const r = await mark(token, studentId, s[3]);
     expect(r).toMatchObject({ status: 'applied' });
     expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ net: '225.00', collected: '150.00', status: 'partial' });
+    expect(await remaining(studentId)).toBe('75.00');
     expect(await sessionCount(studentId)).toMatchObject({ session_count: 3 });
     expect(await proposals(studentId)).toEqual([]);
     // Carried fix (a): the kept-amount rewrite of a paid invoice is audited.
@@ -234,5 +239,84 @@ describe('per-session invoices follow attendance', () => {
     // The next mark catches the invoice up with every session.
     await mark(token, studentId, y);
     expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ net: '150.00' });
+  });
+
+  describe('R11: per-session proposals are keyed on pricing, not on the amount delta', () => {
+    const price80 = (token: string, groupId: string, pricePerSession = '80.00') => applied(token, cmd('group.patch', { id: groupId, fields: { pricePerSession } }));
+
+    it('path 1: a price change on a 0-session prepaid invoice is proposed and followed by later marks', async () => {
+      const { a, token, studentId, groupId } = await teacher();
+      await pay(token, studentId, '300.00');
+      await price80(token, groupId);
+      expect(await open(studentId)).toEqual([expect.objectContaining({ delta: '0.00', proposed_gross: '0.00', reason: 'group_changed' })]);
+
+      for (const x of await slots(token, groupId, 4)) await mark(token, studentId, x);
+      expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ net: '300.00', status: 'paid' });
+      const [p] = await open(studentId);
+      expect(p).toMatchObject({ delta: '20.00', proposed_gross: '320.00', reason: 'group_changed' });
+      await applied(token, cmd('invoice_adjustment.confirm', { id: p.id }));
+      expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ net: '320.00', collected: '300.00', status: 'partial' });
+      expect(await remaining(studentId)).toBe('20.00');
+    });
+
+    it('path 2: clearing every mark of a paid invoice keeps its open price proposal; re-marking prices it at 80', async () => {
+      const { a, token, studentId, groupId } = await teacher();
+      const s = await slots(token, groupId, 4);
+      for (const x of s.slice(0, 2)) await mark(token, studentId, x);
+      await pay(token, studentId, '150.00');
+      await price80(token, groupId);
+      expect(await open(studentId)).toEqual([expect.objectContaining({ delta: '10.00', proposed_gross: '160.00' })]);
+
+      for (const x of s.slice(0, 2)) await clear(token, studentId, x);
+      expect(await open(studentId)).toEqual([expect.objectContaining({ delta: '0.00', proposed_gross: '0.00', reason: 'group_changed' })]);
+      for (const x of s) await mark(token, studentId, x);
+      const [p] = await open(studentId);
+      expect(p).toMatchObject({ delta: '20.00', proposed_gross: '320.00', reason: 'group_changed' });
+      await applied(token, cmd('invoice_adjustment.confirm', { id: p.id }));
+      expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ net: '320.00', collected: '150.00', status: 'partial' });
+    });
+
+    it('a dismissed price is not re-proposed by later marks; a new price is', async () => {
+      const { token, studentId, groupId } = await teacher();
+      const s = await slots(token, groupId, 3);
+      await mark(token, studentId, s[0]);
+      await pay(token, studentId, '75.00');
+      await price80(token, groupId);
+      const [p] = await open(studentId);
+      await applied(token, cmd('invoice_adjustment.dismiss', { id: p.id }));
+      await mark(token, studentId, s[1]);
+      await mark(token, studentId, s[2]);
+      expect(await open(studentId)).toEqual([]);
+      await price80(token, groupId, '85.00');
+      expect(await open(studentId)).toEqual([expect.objectContaining({ delta: '30.00', proposed_gross: '255.00' })]);
+    });
+  });
+
+  it('R11: a money failure after a partial write is rolled back, audited invoice.refresh_skipped, and the mark applies', async () => {
+    const { a, token, studentId, groupId } = await teacher();
+    const [x] = await slots(token, groupId, 1);
+    const ledger = app.get(InvoiceLedger);
+    const real = ledger.ensureInvoice.bind(ledger);
+    jest.spyOn(ledger, 'ensureInvoice').mockImplementationOnce(async (...args: Parameters<InvoiceLedger['ensureInvoice']>) => {
+      const r = await real(...args);
+      expect(r).toMatchObject({ created: true }); // the insert happened inside the hook
+      throw new CommandRejection('net_would_be_negative', 'injected');
+    });
+    const r = await mark(token, studentId, x);
+    expect(r).toMatchObject({ status: 'applied' });
+    expect((await tdb.owner.query('select status from attendance where student_id = $1', [studentId])).rows).toEqual([{ status: 'present' }]);
+    expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toBeUndefined();
+    expect((await tdb.owner.query("select count(*)::int as n from sync_changes where entity = 'invoices'")).rows[0].n).toBe(0);
+    expect(await audits('invoice.created')).toEqual([]);
+    expect(await audits('invoice.refresh_skipped')).toEqual([
+      expect.objectContaining({ actor_type: 'staff', actor_id: a.userId, data: { studentId, month: M, code: 'net_would_be_negative' } }),
+    ]);
+  });
+
+  it('R11: attendance outside the money window (before 2020-01) creates no invoice and no error', async () => {
+    const { a, token, studentId, groupId } = await teacher();
+    await mark(token, studentId, { groupId, date: '2019-12-15' });
+    expect(await invoiceOf(tdb, a.tenantId, studentId, '2019-12')).toBeUndefined();
+    expect(await audits('invoice.refresh_skipped')).toEqual([]);
   });
 });

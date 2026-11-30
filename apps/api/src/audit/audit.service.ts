@@ -32,6 +32,7 @@ export const AUDIT_ACTIONS = [
   'invoice.cancelled',
   'invoice.uncancelled',
   'invoice.repriced',
+  'invoice.refresh_skipped',
   'invoice.adjusted',
   'adjustment.proposed',
   'adjustment.confirmed',

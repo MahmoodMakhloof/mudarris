@@ -2,8 +2,9 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { sql } from 'kysely';
 import { monthOf } from '../common/dates';
 import { CommandRegistry } from '../sync/commands/command.registry';
-import { type CommandContext, CommandRejection } from '../sync/commands/command.types';
-import { mapPgError } from '../sync/commands/pg-errors';
+import type { CommandContext } from '../sync/commands/command.types';
+import { toRejection } from '../sync/commands/rejections';
+import { invoiceId } from './money-ids';
 import { staff } from './money.helpers';
 import { Repricer } from './repricer';
 
@@ -50,8 +51,9 @@ export class MoneyHooks implements OnModuleInit {
 
   /**
    * Per-session invoices follow attendance (Task 8). R10: offline attendance work must never be
-   * lost to a money side effect, so a money-side rejection (CommandRejection or a pg error that
-   * would be stored as one) is rolled back to this hook's own savepoint and logged: the mark
+   * lost to a money side effect, so a money-side rejection (anything the engine would store as a
+   * rejection: CommandRejection, 4xx HttpException, mapped pg error) is rolled back to this hook's
+   * own savepoint, audited `invoice.refresh_skipped` in the same transaction and logged: the mark
    * applies and the invoice is left as it was (the next mark of that month catches it up).
    * Anything else (connection loss, serialization) is transient and still propagates (retry).
    */
@@ -61,10 +63,19 @@ export class MoneyHooks implements OnModuleInit {
       await this.repricer.refreshSessions(ctx.trx, ctx.tenantId, p.studentId, monthOf(p.date), staff(ctx));
       await sql`release savepoint money_attendance`.execute(ctx.trx);
     } catch (err) {
-      const rejection = err instanceof CommandRejection ? { code: err.code } : mapPgError(err);
+      const rejection = toRejection(err);
       if (!rejection) throw err;
       await sql`rollback to savepoint money_attendance`.execute(ctx.trx);
       await sql`release savepoint money_attendance`.execute(ctx.trx);
+      await ctx.audit.record(ctx.trx, {
+        tenantId: ctx.tenantId,
+        actorType: 'staff',
+        actorId: ctx.actor.sub,
+        action: 'invoice.refresh_skipped',
+        entity: 'invoice',
+        entityId: invoiceId(p.studentId, monthOf(p.date)),
+        data: { studentId: p.studentId, month: monthOf(p.date), code: rejection.code },
+      });
       this.logger.warn(
         `attendance ${ctx.commandId} (tenant ${ctx.tenantId}): invoice refresh for student ${p.studentId} ${monthOf(p.date)} skipped (${rejection.code}); the mark applied`,
       );
