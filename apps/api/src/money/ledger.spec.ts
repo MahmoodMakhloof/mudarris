@@ -185,6 +185,31 @@ describe('unseenVoided (voided_payment conflict amount)', () => {
     for (const order of permutations(events)) expect(unseenVoided(order)).toBe(3000n);
   });
 
+  it('R12: a voided credit is never lost cash (it returns to the balance); unseen voiding is charged to cash first, capped at the cash', () => {
+    const c = (id: string, amount: bigint, ts: string): LedgerEvent => ({ id, kind: 'credit', amount, effectiveTs: at(ts) });
+    expect(unseenVoided([c('c', 25000n, '2026-11-01T09:00:00Z'), seenReopen('r', '2026-11-01T10:00:00Z', 0n)])).toBe(0n);
+    // 100.00 cash + 150.00 credit voided, nothing seen → only the cash is missing.
+    const mixed = [pay('p', 10000n, '2026-11-01T08:00:00Z'), c('c', 15000n, '2026-11-01T09:00:00Z'), seenReopen('r', '2026-11-01T10:00:00Z', 0n)];
+    for (const order of permutations(mixed)) expect(unseenVoided(order)).toBe(10000n);
+    // Saw 200.00 of the 250.00: 50.00 unseen, charged to cash.
+    expect(unseenVoided([mixed[0], mixed[1], seenReopen('r', '2026-11-01T10:00:00Z', 20000n)])).toBe(5000n);
+  });
+
+  it('R12: restore events offset unseen cash once; growth leaves only the growth; a later reopen voiding a restore counts only if unseen', () => {
+    const restore = (id: string, amount: bigint, ts: string): LedgerEvent => ({ ...pay(id, amount, ts), restore: true });
+    const base = [P0, P1, R, P2]; // unseen 50.00
+    const s1 = restore('s1', 5000n, '2026-11-02T00:00:00Z');
+    expect(unseenVoided([...base, s1])).toBe(0n);
+    const P3 = pay('p3', 2000n, '2026-11-01T09:45:00Z'); // late, in R's window
+    for (const order of permutations([P0, R, P2, s1, P3])) expect(unseenVoided(order)).toBe(2000n);
+    const s2 = restore('s2', 2000n, '2026-11-02T01:00:00Z');
+    expect(unseenVoided([...base, P3, s1, s2])).toBe(0n);
+    // A reopen after both restores that saw everything (P1 200.00 + 70.00 restored): no double count.
+    expect(unseenVoided([...base, P3, s1, s2, seenReopen('r2', '2026-11-03T00:00:00Z', 27000n)])).toBe(0n);
+    // The same reopen having seen only P1: the 70.00 restored cash is voided unseen again.
+    expect(unseenVoided([...base, P3, s1, s2, seenReopen('r2', '2026-11-03T00:00:00Z', 20000n)])).toBe(7000n);
+  });
+
   it('a reopen without seenCollected is a corrupt ledger', () => {
     expect(() => unseenVoided([reopen('r', '2026-11-01T10:00:00Z')])).toThrow(/seenCollected/);
   });

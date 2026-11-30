@@ -130,19 +130,7 @@ export class InvoiceLedger {
       .executeTakeFirst();
     if (!inv) throw new CommandRejection('not_found', 'Invoice not found');
 
-    const rows = await trx
-      .selectFrom('payment_events')
-      .select(['id', 'kind', 'amount', 'effective_ts', 'seen_collected'])
-      .where('invoice_id', '=', id)
-      .where('kind', 'in', ['payment', 'credit', 'reopen'])
-      .execute();
-    const events: LedgerEvent[] = rows.map((e) => ({
-      id: e.id,
-      kind: e.kind as LedgerEvent['kind'],
-      amount: e.amount == null ? null : parseMoney(e.amount),
-      effectiveTs: e.effective_ts,
-      seenCollected: e.seen_collected == null ? null : parseMoney(e.seen_collected),
-    }));
+    const events = await this.ledgerEvents(trx, id);
     const state = deriveInvoiceState(parseMoney(inv.net), inv.cancelled_at != null, events);
     const collected = formatMoney(state.collected);
     const overpaid = formatMoney(state.overpaid);
@@ -168,7 +156,8 @@ export class InvoiceLedger {
       invoiceId: id,
       amount: state.overpaid,
     });
-    // R7: derived from the event set (never raised at arrival time), so arrival order cannot change it.
+    // R7/R12: derived from the event set (never raised at arrival time), so arrival order cannot change it;
+    // unseen voided payment cash only (a voided credit returns to the balance), net of restores.
     await this.syncConflict(trx, tenantId, actor, {
       kind: 'voided_payment',
       studentId: inv.student_id,
@@ -178,6 +167,24 @@ export class InvoiceLedger {
     await this.recomputeCredit(trx, tenantId, inv.student_id, actor);
 
     return { before: moneyOf(inv), after: moneyOf({ ...inv, collected, status: state.status }) };
+  }
+
+  /** Every payment/credit/reopen event of the invoice as ledger input (restore events flagged). */
+  async ledgerEvents(trx: Transaction<DB>, id: string): Promise<LedgerEvent[]> {
+    const rows = await trx
+      .selectFrom('payment_events')
+      .select(['id', 'kind', 'amount', 'method', 'effective_ts', 'seen_collected'])
+      .where('invoice_id', '=', id)
+      .where('kind', 'in', ['payment', 'credit', 'reopen'])
+      .execute();
+    return rows.map((e) => ({
+      id: e.id,
+      kind: e.kind as LedgerEvent['kind'],
+      amount: e.amount == null ? null : parseMoney(e.amount),
+      effectiveTs: e.effective_ts,
+      seenCollected: e.seen_collected == null ? null : parseMoney(e.seen_collected),
+      restore: e.method === 'restore',
+    }));
   }
 
   /**

@@ -477,10 +477,15 @@ not exist yet it is created first (`origin: "payment"`, like `payment.record`), 
 at arrival time), so every arrival order yields the same open conflicts. There is at most **one open
 `voided_payment` conflict per invoice** (`paymentEventId: null`) with
 
-    amount = Σ over the invoice's reopens R_i, ordered by (effectiveTs, id):
-             max(0, (payments + credits with R_{i-1} <= effectiveTs < R_i) − seenCollected_i)
+    for each reopen R_i, ordered by (effectiveTs, id), over the events with R_{i-1} <= effectiveTs < R_i:
+      P_i = payment cash (restore events included), C_i = credits
+    unseenCash = Σ_i min(P_i, max(0, P_i + C_i − seenCollected_i))
+    amount     = max(0, unseenCash − Σ the invoice's restore events (method "restore", counted or not))
 
-i.e. money a reopen voided that its device never saw, including late payments older than the reopen. The conflict
+i.e. payment cash a reopen voided that its device never saw, including late payments older than the reopen, less
+what `money_conflict.resolve` `restore_payment` already re-added. The unseen part is charged to cash first but never
+exceeds it: a voided credit is not missing money (it returns to the student's credit balance), so it is never
+flagged or restored. A restored payment that a later reopen voids unseen is flagged once more; one it saw is not. The conflict
 opens when the amount becomes > 0, follows the amount while open, and is resolved `cleared` when it returns to 0. Once
 staff resolve it (`money_conflict.resolve`), the acknowledged amount is recorded and a new conflict opens only if
 the derived amount grows beyond it (see `money_conflict.resolve`).
@@ -689,10 +694,17 @@ conflict's amount. Afterwards, while no conflict of that kind is open for the sa
 `money_conflict.resolved`.
 
 `restore_payment` (only for `voided_payment`): payment events are append-only, so the voided payment is never
-edited. Instead a new `kind: "payment"` event of the conflict amount is appended on the conflict's invoice with
-`id` = the commandId, `clientTs` = `effectiveTs` = server now (raised to the invoice's `lastReopenTs` if that is
-later, so it always counts) and `note: "restored <conflict id>"`; the invoice is re-derived. The voided payment stays
-voided, so the derived voided amount is unchanged and stays acknowledged.
+edited. Instead a new `kind: "payment"` event with **`method: "restore"`** (clients never send this method; it marks
+re-added cash, not new cash) is appended on the conflict's invoice with `id` = the commandId, `clientTs` =
+`effectiveTs` = server now (raised to the invoice's `lastReopenTs` if that is later, so it always counts) and
+`note: "restored <conflict id>"`. Its amount is recomputed from the events at that moment: the unseen voided payment
+cash net of every earlier restore (the `voided_payment` formula under `payment.reopen`), so cash is never restored
+twice and voided credit is never turned into cash. If that is `0.00` nothing is appended and the conflict is resolved
+`cleared` (not reachable for an open conflict, whose amount is kept current). The invoice is then re-derived; the
+derived amount drops by the restored amount, so only later growth opens a new conflict. The
+`money_conflict.resolved` audit carries `amount`, `restoredAmount`, `restoredPaymentEventId` and the invoice
+`before`/`after` (`{gross, discount, net, collected, status}`; equal for an acknowledgement, null for
+`credit_overdrawn`).
 
 Result: `applied`, `entityId` = the conflict id, `data: { status: "resolved", resolution, invoiceId (null for
 credit_overdrawn), restoredPaymentEventId (null unless restore_payment) }`.
@@ -763,7 +775,7 @@ Entity names are table names. "View permission": the permission the user needs t
 | `invoices` | `view_invoices` | natural-key id (`invoiceId`) | `id`, `studentId`, `month`, `groupId`, `mode`, `sessionCount`, `pricing` (snapshot object), `gross`, `discount`, `adjustmentsTotal`, `net`, `collected`, `overpaid`, `remaining` (money strings; `remaining` is `"0.00"` when cancelled), `status` (`pending`/`partial`/`paid`/`cancelled`; overdue is never stored), `lastReopenTs` (ISO or null), `issuedOn`, `dueOn`, `origin`, `cancelledAt`, `cancelReason`, `updatedAt` |
 | `invoice_adjustments` | `view_invoices` | `id` | `id`, `invoiceId`, `studentId`, `month`, `kind` (`rules`/`manual`), `delta` (signed money string), `proposedGross`, `proposedDiscount` (money strings; null for `manual`), `reason` (`student_changed`/`group_changed`/`rules_changed`/`calendar_changed`/`manual`), `note`, `status` (`proposed`/`confirmed`/`dismissed`/`superseded`), `createdBy` (null = system), `decidedBy`, `decidedAt`, `createdAt`. At most one `proposed` per invoice |
 | `billing_calendar` | `view_invoices` | natural-key id (`calendarRowId`) | `id`, `month`, `percent` (integer 0..100; a full month has no row) |
-| `payment_events` | `view_payments` | `id` (= commandId) | `id`, `studentId`, `invoiceId`, `month`, `kind` (`payment`/`credit`/`reopen`/`refund`), `amount` (money string; null for `reopen`), `method`, `note`, `seenCollected` (money string on `reopen` only, else null), `clientTs`, `effectiveTs`, `receivedAt`, `actorId`. Append-only. An event counts toward its invoice iff `effectiveTs >= invoice.lastReopenTs` (or `lastReopenTs` is null) |
+| `payment_events` | `view_payments` | `id` (= commandId) | `id`, `studentId`, `invoiceId`, `month`, `kind` (`payment`/`credit`/`reopen`/`refund`), `amount` (money string; null for `reopen`), `method` (`cash`/`instapay`/`wallet`/`other`; `restore` on a payment appended by `money_conflict.resolve` `restore_payment`; null for credit/reopen/refund), `note`, `seenCollected` (money string on `reopen` only, else null), `clientTs`, `effectiveTs`, `receivedAt`, `actorId`. Append-only. An event counts toward its invoice iff `effectiveTs >= invoice.lastReopenTs` (or `lastReopenTs` is null) |
 | `student_credits` | `view_payments` | student id | `studentId`, `balance` (signed money string) |
 | `money_conflicts` | `view_payments` | `id` | `id`, `studentId`, `invoiceId`, `kind` (`overpayment`/`voided_payment`/`credit_overdrawn`), `amount`, `paymentEventId`, `status` (`open`/`resolved`), `resolution` (`acknowledged`/`payment_restored`/`cleared`), `resolvedBy`, `resolvedAt`, `acknowledgedAmount` (money string on staff-resolved rows, else null; see `money_conflict.resolve`), `createdAt` |
 

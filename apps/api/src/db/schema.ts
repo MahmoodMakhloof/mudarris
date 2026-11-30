@@ -311,7 +311,8 @@ export interface PaymentEventsTable {
   kind: 'payment' | 'credit' | 'reopen' | 'refund';
   /** NULL exactly for reopen. */
   amount: ColumnType<string | null, string | null, never>;
-  method: 'cash' | 'instapay' | 'wallet' | 'other' | null;
+  /** 'restore' = a money_conflict.resolve restore_payment event (R12), never sent by clients. */
+  method: 'cash' | 'instapay' | 'wallet' | 'other' | 'restore' | null;
   note: string | null;
   /** Reopen only (required there, NULL otherwise): the `collected` the reopening device showed. */
   seen_collected: ColumnType<string | null, string | null | undefined, never>;
