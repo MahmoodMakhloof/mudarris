@@ -331,7 +331,7 @@ describe('per-session invoices follow attendance', () => {
     expect((await tdb.owner.query("select count(*)::int as n from sync_changes where entity = 'invoices'")).rows[0].n).toBe(0);
     expect(await audits('invoice.created')).toEqual([]);
     expect(await audits('invoice.refresh_skipped')).toEqual([
-      expect.objectContaining({ actor_type: 'staff', actor_id: a.userId, data: { studentId, month: M, code: 'net_would_be_negative' } }),
+      expect.objectContaining({ actor_type: 'staff', actor_id: a.userId, data: { studentId, month: M, trigger: 'attendance.mark', code: 'net_would_be_negative' } }),
     ]);
   });
 

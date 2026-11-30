@@ -4,6 +4,8 @@ import Redis from 'ioredis';
 import request from 'supertest';
 import { loadEnv } from '../../src/config/env';
 import { calendarRowId, invoiceId } from '../../src/money/money-ids';
+import { Repricer } from '../../src/money/repricer';
+import { CommandRejection } from '../../src/sync/commands/command.types';
 import { createTestApp } from '../support/app';
 import { createTestDb, TestDb } from '../support/db';
 import { currentCairoMonth, invoiceOf, seedBillableStudent } from '../support/money';
@@ -299,6 +301,62 @@ describe('repricing, adjustment proposals, billing calendar', () => {
       expect((await adjustments(studentId)).map((x) => x.status)).toEqual(['superseded']);
       expect(await one(token, cmd('invoice_adjustment.confirm', { id: p.id }))).toMatchObject({ status: 'rejected', code: 'adjustment_not_open' });
       expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ status: 'cancelled', net: '250.00' });
+    });
+  });
+
+  describe('M3: money hooks of 2a edits run in their own savepoint', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    /** Makes the next call of `method` do its real work, then reject (a money failure after a partial write). */
+    const failAfterWrite = (method: 'repriceGroup' | 'repriceStudent' | 'repriceTenant' | 'repriceMonth', err: Error) => {
+      const repricer = app.get(Repricer);
+      const real = (repricer[method] as (...a: unknown[]) => Promise<unknown>).bind(repricer);
+      jest.spyOn(repricer, method).mockImplementationOnce((async (...args: unknown[]) => {
+        await real(...args);
+        throw err;
+      }) as never);
+    };
+    const skipped = async () =>
+      (await tdb.owner.query("select entity, entity_id, data from audit_log where action = 'invoice.refresh_skipped' order by at, id")).rows;
+
+    it('group / student / profile / calendar edits apply when repricing is rejected; the repricing is rolled back and audited', async () => {
+      const { a, token, studentId, groupId } = await teacher('250.00');
+      await invoice(token, studentId);
+
+      failAfterWrite('repriceGroup', new CommandRejection('net_would_be_negative', 'injected'));
+      await applied(token, cmd('group.patch', { id: groupId, fields: { pricePerMonth: '300.00' } }));
+      expect((await tdb.owner.query('select price_per_month from groups where id = $1', [groupId])).rows).toEqual([{ price_per_month: '300.00' }]);
+      expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ net: '250.00' });
+
+      failAfterWrite('repriceStudent', new CommandRejection('validation_failed', 'injected'));
+      await applied(token, cmd('student.patch', { id: studentId, fields: { discountType: 'custom', discountValue: '50.00', discountIsPercent: false } }));
+      expect((await tdb.owner.query('select discount_type from students where id = $1', [studentId])).rows).toEqual([{ discount_type: 'custom' }]);
+      expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ net: '250.00' });
+
+      failAfterWrite('repriceTenant', new CommandRejection('validation_failed', 'injected'));
+      await applied(token, cmd('profile.patch', { fields: { siblingDiscountPercent: 20 } }));
+
+      failAfterWrite('repriceMonth', new CommandRejection('validation_failed', 'injected'));
+      expect(await one(token, cmd('billing_calendar.set', { month: M, percent: 50 }))).toMatchObject({ status: 'applied', data: { percent: 50, refreshSkipped: true } });
+      expect((await tdb.owner.query('select percent from billing_calendar')).rows).toEqual([{ percent: 50 }]);
+      expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ net: '250.00', status: 'pending' });
+      expect(await proposed(studentId)).toEqual([]);
+
+      expect(await skipped()).toEqual([
+        { entity: 'group', entity_id: groupId, data: { groupId, trigger: 'group.patch', code: 'net_would_be_negative' } },
+        { entity: 'student', entity_id: studentId, data: { studentId, trigger: 'student.patch', code: 'validation_failed' } },
+        { entity: 'teacher_profile', entity_id: a.tenantId, data: { trigger: 'profile.patch', code: 'validation_failed' } },
+        { entity: 'billing_calendar', entity_id: calendarRowId(M), data: { month: M, trigger: 'billing_calendar.set', code: 'validation_failed' } },
+      ]);
+    });
+
+    it('a transient (non-rejection) money failure still retries the whole edit', async () => {
+      const { token, studentId, groupId } = await teacher('250.00');
+      await invoice(token, studentId);
+      failAfterWrite('repriceGroup', new Error('connection lost (injected)'));
+      expect(await one(token, cmd('group.patch', { id: groupId, fields: { pricePerMonth: '300.00' } }))).toMatchObject({ status: 'retry' });
+      expect((await tdb.owner.query('select price_per_month from groups where id = $1', [groupId])).rows).toEqual([{ price_per_month: '250.00' }]);
+      expect(await skipped()).toEqual([]);
     });
   });
 });

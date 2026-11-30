@@ -72,7 +72,7 @@ export class CommandsService {
           );
           if (!rejection) {
             this.logger.error(
-              `command ${c.type} ${c.commandId} (tenant ${tenantId}) failed; it and ${commands.length - i - 1} later command(s) get retry: ${
+              `command ${JSON.stringify(c.type)} ${c.commandId} (tenant ${tenantId}) failed; it and ${commands.length - i - 1} later command(s) get retry: ${
                 err instanceof Error ? (err.stack ?? err.message) : String(err)
               }`,
             );

@@ -1,11 +1,11 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { z } from 'zod';
 import { zMonth } from '../common/dates';
 import { Permission } from '../permissions/permission.enum';
 import { CommandRegistry } from '../sync/commands/command.registry';
 import type { CommandHandler } from '../sync/commands/command.types';
 import { calendarRowId } from './money-ids';
-import { assertMoneyMonth, staff } from './money.helpers';
+import { assertMoneyMonth, guardMoneyRefresh, staff } from './money.helpers';
 import { Repricer } from './repricer';
 
 const setSchema = z.object({ month: zMonth, percent: z.number().int().min(0).max(100) }).strict();
@@ -13,6 +13,8 @@ const setSchema = z.object({ month: zMonth, percent: z.number().int().min(0).max
 /** billing_calendar.set (manage_settings): a partial (or holiday) month, then that month's invoices are repriced. */
 @Injectable()
 export class CalendarCommands implements OnModuleInit {
+  private readonly logger = new Logger(CalendarCommands.name);
+
   constructor(
     private readonly commands: CommandRegistry,
     private readonly repricer: Repricer,
@@ -53,10 +55,21 @@ export class CalendarCommands implements OnModuleInit {
         });
       }
 
-      const out = await this.repricer.repriceMonth(trx, tenantId, p.month, 'calendar_changed', staff(ctx));
+      // M3: the calendar row is a setting; a money rejection while repricing the month never vetoes it.
+      const refresh = await guardMoneyRefresh(ctx, this.logger, { trigger: 'billing_calendar.set', entity: 'billing_calendar', entityId: id, data: { month: p.month } }, () =>
+        this.repricer.repriceMonth(trx, tenantId, p.month, 'calendar_changed', staff(ctx)),
+      );
+      const r = refresh.skipped ? null : refresh.value;
       return {
         entityId: id,
-        data: { percent: p.percent, repriced: out.repriced.length, proposed: out.proposed.length, cancelled: out.cancelled.length, restored: out.restored.length },
+        data: {
+          percent: p.percent,
+          repriced: r?.repriced.length ?? 0,
+          proposed: r?.proposed.length ?? 0,
+          cancelled: r?.cancelled.length ?? 0,
+          restored: r?.restored.length ?? 0,
+          refreshSkipped: refresh.skipped,
+        },
       };
     },
   };

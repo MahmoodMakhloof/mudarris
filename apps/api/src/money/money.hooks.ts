@@ -1,11 +1,9 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { sql } from 'kysely';
 import { monthOf } from '../common/dates';
 import { CommandRegistry } from '../sync/commands/command.registry';
 import type { CommandContext } from '../sync/commands/command.types';
-import { toRejection } from '../sync/commands/rejections';
 import { invoiceId } from './money-ids';
-import { staff } from './money.helpers';
+import { guardMoneyRefresh, type SkippedRefresh, staff } from './money.helpers';
 import { Repricer } from './repricer';
 
 /** Payload fields (as parsed by the 2a handlers) that change what a student/group/tenant bills. */
@@ -21,8 +19,8 @@ const touches = (p: Patch, keys: string[]): boolean => keys.some((k) => p.fields
 
 /**
  * Repricing after the 2a edits that change billing (ruling R4). The 2a modules stay unaware of
- * money: the hooks live here and run inside the edit's savepoint, so the edit and its repricing
- * commit or roll back together.
+ * money: the hooks live here and run inside the edit's savepoint, each in its own nested
+ * savepoint (guarded): a money rejection rolls back only the money part, never the edit.
  */
 @Injectable()
 export class MoneyHooks implements OnModuleInit {
@@ -36,49 +34,42 @@ export class MoneyHooks implements OnModuleInit {
   onModuleInit(): void {
     this.commands.afterApply('student.patch', async (ctx: CommandContext, payload) => {
       const p = payload as Patch;
-      if (p.id && touches(p, STUDENT_BILLING_FIELDS)) await this.repricer.repriceStudent(ctx.trx, ctx.tenantId, p.id, 'student_changed', staff(ctx));
+      if (p.id && touches(p, STUDENT_BILLING_FIELDS)) {
+        const id = p.id;
+        await this.guarded(ctx, { trigger: 'student.patch', entity: 'student', entityId: id, data: { studentId: id } }, () =>
+          this.repricer.repriceStudent(ctx.trx, ctx.tenantId, id, 'student_changed', staff(ctx)),
+        );
+      }
     });
     this.commands.afterApply('group.patch', async (ctx: CommandContext, payload) => {
       const p = payload as Patch;
-      if (p.id && touches(p, GROUP_BILLING_FIELDS)) await this.repricer.repriceGroup(ctx.trx, ctx.tenantId, p.id, 'group_changed', staff(ctx));
+      if (p.id && touches(p, GROUP_BILLING_FIELDS)) {
+        const id = p.id;
+        await this.guarded(ctx, { trigger: 'group.patch', entity: 'group', entityId: id, data: { groupId: id } }, () =>
+          this.repricer.repriceGroup(ctx.trx, ctx.tenantId, id, 'group_changed', staff(ctx)),
+        );
+      }
     });
     this.commands.afterApply('profile.patch', async (ctx: CommandContext, payload) => {
-      if (touches(payload as Patch, PROFILE_BILLING_FIELDS)) await this.repricer.repriceTenant(ctx.trx, ctx.tenantId, 'rules_changed', staff(ctx));
+      if (touches(payload as Patch, PROFILE_BILLING_FIELDS)) {
+        await this.guarded(ctx, { trigger: 'profile.patch', entity: 'teacher_profile', entityId: ctx.tenantId, data: {} }, () =>
+          this.repricer.repriceTenant(ctx.trx, ctx.tenantId, 'rules_changed', staff(ctx)),
+        );
+      }
     });
-    this.commands.afterApply('attendance.mark', (ctx, payload) => this.onAttendance(ctx, payload as AttendanceKey));
-    this.commands.afterApply('attendance.clear', (ctx, payload) => this.onAttendance(ctx, payload as AttendanceKey));
+    this.commands.afterApply('attendance.mark', (ctx, payload) => this.onAttendance(ctx, 'attendance.mark', payload as AttendanceKey));
+    this.commands.afterApply('attendance.clear', (ctx, payload) => this.onAttendance(ctx, 'attendance.clear', payload as AttendanceKey));
   }
 
-  /**
-   * Per-session invoices follow attendance (Task 8). R10: offline attendance work must never be
-   * lost to a money side effect, so a money-side rejection (anything the engine would store as a
-   * rejection: CommandRejection, 4xx HttpException, mapped pg error) is rolled back to this hook's
-   * own savepoint, audited `invoice.refresh_skipped` in the same transaction and logged: the mark
-   * applies and the invoice is left as it was (the next mark of that month catches it up).
-   * Anything else (connection loss, serialization) is transient and still propagates (retry).
-   */
-  private async onAttendance(ctx: CommandContext, p: AttendanceKey): Promise<void> {
-    await sql`savepoint money_attendance`.execute(ctx.trx);
-    try {
-      await this.repricer.refreshSessions(ctx.trx, ctx.tenantId, p.studentId, monthOf(p.date), staff(ctx));
-      await sql`release savepoint money_attendance`.execute(ctx.trx);
-    } catch (err) {
-      const rejection = toRejection(err);
-      if (!rejection) throw err;
-      await sql`rollback to savepoint money_attendance`.execute(ctx.trx);
-      await sql`release savepoint money_attendance`.execute(ctx.trx);
-      await ctx.audit.record(ctx.trx, {
-        tenantId: ctx.tenantId,
-        actorType: 'staff',
-        actorId: ctx.actor.sub,
-        action: 'invoice.refresh_skipped',
-        entity: 'invoice',
-        entityId: invoiceId(p.studentId, monthOf(p.date)),
-        data: { studentId: p.studentId, month: monthOf(p.date), code: rejection.code },
-      });
-      this.logger.warn(
-        `attendance ${ctx.commandId} (tenant ${ctx.tenantId}): invoice refresh for student ${p.studentId} ${monthOf(p.date)} skipped (${rejection.code}); the mark applied`,
-      );
-    }
+  /** Per-session invoices follow attendance (Task 8), guarded like every money hook. */
+  private async onAttendance(ctx: CommandContext, trigger: string, p: AttendanceKey): Promise<void> {
+    const month = monthOf(p.date);
+    await this.guarded(ctx, { trigger, entity: 'invoice', entityId: invoiceId(p.studentId, month), data: { studentId: p.studentId, month } }, () =>
+      this.repricer.refreshSessions(ctx.trx, ctx.tenantId, p.studentId, month, staff(ctx)),
+    );
+  }
+
+  private async guarded(ctx: CommandContext, skipped: SkippedRefresh, fn: () => Promise<unknown>): Promise<void> {
+    await guardMoneyRefresh(ctx, this.logger, skipped, fn);
   }
 }
