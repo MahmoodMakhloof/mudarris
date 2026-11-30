@@ -215,6 +215,42 @@ export class InvoiceLedger {
   }
 
   /**
+   * Opens a `voided_payment` conflict: money a reopen made stop counting that its sender
+   * never saw (a late payment older than the latest reopen, or a reopen voiding more than
+   * `seenCollected`). Never auto-cleared; staff resolve it.
+   */
+  async raiseVoidedPayment(
+    trx: Transaction<DB>,
+    tenantId: string,
+    actor: AuditActor,
+    c: { studentId: string; invoiceId: string; amount: bigint; paymentEventId: string | null },
+  ): Promise<string> {
+    const id = newId();
+    const amount = formatMoney(c.amount);
+    await trx
+      .insertInto('money_conflicts')
+      .values({
+        id,
+        tenant_id: tenantId,
+        student_id: c.studentId,
+        invoice_id: c.invoiceId,
+        kind: 'voided_payment',
+        amount,
+        payment_event_id: c.paymentEventId,
+      })
+      .execute();
+    await this.audit.record(trx, {
+      tenantId,
+      ...auditActor(actor),
+      action: 'money_conflict.raised',
+      entity: 'money_conflict',
+      entityId: id,
+      data: { kind: 'voided_payment', studentId: c.studentId, invoiceId: c.invoiceId, amount, paymentEventId: c.paymentEventId },
+    });
+    return id;
+  }
+
+  /**
    * Keeps at most one open conflict of `kind` per invoice (overpayment) or per student
    * (credit_overdrawn): opens it when amount > 0, follows the amount while open, and
    * resolves it as `cleared` when the amount returns to 0.

@@ -420,6 +420,50 @@ Result: `applied`, `entityId` = the **new student's id** (not the registration i
 Rejections: `validation_failed`, `forbidden`, `not_found` (registration missing, or group missing or deleted),
 `already_exists` (student id taken).
 
+### `payment.record`
+
+Permission: `collect_payments`
+
+Payload (strict): `studentId` (uuid), `month` (`YYYY-MM`), `amount` (money string, > 0), optional `method`
+(`cash`/`instapay`/`wallet`/`other`, default `cash`), optional `note` (string, trimmed, max 500; empty = none).
+
+Appends one `payment_events` row with `kind: "payment"` and **`id` = the commandId** (the event id; resending the
+command replays it and never adds a second event). `clientTs` is stored as sent; the ordering time is
+`effectiveTs = least(clientTs, server now + 5 minutes)`. If the `(studentId, month)` invoice does not exist it is
+created first from the current billing rules with `origin: "payment"` (an unbillable month gets a `0.00` invoice).
+
+**Money is never refused**: the payment is accepted for a cancelled, holiday, unbillable or soft-deleted-student
+invoice and whatever the tenant's status or plan. Anything above the net becomes `overpaid`, the student's credit and
+an open `overpayment` conflict. A payment whose `effectiveTs` is **before the invoice's `lastReopenTs`** is stored but
+does not count, and raises a `voided_payment` conflict for its amount with `paymentEventId` = this event.
+
+The invoice is then re-derived from all its events (`payment.recorded` audit with `before`/`after`). Two devices
+paying the same invoice offline both count (sums are commutative); arrival order never changes the result.
+
+Constraints: `month` from `2020-01` up to the tenant's current month + 2 (profile time zone). The student must exist
+in the tenant (soft-deleted students are accepted).
+
+Result: `applied`, `entityId` = the invoice id, `data: { status, collected, remaining, overpaid }`.
+Rejections: `validation_failed` (amount, month range), `forbidden`, `not_found` (student).
+
+### `payment.reopen`
+
+Permission: `edit_invoices`
+
+Payload (strict): `studentId` (uuid), `month` (`YYYY-MM`), `seenCollected` (money string: the `collected` the device
+showed when the user reopened), optional `reason` (string, trimmed, max 500).
+
+Appends a `kind: "reopen"` event (`id` = commandId, no amount) at `effectiveTs` (same clamp as `payment.record`). A
+reopen at `R` voids every payment and credit of the invoice with `effectiveTs < R`; events at or after `R` count;
+only the latest reopen matters, so a late-arriving older reopen voids nothing new. If the reopen voids more than
+`seenCollected` (payments the device never saw), a `voided_payment` conflict for the difference is raised
+(`paymentEventId: null`). The invoice is re-derived and audited `payment.reopened` (`before`/`after`, `voided`).
+
+Constraints: same month range as `payment.record`; the invoice must exist.
+
+Result: `applied`, `entityId` = the invoice id, `data: { status, collected, remaining, overpaid }`.
+Rejections: `validation_failed`, `forbidden`, `not_found` (student or invoice).
+
 ## Change feed
 
 `GET /sync/changes?after=<seq>&limit=<n>`
