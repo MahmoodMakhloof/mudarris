@@ -568,6 +568,9 @@ Per invoice, with `fresh` = the current rules for that student-month:
 
 Clients see the outcome through the feed (`invoices`, `invoice_adjustments`).
 
+Every kept-amount rewrite (a per-session count change on an invoice with money on it) is audited
+`invoice.repriced` with `kept: true`, `sessionCount` and `before`/`after`.
+
 ### Per-session invoices (side effect of attendance)
 
 Not a command: `attendance.mark` and `attendance.clear` refresh the student's invoice of `monthOf(date)` **in the
@@ -603,12 +606,14 @@ Permission: `edit_invoices`
 Payload (strict): `{ "id": uuid }` (an `invoice_adjustments` id). Only a `proposed` adjustment of a non-cancelled
 invoice (`invoice.cancel` supersedes the invoice's open proposal): copies its proposed
 pricing, `gross` and `discount` into the invoice, marks it `confirmed` and re-derives the invoice (a lower net over
-what was collected becomes `overpaid`, credit and an `overpayment` conflict). Audited `adjustment.confirmed`
-(`before`/`after`).
+what was collected becomes `overpaid`, credit and an `overpayment` conflict). A **per-session** proposal is priced at
+confirm time from the current session count (`gross = unitPrice x sessionCount`, `sessionCount` written with it), so
+the invoice never holds a gross that disagrees with its count. Audited `adjustment.confirmed` (`before`/`after`,
+`proposedGross`, `appliedGross`, `sessionCount`).
 
 Result: `applied`, `entityId` = the adjustment id, `data: { invoiceId, status, collected, remaining, overpaid }`.
 Rejections: `validation_failed`, `forbidden`, `not_found`, `adjustment_not_open` (confirmed, dismissed or superseded,
-or its invoice is cancelled), `net_would_be_negative` (proposed gross − discount + the invoice's `adjustmentsTotal`
+or its invoice is cancelled), `net_would_be_negative` (proposed gross − discount, per-session as priced at confirm time, + the invoice's `adjustmentsTotal`
 would be below zero: adjust the invoice first, or dismiss).
 
 ### `invoice_adjustment.dismiss`

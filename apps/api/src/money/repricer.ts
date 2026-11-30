@@ -210,7 +210,8 @@ export class Repricer {
       !!opts.attendance &&
       (!!opts.snapshot || !(await trx.selectFrom('invoice_adjustments').select('id').where('invoice_id', '=', id).where('status', '=', 'proposed').executeTakeFirst()));
     if (await skipProposals()) {
-      await this.ledger.recompute(trx, tenantId, id, actor);
+      const { after } = await this.ledger.recompute(trx, tenantId, id, actor);
+      if (keptRepriced) await this.record(trx, tenantId, actor, 'invoice.repriced', 'invoice', id, { ...base, kept: true, sessionCount: count, before, after });
       if (keptRepriced) out.repriced.push(id);
       return;
     }
@@ -274,8 +275,12 @@ export class Repricer {
         out.proposed.push(id);
       }
     }
-    await this.ledger.recompute(trx, tenantId, id, actor);
-    if (keptRepriced) out.repriced.push(id);
+    const { after } = await this.ledger.recompute(trx, tenantId, id, actor);
+    // Carried from Task 7 review: the kept-amount (count) rewrite of a paid invoice is audited.
+    if (keptRepriced) {
+      await this.record(trx, tenantId, actor, 'invoice.repriced', 'invoice', id, { ...base, kept: true, sessionCount: count, before, after });
+      out.repriced.push(id);
+    }
   }
 
   /** Writes a pricing snapshot and its amounts (plus any extra columns) onto the invoice. */

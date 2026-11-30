@@ -8,7 +8,7 @@ import { CommandRegistry } from '../sync/commands/command.registry';
 import { type CommandContext, type CommandHandler, CommandRejection } from '../sync/commands/command.types';
 import { InvoiceLedger, moneyOf } from './invoice-ledger.service';
 import { resultOf, staff } from './money.helpers';
-import type { PricingInputs } from './pricing';
+import { computeInvoiceAmount, type PricingInputs } from './pricing';
 
 const idSchema = z.object({ id: zUuid }).strict();
 
@@ -57,19 +57,27 @@ export class AdjustmentCommands implements OnModuleInit {
         .executeTakeFirstOrThrow();
       // invoice.cancel supersedes open proposals; this is the defensive backstop.
       if (inv.status === 'cancelled') throw new CommandRejection('adjustment_not_open', 'The invoice is cancelled');
-      const resulting = parseMoney(adj.proposed_gross as string) - parseMoney(adj.proposed_discount as string) + parseMoney(inv.adjustments_total);
+      // An open proposal is always kind 'rules', so it carries all proposed_* (CHECK).
+      const pricing = adj.proposed_pricing as PricingInputs;
+      // Carried from Task 7 review: a per-session proposal is priced at confirm time from the
+      // current session count, so gross == unitPrice x session_count always holds (attendance
+      // refreshes open proposals, but a count can still move under one, e.g. an import).
+      let count: number | null = null;
+      let amount = { gross: adj.proposed_gross as string, discount: adj.proposed_discount as string };
+      if (pricing.mode === 'per_session') {
+        count = await this.ledger.sessionCount(trx, adj.student_id, adj.month);
+        amount = computeInvoiceAmount(pricing, count);
+      }
+      const resulting = parseMoney(amount.gross) - parseMoney(amount.discount) + parseMoney(inv.adjustments_total);
       if (resulting < 0n) {
         throw new CommandRejection('net_would_be_negative', 'Confirming would make the invoice net negative with its manual adjustments');
       }
-      // An open proposal is always kind 'rules', so it carries all proposed_* (CHECK).
-      const pricing = adj.proposed_pricing as PricingInputs;
-      const count = pricing.mode === 'per_session' ? await this.ledger.sessionCount(trx, adj.student_id, adj.month) : null;
       await trx
         .updateTable('invoices')
         .set({
           pricing: JSON.stringify(pricing),
-          gross: adj.proposed_gross as string,
-          discount: adj.proposed_discount as string,
+          gross: amount.gross,
+          discount: amount.discount,
           mode: pricing.mode,
           group_id: pricing.groupId,
           session_count: count,
@@ -85,7 +93,17 @@ export class AdjustmentCommands implements OnModuleInit {
         action: 'adjustment.confirmed',
         entity: 'invoice',
         entityId: adj.invoice_id,
-        data: { adjustmentId: adj.id, studentId: adj.student_id, month: adj.month, delta: adj.delta, before: moneyOf(inv), after },
+        data: {
+          adjustmentId: adj.id,
+          studentId: adj.student_id,
+          month: adj.month,
+          delta: adj.delta,
+          proposedGross: adj.proposed_gross,
+          appliedGross: amount.gross,
+          sessionCount: count,
+          before: moneyOf(inv),
+          after,
+        },
       });
       return { entityId: adj.id, data: { invoiceId: adj.invoice_id, ...(await resultOf(trx, adj.invoice_id)) } };
     },

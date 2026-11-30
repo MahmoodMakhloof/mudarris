@@ -111,6 +111,10 @@ describe('per-session invoices follow attendance', () => {
     expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ net: '225.00', collected: '150.00', status: 'partial' });
     expect(await sessionCount(studentId)).toMatchObject({ session_count: 3 });
     expect(await proposals(studentId)).toEqual([]);
+    // Carried fix (a): the kept-amount rewrite of a paid invoice is audited.
+    const repriced = (await audits('invoice.repriced')).map((x) => x.data);
+    expect(repriced.at(-1)).toMatchObject({ before: { net: '150.00', status: 'paid' }, after: { net: '225.00', status: 'partial' }, sessionCount: 3 });
+
     await applied(token, cmd('group.patch', { id: groupId, fields: { pricePerSession: '80.00' } }));
     expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ net: '225.00', status: 'partial' });
     expect(await proposals(studentId)).toEqual([expect.objectContaining({ delta: '15.00', proposed_gross: '240.00', reason: 'group_changed', status: 'proposed' })]);
@@ -122,6 +126,32 @@ describe('per-session invoices follow attendance', () => {
       ['15.00', '240.00', 'group_changed', 'superseded'],
       ['20.00', '320.00', 'group_changed', 'proposed'],
     ]);
+  });
+
+  it('carried fix (b): confirm prices a per-session proposal at the current count (gross == unit x session_count)', async () => {
+    const { a, token, studentId, groupId } = await teacher();
+    const s = await slots(token, groupId, 3);
+    for (const x of s.slice(0, 2)) await mark(token, studentId, x);
+    await pay(token, studentId, '150.00');
+    await applied(token, cmd('group.patch', { id: groupId, fields: { pricePerSession: '80.00' } }));
+    const [p] = (await proposals(studentId)).filter((x) => x.status === 'proposed');
+    expect(p).toMatchObject({ delta: '10.00', proposed_gross: '160.00' });
+
+    // A session the hooks never saw (e.g. a later import): the count moved under the proposal.
+    await tdb.owner.query("insert into attendance (id, tenant_id, student_id, group_id, date, status, marked_by) values ($1, $2, $3, $4, $5, 'present', $6)", [
+      randomUUID(),
+      a.tenantId,
+      studentId,
+      s[2].groupId,
+      s[2].date,
+      a.userId,
+    ]);
+    const ok = await one(token, cmd('invoice_adjustment.confirm', { id: p.id }));
+    expect(ok).toMatchObject({ status: 'applied', data: { remaining: '90.00', status: 'partial' } });
+    expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ gross: '240.00', net: '240.00', collected: '150.00' });
+    expect(await sessionCount(studentId)).toMatchObject({ session_count: 3 });
+    const [confirmed] = (await audits('adjustment.confirmed')).map((x) => x.data);
+    expect(confirmed).toMatchObject({ proposedGross: '160.00', appliedGross: '240.00', sessionCount: 3, after: { net: '240.00' } });
   });
 
   it('clearing every mark of an unpaid month cancels it as no_sessions; a new mark restores it', async () => {
