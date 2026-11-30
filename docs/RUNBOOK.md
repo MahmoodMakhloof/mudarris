@@ -20,6 +20,16 @@ if a required one is missing or invalid):
 | `FORM_TOKEN_SECRET` | yes, at least 32 chars (`openssl rand -hex 32`) | HMAC key for the public registration form tokens (`GET /public/t/:slug/registration-form`). Compose fails fast (`:?`) if unset. |
 | `TURNSTILE_ENABLED` | no, default `false` | `true` makes `POST /public/t/:slug/registrations` require a Cloudflare Turnstile token. |
 | `TURNSTILE_SECRET` | only when `TURNSTILE_ENABLED=true` | Turnstile secret key (from the Cloudflare dashboard) used to verify that token server-side. |
+| `INVOICE_JOB_ENABLED` | no, default `true` | Runs the monthly invoice job inside the API process (first run 30 s after boot, then every interval). |
+| `INVOICE_JOB_INTERVAL_MS` | no, default `3600000` (hourly), at least `60000` | How often the invoice job runs. |
+
+**Invoice job.** Each run walks every tenant (any status, suspended included), one transaction per tenant, and
+creates the missing invoices of active, non-deleted students for the previous month and, from the tenant-local
+`bill_day` (teacher time zone, DST-aware) on, the current month. It never touches an existing invoice (a cancelled one
+stays cancelled), so reruns write nothing. Running several API replicas is safe (tenant seq lock + `ON CONFLICT DO
+NOTHING`), only redundant; one process never overlaps itself. A failing tenant is rolled back and logged
+(`invoice job failed for tenant ...` in `docker compose logs api`), the others continue, and the next hourly run
+retries it. To stop it, set `INVOICE_JOB_ENABLED=false` and restart the api.
 
 Local run without TLS: set `API_DOMAIN=http://localhost`, `HTTP_PORT=8080` in `deploy/.env`, then `deploy/smoke.sh http://localhost:8080`.
 

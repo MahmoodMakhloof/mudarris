@@ -20,7 +20,7 @@ export async function createTestApp(
     trustProxy?: number;
     controllers?: Type<unknown>[];
     providers?: Provider[];
-    /** Env overrides applied after loadEnv() (e.g. TURNSTILE_ENABLED). */
+    /** Env overrides applied after loadEnv() (e.g. TURNSTILE_ENABLED). The invoice job is off unless enabled here. */
     env?: Partial<Env>;
     /** Replaces existing providers (e.g. CLOCK, TURNSTILE_VERIFIER). */
     overrides?: { token: unknown; value: unknown }[];
@@ -28,7 +28,7 @@ export async function createTestApp(
 ): Promise<{ app: INestApplication; rateLimitPrefix: string }> {
   // Unique per app so parallel specs never share rate-limit counters.
   const rateLimitPrefix = `rl-test-${process.pid}-${randomBytes(3).toString('hex')}`;
-  const env = { ...loadEnv(), DATABASE_URL: tdb.appUrl, RATE_LIMIT_PREFIX: rateLimitPrefix, TRUST_PROXY: opts.trustProxy, ...opts.env };
+  const env = { ...loadEnv(), DATABASE_URL: tdb.appUrl, RATE_LIMIT_PREFIX: rateLimitPrefix, TRUST_PROXY: opts.trustProxy, INVOICE_JOB_ENABLED: false, ...opts.env };
   let builder = Test.createTestingModule({
     imports: [AppModule, SyncModule],
     controllers: opts.controllers ?? [],

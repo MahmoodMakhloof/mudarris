@@ -31,6 +31,16 @@ describe('loadEnv', () => {
     expect(loadEnv({ ...valid(), TURNSTILE_ENABLED: 'true', TURNSTILE_SECRET: 's' }).TURNSTILE_ENABLED).toBe(true);
   });
 
+  it('defaults the invoice job to enabled, hourly, and rejects an interval under one minute', () => {
+    expect(loadEnv(valid())).toMatchObject({ INVOICE_JOB_ENABLED: true, INVOICE_JOB_INTERVAL_MS: 3_600_000 });
+    expect(loadEnv({ ...valid(), INVOICE_JOB_ENABLED: 'false', INVOICE_JOB_INTERVAL_MS: '60000' })).toMatchObject({
+      INVOICE_JOB_ENABLED: false,
+      INVOICE_JOB_INTERVAL_MS: 60_000,
+    });
+    expect(() => loadEnv({ ...valid(), INVOICE_JOB_INTERVAL_MS: '59999' })).toThrow(/INVOICE_JOB_INTERVAL_MS/);
+    expect(() => loadEnv({ ...valid(), INVOICE_JOB_ENABLED: 'yes' })).toThrow(/INVOICE_JOB_ENABLED/);
+  });
+
   it('requires a 32+ char FORM_TOKEN_SECRET', () => {
     expect(() => loadEnv({ ...valid(), FORM_TOKEN_SECRET: 'short' })).toThrow(/FORM_TOKEN_SECRET/);
   });

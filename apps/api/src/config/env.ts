@@ -23,6 +23,13 @@ const schema = z
       .default('false')
       .transform((v) => v === 'true'),
     TURNSTILE_SECRET: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(1).optional()),
+    /** In-process monthly invoice job (InvoiceScheduler); on by default. */
+    INVOICE_JOB_ENABLED: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((v) => v === 'true'),
+    /** How often the invoice job runs (ms, at least one minute). */
+    INVOICE_JOB_INTERVAL_MS: z.coerce.number().int().min(60_000).default(3_600_000),
   })
   .refine((e) => !e.TURNSTILE_ENABLED || !!e.TURNSTILE_SECRET, {
     message: 'TURNSTILE_SECRET is required when TURNSTILE_ENABLED=true',

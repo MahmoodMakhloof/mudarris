@@ -544,6 +544,23 @@ is already in `adjustmentsTotal`).
 Result: `applied`, `entityId` = the invoice id, `data: { status, collected, remaining, overpaid }`.
 Rejections: `validation_failed`, `forbidden`, `not_found`.
 
+### Monthly invoice job (server-side)
+
+Not a command. The server creates the month's invoices on its own (hourly, `origin: "job"`, audited
+`invoice.generated` with `actorType: "system"`); clients see them through the `invoices` feed. Per tenant, with
+`today` = the tenant-local date (teacher `timezone`, DST-aware):
+
+- months = the previous month, plus the current month once `day(today) >= billDay`;
+- students: `status: "active"`, not deleted, join month (or the local creation date when `joinDate` is unset) on or
+  before the month; tenant status (trial/suspended/...) does not matter;
+- each `(studentId, month)` is created from the current billing rules exactly like `invoice.create`, except that an
+  unbillable month (a monthly holiday at 0 %, or no group and no private fee) and a per-session month with no sessions get **no** invoice;
+- an existing invoice (any origin, cancelled included) is never touched: a payment, attendance or `invoice.create`
+  that got there first keeps its `origin`, and the job adds nothing. Reruns and concurrent runs create each invoice once.
+
+A late joiner is caught up: on `2026-12-03` a student who joined `2026-11-20` gets a November invoice (half month by
+the threshold rule) and no December one before the bill day.
+
 ### Repricing (side effect of billing edits)
 
 Not a command: these edits reprice existing invoices **in the same command** (they apply or roll back together):
