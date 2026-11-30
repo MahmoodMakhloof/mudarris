@@ -1,3 +1,4 @@
+import { sql, type RawBuilder } from 'kysely';
 import { z } from 'zod';
 
 /** Years the API accepts in any date or timestamp (Postgres rejects year 0; nothing real is outside this). */
@@ -22,4 +23,36 @@ const isoTimestamp = z.iso.datetime({ offset: true });
  */
 export function isValidIsoTimestamp(s: unknown): s is string {
   return typeof s === 'string' && s.length <= 40 && isoTimestamp.safeParse(s).success && isValidIsoDate(s.slice(0, 10));
+}
+
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** True for a month key YYYY-MM with a year in [MIN_YEAR, MAX_YEAR]. Never throws. */
+export function isValidMonth(s: string): boolean {
+  if (typeof s !== 'string' || !MONTH_RE.test(s)) return false;
+  const year = Number(s.slice(0, 4));
+  return year >= MIN_YEAR && year <= MAX_YEAR;
+}
+
+export const zMonth = z.string().refine(isValidMonth, 'must be a month like "2026-11"');
+
+/** The month key of a YYYY-MM-DD date. */
+export const monthOf = (date: string): string => date.slice(0, 7);
+
+/** The month `n` months after `month` (n may be negative). */
+export function addMonths(month: string, n: number): string {
+  const total = Number(month.slice(0, 4)) * 12 + (Number(month.slice(5, 7)) - 1) + n;
+  const y = Math.floor(total / 12);
+  return `${String(y).padStart(4, '0')}-${String((total % 12 + 12) % 12 + 1).padStart(2, '0')}`;
+}
+
+/** Last day of a month as YYYY-MM-DD. */
+export function lastDayOfMonth(month: string): string {
+  const day = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
+  return `${month}-${String(day).padStart(2, '0')}`;
+}
+
+/** SQL fragment: the tenant-local calendar date at `now` (default: the database clock). */
+export function tenantTodaySql(tz: string, now?: string | Date | null): RawBuilder<string> {
+  return sql<string>`((coalesce(${now ?? null}::timestamptz, now())) at time zone ${tz})::date`;
 }

@@ -1,6 +1,7 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { z } from 'zod';
 import { GRADES, STAGES } from '../common/egypt';
+import { zMoney } from '../common/money';
 import { zUuid } from '../common/uuid';
 import { Permission } from '../permissions/permission.enum';
 import { CommandRegistry } from '../sync/commands/command.registry';
@@ -9,7 +10,6 @@ import { FeedRegistry } from '../sync/feed.registry';
 import { GroupsService } from './groups.service';
 
 const uuid = zUuid;
-const money = z.string().regex(/^\d{1,10}(\.\d{1,2})?$/, 'must be a decimal string like "250.00"');
 
 export const scheduleItem = z
   .object({
@@ -28,8 +28,8 @@ const fields = {
   schedule: z.array(scheduleItem).max(14),
   maxStudents: z.number().int().min(1).max(10000),
   billingMode: z.enum(['monthly', 'per_session']),
-  pricePerMonth: money,
-  pricePerSession: money,
+  pricePerMonth: zMoney,
+  pricePerSession: zMoney,
   isOnline: z.boolean(),
   color: z.string().regex(/^#[0-9A-F]{6}$/, 'must be #RRGGBB (uppercase)').nullable(),
   sortOrder: z.number().int().min(0).max(100000),

@@ -2,6 +2,7 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { z } from 'zod';
 import { isValidIsoDate } from '../common/dates';
 import { canonicalEgyptPhone } from '../common/egypt';
+import { zMoney } from '../common/money';
 import { zUuid } from '../common/uuid';
 import { scheduleItem } from '../groups/group.commands';
 import { Permission } from '../permissions/permission.enum';
@@ -10,7 +11,6 @@ import { CommandRejection } from '../sync/commands/command.types';
 import { StudentsService } from './students.service';
 
 const uuid = zUuid;
-const money = z.string().regex(/^\d{1,10}(\.\d{1,2})?$/, 'must be a decimal string like "250.00"');
 const phone = z
   .string()
   .transform((s, ctx) => {
@@ -28,12 +28,12 @@ const fields = {
   parentPhone: phone.nullable(),
   groupId: uuid.nullable(),
   discountType: z.enum(['none', 'sibling', 'free', 'custom']),
-  discountValue: money,
+  discountValue: zMoney,
   discountIsPercent: z.boolean(),
   exemptionReason: text(100).nullable(),
   familyId: uuid.nullable(),
   isPrivate: z.boolean(),
-  customMonthlyFee: money.nullable(),
+  customMonthlyFee: zMoney.nullable(),
   privateSchedule: z.array(scheduleItem).max(14).nullable(),
   notes: text(2000).nullable(),
   joinDate: date,
