@@ -12,10 +12,13 @@ import { MoneyHooks } from './money.hooks';
 import { Repricer } from './repricer';
 import { InvoiceJob } from './invoice-job';
 import { InvoiceScheduler } from './invoice-scheduler';
+import { ReportsController } from './reports.controller';
+import { ReportsService } from './reports.service';
 
 @Module({
   imports: [SyncModule],
-  providers: [InvoiceLedger, Repricer, MoneyFeed, PaymentCommands, InvoiceCommands, AdjustmentCommands, CalendarCommands, CreditCommands, MoneyHooks, InvoiceJob, InvoiceScheduler, { provide: CLOCK, useValue: () => Date.now() }],
+  controllers: [ReportsController],
+  providers: [InvoiceLedger, Repricer, MoneyFeed, PaymentCommands, InvoiceCommands, AdjustmentCommands, CalendarCommands, CreditCommands, MoneyHooks, InvoiceJob, InvoiceScheduler, ReportsService, { provide: CLOCK, useValue: () => Date.now() }],
   exports: [InvoiceLedger, InvoiceJob],
 })
 export class MoneyModule {}

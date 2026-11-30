@@ -1,4 +1,4 @@
-# Mudarris sync protocol (Phase 2a)
+# Mudarris sync protocol (Phases 2a and 2b)
 
 Contract for the Flutter teacher app (Phase 3) and family app (Phase 4) implementers. It describes what the
 server does today, derived from `apps/api/src/sync/**` and the feature `*.commands.ts` files. A drift test
@@ -16,7 +16,7 @@ Errors outside per-command results use `{ "error": { "code": "...", "message": "
 | Thing | Rule |
 |---|---|
 | Ids | uuid. Client-generated ids are sent as uuid (any case accepted; the server lowercases them). Always compare and store ids lowercase. |
-| Money | JSON decimal **strings** matching `^\d{1,10}(\.\d{1,2})?$` (e.g. `"250.00"`). Never floats. |
+| Money | JSON decimal **strings** matching `^\d{1,10}(\.\d{1,2})?$` (e.g. `"250.00"`); signed values (deltas, credit balance) match `^-?\d{1,10}(\.\d{1,2})?$`. Never floats. |
 | Dates | `YYYY-MM-DD`, must be a real calendar date with a year from 1900 to 2999. Session dates mean the calendar day in the tenant time zone (default `Africa/Cairo`). |
 | Timestamps | ISO-8601 with seconds and a `Z` or numeric offset, year 1900 to 2999 (the server sends UTC). |
 | Phones | Stored canonical `^01[0125][0-9]{8}$`. Input accepts spaces, dashes, dots, parentheses, Arabic-Indic and Persian digits, and `+20` / `0020` / `20` prefixes. Anything else is `validation_failed`. Feed data always carries the canonical form. In commands, "no phone" is `null` (or omitting the key): an empty string `""` is **not** a phone and is `validation_failed` (the public registration form is the one exception, where `""` means none). |
@@ -46,7 +46,7 @@ Object payloads are **strict**: an unknown key is `validation_failed`. Strings a
 ```
 
 - `commandId`: client-generated uuid, unique per logical command. `clientTs`: device clock, ISO-8601 with seconds
-  and offset, year 1900 to 2999; stored for audit, **never** used for ordering in this phase.
+  and offset, year 1900 to 2999; stored for audit, and used for ordering **only** by the money commands (`payment.record`, `payment.reopen`; see "Money"), clamped to the server's `now + 5 minutes`. Every other command ignores it for ordering (arrival order decides).
 - `type`: 1 to 100 chars. `payload`: any JSON value (must be present; each type then validates it).
 - A malformed **envelope** is a whole-request `400 validation_failed` and nothing is applied: body not an object,
   `commands` not an array, empty or more than 100 commands, an entry that is not an object, or an entry whose
@@ -150,6 +150,8 @@ Some entities converge across offline devices through a key instead of a server-
   `kind` is the literal `attendance` or `homework`. Reference implementation: `sessionRowId` in
   `apps/api/src/sessions/session-ids.ts` (unit tested). Use this namespace constant verbatim in Dart.
   The mark/clear result `entityId` is this id, and it is the id in the feed.
+- **Invoices** are keyed by `(studentId, month)`; **billing calendar rows** by `month`. See "Money" for the ids and
+  the namespace.
 - **Lessons** converge on `(subject, stage, gradeYear, term, name)` compared case-insensitively on subject and
   name, with null `gradeYear`/`term` equal to each other. Creating a duplicate returns `applied` with the
   **existing** lesson's id as `entityId` and `data.canonicalId`; the client re-keys its local row to that id. The
@@ -741,6 +743,86 @@ percent changes.
 Result: `applied`, `entityId` = `calendarRowId(month)`, `data: { percent, repriced, proposed, cancelled, restored }`
 (invoice counts).
 Rejections: `validation_failed`, `forbidden`.
+
+## Money
+
+Phase 2b: invoices, payments, student credit, repricing proposals, the billing calendar and conflicts. Command
+details are under "Commands"; this section holds the rules that span them.
+
+### Ids
+
+- Invoice id = uuid v5 of `invoice|<studentId lowercase>|<YYYY-MM>`; billing calendar row id = uuid v5 of
+  `billing_calendar|<YYYY-MM>`. Both use the namespace `MONEY_ID_NAMESPACE = 3c9a5e0f-8d27-4b6e-a1f4-52e07b9d6c13`
+  (use verbatim in Dart). Reference: `invoiceId` / `calendarRowId` in `apps/api/src/money/money-ids.ts`. A device that
+  creates an invoice offline and the server job converge on the same id.
+- A payment event's id is the `commandId` of the command that created it, so replays never add a second event.
+
+### Ordering and `clientTs`
+
+Money is the one place the device clock matters. `payment.record` and `payment.reopen` order by
+`effectiveTs = least(clientTs, server now + 5 minutes)`: a clock running ahead cannot place an event in the future
+beyond five minutes. A reopen at `R` voids the invoice's payment and credit events with `effectiveTs < R`; events
+at or after `R` count; only the latest reopen matters. Payments among themselves are sums and commute, so the
+invoice state is a pure function of its event set, whatever the arrival order.
+
+### Deriving state on the device
+
+The `invoices` row already carries the derived money (`collected`, `overpaid`, `remaining`, `status`); never
+recompute it from events. Two things are derived locally:
+
+- **`counted`** (per `payment_events` row, for display): a `payment`/`credit` event counts iff the invoice's
+  `lastReopenTs` is null or `effectiveTs >= lastReopenTs`. `reopen` and `refund` events are never summed.
+- **`overdue`** (per invoice): never stored and never in the feed, because a time-based flip would produce no feed
+  entry. An invoice is overdue iff `status` is `pending` or `partial` and tenant-local today
+  `> dueOn + billing.graceDays` (`dueOn` = last day of the month; `graceDays` from `teacher_profiles`). Cancelled
+  and paid invoices are never overdue. The server derives it the same way for `GET /reports/money`.
+
+### Rules every client must follow
+
+- **A payment is always a delta**: send the amount just collected, never a running total or "new collected". Two
+  devices collecting offline then both count. To correct a mistake use `payment.reopen`, not a smaller payment.
+- **`seenCollected`** on `payment.reopen` is the `collected` the device displayed when the user pressed reopen.
+  Cash that was recorded (by any device) but that this device never saw, and that the reopen voids, raises a
+  `voided_payment` conflict with that amount; the teacher then acknowledges it or restores it
+  (`money_conflict.resolve`). A late payment older than a reopen is stored, not counted, and raises the same
+  conflict.
+- **Never refuse money**: a payment is accepted for a cancelled, holiday, unbillable or soft-deleted-student
+  invoice, and whatever the tenant's status (`trial`/`past_due`/`suspended`) or plan limits. The excess becomes
+  student credit plus an `overpayment` conflict. A client must never block or drop a queued payment locally.
+- Credit is applied (`credit.apply`) or returned (`credit.refund`) only by explicit command. A reopen may take the
+  balance negative, which raises a `credit_overdrawn` conflict instead of refusing the reopen.
+- Paid invoices keep their pricing snapshot; fee/discount changes on them arrive as `invoice_adjustments` with
+  `status: "proposed"` for the teacher to confirm or dismiss.
+
+### Rejection codes added by money
+
+`not_billable` (nothing can be billed for that student/month), `invoice_has_payments` (cancel while cash is
+collected), `adjustment_not_open` (confirm/dismiss a decided or superseded proposal), `insufficient_credit`,
+`exceeds_remaining` (`credit.apply` above the invoice's remaining), `conflict_not_open`. Money commands are never
+rejected for tenant status or plan.
+
+### Server-side behaviour
+
+Invoices are also created by the monthly job (see "Monthly invoice job") and repriced by billing edits and
+attendance (see "Repricing" and "Per-session invoices"); all of it reaches devices through the feed.
+
+### Month report: GET /reports/money?month=YYYY-MM
+
+Permission: `view_reports`. REST read (not a command, not in the feed) for the teacher home screen. A malformed or
+out-of-range month is `400 validation_failed`.
+
+```json
+{ "month": "2026-11", "expected": "600.00", "collected": "350.00", "outstanding": "250.00",
+  "overdueOutstanding": "100.00", "creditTotal": "50.00",
+  "counts": { "invoices": 4, "paid": 1, "partial": 1, "pending": 1, "overdue": 1, "cancelled": 1 } }
+```
+
+All money values are strings. Over the month's non-cancelled invoices: `expected` = Σ `net`; `collected` =
+Σ `min(collected, net)` (overpayment is credit, not month collection); `outstanding` = Σ `max(0, net − collected)`;
+so `expected = collected + outstanding` always. `overdueOutstanding` is `outstanding` restricted to overdue
+invoices. `creditTotal` = Σ positive student credit balances of the whole tenant (not month-specific). `counts`:
+`invoices` = non-cancelled; `paid`, `partial`, `pending` and `overdue` partition them (an overdue invoice counts only
+as `overdue`); `cancelled` is counted separately.
 
 ## Change feed
 
