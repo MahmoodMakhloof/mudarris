@@ -109,7 +109,7 @@ export class CommandsService {
     return { results, seq };
   }
 
-  /** Runs one command's checks and handler; throws CommandRejection / pg errors to reject. */
+  /** Runs one command's checks, handler and after-apply hooks; throws CommandRejection / pg errors to reject. */
   private async applyOne(trx: Transaction<DB>, actor: AccessClaims, c: CommandInput): Promise<Stored> {
     if (c.invalid !== undefined) throw new CommandRejection('validation_failed', c.invalid);
     const handler = this.registry.get(c.type);
@@ -125,10 +125,10 @@ export class CommandsService {
     if (handler.permission !== null && actor.role !== 'owner' && !actor.perms.includes(handler.permission)) {
       throw new CommandRejection('forbidden', 'You do not have permission for this command');
     }
-    const r = await handler.apply(
-      { trx, tenantId: actor.tid, actor, commandId: c.commandId, clientTs: new Date(c.clientTs), audit: this.audit },
-      parsed.data,
-    );
+    const ctx = { trx, tenantId: actor.tid, actor, commandId: c.commandId, clientTs: new Date(c.clientTs), audit: this.audit };
+    const r = await handler.apply(ctx, parsed.data);
+    // Same savepoint: a hook's rejection or failure undoes the handler's writes too (R4).
+    for (const hook of this.registry.hooksFor(c.type)) await hook(ctx, parsed.data, r);
     return {
       commandId: c.commandId,
       status: 'applied',

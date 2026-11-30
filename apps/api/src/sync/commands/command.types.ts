@@ -49,6 +49,14 @@ export interface CommandHandler<P = unknown> {
   apply(ctx: CommandContext, payload: P): Promise<{ entityId?: string; data?: object }>;
 }
 
+/**
+ * Runs after a command's handler, inside the same savepoint (its writes commit or roll back
+ * with the handler's). Throwing CommandRejection rejects the whole command; any other error
+ * is a retry. Never runs on replay. Lets a module react to another module's command without
+ * that module knowing (e.g. money repricing after group.patch).
+ */
+export type AfterApplyHook = (ctx: CommandContext, payload: unknown, result: { entityId?: string; data?: object }) => Promise<void>;
+
 /** Thrown by a handler to reject its command with a stable code (stored; replay returns it). */
 export class CommandRejection extends Error {
   constructor(
