@@ -24,7 +24,9 @@ const envelopeSchema = z.object({
 /** Per-command checks; returns the problems (empty = valid). */
 function commandProblems(c: Record<string, unknown>): string[] {
   const problems: string[] = [];
-  if (typeof c.type !== 'string' || c.type.length < 1 || c.type.length > 100) problems.push('type: must be a string of 1 to 100 chars');
+  if (typeof c.type !== 'string' || c.type.length < 1 || c.type.length > 100 || c.type.includes('\u0000')) {
+    problems.push('type: must be a string of 1 to 100 chars without NUL');
+  }
   if (c.payload === undefined) problems.push('payload: required');
   if (!isValidIsoTimestamp(c.clientTs)) problems.push('clientTs: must be an ISO-8601 timestamp with offset (years 1900-2999)');
   return problems;
@@ -35,7 +37,8 @@ function toCommandInput(c: Record<string, unknown> & { commandId: string }): Com
   const problems = commandProblems(c);
   return {
     commandId: c.commandId,
-    type: typeof c.type === 'string' ? c.type : '',
+    // Postgres text cannot hold NUL: store a sanitised type so store() can never fail the batch.
+    type: typeof c.type === 'string' ? c.type.replaceAll('\u0000', '\uFFFD') : '',
     payload: c.payload,
     // An invalid clientTs is never sent to Postgres; the receipt time is stored instead.
     clientTs: isValidIsoTimestamp(c.clientTs) ? c.clientTs : new Date().toISOString(),

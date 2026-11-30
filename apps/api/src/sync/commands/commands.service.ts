@@ -19,7 +19,7 @@ export const payloadHash = (type: string, payload: unknown): Buffer =>
  * CommandRejection, a 4xx HttpException from reused service code (R8), or a mapped pg
  * error; else null (= retry). 408 and 429 are transient (timeout / rate limit), so retry.
  */
-function toRejection(err: unknown): { code: string; message: string } | null {
+function toRejection(err: unknown, log: (sqlState: string) => void): { code: string; message: string } | null {
   if (err instanceof CommandRejection) return { code: err.code, message: err.message };
   if (err instanceof HttpException) {
     const status = err.getStatus();
@@ -29,7 +29,9 @@ function toRejection(err: unknown): { code: string; message: string } | null {
     const code = typeof b.code === 'string' ? b.code : typeof b.error?.code === 'string' ? b.error.code : 'validation_failed';
     return { code, message: err.message };
   }
-  return mapPgError(err);
+  const mapped = mapPgError(err);
+  if (mapped) log(String((err as { code: unknown }).code));
+  return mapped;
 }
 
 type Stored = Omit<CommandResult, 'replayed'> & { status: 'applied' | 'rejected' };
@@ -84,7 +86,9 @@ export class CommandsService {
           await this.store(trx, actor, c, hash, stored);
         } catch (err) {
           await sql`rollback to savepoint c`.execute(trx);
-          const rejection = toRejection(err);
+          const rejection = toRejection(err, (sqlState) =>
+            this.logger.warn(`command ${c.type} ${c.commandId} (tenant ${tenantId}) rejected from Postgres error SQLSTATE ${sqlState}`),
+          );
           if (!rejection) {
             this.logger.error(
               `command ${c.type} ${c.commandId} (tenant ${tenantId}) failed; it and ${commands.length - i - 1} later command(s) get retry: ${

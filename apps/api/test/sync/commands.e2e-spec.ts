@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { INestApplication, Injectable, OnModuleInit } from '@nestjs/common';
+import { INestApplication, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import Redis from 'ioredis';
 import request from 'supertest';
 import { sql } from 'kysely';
@@ -389,5 +389,41 @@ describe('POST /sync/commands', () => {
     expect((await counts(a.tenantId)).commands).toBe(1);
     const r2 = await postCommands(app, a.accessToken, [c]);
     expect(r2.body.results).toEqual([{ ...r1.body.results[0], replayed: true }]);
+  });
+
+  it('a type containing NUL is a per-command validation_failed, stored without raw NUL, replay-stable (R3)', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const id = await addStudent(a.accessToken, 'Omar');
+    const bad = cmd('a\u0000b', {});
+    const good = cmd('student.patch', { id, fields: { name: 'Omar Ali' } });
+    const r1 = await postCommands(app, a.accessToken, [bad, good]);
+    expect(r1.status).toBe(200);
+    expect(r1.body.results.map((x) => [x.status, x.code])).toEqual([
+      ['rejected', 'validation_failed'],
+      ['applied', undefined],
+    ]);
+    const stored = await tdb.owner.query('select type, result::text as result from sync_commands where command_id = $1', [bad.commandId]);
+    expect(stored.rows).toHaveLength(1);
+    expect(stored.rows[0].type).not.toContain('\u0000');
+    expect(stored.rows[0].result).not.toContain('\\u0000');
+    const r2 = await postCommands(app, a.accessToken, [bad, good]);
+    expect(r2.status).toBe(200);
+    expect(r2.body.results).toEqual(r1.body.results.map((x) => ({ ...x, replayed: true })));
+  });
+
+  it('logs a pg-mapped rejection at warn with SQLSTATE and command type, no payload (R3)', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      const r = await postCommands(app, a.accessToken, [cmd('test.year_zero', { secret: 'PAYLOAD-MARKER' })]);
+      expect(r.body.results[0]).toMatchObject({ status: 'rejected', code: 'validation_failed' });
+      const lines = warn.mock.calls.map((c) => String(c[0]));
+      const line = lines.find((l) => l.includes('22008'));
+      expect(line).toBeDefined();
+      expect(line).toContain('test.year_zero');
+      expect(lines.join('\n')).not.toContain('PAYLOAD-MARKER');
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
