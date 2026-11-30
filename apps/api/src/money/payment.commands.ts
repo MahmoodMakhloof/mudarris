@@ -10,7 +10,6 @@ import { CommandRegistry } from '../sync/commands/command.registry';
 import { type CommandContext, type CommandHandler, CommandRejection } from '../sync/commands/command.types';
 import { type AuditActor, InvoiceLedger } from './invoice-ledger.service';
 import { type LedgerEvent, voidedBy } from './ledger';
-import { invoiceId } from './money-ids';
 
 /** Earliest month any money command may name. */
 export const MIN_MONEY_MONTH = '2020-01';
@@ -105,6 +104,14 @@ export class PaymentCommands implements OnModuleInit {
     this.commands.register(this.reopen as CommandHandler);
   }
 
+  /** The (student, month) invoice id, created (even unbillable) when missing. */
+  private async ensure(ctx: CommandContext, studentId: string, month: string): Promise<string> {
+    const ensured = await this.ledger.ensureInvoice(ctx.trx, ctx.tenantId, studentId, month, 'payment', { allowUnbillable: true, actor: staff(ctx) });
+    // With allowUnbillable ensureInvoice always yields an invoice; never let a surprise become a 500/retry loop.
+    if (!ensured) throw new CommandRejection('not_billable', 'No invoice could be created for this month');
+    return ensured.id;
+  }
+
   readonly record: CommandHandler<z.infer<typeof recordSchema>> = {
     type: 'payment.record',
     permission: Permission.CollectPayments,
@@ -114,10 +121,7 @@ export class PaymentCommands implements OnModuleInit {
       await assertStudent(trx, p.studentId);
       await assertMoneyMonth(trx, p.month);
       // Never refuse money: a missing, unbillable or cancelled invoice still takes the payment.
-      const ensured = await this.ledger.ensureInvoice(trx, tenantId, p.studentId, p.month, 'payment', { allowUnbillable: true, actor: staff(ctx) });
-      const id = ensured?.id ?? invoiceId(p.studentId, p.month);
-      const inv = await trx.selectFrom('invoices').select(['last_reopen_ts']).where('id', '=', id).executeTakeFirstOrThrow();
-
+      const id = await this.ensure(ctx, p.studentId, p.month);
       const effective = await effectiveTs(trx, ctx.clientTs);
       await trx
         .insertInto('payment_events')
@@ -137,16 +141,8 @@ export class PaymentCommands implements OnModuleInit {
         })
         .execute();
 
-      // Older than the latest reopen: stored, not counted, and flagged for staff.
-      if (inv.last_reopen_ts && effective.getTime() < inv.last_reopen_ts.getTime()) {
-        await this.ledger.raiseVoidedPayment(trx, tenantId, staff(ctx), {
-          studentId: p.studentId,
-          invoiceId: id,
-          amount: parseMoney(p.amount),
-          paymentEventId: ctx.commandId,
-        });
-      }
-
+      // A payment older than the latest reopen is stored but not counted; recompute derives
+      // the invoice's voided_payment conflict from the event set (R7).
       const { before, after } = await this.ledger.recompute(trx, tenantId, id, staff(ctx));
       await ctx.audit.record(trx, {
         tenantId,
@@ -169,9 +165,9 @@ export class PaymentCommands implements OnModuleInit {
       const { trx, tenantId } = ctx;
       await assertStudent(trx, p.studentId);
       await assertMoneyMonth(trx, p.month);
-      const id = invoiceId(p.studentId, p.month);
-      const inv = await trx.selectFrom('invoices').select(['last_reopen_ts']).where('id', '=', id).executeTakeFirst();
-      if (!inv) throw new CommandRejection('not_found', 'Invoice not found');
+      // R8: a reopen of a month whose invoice this server has not created yet creates it (no lost reopen).
+      const id = await this.ensure(ctx, p.studentId, p.month);
+      const inv = await trx.selectFrom('invoices').select(['last_reopen_ts']).where('id', '=', id).executeTakeFirstOrThrow();
 
       const effective = await effectiveTs(trx, ctx.clientTs);
       const voided = voidedBy(effective, await ledgerEvents(trx, id), inv.last_reopen_ts);
@@ -187,18 +183,14 @@ export class PaymentCommands implements OnModuleInit {
           amount: null,
           method: null,
           note: p.reason,
+          seen_collected: p.seenCollected,
           client_ts: ctx.clientTs,
           effective_ts: effective,
           actor_id: ctx.actor.sub,
         })
         .execute();
 
-      // Payments the reopening device never saw are voided too: flag the difference.
-      const seen = parseMoney(p.seenCollected);
-      if (voided > seen) {
-        await this.ledger.raiseVoidedPayment(trx, tenantId, staff(ctx), { studentId: p.studentId, invoiceId: id, amount: voided - seen, paymentEventId: null });
-      }
-
+      // Payments it voided beyond seenCollected become the derived voided_payment conflict (recompute, R7).
       const { before, after } = await this.ledger.recompute(trx, tenantId, id, staff(ctx));
       await ctx.audit.record(trx, {
         tenantId,
@@ -211,7 +203,7 @@ export class PaymentCommands implements OnModuleInit {
           studentId: p.studentId,
           month: p.month,
           reopenEventId: ctx.commandId,
-          seenCollected: p.seenCollected,
+          seenCollected: formatMoney(parseMoney(p.seenCollected)),
           voided: formatMoney(voided),
           reason: p.reason,
           before,

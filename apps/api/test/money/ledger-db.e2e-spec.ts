@@ -66,7 +66,7 @@ describe('invoice ledger (DB)', () => {
   async function addEvent(
     trx: Transaction<DB>,
     tenantId: string,
-    e: { studentId: string; invoiceId: string | null; month?: string; kind: 'payment' | 'credit' | 'reopen' | 'refund'; amount: string | null; ts: string; actorId: string },
+    e: { studentId: string; invoiceId: string | null; month?: string; kind: 'payment' | 'credit' | 'reopen' | 'refund'; amount: string | null; seen?: string; ts: string; actorId: string },
   ): Promise<string> {
     const id = randomUUID();
     await trx
@@ -80,6 +80,7 @@ describe('invoice ledger (DB)', () => {
         kind: e.kind,
         amount: e.amount,
         method: e.kind === 'payment' ? 'cash' : null,
+        seen_collected: e.kind === 'reopen' ? (e.seen ?? '0.00') : null,
         client_ts: e.ts,
         effective_ts: e.ts,
         actor_id: e.actorId,
@@ -202,7 +203,7 @@ describe('invoice ledger (DB)', () => {
   it('a reopen voiding both payments clears the overpayment conflict and the credit', async () => {
     const { a, studentId, inv, actor } = await overpaid();
     await run(a.tenantId, async (trx) => {
-      await addEvent(trx, a.tenantId, { studentId, invoiceId: inv.id, kind: 'reopen', amount: null, ts: '2026-11-26T09:00:00Z', actorId: a.userId });
+      await addEvent(trx, a.tenantId, { studentId, invoiceId: inv.id, kind: 'reopen', amount: null, seen: '500.00', ts: '2026-11-26T09:00:00Z', actorId: a.userId });
       return ledger.recompute(trx, a.tenantId, inv.id, actor);
     });
     expect((await tdb.owner.query('select status, collected, overpaid, last_reopen_ts from invoices')).rows).toEqual([
@@ -228,7 +229,7 @@ describe('invoice ledger (DB)', () => {
 
     // Reopening December voids the credit event → balance back to 50.00, conflict cleared.
     await run(a.tenantId, async (trx) => {
-      await addEvent(trx, a.tenantId, { studentId, invoiceId: dec.id, month: '2026-12', kind: 'reopen', amount: null, ts: '2026-12-02T09:00:00Z', actorId: a.userId });
+      await addEvent(trx, a.tenantId, { studentId, invoiceId: dec.id, month: '2026-12', kind: 'reopen', amount: null, seen: '100.00', ts: '2026-12-02T09:00:00Z', actorId: a.userId });
       await ledger.recompute(trx, a.tenantId, dec.id, actor);
     });
     expect((await tdb.owner.query('select balance from student_credits')).rows).toEqual([{ balance: '50.00' }]);
@@ -254,7 +255,7 @@ describe('invoice ledger (DB)', () => {
 
     const pay = money.find((c) => c.entity === 'payment_events' && c.id === paymentIds[0])!;
     expect(pay.data).toEqual({
-      id: paymentIds[0], studentId, invoiceId: inv.id, month: '2026-11', kind: 'payment', amount: '250.00', method: 'cash', note: null,
+      id: paymentIds[0], studentId, invoiceId: inv.id, month: '2026-11', kind: 'payment', amount: '250.00', method: 'cash', note: null, seenCollected: null,
       clientTs: '2026-11-25T09:00:00.000Z', effectiveTs: '2026-11-25T09:00:00.000Z', receivedAt: expect.any(String), actorId: a.userId,
     });
     expect(money.find((c) => c.entity === 'student_credits')).toMatchObject({ id: studentId, data: { studentId, balance: '250.00' } });

@@ -59,7 +59,7 @@ export async function loadInvoiceViews(trx: Transaction<DB>, ids: string[]): Pro
 // ---- payment events ------------------------------------------------------------------
 
 export const PAYMENT_EVENT_COLUMNS = [
-  'id', 'student_id', 'invoice_id', 'month', 'kind', 'amount', 'method', 'note', 'client_ts', 'effective_ts', 'received_at', 'actor_id',
+  'id', 'student_id', 'invoice_id', 'month', 'kind', 'amount', 'method', 'note', 'seen_collected', 'client_ts', 'effective_ts', 'received_at', 'actor_id',
 ] as const;
 
 export function paymentEventView(r: Selectable<Pick<PaymentEventsTable, (typeof PAYMENT_EVENT_COLUMNS)[number]>>) {
@@ -72,6 +72,7 @@ export function paymentEventView(r: Selectable<Pick<PaymentEventsTable, (typeof 
     amount: r.amount,
     method: r.method,
     note: r.note,
+    seenCollected: r.seen_collected,
     clientTs: r.client_ts.toISOString(),
     effectiveTs: r.effective_ts.toISOString(),
     receivedAt: r.received_at.toISOString(),

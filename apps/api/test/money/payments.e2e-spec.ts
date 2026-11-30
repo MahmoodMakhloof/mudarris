@@ -3,9 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import Redis from 'ioredis';
 import { addMonths } from '../../src/common/dates';
 import { loadEnv } from '../../src/config/env';
-import { InvoiceLedger } from '../../src/money/invoice-ledger.service';
 import { calendarRowId, invoiceId } from '../../src/money/money-ids';
-import { SyncWriter } from '../../src/sync/sync-writer';
 import { createTestApp } from '../support/app';
 import { createTestDb, TestDb } from '../support/db';
 import { currentCairoMonth, invoiceOf, seedBillableStudent } from '../support/money';
@@ -141,19 +139,22 @@ describe('payment.record / payment.reopen', () => {
     P2: pay(studentId, '50.00', { clientTs: at('09:30') }),
   });
 
-  it('Review Focus 2: P0, P1, late reopen R, then P2 older than R → collected 200.00 partial; one voided_payment 50.00 naming P2', async () => {
+  it('Review Focus 2: P0, P1, late reopen R, then P2 older than R → collected 200.00 partial; one derived voided_payment 50.00', async () => {
     const { a, studentId } = await teacher('a@mail.com', '300.00');
     const c = focus2(studentId);
     expect(await one(a.accessToken, c.P0)).toMatchObject({ status: 'applied', data: { status: 'partial', collected: '100.00' } });
     expect(await one(a.accessToken, c.P1)).toMatchObject({ status: 'applied', data: { status: 'paid', collected: '300.00' } });
     expect(await one(a.accessToken, c.R)).toMatchObject({ status: 'applied', data: { status: 'partial', collected: '200.00' } });
-    // R saw exactly what it voided (P0 = 100.00): no conflict.
+    // R saw exactly what it voided so far (P0 = 100.00): no conflict yet.
     expect(await conflicts('voided_payment')).toEqual([]);
     expect(await one(a.accessToken, c.P2)).toMatchObject({ status: 'applied', data: { status: 'partial', collected: '200.00', remaining: '100.00' } });
 
     expect(await invoiceOf(tdb, a.tenantId, studentId, month)).toMatchObject({ collected: '200.00', status: 'partial', last_reopen_ts: new Date(at('10:00')) });
     expect(await count('select 1 from payment_events')).toBe(4);
-    expect(await conflicts('voided_payment')).toEqual([{ amount: '50.00', payment_event_id: c.P2.commandId, status: 'open' }]);
+    // R7: derived per invoice from the event set: R voids P0 + P2 = 150.00 but saw 100.00.
+    expect(await conflicts('voided_payment')).toEqual([{ amount: '50.00', payment_event_id: null, status: 'open' }]);
+    const reopenRow = await tdb.owner.query("select seen_collected from payment_events where kind = 'reopen'");
+    expect(reopenRow.rows).toEqual([{ seen_collected: '100.00' }]);
     const audit = await tdb.owner.query("select data from audit_log where action = 'payment.reopened'");
     expect(audit.rows).toEqual([
       {
@@ -167,7 +168,7 @@ describe('payment.record / payment.reopen', () => {
     ]);
   });
 
-  it('Review Focus 2: every arrival order of {P0, P1, R, P2} gives the same derived invoice state', async () => {
+  it('Review Focus 2: every arrival order of {P0, P1, R, P2} gives the same invoice state and the same open conflicts', async () => {
     const a = await signupTeacher(app, 'a@mail.com');
     const perms = (xs: string[]): string[][] => (xs.length <= 1 ? [xs] : xs.flatMap((x, i) => perms([...xs.slice(0, i), ...xs.slice(i + 1)]).map((p) => [x, ...p])));
     const orders = perms(['P0', 'P1', 'R', 'P2']);
@@ -175,14 +176,21 @@ describe('payment.record / payment.reopen', () => {
     const states = new Set<string>();
     for (const order of orders) {
       const { studentId } = await seedBillableStudent(app, a.accessToken, { price: '300.00' });
-      // The invoice exists before any of them arrives (issued by the job), so R never misses it.
-      await app.get(SyncWriter).run(a.tenantId, (trx) => app.get(InvoiceLedger).ensureInvoice(trx, a.tenantId, studentId, month, 'job'));
+      // No invoice beforehand: whichever command arrives first creates it (R8 for a reopen).
       const c = focus2(studentId) as Record<string, CommandInput>;
       for (const k of order) expect(await one(a.accessToken, c[k])).toMatchObject({ status: 'applied' });
       const inv = (await invoiceOf(tdb, a.tenantId, studentId, month))!;
-      states.add(JSON.stringify({ collected: inv.collected, overpaid: inv.overpaid, status: inv.status, lastReopen: inv.last_reopen_ts?.toISOString() }));
+      const open = await tdb.owner.query(
+        "select kind, amount from money_conflicts where student_id = $1 and status = 'open' order by kind, amount",
+        [studentId],
+      );
+      states.add(
+        JSON.stringify({ collected: inv.collected, overpaid: inv.overpaid, status: inv.status, lastReopen: inv.last_reopen_ts?.toISOString(), open: open.rows }),
+      );
     }
-    expect([...states]).toEqual([JSON.stringify({ collected: '200.00', overpaid: '0.00', status: 'partial', lastReopen: at('10:00') })]);
+    expect([...states]).toEqual([
+      JSON.stringify({ collected: '200.00', overpaid: '0.00', status: 'partial', lastReopen: at('10:00'), open: [{ kind: 'voided_payment', amount: '50.00' }] }),
+    ]);
   });
 
   it('a reopen that voids payments the device never saw raises voided_payment for the difference', async () => {
@@ -191,8 +199,29 @@ describe('payment.record / payment.reopen', () => {
     const r = await one(a.accessToken, reopen(studentId, '0.00'));
     expect(r).toMatchObject({ status: 'applied', entityId: invoiceId(studentId, month), data: { status: 'pending', collected: '0.00', remaining: '250.00' } });
     expect(await conflicts('voided_payment')).toEqual([{ amount: '100.00', payment_event_id: null, status: 'open' }]);
-    const ev = await tdb.owner.query("select amount, method, month from payment_events where kind = 'reopen'");
-    expect(ev.rows).toEqual([{ amount: null, method: null, month }]);
+    const ev = await tdb.owner.query("select amount, method, month, seen_collected from payment_events where kind = 'reopen'");
+    expect(ev.rows).toEqual([{ amount: null, method: null, month, seen_collected: '0.00' }]);
+  });
+
+  it('R8: a reopen for a month with no invoice creates it (origin payment) and is applied, not lost', async () => {
+    const { a, studentId } = await teacher();
+    const prev = currentCairoMonth(-1);
+    expect(await invoiceOf(tdb, a.tenantId, studentId, prev)).toBeUndefined();
+    const r = await one(a.accessToken, reopen(studentId, '0.00', { month: prev }));
+    expect(r).toMatchObject({ status: 'applied', entityId: invoiceId(studentId, prev), data: { status: 'pending', collected: '0.00', remaining: '250.00' } });
+    expect(await invoiceOf(tdb, a.tenantId, studentId, prev)).toMatchObject({ origin: 'payment', net: '250.00', status: 'pending' });
+    expect(await count("select 1 from payment_events where kind = 'reopen' and month = $1", [prev])).toBe(1);
+    expect(await conflicts('voided_payment')).toEqual([]);
+  });
+
+  it('the same commandId with a different payload is command_id_reused and records nothing', async () => {
+    const { a, studentId } = await teacher();
+    const first = pay(studentId, '100.00');
+    expect(await one(a.accessToken, first)).toMatchObject({ status: 'applied' });
+    const reused = await one(a.accessToken, pay(studentId, '120.00', { commandId: first.commandId }));
+    expect(reused).toMatchObject({ commandId: first.commandId, status: 'rejected', code: 'command_id_reused' });
+    expect((await tdb.owner.query('select amount from payment_events')).rows).toEqual([{ amount: '100.00' }]);
+    expect(await invoiceOf(tdb, a.tenantId, studentId, month)).toMatchObject({ collected: '100.00' });
   });
 
   it('clamps a future client clock: effective_ts ≤ received_at + 5 min; client_ts is kept as sent', async () => {
@@ -223,8 +252,6 @@ describe('payment.record / payment.reopen', () => {
     const randomReopen = await one(a.accessToken, reopen(randomUUID(), '0.00'));
     expect(foreignReopen).toMatchObject({ status: 'rejected', code: 'not_found' });
     expect(JSON.stringify(strip(foreignReopen))).toBe(JSON.stringify(strip(randomReopen)));
-    // An existing student with no invoice for that month cannot be reopened.
-    expect(await one(a.accessToken, reopen(studentId, '0.00', { month: currentCairoMonth(-1) }))).toMatchObject({ status: 'rejected', code: 'not_found' });
     expect(await count('select 1 from payment_events where tenant_id = $1', [b.a.tenantId])).toBe(0);
 
     const assistant = await staffSession(app, a.accessToken, { email: 'as@mail.com', role: 'assistant' });

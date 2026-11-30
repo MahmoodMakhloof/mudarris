@@ -1,4 +1,4 @@
-import { deriveInvoiceState, displayStatus, LedgerEvent, voidedBy } from './ledger';
+import { deriveInvoiceState, displayStatus, LedgerEvent, unseenVoided, voidedBy } from './ledger';
 
 const at = (iso: string): Date => new Date(iso);
 const pay = (id: string, amount: bigint, ts: string): LedgerEvent => ({ id, kind: 'payment', amount, effectiveTs: at(ts) });
@@ -154,5 +154,38 @@ describe('displayStatus', () => {
     expect(displayStatus('pending', '2028-02-28', 1, '2028-03-01')).toBe('overdue');
     expect(displayStatus('pending', '2026-12-31', 3, '2027-01-03')).toBe('pending');
     expect(displayStatus('pending', '2026-12-31', 3, '2027-01-04')).toBe('overdue');
+  });
+});
+
+describe('unseenVoided (voided_payment conflict amount)', () => {
+  const seenReopen = (id: string, ts: string, seen: bigint): LedgerEvent => ({ id, kind: 'reopen', amount: null, effectiveTs: at(ts), seenCollected: seen });
+  const P0 = pay('p0', 10000n, '2026-11-01T09:00:00Z');
+  const P1 = pay('p1', 20000n, '2026-11-01T12:00:00Z');
+  const R = seenReopen('r', '2026-11-01T10:00:00Z', 10000n);
+  const P2 = pay('p2', 5000n, '2026-11-01T09:30:00Z');
+
+  it('Review Focus 2: R saw P0 (100.00) but also voids the late P2 → 50.00, identical for all 24 arrival orders', () => {
+    for (const order of permutations([P0, P1, R, P2])) expect(unseenVoided(order)).toBe(5000n);
+    expect(unseenVoided([P0, P1, R])).toBe(0n);
+  });
+
+  it('no reopen → 0; a reopen that saw nothing voids everything older', () => {
+    expect(unseenVoided([P0, P1])).toBe(0n);
+    expect(unseenVoided([P0, seenReopen('r0', '2026-11-01T10:00:00Z', 0n)])).toBe(10000n);
+  });
+
+  it('two reopens: each covers its own window [previous reopen, reopen)', () => {
+    const events = [
+      P0, // window of r1
+      seenReopen('r1', '2026-11-01T10:00:00Z', 10000n),
+      pay('p3', 7000n, '2026-11-01T10:30:00Z'), // window of r2, seen
+      pay('p4', 3000n, '2026-11-01T10:45:00Z'), // window of r2, unseen
+      seenReopen('r2', '2026-11-01T11:00:00Z', 7000n),
+    ];
+    for (const order of permutations(events)) expect(unseenVoided(order)).toBe(3000n);
+  });
+
+  it('a reopen without seenCollected is a corrupt ledger', () => {
+    expect(() => unseenVoided([reopen('r', '2026-11-01T10:00:00Z')])).toThrow(/seenCollected/);
   });
 });

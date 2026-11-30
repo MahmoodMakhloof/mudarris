@@ -435,7 +435,8 @@ created first from the current billing rules with `origin: "payment"` (an unbill
 **Money is never refused**: the payment is accepted for a cancelled, holiday, unbillable or soft-deleted-student
 invoice and whatever the tenant's status or plan. Anything above the net becomes `overpaid`, the student's credit and
 an open `overpayment` conflict. A payment whose `effectiveTs` is **before the invoice's `lastReopenTs`** is stored but
-does not count, and raises a `voided_payment` conflict for its amount with `paymentEventId` = this event.
+does not count; it falls in that reopen's window and raises the invoice's derived `voided_payment` conflict (see
+`payment.reopen`).
 
 The invoice is then re-derived from all its events (`payment.recorded` audit with `before`/`after`). Two devices
 paying the same invoice offline both count (sums are commutative); arrival order never changes the result.
@@ -444,7 +445,10 @@ Constraints: `month` from `2020-01` up to the tenant's current month + 2 (profil
 in the tenant (soft-deleted students are accepted).
 
 Result: `applied`, `entityId` = the invoice id, `data: { status, collected, remaining, overpaid }`.
-Rejections: `validation_failed` (amount, month range), `forbidden`, `not_found` (student).
+Rejections: `validation_failed` (amount, month range), `forbidden`, `not_found` (student), `already_exists` (a
+payment event with this id already exists, e.g. a commandId reused across tenants), `not_billable` (defensive: no
+invoice could be created; not expected in practice). A commandId reused with a different payload is
+`command_id_reused` (engine).
 
 ### `payment.reopen`
 
@@ -453,16 +457,27 @@ Permission: `edit_invoices`
 Payload (strict): `studentId` (uuid), `month` (`YYYY-MM`), `seenCollected` (money string: the `collected` the device
 showed when the user reopened), optional `reason` (string, trimmed, max 500).
 
-Appends a `kind: "reopen"` event (`id` = commandId, no amount) at `effectiveTs` (same clamp as `payment.record`). A
-reopen at `R` voids every payment and credit of the invoice with `effectiveTs < R`; events at or after `R` count;
-only the latest reopen matters, so a late-arriving older reopen voids nothing new. If the reopen voids more than
-`seenCollected` (payments the device never saw), a `voided_payment` conflict for the difference is raised
-(`paymentEventId: null`). The invoice is re-derived and audited `payment.reopened` (`before`/`after`, `voided`).
+Appends a `kind: "reopen"` event (`id` = commandId, no amount, `seenCollected` stored on the event) at `effectiveTs`
+(same clamp as `payment.record`). A reopen at `R` voids every payment and credit of the invoice with
+`effectiveTs < R`; events at or after `R` count; only the latest reopen matters for `collected`. If the invoice does
+not exist yet it is created first (`origin: "payment"`, like `payment.record`), so a reopen is never lost.
 
-Constraints: same month range as `payment.record`; the invoice must exist.
+**`voided_payment` conflicts are derived state**, recomputed with the invoice from its full event set (never raised
+at arrival time), so every arrival order yields the same open conflicts. There is at most **one open
+`voided_payment` conflict per invoice** (`paymentEventId: null`) with
+
+    amount = Σ over the invoice's reopens R_i, ordered by (effectiveTs, id):
+             max(0, (payments + credits with R_{i-1} <= effectiveTs < R_i) − seenCollected_i)
+
+i.e. money a reopen voided that its device never saw, including late payments older than the reopen. The conflict
+opens when the amount becomes > 0, follows the amount while open, and is resolved `cleared` when it returns to 0.
+The invoice is audited `payment.reopened` (`before`/`after`, `seenCollected`, `voided` = what this reopen voided
+when it arrived).
+
+Constraints: same month range as `payment.record`.
 
 Result: `applied`, `entityId` = the invoice id, `data: { status, collected, remaining, overpaid }`.
-Rejections: `validation_failed`, `forbidden`, `not_found` (student or invoice).
+Rejections: `validation_failed`, `forbidden`, `not_found` (student), `already_exists`, `not_billable` (as above).
 
 ## Change feed
 
@@ -513,7 +528,7 @@ Entity names are table names. "View permission": the permission the user needs t
 | `pending_registrations` | `view_students` | `id` | `id`, `name`, `gradeYear`, `phone`, `parentPhone`, `areaName`, `exemptionReason`, `submittedAt` |
 | `invoices` | `view_invoices` | natural-key id (`invoiceId`) | `id`, `studentId`, `month`, `groupId`, `mode`, `sessionCount`, `pricing` (snapshot object), `gross`, `discount`, `adjustmentsTotal`, `net`, `collected`, `overpaid`, `remaining` (money strings; `remaining` is `"0.00"` when cancelled), `status` (`pending`/`partial`/`paid`/`cancelled`; overdue is never stored), `lastReopenTs` (ISO or null), `issuedOn`, `dueOn`, `origin`, `cancelledAt`, `cancelReason`, `updatedAt` |
 | `billing_calendar` | `view_invoices` | natural-key id (`calendarRowId`) | `id`, `month`, `percent` (integer 0..100; a full month has no row) |
-| `payment_events` | `view_payments` | `id` (= commandId) | `id`, `studentId`, `invoiceId`, `month`, `kind` (`payment`/`credit`/`reopen`/`refund`), `amount` (money string; null for `reopen`), `method`, `note`, `clientTs`, `effectiveTs`, `receivedAt`, `actorId`. Append-only. An event counts toward its invoice iff `effectiveTs >= invoice.lastReopenTs` (or `lastReopenTs` is null) |
+| `payment_events` | `view_payments` | `id` (= commandId) | `id`, `studentId`, `invoiceId`, `month`, `kind` (`payment`/`credit`/`reopen`/`refund`), `amount` (money string; null for `reopen`), `method`, `note`, `seenCollected` (money string on `reopen` only, else null), `clientTs`, `effectiveTs`, `receivedAt`, `actorId`. Append-only. An event counts toward its invoice iff `effectiveTs >= invoice.lastReopenTs` (or `lastReopenTs` is null) |
 | `student_credits` | `view_payments` | student id | `studentId`, `balance` (signed money string) |
 | `money_conflicts` | `view_payments` | `id` | `id`, `studentId`, `invoiceId`, `kind` (`overpayment`/`voided_payment`/`credit_overdrawn`), `amount`, `paymentEventId`, `status` (`open`/`resolved`), `resolution`, `resolvedBy`, `resolvedAt`, `createdAt` |
 

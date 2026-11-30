@@ -6,7 +6,7 @@ import { newId } from '../common/ids';
 import { formatMoney, parseMoney, sumMoney } from '../common/money';
 import type { DB, InvoicesTable } from '../db/schema';
 import { CommandRejection } from '../sync/commands/command.types';
-import { deriveInvoiceState, type InvoiceStatus, type LedgerEvent } from './ledger';
+import { deriveInvoiceState, type InvoiceStatus, type LedgerEvent, unseenVoided } from './ledger';
 import { invoiceId } from './money-ids';
 import { computeInvoiceAmount, type PricingInputs, type PricingSource, pricingInputsFor } from './pricing';
 
@@ -139,7 +139,7 @@ export class InvoiceLedger {
 
     const rows = await trx
       .selectFrom('payment_events')
-      .select(['id', 'kind', 'amount', 'effective_ts'])
+      .select(['id', 'kind', 'amount', 'effective_ts', 'seen_collected'])
       .where('invoice_id', '=', id)
       .where('kind', 'in', ['payment', 'credit', 'reopen'])
       .execute();
@@ -148,6 +148,7 @@ export class InvoiceLedger {
       kind: e.kind as LedgerEvent['kind'],
       amount: e.amount == null ? null : parseMoney(e.amount),
       effectiveTs: e.effective_ts,
+      seenCollected: e.seen_collected == null ? null : parseMoney(e.seen_collected),
     }));
     const state = deriveInvoiceState(parseMoney(inv.net), inv.cancelled_at != null, events);
     const collected = formatMoney(state.collected);
@@ -173,6 +174,13 @@ export class InvoiceLedger {
       studentId: inv.student_id,
       invoiceId: id,
       amount: state.overpaid,
+    });
+    // R7: derived from the event set (never raised at arrival time), so arrival order cannot change it.
+    await this.syncConflict(trx, tenantId, actor, {
+      kind: 'voided_payment',
+      studentId: inv.student_id,
+      invoiceId: id,
+      amount: unseenVoided(events),
     });
     await this.recomputeCredit(trx, tenantId, inv.student_id, actor);
 
@@ -215,54 +223,18 @@ export class InvoiceLedger {
   }
 
   /**
-   * Opens a `voided_payment` conflict: money a reopen made stop counting that its sender
-   * never saw (a late payment older than the latest reopen, or a reopen voiding more than
-   * `seenCollected`). Never auto-cleared; staff resolve it.
-   */
-  async raiseVoidedPayment(
-    trx: Transaction<DB>,
-    tenantId: string,
-    actor: AuditActor,
-    c: { studentId: string; invoiceId: string; amount: bigint; paymentEventId: string | null },
-  ): Promise<string> {
-    const id = newId();
-    const amount = formatMoney(c.amount);
-    await trx
-      .insertInto('money_conflicts')
-      .values({
-        id,
-        tenant_id: tenantId,
-        student_id: c.studentId,
-        invoice_id: c.invoiceId,
-        kind: 'voided_payment',
-        amount,
-        payment_event_id: c.paymentEventId,
-      })
-      .execute();
-    await this.audit.record(trx, {
-      tenantId,
-      ...auditActor(actor),
-      action: 'money_conflict.raised',
-      entity: 'money_conflict',
-      entityId: id,
-      data: { kind: 'voided_payment', studentId: c.studentId, invoiceId: c.invoiceId, amount, paymentEventId: c.paymentEventId },
-    });
-    return id;
-  }
-
-  /**
-   * Keeps at most one open conflict of `kind` per invoice (overpayment) or per student
-   * (credit_overdrawn): opens it when amount > 0, follows the amount while open, and
+   * Keeps at most one open conflict of `kind` per invoice (overpayment, voided_payment) or
+   * per student (credit_overdrawn): opens it when amount > 0, follows the amount while open, and
    * resolves it as `cleared` when the amount returns to 0.
    */
   private async syncConflict(
     trx: Transaction<DB>,
     tenantId: string,
     actor: AuditActor,
-    c: { kind: 'overpayment' | 'credit_overdrawn'; studentId: string; invoiceId: string | null; amount: bigint },
+    c: { kind: 'overpayment' | 'voided_payment' | 'credit_overdrawn'; studentId: string; invoiceId: string | null; amount: bigint },
   ): Promise<void> {
     let q = trx.selectFrom('money_conflicts').select(['id', 'amount']).where('status', '=', 'open').where('kind', '=', c.kind);
-    q = c.kind === 'overpayment' ? q.where('invoice_id', '=', c.invoiceId) : q.where('student_id', '=', c.studentId);
+    q = c.kind === 'credit_overdrawn' ? q.where('student_id', '=', c.studentId) : q.where('invoice_id', '=', c.invoiceId);
     const open = await q.executeTakeFirst();
     const amount = formatMoney(c.amount);
 

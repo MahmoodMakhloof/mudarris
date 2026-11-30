@@ -8,7 +8,14 @@ import { maxMoney, sumMoney } from '../common/money';
  * - Only the latest reopen matters; payments at or after it count.
  * - Payments among themselves are commutative (sums).
  */
-export type LedgerEvent = { id: string; kind: 'payment' | 'credit' | 'reopen'; amount: bigint | null; effectiveTs: Date };
+export type LedgerEvent = {
+  id: string;
+  kind: 'payment' | 'credit' | 'reopen';
+  amount: bigint | null;
+  effectiveTs: Date;
+  /** Reopen only: the `collected` the reopening device showed (what it knowingly voided). */
+  seenCollected?: bigint | null;
+};
 export type InvoiceStatus = 'pending' | 'partial' | 'paid' | 'cancelled';
 
 export interface InvoiceState {
@@ -69,6 +76,29 @@ export function voidedBy(reopenTs: Date, events: LedgerEvent[], priorLastReopenT
       .filter((e) => isMoneyEvent(e) && e.effectiveTs.getTime() < r && (prior === null || e.effectiveTs.getTime() >= prior))
       .map(amountOf),
   );
+}
+
+/**
+ * Money voided by reopens that the reopening devices never saw (the `voided_payment`
+ * conflict amount of an invoice). Reopens are taken in (effectiveTs, id) order; each
+ * reopen R_i voids the payments/credits in [R_{i-1}, R_i) and saw `seenCollected` of them:
+ *   Σ_i max(0, voidedBy(R_i, events, R_{i-1}) − seen_i)
+ * A pure function of the event SET, so every arrival order gives the same amount. A late
+ * payment older than a reopen lands in that reopen's window and raises the amount.
+ */
+export function unseenVoided(events: LedgerEvent[]): bigint {
+  assertValidTimestamps(events);
+  const reopens = events
+    .filter((e) => e.kind === 'reopen')
+    .sort((a, b) => a.effectiveTs.getTime() - b.effectiveTs.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  let prev: Date | null = null;
+  let total = 0n;
+  for (const r of reopens) {
+    if (r.seenCollected == null) throw new Error(`Ledger reopen event ${r.id} has no seenCollected`);
+    total += maxMoney(0n, voidedBy(r.effectiveTs, events, prev) - r.seenCollected);
+    prev = r.effectiveTs;
+  }
+  return total;
 }
 
 /** Day number (days since epoch) of a YYYY-MM-DD calendar date. */
