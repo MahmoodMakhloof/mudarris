@@ -568,7 +568,9 @@ Per invoice, with `fresh` = the current rules for that student-month:
   amounts, or when the latest **dismissed** one did (a dismissal is not re-proposed). A net back at the billed amount
   supersedes the open proposal.
 - **Per-session (ruling R11)**: when both the invoice and the rules are per-session, the proposal is keyed on the
-  **pricing** (unit price + discount rules), not on the net delta. A snapshot that differs from the rules always has
+  **pricing** (mode, unit price and the *effective* discount: the sibling percent only for a `sibling` discount,
+  value/isPercent only for a `custom` one), not on the net delta. Editing a discount field that does not apply raises
+  nothing. A snapshot that differs from the rules always has
   one open proposal, even at 0 sessions (then `delta: "0.00"`, e.g. a prepaid month before any session); it is
   superseded only when the rules return to the snapshot pricing, and attendance keeps it at the current count. A
   dismissal suppresses re-proposing that same pricing (a new price is proposed again).

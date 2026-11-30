@@ -9,7 +9,7 @@ import type { DB, InvoiceAdjustmentsTable } from '../db/schema';
 import { type AuditActor, auditActor, InvoiceLedger, type InvoiceMoney, moneyOf } from './invoice-ledger.service';
 import { invoiceId } from './money-ids';
 import { MIN_MONEY_MONTH, tenantCurrentMonth } from './money.helpers';
-import { computeInvoiceAmount, type PricingInputs, type PricingSource, pricingInputsFor, unbillablePricing } from './pricing';
+import { computeInvoiceAmount, effectivePricingKey, type PricingInputs, type PricingSource, pricingInputsFor, unbillablePricing } from './pricing';
 
 export type RepriceReason = Exclude<InvoiceAdjustmentsTable['reason'], 'manual'>;
 
@@ -243,10 +243,7 @@ export class Repricer {
     if (opts.attendance && opts.snapshot) return;
     const id = inv.id;
     const perSessionKeyed = inv.mode === 'per_session' && fresh?.mode === 'per_session';
-    const rulesKey = (p: unknown): string | null => {
-      const x = p as PricingInputs | null;
-      return x ? canonicalJson({ unitPrice: x.unitPrice, discount: x.discount }) : null;
-    };
+    const rulesKey = (p: unknown): string | null => (p ? effectivePricingKey(p as PricingInputs) : null);
     const target = freshAmount ?? { gross: '0.00', discount: '0.00' };
     const delta = net(target) - net(kept);
     const open = await trx

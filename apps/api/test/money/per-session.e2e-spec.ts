@@ -276,6 +276,28 @@ describe('per-session invoices follow attendance', () => {
       expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ net: '320.00', collected: '150.00', status: 'partial' });
     });
 
+    it('discount fields that do not apply to the effective discount never raise a proposal', async () => {
+      const { a, token, studentId, groupId } = await teacher();
+      const s = await slots(token, groupId, 2);
+      await mark(token, studentId, s[0]);
+      await pay(token, studentId, '75.00');
+      await applied(token, cmd('profile.patch', { fields: { siblingDiscountPercent: 20 } }));
+      await applied(token, cmd('student.patch', { id: studentId, fields: { discountValue: '10.00', discountIsPercent: false } }));
+      await mark(token, studentId, s[1]);
+      expect(await proposals(studentId)).toEqual([]);
+      expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ net: '150.00', status: 'partial' });
+    });
+
+    it('a sibling-discount student at 0 sessions still gets a proposal when the sibling percent changes', async () => {
+      const { token, studentId } = await teacher();
+      await applied(token, cmd('profile.patch', { fields: { siblingDiscountPercent: 10 } }));
+      await applied(token, cmd('student.patch', { id: studentId, fields: { discountType: 'sibling' } }));
+      await pay(token, studentId, '100.00');
+      expect(await proposals(studentId)).toEqual([]);
+      await applied(token, cmd('profile.patch', { fields: { siblingDiscountPercent: 20 } }));
+      expect(await open(studentId)).toEqual([expect.objectContaining({ delta: '0.00', proposed_gross: '0.00', reason: 'rules_changed' })]);
+    });
+
     it('a dismissed price is not re-proposed by later marks; a new price is', async () => {
       const { token, studentId, groupId } = await teacher();
       const s = await slots(token, groupId, 3);

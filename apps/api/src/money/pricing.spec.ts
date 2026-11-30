@@ -1,4 +1,4 @@
-import { computeInvoiceAmount, PricingInputs, PricingSource, pricingInputsFor } from './pricing';
+import { computeInvoiceAmount, effectivePricingKey, PricingInputs, PricingSource, pricingInputsFor } from './pricing';
 
 const GROUP_ID = '11111111-1111-4111-8111-111111111111';
 
@@ -194,5 +194,34 @@ describe('pricingInputsFor + computeInvoiceAmount', () => {
       expect(() => computeInvoiceAmount(p, -1)).toThrow();
       expect(() => computeInvoiceAmount(p, 1.5)).toThrow();
     });
+  });
+});
+
+describe('effectivePricingKey', () => {
+  const base: PricingInputs = {
+    mode: 'per_session',
+    groupId: null,
+    unitPrice: '75.00',
+    halfMonth: false,
+    calendarPercent: 100,
+    discount: { type: 'none', value: '0.00', isPercent: true, siblingPercent: '10.00' },
+  };
+  const withDiscount = (d: Partial<PricingInputs['discount']>, p: Partial<PricingInputs> = {}) => ({ ...base, ...p, discount: { ...base.discount, ...d } });
+
+  it('ignores discount fields the effective discount does not use', () => {
+    expect(effectivePricingKey(withDiscount({ siblingPercent: '20.00', value: '5.00', isPercent: false }))).toBe(effectivePricingKey(base));
+    expect(effectivePricingKey(withDiscount({ type: 'free', siblingPercent: '20.00' }))).toBe(effectivePricingKey(withDiscount({ type: 'free' })));
+    expect(effectivePricingKey(withDiscount({ type: 'custom', siblingPercent: '20.00', value: '5.00' }))).toBe(effectivePricingKey(withDiscount({ type: 'custom', value: '5.00' })));
+    expect(effectivePricingKey(withDiscount({ type: 'sibling', value: '9.00', isPercent: false }))).toBe(effectivePricingKey(withDiscount({ type: 'sibling' })));
+  });
+
+  it('changes with mode, unit price and the fields the effective discount uses', () => {
+    const k = effectivePricingKey(base);
+    expect(effectivePricingKey({ ...base, mode: 'monthly' })).not.toBe(k);
+    expect(effectivePricingKey({ ...base, unitPrice: '80.00' })).not.toBe(k);
+    expect(effectivePricingKey(withDiscount({ type: 'sibling', siblingPercent: '20.00' }))).not.toBe(effectivePricingKey(withDiscount({ type: 'sibling' })));
+    expect(effectivePricingKey(withDiscount({ type: 'custom', value: '6.00' }))).not.toBe(effectivePricingKey(withDiscount({ type: 'custom', value: '5.00' })));
+    expect(effectivePricingKey(withDiscount({ type: 'custom', isPercent: false }))).not.toBe(effectivePricingKey(withDiscount({ type: 'custom' })));
+    expect(effectivePricingKey(withDiscount({ type: 'free' }))).not.toBe(k);
   });
 });

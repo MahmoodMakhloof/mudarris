@@ -1,3 +1,4 @@
+import { canonicalJson } from '../common/canonical-json';
 import { monthOf } from '../common/dates';
 import { formatMoney, maxMoney, minMoney, parseMoney, percentOf } from '../common/money';
 
@@ -125,4 +126,21 @@ export function computeInvoiceAmount(p: PricingInputs, sessionCount: number): In
   discount = maxMoney(0n, minMoney(discount, gross));
 
   return { gross: formatMoney(gross), discount: formatMoney(discount), net: formatMoney(gross - discount) };
+}
+
+/**
+ * What a pricing snapshot actually bills by (ruling R11, per-session proposals keyed on pricing):
+ * mode, unit price and the EFFECTIVE discount only. `siblingPercent` counts only for a sibling
+ * discount and `value`/`isPercent` only for a custom one, so editing a discount field that does
+ * not apply (e.g. the tenant sibling % for a no-discount student) changes nothing.
+ */
+export function effectivePricingKey(p: PricingInputs): string {
+  const d = p.discount;
+  const discount =
+    d.type === 'sibling'
+      ? { type: d.type, siblingPercent: d.siblingPercent }
+      : d.type === 'custom'
+        ? { type: d.type, value: d.value, isPercent: d.isPercent }
+        : { type: d.type };
+  return canonicalJson({ mode: p.mode, unitPrice: p.unitPrice, discount });
 }
