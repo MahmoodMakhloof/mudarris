@@ -1,0 +1,258 @@
+import { randomUUID } from 'node:crypto';
+import { INestApplication } from '@nestjs/common';
+import Redis from 'ioredis';
+import request from 'supertest';
+import { loadEnv } from '../../src/config/env';
+import { calendarRowId, invoiceId } from '../../src/money/money-ids';
+import { createTestApp } from '../support/app';
+import { createTestDb, TestDb } from '../support/db';
+import { currentCairoMonth, invoiceOf, seedBillableStudent } from '../support/money';
+import { cmd, CommandInput, postCommands, signupTeacher, staffSession } from '../support/sync';
+
+interface AdjustmentRow {
+  id: string;
+  invoice_id: string;
+  kind: string;
+  delta: string;
+  proposed_gross: string | null;
+  proposed_discount: string | null;
+  reason: string;
+  note: string | null;
+  status: string;
+}
+
+describe('repricing, adjustment proposals, billing calendar', () => {
+  let tdb: TestDb;
+  let app: INestApplication;
+  let redis: Redis;
+  let prefix: string;
+
+  beforeAll(async () => {
+    tdb = await createTestDb();
+    ({ app, rateLimitPrefix: prefix } = await createTestApp(tdb));
+    redis = new Redis(loadEnv().REDIS_URL);
+  });
+  afterAll(async () => {
+    await app?.close();
+    await redis?.quit();
+    await tdb?.destroy();
+  });
+  beforeEach(async () => {
+    await tdb.truncate();
+    const keys = await redis.keys(`${prefix}:*`);
+    if (keys.length) await redis.del(...keys);
+  });
+
+  const M = currentCairoMonth();
+  const one = async (token: string, c: CommandInput) => (await postCommands(app, token, [c])).body.results[0];
+  const applied = async (token: string, c: CommandInput) => {
+    const r = await one(token, c);
+    if (r.status !== 'applied') throw new Error(`${c.type} not applied: ${JSON.stringify(r)}`);
+    return r;
+  };
+  const adjustments = async (studentId: string, month = M) =>
+    (
+      await tdb.owner.query<AdjustmentRow>(
+        'select id, invoice_id, kind, delta, proposed_gross, proposed_discount, reason, note, status from invoice_adjustments where invoice_id = $1 order by created_at, id',
+        [invoiceId(studentId, month)],
+      )
+    ).rows;
+  const proposed = async (studentId: string) => (await adjustments(studentId)).filter((a) => a.status === 'proposed');
+  const lastSeq = async (tenantId: string) => Number((await tdb.owner.query('select last_seq from tenant_sync_state where tenant_id = $1', [tenantId])).rows[0]?.last_seq ?? 0);
+  const audits = async (action: string) => (await tdb.owner.query('select data from audit_log where action = $1 order by at, id', [action])).rows.map((r) => r.data);
+
+  /** Another student in `groupId` who joined a year ago. */
+  async function addToGroup(token: string, groupId: string): Promise<string> {
+    const id = randomUUID();
+    await applied(token, cmd('student.create', { id, cardCode: `QRST${String(Math.floor(1000 + Math.random() * 9000))}`, name: 'Other', groupId, joinDate: `${currentCairoMonth(-12)}-01` }));
+    return id;
+  }
+
+  async function teacher(price = '250.00') {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const s = await seedBillableStudent(app, a.accessToken, { price });
+    return { a, token: a.accessToken, ...s };
+  }
+  const invoice = (token: string, studentId: string, month = M) => applied(token, cmd('invoice.create', { studentId, month }));
+  const pay = (token: string, studentId: string, amount: string) => applied(token, cmd('payment.record', { studentId, month: M, amount }));
+  const groupPrice = (token: string, groupId: string, pricePerMonth: string) => applied(token, cmd('group.patch', { id: groupId, fields: { pricePerMonth } }));
+
+  it('Review Focus 3: fee change after a partial payment proposes; the unpaid peer is repriced in place', async () => {
+    const { a, token, studentId: s1, groupId } = await teacher('200.00');
+    const s2 = await addToGroup(token, groupId);
+    await invoice(token, s1);
+    await invoice(token, s2);
+    await pay(token, s1, '100.00');
+
+    await groupPrice(token, groupId, '300.00');
+    expect(await invoiceOf(tdb, a.tenantId, s1, M)).toMatchObject({ net: '200.00', status: 'partial' });
+    const first = await proposed(s1);
+    expect(first).toEqual([expect.objectContaining({ kind: 'rules', delta: '100.00', proposed_gross: '300.00', reason: 'group_changed', status: 'proposed' })]);
+
+    await groupPrice(token, groupId, '350.00');
+    const all = await adjustments(s1);
+    expect(all.map((x) => [x.delta, x.status])).toEqual([
+      ['100.00', 'superseded'],
+      ['150.00', 'proposed'],
+    ]);
+    expect(await invoiceOf(tdb, a.tenantId, s1, M)).toMatchObject({ net: '200.00', status: 'partial' });
+
+    expect(await one(token, cmd('invoice_adjustment.confirm', { id: first[0].id }))).toMatchObject({ status: 'rejected', code: 'adjustment_not_open' });
+    const ok = await one(token, cmd('invoice_adjustment.confirm', { id: all[1].id }));
+    expect(ok).toMatchObject({ status: 'applied', entityId: all[1].id, data: { invoiceId: invoiceId(s1, M), remaining: '250.00', status: 'partial' } });
+    expect(await invoiceOf(tdb, a.tenantId, s1, M)).toMatchObject({ gross: '350.00', net: '350.00', status: 'partial', collected: '100.00' });
+    expect((await adjustments(s1)).map((x) => x.status)).toEqual(['superseded', 'confirmed']);
+    expect(await audits('adjustment.confirmed')).toEqual([expect.objectContaining({ adjustmentId: all[1].id, before: expect.objectContaining({ net: '200.00' }), after: expect.objectContaining({ net: '350.00' }) })]);
+
+    // The unpaid peer: in place, never a proposal.
+    expect(await invoiceOf(tdb, a.tenantId, s2, M)).toMatchObject({ net: '350.00', status: 'pending' });
+    expect(await adjustments(s2)).toEqual([]);
+  });
+
+  it('discount change after full payment: proposal; confirm → overpaid, credit and an overpayment conflict', async () => {
+    const { a, token, studentId } = await teacher('250.00');
+    await invoice(token, studentId);
+    await pay(token, studentId, '250.00');
+    await applied(token, cmd('student.patch', { id: studentId, fields: { discountType: 'custom', discountValue: '50.00', discountIsPercent: false } }));
+
+    expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ net: '250.00', status: 'paid' });
+    const [p] = await proposed(studentId);
+    expect(p).toMatchObject({ delta: '-50.00', proposed_gross: '250.00', proposed_discount: '50.00', reason: 'student_changed' });
+    expect(await audits('adjustment.proposed')).toHaveLength(1);
+
+    await applied(token, cmd('invoice_adjustment.confirm', { id: p.id }));
+    expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ net: '200.00', overpaid: '50.00', status: 'paid' });
+    expect((await tdb.owner.query('select balance from student_credits where student_id = $1', [studentId])).rows).toEqual([{ balance: '50.00' }]);
+    expect((await tdb.owner.query("select amount, status from money_conflicts where kind = 'overpayment'")).rows).toEqual([{ amount: '50.00', status: 'open' }]);
+  });
+
+  it('a dismissal sticks: the identical change sent again does not re-propose', async () => {
+    const { token, studentId } = await teacher('250.00');
+    await invoice(token, studentId);
+    await pay(token, studentId, '250.00');
+    const patch = { id: studentId, fields: { discountType: 'custom', discountValue: '50.00', discountIsPercent: false } };
+    await applied(token, cmd('student.patch', patch));
+    const [p] = await proposed(studentId);
+    const d = await one(token, cmd('invoice_adjustment.dismiss', { id: p.id }));
+    expect(d).toMatchObject({ status: 'applied', entityId: p.id });
+    expect(await audits('adjustment.dismissed')).toHaveLength(1);
+    expect(await one(token, cmd('invoice_adjustment.dismiss', { id: p.id }))).toMatchObject({ status: 'rejected', code: 'adjustment_not_open' });
+    expect(await one(token, cmd('invoice_adjustment.confirm', { id: p.id }))).toMatchObject({ status: 'rejected', code: 'adjustment_not_open' });
+
+    await applied(token, cmd('student.patch', patch));
+    expect((await adjustments(studentId)).map((x) => x.status)).toEqual(['dismissed']);
+  });
+
+  it('an unpaid invoice is repriced in place (audited); the previous month is outside the window', async () => {
+    const { a, token, studentId, groupId } = await teacher('200.00');
+    const prev = currentCairoMonth(-1);
+    await invoice(token, studentId, prev);
+    await invoice(token, studentId);
+    await groupPrice(token, groupId, '350.00');
+
+    expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ gross: '350.00', net: '350.00', status: 'pending' });
+    expect(await invoiceOf(tdb, a.tenantId, studentId, prev)).toMatchObject({ net: '200.00' });
+    expect(await adjustments(studentId)).toEqual([]);
+    const rep = await audits('invoice.repriced');
+    expect(rep).toEqual([expect.objectContaining({ reason: 'group_changed', before: expect.objectContaining({ net: '200.00' }), after: expect.objectContaining({ net: '350.00' }) })]);
+  });
+
+  it('billing calendar: 0% cancels unpaid as holiday and proposes on paid; 50% restores; 100% deletes the row', async () => {
+    const { a, token, studentId: s1, groupId } = await teacher('250.00');
+    const s2 = await addToGroup(token, groupId);
+    await invoice(token, s1);
+    await invoice(token, s2);
+    await pay(token, s2, '100.00');
+
+    const zero = await one(token, cmd('billing_calendar.set', { month: M, percent: 0 }));
+    expect(zero).toMatchObject({ status: 'applied', entityId: calendarRowId(M) });
+    const c1 = await tdb.owner.query('select status, cancel_reason from invoices where id = $1', [invoiceId(s1, M)]);
+    expect(c1.rows).toEqual([{ status: 'cancelled', cancel_reason: 'holiday' }]);
+    expect(await proposed(s2)).toEqual([expect.objectContaining({ delta: '-250.00', proposed_gross: '0.00', reason: 'calendar_changed' })]);
+    expect(await invoiceOf(tdb, a.tenantId, s2, M)).toMatchObject({ net: '250.00', status: 'partial' });
+    expect(await audits('billing_calendar.changed')).toEqual([expect.objectContaining({ month: M, before: { percent: 100 }, after: { percent: 0 } })]);
+
+    await applied(token, cmd('billing_calendar.set', { month: M, percent: 50 }));
+    expect(await invoiceOf(tdb, a.tenantId, s1, M)).toMatchObject({ status: 'pending', net: '125.00' });
+    expect((await tdb.owner.query('select cancel_reason from invoices where id = $1', [invoiceId(s1, M)])).rows).toEqual([{ cancel_reason: null }]);
+    expect(await proposed(s2)).toEqual([expect.objectContaining({ delta: '-125.00', proposed_gross: '125.00' })]);
+
+    const before = await lastSeq(a.tenantId);
+    await applied(token, cmd('billing_calendar.set', { month: M, percent: 100 }));
+    const feed = await request(app.getHttpServer()).get(`/sync/changes?after=${before}`).set({ Authorization: `Bearer ${token}` });
+    expect(feed.body.changes).toEqual(expect.arrayContaining([expect.objectContaining({ entity: 'billing_calendar', id: calendarRowId(M), op: 'delete', data: null })]));
+    expect(await tdb.owner.query('select 1 from billing_calendar').then((r) => r.rowCount)).toBe(0);
+    expect(await invoiceOf(tdb, a.tenantId, s1, M)).toMatchObject({ net: '250.00' });
+    // Back at the original amount: no open proposal remains.
+    expect(await proposed(s2)).toEqual([]);
+  });
+
+  it('billing_calendar.set validates percent and month; permissions', async () => {
+    const { token } = await teacher();
+    for (const payload of [
+      { month: M, percent: 101 },
+      { month: M, percent: 12.5 },
+      { month: M, percent: -1 },
+      { month: currentCairoMonth(3), percent: 50 },
+      { month: '2019-12', percent: 50 },
+    ]) {
+      expect(await one(token, cmd('billing_calendar.set', payload))).toMatchObject({ status: 'rejected', code: 'validation_failed' });
+    }
+    const cashier = await staffSession(app, token, { email: 'c@mail.com', role: 'cashier', permissions: ['view_invoices', 'collect_payments'] });
+    expect(await one(cashier, cmd('billing_calendar.set', { month: M, percent: 50 }))).toMatchObject({ code: 'forbidden' });
+    expect(await one(cashier, cmd('invoice_adjustment.confirm', { id: randomUUID() }))).toMatchObject({ code: 'forbidden' });
+    expect(await one(cashier, cmd('invoice_adjustment.dismiss', { id: randomUUID() }))).toMatchObject({ code: 'forbidden' });
+    expect(await one(token, cmd('invoice_adjustment.confirm', { id: randomUUID() }))).toMatchObject({ code: 'not_found' });
+  });
+
+  it('profile.patch siblingDiscountPercent reprices an unpaid sibling invoice', async () => {
+    const { a, token, studentId } = await teacher('250.00');
+    await applied(token, cmd('student.patch', { id: studentId, fields: { discountType: 'sibling' } }));
+    await invoice(token, studentId);
+    await applied(token, cmd('profile.patch', { fields: { siblingDiscountPercent: 25 } }));
+    expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ discount: '62.50', net: '187.50' });
+    expect(await audits('invoice.repriced')).toEqual([expect.objectContaining({ reason: 'rules_changed' })]);
+  });
+
+  it('a profile.patch without billing fields touches no invoice and adds only the profile seq', async () => {
+    const { a, token, studentId } = await teacher('250.00');
+    await invoice(token, studentId);
+    const inv = async () => (await tdb.owner.query('select updated_at, net from invoices where id = $1', [invoiceId(studentId, M)])).rows[0];
+    const before = { seq: await lastSeq(a.tenantId), inv: await inv() };
+    await applied(token, cmd('profile.patch', { fields: { slogan: 'Learn well' } }));
+    expect(await lastSeq(a.tenantId)).toBe(before.seq + 1);
+    expect(await inv()).toEqual(before.inv);
+  });
+
+  it('invoice.adjust also records a manual, confirmed adjustment row (in the feed)', async () => {
+    const { token, studentId } = await teacher('250.00');
+    await invoice(token, studentId);
+    const head = await lastSeq((await tdb.owner.query('select tenant_id from students where id = $1', [studentId])).rows[0].tenant_id);
+    await applied(token, cmd('invoice.adjust', { studentId, month: M, delta: '-50.00', reason: 'sibling favour' }));
+    const rows = await adjustments(studentId);
+    expect(rows).toEqual([expect.objectContaining({ kind: 'manual', delta: '-50.00', proposed_gross: null, reason: 'manual', note: 'sibling favour', status: 'confirmed' })]);
+    const feed = await request(app.getHttpServer()).get(`/sync/changes?after=${head}`).set({ Authorization: `Bearer ${token}` });
+    const entry = feed.body.changes.find((c: { entity: string }) => c.entity === 'invoice_adjustments');
+    expect(entry).toMatchObject({
+      op: 'upsert',
+      id: rows[0].id,
+      data: {
+        id: rows[0].id,
+        invoiceId: invoiceId(studentId, M),
+        studentId,
+        month: M,
+        kind: 'manual',
+        delta: '-50.00',
+        proposedGross: null,
+        proposedDiscount: null,
+        reason: 'manual',
+        note: 'sibling favour',
+        status: 'confirmed',
+        createdBy: expect.any(String),
+        decidedBy: expect.any(String),
+        decidedAt: expect.any(String),
+        createdAt: expect.any(String),
+      },
+    });
+  });
+});

@@ -1,6 +1,6 @@
 import { type Selectable, sql, type Transaction } from 'kysely';
 import { formatMoney, maxMoney, parseMoney } from '../common/money';
-import type { BillingCalendarTable, DB, InvoicesTable, MoneyConflictsTable, PaymentEventsTable, StudentCreditsTable } from '../db/schema';
+import type { BillingCalendarTable, DB, InvoiceAdjustmentsTable, InvoicesTable, MoneyConflictsTable, PaymentEventsTable, StudentCreditsTable } from '../db/schema';
 
 const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
 
@@ -140,4 +140,38 @@ export async function loadCalendarViews(trx: Transaction<DB>, ids: string[]): Pr
   if (!ids.length) return [];
   const rows = await trx.selectFrom('billing_calendar').select(['id', 'month', 'percent']).where('id', 'in', ids).execute();
   return rows.map(calendarView);
+}
+
+// ---- invoice adjustments -------------------------------------------------------------
+
+export const INVOICE_ADJUSTMENT_COLUMNS = [
+  'id', 'invoice_id', 'student_id', 'month', 'kind', 'delta', 'proposed_gross', 'proposed_discount', 'reason', 'note', 'status',
+  'created_by', 'decided_by', 'decided_at', 'created_at',
+] as const;
+
+export function invoiceAdjustmentView(r: Selectable<Pick<InvoiceAdjustmentsTable, (typeof INVOICE_ADJUSTMENT_COLUMNS)[number]>>) {
+  return {
+    id: r.id,
+    invoiceId: r.invoice_id,
+    studentId: r.student_id,
+    month: r.month,
+    kind: r.kind,
+    delta: r.delta,
+    proposedGross: r.proposed_gross,
+    proposedDiscount: r.proposed_discount,
+    reason: r.reason,
+    note: r.note,
+    status: r.status,
+    createdBy: r.created_by,
+    decidedBy: r.decided_by,
+    decidedAt: iso(r.decided_at),
+    createdAt: r.created_at.toISOString(),
+  };
+}
+export type InvoiceAdjustmentView = ReturnType<typeof invoiceAdjustmentView>;
+
+export async function loadInvoiceAdjustmentViews(trx: Transaction<DB>, ids: string[]): Promise<InvoiceAdjustmentView[]> {
+  if (!ids.length) return [];
+  const rows = await trx.selectFrom('invoice_adjustments').select(INVOICE_ADJUSTMENT_COLUMNS).where('id', 'in', ids).execute();
+  return rows.map(invoiceAdjustmentView);
 }

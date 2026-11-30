@@ -76,6 +76,21 @@ export function pricingInputsFor(src: PricingSource): PricingInputs | null {
   };
 }
 
+/**
+ * The 0.00 snapshot of a student-month with no billable rule: the invoice a payment needs
+ * (ensureInvoice allowUnbillable) and the target of a repricing proposal to zero.
+ */
+export function unbillablePricing(src: PricingSource): PricingInputs {
+  return {
+    mode: 'monthly',
+    groupId: null,
+    unitPrice: '0.00',
+    halfMonth: false,
+    calendarPercent: src.calendarPercent,
+    discount: { type: 'none', value: '0.00', isPercent: true, siblingPercent: src.profile.siblingDiscountPercent },
+  };
+}
+
 /** Pure amount from a pricing snapshot. `sessionCount` matters only for per-session. */
 export function computeInvoiceAmount(p: PricingInputs, sessionCount: number): InvoiceAmount {
   const unit = parseMoney(p.unitPrice);

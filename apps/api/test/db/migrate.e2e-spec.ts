@@ -31,6 +31,7 @@ const APP_GRANTS: Record<string, string[]> = {
   payment_events: ['SELECT', 'INSERT'],
   student_credits: ['SELECT', 'INSERT', 'UPDATE'],
   money_conflicts: ['SELECT', 'INSERT', 'UPDATE'],
+  invoice_adjustments: ['SELECT', 'INSERT', 'UPDATE'],
 };
 /** Tenant tables deliberately outside the change feed. Every other tenant table must be synced. */
 const NOT_SYNCED = ['memberships', 'access_codes', 'family_devices', 'audit_log', 'tenant_sync_state', 'sync_changes', 'sync_commands', 'lesson_aliases'];

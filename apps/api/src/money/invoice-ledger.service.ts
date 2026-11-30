@@ -8,7 +8,7 @@ import type { DB, InvoicesTable } from '../db/schema';
 import { CommandRejection } from '../sync/commands/command.types';
 import { deriveInvoiceState, type InvoiceStatus, type LedgerEvent, unseenVoided } from './ledger';
 import { invoiceId } from './money-ids';
-import { computeInvoiceAmount, type PricingInputs, type PricingSource, pricingInputsFor } from './pricing';
+import { computeInvoiceAmount, type PricingSource, pricingInputsFor, unbillablePricing } from './pricing';
 
 export type AuditActor = { type: 'staff'; id: string } | { type: 'system' };
 
@@ -32,9 +32,9 @@ export interface EnsureInvoiceOptions {
   actor?: AuditActor;
 }
 
-const auditActor = (a: AuditActor) => (a.type === 'staff' ? { actorType: 'staff' as const, actorId: a.id } : { actorType: 'system' as const, actorId: null });
+export const auditActor = (a: AuditActor) => (a.type === 'staff' ? { actorType: 'staff' as const, actorId: a.id } : { actorType: 'system' as const, actorId: null });
 
-const moneyOf = (r: { gross: string; discount: string; net: string; collected: string; status: InvoiceStatus }): InvoiceMoney => ({
+export const moneyOf = (r: { gross: string; discount: string; net: string; collected: string; status: InvoiceStatus }): InvoiceMoney => ({
   gross: r.gross,
   discount: r.discount,
   net: r.net,
@@ -69,14 +69,7 @@ export class InvoiceLedger {
     let sessionCount: number | null = null;
     if (!pricing) {
       if (!opts.allowUnbillable) return null;
-      pricing = {
-        mode: 'monthly',
-        groupId: null,
-        unitPrice: '0.00',
-        halfMonth: false,
-        calendarPercent: src.calendarPercent,
-        discount: { type: 'none', value: '0.00', isPercent: true, siblingPercent: src.profile.siblingDiscountPercent },
-      } satisfies PricingInputs;
+      pricing = unbillablePricing(src);
     } else if (pricing.mode === 'per_session') {
       sessionCount = await this.sessionCount(trx, studentId, month);
       if (sessionCount === 0 && opts.skipEmptySessions) return null;
@@ -274,7 +267,7 @@ export class InvoiceLedger {
   }
 
   /** Billing inputs for one student-month, read under RLS (soft-deleted students included). */
-  private async loadPricingSource(
+  async loadPricingSource(
     trx: Transaction<DB>,
     tenantId: string,
     studentId: string,
@@ -331,7 +324,7 @@ export class InvoiceLedger {
   }
 
   /** Present or late attendance of the student in `month` (any group); an integer from SQL count. */
-  private async sessionCount(trx: Transaction<DB>, studentId: string, month: string): Promise<number> {
+  async sessionCount(trx: Transaction<DB>, studentId: string, month: string): Promise<number> {
     const row = await trx
       .selectFrom('attendance')
       .select(sql<number>`count(*)::int`.as('n'))

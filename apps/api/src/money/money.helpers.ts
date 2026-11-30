@@ -5,6 +5,13 @@ import type { DB } from '../db/schema';
 import { type CommandContext, CommandRejection } from '../sync/commands/command.types';
 import type { AuditActor } from './invoice-ledger.service';
 
+/** The tenant's current calendar month (YYYY-MM) in its profile time zone. */
+export async function tenantCurrentMonth(trx: Transaction<DB>): Promise<string> {
+  const row = await trx.selectFrom('teacher_profiles').select(sql<string>`to_char(now() at time zone timezone, 'YYYY-MM')`.as('month')).executeTakeFirst();
+  if (!row) throw new CommandRejection('validation_failed', 'teacher profile is missing');
+  return row.month;
+}
+
 /** Earliest month any money command may name. */
 export const MIN_MONEY_MONTH = '2020-01';
 
@@ -13,9 +20,7 @@ export const MIN_MONEY_MONTH = '2020-01';
  * month + 2 (parents prepay), the current month taken in the profile time zone.
  */
 export async function assertMoneyMonth(trx: Transaction<DB>, month: string): Promise<void> {
-  const row = await trx.selectFrom('teacher_profiles').select(sql<string>`to_char(now() at time zone timezone, 'YYYY-MM')`.as('month')).executeTakeFirst();
-  if (!row) throw new CommandRejection('validation_failed', 'teacher profile is missing');
-  const max = addMonths(row.month, 2);
+  const max = addMonths(await tenantCurrentMonth(trx), 2);
   if (month < MIN_MONEY_MONTH || month > max) {
     throw new CommandRejection('validation_failed', `month must be between ${MIN_MONEY_MONTH} and ${max}`);
   }

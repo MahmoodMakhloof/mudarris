@@ -1,0 +1,252 @@
+import { Injectable } from '@nestjs/common';
+import { sql, type Transaction } from 'kysely';
+import { AuditService } from '../audit/audit.service';
+import { canonicalJson } from '../common/canonical-json';
+import { newId } from '../common/ids';
+import { formatMoney, parseMoney } from '../common/money';
+import type { DB, InvoiceAdjustmentsTable } from '../db/schema';
+import { type AuditActor, auditActor, InvoiceLedger, moneyOf } from './invoice-ledger.service';
+import { tenantCurrentMonth } from './money.helpers';
+import { computeInvoiceAmount, type PricingInputs, pricingInputsFor, unbillablePricing } from './pricing';
+
+export type RepriceReason = Exclude<InvoiceAdjustmentsTable['reason'], 'manual'>;
+
+export interface RepriceOutcome {
+  /** Unpaid invoices whose amounts were rewritten in place. */
+  repriced: string[];
+  /** Invoices with money on them that got a new open proposal. */
+  proposed: string[];
+  /** Unpaid invoices cancelled as `holiday` (calendar month at 0%). */
+  cancelled: string[];
+  /** `holiday`/`no_sessions`-cancelled invoices billable again. */
+  restored: string[];
+}
+
+const actorId = (a: AuditActor): string | null => (a.type === 'staff' ? a.id : null);
+const net = (a: { gross: string; discount: string }): bigint => parseMoney(a.gross) - parseMoney(a.discount);
+
+/**
+ * Re-applies the current billing rules to existing invoices (spec: repricing). An invoice with
+ * nothing collected is rewritten in place; one with money on it keeps its amount and gets an
+ * `invoice_adjustments` proposal the staff confirm or dismiss. Student, group and tenant
+ * repricing cover the invoices of the tenant's current month and later; repriceMonth one month.
+ * Runs inside the caller's SyncWriter transaction (R6), usually an after-apply hook.
+ */
+@Injectable()
+export class Repricer {
+  constructor(
+    private readonly ledger: InvoiceLedger,
+    private readonly audit: AuditService,
+  ) {}
+
+  async repriceStudent(trx: Transaction<DB>, tenantId: string, studentId: string, reason: RepriceReason, actor: AuditActor): Promise<RepriceOutcome> {
+    const from = await tenantCurrentMonth(trx);
+    const rows = await trx.selectFrom('invoices').select('id').where('student_id', '=', studentId).where('month', '>=', from).orderBy('month').execute();
+    return this.repriceAll(trx, tenantId, rows, reason, actor);
+  }
+
+  /** Invoices billed to the group plus those of its current students (a student may have moved in). */
+  async repriceGroup(trx: Transaction<DB>, tenantId: string, groupId: string, reason: RepriceReason, actor: AuditActor): Promise<RepriceOutcome> {
+    const from = await tenantCurrentMonth(trx);
+    const rows = await trx
+      .selectFrom('invoices')
+      .select('id')
+      .where('month', '>=', from)
+      .where((eb) => eb.or([eb('group_id', '=', groupId), eb('student_id', 'in', eb.selectFrom('students').select('id').where('group_id', '=', groupId))]))
+      .orderBy('student_id')
+      .orderBy('month')
+      .execute();
+    return this.repriceAll(trx, tenantId, rows, reason, actor);
+  }
+
+  async repriceTenant(trx: Transaction<DB>, tenantId: string, reason: RepriceReason, actor: AuditActor): Promise<RepriceOutcome> {
+    const from = await tenantCurrentMonth(trx);
+    const rows = await trx.selectFrom('invoices').select('id').where('month', '>=', from).orderBy('student_id').orderBy('month').execute();
+    return this.repriceAll(trx, tenantId, rows, reason, actor);
+  }
+
+  /** Exactly `month`, whatever the window (billing calendar changes). */
+  async repriceMonth(trx: Transaction<DB>, tenantId: string, month: string, reason: RepriceReason, actor: AuditActor): Promise<RepriceOutcome> {
+    const rows = await trx.selectFrom('invoices').select('id').where('month', '=', month).orderBy('student_id').execute();
+    return this.repriceAll(trx, tenantId, rows, reason, actor);
+  }
+
+  private async repriceAll(trx: Transaction<DB>, tenantId: string, rows: { id: string }[], reason: RepriceReason, actor: AuditActor): Promise<RepriceOutcome> {
+    const out: RepriceOutcome = { repriced: [], proposed: [], cancelled: [], restored: [] };
+    for (const { id } of rows) await this.repriceInvoice(trx, tenantId, id, reason, actor, out);
+    return out;
+  }
+
+  private async repriceInvoice(trx: Transaction<DB>, tenantId: string, id: string, reason: RepriceReason, actor: AuditActor, out: RepriceOutcome): Promise<void> {
+    const inv = await trx
+      .selectFrom('invoices')
+      .select(['id', 'student_id', 'month', 'mode', 'group_id', 'session_count', 'pricing', 'gross', 'discount', 'net', 'collected', 'status', 'cancel_reason'])
+      .where('id', '=', id)
+      .forUpdate()
+      .executeTakeFirstOrThrow();
+    const { src } = await this.ledger.loadPricingSource(trx, tenantId, inv.student_id, inv.month);
+    const fresh = pricingInputsFor(src);
+    const count = inv.mode === 'per_session' || fresh?.mode === 'per_session' ? await this.ledger.sessionCount(trx, inv.student_id, inv.month) : null;
+    const freshAmount = fresh ? computeInvoiceAmount(fresh, count ?? 0) : null;
+    const before = moneyOf(inv);
+    const base = { studentId: inv.student_id, month: inv.month, reason };
+
+    // Cancelled: only a holiday / no-sessions cancellation comes back, when the month bills again.
+    if (inv.status === 'cancelled') {
+      if ((inv.cancel_reason === 'holiday' || inv.cancel_reason === 'no_sessions') && fresh && freshAmount && parseMoney(freshAmount.net) > 0n) {
+        await this.writePricing(trx, id, fresh, freshAmount, count, { cancelled_at: null, cancel_reason: null, status: 'pending' });
+        const { after } = await this.ledger.recompute(trx, tenantId, id, actor);
+        await this.record(trx, tenantId, actor, 'invoice.uncancelled', 'invoice', id, { ...base, cancelReason: inv.cancel_reason, before, after });
+        out.restored.push(id);
+      }
+      return;
+    }
+
+    // Unpaid (including fully voided by a reopen): rewrite in place, never a proposal.
+    if (parseMoney(inv.collected) === 0n) {
+      let action: 'invoice.cancelled' | 'invoice.repriced' | null = null;
+      if (!fresh && reason === 'calendar_changed') {
+        await trx.updateTable('invoices').set({ cancelled_at: new Date(), cancel_reason: 'holiday', status: 'cancelled' }).where('id', '=', id).execute();
+        action = 'invoice.cancelled';
+        out.cancelled.push(id);
+      } else if (fresh && freshAmount) {
+        const sessionCount = fresh.mode === 'per_session' ? count : null;
+        const changed =
+          inv.mode !== fresh.mode ||
+          inv.group_id !== fresh.groupId ||
+          inv.session_count !== sessionCount ||
+          inv.gross !== freshAmount.gross ||
+          inv.discount !== freshAmount.discount ||
+          canonicalJson(inv.pricing) !== canonicalJson(fresh);
+        if (changed) {
+          await this.writePricing(trx, id, fresh, freshAmount, count);
+          // A snapshot-only refresh (e.g. a sibling percent nobody here uses) is not a repricing.
+          if (inv.gross !== freshAmount.gross || inv.discount !== freshAmount.discount) {
+            action = 'invoice.repriced';
+            out.repriced.push(id);
+          }
+        }
+      }
+      await this.supersedeOpen(trx, id, actor);
+      const { after } = await this.ledger.recompute(trx, tenantId, id, actor);
+      if (action === 'invoice.cancelled') await this.record(trx, tenantId, actor, action, 'invoice', id, { ...base, cancelReason: 'holiday', before, after });
+      if (action === 'invoice.repriced') await this.record(trx, tenantId, actor, action, 'invoice', id, { ...base, before, after });
+      return;
+    }
+
+    // Money on it: the amount it was billed at stays (a per-session count still follows attendance).
+    let kept = { gross: inv.gross, discount: inv.discount };
+    if (inv.mode === 'per_session') {
+      kept = computeInvoiceAmount(inv.pricing as PricingInputs, count ?? 0);
+      if (kept.gross !== inv.gross || kept.discount !== inv.discount || inv.session_count !== count) {
+        await trx.updateTable('invoices').set({ gross: kept.gross, discount: kept.discount, session_count: count }).where('id', '=', id).execute();
+      }
+    }
+    const target = freshAmount ?? { gross: '0.00', discount: '0.00' };
+    const delta = net(target) - net(kept);
+    const open = await trx
+      .selectFrom('invoice_adjustments')
+      .select(['id', 'proposed_gross', 'proposed_discount'])
+      .where('invoice_id', '=', id)
+      .where('status', '=', 'proposed')
+      .forUpdate()
+      .executeTakeFirst();
+    const same = (a: { proposed_gross: string | null; proposed_discount: string | null } | undefined) =>
+      !!a && a.proposed_gross === target.gross && a.proposed_discount === target.discount;
+
+    if (delta === 0n) {
+      await this.supersedeOpen(trx, id, actor);
+    } else if (!same(open)) {
+      await this.supersedeOpen(trx, id, actor);
+      const dismissed = await trx
+        .selectFrom('invoice_adjustments')
+        .select(['proposed_gross', 'proposed_discount'])
+        .where('invoice_id', '=', id)
+        .where('status', '=', 'dismissed')
+        .orderBy('decided_at', 'desc')
+        .orderBy('created_at', 'desc')
+        .limit(1)
+        .executeTakeFirst();
+      // A dismissal is not re-proposed: the staff already said no to exactly this amount.
+      if (!same(dismissed)) {
+        const adjId = newId();
+        const proposedPricing = fresh ?? unbillablePricing(src);
+        await trx
+          .insertInto('invoice_adjustments')
+          .values({
+            id: adjId,
+            tenant_id: tenantId,
+            invoice_id: id,
+            student_id: inv.student_id,
+            month: inv.month,
+            kind: 'rules',
+            delta: formatMoney(delta),
+            proposed_pricing: JSON.stringify(proposedPricing),
+            proposed_gross: target.gross,
+            proposed_discount: target.discount,
+            reason,
+            note: null,
+            status: 'proposed',
+            created_by: actorId(actor),
+          })
+          .execute();
+        await this.record(trx, tenantId, actor, 'adjustment.proposed', 'invoice_adjustment', adjId, {
+          ...base,
+          invoiceId: id,
+          delta: formatMoney(delta),
+          kept,
+          proposed: { gross: target.gross, discount: target.discount, net: formatMoney(net(target)) },
+          before,
+        });
+        out.proposed.push(id);
+      }
+    }
+    await this.ledger.recompute(trx, tenantId, id, actor);
+  }
+
+  /** Writes a pricing snapshot and its amounts (plus any extra columns) onto the invoice. */
+  private async writePricing(
+    trx: Transaction<DB>,
+    id: string,
+    p: PricingInputs,
+    amount: { gross: string; discount: string },
+    count: number | null,
+    extra: { cancelled_at?: null; cancel_reason?: null; status?: 'pending' } = {},
+  ): Promise<void> {
+    await trx
+      .updateTable('invoices')
+      .set({
+        pricing: JSON.stringify(p),
+        gross: amount.gross,
+        discount: amount.discount,
+        mode: p.mode,
+        group_id: p.groupId,
+        session_count: p.mode === 'per_session' ? count : null,
+        ...extra,
+      })
+      .where('id', '=', id)
+      .execute();
+  }
+
+  /** The invoice's open proposal (if any) no longer applies. */
+  private async supersedeOpen(trx: Transaction<DB>, invoiceId: string, actor: AuditActor): Promise<void> {
+    await trx
+      .updateTable('invoice_adjustments')
+      .set({ status: 'superseded', decided_by: actorId(actor), decided_at: sql<Date>`now()` })
+      .where('invoice_id', '=', invoiceId)
+      .where('status', '=', 'proposed')
+      .execute();
+  }
+
+  private async record(
+    trx: Transaction<DB>,
+    tenantId: string,
+    actor: AuditActor,
+    action: 'invoice.uncancelled' | 'invoice.cancelled' | 'invoice.repriced' | 'adjustment.proposed',
+    entity: string,
+    entityId: string,
+    data: object,
+  ): Promise<void> {
+    await this.audit.record(trx, { tenantId, ...auditActor(actor), action, entity, entityId, data });
+  }
+}

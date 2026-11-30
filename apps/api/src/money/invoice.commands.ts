@@ -1,6 +1,8 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
+import { sql } from 'kysely';
 import { z } from 'zod';
 import { zMonth } from '../common/dates';
+import { newId } from '../common/ids';
 import { formatMoney, parseMoney, zSignedMoney } from '../common/money';
 import { zUuid } from '../common/uuid';
 import { Permission } from '../permissions/permission.enum';
@@ -110,6 +112,28 @@ export class InvoiceCommands implements OnModuleInit {
         .updateTable('invoices')
         .set({ adjustments_total: formatMoney(parseMoney(inv.adjustments_total) + delta) })
         .where('id', '=', inv.id)
+        .execute();
+      // The adjustment's record (feed entity invoice_adjustments); the amount itself lives in adjustments_total.
+      await ctx.trx
+        .insertInto('invoice_adjustments')
+        .values({
+          id: newId(),
+          tenant_id: ctx.tenantId,
+          invoice_id: inv.id,
+          student_id: p.studentId,
+          month: p.month,
+          kind: 'manual',
+          delta: formatMoney(delta),
+          proposed_pricing: null,
+          proposed_gross: null,
+          proposed_discount: null,
+          reason: 'manual',
+          note: p.reason,
+          status: 'confirmed',
+          created_by: ctx.actor.sub,
+          decided_by: ctx.actor.sub,
+          decided_at: sql<Date>`now()`,
+        })
         .execute();
       const { before, after } = await this.ledger.recompute(ctx.trx, ctx.tenantId, inv.id, staff(ctx));
       const net = await ctx.trx.selectFrom('invoices').select('net').where('id', '=', inv.id).executeTakeFirstOrThrow();

@@ -346,6 +346,30 @@ export interface MoneyConflictsTable {
   updated_at: Timestamp;
 }
 
+export interface InvoiceAdjustmentsTable {
+  id: Uuid;
+  tenant_id: Uuid;
+  invoice_id: Uuid;
+  student_id: Uuid;
+  month: string;
+  kind: 'rules' | 'manual';
+  /** Signed, never 0. */
+  delta: Money;
+  /** jsonb PricingInputs (rules only): write JSON.stringify(...). */
+  proposed_pricing: ColumnType<unknown, string | null, string | null>;
+  proposed_gross: string | null;
+  proposed_discount: string | null;
+  reason: 'student_changed' | 'group_changed' | 'rules_changed' | 'calendar_changed' | 'manual';
+  note: string | null;
+  status: 'proposed' | 'confirmed' | 'dismissed' | 'superseded';
+  /** NULL = system. */
+  created_by: Uuid | null;
+  decided_by: Uuid | null;
+  decided_at: NullableTimestamp;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
 export interface DB {
   tenants: TenantsTable;
   staff_users: StaffUsersTable;
@@ -371,4 +395,5 @@ export interface DB {
   payment_events: PaymentEventsTable;
   student_credits: StudentCreditsTable;
   money_conflicts: MoneyConflictsTable;
+  invoice_adjustments: InvoiceAdjustmentsTable;
 }

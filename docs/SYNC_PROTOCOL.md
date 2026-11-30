@@ -519,10 +519,75 @@ Permission: `edit_invoices`
 
 Payload (strict): `studentId`, `month`, `delta` (signed money string, not zero), `reason` (trimmed, 1..200). Adds
 `delta` to the invoice's `adjustmentsTotal` and re-derives it. A result with net below zero is `validation_failed`.
-Audited `invoice.adjusted` (`delta`, `reason`, `before`/`after`).
+Audited `invoice.adjusted` (`delta`, `reason`, `before`/`after`). Also records an `invoice_adjustments` row
+`{ kind: "manual", reason: "manual", note: <reason>, status: "confirmed" }` (feed entity; informational, the amount
+is already in `adjustmentsTotal`).
 
 Result: `applied`, `entityId` = the invoice id, `data: { status, collected, remaining, overpaid }`.
 Rejections: `validation_failed`, `forbidden`, `not_found`.
+
+### Repricing (side effect of billing edits)
+
+Not a command: these edits reprice existing invoices **in the same command** (they apply or roll back together):
+
+| Edit | When | Invoices | `reason` |
+|---|---|---|---|
+| `student.patch` | `fields` has `groupId`, `discountType`, `discountValue`, `discountIsPercent`, `isPrivate`, `customMonthlyFee` or `joinDate` | the student's, month >= tenant current month | `student_changed` |
+| `group.patch` | `fields` has `billingMode`, `pricePerMonth` or `pricePerSession` | billed to the group or of its current students, month >= current | `group_changed` |
+| `profile.patch` | `fields` has `siblingDiscountPercent` or `halfMonthThreshold` | all, month >= current | `rules_changed` |
+| `billing_calendar.set` | always | exactly that month | `calendar_changed` |
+
+Per invoice, with `fresh` = the current rules for that student-month:
+
+- **Cancelled**: only a `holiday`/`no_sessions` cancellation whose month now bills a net above `0.00` comes back
+  (`pending`, new amounts; audited `invoice.uncancelled`). Others are left alone.
+- **Nothing collected**: rewritten in place (`invoice.repriced`, `before`/`after`), never a proposal; a monthly
+  invoice whose month became a 0% holiday is cancelled with `cancelReason: "holiday"`. Any open proposal is
+  `superseded`.
+- **Money collected**: the billed amount stays (a per-session invoice still follows its attendance count). If the
+  rules give a different net, an `invoice_adjustments` row `{ kind: "rules", status: "proposed", delta,
+  proposedGross, proposedDiscount }` is raised (audited `adjustment.proposed`); a previous open proposal becomes
+  `superseded` (at most one open per invoice). No proposal is raised when the open one already proposes the same
+  amounts, or when the latest **dismissed** one did (a dismissal is not re-proposed). A net back at the billed amount
+  supersedes the open proposal.
+
+Clients see the outcome through the feed (`invoices`, `invoice_adjustments`).
+
+### `invoice_adjustment.confirm`
+
+Permission: `edit_invoices`
+
+Payload (strict): `{ "id": uuid }` (an `invoice_adjustments` id). Only a `proposed` adjustment: copies its proposed
+pricing, `gross` and `discount` into the invoice, marks it `confirmed` and re-derives the invoice (a lower net over
+what was collected becomes `overpaid`, credit and an `overpayment` conflict). Audited `adjustment.confirmed`
+(`before`/`after`).
+
+Result: `applied`, `entityId` = the adjustment id, `data: { invoiceId, status, collected, remaining, overpaid }`.
+Rejections: `validation_failed`, `forbidden`, `not_found`, `adjustment_not_open` (confirmed, dismissed or superseded).
+
+### `invoice_adjustment.dismiss`
+
+Permission: `edit_invoices`
+
+Payload (strict): `{ "id": uuid }`. Marks a `proposed` adjustment `dismissed`; the invoice is unchanged and the same
+proposed amounts are never proposed again. Audited `adjustment.dismissed`.
+
+Result: `applied`, `entityId` = the adjustment id, `data: { invoiceId, status, collected, remaining, overpaid }`.
+Rejections: `validation_failed`, `forbidden`, `not_found`, `adjustment_not_open`.
+
+### `billing_calendar.set`
+
+Permission: `manage_settings`
+
+Payload (strict): `month` (`YYYY-MM`, same range as `payment.record`), `percent` (JSON integer 0..100). `100` (a full
+month) deletes the month's row (feed `op: "delete"`); anything else upserts the row with `id = calendarRowId(month)`.
+A monthly fee is billed at `percent`, rounded half-up to a whole pound; `0` is a holiday (not billable). Then that
+month's invoices are repriced (see Repricing). Audited `billing_calendar.changed` (`before`/`after` percent) when the
+percent changes.
+
+Result: `applied`, `entityId` = `calendarRowId(month)`, `data: { percent, repriced, proposed, cancelled, restored }`
+(invoice counts).
+Rejections: `validation_failed`, `forbidden`.
 
 ## Change feed
 
@@ -572,6 +637,7 @@ Entity names are table names. "View permission": the permission the user needs t
 | `homework` | `view_homework` | natural-key id | `id`, `studentId`, `groupId`, `date`, `status`, `notes`, `markedBy` |
 | `pending_registrations` | `view_students` | `id` | `id`, `name`, `gradeYear`, `phone`, `parentPhone`, `areaName`, `exemptionReason`, `submittedAt` |
 | `invoices` | `view_invoices` | natural-key id (`invoiceId`) | `id`, `studentId`, `month`, `groupId`, `mode`, `sessionCount`, `pricing` (snapshot object), `gross`, `discount`, `adjustmentsTotal`, `net`, `collected`, `overpaid`, `remaining` (money strings; `remaining` is `"0.00"` when cancelled), `status` (`pending`/`partial`/`paid`/`cancelled`; overdue is never stored), `lastReopenTs` (ISO or null), `issuedOn`, `dueOn`, `origin`, `cancelledAt`, `cancelReason`, `updatedAt` |
+| `invoice_adjustments` | `view_invoices` | `id` | `id`, `invoiceId`, `studentId`, `month`, `kind` (`rules`/`manual`), `delta` (signed money string), `proposedGross`, `proposedDiscount` (money strings; null for `manual`), `reason` (`student_changed`/`group_changed`/`rules_changed`/`calendar_changed`/`manual`), `note`, `status` (`proposed`/`confirmed`/`dismissed`/`superseded`), `createdBy` (null = system), `decidedBy`, `decidedAt`, `createdAt`. At most one `proposed` per invoice |
 | `billing_calendar` | `view_invoices` | natural-key id (`calendarRowId`) | `id`, `month`, `percent` (integer 0..100; a full month has no row) |
 | `payment_events` | `view_payments` | `id` (= commandId) | `id`, `studentId`, `invoiceId`, `month`, `kind` (`payment`/`credit`/`reopen`/`refund`), `amount` (money string; null for `reopen`), `method`, `note`, `seenCollected` (money string on `reopen` only, else null), `clientTs`, `effectiveTs`, `receivedAt`, `actorId`. Append-only. An event counts toward its invoice iff `effectiveTs >= invoice.lastReopenTs` (or `lastReopenTs` is null) |
 | `student_credits` | `view_payments` | student id | `studentId`, `balance` (signed money string) |

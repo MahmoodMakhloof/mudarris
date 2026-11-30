@@ -5,6 +5,7 @@ import { Permission } from '../permissions/permission.enum';
 import { FeedRegistry } from '../sync/feed.registry';
 import {
   loadCalendarViews,
+  loadInvoiceAdjustmentViews,
   loadInvoiceViews,
   loadMoneyConflictViews,
   loadPaymentEventViews,
@@ -23,6 +24,11 @@ export class MoneyFeed implements OnModuleInit {
       entity: 'invoices',
       permission: Permission.ViewInvoices,
       load: async (trx: Transaction<DB>, ids) => byKey(await loadInvoiceViews(trx, ids), (v) => v.id),
+    });
+    this.registry.register({
+      entity: 'invoice_adjustments',
+      permission: Permission.ViewInvoices,
+      load: async (trx: Transaction<DB>, ids) => byKey(await loadInvoiceAdjustmentViews(trx, ids), (v) => v.id),
     });
     this.registry.register({
       entity: 'billing_calendar',
