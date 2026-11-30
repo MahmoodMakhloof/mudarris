@@ -34,12 +34,12 @@ export function formatMoney(p: bigint): string {
 /** Non-negative amount. */
 export const zMoney = z.string().regex(UNSIGNED_RE, MONEY_FORMAT_MESSAGE);
 /** Amount > 0. */
-export const zPositiveMoney = zMoney.refine((s) => toPiastres(s) > 0n, 'must be greater than zero');
+export const zPositiveMoney = zMoney.refine((s) => UNSIGNED_RE.test(s) && toPiastres(s) > 0n, 'must be greater than zero');
 /** Signed delta, never zero. */
 export const zSignedMoney = z
   .string()
   .regex(SIGNED_RE, MONEY_FORMAT_MESSAGE)
-  .refine((s) => toPiastres(s) !== 0n, 'must not be zero');
+  .refine((s) => SIGNED_RE.test(s) && toPiastres(s) !== 0n, 'must not be zero');
 
 const PERCENT_RE = /^\d{1,3}(\.\d{1,2})?$/;
 

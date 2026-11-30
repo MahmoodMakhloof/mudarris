@@ -41,6 +41,20 @@ describe('schemas', () => {
   });
 });
 
+describe('malformed inputs never throw and never pass', () => {
+  const bad = ['1e2', '-0x', '1.', '.5', ' 1', '1 ', '1.234', '12345678901', 'abc', 'x.y', '', '1e3', 250.5, null, undefined];
+  it.each([['zMoney', zMoney], ['zPositiveMoney', zPositiveMoney], ['zSignedMoney', zSignedMoney]] as const)('%s', (_n, schema) => {
+    for (const v of bad) expect(schema.safeParse(v).success).toBe(false);
+  });
+  it('zMoney and zPositiveMoney reject negatives and "-0"', () => {
+    for (const v of ['-1', '-0', '-0.00']) {
+      expect(zMoney.safeParse(v).success).toBe(false);
+      expect(zPositiveMoney.safeParse(v).success).toBe(false);
+    }
+  });
+  it('zSignedMoney rejects "-0"', () => expect(zSignedMoney.safeParse('-0').success).toBe(false));
+});
+
 describe('min/max/sum', () => {
   it('works on bigint', () => {
     expect(minMoney(1n, 2n)).toBe(1n);

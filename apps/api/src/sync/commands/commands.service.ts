@@ -87,7 +87,7 @@ export class CommandsService {
         } catch (err) {
           await sql`rollback to savepoint c`.execute(trx);
           const rejection = toRejection(err, (sqlState) =>
-            this.logger.warn(`command ${c.type} ${c.commandId} (tenant ${tenantId}) rejected from Postgres error SQLSTATE ${sqlState}`),
+            this.logger.warn(`command ${JSON.stringify(c.type)} ${c.commandId} (tenant ${tenantId}) rejected from Postgres error SQLSTATE ${sqlState}`),
           );
           if (!rejection) {
             this.logger.error(
