@@ -1,0 +1,111 @@
+import { monthOf } from '../common/dates';
+import { formatMoney, minMoney, parseMoney, percentOf } from '../common/money';
+
+/** Stored as `invoices.pricing` (jsonb): the snapshot a paid invoice keeps. */
+export interface PricingInputs {
+  mode: 'monthly' | 'per_session';
+  groupId: string | null;
+  /** Monthly fee (private override applied) or per-session price. */
+  unitPrice: string;
+  /** Monthly only: joined in the invoice month on or after `halfMonthThreshold`. */
+  halfMonth: boolean;
+  /** Monthly only, 1..100 (0 never reaches here: unbillable). Always 100 for per-session. */
+  calendarPercent: number;
+  discount: { type: 'none' | 'sibling' | 'free' | 'custom'; value: string; isPercent: boolean; siblingPercent: string };
+}
+
+export interface PricingSource {
+  month: string;
+  student: {
+    joinDate: string | null;
+    groupId: string | null;
+    isPrivate: boolean;
+    customMonthlyFee: string | null;
+    discountType: PricingInputs['discount']['type'];
+    discountValue: string;
+    discountIsPercent: boolean;
+  };
+  group: {
+    id: string;
+    status: string;
+    billingMode: 'monthly' | 'per_session';
+    pricePerMonth: string;
+    pricePerSession: string;
+  } | null;
+  profile: { halfMonthThreshold: number; siblingDiscountPercent: string };
+  /** 100 when the month has no billing_calendar row. */
+  calendarPercent: number;
+}
+
+export interface InvoiceAmount {
+  gross: string;
+  discount: string;
+  net: string;
+}
+
+/** Billing rules → pricing snapshot for one student-month. `null` = not billable. */
+export function pricingInputsFor(src: PricingSource): PricingInputs | null {
+  const { student, profile } = src;
+  const group = src.group && src.group.status !== 'deleted' ? src.group : null;
+  const privateFee = student.isPrivate && student.customMonthlyFee != null ? student.customMonthlyFee : null;
+  if (!group && privateFee == null) return null;
+
+  const mode: PricingInputs['mode'] = privateFee != null || !group ? 'monthly' : group.billingMode;
+  if (mode === 'monthly' && src.calendarPercent === 0) return null; // holiday month
+
+  const unitPrice = mode === 'per_session' ? group!.pricePerSession : (privateFee ?? group!.pricePerMonth);
+  const joinDate = student.joinDate;
+  const halfMonth =
+    mode === 'monthly' &&
+    joinDate != null &&
+    monthOf(joinDate) === src.month &&
+    Number(joinDate.slice(8, 10)) >= profile.halfMonthThreshold;
+
+  return {
+    mode,
+    groupId: group ? group.id : null,
+    unitPrice,
+    halfMonth,
+    calendarPercent: mode === 'monthly' ? src.calendarPercent : 100,
+    discount: {
+      type: student.discountType,
+      value: student.discountValue,
+      isPercent: student.discountIsPercent,
+      siblingPercent: profile.siblingDiscountPercent,
+    },
+  };
+}
+
+/** Pure amount from a pricing snapshot. `sessionCount` matters only for per-session. */
+export function computeInvoiceAmount(p: PricingInputs, sessionCount: number): InvoiceAmount {
+  const unit = parseMoney(p.unitPrice);
+  let gross: bigint;
+  if (p.mode === 'per_session') {
+    if (!Number.isSafeInteger(sessionCount) || sessionCount < 0) throw new Error(`Invalid session count: ${sessionCount}`);
+    gross = unit * BigInt(sessionCount);
+  } else {
+    const fee = p.halfMonth ? (unit + 1n) / 2n : unit; // half-up to 1 piastre (unit >= 0)
+    gross = p.calendarPercent < 100 ? percentOf(fee, p.calendarPercent, 'pound') : fee;
+  }
+
+  const d = p.discount;
+  let discount: bigint;
+  switch (d.type) {
+    case 'none':
+      discount = 0n;
+      break;
+    case 'free':
+      discount = gross;
+      break;
+    case 'sibling':
+      discount = percentOf(gross, d.siblingPercent, 'piastre');
+      break;
+    case 'custom':
+      discount = d.isPercent ? percentOf(gross, d.value, 'piastre') : minMoney(parseMoney(d.value), gross);
+      break;
+    default:
+      throw new Error(`Unknown discount type: ${String((d as { type: unknown }).type)}`);
+  }
+
+  return { gross: formatMoney(gross), discount: formatMoney(discount), net: formatMoney(gross - discount) };
+}
