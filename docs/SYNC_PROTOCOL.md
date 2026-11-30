@@ -479,6 +479,49 @@ Constraints: same month range as `payment.record`.
 Result: `applied`, `entityId` = the invoice id, `data: { status, collected, remaining, overpaid }`.
 Rejections: `validation_failed`, `forbidden`, `not_found` (student), `already_exists`, `not_billable` (as above).
 
+### `invoice.create`
+
+Permission: `edit_invoices`
+
+Payload (strict): `studentId` (uuid), `month` (`YYYY-MM`). Creates the invoice from the current billing rules with
+`origin: "manual"`. If it already exists the command is `applied` with the existing id (idempotent across command ids).
+
+Result: `applied`, `entityId` = the invoice id, `data: { status, collected, remaining, overpaid }`.
+Rejections: `validation_failed`, `forbidden`, `not_found` (student), `not_billable` (no group and not private, or no sessions).
+
+### `invoice.cancel`
+
+Permission: `edit_invoices`
+
+Payload (strict): `studentId`, `month`, optional `reason` (trimmed, max 200; audit only). Sets `status: "cancelled"`
+(`cancelReason: "manual"`). Refused with `invoice_has_payments` while anything is collected (`payment.reopen` first).
+Already cancelled is `applied` with no write. Audited `invoice.cancelled`.
+
+Result: `applied`, `entityId` = the invoice id, `data: { status, collected, remaining, overpaid }` (`remaining` `"0.00"`).
+Rejections: `validation_failed`, `forbidden`, `not_found` (student or invoice), `invoice_has_payments`.
+
+### `invoice.uncancel`
+
+Permission: `edit_invoices`
+
+Payload (strict): `studentId`, `month`. Clears the cancellation and re-derives the invoice (payments taken while it was
+cancelled count again; their overpayment and credit clear). Not cancelled is `applied` with no write. Audited
+`invoice.uncancelled`.
+
+Result: `applied`, `entityId` = the invoice id, `data: { status, collected, remaining, overpaid }`.
+Rejections: `validation_failed`, `forbidden`, `not_found`.
+
+### `invoice.adjust`
+
+Permission: `edit_invoices`
+
+Payload (strict): `studentId`, `month`, `delta` (signed money string, not zero), `reason` (trimmed, 1..200). Adds
+`delta` to the invoice's `adjustmentsTotal` and re-derives it. A result with net below zero is `validation_failed`.
+Audited `invoice.adjusted` (`delta`, `reason`, `before`/`after`).
+
+Result: `applied`, `entityId` = the invoice id, `data: { status, collected, remaining, overpaid }`.
+Rejections: `validation_failed`, `forbidden`, `not_found`.
+
 ## Change feed
 
 `GET /sync/changes?after=<seq>&limit=<n>`

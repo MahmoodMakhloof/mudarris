@@ -17,7 +17,7 @@ Inherited unchanged from Phase 1 and 2a:
 - Server-stamped `updated_at`. Errors use `{error:{code,message}}`. Cross-tenant ids → `not_found`, byte-identical to the result for a random uuid.
 - Audit in the same transaction as the change.
 - R4 `jsonb` only. R6 every synced write goes through `SyncWriter.run`. R7 registries. R8 a 4xx HttpException becomes a stored rejection. R9 tests read the seq head first and assert relative seqs. R10 a schema that throws gives `validation_failed`. R12 payload uuids go through `zUuid` (lowercased), and natural keys converge.
-- Migrations continue `0016_money_ledger.sql`, `0017_invoice_adjustments.sql`. Never edit 0001–0013.
+- Migrations continue `0016_money_ledger.sql`, `0019_invoice_adjustments.sql`. Never edit 0001–0013.
 
 Money-specific (exact values):
 - **Amounts:** `numeric(12,2)` in Postgres. JSON decimal strings matching `^\d{1,10}(\.\d{1,2})?$`, plus `^-?…$` for signed deltas only. Kysely/pg read numeric as `string`; keep it that way.
@@ -347,7 +347,7 @@ displayStatus = status in (pending, partial) and today > dueOn + graceDays days 
 ### Task 7: Repricing, adjustment proposals, billing calendar
 
 **Files:**
-- Create: `apps/api/migrations/0017_invoice_adjustments.sql`, `apps/api/src/money/{repricer,adjustment.commands,calendar.commands,money.hooks}.ts`
+- Create: `apps/api/migrations/0019_invoice_adjustments.sql`, `apps/api/src/money/{repricer,adjustment.commands,calendar.commands,money.hooks}.ts`
 - Modify: `apps/api/src/sync/commands/command.registry.ts`, `apps/api/src/sync/commands/commands.service.ts`, `apps/api/src/sync/commands/command.types.ts`, `apps/api/src/money/invoice.commands.ts` (`invoice.adjust` also inserts a `manual`/`confirmed` row), `apps/api/test/db/migrate.e2e-spec.ts`
 - Test: `apps/api/test/sync/after-apply-hooks.e2e-spec.ts`, `apps/api/test/money/repricing.e2e-spec.ts`
 
