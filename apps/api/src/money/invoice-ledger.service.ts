@@ -219,6 +219,12 @@ export class InvoiceLedger {
    * Keeps at most one open conflict of `kind` per invoice (overpayment, voided_payment) or
    * per student (credit_overdrawn): opens it when amount > 0, follows the amount while open, and
    * resolves it as `cleared` when the amount returns to 0.
+   *
+   * R9: a conflict a staff member resolved (money_conflict.resolve) carries the amount they
+   * acknowledged (`acknowledged_amount`, at most one live (> 0) watermark per key). While no
+   * conflict is open, a derived amount up to that watermark stays resolved; a smaller amount
+   * lowers the watermark (so money that vanishes and reappears is flagged again); growth beyond
+   * it consumes the watermark (→ 0) and opens a new conflict for the full amount.
    */
   private async syncConflict(
     trx: Transaction<DB>,
@@ -230,6 +236,24 @@ export class InvoiceLedger {
     q = c.kind === 'credit_overdrawn' ? q.where('student_id', '=', c.studentId) : q.where('invoice_id', '=', c.invoiceId);
     const open = await q.executeTakeFirst();
     const amount = formatMoney(c.amount);
+
+    let acknowledged: { id: string; amount: bigint } | null = null;
+    if (!open) {
+      let w = trx.selectFrom('money_conflicts').select(['id', 'acknowledged_amount']).where('kind', '=', c.kind).where('acknowledged_amount', '>', '0');
+      w = c.kind === 'credit_overdrawn' ? w.where('student_id', '=', c.studentId) : w.where('invoice_id', '=', c.invoiceId);
+      const row = await w.executeTakeFirst();
+      if (row?.acknowledged_amount != null) acknowledged = { id: row.id, amount: parseMoney(row.acknowledged_amount) };
+    }
+    if (acknowledged && c.amount <= acknowledged.amount) {
+      // Already accepted by staff: stays resolved; follow the amount down so later growth is flagged.
+      if (c.amount < acknowledged.amount) {
+        await trx.updateTable('money_conflicts').set({ acknowledged_amount: amount }).where('id', '=', acknowledged.id).execute();
+      }
+      return;
+    }
+    if (acknowledged) {
+      await trx.updateTable('money_conflicts').set({ acknowledged_amount: '0.00' }).where('id', '=', acknowledged.id).execute();
+    }
 
     if (c.amount > 0n) {
       if (!open) {

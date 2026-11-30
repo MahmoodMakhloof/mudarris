@@ -342,6 +342,8 @@ export interface MoneyConflictsTable {
   resolution: 'acknowledged' | 'payment_restored' | 'cleared' | null;
   resolved_by: Uuid | null;
   resolved_at: NullableTimestamp;
+  /** R9: the derived amount a staff resolution accepted (acknowledged / payment_restored only); see InvoiceLedger.syncConflict. */
+  acknowledged_amount: Money | null;
   created_at: Timestamp;
   updated_at: Timestamp;
 }

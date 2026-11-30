@@ -103,7 +103,7 @@ export async function loadStudentCreditViews(trx: Transaction<DB>, studentIds: s
 // ---- money conflicts -----------------------------------------------------------------
 
 export const MONEY_CONFLICT_COLUMNS = [
-  'id', 'student_id', 'invoice_id', 'kind', 'amount', 'payment_event_id', 'status', 'resolution', 'resolved_by', 'resolved_at', 'created_at',
+  'id', 'student_id', 'invoice_id', 'kind', 'amount', 'payment_event_id', 'status', 'resolution', 'resolved_by', 'resolved_at', 'acknowledged_amount', 'created_at',
 ] as const;
 
 export function moneyConflictView(r: Selectable<Pick<MoneyConflictsTable, (typeof MONEY_CONFLICT_COLUMNS)[number]>>) {
@@ -118,6 +118,7 @@ export function moneyConflictView(r: Selectable<Pick<MoneyConflictsTable, (typeo
     resolution: r.resolution,
     resolvedBy: r.resolved_by,
     resolvedAt: iso(r.resolved_at),
+    acknowledgedAmount: r.acknowledged_amount,
     createdAt: r.created_at.toISOString(),
   };
 }

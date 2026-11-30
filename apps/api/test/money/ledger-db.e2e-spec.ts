@@ -262,7 +262,7 @@ describe('invoice ledger (DB)', () => {
     const conflict = money.find((c) => c.entity === 'money_conflicts')!;
     expect(conflict.data).toEqual({
       id: conflict.id, studentId, invoiceId: inv.id, kind: 'overpayment', amount: '250.00', paymentEventId: null,
-      status: 'open', resolution: null, resolvedBy: null, resolvedAt: null, createdAt: expect.any(String),
+      status: 'open', resolution: null, resolvedBy: null, resolvedAt: null, acknowledgedAmount: null, createdAt: expect.any(String),
     });
 
     const cashier = await staffSession(app, a.accessToken, { email: 'cash@mail.com', role: 'cashier' });

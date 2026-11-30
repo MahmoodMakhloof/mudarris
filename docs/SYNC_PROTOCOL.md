@@ -481,7 +481,9 @@ at arrival time), so every arrival order yields the same open conflicts. There i
              max(0, (payments + credits with R_{i-1} <= effectiveTs < R_i) − seenCollected_i)
 
 i.e. money a reopen voided that its device never saw, including late payments older than the reopen. The conflict
-opens when the amount becomes > 0, follows the amount while open, and is resolved `cleared` when it returns to 0.
+opens when the amount becomes > 0, follows the amount while open, and is resolved `cleared` when it returns to 0. Once
+staff resolve it (`money_conflict.resolve`), the acknowledged amount is recorded and a new conflict opens only if
+the derived amount grows beyond it (see `money_conflict.resolve`).
 The invoice is audited `payment.reopened` (`before`/`after`, `seenCollected`, `voided` = what this reopen voided
 when it arrived).
 
@@ -635,6 +637,66 @@ proposed amounts are never proposed again. Audited `adjustment.dismissed`.
 Result: `applied`, `entityId` = the adjustment id, `data: { invoiceId, status, collected, remaining, overpaid }`.
 Rejections: `validation_failed`, `forbidden`, `not_found`, `adjustment_not_open`.
 
+### `credit.apply`
+
+Permission: `edit_invoices`
+
+Payload (strict): `studentId` (uuid), `month` (`YYYY-MM`, same range as `payment.record`), `amount` (money string,
+> 0). **Credit is never applied automatically**; this command is the only way to spend it.
+
+Ensures the `(studentId, month)` invoice (`origin: "manual"` if created; an unbillable month is `not_billable`),
+then appends one `payment_events` row with `kind: "credit"`, `id` = the commandId, `effectiveTs` as for
+`payment.record`. A credit event counts toward its invoice exactly like a payment (a later reopen voids it) and,
+while counted, is subtracted from the student's credit. The invoice is re-derived and audited `credit.applied`
+(`creditEventId`, `amount`, `balanceBefore`/`balanceAfter`, invoice `before`/`after`).
+
+Result: `applied`, `entityId` = the invoice id, `data: { status, collected, remaining, overpaid }`.
+Rejections: `validation_failed`, `forbidden`, `not_found` (student), `not_billable`, `insufficient_credit` (`amount`
+is above the student's credit balance), `exceeds_remaining` (`amount` is above the invoice's `remaining`; a cancelled
+invoice has none), `already_exists`.
+
+### `credit.refund`
+
+Permission: `edit_invoices`
+
+Payload (strict): `studentId` (uuid), `amount` (money string, > 0), optional `note` (string, trimmed, max 500; empty =
+none). Cash handed back to the family: appends a student-level `kind: "refund"` event (`invoiceId` and `month`
+null, `id` = commandId) and re-derives the credit balance. Audited `credit.refunded` (entity `student`).
+
+    balance = Σ invoices.overpaid − Σ counted credit events − Σ refunds
+
+A negative balance (credit spent, then its source payment reopened) opens the student's `credit_overdrawn`
+conflict for the deficit.
+
+Result: `applied`, `entityId` = the student id, `data: { balance }`.
+Rejections: `validation_failed`, `forbidden`, `not_found` (student), `insufficient_credit` (`amount` above the
+balance), `already_exists`.
+
+### `money_conflict.resolve`
+
+Permission: `edit_invoices`
+
+Payload (strict): `id` (uuid, a `money_conflicts` id), `action` (`acknowledge` | `restore_payment`).
+
+All conflict kinds are derived state (recomputed from the events). Resolving one sets `status: "resolved"`,
+`resolution` (`acknowledged` / `payment_restored`), `resolvedBy`, `resolvedAt` and **`acknowledgedAmount`** = the
+conflict's amount. Afterwards, while no conflict of that kind is open for the same invoice (student for
+`credit_overdrawn`), a derived amount up to `acknowledgedAmount` stays resolved; a smaller amount lowers
+`acknowledgedAmount` (money that vanishes and comes back is flagged again); growth beyond it sets the old row's
+`acknowledgedAmount` to `0.00` and opens a **new** conflict for the full derived amount. Audited
+`money_conflict.resolved`.
+
+`restore_payment` (only for `voided_payment`): payment events are append-only, so the voided payment is never
+edited. Instead a new `kind: "payment"` event of the conflict amount is appended on the conflict's invoice with
+`id` = the commandId, `clientTs` = `effectiveTs` = server now (raised to the invoice's `lastReopenTs` if that is
+later, so it always counts) and `note: "restored <conflict id>"`; the invoice is re-derived. The voided payment stays
+voided, so the derived voided amount is unchanged and stays acknowledged.
+
+Result: `applied`, `entityId` = the conflict id, `data: { status: "resolved", resolution, invoiceId (null for
+credit_overdrawn), restoredPaymentEventId (null unless restore_payment) }`.
+Rejections: `validation_failed` (bad action, or `restore_payment` on a kind other than `voided_payment`),
+`forbidden`, `not_found` (unknown or another tenant's conflict), `conflict_not_open` (already resolved).
+
 ### `billing_calendar.set`
 
 Permission: `manage_settings`
@@ -701,7 +763,7 @@ Entity names are table names. "View permission": the permission the user needs t
 | `billing_calendar` | `view_invoices` | natural-key id (`calendarRowId`) | `id`, `month`, `percent` (integer 0..100; a full month has no row) |
 | `payment_events` | `view_payments` | `id` (= commandId) | `id`, `studentId`, `invoiceId`, `month`, `kind` (`payment`/`credit`/`reopen`/`refund`), `amount` (money string; null for `reopen`), `method`, `note`, `seenCollected` (money string on `reopen` only, else null), `clientTs`, `effectiveTs`, `receivedAt`, `actorId`. Append-only. An event counts toward its invoice iff `effectiveTs >= invoice.lastReopenTs` (or `lastReopenTs` is null) |
 | `student_credits` | `view_payments` | student id | `studentId`, `balance` (signed money string) |
-| `money_conflicts` | `view_payments` | `id` | `id`, `studentId`, `invoiceId`, `kind` (`overpayment`/`voided_payment`/`credit_overdrawn`), `amount`, `paymentEventId`, `status` (`open`/`resolved`), `resolution`, `resolvedBy`, `resolvedAt`, `createdAt` |
+| `money_conflicts` | `view_payments` | `id` | `id`, `studentId`, `invoiceId`, `kind` (`overpayment`/`voided_payment`/`credit_overdrawn`), `amount`, `paymentEventId`, `status` (`open`/`resolved`), `resolution` (`acknowledged`/`payment_restored`/`cleared`), `resolvedBy`, `resolvedAt`, `acknowledgedAmount` (money string on staff-resolved rows, else null; see `money_conflict.resolve`), `createdAt` |
 
 A cashier without `view_attendance` never receives attendance rows; if their permissions later grow, `permsKey`
 changes and the client re-pulls from 0.
