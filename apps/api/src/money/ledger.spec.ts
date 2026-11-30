@@ -1,0 +1,146 @@
+import { deriveInvoiceState, displayStatus, LedgerEvent, voidedBy } from './ledger';
+
+const at = (iso: string): Date => new Date(iso);
+const pay = (id: string, amount: bigint, ts: string): LedgerEvent => ({ id, kind: 'payment', amount, effectiveTs: at(ts) });
+const credit = (id: string, amount: bigint, ts: string): LedgerEvent => ({ id, kind: 'credit', amount, effectiveTs: at(ts) });
+const reopen = (id: string, ts: string): LedgerEvent => ({ id, kind: 'reopen', amount: null, effectiveTs: at(ts) });
+
+function permutations<T>(xs: T[]): T[][] {
+  if (xs.length <= 1) return [xs.slice()];
+  return xs.flatMap((x, i) => permutations([...xs.slice(0, i), ...xs.slice(i + 1)]).map((rest) => [x, ...rest]));
+}
+
+describe('deriveInvoiceState', () => {
+  it('two offline payments of 250.00 on a 250.00 invoice → collected 500.00, overpaid 250.00, paid', () => {
+    const s = deriveInvoiceState(25000n, false, [pay('a', 25000n, '2026-11-25T09:00:00Z'), pay('b', 25000n, '2026-11-25T09:05:00Z')]);
+    expect(s).toEqual({ collected: 50000n, overpaid: 25000n, status: 'paid', lastReopenTs: null, countedIds: ['a', 'b'] });
+  });
+
+  describe('Review Focus 2: late reopen after newer payments', () => {
+    const P0 = pay('p0', 10000n, '2026-11-01T09:00:00Z');
+    const P1 = pay('p1', 20000n, '2026-11-01T12:00:00Z');
+    const R = reopen('r', '2026-11-01T10:00:00Z');
+    const P2 = pay('p2', 5000n, '2026-11-01T09:30:00Z');
+
+    it('before the reopen arrives: P0 + P1 → paid', () => {
+      expect(deriveInvoiceState(30000n, false, [P0, P1])).toMatchObject({ collected: 30000n, status: 'paid' });
+    });
+
+    it('reopen at 10:00 voids P0 and the late P2; P1 still counts → 200.00 partial', () => {
+      expect(deriveInvoiceState(30000n, false, [P0, P1, R, P2])).toEqual({
+        collected: 20000n,
+        overpaid: 0n,
+        status: 'partial',
+        lastReopenTs: at('2026-11-01T10:00:00Z'),
+        countedIds: ['p1'],
+      });
+    });
+
+    it('all 24 arrival orders give the identical derived state', () => {
+      const perms = permutations([P0, P1, R, P2]);
+      expect(perms).toHaveLength(24);
+      const expected = deriveInvoiceState(30000n, false, [P0, P1, R, P2]);
+      for (const order of perms) expect(deriveInvoiceState(30000n, false, order)).toEqual(expected);
+      expect(expected).toMatchObject({ collected: 20000n, status: 'partial', countedIds: ['p1'] });
+    });
+
+    it('P2 arriving after the reopen is voided by it (voided_payment conflict amount 50.00)', () => {
+      expect(voidedBy(R.effectiveTs, [P2], null)).toBe(5000n);
+    });
+  });
+
+  it('a payment at exactly the reopen ts counts (>=)', () => {
+    const s = deriveInvoiceState(30000n, false, [reopen('r', '2026-11-01T10:00:00Z'), pay('p', 10000n, '2026-11-01T10:00:00Z')]);
+    expect(s).toMatchObject({ collected: 10000n, status: 'partial', countedIds: ['p'] });
+  });
+
+  it('two reopens: only the later one matters', () => {
+    const events = [
+      pay('p0', 10000n, '2026-11-01T08:00:00Z'),
+      reopen('r1', '2026-11-01T09:00:00Z'),
+      pay('p1', 10000n, '2026-11-01T10:00:00Z'),
+      reopen('r2', '2026-11-01T11:00:00Z'),
+      pay('p2', 7000n, '2026-11-01T12:00:00Z'),
+    ];
+    for (const order of [events, [...events].reverse()]) {
+      expect(deriveInvoiceState(30000n, false, order)).toEqual({
+        collected: 7000n,
+        overpaid: 0n,
+        status: 'partial',
+        lastReopenTs: at('2026-11-01T11:00:00Z'),
+        countedIds: ['p2'],
+      });
+    }
+  });
+
+  it('credits count like payments and are voided like payments', () => {
+    const events = [credit('c0', 5000n, '2026-11-01T08:00:00Z'), reopen('r', '2026-11-01T09:00:00Z'), credit('c1', 30000n, '2026-11-01T10:00:00Z')];
+    expect(deriveInvoiceState(30000n, false, events)).toMatchObject({ collected: 30000n, overpaid: 0n, status: 'paid', countedIds: ['c1'] });
+  });
+
+  it('cancelled with 100.00 collected → overpaid 100.00, cancelled', () => {
+    const s = deriveInvoiceState(25000n, true, [pay('p', 10000n, '2026-11-01T09:00:00Z')]);
+    expect(s).toEqual({ collected: 10000n, overpaid: 10000n, status: 'cancelled', lastReopenTs: null, countedIds: ['p'] });
+  });
+
+  it('cancelled with nothing collected → cancelled, overpaid 0', () => {
+    expect(deriveInvoiceState(25000n, true, [])).toMatchObject({ collected: 0n, overpaid: 0n, status: 'cancelled' });
+  });
+
+  it('net 0 with no events → paid (nothing owed)', () => {
+    expect(deriveInvoiceState(0n, false, [])).toEqual({ collected: 0n, overpaid: 0n, status: 'paid', lastReopenTs: null, countedIds: [] });
+  });
+
+  it('no events → pending', () => {
+    expect(deriveInvoiceState(25000n, false, [])).toMatchObject({ collected: 0n, status: 'pending' });
+  });
+
+  it('countedIds are sorted regardless of input order', () => {
+    const s = deriveInvoiceState(90000n, false, [pay('c', 1n, '2026-11-01T09:00:00Z'), pay('a', 1n, '2026-11-01T07:00:00Z'), pay('b', 1n, '2026-11-01T08:00:00Z')]);
+    expect(s.countedIds).toEqual(['a', 'b', 'c']);
+  });
+
+  it('a payment or credit event without an amount is a corrupt ledger → throws', () => {
+    expect(() => deriveInvoiceState(100n, false, [{ id: 'x', kind: 'payment', amount: null, effectiveTs: at('2026-11-01T09:00:00Z') }])).toThrow();
+  });
+});
+
+describe('voidedBy', () => {
+  const R = at('2026-11-01T10:00:00Z');
+  it('voidedBy(R, [P0], null) === 100.00', () => {
+    expect(voidedBy(R, [pay('p0', 10000n, '2026-11-01T09:00:00Z')], null)).toBe(10000n);
+  });
+  it('events at or after R are not voided', () => {
+    expect(voidedBy(R, [pay('a', 10000n, '2026-11-01T10:00:00Z'), pay('b', 10000n, '2026-11-01T11:00:00Z')], null)).toBe(0n);
+  });
+  it('events before the prior reopen were already voided and are not counted again', () => {
+    const events = [
+      pay('old', 10000n, '2026-11-01T07:00:00Z'),
+      reopen('r0', '2026-11-01T08:00:00Z'),
+      pay('mid', 4000n, '2026-11-01T08:00:00Z'),
+      credit('mid2', 1000n, '2026-11-01T09:00:00Z'),
+    ];
+    expect(voidedBy(R, events, at('2026-11-01T08:00:00Z'))).toBe(5000n);
+  });
+  it('ignores reopen events', () => {
+    expect(voidedBy(R, [reopen('r0', '2026-11-01T08:00:00Z')], null)).toBe(0n);
+  });
+});
+
+describe('displayStatus', () => {
+  it('pending on the last grace day → pending', () => expect(displayStatus('pending', '2026-11-30', 5, '2026-12-05')).toBe('pending'));
+  it('pending the day after grace → overdue', () => expect(displayStatus('pending', '2026-11-30', 5, '2026-12-06')).toBe('overdue'));
+  it('partial the day after grace → overdue', () => expect(displayStatus('partial', '2026-11-30', 5, '2026-12-06')).toBe('overdue'));
+  it('paid is never overdue', () => expect(displayStatus('paid', '2026-11-30', 5, '2026-12-06')).toBe('paid'));
+  it('cancelled is never overdue', () => expect(displayStatus('cancelled', '2026-11-30', 5, '2027-01-01')).toBe('cancelled'));
+  it('grace 0: overdue the day after dueOn', () => {
+    expect(displayStatus('pending', '2026-02-28', 0, '2026-02-28')).toBe('pending');
+    expect(displayStatus('pending', '2026-02-28', 0, '2026-03-01')).toBe('overdue');
+  });
+  it('grace crosses a year and a leap day', () => {
+    expect(displayStatus('pending', '2028-02-28', 1, '2028-02-29')).toBe('pending');
+    expect(displayStatus('pending', '2028-02-28', 1, '2028-03-01')).toBe('overdue');
+    expect(displayStatus('pending', '2026-12-31', 3, '2027-01-03')).toBe('pending');
+    expect(displayStatus('pending', '2026-12-31', 3, '2027-01-04')).toBe('overdue');
+  });
+});

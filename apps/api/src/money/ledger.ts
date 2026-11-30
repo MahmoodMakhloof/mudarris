@@ -1,0 +1,68 @@
+import { maxMoney, sumMoney } from '../common/money';
+
+/**
+ * Pure invoice ledger derivation (spec §5, SYNC_ARCHITECTURE §3.3). The invoice state is a
+ * function of its net and the SET of its events, never of their arrival order:
+ * - A reopen at `effectiveTs = R` voids every payment/credit with `effectiveTs < R`.
+ * - Only the latest reopen matters; payments at or after it count.
+ * - Payments among themselves are commutative (sums).
+ */
+export type LedgerEvent = { id: string; kind: 'payment' | 'credit' | 'reopen'; amount: bigint | null; effectiveTs: Date };
+export type InvoiceStatus = 'pending' | 'partial' | 'paid' | 'cancelled';
+
+export interface InvoiceState {
+  collected: bigint;
+  overpaid: bigint;
+  status: InvoiceStatus;
+  lastReopenTs: Date | null;
+  countedIds: string[];
+}
+
+const isMoneyEvent = (e: LedgerEvent): boolean => e.kind === 'payment' || e.kind === 'credit';
+
+function amountOf(e: LedgerEvent): bigint {
+  if (e.amount == null) throw new Error(`Ledger ${e.kind} event ${e.id} has no amount`);
+  return e.amount;
+}
+
+export function deriveInvoiceState(net: bigint, cancelled: boolean, events: LedgerEvent[]): InvoiceState {
+  let lastReopenMs: number | null = null;
+  for (const e of events) {
+    if (e.kind === 'reopen' && (lastReopenMs === null || e.effectiveTs.getTime() > lastReopenMs)) lastReopenMs = e.effectiveTs.getTime();
+  }
+
+  const counted = events.filter((e) => isMoneyEvent(e) && (lastReopenMs === null || e.effectiveTs.getTime() >= lastReopenMs));
+  const collected = sumMoney(counted.map(amountOf));
+  const due = cancelled ? 0n : net;
+  const overpaid = maxMoney(0n, collected - due);
+  const status: InvoiceStatus = cancelled ? 'cancelled' : collected >= due ? 'paid' : collected > 0n ? 'partial' : 'pending';
+
+  return {
+    collected,
+    overpaid,
+    status,
+    lastReopenTs: lastReopenMs === null ? null : new Date(lastReopenMs),
+    countedIds: counted.map((e) => e.id).sort(),
+  };
+}
+
+/** Amount a new reopen at `reopenTs` voids: what counted before it (since `priorLastReopenTs`) and is older than it. */
+export function voidedBy(reopenTs: Date, events: LedgerEvent[], priorLastReopenTs: Date | null): bigint {
+  const r = reopenTs.getTime();
+  const prior = priorLastReopenTs?.getTime() ?? null;
+  return sumMoney(
+    events
+      .filter((e) => isMoneyEvent(e) && e.effectiveTs.getTime() < r && (prior === null || e.effectiveTs.getTime() >= prior))
+      .map(amountOf),
+  );
+}
+
+/** Day number (days since epoch) of a YYYY-MM-DD calendar date. */
+const dayNumber = (date: string): number =>
+  Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10))) / 86_400_000;
+
+/** Overdue is never stored: pending/partial after `dueOn + graceDays` (tenant-local dates). */
+export function displayStatus(status: InvoiceStatus, dueOn: string, graceDays: number, today: string): InvoiceStatus | 'overdue' {
+  if (status !== 'pending' && status !== 'partial') return status;
+  return dayNumber(today) > dayNumber(dueOn) + graceDays ? 'overdue' : status;
+}
