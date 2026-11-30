@@ -26,6 +26,23 @@ export const AUDIT_ACTIONS = [
   'pending_registration.converted',
   'pending_registration.dismissed',
   'teacher_link.deleted',
+  // Phase 2b (money)
+  'invoice.generated',
+  'invoice.created',
+  'invoice.cancelled',
+  'invoice.uncancelled',
+  'invoice.repriced',
+  'invoice.adjusted',
+  'adjustment.proposed',
+  'adjustment.confirmed',
+  'adjustment.dismissed',
+  'payment.recorded',
+  'payment.reopened',
+  'credit.applied',
+  'credit.refunded',
+  'money_conflict.raised',
+  'money_conflict.resolved',
+  'billing_calendar.changed',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

@@ -25,6 +25,12 @@ const APP_GRANTS: Record<string, string[]> = {
   attendance: CRUD,
   homework: CRUD,
   pending_registrations: CRUD,
+  // Phase 2b (money). payment_events is append-only: no UPDATE/DELETE, ever.
+  billing_calendar: CRUD,
+  invoices: ['SELECT', 'INSERT', 'UPDATE'],
+  payment_events: ['SELECT', 'INSERT'],
+  student_credits: ['SELECT', 'INSERT', 'UPDATE'],
+  money_conflicts: ['SELECT', 'INSERT', 'UPDATE'],
 };
 /** Tenant tables deliberately outside the change feed. Every other tenant table must be synced. */
 const NOT_SYNCED = ['memberships', 'access_codes', 'family_devices', 'audit_log', 'tenant_sync_state', 'sync_changes', 'sync_commands', 'lesson_aliases'];
@@ -147,6 +153,32 @@ describe('migrations', () => {
     const actual = Object.fromEntries(rows.map((r) => [r.relname, [...r.privs].sort()]));
     const expected = Object.fromEntries(Object.entries(APP_GRANTS).map(([t, p]) => [t, [...p].sort()]));
     expect(actual).toEqual(expected);
+  });
+
+  it('payment_events is append-only for the app role: UPDATE and DELETE fail with 42501', async () => {
+    const [t, s, u, e] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    await db.owner.query('insert into tenants(id, display_name) values ($1, $2)', [t, 'T']);
+    await db.owner.query("insert into staff_users(id, email, password_hash, display_name) values ($1,'p@x.com','h','U')", [u]);
+    await db.owner.query("insert into students(id, tenant_id, name, card_code) values ($1, $2, 's', 'c1')", [s, t]);
+    const client = await db.app.connect();
+    try {
+      await client.query('begin');
+      await client.query("select set_config('app.tenant_id', $1, true)", [t]);
+      await client.query(
+        `insert into payment_events(id, tenant_id, student_id, kind, amount, client_ts, effective_ts, actor_id)
+         values ($1, $2, $3, 'refund', 10, now(), now(), $4)`,
+        [e, t, s, u],
+      );
+      await client.query('savepoint s');
+      await expect(client.query('update payment_events set amount = 1')).rejects.toMatchObject({ code: '42501' });
+      await client.query('rollback to savepoint s');
+      await expect(client.query('delete from payment_events')).rejects.toMatchObject({ code: '42501' });
+      await client.query('rollback to savepoint s');
+      expect((await client.query('select amount from payment_events')).rows).toEqual([{ amount: '10.00' }]);
+      await client.query('commit');
+    } finally {
+      client.release();
+    }
   });
 
   it('isolates tenants for the app role', async () => {

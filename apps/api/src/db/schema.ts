@@ -254,6 +254,96 @@ export interface SyncCommandsTable {
   result: ColumnType<object, string, string>;
 }
 
+/** numeric(12,2): pg returns a decimal string such as "250.00"; write decimal strings. */
+type Money = ColumnType<string, string, string>;
+/** numeric(12,2) with a DB default. */
+type MoneyWithDefault = ColumnType<string, string | undefined, string>;
+/** `date` columns of the money tables: select them via to_char(..., 'YYYY-MM-DD'). */
+type DateText = ColumnType<string, string, string>;
+
+export interface BillingCalendarTable {
+  tenant_id: Uuid;
+  month: string;
+  /** calendarRowId(month). */
+  id: Uuid;
+  /** smallint 0..100. */
+  percent: number;
+  updated_at: Timestamp;
+}
+
+export interface InvoicesTable {
+  /** invoiceId(studentId, month). */
+  id: Uuid;
+  tenant_id: Uuid;
+  student_id: Uuid;
+  month: string;
+  group_id: Uuid | null;
+  mode: 'monthly' | 'per_session';
+  session_count: number | null;
+  /** jsonb PricingInputs: write JSON.stringify(...). */
+  pricing: ColumnType<unknown, string, string>;
+  gross: Money;
+  discount: Money;
+  adjustments_total: MoneyWithDefault;
+  /** GENERATED ALWAYS AS (gross - discount + adjustments_total). */
+  net: ColumnType<string, never, never>;
+  collected: MoneyWithDefault;
+  overpaid: MoneyWithDefault;
+  last_reopen_ts: NullableTimestamp;
+  status: ColumnType<'pending' | 'partial' | 'paid' | 'cancelled', 'pending' | 'partial' | 'paid' | 'cancelled' | undefined, 'pending' | 'partial' | 'paid' | 'cancelled'>;
+  issued_on: DateText;
+  due_on: DateText;
+  origin: 'job' | 'payment' | 'attendance' | 'manual';
+  cancelled_at: NullableTimestamp;
+  cancel_reason: 'manual' | 'holiday' | 'no_sessions' | null;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+/** Append-only (the app role has SELECT, INSERT only). */
+export interface PaymentEventsTable {
+  /** The commandId that created the event. */
+  id: Uuid;
+  tenant_id: Uuid;
+  student_id: Uuid;
+  invoice_id: Uuid | null;
+  month: string | null;
+  kind: 'payment' | 'credit' | 'reopen' | 'refund';
+  /** NULL exactly for reopen. */
+  amount: ColumnType<string | null, string | null, never>;
+  method: 'cash' | 'instapay' | 'wallet' | 'other' | null;
+  note: string | null;
+  client_ts: RequiredTimestamp;
+  effective_ts: RequiredTimestamp;
+  received_at: Timestamp;
+  actor_id: Uuid;
+  updated_at: Timestamp;
+}
+
+export interface StudentCreditsTable {
+  student_id: Uuid;
+  tenant_id: Uuid;
+  /** Signed. */
+  balance: MoneyWithDefault;
+  updated_at: Timestamp;
+}
+
+export interface MoneyConflictsTable {
+  id: Uuid;
+  tenant_id: Uuid;
+  student_id: Uuid;
+  invoice_id: Uuid | null;
+  kind: 'overpayment' | 'voided_payment' | 'credit_overdrawn';
+  amount: Money;
+  payment_event_id: Uuid | null;
+  status: ColumnType<'open' | 'resolved', 'open' | 'resolved' | undefined, 'open' | 'resolved'>;
+  resolution: 'acknowledged' | 'payment_restored' | 'cleared' | null;
+  resolved_by: Uuid | null;
+  resolved_at: NullableTimestamp;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
 export interface DB {
   tenants: TenantsTable;
   staff_users: StaffUsersTable;
@@ -274,4 +364,9 @@ export interface DB {
   tenant_sync_state: TenantSyncStateTable;
   sync_changes: SyncChangesTable;
   sync_commands: SyncCommandsTable;
+  billing_calendar: BillingCalendarTable;
+  invoices: InvoicesTable;
+  payment_events: PaymentEventsTable;
+  student_credits: StudentCreditsTable;
+  money_conflicts: MoneyConflictsTable;
 }

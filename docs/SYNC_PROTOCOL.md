@@ -467,6 +467,11 @@ Entity names are table names. "View permission": the permission the user needs t
 | `attendance` | `view_attendance` | natural-key id | `id`, `studentId`, `groupId`, `date`, `status`, `notes`, `markedBy` |
 | `homework` | `view_homework` | natural-key id | `id`, `studentId`, `groupId`, `date`, `status`, `notes`, `markedBy` |
 | `pending_registrations` | `view_students` | `id` | `id`, `name`, `gradeYear`, `phone`, `parentPhone`, `areaName`, `exemptionReason`, `submittedAt` |
+| `invoices` | `view_invoices` | natural-key id (`invoiceId`) | `id`, `studentId`, `month`, `groupId`, `mode`, `sessionCount`, `pricing` (snapshot object), `gross`, `discount`, `adjustmentsTotal`, `net`, `collected`, `overpaid`, `remaining` (money strings; `remaining` is `"0.00"` when cancelled), `status` (`pending`/`partial`/`paid`/`cancelled`; overdue is never stored), `lastReopenTs` (ISO or null), `issuedOn`, `dueOn`, `origin`, `cancelledAt`, `cancelReason`, `updatedAt` |
+| `billing_calendar` | `view_invoices` | natural-key id (`calendarRowId`) | `id`, `month`, `percent` (integer 0..100; a full month has no row) |
+| `payment_events` | `view_payments` | `id` (= commandId) | `id`, `studentId`, `invoiceId`, `month`, `kind` (`payment`/`credit`/`reopen`/`refund`), `amount` (money string; null for `reopen`), `method`, `note`, `clientTs`, `effectiveTs`, `receivedAt`, `actorId`. Append-only. An event counts toward its invoice iff `effectiveTs >= invoice.lastReopenTs` (or `lastReopenTs` is null) |
+| `student_credits` | `view_payments` | student id | `studentId`, `balance` (signed money string) |
+| `money_conflicts` | `view_payments` | `id` | `id`, `studentId`, `invoiceId`, `kind` (`overpayment`/`voided_payment`/`credit_overdrawn`), `amount`, `paymentEventId`, `status` (`open`/`resolved`), `resolution`, `resolvedBy`, `resolvedAt`, `createdAt` |
 
 A cashier without `view_attendance` never receives attendance rows; if their permissions later grow, `permsKey`
 changes and the client re-pulls from 0.
