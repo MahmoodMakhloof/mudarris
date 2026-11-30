@@ -6,6 +6,7 @@ import { newId } from '../common/ids';
 import { formatMoney, parseMoney } from '../common/money';
 import type { DB, InvoiceAdjustmentsTable } from '../db/schema';
 import { type AuditActor, auditActor, InvoiceLedger, moneyOf } from './invoice-ledger.service';
+import { invoiceId } from './money-ids';
 import { tenantCurrentMonth } from './money.helpers';
 import { computeInvoiceAmount, type PricingInputs, pricingInputsFor, unbillablePricing } from './pricing';
 
@@ -71,13 +72,53 @@ export class Repricer {
     return this.repriceAll(trx, tenantId, rows, reason, actor);
   }
 
+  /**
+   * After an attendance mark/clear of `studentId` in `month` (Task 8). Runs when the student
+   * bills per session now (pricing mode, so a private custom fee stays monthly) or the month's
+   * invoice is per-session; a monthly student's attendance never touches money.
+   * - No invoice: created (origin 'attendance') once the month has >= 1 present/late session.
+   * - Current month or later: the invoice is repriced like any rule change, except that
+   *   attendance never opens a proposal by itself (an open one is refreshed to the new count)
+   *   and an unpaid invoice down to 0 sessions is cancelled `no_sessions` (restored later).
+   * - An earlier month: counted at the invoice's own pricing snapshot, never the current rules
+   *   (repricing windows never reach the past); its proposals are left alone.
+   */
+  async refreshSessions(trx: Transaction<DB>, tenantId: string, studentId: string, month: string, actor: AuditActor): Promise<RepriceOutcome> {
+    const out: RepriceOutcome = { repriced: [], proposed: [], cancelled: [], restored: [] };
+    const id = invoiceId(studentId, month);
+    const inv = await trx.selectFrom('invoices').select('mode').where('id', '=', id).executeTakeFirst();
+    const perSessionNow = async () => pricingInputsFor((await this.ledger.loadPricingSource(trx, tenantId, studentId, month)).src)?.mode === 'per_session';
+
+    if (!inv) {
+      if (await perSessionNow()) await this.ledger.ensureInvoice(trx, tenantId, studentId, month, 'attendance', { skipEmptySessions: true, actor });
+      return out;
+    }
+    const past = month < (await tenantCurrentMonth(trx));
+    if (inv.mode !== 'per_session' && (past || !(await perSessionNow()))) return out;
+    await this.repriceInvoice(trx, tenantId, id, 'attendance', actor, out, { attendance: true, snapshot: past });
+    return out;
+  }
+
+
   private async repriceAll(trx: Transaction<DB>, tenantId: string, rows: { id: string }[], reason: RepriceReason, actor: AuditActor): Promise<RepriceOutcome> {
     const out: RepriceOutcome = { repriced: [], proposed: [], cancelled: [], restored: [] };
     for (const { id } of rows) await this.repriceInvoice(trx, tenantId, id, reason, actor, out);
     return out;
   }
 
-  private async repriceInvoice(trx: Transaction<DB>, tenantId: string, id: string, reason: RepriceReason, actor: AuditActor, out: RepriceOutcome): Promise<void> {
+  /**
+   * `opts.attendance`: triggered by attendance (refreshSessions), see there. `opts.snapshot`:
+   * price at the invoice's own (per-session) snapshot instead of the current rules.
+   */
+  private async repriceInvoice(
+    trx: Transaction<DB>,
+    tenantId: string,
+    id: string,
+    reason: RepriceReason | 'attendance',
+    actor: AuditActor,
+    out: RepriceOutcome,
+    opts: { attendance?: boolean; snapshot?: boolean } = {},
+  ): Promise<void> {
     const inv = await trx
       .selectFrom('invoices')
       .select(['id', 'student_id', 'month', 'mode', 'group_id', 'session_count', 'pricing', 'gross', 'discount', 'adjustments_total', 'net', 'collected', 'status', 'cancel_reason'])
@@ -85,7 +126,7 @@ export class Repricer {
       .forUpdate()
       .executeTakeFirstOrThrow();
     const { src } = await this.ledger.loadPricingSource(trx, tenantId, inv.student_id, inv.month);
-    const fresh = pricingInputsFor(src);
+    const fresh = opts.snapshot ? (inv.pricing as PricingInputs) : pricingInputsFor(src);
     const count = inv.mode === 'per_session' || fresh?.mode === 'per_session' ? await this.ledger.sessionCount(trx, inv.student_id, inv.month) : null;
     const freshAmount = fresh ? computeInvoiceAmount(fresh, count ?? 0) : null;
     const before = moneyOf(inv);
@@ -104,6 +145,16 @@ export class Repricer {
         await this.record(trx, tenantId, actor, 'invoice.uncancelled', 'invoice', id, { ...base, cancelReason: inv.cancel_reason, before, after });
         out.restored.push(id);
       }
+      return;
+    }
+
+    // Attendance took an unpaid per-session invoice down to 0 sessions: nothing to bill.
+    if (opts.attendance && parseMoney(inv.collected) === 0n && inv.mode === 'per_session' && fresh?.mode === 'per_session' && count === 0) {
+      await trx.updateTable('invoices').set({ cancelled_at: new Date(), cancel_reason: 'no_sessions', status: 'cancelled', session_count: 0 }).where('id', '=', id).execute();
+      await this.supersedeOpen(trx, id, actor);
+      const { after } = await this.ledger.recompute(trx, tenantId, id, actor);
+      await this.record(trx, tenantId, actor, 'invoice.cancelled', 'invoice', id, { ...base, cancelReason: 'no_sessions', sessionCount: 0, before, after });
+      out.cancelled.push(id);
       return;
     }
 
@@ -144,18 +195,30 @@ export class Repricer {
     // Money on it (or an in-place rewrite that would go negative): the amount it was billed at
     // stays (a per-session count still follows attendance, when the net stays >= 0).
     let kept = { gross: inv.gross, discount: inv.discount };
+    let keptRepriced = false;
     if (inv.mode === 'per_session') {
       kept = computeInvoiceAmount(inv.pricing as PricingInputs, count ?? 0);
       if (!fits(kept)) kept = { gross: inv.gross, discount: inv.discount };
       else if (kept.gross !== inv.gross || kept.discount !== inv.discount || inv.session_count !== count) {
         await trx.updateTable('invoices').set({ gross: kept.gross, discount: kept.discount, session_count: count }).where('id', '=', id).execute();
+        keptRepriced = kept.gross !== inv.gross || kept.discount !== inv.discount;
       }
+    }
+    // Attendance never opens a proposal (a count change is not a rule change); it only keeps an
+    // open one current. A past month (snapshot pricing) leaves its proposals alone.
+    const skipProposals = async (): Promise<boolean> =>
+      !!opts.attendance &&
+      (!!opts.snapshot || !(await trx.selectFrom('invoice_adjustments').select('id').where('invoice_id', '=', id).where('status', '=', 'proposed').executeTakeFirst()));
+    if (await skipProposals()) {
+      await this.ledger.recompute(trx, tenantId, id, actor);
+      if (keptRepriced) out.repriced.push(id);
+      return;
     }
     const target = freshAmount ?? { gross: '0.00', discount: '0.00' };
     const delta = net(target) - net(kept);
     const open = await trx
       .selectFrom('invoice_adjustments')
-      .select(['id', 'proposed_gross', 'proposed_discount'])
+      .select(['id', 'proposed_gross', 'proposed_discount', 'reason'])
       .where('invoice_id', '=', id)
       .where('status', '=', 'proposed')
       .forUpdate()
@@ -193,7 +256,8 @@ export class Repricer {
             proposed_pricing: JSON.stringify(proposedPricing),
             proposed_gross: target.gross,
             proposed_discount: target.discount,
-            reason,
+            // An attendance refresh keeps the reason of the proposal it replaces.
+            reason: opts.attendance && open ? (open.reason as RepriceReason) : (reason as RepriceReason),
             note: null,
             status: 'proposed',
             created_by: actorId(actor),
@@ -211,6 +275,7 @@ export class Repricer {
       }
     }
     await this.ledger.recompute(trx, tenantId, id, actor);
+    if (keptRepriced) out.repriced.push(id);
   }
 
   /** Writes a pricing snapshot and its amounts (plus any extra columns) onto the invoice. */

@@ -28,6 +28,11 @@ export class CommandRegistry {
     return this.hooks.get(type) ?? [];
   }
 
+  /** Command types with at least one after-apply hook (used by the protocol-doc drift test). */
+  hookedTypes(): string[] {
+    return [...this.hooks.keys()].filter((t) => this.hooks.get(t)!.length > 0);
+  }
+
   /** Every registered handler (used by the protocol-doc drift test). */
   all(): CommandHandler<unknown>[] {
     return [...this.handlers.values()];

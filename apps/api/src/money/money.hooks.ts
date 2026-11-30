@@ -1,6 +1,9 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { sql } from 'kysely';
+import { monthOf } from '../common/dates';
 import { CommandRegistry } from '../sync/commands/command.registry';
-import type { CommandContext } from '../sync/commands/command.types';
+import { type CommandContext, CommandRejection } from '../sync/commands/command.types';
+import { mapPgError } from '../sync/commands/pg-errors';
 import { staff } from './money.helpers';
 import { Repricer } from './repricer';
 
@@ -10,6 +13,8 @@ const GROUP_BILLING_FIELDS = ['billingMode', 'pricePerMonth', 'pricePerSession']
 const PROFILE_BILLING_FIELDS = ['siblingDiscountPercent', 'halfMonthThreshold'];
 
 type Patch = { id?: string; fields: Record<string, unknown> };
+/** attendance.mark / attendance.clear payload (as parsed by the 2a handler). */
+type AttendanceKey = { studentId: string; groupId: string; date: string };
 
 const touches = (p: Patch, keys: string[]): boolean => keys.some((k) => p.fields[k] !== undefined);
 
@@ -20,6 +25,8 @@ const touches = (p: Patch, keys: string[]): boolean => keys.some((k) => p.fields
  */
 @Injectable()
 export class MoneyHooks implements OnModuleInit {
+  private readonly logger = new Logger(MoneyHooks.name);
+
   constructor(
     private readonly commands: CommandRegistry,
     private readonly repricer: Repricer,
@@ -37,5 +44,30 @@ export class MoneyHooks implements OnModuleInit {
     this.commands.afterApply('profile.patch', async (ctx: CommandContext, payload) => {
       if (touches(payload as Patch, PROFILE_BILLING_FIELDS)) await this.repricer.repriceTenant(ctx.trx, ctx.tenantId, 'rules_changed', staff(ctx));
     });
+    this.commands.afterApply('attendance.mark', (ctx, payload) => this.onAttendance(ctx, payload as AttendanceKey));
+    this.commands.afterApply('attendance.clear', (ctx, payload) => this.onAttendance(ctx, payload as AttendanceKey));
+  }
+
+  /**
+   * Per-session invoices follow attendance (Task 8). R10: offline attendance work must never be
+   * lost to a money side effect, so a money-side rejection (CommandRejection or a pg error that
+   * would be stored as one) is rolled back to this hook's own savepoint and logged: the mark
+   * applies and the invoice is left as it was (the next mark of that month catches it up).
+   * Anything else (connection loss, serialization) is transient and still propagates (retry).
+   */
+  private async onAttendance(ctx: CommandContext, p: AttendanceKey): Promise<void> {
+    await sql`savepoint money_attendance`.execute(ctx.trx);
+    try {
+      await this.repricer.refreshSessions(ctx.trx, ctx.tenantId, p.studentId, monthOf(p.date), staff(ctx));
+      await sql`release savepoint money_attendance`.execute(ctx.trx);
+    } catch (err) {
+      const rejection = err instanceof CommandRejection ? { code: err.code } : mapPgError(err);
+      if (!rejection) throw err;
+      await sql`rollback to savepoint money_attendance`.execute(ctx.trx);
+      await sql`release savepoint money_attendance`.execute(ctx.trx);
+      this.logger.warn(
+        `attendance ${ctx.commandId} (tenant ${ctx.tenantId}): invoice refresh for student ${p.studentId} ${monthOf(p.date)} skipped (${rejection.code}); the mark applied`,
+      );
+    }
   }
 }

@@ -64,4 +64,21 @@ describe('docs/SYNC_PROTOCOL.md matches the registries', () => {
       expect(body).toContain(h.permission === null ? 'Permission: per entity' : `Permission: \`${h.permission}\``);
     }
   });
+
+  it('documents a "Side effect:" line exactly for the commands with after-apply hooks', () => {
+    const registry = app.get(CommandRegistry);
+    const hooked = registry.hookedTypes().sort();
+    // Money hooks: billing edits reprice, attendance drives per-session invoices.
+    expect(hooked).toEqual(expect.arrayContaining(['attendance.clear', 'attendance.mark', 'group.patch', 'profile.patch', 'student.patch']));
+    const withSideEffect = registry
+      .all()
+      .map((h) => h.type)
+      .filter((type) => {
+        const start = doc.indexOf(`### \`${type}\``);
+        const next = doc.indexOf('\n### ', start + 1);
+        return /^Side effect: /m.test(doc.slice(start, next === -1 ? undefined : next));
+      })
+      .sort();
+    expect(withSideEffect).toEqual(hooked);
+  });
 });

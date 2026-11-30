@@ -209,6 +209,8 @@ except `id`/`cardCode` (so: `name`, `phone`, `parentName`, `parentPhone`, `group
 The discount rules (percent at most 100; `free` needs a known `exemptionReason`) are checked against the
 merged result of current row and patch.
 
+Side effect: a billing field reprices the student's invoices (see Repricing).
+
 Result: `applied`, `entityId = id`.
 Rejections: `validation_failed`, `forbidden`, `not_found`, `entity_deleted`.
 
@@ -244,6 +246,8 @@ Payload: `{ "id": uuid, "fields": { ... } }`; `fields` any of `name`, `subject`,
 `schedule`, `maxStudents`, `billingMode`, `pricePerMonth`, `pricePerSession`, `isOnline`, `color`, `sortOrder`
 (same types as `group.create`, no `status`: deletion goes through `entity.delete`). The stage/grade pairing is
 checked against the merged result.
+
+Side effect: `billingMode`/`pricePerMonth`/`pricePerSession` reprice the group's invoices (see Repricing).
 
 Result: `applied`, `entityId = id`.
 Rejections: `validation_failed`, `forbidden`, `not_found`, `entity_deleted`.
@@ -308,6 +312,8 @@ The teacher profile is one row per tenant; its id is the **tenant id**. Payload:
 Note the asymmetry: billing fields are sent flat here (`billingMode`, `billDay`, ...) but the feed carries them
 nested under `billing` (`billing.mode`, ...). Changing a billing field writes an audit entry.
 
+Side effect: `siblingDiscountPercent`/`halfMonthThreshold` reprice the tenant's invoices (see Repricing).
+
 Result: `applied`, `entityId = tenantId`.
 Rejections: `validation_failed` (including honorific/gender mismatch), `forbidden`, `not_found` (no profile row; should not happen).
 
@@ -349,6 +355,9 @@ Constraints: `date` must be at most **tomorrow** in the tenant time zone (the pr
 the group must exist in the tenant; a **soft-deleted student and a deleted (or archived) group are both
 accepted** (offline work is never lost; the row stays visible in the feed).
 
+Side effect: the student's per-session invoice of `monthOf(date)` follows the attendance (see Per-session invoices).
+A money failure never rejects the mark.
+
 Result: `applied`, `entityId` = the natural-key id.
 Rejections: `validation_failed` (including date more than one day ahead), `forbidden`, `not_found` (student or group).
 
@@ -359,6 +368,8 @@ Permission: `mark_attendance`
 Payload (strict): `studentId`, `groupId`, `date`. Deletes the row matching the natural key (matched by key, not by
 derived id). Clearing a key with no row is still `applied`. Same date and existence checks as `attendance.mark`.
 The feed gets an `op:"delete"` entry (id = natural-key id) when a row existed.
+
+Side effect: as `attendance.mark` (see Per-session invoices); clearing can cancel the invoice as `no_sessions`.
 
 Result: `applied`, `entityId` = the natural-key id.
 Rejections: `validation_failed`, `forbidden`, `not_found` (student or group).
@@ -556,6 +567,34 @@ Per invoice, with `fresh` = the current rules for that student-month:
   supersedes the open proposal.
 
 Clients see the outcome through the feed (`invoices`, `invoice_adjustments`).
+
+### Per-session invoices (side effect of attendance)
+
+Not a command: `attendance.mark` and `attendance.clear` refresh the student's invoice of `monthOf(date)` **in the
+same command**. Sessions = the student's `present`/`late` attendance rows in that month across **all** groups
+(`absent` does not count; homework never does), an integer count. Gross = `pricing.unitPrice` x sessions.
+
+It runs only when the student bills per session now (the current pricing mode: a group with `billingMode:
+"per_session"` and no private custom fee) or that month's invoice already has `mode: "per_session"`. A monthly
+student's attendance never creates or touches an invoice.
+
+- **No invoice**: created with `origin: "attendance"` (audited `invoice.created`, actor = the marking staff) once the
+  month has at least one session; a clear on a month without an invoice creates nothing.
+- **Current month or later**: repriced exactly as in Repricing (`reason` in audit data: `attendance`), except:
+  - an **unpaid** invoice whose count drops to **0** is cancelled with `cancelReason: "no_sessions"` (audited
+    `invoice.cancelled`); the next session restores it (`pending`, audited `invoice.uncancelled`);
+  - an invoice **with money on it** follows the count in place (`kept`; e.g. `150.00` paid on 3 x `75.00` →
+    `net 225.00`, `partial`); a prepayment on a 0-session invoice is `overpaid` until the sessions catch up, and its
+    `overpayment` conflict follows the excess and is `cleared` at 0;
+  - attendance **never raises a proposal** by itself (a count change is not a rule change). An open proposal (from a
+    `pricePerSession` change, say) is refreshed to the new count: superseded by one with the same `reason` and the
+    new `delta`.
+- **An earlier month**: counted at the invoice's **own pricing snapshot** (never the current rules; repricing
+  windows never reach the past); its proposals are left alone. A past monthly invoice is never touched.
+
+R10 (never lose attendance): if the refresh would be rejected (a `CommandRejection` or a Postgres error that maps to
+one), it is rolled back on its own and the mark/clear still applies; the invoice catches up on the next mark of
+that month. A transient failure (connection, serialization) makes the whole command `retry`, as usual.
 
 ### `invoice_adjustment.confirm`
 
