@@ -118,6 +118,16 @@ describe('pricingInputsFor + computeInvoiceAmount', () => {
       ],
       ['free → net 0.00', source({ student: { discountType: 'free' } }), amt('250.00', '250.00', '0.00')],
       [
+        'custom 150% (stored snapshot) clamps to gross → net 0.00',
+        source({ student: { discountType: 'custom', discountValue: '150.00', discountIsPercent: true } }),
+        amt('250.00', '250.00', '0.00'),
+      ],
+      [
+        'sibling 150% (stored snapshot) clamps to gross → net 0.00',
+        source({ student: { discountType: 'sibling' }, profile: { siblingDiscountPercent: '150.00' } }),
+        amt('250.00', '250.00', '0.00'),
+      ],
+      [
         'none ignores a leftover value',
         source({ student: { discountType: 'none', discountValue: '30.00', discountIsPercent: true } }),
         amt('250.00', '0.00', '250.00'),

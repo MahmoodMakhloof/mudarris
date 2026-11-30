@@ -106,6 +106,8 @@ export function computeInvoiceAmount(p: PricingInputs, sessionCount: number): In
     default:
       throw new Error(`Unknown discount type: ${String((d as { type: unknown }).type)}`);
   }
+  // A stored jsonb snapshot may carry a >100% percent: net is never negative (R5).
+  discount = minMoney(discount, gross);
 
   return { gross: formatMoney(gross), discount: formatMoney(discount), net: formatMoney(gross - discount) };
 }
