@@ -1,5 +1,5 @@
 import { monthOf } from '../common/dates';
-import { formatMoney, minMoney, parseMoney, percentOf } from '../common/money';
+import { formatMoney, maxMoney, minMoney, parseMoney, percentOf } from '../common/money';
 
 /** Stored as `invoices.pricing` (jsonb): the snapshot a paid invoice keeps. */
 export interface PricingInputs {
@@ -106,8 +106,8 @@ export function computeInvoiceAmount(p: PricingInputs, sessionCount: number): In
     default:
       throw new Error(`Unknown discount type: ${String((d as { type: unknown }).type)}`);
   }
-  // A stored jsonb snapshot may carry a >100% percent: net is never negative (R5).
-  discount = minMoney(discount, gross);
+  // A stored jsonb snapshot may carry a >100% percent or a negative value: clamp to [0, gross] (R5).
+  discount = maxMoney(0n, minMoney(discount, gross));
 
   return { gross: formatMoney(gross), discount: formatMoney(discount), net: formatMoney(gross - discount) };
 }

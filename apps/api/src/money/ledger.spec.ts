@@ -103,6 +103,12 @@ describe('deriveInvoiceState', () => {
   it('a payment or credit event without an amount is a corrupt ledger → throws', () => {
     expect(() => deriveInvoiceState(100n, false, [{ id: 'x', kind: 'payment', amount: null, effectiveTs: at('2026-11-01T09:00:00Z') }])).toThrow();
   });
+
+  it('an event with an invalid (NaN) effectiveTs is a corrupt ledger → throws', () => {
+    expect(() => deriveInvoiceState(100n, false, [pay('p', 100n, '2026-11-01T09:00:00Z'), reopen('r', 'not-a-date')])).toThrow(/r/);
+    expect(() => deriveInvoiceState(100n, false, [pay('p', 100n, 'garbage')])).toThrow();
+    expect(() => voidedBy(at('nope'), [pay('p', 100n, '2026-11-01T09:00:00Z')], null)).toThrow();
+  });
 });
 
 describe('voidedBy', () => {
@@ -128,6 +134,12 @@ describe('voidedBy', () => {
 });
 
 describe('displayStatus', () => {
+  it('throws on a malformed dueOn or today instead of silently never-overdue', () => {
+    expect(() => displayStatus('pending', '2026-11-3', 5, '2026-12-06')).toThrow();
+    expect(() => displayStatus('pending', '2026-11-30', 5, '06/12/2026')).toThrow();
+    expect(() => displayStatus('pending', '2026-02-30', 5, '2026-12-06')).toThrow();
+    expect(() => displayStatus('paid', 'garbage', 5, '2026-12-06')).toThrow();
+  });
   it('pending on the last grace day → pending', () => expect(displayStatus('pending', '2026-11-30', 5, '2026-12-05')).toBe('pending'));
   it('pending the day after grace → overdue', () => expect(displayStatus('pending', '2026-11-30', 5, '2026-12-06')).toBe('overdue'));
   it('partial the day after grace → overdue', () => expect(displayStatus('partial', '2026-11-30', 5, '2026-12-06')).toBe('overdue'));

@@ -1,3 +1,4 @@
+import { isValidIsoDate } from '../common/dates';
 import { maxMoney, sumMoney } from '../common/money';
 
 /**
@@ -25,7 +26,19 @@ function amountOf(e: LedgerEvent): bigint {
   return e.amount;
 }
 
+/** Epoch ms of a ledger timestamp; an invalid Date is a corrupt ledger (it would silently compare false). */
+function msOf(d: Date, what: string): number {
+  const ms = d instanceof Date ? d.getTime() : NaN;
+  if (Number.isNaN(ms)) throw new Error(`Ledger ${what} has an invalid timestamp`);
+  return ms;
+}
+
+function assertValidTimestamps(events: LedgerEvent[]): void {
+  for (const e of events) msOf(e.effectiveTs, `${e.kind} event ${e.id}`);
+}
+
 export function deriveInvoiceState(net: bigint, cancelled: boolean, events: LedgerEvent[]): InvoiceState {
+  assertValidTimestamps(events);
   let lastReopenMs: number | null = null;
   for (const e of events) {
     if (e.kind === 'reopen' && (lastReopenMs === null || e.effectiveTs.getTime() > lastReopenMs)) lastReopenMs = e.effectiveTs.getTime();
@@ -48,8 +61,9 @@ export function deriveInvoiceState(net: bigint, cancelled: boolean, events: Ledg
 
 /** Amount a new reopen at `reopenTs` voids: what counted before it (since `priorLastReopenTs`) and is older than it. */
 export function voidedBy(reopenTs: Date, events: LedgerEvent[], priorLastReopenTs: Date | null): bigint {
-  const r = reopenTs.getTime();
-  const prior = priorLastReopenTs?.getTime() ?? null;
+  assertValidTimestamps(events);
+  const r = msOf(reopenTs, 'reopen');
+  const prior = priorLastReopenTs ? msOf(priorLastReopenTs, 'prior reopen') : null;
   return sumMoney(
     events
       .filter((e) => isMoneyEvent(e) && e.effectiveTs.getTime() < r && (prior === null || e.effectiveTs.getTime() >= prior))
@@ -58,11 +72,15 @@ export function voidedBy(reopenTs: Date, events: LedgerEvent[], priorLastReopenT
 }
 
 /** Day number (days since epoch) of a YYYY-MM-DD calendar date. */
-const dayNumber = (date: string): number =>
-  Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10))) / 86_400_000;
+const dayNumber = (date: string): number => {
+  if (!isValidIsoDate(date)) throw new Error(`displayStatus: malformed date ${JSON.stringify(String(date).slice(0, 20))}`);
+  return Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10))) / 86_400_000;
+};
 
 /** Overdue is never stored: pending/partial after `dueOn + graceDays` (tenant-local dates). */
 export function displayStatus(status: InvoiceStatus, dueOn: string, graceDays: number, today: string): InvoiceStatus | 'overdue' {
+  const due = dayNumber(dueOn);
+  const now = dayNumber(today);
   if (status !== 'pending' && status !== 'partial') return status;
-  return dayNumber(today) > dayNumber(dueOn) + graceDays ? 'overdue' : status;
+  return now > due + graceDays ? 'overdue' : status;
 }
