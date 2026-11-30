@@ -31,9 +31,9 @@ describe('money integrity constraints (DB)', () => {
 
   const event = (x: { t: string; u: string; student: string; inv: string | null; month: string | null; kind?: string; amount?: number | null }) =>
     db.owner.query(
-      `insert into payment_events(id, tenant_id, student_id, invoice_id, month, kind, amount, client_ts, effective_ts, actor_id)
-       values ($1, $2, $3, $4, $5, $6, $7, now(), now(), $8)`,
-      [randomUUID(), x.t, x.student, x.inv, x.month, x.kind ?? 'payment', x.amount === undefined ? 100 : x.amount, x.u],
+      `insert into payment_events(id, tenant_id, student_id, invoice_id, month, kind, amount, seen_collected, client_ts, effective_ts, actor_id)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, now(), now(), $9)`,
+      [randomUUID(), x.t, x.student, x.inv, x.month, x.kind ?? 'payment', x.amount === undefined ? 100 : x.amount, x.kind === 'reopen' ? 0 : null, x.u],
     );
 
   it('a payment or credit event for another student than the invoice\'s fails the composite FK (23503)', async () => {
@@ -51,6 +51,20 @@ describe('money integrity constraints (DB)', () => {
     await expect(event({ t, u, student: s1, inv, month: '2026-12' })).rejects.toMatchObject({ code: '23503' });
     await expect(event({ t, u, student: s1, inv, month: null })).rejects.toMatchObject({ code: '23514' });
     await expect(event({ t, u, student: s1, inv: null, month: '2026-11', kind: 'refund' })).rejects.toMatchObject({ code: '23514' });
+  });
+
+  it('seen_collected is required on a reopen and forbidden on other kinds (23514)', async () => {
+    const { t, u, s1, inv } = await seed();
+    const insert = (kind: string, amount: number | null, seen: number | null) =>
+      db.owner.query(
+        `insert into payment_events(id, tenant_id, student_id, invoice_id, month, kind, amount, seen_collected, client_ts, effective_ts, actor_id)
+         values ($1, $2, $3, $4, '2026-11', $5, $6, $7, now(), now(), $8)`,
+        [randomUUID(), t, s1, inv, kind, amount, seen, u],
+      );
+    await expect(insert('reopen', null, null)).rejects.toMatchObject({ code: '23514' });
+    await expect(insert('payment', 10, 0)).rejects.toMatchObject({ code: '23514' });
+    await expect(insert('reopen', null, -1)).rejects.toMatchObject({ code: '23514' });
+    await insert('reopen', null, 0);
   });
 
   it('a money conflict bound to an invoice must name that invoice\'s student (23503)', async () => {

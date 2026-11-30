@@ -313,6 +313,8 @@ export interface PaymentEventsTable {
   amount: ColumnType<string | null, string | null, never>;
   method: 'cash' | 'instapay' | 'wallet' | 'other' | null;
   note: string | null;
+  /** Reopen only (required there, NULL otherwise): the `collected` the reopening device showed. */
+  seen_collected: ColumnType<string | null, string | null | undefined, never>;
   client_ts: RequiredTimestamp;
   effective_ts: RequiredTimestamp;
   received_at: Timestamp;
