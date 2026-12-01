@@ -55,6 +55,8 @@ export async function seedExam(
     examDate?: string;
     durationMinutes?: number;
     settings?: Record<string, unknown>;
+    /** Moves the exam out of draft after its questions are set (draft → ready → running → finished). */
+    status?: 'ready' | 'running' | 'finished';
   },
 ): Promise<string> {
   const id = randomUUID();
@@ -71,6 +73,10 @@ export async function seedExam(
   if (opts.questions) {
     const questions = opts.questions.map((q) => (typeof q === 'string' ? { bankQuestionId: q } : q));
     await applied(app, token, 'exam.set_questions', { examId: id, questions });
+  }
+  if (opts.status) {
+    const path = ['ready', 'running', 'finished'] as const;
+    for (const status of path.slice(0, path.indexOf(opts.status) + 1)) await applied(app, token, 'exam.set_status', { examId: id, status });
   }
   return id;
 }

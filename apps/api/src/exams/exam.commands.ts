@@ -12,6 +12,7 @@ import { FeedRegistry } from '../sync/feed.registry';
 import { examQuestionId } from './exam-ids';
 import { buildExamFile, examSummary, loadSnapshot, type SnapshotQuestion } from './exam-files.service';
 import { type ExamView, examView, selectExams } from './exam.view';
+import { refreshFamilyVisibility } from './family-visibility';
 import { formatMarks, parseMarks, zPositiveMarks } from './marks';
 
 const distinct = (xs: string[]) => new Set(xs).size === xs.length;
@@ -330,6 +331,8 @@ export class ExamCommands implements OnModuleInit {
         const allowed = TRANSITIONS[exam.status].includes(p.status) || (exam.kind === 'paper' && exam.status === 'ready' && p.status === 'finished');
         if (!allowed) throw new CommandRejection('invalid_transition', `An exam cannot go from ${exam.status} to ${p.status}`);
         await ctx.trx.updateTable('exams').set({ status: p.status }).where('id', '=', p.examId).execute();
+        // R5: a draft exam's results are hidden from families; leaving (or returning to) draft re-applies the rule.
+        await refreshFamilyVisibility(ctx.trx, p.examId);
         await this.audit(ctx, 'exam.status_changed', p.examId, { from: exam.status, to: p.status });
         return { entityId: p.examId };
       },

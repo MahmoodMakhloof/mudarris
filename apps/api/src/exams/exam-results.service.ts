@@ -6,7 +6,8 @@ import type { DB } from '../db/schema';
 import { type AuditActor, auditActor } from '../money/invoice-ledger.service';
 import { CommandRejection } from '../sync/commands/command.types';
 import { loadSnapshot } from './exam-files.service';
-import { type AnswerIn, competitionRanks, deriveResult, type GradedQuestion, latestGrades, pickSubmission, type ResultStatus, type Submission } from './grading';
+import { type AnswerIn, competitionRanks, deriveResult, type GradedQuestion, latestGrades, pickSubmission, type Submission } from './grading';
+import { FINAL_STATUSES, isFamilyVisible } from './family-visibility';
 import { formatMarks, parseMarks } from './marks';
 import { studentQuestionSet } from './question-set';
 
@@ -23,8 +24,8 @@ export interface GradeSnapshot {
   essayState: 'none' | 'pending' | 'approved';
 }
 
-/** Statuses a family may see and a rank may include (with no essay pending). */
-const FINAL: ReadonlySet<string> = new Set<ResultStatus>(['submitted', 'timed_out']);
+/** Statuses a rank may include (with no essay pending); the same set gates family visibility. */
+const FINAL = FINAL_STATUSES;
 
 /** numeric(7,2) reads back as "7.00"; normalise any DB marks text through bigint hundredths. */
 const marks = (s: string): string => formatMarks(parseMarks(s));
@@ -147,7 +148,7 @@ export class ExamResults {
     const d = deriveResult(set, questions, winner, grades, row.manual_bonus);
 
     const essayState = d.essaysTotal === 0 ? 'none' : row.approved_submission_id === winner.id ? 'approved' : 'pending';
-    const visible = FINAL.has(winner.status) && essayState !== 'pending' && exam.status !== 'deleted';
+    const visible = isFamilyVisible({ status: winner.status, essayState, totalMarks: d.totalMarks }, exam.status);
     const tabSwitches = payload.tabSwitches ?? [];
     await trx
       .updateTable('exam_results')

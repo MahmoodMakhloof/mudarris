@@ -370,6 +370,10 @@ Payload (strict): `{ "examId": uuid, "status": "draft" | "ready" | "running" | "
 
 Allowed: `draft ↔ ready`, `ready → running`, `running ↔ paused`, `running|paused → finished`, `finished → running`, and for `paper` exams also `ready → finished`. The current status is a no-op success (no write). Anything else, including any move of a deleted exam, is `invalid_transition`.
 
+Every status change re-applies the family-visibility rule to the exam's results (see "Results" under "Exams"):
+moving out of `draft` makes its final, approved-or-essay-free results family-visible; moving back to `draft` hides
+them. Only results whose `familyVisible` flips get a feed entry.
+
 Result: `applied`, `entityId = examId`.
 Rejections: `validation_failed`, `forbidden`, `not_found`, `invalid_transition`.
 
@@ -419,6 +423,60 @@ changes gets a new feed entry.
 Result: `applied`, `entityId` = the result id, `data: { status, score, totalMarks, percentage, essayState }`
 (marks/percentage strings).
 Rejections: `validation_failed`, `forbidden`, `not_found`.
+
+### `essay.grade`
+
+Permission: `grade_exams`
+
+Payload (strict): `{ "examId": uuid, "studentId": uuid, "questionId": uuid, "marks": "4.50", "feedback"?: string ≤ 1000 or null }`.
+
+- `questionId` must be a `type: "essay"` question (bonus or not) of **this** exam's frozen questions, else
+  `not_an_essay` (an MCQ, a numeric, another exam's question or an unknown id).
+- `marks` (marks string) must not exceed the question's marks, else `marks_exceed_question`.
+- The result (`examResultId(examId, studentId)`) must exist (a submission was stored), else `result_not_found`.
+- Like `exam_result.submit`, grading is never refused for the tenant or exam status (a deleted exam included).
+  Unknown or other-tenant exam/student → `not_found`.
+- Any `grade_exams` holder may grade any essay: the exam's `essayGraders` is a work list for the apps, never a lock.
+  `gradedBy` records who graded.
+
+Every grade is stored (append-only) as an event with id = the `commandId`. Its ordering time is
+`least(clientTs, server now + 5 minutes)`. Per question, the grade with the latest ordering time wins (an equal time:
+the larger event id), so two devices grading offline converge to the same result in any arrival order. The
+answer gets `awardedMarks`, `feedback`, `gradedBy` and `gradedAt` (the ordering time); the result's scores and the
+exam's ranks are re-derived. If the result is family-visible (approved) and its grade changes, an
+`exam_result.grade_changed` audit records before/after.
+
+Result: `applied`, `entityId` = the result id, `data: { score, bonus, effectiveScore, totalMarks, percentage,
+essayState, essaysTotal, essaysGraded, familyVisible }`.
+Rejections: `validation_failed`, `forbidden`, `not_found`, `result_not_found`, `not_an_essay`, `marks_exceed_question`.
+
+### `exam_result.approve`
+
+Permission: `create_exams`
+
+Payload (strict): `{ "examId": uuid, "studentIds": [uuid, …] }` (1..200 distinct).
+
+For each student: a result whose essays are all graded (`essaysGraded = essaysTotal`; cancelled essays count in
+neither) is approved for its **current winning submission** (`approvedBy`, `approvedAt`, `essayState: "approved"`),
+which can make it family-visible. A result with an ungraded essay is skipped with `essays_ungraded`; a student with
+no result of this exam (including another tenant's student) is skipped with `result_not_found`. An already approved
+result is listed as approved and not rewritten. If a newer submission later wins, the result needs approval again
+(`essayState: "pending"`, hidden from families; `familyVisibleAt` keeps the first-visible time).
+
+Result: `applied`, `entityId = examId`, `data: { "approved": [studentId, …], "skipped": [ { "studentId", "code" } ] }`.
+Rejections: `validation_failed`, `forbidden`, `not_found` (unknown exam).
+
+### `exam_result.set_bonus`
+
+Permission: `grade_exams`
+
+Payload (strict): `{ "examId": uuid, "studentId": uuid, "bonus": "3.00" }` (non-negative marks string).
+
+Sets the result's `manualBonus`; `bonus` = earned bonus + `manualBonus`, and `effectiveScore` = score + bonus capped
+to `0..totalMarks`. Scores and ranks are re-derived. The same bonus again writes nothing.
+
+Result: `applied`, `entityId` = the result id, `data` as for `essay.grade`.
+Rejections: `validation_failed`, `forbidden`, `not_found` (unknown exam), `result_not_found`.
 
 ### `profile.patch`
 
@@ -1028,7 +1086,9 @@ as `overdue`); `cancelled` is counted separately.
 ### Rejection codes added by exams
 
 `exam_locked` (question set or selection settings changed after the exam left `draft`/`ready`),
-`invalid_transition` (`exam.set_status` move not allowed).
+`invalid_transition` (`exam.set_status` move not allowed), `result_not_found` (no result for that exam and student),
+`not_an_essay`, `marks_exceed_question` (`essay.grade`). `exam_result.approve` reports `essays_ungraded` and
+`result_not_found` per student in `data.skipped`, not as a rejection.
 
 ### Results
 
@@ -1039,8 +1099,12 @@ entry.
 
 - `essayState`: `none` when the student's set has no (non-cancelled) essay; `approved` when the result was approved
   for the current winning submission; else `pending`.
-- `familyVisible` = status `submitted`/`timed_out`, `essayState` not `pending`, and the exam not deleted.
+- `familyVisible` = status `submitted`/`timed_out`, `essayState` not `pending`, the exam neither `draft` nor deleted,
+  and `totalMarks` > 0. A teacher trying a draft exam on a real student's device never publishes to the family.
+  The same rule is re-applied when the exam's status changes or it is deleted.
   `familyVisibleAt` is the first time it became visible and is kept afterwards.
+- Families only ever see `familyVisible` results (and their answer photos); a result with essays therefore reaches
+  the family only after `exam_result.approve`.
 - When a family-visible result's grade changes, an `exam_result.grade_changed` audit records before/after.
 
 ### Exam question files
@@ -1076,6 +1140,25 @@ exam's `questionsHash`/`essaysHash`. The `essays` file keeps only `type: "essay"
   requested id is listed in `unknown`.
 - An unknown, other-tenant or deleted exam, and an exam with no questions (or no essays, for `essays`), is
   `404 not_found` (identical for every case).
+
+### Answer photos
+
+Photos of a student's answers live at `t/<tenantId>/exams/<examId>/answers/<studentId>/<photoId>` and are reached
+only through signed URLs. A device uploads the photo, then lists its id in that answer's `photoIds` on
+`exam_result.submit`.
+
+| Route | Permission | Response |
+|---|---|---|
+| `POST /exams/:id/answer-photos/upload-urls` body `{ "photos": [ { "studentId", "photoId", "contentType", "bytes" } ] }` (1..50) | any of `run_exams`, `grade_exams` | `200 { "items": [ { "studentId", "photoId", "url", "expiresAt", "headers" } ] }` |
+| `POST /exams/:id/answer-photos/read-urls` body `{ "items": [ { "studentId", "photoId" } ] }` (1..200) | any of `grade_exams`, `view_results` | `200 { "items": [ { "studentId", "photoId", "url", "expiresAt" } ], "unknown": [ { "studentId", "photoId" } ] }` |
+
+- Upload: `contentType` is `image/jpeg`, `image/png` or `image/webp`; `bytes` is 1..5242880. Anything else is
+  `400 validation_failed`. The signed PUT (valid **600 s**) signs `Content-Type` and `Content-Length`: send exactly the
+  returned `headers`.
+- Read: URLs (signed GET, **300 s**) only for photo ids present in that student's result `answers[].photoIds`; any
+  other requested pair is listed in `unknown`.
+- An unknown or other-tenant exam, or (upload) student, is `404 not_found`, identical either way. Soft-deleted exams
+  and students are accepted.
 
 ## Change feed
 

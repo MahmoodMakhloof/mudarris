@@ -7,6 +7,7 @@ import { LESSON_COLS, lessonView, resolveLessonId } from '../../lessons/lesson.v
 import { loadStudentViews } from '../../students/student.view';
 import type { AuditAction } from '../../audit/audit.service';
 import { examView, selectExams } from '../../exams/exam.view';
+import { refreshFamilyVisibility } from '../../exams/family-visibility';
 import { QUESTION_COLS, questionView } from '../../exams/question.view';
 import { Permission } from '../../permissions/permission.enum';
 import { CommandRegistry } from './command.registry';
@@ -96,9 +97,9 @@ const DELETERS: Record<string, Deleter> = {
       if (e.status !== 'deleted') {
         // Soft delete: results and submissions stay (student work is never dropped).
         await ctx.trx.updateTable('exams').set({ status: 'deleted' }).where('id', '=', id).execute();
-        // A deleted exam's results are never family-visible (ExamResults.recompute derives the same);
+        // A deleted exam's results are never family-visible (the shared rule ExamResults.recompute applies);
         // family_visible_at keeps the first-visible time. Grades and ranks are unchanged.
-        await ctx.trx.updateTable('exam_results').set({ family_visible: false }).where('exam_id', '=', id).where('family_visible', '=', true).execute();
+        await refreshFamilyVisibility(ctx.trx, id);
         await audit(ctx, 'exam.deleted', 'exam', id, { before: examView(e) });
       }
       return id;

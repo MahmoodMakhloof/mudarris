@@ -43,14 +43,15 @@ describe('exam_result.submit', () => {
   };
   const resultRow = async (token: string, id: string) => (await feedAll(app, token)).changes.find((c) => c.entity === 'exam_results' && c.id === id);
 
-  /** A teacher, a group with two students and a 10-question one-mark MCQ exam (key: option 1). */
-  async function setup(settings?: Record<string, unknown>) {
+  /** A teacher, a group with two students and a 10-question one-mark MCQ exam (key: option 1), status `ready` unless given. */
+  async function setup(settings?: Record<string, unknown>, status: 'draft' | 'ready' = 'ready') {
     const a = await signupTeacher(app, 'a@mail.com');
     const groupId = await seedGroup(app, a.accessToken);
     const s1 = await student(a.accessToken, groupId);
     const s2 = await student(a.accessToken, groupId);
     const bank = await seedQuestions(app, a.accessToken, Array.from({ length: 10 }, () => ({})));
-    const examId = await seedExam(app, a.accessToken, { groupId, questions: bank, ...(settings ? { settings } : {}) });
+    // Out of draft by default: a draft exam's results are never family-visible (R5).
+    const examId = await seedExam(app, a.accessToken, { groupId, questions: bank, ...(settings ? { settings } : {}), ...(status === 'draft' ? {} : { status }) });
     const qids = bank.map((b) => examQuestionId(examId, b));
     return { a, groupId, s1, s2, examId, qids };
   }
@@ -200,7 +201,7 @@ describe('exam_result.submit', () => {
 
   describe('never refuse student work', () => {
     it('a draft exam → applied', async () => {
-      const { a, s1, examId, qids } = await setup();
+      const { a, s1, examId, qids } = await setup(undefined, 'draft');
       expect((await tdb.owner.query('select status from exams where id = $1', [examId])).rows).toEqual([{ status: 'draft' }]);
       expect(await one(a.accessToken, 'exam_result.submit', submit(examId, s1, { answers: answers(qids, 1) }))).toMatchObject({ status: 'applied' });
     });
