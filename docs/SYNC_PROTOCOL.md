@@ -1228,6 +1228,27 @@ only through signed URLs. A device uploads the photo, then lists its id in that 
 - An unknown or other-tenant exam, or (upload) student, is `404 not_found`, identical either way. Soft-deleted exams
   and students are accepted.
 
+### LAN exam secret
+
+Each tenant has a rotatable HMAC secret that the teacher's LAN exam server uses to prove to student devices that
+it belongs to the tenant. It is not in the change feed (table `exam_lan_secrets`, stored AES-256-GCM encrypted).
+
+| Route | Permission | Response |
+|---|---|---|
+| `GET /exams/lan-secret` | `run_exams` | `200 { "current": { "version", "secret" }, "previous": { "version", "secret", "validUntil" } \| null }` |
+| `POST /exams/lan-secret/rotate` | `manage_settings` | `200`, same shape (after rotation) |
+
+- `secret` is 32 random bytes as base64url (43 chars, no padding). Version 1 is created on the first `GET`.
+- Rotation retires the current version and creates `version + 1` atomically; concurrent rotations serialise
+  (2, then 3). It writes an `exam_lan_secret.rotated` audit `{fromVersion, toVersion}` (never the secret).
+- `previous` is the latest rotated-out version while `now < validUntil` (rotation time + **24 h**), else `null`. During
+  that window the LAN server should accept proofs from either version.
+- Both responses carry `Cache-Control: no-store`; devices keep the secret only in secure storage.
+- Proof: `hex(HMAC-SHA256(key, "mudarris-exam|v<version>|<nonce>"))`, lowercase hex, where `key` is the **32 decoded
+  bytes** (not the base64url text). The API never verifies proofs; the LAN server does. Test vector: secret
+  `AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8` (bytes 0..31), version `1`, nonce `n-123` →
+  `4b6d19136e131003c9548a6864acdf20594e4f60d2e541e8cc2960adecc4986e` (reference: `src/exams/lan-proof.ts`).
+
 ## Change feed
 
 `GET /sync/changes?after=<seq>&limit=<n>`

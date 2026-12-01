@@ -40,13 +40,16 @@ const APP_GRANTS: Record<string, string[]> = {
   // Append-only ledgers: no UPDATE/DELETE, ever.
   exam_result_submissions: ['SELECT', 'INSERT'],
   essay_grade_events: ['SELECT', 'INSERT'],
+  exam_lan_secrets: ['SELECT', 'INSERT', 'UPDATE'],
 };
 /** Tenant tables deliberately outside the change feed. Every other tenant table must be synced. */
 const NOT_SYNCED = ['memberships', 'access_codes', 'family_devices', 'audit_log', 'tenant_sync_state', 'sync_changes', 'sync_commands', 'lesson_aliases',
   // Question snapshots (with answer keys) never travel in the general feed: served only as signed, content-addressed files.
   'exam_questions',
   // Append-only result ledgers: the exam_results row carries the derived winner (devices never need the history).
-  'exam_result_submissions', 'essay_grade_events'];
+  'exam_result_submissions', 'essay_grade_events',
+  // Per-tenant LAN exam HMAC secret: served only by GET /exams/lan-secret (run_exams), never to the feed.
+  'exam_lan_secrets'];
 
 describe('migrations', () => {
   let db: TestDb;

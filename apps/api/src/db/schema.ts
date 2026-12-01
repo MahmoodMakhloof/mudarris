@@ -385,6 +385,15 @@ export interface AccessCodesTable {
   rotated_at: NullableTimestamp;
 }
 
+/** Per-tenant LAN exam HMAC secret versions (not synced); exactly one with retired_at null. */
+export interface ExamLanSecretsTable {
+  tenant_id: Uuid;
+  version: number;
+  secret_enc: string;
+  created_at: Timestamp;
+  retired_at: NullableTimestamp;
+}
+
 export interface FamilyDevicesTable {
   id: Uuid;
   tenant_id: Uuid;
@@ -581,6 +590,7 @@ export interface DB {
   exam_results: ExamResultsTable;
   exam_result_submissions: ExamResultSubmissionsTable;
   essay_grade_events: EssayGradeEventsTable;
+  exam_lan_secrets: ExamLanSecretsTable;
   attendance: AttendanceTable;
   homework: HomeworkTable;
   pending_registrations: PendingRegistrationsTable;
