@@ -41,6 +41,50 @@ describe('loadEnv', () => {
     expect(() => loadEnv({ ...valid(), INVOICE_JOB_ENABLED: 'yes' })).toThrow(/INVOICE_JOB_ENABLED/);
   });
 
+  describe('notification env', () => {
+    const fcmJson = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64');
+    const sa = { project_id: 'p', client_email: 'e@x', private_key: 'k' };
+
+    it('defaults match the table', () => {
+      expect(loadEnv(valid())).toMatchObject({
+        PUSH_WORKER_ENABLED: true,
+        PUSH_WORKER_INTERVAL_MS: 2000,
+        PUSH_PROVIDER: 'log',
+        SUMMARY_JOB_ENABLED: true,
+        SUMMARY_JOB_INTERVAL_MS: 300_000,
+        RETENTION_JOB_ENABLED: true,
+        RETENTION_JOB_INTERVAL_MS: 21_600_000,
+        EMAIL_PROVIDER: 'log',
+        EMAIL_FROM: 'مدرّس <no-reply@mudarris.online>',
+        APP_WEB_URL: 'https://mudarris.online',
+      });
+    });
+
+    it('PUSH_PROVIDER=fcm needs a parseable service account with the three keys', () => {
+      expect(() => loadEnv({ ...valid(), PUSH_PROVIDER: 'fcm' })).toThrow(/Invalid environment/);
+      expect(() => loadEnv({ ...valid(), PUSH_PROVIDER: 'fcm', FCM_SERVICE_ACCOUNT_B64: fcmJson({}) })).toThrow(/Invalid environment/);
+      expect(() => loadEnv({ ...valid(), PUSH_PROVIDER: 'fcm', FCM_SERVICE_ACCOUNT_B64: Buffer.from('not json').toString('base64') })).toThrow(/Invalid environment/);
+      expect(loadEnv({ ...valid(), PUSH_PROVIDER: 'fcm', FCM_SERVICE_ACCOUNT_B64: fcmJson(sa) }).PUSH_PROVIDER).toBe('fcm');
+    });
+
+    it('EMAIL_PROVIDER=resend needs RESEND_API_KEY', () => {
+      expect(() => loadEnv({ ...valid(), EMAIL_PROVIDER: 'resend' })).toThrow(/RESEND_API_KEY/);
+      expect(loadEnv({ ...valid(), EMAIL_PROVIDER: 'resend', RESEND_API_KEY: 're_x' }).EMAIL_PROVIDER).toBe('resend');
+    });
+
+    it('APP_WEB_URL must be https without a trailing slash', () => {
+      expect(() => loadEnv({ ...valid(), APP_WEB_URL: 'http://x' })).toThrow(/APP_WEB_URL/);
+      expect(() => loadEnv({ ...valid(), APP_WEB_URL: 'https://x.com/' })).toThrow(/APP_WEB_URL/);
+      expect(loadEnv({ ...valid(), APP_WEB_URL: 'https://x.com' }).APP_WEB_URL).toBe('https://x.com');
+    });
+
+    it('enforces interval floors', () => {
+      expect(() => loadEnv({ ...valid(), PUSH_WORKER_INTERVAL_MS: '499' })).toThrow(/PUSH_WORKER_INTERVAL_MS/);
+      expect(() => loadEnv({ ...valid(), SUMMARY_JOB_INTERVAL_MS: '59999' })).toThrow(/SUMMARY_JOB_INTERVAL_MS/);
+      expect(() => loadEnv({ ...valid(), RETENTION_JOB_INTERVAL_MS: '59999' })).toThrow(/RETENTION_JOB_INTERVAL_MS/);
+    });
+  });
+
   it('requires a 32+ char FORM_TOKEN_SECRET', () => {
     expect(() => loadEnv({ ...valid(), FORM_TOKEN_SECRET: 'short' })).toThrow(/FORM_TOKEN_SECRET/);
   });

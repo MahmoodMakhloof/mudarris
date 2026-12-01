@@ -22,6 +22,18 @@ if a required one is missing or invalid):
 | `TURNSTILE_SECRET` | only when `TURNSTILE_ENABLED=true` | Turnstile secret key (from the Cloudflare dashboard) used to verify that token server-side. |
 | `INVOICE_JOB_ENABLED` | no, default `true` | Runs the monthly invoice job inside the API process (first run 30 s after boot, then every interval). |
 | `INVOICE_JOB_INTERVAL_MS` | no, default `3600000` (hourly), at least `60000` | How often the invoice job runs. |
+| `PUSH_WORKER_ENABLED` | no, default `true` | Runs the push delivery worker inside the API process. |
+| `PUSH_WORKER_INTERVAL_MS` | no, default `2000`, at least `500` | How often the worker claims due deliveries. |
+| `PUSH_PROVIDER` | no, default `log` | `fcm` sends through Firebase Cloud Messaging; `log` only logs (a warning at boot in production). |
+| `FCM_SERVICE_ACCOUNT_B64` | only when `PUSH_PROVIDER=fcm` | base64 of the service-account JSON (must contain `project_id`, `client_email`, `private_key`). |
+| `SUMMARY_JOB_ENABLED` | no, default `true` | Runs the daily summary job. |
+| `SUMMARY_JOB_INTERVAL_MS` | no, default `300000`, at least `60000` | How often the summary job runs. |
+| `RETENTION_JOB_ENABLED` | no, default `true` | Runs the retention prune job. |
+| `RETENTION_JOB_INTERVAL_MS` | no, default `21600000`, at least `60000` | How often the retention job runs. |
+| `EMAIL_PROVIDER` | no, default `log` | `resend` sends through Resend; `log` only logs (never prints a reset token in production). |
+| `RESEND_API_KEY` | only when `EMAIL_PROVIDER=resend` | Resend API key. |
+| `EMAIL_FROM` | no, default `مدرّس <no-reply@mudarris.online>` | From header of outgoing email. |
+| `APP_WEB_URL` | no, default `https://mudarris.online` | Base of the password-reset link; https, no trailing slash. |
 
 **Invoice job.** Each run walks every tenant (any status, suspended included), one transaction per tenant, and
 creates the missing invoices of active, non-deleted students for the previous month and, from the tenant-local

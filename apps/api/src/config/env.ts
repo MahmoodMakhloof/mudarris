@@ -34,6 +34,24 @@ const schema = z
       .transform((v) => v === 'true'),
     /** How often the invoice job runs (ms, at least one minute). */
     INVOICE_JOB_INTERVAL_MS: z.coerce.number().int().min(60_000).default(3_600_000),
+    /** Push delivery worker (PushWorker). */
+    PUSH_WORKER_ENABLED: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
+    PUSH_WORKER_INTERVAL_MS: z.coerce.number().int().min(500).default(2000),
+    PUSH_PROVIDER: z.enum(['fcm', 'log']).default('log'),
+    /** base64 of the Firebase service-account JSON; required iff PUSH_PROVIDER=fcm. */
+    FCM_SERVICE_ACCOUNT_B64: opt(z.string().min(1)),
+    SUMMARY_JOB_ENABLED: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
+    SUMMARY_JOB_INTERVAL_MS: z.coerce.number().int().min(60_000).default(300_000),
+    RETENTION_JOB_ENABLED: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
+    RETENTION_JOB_INTERVAL_MS: z.coerce.number().int().min(60_000).default(21_600_000),
+    EMAIL_PROVIDER: z.enum(['resend', 'log']).default('log'),
+    RESEND_API_KEY: opt(z.string().min(1)),
+    EMAIL_FROM: z.string().min(1).default('مدرّس <no-reply@mudarris.online>'),
+    /** Public web app base URL (password-reset links): https, no trailing slash. */
+    APP_WEB_URL: z
+      .string()
+      .default('https://mudarris.online')
+      .refine((v) => /^https:\/\/[^/\s]+(\/[^\s]*[^/\s])?$/.test(v), 'APP_WEB_URL must be an https URL without a trailing slash'),
     NODE_ENV: z.string().optional(),
     /** Object storage for exam images/files. `memory` is in-process (dev/tests only; refused in production). */
     STORAGE_DRIVER: z.enum(['s3', 'memory']).default('memory'),
@@ -53,6 +71,27 @@ const schema = z
     path: ['TURNSTILE_SECRET'],
   })
   .superRefine((e, ctx) => {
+    if (e.PUSH_PROVIDER === 'fcm') {
+      const issue = (message: string) => ctx.addIssue({ code: 'custom', path: ['FCM_SERVICE_ACCOUNT_B64'], message });
+      if (!e.FCM_SERVICE_ACCOUNT_B64) issue('FCM_SERVICE_ACCOUNT_B64 is required when PUSH_PROVIDER=fcm');
+      else {
+        let sa: unknown;
+        try {
+          sa = JSON.parse(Buffer.from(e.FCM_SERVICE_ACCOUNT_B64, 'base64').toString('utf8'));
+        } catch {
+          issue('FCM_SERVICE_ACCOUNT_B64 must be base64 of valid JSON');
+        }
+        if (sa !== undefined) {
+          const o = sa as Record<string, unknown> | null;
+          for (const k of ['project_id', 'client_email', 'private_key']) {
+            if (typeof o?.[k] !== 'string' || !o[k]) issue(`FCM_SERVICE_ACCOUNT_B64 JSON is missing ${k}`);
+          }
+        }
+      }
+    }
+    if (e.EMAIL_PROVIDER === 'resend' && !e.RESEND_API_KEY) {
+      ctx.addIssue({ code: 'custom', path: ['RESEND_API_KEY'], message: 'RESEND_API_KEY is required when EMAIL_PROVIDER=resend' });
+    }
     if (e.STORAGE_DRIVER === 'memory' && e.NODE_ENV === 'production') {
       ctx.addIssue({ code: 'custom', path: ['STORAGE_DRIVER'], message: 'STORAGE_DRIVER=memory is not allowed in production' });
     }

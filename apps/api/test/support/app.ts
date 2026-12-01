@@ -29,7 +29,7 @@ export async function createTestApp(
 ): Promise<{ app: INestApplication; rateLimitPrefix: string }> {
   // Unique per app so parallel specs never share rate-limit counters.
   const rateLimitPrefix = `rl-test-${process.pid}-${randomBytes(3).toString('hex')}`;
-  const env = { ...loadEnv(), DATABASE_URL: tdb.appUrl, RATE_LIMIT_PREFIX: rateLimitPrefix, TRUST_PROXY: opts.trustProxy, INVOICE_JOB_ENABLED: false, STORAGE_DRIVER: 'memory' as const, DATABASE_POOL_MAX: TEST_POOL_MAX, ...opts.env };
+  const env = { ...loadEnv(), DATABASE_URL: tdb.appUrl, RATE_LIMIT_PREFIX: rateLimitPrefix, TRUST_PROXY: opts.trustProxy, INVOICE_JOB_ENABLED: false, PUSH_WORKER_ENABLED: false, SUMMARY_JOB_ENABLED: false, RETENTION_JOB_ENABLED: false, STORAGE_DRIVER: 'memory' as const, DATABASE_POOL_MAX: TEST_POOL_MAX, ...opts.env };
   let builder = Test.createTestingModule({
     imports: [AppModule, SyncModule],
     controllers: opts.controllers ?? [],
