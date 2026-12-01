@@ -1,0 +1,59 @@
+import { MemoryObjectStore } from './memory-object-store';
+import { TenantStorage } from './tenant-storage';
+import { UPLOAD_LIMITS } from './object-store';
+
+const A = '11111111-1111-4111-8111-111111111111';
+const B = '22222222-2222-4222-8222-222222222222';
+const E = '33333333-3333-4333-8333-333333333333';
+const S = '44444444-4444-4444-8444-444444444444';
+const P = '55555555-5555-4555-8555-555555555555';
+const SHA = 'a'.repeat(64);
+
+describe('TenantStorage', () => {
+  const store = new MemoryObjectStore(() => Date.now());
+  const ts = new TenantStorage(store);
+
+  it('builds tenant-prefixed keys', () => {
+    expect(ts.answerPhotoKey(A, E, S, P)).toBe(`t/${A}/exams/${E}/answers/${S}/${P}`);
+    expect(ts.bankImageKey(A, P)).toBe(`t/${A}/qbank/${P}`);
+    expect(ts.examFileKey(A, E, 'questions', SHA)).toBe(`t/${A}/exams/${E}/questions-${SHA}.json`);
+    expect(ts.examFileKey(A, E, 'essays', SHA)).toBe(`t/${A}/exams/${E}/essays-${SHA}.json`);
+  });
+
+  it('rejects keys outside the tenant prefix', async () => {
+    await expect(ts.getUrl(A, ts.bankImageKey(B, P))).rejects.toThrow('storage key outside tenant prefix');
+  });
+
+  it('rejects malformed segments', async () => {
+    expect(() => ts.bankImageKey(A, '../x')).toThrow('storage key outside tenant prefix');
+    expect(() => ts.examFileKey(A, E, 'questions', 'zz')).toThrow();
+    await expect(ts.getUrl(A, `t/${A}/qbank/../x`)).rejects.toThrow('storage key outside tenant prefix');
+  });
+
+  it('getUrl returns an ISO expiry and works against the store', async () => {
+    const key = ts.bankImageKey(A, P);
+    await store.put(key, Buffer.from('img'), 'image/png');
+    const r = await ts.getUrl(A, key);
+    expect(new Date(r.expiresAt).toISOString()).toBe(r.expiresAt);
+    expect((await store.fetch(r.url, { method: 'GET' })).status).toBe(200);
+  });
+
+  it('putUrl rejects oversize or non-positive bytes with validation_failed', async () => {
+    const key = ts.answerPhotoKey(A, E, S, P);
+    await expect(ts.putUrl(A, key, 'image/png', 5_242_881, UPLOAD_LIMITS.answerPhoto)).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'validation_failed' },
+    });
+    await expect(ts.putUrl(A, key, 'image/png', 0, UPLOAD_LIMITS.answerPhoto)).rejects.toMatchObject({ status: 400 });
+    await expect(ts.putUrl(A, key, 'application/pdf', 10, UPLOAD_LIMITS.answerPhoto)).rejects.toMatchObject({ status: 400 });
+    const ok = await ts.putUrl(A, key, 'image/png', 5_242_880, UPLOAD_LIMITS.answerPhoto);
+    expect(ok.headers['Content-Type']).toBe('image/png');
+  });
+
+  it('ensure puts only when missing', async () => {
+    const key = ts.examFileKey(A, E, 'questions', SHA);
+    await ts.ensure(A, key, Buffer.from('v1'), 'application/json');
+    await ts.ensure(A, key, Buffer.from('v2-longer'), 'application/json');
+    expect(await store.head(key)).toEqual({ bytes: 2, contentType: 'application/json' });
+  });
+});

@@ -39,6 +39,11 @@ Local run without TLS: set `API_DOMAIN=http://localhost`, `HTTP_PORT=8080` in `d
 re-sets the `mudarris_app` password from `MUDARRIS_APP_PASSWORD`. Run alone: `docker compose -f deploy/docker-compose.yml run --rm migrate`.
 The API refuses to boot if `mudarris_app` is superuser/BYPASSRLS; check `docker compose logs api` if it exits.
 
+## Object storage (exams)
+Exam images and files live in an S3-compatible bucket (`S3_*` in `deploy/.env`); objects are keyed `t/<tenantId>/...` and only
+reachable through short-lived signed URLs (GET 5 min, PUT 10 min). The API refuses to boot with `STORAGE_DRIVER=memory` in
+production. Keep the bucket private, with no public ACL. Back it up with the provider's versioning/replication.
+
 ## Rollback
 Migrations are forward-only. Roll the code back by checking out the previous tag/commit and `up -d --build`
 (only safe if no destructive migration shipped in between). For a bad migration, restore the pre-deploy backup
@@ -53,6 +58,8 @@ Migrations are forward-only. Roll the code back by checking out the previous tag
   `400 validation_failed`; visitors just reload the page.
 - `TURNSTILE_SECRET`: rotate in the Cloudflare dashboard, update `deploy/.env`, `up -d api`. To switch Turnstile off in an
   emergency set `TURNSTILE_ENABLED=false` and `up -d api`.
+- `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY`: create the new key pair at the S3 provider, update `deploy/.env`, `up -d api`,
+  then revoke the old pair. Signed URLs already handed out (5-10 minute lifetime) stop working when the old key is revoked.
 - Restic repository password: `restic key add` / `restic key remove`, then update `.env`.
 
 ## Backups

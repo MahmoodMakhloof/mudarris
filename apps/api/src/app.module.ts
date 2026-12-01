@@ -19,6 +19,7 @@ import { MoneyModule } from './money/money.module';
 import { RegistrationsModule } from './registrations/registrations.module';
 import { SessionsModule } from './sessions/sessions.module';
 import { SettingsModule } from './settings/settings.module';
+import { StorageModule } from './storage/storage.module';
 import { StaffModule } from './staff/staff.module';
 import { StudentsModule } from './students/students.module';
 import { SyncModule } from './sync/sync.module';
@@ -40,6 +41,7 @@ import { RateLimitModule } from './rate-limit/rate-limit.module';
       }),
     }),
     RateLimitModule,
+    StorageModule,
     AuditModule,
     AuthModule,
     StaffModule,

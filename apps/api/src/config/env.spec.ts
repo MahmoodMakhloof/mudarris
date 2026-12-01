@@ -55,4 +55,17 @@ describe('loadEnv', () => {
     expect(loadMigrateEnv({ DATABASE_OWNER_URL: 'postgres://o' }).DATABASE_OWNER_URL).toBe('postgres://o');
     expect(() => loadMigrateEnv({})).toThrow(/DATABASE_OWNER_URL/);
   });
+
+  it('defaults STORAGE_DRIVER to memory and requires S3 settings for s3', () => {
+    expect(loadEnv(valid())).toMatchObject({ STORAGE_DRIVER: 'memory', S3_REGION: 'us-east-1', S3_FORCE_PATH_STYLE: false });
+    expect(() => loadEnv({ ...valid(), STORAGE_DRIVER: 's3' })).toThrow(/S3_BUCKET/);
+    const s3 = { ...valid(), STORAGE_DRIVER: 's3', S3_ENDPOINT: 'http://m:9000', S3_BUCKET: 'b', S3_ACCESS_KEY_ID: 'k', S3_SECRET_ACCESS_KEY: 's', S3_FORCE_PATH_STYLE: 'true' };
+    expect(loadEnv(s3)).toMatchObject({ STORAGE_DRIVER: 's3', S3_BUCKET: 'b', S3_FORCE_PATH_STYLE: true });
+    expect(() => loadEnv({ ...s3, STORAGE_DRIVER: 'disk' })).toThrow(/STORAGE_DRIVER/);
+  });
+
+  it('refuses the memory storage driver in production', () => {
+    expect(() => loadEnv({ ...valid(), NODE_ENV: 'production' })).toThrow(/STORAGE_DRIVER/);
+    expect(() => loadEnv({ ...valid(), NODE_ENV: 'production', STORAGE_DRIVER: 'memory' })).toThrow(/STORAGE_DRIVER/);
+  });
 });
