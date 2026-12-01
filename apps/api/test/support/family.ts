@@ -30,3 +30,31 @@ export function deepStrings(obj: unknown): string[] {
   if (obj && typeof obj === 'object') return Object.values(obj).flatMap(deepStrings);
   return [];
 }
+
+/** Exam mark fields (marks, not money): exempt from the money-string check, by key, under the exams payload only. */
+const MARK_KEYS = ['score', 'totalMarks', 'percent', 'marks', 'maxMarks'];
+const EXAMS_SEGMENTS = ['exams', 'items', 'latestExam', 'answers', 'trend', 'detail'];
+const MONEY_STRING = /^-?\d{1,10}\.\d{2}$/;
+
+/**
+ * Amount leaks in a student-scope body, as key paths. An amount KEY (`amountKeys`) is always a leak;
+ * a money-looking string is a leak unless it sits under a mark key inside the exams payload (ruling R4).
+ */
+export function amountLeaks(body: unknown, amountKeys: readonly string[], opts: { rootIsExam?: boolean } = {}): string[] {
+  const out: string[] = [];
+  const walk = (v: unknown, path: string[]): void => {
+    if (typeof v === 'string') {
+      const key = path[path.length - 1];
+      const exempt = MARK_KEYS.includes(key) && (opts.rootIsExam === true || path.some((s) => EXAMS_SEGMENTS.includes(s)));
+      if (MONEY_STRING.test(v) && !exempt) out.push(`${path.join('.')}=${v}`);
+    } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, [...path, String(i)]));
+    else if (v && typeof v === 'object') {
+      for (const [k, x] of Object.entries(v)) {
+        if (amountKeys.includes(k)) out.push([...path, k].join('.'));
+        walk(x, [...path, k]);
+      }
+    }
+  };
+  walk(body, []);
+  return out;
+}

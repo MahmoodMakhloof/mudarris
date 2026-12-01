@@ -4,19 +4,35 @@ import { RequestMethod, INestApplication } from '@nestjs/common';
 import Redis from 'ioredis';
 import request from 'supertest';
 import { CLOCK } from '../../src/common/clock';
+import { FAMILY_EXAMS_SOURCE, type FamilyExamDetail, type FamilyExamResultSummary, type FamilyExamsSource } from '../../src/family/exams.source';
 import { loadEnv } from '../../src/config/env';
 import { FamilyController } from '../../src/family/family.controller';
 import { AMOUNT_KEYS } from '../../src/family/views/money.student';
 import { createTestApp } from '../support/app';
 import { createTestDb, TestDb } from '../support/db';
-import { deepKeys, deepStrings, familyGet, familyToken } from '../support/family';
+import { amountLeaks, deepStrings, familyGet, familyToken } from '../support/family';
 import { invoiceOf, seedBillableStudent } from '../support/money';
 import { cmd, postCommands, signupTeacher } from '../support/sync';
 
-const MONEY_RE = /^-?\d{1,10}\.\d{2}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const FAMILY_GET_ROUTES = ['/family/me', '/family/home', '/family/teacher', '/family/student', '/family/attendance', '/family/homework', '/family/money', '/family/exams'];
 const MONTH_ROUTES = ['/family/home', '/family/attendance', '/family/homework', '/family/money'];
+
+const examOf = (n: number): FamilyExamResultSummary => ({
+  examId: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, title: `Exam ${n}`, subject: 'math', examDate: '2026-11-01', status: 'graded',
+  score: '17.00', totalMarks: '20.00', percent: 85, submittedAt: new Date(Date.UTC(2026, 10, n)).toISOString(),
+});
+const QUESTION_ID = '00000000-0000-4000-8000-0000000000aa';
+const EXAM_OWNER = new Map<string, string>(); // examId -> studentId (filled by the fixture)
+const examSource: FamilyExamsSource = {
+  list: (_t, f) => Promise.resolve([...EXAM_OWNER].filter(([, sid]) => sid === f.studentId).map(([id]) => examOf(Number(id.slice(-12))))),
+  detail: (_t, f, id): Promise<FamilyExamDetail | null> =>
+    Promise.resolve(EXAM_OWNER.get(id) === f.studentId ? { ...examOf(Number(id.slice(-12))), answers: [{ questionId: QUESTION_ID, kind: 'numeric', correct: true, marks: '2.00', maxMarks: '2.00' }], gradedPaperUrls: [] } : null),
+  latest: (_t, f) => {
+    const mine = [...EXAM_OWNER].find(([, sid]) => sid === f.studentId);
+    return Promise.resolve(mine ? examOf(Number(mine[0].slice(-12))) : null);
+  },
+};
 
 describe('family scope and isolation matrix', () => {
   let tdb: TestDb;
@@ -27,7 +43,7 @@ describe('family scope and isolation matrix', () => {
 
   beforeAll(async () => {
     tdb = await createTestDb();
-    ({ app, rateLimitPrefix: prefix } = await createTestApp(tdb, { overrides: [{ token: CLOCK, value: () => nowMs }] }));
+    ({ app, rateLimitPrefix: prefix } = await createTestApp(tdb, { overrides: [{ token: CLOCK, value: () => nowMs }, { token: FAMILY_EXAMS_SOURCE, value: examSource }] }));
     redis = new Redis(loadEnv().REDIS_URL);
   }, 120_000);
   afterAll(async () => {
@@ -88,11 +104,15 @@ describe('family scope and isolation matrix', () => {
     await insertRow('homework', t.tenantId, t.userId, B, groupId, '2026-12-02', 'not_done');
     await insertRow('homework', u.tenantId, u.userId, C.studentId, C.groupId, '2026-12-02', 'not_done');
 
+    EXAM_OWNER.clear();
+    const [aExam, bExam, cExam] = [1, 2, 3].map((n) => examOf(n).examId);
+    EXAM_OWNER.set(aExam, A.studentId).set(bExam, B).set(cExam, C.studentId);
+    ids.push(aExam, QUESTION_ID);
     const aParent = await familyToken(app, t.accessToken, A.studentId, 'parent');
     const aStudent = await familyToken(app, t.accessToken, A.studentId, 'student');
     const bParent = await familyToken(app, t.accessToken, B, 'parent');
     const cParent = await familyToken(app, u.accessToken, C.studentId, 'parent');
-    return { t, u, A: A.studentId, B, C: C.studentId, groupId, bInvoice, ids, aParent, aStudent, bParent, cParent };
+    return { aExam, bExam, cExam, t, u, A: A.studentId, B, C: C.studentId, groupId, bInvoice, ids, aParent, aStudent, bParent, cParent };
   }
 
   it('parent home lastPayment is a payment, never the newer refund', async () => {
@@ -120,8 +140,21 @@ describe('family scope and isolation matrix', () => {
       const r = await familyGet(app, f.aStudent, route);
       expect(r.status).toBe(route === '/family/money' ? 403 : 200);
       if (route === '/family/money') expect(r.body.error.code).toBe('forbidden_scope');
-      expect(deepKeys(r.body).filter((k) => (AMOUNT_KEYS as readonly string[]).includes(k))).toEqual([]);
-      expect(deepStrings(r.body).filter((v) => MONEY_RE.test(v))).toEqual([]);
+      expect([route, amountLeaks(r.body, AMOUNT_KEYS)]).toEqual([route, []]);
+    }
+    for (const route of [`/family/exams/${f.aExam}`, '/family/home']) {
+      const r = await familyGet(app, f.aStudent, route);
+      expect(r.status).toBe(200);
+      expect(amountLeaks(r.body, AMOUNT_KEYS, { rootIsExam: route.startsWith('/family/exams/') })).toEqual([]);
+    }
+    // The exams payload is really there (non-vacuous) and its marks are exempt.
+    const list = await familyGet(app, f.aStudent, '/family/exams');
+    expect(JSON.stringify(list.body)).toContain('17.00');
+    expect((await familyGet(app, f.aStudent, '/family/home')).body.latestExam).toMatchObject({ score: '17.00' });
+    for (const m of ['2026-11', '2026-12']) for (const route of ['/family/homework', '/family/attendance']) {
+      const r = await familyGet(app, f.aStudent, `${route}?month=${m}`);
+      expect(r.status).toBe(200);
+      expect(amountLeaks(r.body, AMOUNT_KEYS)).toEqual([]);
     }
     for (const route of ['/family/home', '/family/money']) {
       const r = await familyGet(app, f.aParent, route);
@@ -130,28 +163,90 @@ describe('family scope and isolation matrix', () => {
     }
   });
 
-  it("RF3: A-parent never sees an id outside A's world; sibling/other-tenant rows are absent", async () => {
+  it("RF3: A's tokens never see an id outside A's world; sibling/other-tenant rows are absent", async () => {
     const f = await fixture();
     const allowed = new Set(f.ids);
-    const seen = new Set<string>();
-    for (const route of [...FAMILY_GET_ROUTES, '/family/attendance?month=2026-11']) {
-      const r = await familyGet(app, f.aParent, route);
-      expect(`${route} ${r.status} ${JSON.stringify(r.body).slice(0, 200)}`).toMatch(/ 200 /);
-      for (const s of deepStrings(r.body)) if (UUID_RE.test(s)) seen.add(s);
-      if (route === '/family/attendance') {
-        expect(r.body.counts).toEqual({ present: 1, absent: 1 });
-        expect(r.body.days.map((d: { status: string }) => d.status).sort()).toEqual(['absent', 'present']);
+    for (const [who, token] of [['parent', f.aParent], ['student', f.aStudent]] as const) {
+      const seen = new Set<string>();
+      const routes = [...FAMILY_GET_ROUTES, `/family/exams/${f.aExam}`, '/family/attendance?month=2026-12', '/family/homework?month=2026-12'];
+      for (const route of routes) {
+        const r = await familyGet(app, token, route);
+        const ok = who === 'student' && route === '/family/money' ? 403 : 200;
+        expect(`${who} ${route} ${r.status} ${JSON.stringify(r.body).slice(0, 200)}`).toContain(` ${ok} `);
+        for (const x of deepStrings(r.body)) if (UUID_RE.test(x)) seen.add(x);
+        if (route === '/family/attendance') {
+          expect(r.body.counts).toEqual({ present: 1, absent: 1 });
+          expect(r.body.days.map((d: { status: string }) => d.status).sort()).toEqual(['absent', 'present']);
+        }
+        if (route === '/family/homework') expect(r.body.days.map((d: { status: string }) => d.status)).toEqual(['done']);
       }
-      if (route === '/family/homework') expect(r.body.days.map((d: { status: string }) => d.status)).toEqual(['done']);
+      expect(`${who} ${[...seen].filter((x) => !allowed.has(x))}`).toBe(`${who} `);
+      for (const bad of [f.B, f.C, f.u.tenantId, f.bInvoice, f.bExam, f.cExam]) expect(seen.has(bad)).toBe(false);
     }
-    expect([...seen].filter((s) => !allowed.has(s))).toEqual([]);
-    for (const bad of [f.B, f.C, f.u.tenantId, f.bInvoice]) expect(seen.has(bad)).toBe(false);
+  });
+
+  it('401 matrix: no token, staff JWT, revoked, rotated and deleted-student devices are identical on every route', async () => {
+    const f = await fixture();
+    const http = () => request(app.getHttpServer());
+    const bearer = (tk: string) => ({ Authorization: `Bearer ${tk}` });
+    const t = f.t.accessToken;
+    // Revoked: a second parent device of A, revoked by staff.
+    const revoked = await familyToken(app, t, f.A, 'parent');
+    const revokedId = (await tdb.owner.query("select d.id from family_devices d join access_codes c on c.id = d.access_code_id where c.student_id = $1 and c.scope = 'parent' and d.revoked_at is null", [f.A])).rows[0].id as string;
+    expect((await http().delete(`/students/${f.A}/devices/${revokedId}`).set(bearer(t))).status).toBe(204);
+    // Rotated: aStudent's code is rotated after it was redeemed.
+    expect((await http().post(`/students/${f.A}/access-codes/student/rotate`).set(bearer(t))).status).toBe(201);
+    // Deleted: B is deleted.
+    expect((await postCommands(app, t, [cmd('entity.delete', { entity: 'student', id: f.B })])).body.results[0].status).toBe('applied');
+
+    const routes = [...FAMILY_GET_ROUTES, `/family/exams/${f.aExam}`];
+    const bodies = new Set<string>();
+    const cases: [string, Record<string, string>][] = [
+      ['none', {}],
+      ['staff', bearer(t)],
+      ['revoked', { Authorization: `Family ${revoked}` }],
+      ['rotated', { Authorization: `Family ${f.aStudent}` }],
+      ['deleted', { Authorization: `Family ${f.bParent}` }],
+    ];
+    for (const route of routes) {
+      // The per-IP bad-token limiter (30/min) is its own feature; reset it so the matrix measures auth, not throttling.
+      const bad = await redis.keys(`${prefix}:family:badtoken:*`);
+      if (bad.length) await redis.del(...bad);
+      for (const [name, headers] of cases) {
+        const r = await http().get(route).set(headers);
+        expect(`${name} ${route} ${r.status}`).toBe(`${name} ${route} 401`);
+        bodies.add(r.text);
+      }
+    }
+    expect(bodies.size).toBe(1);
+  });
+
+  it('another tenant\'s token never reads this tenant\'s data on any route', async () => {
+    const f = await fixture();
+    const mine = new Set([...f.ids, f.B, f.bInvoice, f.bExam].filter((x) => x !== f.u.tenantId));
+    for (const route of [...FAMILY_GET_ROUTES, `/family/exams/${f.aExam}`, `/family/exams/${f.bExam}`]) {
+      const r = await familyGet(app, f.cParent, route);
+      if (route.startsWith('/family/exams/')) {
+        expect(r.status).toBe(404);
+        continue;
+      }
+      expect(r.status).toBe(200);
+      expect(deepStrings(r.body).filter((x) => mine.has(x))).toEqual([]);
+    }
+  });
+
+  it('amountLeaks: amount keys are caught even under exams; only mark fields there are exempt', () => {
+    expect(amountLeaks({ exams: [{ score: '17.00', totalMarks: '20.00', percent: 85, answers: [{ marks: '2.00' }] }] }, AMOUNT_KEYS)).toEqual([]);
+    expect(amountLeaks({ exams: [{ score: '17.00', fee: 5 }] }, AMOUNT_KEYS)).toEqual(['exams.0.fee']);
+    expect(amountLeaks({ exams: [{ title: '12.00' }] }, AMOUNT_KEYS)).toEqual(['exams.0.title=12.00']);
+    expect(amountLeaks({ score: '1.00', fee: '3.00' }, AMOUNT_KEYS, { rootIsExam: true })).toEqual(['fee', 'fee=3.00']);
+    expect(amountLeaks({ money: { score: '1.00' } }, AMOUNT_KEYS)).toEqual(['money.score=1.00']);
   });
 
   it('RF3: foreign exam ids and random ids give byte-identical 404s', async () => {
     const f = await fixture();
     const bodies: string[] = [];
-    for (const id of [f.bInvoice, f.C, randomUUID(), 'not-a-uuid']) {
+    for (const id of [f.bInvoice, f.bExam, f.cExam, f.C, randomUUID(), 'not-a-uuid']) {
       const r = await familyGet(app, f.aParent, `/family/exams/${id}`);
       expect(r.status).toBe(404);
       bodies.push(r.text);
