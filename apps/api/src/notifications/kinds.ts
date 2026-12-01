@@ -1,0 +1,19 @@
+import { Permission } from '../permissions/permission.enum';
+
+export const FAMILY_KINDS = ['attendance_present', 'attendance_absent', 'homework', 'payment_recorded', 'exam_result', 'daily_summary'] as const;
+export const STAFF_KINDS = ['pending_registration'] as const;
+export type NotificationKind = (typeof FAMILY_KINDS)[number] | (typeof STAFF_KINDS)[number];
+
+export const STAFF_KIND_PERMISSION: Record<(typeof STAFF_KINDS)[number], Permission> = {
+  pending_registration: Permission.ViewStudents,
+};
+
+export const CHANNEL: Record<NotificationKind, 'money' | 'school' | 'staff'> = {
+  attendance_present: 'school',
+  attendance_absent: 'school',
+  homework: 'school',
+  payment_recorded: 'money',
+  exam_result: 'school',
+  daily_summary: 'school',
+  pending_registration: 'staff',
+};
