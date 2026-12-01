@@ -14,8 +14,9 @@ import { familyDays, type AttendanceStatus, type HomeworkStatus } from './views/
 import { familyMoneyView, type FamilyMoneyView, type MoneyEventRow, type MoneyInvoiceRow } from './views/money.parent';
 import { subscriptionOf, type FamilySubscriptionView } from './views/money.student';
 import { displayStatus } from '../money/ledger';
-import { familyStudentView } from './views/student.view';
-import { familyTeacherView } from './views/teacher.view';
+import { familyStudentView, type FamilyStudentView } from './views/student.view';
+import { familyTeacherView, type FamilyTeacherView } from './views/teacher.view';
+import { homeDays, type FamilyHomeBase, type FamilyHomeParent, type FamilyHomeStudent } from './views/home.view';
 import { FAMILY_EXAMS_SOURCE, type FamilyExamsSource } from './exams.source';
 
 export interface TenantReadContext {
@@ -64,42 +65,100 @@ export class FamilyReadService {
 
   /** Teacher branding; identical for both scopes. */
   teacher(f: FamilyContext) {
-    return withTenant(this.db, f.tenantId, async (trx) => {
-      const p = await trx.selectFrom('teacher_profiles').selectAll().where('tenant_id', '=', f.tenantId).executeTakeFirst();
-      if (!p) throw apiError(401, 'unauthorized', 'Invalid device token');
-      const t = await trx.selectFrom('tenants').select('slug').where('id', '=', f.tenantId).executeTakeFirst();
-      const links = await trx
-        .selectFrom('teacher_links')
-        .select(['platform', 'url'])
-        .where('tenant_id', '=', f.tenantId)
-        .orderBy('sort_order')
-        .orderBy('platform')
-        .execute();
-      return familyTeacherView(p, t?.slug ?? null, links);
-    });
+    return withTenant(this.db, f.tenantId, (trx) => this.loadTeacher(trx, f));
   }
 
   /** Student summary with group and schedule; same for both scopes. */
   student(f: FamilyContext) {
-    return withTenant(this.db, f.tenantId, async (trx) => {
-      const s = await trx
-        .selectFrom('students')
-        .select(['id', 'name', 'status', 'group_id', 'is_private', 'private_schedule', sql<string | null>`to_char(join_date, 'YYYY-MM-DD')`.as('join_date')])
-        .where('tenant_id', '=', f.tenantId)
-        .where('id', '=', f.studentId)
-        .where('deleted_at', 'is', null)
-        .executeTakeFirst();
-      if (!s) throw apiError(401, 'unauthorized', 'Invalid device token');
-      const g = s.group_id
-        ? ((await trx
-            .selectFrom('groups')
-            .select(['id', 'name', 'subject', 'stage', 'grade_year', 'is_online', 'schedule', 'status'])
-            .where('tenant_id', '=', f.tenantId)
-            .where('id', '=', s.group_id)
-            .executeTakeFirst()) ?? null)
-        : null;
-      return familyStudentView(s, g);
-    });
+    return withTenant(this.db, f.tenantId, (trx) => this.loadStudent(trx, f));
+  }
+
+  /** Two queries (profile + slug, links). Shared by /family/teacher and the home. */
+  async loadTeacher(trx: Transaction<DB>, f: FamilyContext): Promise<FamilyTeacherView> {
+    const p = await trx
+      .selectFrom('teacher_profiles')
+      .selectAll()
+      .select((eb) => eb.selectFrom('tenants').select('slug').whereRef('tenants.id', '=', 'teacher_profiles.tenant_id').as('slug'))
+      .where('tenant_id', '=', f.tenantId)
+      .executeTakeFirst();
+    if (!p) throw apiError(401, 'unauthorized', 'Invalid device token');
+    const { slug, ...profile } = p;
+    const links = await trx
+      .selectFrom('teacher_links')
+      .select(['platform', 'url'])
+      .where('tenant_id', '=', f.tenantId)
+      .orderBy('sort_order')
+      .orderBy('platform')
+      .execute();
+    return familyTeacherView(profile, slug ?? null, links);
+  }
+
+  /** One query (student left join group). Shared by /family/student and the home. */
+  async loadStudent(trx: Transaction<DB>, f: FamilyContext): Promise<FamilyStudentView> {
+    const r = await trx
+      .selectFrom('students as s')
+      .leftJoin('groups as g', (j) => j.onRef('g.id', '=', 's.group_id').onRef('g.tenant_id', '=', 's.tenant_id'))
+      .select(['s.id', 's.name', 's.status', 's.is_private', 's.private_schedule', sql<string | null>`to_char(s.join_date, 'YYYY-MM-DD')`.as('join_date')])
+      .select([
+        'g.id as g_id', 'g.name as g_name', 'g.subject as g_subject', 'g.stage as g_stage', 'g.grade_year as g_grade_year',
+        'g.is_online as g_is_online', 'g.schedule as g_schedule', 'g.status as g_status',
+      ])
+      .where('s.tenant_id', '=', f.tenantId)
+      .where('s.id', '=', f.studentId)
+      .where('s.deleted_at', 'is', null)
+      .executeTakeFirst();
+    if (!r) throw apiError(401, 'unauthorized', 'Invalid device token');
+    const g =
+      r.g_id === null
+        ? null
+        : { id: r.g_id, name: r.g_name!, subject: r.g_subject!, stage: r.g_stage!, grade_year: r.g_grade_year!, is_online: r.g_is_online!, schedule: r.g_schedule, status: r.g_status! };
+    return familyStudentView(r, g);
+  }
+
+  /** The parent home: money included. One repeatable-read transaction so every piece agrees. */
+  homeParent(f: FamilyContext, query: unknown): Promise<FamilyHomeParent> {
+    parseBody(z.object({}).strict(), query);
+    return withTenant(
+      this.db,
+      f.tenantId,
+      async (trx) => {
+        const ctx = await this.tenantContext(trx, f);
+        const base = await this.homeBase(trx, f, ctx);
+        const money = await this.loadMoney(trx, f, ctx);
+        const currentInvoice = money.invoices.find((i) => i.month === ctx.currentMonth && i.status !== 'cancelled') ?? null;
+        return {
+          ...base,
+          scope: 'parent' as const,
+          money: { currentInvoice, outstandingTotal: money.outstandingTotal, creditBalance: money.creditBalance, lastPayment: money.payments[0] ?? null },
+        };
+      },
+      { isolation: 'repeatable read' },
+    );
+  }
+
+  /** The student home: a subscription state and no money key. Never calls loadMoney (structural, not a filter). */
+  homeStudent(f: FamilyContext, query: unknown): Promise<FamilyHomeStudent> {
+    parseBody(z.object({}).strict(), query);
+    return withTenant(
+      this.db,
+      f.tenantId,
+      async (trx) => {
+        const ctx = await this.tenantContext(trx, f);
+        const base = await this.homeBase(trx, f, ctx);
+        // loadSubscription is scope-safe: it selects month, status and due date only, never an amount.
+        return { ...base, scope: 'student' as const, subscription: await this.loadSubscription(trx, f, ctx) };
+      },
+      { isolation: 'repeatable read' },
+    );
+  }
+
+  private async homeBase(trx: Transaction<DB>, f: FamilyContext, ctx: TenantReadContext): Promise<Omit<FamilyHomeBase, 'scope'>> {
+    const teacher = await this.loadTeacher(trx, f);
+    const student = await this.loadStudent(trx, f);
+    const att = await this.loadDays<AttendanceStatus>(trx, f, 'attendance', ctx.currentMonth, ctx);
+    const hw = await this.loadDays<HomeworkStatus>(trx, f, 'homework', ctx.currentMonth, ctx);
+    const latestExam = await this.exams.latest(trx, f);
+    return { today: ctx.today, month: ctx.currentMonth, teacher, student, attendance: homeDays(att), homework: homeDays(hw), latestExam };
   }
 
   attendance(f: FamilyContext, query: unknown) {
@@ -116,16 +175,20 @@ export class FamilyReadService {
       const ctx = await this.tenantContext(trx, f);
       const month = q.month ?? ctx.currentMonth;
       assertFamilyMonth(month, ctx.currentMonth);
-      const rows = await trx
-        .selectFrom(table)
-        .select(['group_id', 'status', 'notes', sql<string>`to_char(date, 'YYYY-MM-DD')`.as('date')])
-        .where('tenant_id', '=', f.tenantId)
-        .where('student_id', '=', f.studentId)
-        .where('date', '>=', `${month}-01`)
-        .where('date', '<=', lastDayOfMonth(month))
-        .execute();
-      return familyDays(rows as { date: string; group_id: string; status: S; notes: string | null }[], f.scope, month, ctx.today);
+      return this.loadDays<S>(trx, f, table, month, ctx);
     });
+  }
+
+  private async loadDays<S extends string>(trx: Transaction<DB>, f: FamilyContext, table: 'attendance' | 'homework', month: string, ctx: TenantReadContext) {
+    const rows = await trx
+      .selectFrom(table)
+      .select(['group_id', 'status', 'notes', sql<string>`to_char(date, 'YYYY-MM-DD')`.as('date')])
+      .where('tenant_id', '=', f.tenantId)
+      .where('student_id', '=', f.studentId)
+      .where('date', '>=', `${month}-01`)
+      .where('date', '<=', lastDayOfMonth(month))
+      .execute();
+    return familyDays(rows as { date: string; group_id: string; status: S; notes: string | null }[], f.scope, month, ctx.today);
   }
 
   /** Parent scope only: invoices, counted payments and credit. Student scope → 403 forbidden_scope. */

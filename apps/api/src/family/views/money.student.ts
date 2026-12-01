@@ -18,8 +18,8 @@ type DisplayStatus = 'pending' | 'partial' | 'paid' | 'cancelled' | 'overdue';
  * - the earliest overdue month → overdue;
  * - else the earliest unpaid (pending/partial) month up to the current month → due (a past month
  *   still inside its grace window is owed now, just not late yet);
- * - else any live invoice → paid (month = the current month's invoice, else the latest paid);
- * - no live invoice → none.
+ * - else any paid invoice → paid (month = the current month's invoice, else the latest paid);
+ * - no live invoice, or only future-month unpaid ones → none.
  * Cancelled invoices are ignored; a future-month unpaid invoice (prepay window) never makes it due.
  */
 export function subscriptionOf(invoices: { month: string; status: DisplayStatus }[], currentMonth: string): FamilySubscriptionView {
@@ -30,7 +30,9 @@ export function subscriptionOf(invoices: { month: string; status: DisplayStatus 
   if (overdue) return { state: 'overdue', month: overdue.month };
   const due = asc.find((i) => (i.status === 'pending' || i.status === 'partial') && i.month <= currentMonth);
   if (due) return { state: 'due', month: due.month };
-  const current = live.find((i) => i.month === currentMonth);
-  const latestPaid = asc.filter((i) => i.status === 'paid').pop();
-  return { state: 'paid', month: current?.month ?? latestPaid?.month ?? null };
+  // Only paid or future-month unpaid invoices remain. Nothing paid yet (prepay window only) → none, not "paid".
+  const paid = asc.filter((i) => i.status === 'paid');
+  if (paid.length === 0) return { state: 'none', month: null };
+  const current = paid.find((i) => i.month === currentMonth);
+  return { state: 'paid', month: current?.month ?? paid[paid.length - 1].month };
 }

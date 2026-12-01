@@ -23,6 +23,8 @@ describe('subscriptionOf (student scope)', () => {
       { state: 'overdue', month: '2026-10' },
     ],
     ['future unpaid ignored (prepay window)', [{ month: '2026-12', status: 'paid' }, { month: '2027-01', status: 'pending' }], { state: 'paid', month: '2026-12' }],
+    ['R2: only a future unpaid invoice → none (not paid)', [{ month: '2027-01', status: 'pending' }], { state: 'none', month: null }],
+    ['R2: only future unpaid + cancelled → none', [{ month: '2027-01', status: 'partial' }, { month: '2026-11', status: 'cancelled' }], { state: 'none', month: null }],
     ['future partial ignored', [{ month: '2026-11', status: 'paid' }, { month: '2027-02', status: 'partial' }], { state: 'paid', month: '2026-11' }],
     ['cancelled current ignored', [{ month: '2026-11', status: 'paid' }, { month: '2026-12', status: 'cancelled' }], { state: 'paid', month: '2026-11' }],
     ['cancelled overdue-looking month ignored', [{ month: '2026-12', status: 'paid' }, { month: '2026-10', status: 'cancelled' }], { state: 'paid', month: '2026-12' }],

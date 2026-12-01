@@ -40,6 +40,11 @@ export class FamilyController {
     return this.reads.student(req.family);
   }
 
+  @Get('home')
+  home(@Req() req: { family: FamilyContext }, @Query() query: unknown) {
+    return req.family.scope === 'parent' ? this.reads.homeParent(req.family, query) : this.reads.homeStudent(req.family, query);
+  }
+
   @Get('attendance')
   attendance(@Req() req: { family: FamilyContext }, @Query() query: unknown) {
     return this.reads.attendance(req.family, query);
