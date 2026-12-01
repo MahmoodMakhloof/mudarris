@@ -20,4 +20,9 @@ export class RedisThrottlerStorage implements ThrottlerStorage {
     const timeToExpire = Math.max(pttl, 0);
     return { totalHits: hits, timeToExpire, isBlocked: hits > limit, timeToBlockExpire: hits > limit ? timeToExpire : 0 };
   }
+
+  /** Current hit count of a window without counting a hit (0 when absent or expired). */
+  async peek(key: string): Promise<number> {
+    return Number((await this.redis.get(`${this.prefix}:${key}`)) ?? 0);
+  }
 }

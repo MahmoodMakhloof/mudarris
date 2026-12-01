@@ -15,6 +15,12 @@ export class RateLimiter {
     const r = await this.storage.increment(key, windowMs, limit, 0, key.split(':')[0]);
     return r.isBlocked;
   }
+
+  /** True when `key` has already reached `limit` hits in its live window, without counting a hit. False if the storage cannot peek. */
+  async atLimit(key: string, limit: number): Promise<boolean> {
+    const s = this.storage as ThrottlerStorage & { peek?: (key: string) => Promise<number> };
+    return s.peek ? (await s.peek(key)) >= limit : false;
+  }
 }
 
 export const rateLimited = (message: string) => apiError(429, 'rate_limited', message);

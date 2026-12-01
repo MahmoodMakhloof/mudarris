@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import Redis from 'ioredis';
 import request from 'supertest';
 import { loadEnv } from '../../src/config/env';
+import { FamilyAuthGuard } from '../../src/family/family-auth.guard';
 import { createTestApp } from '../support/app';
 import { createTestDb, TestDb } from '../support/db';
 import { familyGet, familyToken } from '../support/family';
@@ -104,14 +105,23 @@ describe('family read foundation', () => {
     expect((await familyGet(app, b, '/family/me')).status).toBe(200);
   }, 60_000);
 
-  it('31st bad token per IP is 429 (before lookup); good tokens from that IP still work', async () => {
+  it('31st bad token per IP is 429 before any DB lookup; a blocked IP is 429 for everyone (even valid tokens) until the window ends', async () => {
     const w = await world();
     const good = await familyToken(app, w.accessToken, w.studentId, 'parent');
     const ip = { 'X-Forwarded-For': '203.0.113.9' };
-    for (let i = 0; i < 30; i++) expect((await familyGet(app, `bad${i}`, '/family/me', ip)).status).toBe(401);
-    expect((await familyGet(app, 'bad-x', '/family/me', ip)).status).toBe(429);
-    expect((await http().get('/family/me').set(ip)).status).toBe(429);
-    expect((await familyGet(app, good, '/family/me', ip)).status).toBe(200);
+    const lookup = jest.spyOn(FamilyAuthGuard.prototype as unknown as { lookup: () => unknown }, 'lookup');
+    try {
+      for (let i = 0; i < 30; i++) expect((await familyGet(app, `bad${i}`, '/family/me', ip)).status).toBe(401);
+      expect(lookup).toHaveBeenCalledTimes(30);
+      for (const t of ['bad-x', 'bad-y']) expect((await familyGet(app, t, '/family/me', ip)).status).toBe(429);
+      expect((await http().get('/family/me').set(ip)).status).toBe(429);
+      expect((await familyGet(app, good, '/family/me', ip)).status).toBe(429);
+      expect(lookup).toHaveBeenCalledTimes(30); // none of the blocked requests reached family_device_lookup
+    } finally {
+      lookup.mockRestore();
+    }
+    // Another IP is unaffected.
+    expect((await familyGet(app, good, '/family/me', { 'X-Forwarded-For': '203.0.113.10' })).status).toBe(200);
   }, 60_000);
 
   it('700 reads from 6 devices behind one IP all pass (global IP limiter skipped)', async () => {
