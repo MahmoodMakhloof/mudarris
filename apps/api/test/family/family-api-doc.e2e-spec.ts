@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import request from 'supertest';
 import { PATH_METADATA, METHOD_METADATA } from '@nestjs/common/constants';
 import { INestApplication, RequestMethod } from '@nestjs/common';
 import { CLOCK } from '../../src/common/clock';
@@ -85,7 +86,28 @@ function optionalPaths(v: unknown, prefix = '', out = new Set<string>()): Set<st
 interface Section {
   heading: string;
   scope: string;
+  /** Key paths from the section's `Nullable:` line, or undefined when the line is missing. */
+  nullable: string[] | undefined;
   blocks: Record<'parent' | 'student', unknown | undefined>;
+}
+
+/** `Nullable: \`a\`, \`b[].c\` (note)` → ['a', 'b[].c']; `Nullable: none` → []; no line → undefined. */
+function parseNullable(section: string): string[] | undefined {
+  const line = /^Nullable: (.*)$/m.exec(section)?.[1];
+  if (line === undefined) return undefined;
+  return [...line.replace(/\([^)]*\)/g, '').matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+}
+
+/** Every value found at a key path (`a.b[].c`), arrays flattened; missing branches contribute nothing. */
+function valuesAt(v: unknown, path: string): unknown[] {
+  let cur: unknown[] = [v];
+  for (const tok of path.match(/\[\]|[^.[\]]+/g) ?? []) {
+    cur =
+      tok === '[]'
+        ? cur.flatMap((x) => (Array.isArray(x) ? x : []))
+        : cur.flatMap((x) => (x && typeof x === 'object' && !Array.isArray(x) && tok in x ? [(x as Record<string, unknown>)[tok]] : []));
+  }
+  return cur;
 }
 
 function parseDoc(text: string): Section[] {
@@ -99,6 +121,7 @@ function parseDoc(text: string): Section[] {
       return {
         heading: s.split('\n')[0].slice(3).trim(),
         scope: /^Scope: (parent|student|both)\s*$/m.exec(s)?.[1] ?? '',
+        nullable: parseNullable(s),
         blocks,
       };
     });
@@ -130,7 +153,9 @@ describe('docs/FAMILY_API.md matches the live family responses', () => {
   };
 
   /** One rich student: group with schedules, links, invoices, a refund, credit, all attendance and homework statuses. */
-  async function fixture() {
+  let fixtureP: ReturnType<typeof buildFixture> | undefined;
+  const fixture = () => (fixtureP ??= buildFixture());
+  async function buildFixture() {
     const t = await signupTeacher(app, 'doc@mail.com');
     const A = await seedBillableStudent(app, t.accessToken, { price: '300.00', joinDate: '2025-01-01' });
     await tdb.owner.query(`update groups set schedule = $1::jsonb where id = $2`, [
@@ -195,6 +220,59 @@ describe('docs/FAMILY_API.md matches the live family responses', () => {
     for (const s of parseDoc(doc)) {
       if (s.blocks.student === undefined) continue;
       expect(deepKeys(s.blocks.student).filter((k) => (AMOUNT_KEYS as readonly string[]).includes(k))).toEqual([]);
+    }
+  });
+
+  it('every section has a Nullable line whose paths exist in its example', () => {
+    for (const s of parseDoc(doc)) {
+      expect({ heading: s.heading, hasLine: s.nullable !== undefined }).toEqual({ heading: s.heading, hasLine: true });
+      const documented = new Set([...keyPaths(s.blocks.parent), ...keyPaths(s.blocks.student)]);
+      expect({ heading: s.heading, unknown: (s.nullable ?? []).filter((p) => !documented.has(p)) }).toEqual({ heading: s.heading, unknown: [] });
+    }
+  });
+
+  it('live responses: documented keys not listed as Nullable are never null; listed ones really occur or are legal', async () => {
+    const f = await fixture();
+    for (const s of parseDoc(doc).filter((x) => x.heading.startsWith('GET '))) {
+      for (const scope of ['parent', 'student'] as const) {
+        if (s.scope === 'parent' && scope === 'student') continue;
+        const live = await familyGet(app, f[scope], livePath(s.heading));
+        expect(live.status).toBe(200);
+        const example = s.blocks[scope] ?? s.blocks.parent;
+        const nullable = new Set(s.nullable);
+        const optional = optionalPaths(example);
+        const nulls = [...keyPaths(example)]
+          .filter((p) => !nullable.has(p) && !optional.has(p) && !p.endsWith('[]'))
+          .filter((p) => valuesAt(live.body, p).some((x) => x === null));
+        expect({ route: s.heading, scope, nulls }).toEqual({ route: s.heading, scope, nulls: [] });
+      }
+    }
+  });
+
+  it('subscription.month is null exactly when the state is none', async () => {
+    const t = await signupTeacher(app, 'sub@mail.com');
+    const sid = randomUUID();
+    await one(t.accessToken, cmd('student.create', { id: sid, cardCode: 'SXXB2345', name: 'Sub' }));
+    const tok = await familyToken(app, t.accessToken, sid, 'student');
+    const home = (await familyGet(app, tok, '/family/home')).body;
+    expect(home.subscription).toEqual({ state: 'none', month: null });
+  });
+
+  it('POST /family/redeem: live key paths equal the documented example; bad deviceName is 400', async () => {
+    const s = parseDoc(doc).find((x) => x.heading === 'POST /family/redeem')!;
+    const t = await signupTeacher(app, 'redeem@mail.com');
+    const sid = randomUUID();
+    await one(t.accessToken, cmd('student.create', { id: sid, cardCode: 'REDM2345', name: 'Red' }));
+    const rot = await request(app.getHttpServer()).post(`/students/${sid}/access-codes/parent/rotate`).set({ Authorization: `Bearer ${t.accessToken}` });
+    expect(rot.status).toBe(201);
+    const r = await request(app.getHttpServer()).post('/family/redeem').send({ code: rot.body.code, deviceName: 'Phone' });
+    expect(r.status).toBe(200);
+    expect([...keyPaths(r.body)].sort()).toEqual([...keyPaths(s.blocks.parent)].sort());
+    expect(typeof r.body.deviceToken).toBe('string');
+    expect(r.body.deviceToken).toHaveLength(43);
+    for (const deviceName of ['', '   ', 'x'.repeat(101), 5]) {
+      const bad = await request(app.getHttpServer()).post('/family/redeem').send({ code: rot.body.code, deviceName });
+      expect([deviceName, bad.status, bad.body.error?.code]).toEqual([deviceName, 400, 'validation_failed']);
     }
   });
 

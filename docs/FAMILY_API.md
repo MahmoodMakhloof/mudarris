@@ -8,8 +8,11 @@ differ from the keys of the JSON example below. When you add a family route: add
 
 Family devices **only read**. All teacher-side writes go through the staff protocol (`docs/SYNC_PROTOCOL.md`).
 
-An example value of `"<optional>"` means the key may be absent. Example values are illustrative; only the key
-structure is checked. Counts objects (`counts`) omit a status whose count is 0. A `null` object (for example
+An example value of `"<optional>"` means the key may be absent. Example values are illustrative; the key
+structure is checked, and so is nullability: every section has a `Nullable:` line listing the key paths (relative to the
+response root, `[]` = every array element) whose value can be `null`. **Any documented key not listed there and not
+`"<optional>"` is always present and never `null`.** A drift test asserts this against live responses. Text is UTF-8
+and often Arabic (right-to-left); never assume ASCII or a text direction. Counts objects (`counts`) omit a status whose count is 0. A `null` object (for example
 `group`, `currentInvoice`, `lastPayment`, `latestExam`) is documented in prose where it can occur.
 
 ## Auth and 401 semantics
@@ -53,6 +56,8 @@ Send `If-None-Match: <etag>` (a comma-separated list is accepted, a `W/` prefix 
 - **A 401 always wins over a 304.** Authentication runs before the ETag comparison, so a revoked or rotated device can never keep reading through a cached ETag.
 - The scope is part of the hash, so a student token never gets a 304 for a parent's cached body.
 - Keep one cache entry per URL (including `?month=`).
+- **Store the `ETag` exactly as received, quotes included, and echo it byte for byte** in `If-None-Match`. Do not parse, strip or re-quote it.
+- **Take the ETag only from a `200` response** (a `304` repeats the one you already hold). Never store an ETag taken from an error response or from another URL, and drop the cached body and ETag together on a 401.
 
 ## Freshness
 
@@ -78,6 +83,32 @@ There is no family WebSocket. The app refreshes by calling the GET routes (with 
 - Invoice `status` is already derived (`overdue` is computed server-side) and `payBy` (`dueOn` plus the grace days) is the last day before an invoice is overdue.
 - No route takes a student or tenant id; the token decides. Any unknown query key is `400 validation_failed`.
 
+## Enum values
+
+Strings that are not teacher-provided text come from these closed sets (the client localizes them):
+
+| Field | Values |
+|---|---|
+| `student.status` | `active`, `inactive`, `suspended` |
+| `teacher.honorific` | `mister`, `ustaz`, `miss`, `ustaza` |
+| `teacher.gender` | `male`, `female` |
+| `teacher.links[].platform` | `website`, `youtube`, `facebook`, `tiktok`, `instagram`, `telegram`, `x`, `whatsapp` |
+| `group.stage` | `primary`, `preparatory`, `secondary` |
+| `group.gradeYear` | `1st_primary` ... `6th_primary`, `1st_preparatory` ... `3rd_preparatory`, `1st_secondary` ... `3rd_secondary` |
+| `schedule[].day` | `saturday`, `sunday`, `monday`, `tuesday`, `wednesday`, `thursday`, `friday` |
+| attendance `status` | `present`, `absent`, `late` |
+| homework `status` | `done`, `not_done`, `late`, `not_submitted` |
+| `subscription.state` | `overdue`, `due`, `paid`, `none` |
+| invoice `status` | `pending`, `partial`, `paid`, `cancelled`, `overdue` |
+| invoice `mode` | `monthly`, `per_session` |
+| invoice `cancelReason` | `manual`, `holiday`, `no_sessions` |
+| payment `kind` | `payment`, `credit_applied`, `refund` |
+| payment `method` | `cash`, `instapay`, `wallet`, `other` |
+| exam `status` | `graded`, `essay_pending`, `absent` |
+| exam answer `kind` | `mcq`, `numeric`, `essay` |
+
+Treat an unknown value as a forward-compatible addition: show it as plain text rather than crashing.
+
 ## Error codes
 
 All errors use `{ "error": { "code": "...", "message": "..." } }`.
@@ -88,7 +119,7 @@ All errors use `{ "error": { "code": "...", "message": "..." } }`.
 | 403 | `forbidden_scope` | A student token on a parent-only route (`/family/money`). |
 | 404 | `not_found` | Unknown exam id, or an id that belongs to someone else (byte-identical to a random uuid, a malformed id included). |
 | 404 | `invalid_code` | `POST /family/redeem` with a wrong, expired or malformed code. |
-| 400 | `validation_failed` | Unknown query key, bad `month`, bad `limit` or `before`. |
+| 400 | `validation_failed` | Unknown query key, bad `month`, bad `limit` or `before`; on `POST /family/redeem`, a `deviceName` that is not a string of 1 to 100 characters after trimming. |
 | 429 | `rate_limited` | See "Rate limits". |
 
 ## Exams source contract (Phase 2c)
@@ -109,6 +140,8 @@ Scope: both
 
 Who the token belongs to; the cheapest authenticated call.
 
+Nullable: none
+
 Response (parent):
 
 ```json
@@ -116,11 +149,11 @@ Response (parent):
   "scope": "parent",
   "student": {
     "id": "35fb7514-0876-43c2-b873-091ac91b1a3a",
-    "name": "Omar"
+    "name": "عمر أحمد"
   },
   "tenant": {
     "id": "01a23287-f791-712f-b980-36927507051a",
-    "displayName": "Mr Ahmed"
+    "displayName": "أ/ أحمد بدوي"
   }
 }
 ```
@@ -145,6 +178,8 @@ Response (student):
 Scope: both
 
 Teacher branding, identical for both scopes. `slug`, `slogan`, `bio`, `contactPhone` are `null` when unset; `branding` is a placeholder (both `null`) until Phase 5.
+
+Nullable: `slug`, `slogan`, `bio`, `contactPhone`, `branding.logoUrl`, `branding.accentColor`
 
 Response (parent):
 
@@ -183,6 +218,8 @@ Scope: both
 
 The student summary with the group and its schedule. `group` is `null` when the student has no live group; `privateSchedule` is an array for private-lesson students, otherwise `null`. `day` is `saturday` ... `friday`; `time` is 24h `HH:MM`; `location` may be absent. Phones, parent data, discounts and the card code are never returned.
 
+Nullable: `joinDate`, `group`, `privateSchedule`
+
 Response (parent):
 
 ```json
@@ -214,7 +251,9 @@ Response (parent):
 
 Scope: both
 
-One call for the home screen. No query keys. `attendance` and `homework` cover the current month: counts plus the last 5 days (newest first, no notes). `latestExam` is `null` when there is none. Parent: `money.currentInvoice` is the current month's non-cancelled invoice or `null`, `lastPayment` is the latest counted payment (never a refund) or `null`. Student: no `money` key; `subscription` instead.
+One call for the home screen. No query keys. `attendance` and `homework` cover the current month: counts plus the last 5 days (newest first, no notes). `latestExam` is `null` when there is none. Parent: `money.currentInvoice` is the current month's non-cancelled invoice or `null`, `lastPayment` is the latest counted event of kind `payment`: never a `refund` and never a `credit_applied`; `null` when there is none. Student: no `money` key; `subscription` instead.
+
+Nullable: `teacher.slug`, `teacher.slogan`, `teacher.bio`, `teacher.contactPhone`, `teacher.branding.logoUrl`, `teacher.branding.accentColor`, `student.joinDate`, `student.group`, `student.privateSchedule`, `latestExam`, `latestExam.subject`, `latestExam.examDate`, `latestExam.score`, `latestExam.totalMarks`, `latestExam.percent`, `latestExam.submittedAt`, `money.currentInvoice`, `money.currentInvoice.sessionCount`, `money.currentInvoice.cancelReason`, `money.lastPayment`, `money.lastPayment.method`, `subscription.month` (null exactly when `subscription.state` is `none`)
 
 Response (parent):
 
@@ -447,7 +486,9 @@ Response (student):
 
 Scope: both
 
-Query: optional `month`. `days` is newest first; `status` is `present | absent | late`. `notes` is parent-only and may be `null`.
+Query: optional `month`. `days` is newest first; `status` is `present | absent | late`. `notes` is parent-only (absent in student scope) and may be `null`.
+
+Nullable: `days[].notes`
 
 Response (parent):
 
@@ -495,7 +536,9 @@ Response (student):
 
 Scope: both
 
-Query: optional `month`. `status` is `not_submitted | done | not_done | late`. `notes` is parent-only and may be `null`.
+Query: optional `month`. `status` is `not_submitted | done | not_done | late`. `notes` is parent-only (absent in student scope) and may be `null`.
+
+Nullable: `days[].notes`
 
 Response (parent):
 
@@ -551,6 +594,8 @@ Student scope: `403 forbidden_scope`. All amounts are decimal strings. Rules:
 - `payments`: newest first, only what currently counts: payments and applied credit (`credit_applied`) plus refunds. Voided and reopened payments are hidden; a restored payment appears once, with the original's method and date. `kind` is `payment | credit_applied | refund`; `month` is `null` for refunds; `method` is `cash | instapay | wallet | other`, `null` for credit and refunds. `paidOn` is the tenant-local date.
 - `outstandingTotal`: sum of `remaining` over overdue, pending and partial invoices up to the current month. `creditBalance` may be negative and is shown as is.
 
+Nullable: `invoices[].sessionCount`, `invoices[].cancelReason`, `payments[].month`, `payments[].method`
+
 Response (parent):
 
 ```json
@@ -602,6 +647,8 @@ Scope: both
 
 Query: optional `limit` (1 to 50, default 20) and `before` (UTC `Z` ISO cursor, see the exams contract). `items` is empty until Phase 2c.
 
+Nullable: `items[].subject`, `items[].examDate`, `items[].score`, `items[].totalMarks`, `items[].percent`, `items[].submittedAt`
+
 Response (parent):
 
 ```json
@@ -633,6 +680,8 @@ Scope: both
 
 `examId` must be a uuid; anything else, or an exam that is not this student's, is `404 not_found`. No query keys. `answers[].kind` is `mcq | numeric | essay`; `correct` is `null` for a pending essay.
 
+Nullable: `subject`, `examDate`, `score`, `totalMarks`, `percent`, `submittedAt`, `answers[].correct`, `answers[].marks`, `answers[].maxMarks`
+
 Response (parent):
 
 ```json
@@ -662,7 +711,9 @@ Response (parent):
 
 Scope: both
 
-The only public family route (no `Authorization` header; 10 per minute per IP, 200 on success). Body: `{ "code": "<access code>", "deviceName": "<optional, 1-100 chars>" }`. The code is case- and punctuation-tolerant. A wrong code is always `404 invalid_code`. The `deviceToken` is returned **once**; store it securely. The response also carries what `GET /family/me` returns.
+The only public family route (no `Authorization` header; 10 per minute per IP, 200 on success). Body: `{ "code": "<access code>", "deviceName": "<optional, 1-100 chars>" }`. The code is case- and punctuation-tolerant. A wrong code is always `404 invalid_code`. The `deviceToken` is returned **once**; store it securely. The response also carries what `GET /family/me` returns. `deviceName` (optional, a label for the teacher's device list) must be a string of 1 to 100 characters after trimming; an empty, blank, over-long or non-string value is `400 validation_failed`.
+
+Nullable: none
 
 Response (parent):
 
