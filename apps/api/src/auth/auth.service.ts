@@ -184,7 +184,8 @@ export class AuthService {
     return { accessToken: next.accessToken, refreshToken: next.refreshToken };
   }
 
-  async logout(refreshToken: string): Promise<void> {
+  /** Revokes the refresh family; with `pushToken`, also deletes the user's staff device holding it (in the membership's tenant). */
+  async logout(refreshToken: string, pushToken?: string): Promise<void> {
     const row = await this.db
       .selectFrom('refresh_tokens')
       .select(['id', 'family_id', 'user_id'])
@@ -194,6 +195,9 @@ export class AuthService {
     const m = await membershipForUser(this.db, row.user_id);
     const run = async (trx: Kysely<DB>) => {
       await this.revokeFamily(row.family_id, trx);
+      if (pushToken !== undefined && m) {
+        await trx.deleteFrom('staff_devices').where('user_id', '=', row.user_id).where('push_token', '=', pushToken).execute();
+      }
       await this.audit.record(trx, {
         tenantId: m?.tenant_id ?? null,
         actorType: 'staff',
@@ -252,6 +256,8 @@ export class AuthService {
         .where('revoked_at', 'is', null)
         .where('family_id', '!=', keep.family_id)
         .execute();
+      // Push devices re-register after a password change (same rule as password reset and disable).
+      await trx.deleteFrom('staff_devices').where('user_id', '=', userId).execute();
       await this.audit.record(trx, {
         tenantId,
         actorType: 'staff',

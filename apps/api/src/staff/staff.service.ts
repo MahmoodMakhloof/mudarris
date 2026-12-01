@@ -100,6 +100,10 @@ export class StaffService {
       const permissions: string[] = patch.permissions ?? (roleChanged ? ROLE_PRESETS[role] : cur.permissions);
       const status = patch.status ?? cur.status;
       assertWithinCaller(actor, permissions);
+      // A disabled member gets no more staff pushes: drop their push devices first.
+      if (status === 'disabled' && cur.status !== 'disabled') {
+        await trx.deleteFrom('staff_devices').where('user_id', '=', userId).execute();
+      }
       await trx
         .updateTable('memberships')
         .set({ role, permissions: [...permissions], status })

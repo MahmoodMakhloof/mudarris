@@ -99,6 +99,22 @@ describe('notifications schema (0028)', () => {
       expect((await db.app.query('select * from staff_devices')).rows).toHaveLength(0);
     });
 
+    it('staff_devices (app role): a tenant B device is invisible to tenant A and cannot be updated or deleted', async () => {
+      const [a, b] = [await tenant('A'), await tenant('B')];
+      const da = await staffDevice(a, 'tok-a');
+      const db_ = await staffDevice(b, 'tok-b');
+      const r = await asApp(a, async (c) => ({
+        seen: (await c.query('select id from staff_devices')).rows.map((x) => x.id),
+        updated: (await c.query("update staff_devices set device_name = 'x' where id = $1", [db_.device])).rowCount,
+        deleted: (await c.query('delete from staff_devices where id = $1', [db_.device])).rowCount,
+      }));
+      expect(r).toEqual({ seen: [da.device], updated: 0, deleted: 0 });
+      expect((await db.owner.query('select device_name from staff_devices where id = $1', [db_.device])).rows).toEqual([{ device_name: null }]);
+      await expect(
+        asApp(a, (c) => c.query('insert into staff_devices(id, tenant_id, user_id, push_token) values ($1, $2, $3, $4)', [randomUUID(), b, db_.user, 'tok-x'])),
+      ).rejects.toMatchObject({ code: '42501' });
+    });
+
     it('a family notification pointing at another tenant student fails the composite FK (23503)', async () => {
       const [a, b] = [await tenant('A'), await tenant('B')];
       const sb = await student(b);

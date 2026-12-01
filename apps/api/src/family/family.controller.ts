@@ -9,6 +9,7 @@ import { FamilyReadService } from './family-read.service';
 import { parseBody } from '../common/validate';
 import { z } from 'zod';
 import { ParseUuidOr404Pipe } from '../common/uuid';
+import { InboxService } from '../notifications/inbox.service';
 
 /** Every route here requires a family device token (class-level guard); add new Family-data routes here. */
 // Decorators apply bottom-up: @FamilyAuthenticated (auth guard) is registered before the per-device throttle guard.
@@ -21,6 +22,7 @@ export class FamilyController {
   constructor(
     private readonly family: FamilyService,
     private readonly reads: FamilyReadService,
+    private readonly inbox: InboxService,
   ) {}
 
   @Get('me')
@@ -70,5 +72,17 @@ export class FamilyController {
   exam(@Req() req: { family: FamilyContext }, @Param('examId', new ParseUuidOr404Pipe('Exam')) examId: string, @Query() query: unknown) {
     parseBody(z.object({}).strict(), query);
     return this.reads.examDetail(req.family, examId);
+  }
+
+  /** In-app notifications for this student and scope, newest first; `?before=<id>&limit=1..50`. */
+  @Get('notifications')
+  notifications(@Req() req: { family: FamilyContext }, @Query() query: unknown) {
+    return this.inbox.familyList(req.family, query);
+  }
+
+  @Get('notification-preferences')
+  notificationPreferences(@Req() req: { family: FamilyContext }, @Query() query: unknown) {
+    parseBody(z.object({}).strict(), query);
+    return this.inbox.familyPreferences(req.family);
   }
 }

@@ -208,6 +208,13 @@ describe('NotificationService.enqueue', () => {
     expect(await counts(f.t)).toEqual({ n: 0, d: 0 });
   });
 
+  it('cross-tenant: enqueue under tenant A for tenant B (42501) or for a tenant B student (23503) writes nothing', async () => {
+    const [f, g] = [await family(), await (async () => { const b = await signupTeacher(app, 'b@mail.com'); return { t: b.tenantId, s: await student(b.tenantId) }; })()];
+    await expect(writer.run(f.t, (trx) => svc.enqueue(trx, g.t, fam(g.s), NOW))).rejects.toMatchObject({ code: '42501' });
+    await expect(enqueue(f.t, fam(g.s))).rejects.toMatchObject({ code: '23503' });
+    expect([await counts(f.t), await counts(g.t)]).toEqual([{ n: 0, d: 0 }, { n: 0, d: 0 }]);
+  });
+
   it('staff fan-out: owner and permitted active staff only', async () => {
     const a = await signupTeacher(app, 'owner@mail.com');
     const t = a.tenantId;

@@ -22,6 +22,8 @@ const signupSchema = z.object({
 });
 const loginSchema = z.object({ email, password: z.string().min(1).max(200), deviceName });
 const tokenSchema = z.object({ refreshToken: z.string().min(1).max(200) });
+/** Logout may also name this device's FCM token, so the signed-out phone stops getting staff pushes. */
+const logoutSchema = tokenSchema.extend({ pushToken: z.string().min(1).max(4096).optional() });
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1).max(200),
   newPassword: z.string().min(8).max(200),
@@ -59,7 +61,8 @@ export class AuthController {
   @Post('logout')
   @HttpCode(204)
   async logout(@Body() body: unknown) {
-    await this.auth.logout(parseBody(tokenSchema, body).refreshToken);
+    const b = parseBody(logoutSchema, body);
+    await this.auth.logout(b.refreshToken, b.pushToken);
   }
 
   @Post('change-password')

@@ -2,11 +2,11 @@
 
 Read contract for the Flutter Family app (Phase 4) implementer. It describes what the server does today, derived
 from `apps/api/src/family/**`. A drift test (`apps/api/test/family/family-api-doc.e2e-spec.ts`) fails CI if a
-`GET /family/...` route is missing here, if this file names one that does not exist, or if the keys of a live response
-differ from the keys of the JSON example below. When you add a family route: add its `## GET /family/<path>` section
-(with a `Scope:` line and a `Response (parent):` example) here in the same change.
+family route (any method) is missing here, if this file names one that does not exist, or if the keys of a live `GET`
+response differ from the keys of the JSON example below. When you add a family route: add its `## <METHOD> /family/<path>`
+section (with `Scope:` and `Nullable:` lines and, when it returns a body, a `Response (parent):` example) here in the same change.
 
-Family devices **only read**. All teacher-side writes go through the staff protocol (`docs/SYNC_PROTOCOL.md`).
+Family devices **only read data, plus their own push token, mute preferences and seen mark** (Phase 2d). All teacher-side writes go through the staff protocol (`docs/SYNC_PROTOCOL.md`).
 
 An example value of `"<optional>"` means the key may be absent. Example values are illustrative; the key
 structure is checked, and so is nullability: every section has a `Nullable:` line listing the key paths (relative to the
@@ -45,7 +45,7 @@ Scope rules by route:
 
 ## Caching (ETag)
 
-Every `GET /family/*` response (200 and 304) carries:
+Every `GET /family/*` response (200 and 304) carries (the `PUT`/`POST`/`DELETE` routes never carry an `ETag`):
 
 - `ETag: "f1.<22 chars>"`: `f1.` plus the first 22 characters of `base64url(sha256("f1|" + scope + "|" + canonicalJson(body)))`. The hash is of the response body, so it changes whenever anything the response contains changes, including things that change with no row written (an invoice turning overdue at tenant midnight, a changed grace period).
 - `Cache-Control: private, no-cache`
@@ -69,7 +69,8 @@ There is no family WebSocket. The app refreshes by calling the GET routes (with 
 
 ## Rate limits
 
-- Authenticated: **120 requests per minute per device**, counted across all family routes. Over the limit: `429 rate_limited`.
+- Authenticated: **120 requests per minute per device**, counted across all family routes (reads and writes). Over the limit: `429 rate_limited`.
+- Writes (`PUT /family/push-token`, `DELETE /family/push-token`, `PUT /family/notification-preferences`, `POST /family/notifications/seen`): additionally **30 per minute per device**. Over the limit: `429 rate_limited`.
 - Failed token lookups: **30 per minute per IP**. Over the limit: `429 rate_limited` instead of `401`. Since a 401 is final (drop the key), a well-behaved app never hits this.
 - The global per-IP limiter is skipped on family routes (many parents share one mobile-carrier address).
 - `POST /family/redeem` has its own limit of 10 per minute per IP.
@@ -117,9 +118,9 @@ All errors use `{ "error": { "code": "...", "message": "..." } }`.
 |---|---|---|
 | 401 | `unauthorized` | Any authentication failure (see above). Drop the key. |
 | 403 | `forbidden_scope` | A student token on a parent-only route (`/family/money`). |
-| 404 | `not_found` | Unknown exam id, or an id that belongs to someone else (byte-identical to a random uuid, a malformed id included). |
+| 404 | `not_found` | Unknown exam id, or an id that belongs to someone else (byte-identical to a random uuid, a malformed id included). `POST /family/notifications/seen` with an `upTo` that is not one of this device's visible notifications (another student's, another tenant's, a parent-only one for a student token, or unknown). |
 | 404 | `invalid_code` | `POST /family/redeem` with a wrong, expired or malformed code. |
-| 400 | `validation_failed` | Unknown query key, bad `month`, bad `limit` or `before`; on `POST /family/redeem`, a `deviceName` that is not a string of 1 to 100 characters after trimming. |
+| 400 | `validation_failed` | Unknown query key, bad `month`, bad `limit` or `before` (on `/family/notifications`, a `before` that is not a visible notification id); on `POST /family/redeem`, a `deviceName` that is not a string of 1 to 100 characters after trimming; a write body with an unknown key or a bad value (`token` not a 1-4096 char string, `mutedKinds` with an unknown, duplicate or, for a student, unavailable kind, `upTo` not a uuid). |
 | 429 | `rate_limited` | See "Rate limits". |
 
 ## Exams (Phase 2c)
@@ -752,3 +753,161 @@ Response (parent):
   "deviceToken": "<43-char base64url token>"
 }
 ```
+## GET /family/notifications
+
+Scope: both
+
+The device's in-app notifications (Phase 2d), newest first (`createdAt`, then `id`). Only this student's, and only
+those for the token's scope: a parent sees parent and shared notifications, a student sees student and shared ones.
+**Money notifications (`payment_recorded`, and the parent daily summary with its dues) are parent-only and never appear
+for a student token.** Muted kinds are still listed (muting only stops the push).
+
+Query: optional `limit` (1 to 50, default 30) and `before` (a notification `id` from this list: pass the previous
+page's `next`). A `before` that is not one of this device's visible notifications is `400 validation_failed`.
+`next` is the id to pass as `before` for the following page, or `null` on the last page.
+
+- `kind` is one of `attendance_present | attendance_absent | homework | payment_recorded | exam_result | daily_summary`.
+- `title` and `body` are ready-to-show Arabic text (amounts appear only in a parent's `body`).
+- `data` holds ids for deep links; its keys depend on the kind and are all optional: `studentId`, `groupId`, `date`,
+  `month`, `invoiceId`, `examId`, `resultId`, `score`, `total` (`score`/`total` are exam marks, never money). There
+  is never an amount in `data`.
+- `seen` is per device: `true` once `POST /family/notifications/seen` covered it. `unseen` counts this device's
+  visible notifications not yet seen (for a badge).
+
+Nullable: `next`
+
+Response (parent):
+
+```json
+{
+  "items": [
+    {
+      "id": "0193a7c2-5b1e-7c3a-9d2f-5e8f1a2b3c4d",
+      "kind": "payment_recorded",
+      "title": "تم تسجيل دفعة",
+      "body": "تم تسجيل دفعة 250.00 ج.م لعمر عن شهر ديسمبر. تم السداد بالكامل.",
+      "data": {
+        "studentId": "<optional>",
+        "groupId": "<optional>",
+        "date": "<optional>",
+        "month": "<optional>",
+        "invoiceId": "<optional>",
+        "examId": "<optional>",
+        "resultId": "<optional>",
+        "score": "<optional>",
+        "total": "<optional>"
+      },
+      "createdAt": "2026-12-10T10:00:00.000Z",
+      "seen": false
+    }
+  ],
+  "unseen": 1,
+  "next": null
+}
+```
+
+Response (student):
+
+```json
+{
+  "items": [
+    {
+      "id": "0193a7c2-6c2f-7d4b-8e3a-6f9a2b3c4d5e",
+      "kind": "attendance_present",
+      "title": "تسجيل حضور",
+      "body": "تم تسجيل حضور عمر يوم الخميس 10 ديسمبر.",
+      "data": {
+        "studentId": "<optional>",
+        "groupId": "<optional>",
+        "date": "<optional>",
+        "month": "<optional>",
+        "invoiceId": "<optional>",
+        "examId": "<optional>",
+        "resultId": "<optional>",
+        "score": "<optional>",
+        "total": "<optional>"
+      },
+      "createdAt": "2026-12-10T10:00:00.000Z",
+      "seen": true
+    }
+  ],
+  "unseen": 0,
+  "next": null
+}
+```
+## POST /family/notifications/seen
+
+Scope: both
+
+Body: `{ "upTo": "<notification id>" }`. Marks every notification of this device up to and including `upTo` (by
+`createdAt`) as seen; `204` with no body. Monotonic: an older `upTo` never marks anything unseen again. `upTo` must be
+one of this device's visible notifications (see `GET /family/notifications`), else `404 not_found` (byte-identical
+for another student's, another tenant's, a parent-only id on a student token, or an unknown id). Write limit: 30 per
+minute per device.
+
+Nullable: none
+## GET /family/notification-preferences
+
+Scope: both
+
+The device's mute list. `available` is every kind this scope can receive (a student's list never contains
+`payment_recorded`); `mutedKinds` is the subset muted on this device (in `available` order). Preferences are per
+device. No query keys.
+
+Nullable: none
+
+Response (parent):
+
+```json
+{
+  "mutedKinds": ["homework"],
+  "available": ["attendance_present", "attendance_absent", "homework", "payment_recorded", "exam_result", "daily_summary"]
+}
+```
+
+Response (student):
+
+```json
+{
+  "mutedKinds": [],
+  "available": ["attendance_present", "attendance_absent", "homework", "exam_result", "daily_summary"]
+}
+```
+## PUT /family/notification-preferences
+
+Scope: both
+
+Body: `{ "mutedKinds": ["homework"] }`: the whole mute list (replaces it), unique kinds from `available`, at most 6;
+`[]` unmutes everything. A muted kind gets no push on this device but is still listed in `GET /family/notifications`.
+An unknown or duplicate kind, or (for a student token) `payment_recorded`, is `400 validation_failed`. `200` with the
+same shape as `GET /family/notification-preferences`. Write limit: 30 per minute per device.
+
+Nullable: none
+
+Response (parent):
+
+```json
+{
+  "mutedKinds": ["homework"],
+  "available": ["attendance_present", "attendance_absent", "homework", "payment_recorded", "exam_result", "daily_summary"]
+}
+```
+## PUT /family/push-token
+
+Scope: both
+
+Body: `{ "token": "<FCM registration token, 1-4096 chars>" }`. Registers (or replaces) this device's push token; `204`
+with no body. Call it after redeeming and whenever FCM rotates the token. Several codes redeemed on one phone may share
+one token: registering it on one device never clears it from another. A token that FCM reports as no longer valid is
+cleared by the server; the device then stays signed in with in-app notifications only, until it registers a new token.
+Write limit: 30 per minute per device.
+
+Nullable: none
+## DELETE /family/push-token
+
+Scope: both
+
+Removes this device's push token (no body); `204`. The device keeps its in-app notifications. Call it when the user
+turns notifications off for this code, before dropping a key. Write limit: 30 per minute per device.
+
+Nullable: none

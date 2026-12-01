@@ -15,7 +15,7 @@ import { invoiceOf, seedBillableStudent } from '../support/money';
 import { cmd, postCommands, signupTeacher } from '../support/sync';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const FAMILY_GET_ROUTES = ['/family/me', '/family/home', '/family/teacher', '/family/student', '/family/attendance', '/family/homework', '/family/money', '/family/exams'];
+const FAMILY_GET_ROUTES = ['/family/me', '/family/home', '/family/teacher', '/family/student', '/family/attendance', '/family/homework', '/family/money', '/family/exams', '/family/notifications', '/family/notification-preferences'];
 const MONTH_ROUTES = ['/family/home', '/family/attendance', '/family/homework', '/family/money'];
 
 const examOf = (n: number): FamilyExamResultSummary => ({
@@ -108,6 +108,8 @@ describe('family scope and isolation matrix', () => {
     const [aExam, bExam, cExam] = [1, 2, 3].map((n) => examOf(n).examId);
     EXAM_OWNER.set(aExam, A.studentId).set(bExam, B).set(cExam, C.studentId);
     ids.push(aExam, QUESTION_ID);
+    // A's own notifications (payment hooks above) are part of A's world.
+    ids.push(...(await tdb.owner.query("select id from notifications where student_id = $1", [A.studentId])).rows.map((r: { id: string }) => r.id));
     const aParent = await familyToken(app, t.accessToken, A.studentId, 'parent');
     const aStudent = await familyToken(app, t.accessToken, A.studentId, 'student');
     const bParent = await familyToken(app, t.accessToken, B, 'parent');

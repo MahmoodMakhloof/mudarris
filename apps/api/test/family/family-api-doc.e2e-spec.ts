@@ -11,7 +11,12 @@ import {
   type FamilyExamsSource,
 } from '../../src/family/exams.source';
 import { FamilyController } from '../../src/family/family.controller';
+import { FamilyNotificationsController } from '../../src/family/family-notifications.controller';
 import { AMOUNT_KEYS } from '../../src/family/views/money.student';
+import { copy } from '../../src/notifications/copy';
+import { NotificationService } from '../../src/notifications/notification.service';
+import { sessionRowId } from '../../src/sessions/session-ids';
+import { SyncWriter } from '../../src/sync/sync-writer';
 import { createTestApp } from '../support/app';
 import { createTestDb, TestDb } from '../support/db';
 import { deepKeys, familyGet, familyToken } from '../support/family';
@@ -113,7 +118,7 @@ function valuesAt(v: unknown, path: string): unknown[] {
 function parseDoc(text: string): Section[] {
   return text
     .split(/^(?=## )/m)
-    .filter((s) => /^## (GET|POST) \/family\//.test(s))
+    .filter((s) => /^## (GET|POST|PUT|DELETE) \/family\//.test(s))
     .map((s) => {
       const blocks: Section['blocks'] = { parent: undefined, student: undefined };
       for (const m of s.matchAll(/Response \((parent|student)\):\s*\n```json\n([\s\S]*?)\n```/g))
@@ -193,6 +198,31 @@ describe('docs/FAMILY_API.md matches the live family responses', () => {
         [randomUUID(), t.tenantId, A.studentId, A.groupId, date, status, t.userId],
       );
     }
+    // A notification both scopes see (attendance at the fixture CLOCK day), so the student notifications example is live.
+    // Enqueued directly with the attendance hook's exact shape: an attendance.mark command cannot be used here, because
+    // the command checks the date against the DB clock (real today + 1) while the hook's backfill rule uses the fixture
+    // CLOCK (2026-12-10 - 2), and no date satisfies both on a real day before 2026-12-07.
+    const writer = app.get(SyncWriter);
+    const notifications = app.get(NotificationService);
+    await writer.run(t.tenantId, async (trx) => {
+      const voice = await notifications.voice(trx);
+      const date = '2026-12-10';
+      await notifications.enqueue(
+        trx,
+        t.tenantId,
+        {
+          recipient: 'family',
+          kind: 'attendance_present',
+          studentId: A.studentId,
+          audience: 'both',
+          rendered: copy.attendance(voice, { student: 'Student', date, status: 'present' }),
+          data: { studentId: A.studentId, groupId: A.groupId, date },
+          dedupeKey: `attendance|${sessionRowId('attendance', A.studentId, A.groupId, date)}|present`,
+        },
+        new Date(nowMs),
+        voice,
+      );
+    });
     return {
       parent: await familyToken(app, t.accessToken, A.studentId, 'parent'),
       student: await familyToken(app, t.accessToken, A.studentId, 'student'),
@@ -201,15 +231,19 @@ describe('docs/FAMILY_API.md matches the live family responses', () => {
 
   const livePath = (heading: string) => heading.replace(/^GET /, '').replace(':examId', EXAM_ID);
 
-  it('headings equal the reflected controller GET routes plus POST /family/redeem', () => {
-    const proto = FamilyController.prototype as unknown as Record<string, unknown>;
-    const gets = Object.getOwnPropertyNames(proto)
-      .filter(
-        (n) => n !== 'constructor' && Reflect.getMetadata(METHOD_METADATA, proto[n] as object) === RequestMethod.GET,
-      )
-      .map((n) => `GET /family/${Reflect.getMetadata(PATH_METADATA, proto[n] as object)}`);
+  it('headings equal every routed method of FamilyController and FamilyNotificationsController plus POST /family/redeem', () => {
+    const routed = [FamilyController, FamilyNotificationsController].flatMap((ctrl) => {
+      const proto = ctrl.prototype as unknown as Record<string, unknown>;
+      return Object.getOwnPropertyNames(proto)
+        .filter((n) => n !== 'constructor' && Reflect.getMetadata(METHOD_METADATA, proto[n] as object) !== undefined)
+        .map((n) => {
+          const method = RequestMethod[Reflect.getMetadata(METHOD_METADATA, proto[n] as object) as RequestMethod];
+          return `${method} /family/${Reflect.getMetadata(PATH_METADATA, proto[n] as object)}`;
+        });
+    });
+    expect(routed).toEqual(expect.arrayContaining(['PUT /family/push-token', 'POST /family/notifications/seen', 'GET /family/notifications']));
     const documented = parseDoc(doc).map((s) => s.heading);
-    expect([...documented].sort()).toEqual([...gets, 'POST /family/redeem'].sort());
+    expect([...documented].sort()).toEqual([...routed, 'POST /family/redeem'].sort());
   });
 
   it('every documented route declares a scope line', () => {

@@ -4,7 +4,9 @@ import { ENV, type Env } from '../config/env.module';
 import { ExamsModule } from '../exams/exams.module';
 import { MoneyModule } from '../money/money.module';
 import { SyncModule } from '../sync/sync.module';
+import { DevicesController } from './devices.controller';
 import { ExamResultNotifier } from './exam-result-notifier';
+import { InboxService } from './inbox.service';
 import { NotificationHooks } from './notification.hooks';
 import { NotificationService } from './notification.service';
 import { FcmHttpV1Sender, type FcmServiceAccount } from './push/fcm-sender';
@@ -12,6 +14,8 @@ import { LogPushSender } from './push/log-sender';
 import { PUSH_SENDER, type PushSender } from './push/push-sender';
 import { PushScheduler } from './push-scheduler';
 import { PushWorker } from './push-worker';
+import { StaffAlertsController } from './staff-alerts.controller';
+import { StaffNotificationWriteThrottleGuard } from './staff-write.throttle';
 
 /** PUSH_PROVIDER=fcm -> FCM HTTP v1 (env validation guarantees the service account parses); else the log sender. */
 function pushSenderFactory(env: Env): PushSender {
@@ -28,7 +32,10 @@ function pushSenderFactory(env: Env): PushSender {
 /** Phase 2d notifications. ExamsModule and MoneyModule never import this module (no cycle). */
 @Module({
   imports: [SyncModule, ExamsModule, MoneyModule],
+  controllers: [StaffAlertsController, DevicesController],
   providers: [
+    InboxService,
+    StaffNotificationWriteThrottleGuard,
     NotificationService,
     NotificationHooks,
     ExamResultNotifier,
@@ -37,6 +44,6 @@ function pushSenderFactory(env: Env): PushSender {
     { provide: PUSH_SENDER, inject: [ENV], useFactory: pushSenderFactory },
     { provide: CLOCK, useValue: () => Date.now() },
   ],
-  exports: [NotificationService, ExamResultNotifier, PushWorker, PUSH_SENDER],
+  exports: [NotificationService, ExamResultNotifier, PushWorker, PUSH_SENDER, InboxService],
 })
 export class NotificationsModule {}
