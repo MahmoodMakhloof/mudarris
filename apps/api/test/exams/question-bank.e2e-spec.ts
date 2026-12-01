@@ -145,6 +145,29 @@ describe('question bank', () => {
     expect(feed[feed.length - 1].data.deletedAt).not.toBeNull();
   });
 
+  it('patching a soft-deleted question is rejected entity_deleted', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const q = mcq();
+    await one(a.accessToken, 'question.create', q);
+    await one(a.accessToken, 'entity.delete', { entity: 'question', id: q.id });
+    expect(await one(a.accessToken, 'question.patch', { id: q.id, fields: { text: 'x' } })).toMatchObject({ status: 'rejected', code: 'entity_deleted' });
+  });
+
+  it('deleting a referenced lesson nulls lessonId and emits a question_bank feed upsert', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const lesson = randomUUID();
+    await one(a.accessToken, 'lesson.create', { id: lesson, ...scope, name: 'Algebra' });
+    const q = mcq({ lessonId: lesson });
+    await one(a.accessToken, 'question.create', q);
+    const seqBefore = (await bankFeed(a.accessToken))[0].seq;
+    expect(await one(a.accessToken, 'entity.delete', { entity: 'lesson', id: lesson })).toMatchObject({ status: 'applied' });
+    const rows = await bankFeed(a.accessToken);
+    expect(rows).toHaveLength(1); // the feed keeps the latest entry per row
+    expect(rows[0].seq).toBeGreaterThan(seqBefore);
+    expect(rows[0]).toMatchObject({ id: q.id, op: 'upsert', data: { lessonId: null } });
+    expect((await tdb.owner.query('select lesson_id from question_bank where id = $1', [q.id])).rows).toEqual([{ lesson_id: null }]);
+  });
+
   it('commands need create_exams; the feed goes only to create_exams holders', async () => {
     const a = await signupTeacher(app, 'a@mail.com');
     const q = mcq();

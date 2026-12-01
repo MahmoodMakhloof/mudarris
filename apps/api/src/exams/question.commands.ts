@@ -212,6 +212,7 @@ export class QuestionCommands implements OnModuleInit {
       apply: async (ctx, p) => {
         const cur = await ctx.trx.selectFrom('question_bank').select(QUESTION_COLS).where('id', '=', p.id).executeTakeFirst();
         if (!cur) throw new CommandRejection('not_found', 'Question not found');
+        if (cur.deleted_at) throw new CommandRejection('entity_deleted', 'Question was deleted');
         const before = questionView(cur);
         const f = p.fields;
         const pick = <K extends keyof typeof f & keyof typeof before>(k: K) => (f[k] !== undefined ? f[k] : before[k]);

@@ -309,7 +309,7 @@ Permission: `create_exams`
 Payload (strict): `{ "id": uuid, "fields": { ... } }`, any create field except `id` (nullable ones accept `null` to clear). The merged row is validated exactly like `question.create`, so changing `type` also needs the new type's fields and nulls for the old type's.
 
 Result: `applied`, `entityId = id`.
-Rejections: `validation_failed`, `forbidden`, `not_found` (unknown question, or unknown lesson).
+Rejections: `validation_failed`, `forbidden`, `not_found` (unknown question, or unknown lesson), `entity_deleted` (the question is soft-deleted; it is not restored).
 
 ### `profile.patch`
 

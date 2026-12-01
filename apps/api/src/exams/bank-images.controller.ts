@@ -18,7 +18,7 @@ const uploadBody = z
   .strict();
 const readBody = z.object({ imageIds: z.array(zUuid).min(1).max(300) }).strict();
 
-/** Signed URLs for question-bank images (stored at t/<tenant>/qbank/<imageId>). */
+/** Signed URLs for question-bank images (stored at t/<tenant>/qbank/<imageId>). Read URLs are not checked against storage: one may 404 if the image was never uploaded. */
 @Controller('question-bank')
 @RequirePermission(Permission.CreateExams)
 export class BankImagesController {
