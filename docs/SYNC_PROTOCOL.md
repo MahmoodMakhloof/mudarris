@@ -399,7 +399,7 @@ Payload (strict):
 An answer (strict): `questionId` (exam question id), and optionally `selectedOption` (int 0..5 or null),
 `numericAnswer` (string ≤ 40 or null), `textAnswer` (≤ 5000 or null), `photoIds` (≤ 10 distinct uuids),
 `answeredAt` (ISO or null). `numericMarkedCorrect` is accepted but ignored (stored as null): only a teacher's paper
-marking may mark a numeric answer correct.
+marking (`exam_result.record_paper`) may mark a numeric answer correct.
 
 **Student work is never refused**: the command applies for any tenant status, any exam status (a `draft` or deleted
 exam included) and a student outside the exam's group and participants (the result gets `offRoster: true`). It is
@@ -423,6 +423,39 @@ changes gets a new feed entry.
 Result: `applied`, `entityId` = the result id, `data: { status, score, totalMarks, percentage, essayState }`
 (marks/percentage strings).
 Rejections: `validation_failed`, `forbidden`, `not_found`.
+
+### `exam_result.record_paper`
+
+Permission: `grade_exams`
+
+A teacher enters a student's paper sheet. Works for `kind: "paper"` and `kind: "online"` exams alike.
+
+Payload (strict):
+
+| Key | Type | Notes |
+|---|---|---|
+| `examId`, `studentId` | uuid | an exam / student of the tenant (soft-deleted included), else `not_found` |
+| `answers` | ≤ 300 answers, distinct `questionId` (else `validation_failed`) | see below |
+| `overrideScore`? | marks string | a typed total that replaces the computed score |
+
+An answer (strict): `questionId` (exam question id), and optionally `selectedOption` (int 0..5 or null) and
+`numericMarkedCorrect` (boolean: the teacher marked the numeric answer right or wrong). `selectedOption` uses the
+exam's **original** (unshuffled) option order: the device maps a printed position back through the student's
+`optionOrder`. Online-only fields (`numericAnswer`, `textAnswer`, `photoIds`, `answeredAt`) are `validation_failed`.
+This is the only command that stores `numericMarkedCorrect`.
+
+- If the result's current winning submission is online → `result_is_online`: a paper sheet never overwrites a
+  student's online work. Nothing is stored. (An online `exam_result.submit` arriving **after** a paper entry is
+  applied and wins: online always beats paper.)
+- `overrideScore` when the student's question set contains a (non-cancelled) essay → `typed_score_with_essays`.
+  Essay marks on paper are entered with `essay.grade`; the result then waits for `exam_result.approve` as usual.
+- Each entry is stored (append-only, id = the `commandId`) as a submission with `source: "paper"`, `attempt: 0`,
+  `status: "submitted"` and `revision` = 1 + the result's highest paper revision, so the **last arrival wins** among
+  paper entries (re-entering the same sheet is a new entry). The result is then re-derived and the exam re-ranked as
+  for `exam_result.submit`, and an `exam_result.paper_recorded` audit records before/after.
+
+Result: `applied`, `entityId` = the result id, `data: { revision, status, score, totalMarks, percentage, essayState }`.
+Rejections: `validation_failed`, `forbidden`, `not_found`, `result_is_online`, `typed_score_with_essays`.
 
 ### `essay.grade`
 
@@ -1087,7 +1120,8 @@ as `overdue`); `cancelled` is counted separately.
 
 `exam_locked` (question set or selection settings changed after the exam left `draft`/`ready`),
 `invalid_transition` (`exam.set_status` move not allowed), `result_not_found` (no result for that exam and student),
-`not_an_essay`, `marks_exceed_question` (`essay.grade`). `exam_result.approve` reports `essays_ungraded` and
+`not_an_essay`, `marks_exceed_question` (`essay.grade`), `result_is_online`, `typed_score_with_essays`
+(`exam_result.record_paper`). `exam_result.approve` reports `essays_ungraded` and
 `result_not_found` per student in `data.skipped`, not as a rejection.
 
 ### Results

@@ -101,36 +101,7 @@ export class ExamResults {
     if (!winner) return { before, after: before };
     const payload = subs.find((s) => s.id === winner.id)!.payload as SubmissionPayload;
 
-    const exam = await trx
-      .selectFrom('exams')
-      .select(['status', 'questions_per_student', 'essays_per_student', 'shuffle_questions', 'shuffle_options', 'smart_students', 'bonus_student_ids'])
-      .where('id', '=', row.exam_id)
-      .executeTakeFirstOrThrow();
-    // The exam's frozen snapshot (exam.set_questions), never the live bank.
-    const snapshot = await loadSnapshot(trx, row.exam_id);
-    const set = studentQuestionSet(
-      {
-        examId: row.exam_id,
-        questionsPerStudent: exam.questions_per_student,
-        essaysPerStudent: exam.essays_per_student,
-        shuffleQuestions: exam.shuffle_questions,
-        shuffleOptions: exam.shuffle_options,
-        smartStudents: exam.smart_students,
-        bonusStudentIds: exam.bonus_student_ids,
-      },
-      snapshot.map((q) => ({
-        id: q.id,
-        position: q.position,
-        type: q.type,
-        isBonus: q.isBonus,
-        // A snapshot difficulty is never null for bank questions; 'medium' keeps a null out of the hard pool.
-        difficulty: q.difficulty ?? 'medium',
-        optionCount: q.content.optionCount ?? 0,
-        optionsInImage: q.content.optionsInImage ?? false,
-      })),
-      row.student_id,
-      winner.attempt,
-    );
+    const { examStatus, set, snapshot } = await this.studentSet(trx, row.exam_id, row.student_id, winner.attempt);
     const questions = new Map<string, GradedQuestion>(
       snapshot.map((q) => [
         q.id,
@@ -148,7 +119,7 @@ export class ExamResults {
     const d = deriveResult(set, questions, winner, grades, row.manual_bonus);
 
     const essayState = d.essaysTotal === 0 ? 'none' : row.approved_submission_id === winner.id ? 'approved' : 'pending';
-    const visible = isFamilyVisible({ status: winner.status, essayState, totalMarks: d.totalMarks }, exam.status);
+    const visible = isFamilyVisible({ status: winner.status, essayState, totalMarks: d.totalMarks }, examStatus);
     const tabSwitches = payload.tabSwitches ?? [];
     await trx
       .updateTable('exam_results')
@@ -205,6 +176,43 @@ export class ExamResults {
       });
     }
     return { before, after };
+  }
+
+  /**
+   * The student's question set for `attempt` from the exam's frozen snapshot (exam.set_questions),
+   * never the live bank.
+   */
+  async studentSet(trx: Transaction<DB>, examId: string, studentId: string, attempt: number) {
+    const exam = await trx
+      .selectFrom('exams')
+      .select(['status', 'questions_per_student', 'essays_per_student', 'shuffle_questions', 'shuffle_options', 'smart_students', 'bonus_student_ids'])
+      .where('id', '=', examId)
+      .executeTakeFirstOrThrow();
+    const snapshot = await loadSnapshot(trx, examId);
+    const set = studentQuestionSet(
+      {
+        examId,
+        questionsPerStudent: exam.questions_per_student,
+        essaysPerStudent: exam.essays_per_student,
+        shuffleQuestions: exam.shuffle_questions,
+        shuffleOptions: exam.shuffle_options,
+        smartStudents: exam.smart_students,
+        bonusStudentIds: exam.bonus_student_ids,
+      },
+      snapshot.map((q) => ({
+        id: q.id,
+        position: q.position,
+        type: q.type,
+        isBonus: q.isBonus,
+        // A snapshot difficulty is never null for bank questions; 'medium' keeps a null out of the hard pool.
+        difficulty: q.difficulty ?? 'medium',
+        optionCount: q.content.optionCount ?? 0,
+        optionsInImage: q.content.optionsInImage ?? false,
+      })),
+      studentId,
+      attempt,
+    );
+    return { examStatus: exam.status, set, snapshot };
   }
 
   /**
