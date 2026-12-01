@@ -24,7 +24,8 @@ export class FamilyController {
   ) {}
 
   @Get('me')
-  me(@Req() req: { family: FamilyContext }) {
+  me(@Req() req: { family: FamilyContext }, @Query() query: unknown) {
+    parseBody(z.object({}).strict(), query);
     return this.family.me(req.family);
   }
 
@@ -66,7 +67,8 @@ export class FamilyController {
   }
 
   @Get('exams/:examId')
-  exam(@Req() req: { family: FamilyContext }, @Param('examId', new ParseUuidOr404Pipe('Exam')) examId: string) {
+  exam(@Req() req: { family: FamilyContext }, @Param('examId', new ParseUuidOr404Pipe('Exam')) examId: string, @Query() query: unknown) {
+    parseBody(z.object({}).strict(), query);
     return this.reads.examDetail(req.family, examId);
   }
 }

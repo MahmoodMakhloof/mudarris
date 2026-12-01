@@ -129,7 +129,7 @@ export class FamilyReadService {
         return {
           ...base,
           scope: 'parent' as const,
-          money: { currentInvoice, outstandingTotal: money.outstandingTotal, creditBalance: money.creditBalance, lastPayment: money.payments[0] ?? null },
+          money: { currentInvoice, outstandingTotal: money.outstandingTotal, creditBalance: money.creditBalance, lastPayment: money.payments.find((x) => x.kind === 'payment') ?? null },
         };
       },
       { isolation: 'repeatable read' },
