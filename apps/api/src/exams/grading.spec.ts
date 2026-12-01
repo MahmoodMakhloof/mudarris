@@ -182,6 +182,24 @@ describe('deriveResult scoring', () => {
     expect(d).toMatchObject({ totalMarks: '11.00', autoScore: '0.00', essayScore: '4.00', bonusEarned: '2.00', effectiveScore: '6.00', essaysTotal: 3, essaysGraded: 2 });
   });
 
+  it('a cancelled essay counts in neither essaysTotal nor essaysGraded (graded or not), but still earns full marks', () => {
+    const E = q(uuid(1), { type: 'essay', marks: '5.00', correctOptions: [] });
+    const C = q(uuid(2), { type: 'essay', marks: '3.00', correctOptions: [], cancelled: true });
+    const graded = latestGrades([grade(uuid(10), E.id, '4.00', '2026-12-01T10:00:00Z')]);
+    const d = deriveResult(setOf([E.id, C.id]), qmap(E, C), sub(uuid(9)), graded, '0.00');
+    expect(d).toMatchObject({ essaysTotal: 1, essaysGraded: 1, essayScore: '7.00', totalMarks: '8.00' });
+    const both = latestGrades([grade(uuid(10), E.id, '4.00', '2026-12-01T10:00:00Z'), grade(uuid(11), C.id, '1.00', '2026-12-01T10:00:00Z')]);
+    expect(deriveResult(setOf([E.id, C.id]), qmap(E, C), sub(uuid(9)), both, '0.00')).toMatchObject({ essaysTotal: 1, essaysGraded: 1, essayScore: '7.00' });
+  });
+
+  it('caps an essay grade at the question marks on read (e.g. after a marks reduction)', () => {
+    const E = q(uuid(1), { type: 'essay', marks: '6.00', correctOptions: [] });
+    const g = latestGrades([grade(uuid(10), E.id, '9.00', '2026-12-01T10:00:00Z')]);
+    const d = deriveResult(setOf([E.id]), qmap(E), sub(uuid(9), { answers: [ans(E.id, { textAnswer: 'x' })] }), g, '0.00');
+    expect(d).toMatchObject({ essayScore: '6.00', score: '6.00', percentage: '100.00' });
+    expect(d.answers[0]).toMatchObject({ awardedMarks: '6.00', isCorrect: true });
+  });
+
   it('throws when a set question is missing from the question map', () => {
     expect(() => deriveResult(setOf([uuid(1)]), new Map(), sub(uuid(9)), new Map(), '0.00')).toThrow();
   });

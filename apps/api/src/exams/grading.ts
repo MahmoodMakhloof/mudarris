@@ -128,7 +128,10 @@ function earned(q: GradedQuestion, a: AnswerIn | undefined, grades: Map<string, 
     }
     case 'essay': {
       const g = grades.get(q.id);
-      return g ? parseMarks(g.marks) : 0n;
+      if (!g) return 0n;
+      // min(grade, marks) is enforced at write; capping again on read covers a later marks reduction.
+      const given = parseMarks(g.marks);
+      return given < marks ? given : marks;
     }
   }
 }
@@ -175,7 +178,12 @@ export function deriveResult(
   const raw = score + bonus;
   const effective = raw < 0n ? 0n : raw > totalMarks ? totalMarks : raw;
 
-  const essayIds = [...inSet].filter((id) => lookup(id).type === 'essay');
+  // A cancelled essay earns full marks without a grade, so it never needs grading (R4): it counts
+  // in neither essaysTotal nor essaysGraded and cannot hold a result in pending.
+  const essayIds = [...inSet].filter((id) => {
+    const q = lookup(id);
+    return q.type === 'essay' && !q.cancelled;
+  });
 
   const unknownAnswerIds: string[] = [];
   const answers: AnswerOut[] = sub.answers.map((a) => {
