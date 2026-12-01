@@ -44,7 +44,7 @@ describe('migrations', () => {
   }, 120_000);
   afterAll(async () => {
     await db?.destroy();
-  });
+  }, 120_000);
   beforeEach(async () => {
     await db.truncate();
   });

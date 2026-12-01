@@ -22,7 +22,7 @@ describe('GET /reports/money', () => {
     await app?.close();
     await redis?.quit();
     await tdb?.destroy();
-  });
+  }, 120_000);
   beforeEach(async () => {
     await tdb.truncate();
     const keys = await redis.keys(`${prefix}:*`);

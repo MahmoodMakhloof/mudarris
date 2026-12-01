@@ -16,7 +16,7 @@ describe('tenant table helpers', () => {
   afterAll(async () => {
     await db?.destroy();
     await tdb?.destroy();
-  });
+  }, 120_000);
 
   it('enable_tenant_rls enables + forces RLS and creates the tenant_isolation policy', async () => {
     await tdb.owner.query('create table scratch_t(id uuid primary key, tenant_id uuid not null)');

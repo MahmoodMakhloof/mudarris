@@ -18,7 +18,7 @@ describe('tenant isolation via withTenant', () => {
   afterAll(async () => {
     await db?.destroy();
     await tdb?.destroy();
-  });
+  }, 120_000);
   beforeEach(async () => {
     await tdb.truncate();
     [a, b] = [randomUUID(), randomUUID()];

@@ -36,7 +36,7 @@ describe('WebSocket /sync/ws', () => {
     await app?.close();
     await redis?.quit();
     await tdb?.destroy();
-  });
+  }, 120_000);
   beforeEach(async () => {
     await tdb.truncate();
     const keys = await redis.keys(`${prefix}:*`);
@@ -211,7 +211,7 @@ describe('WebSocket /sync/ws', () => {
     }, 120_000);
     afterAll(async () => {
       await fastApp?.close();
-    });
+    }, 120_000);
 
     it('a socket that never sends the auth frame is closed 4401 by the auth timer', async () => {
       const silent = connect({ port: fastPort });

@@ -30,7 +30,7 @@ describe('reopen precision (R13): per-event voided_payment, restore and acknowle
     await app?.close();
     await redis?.quit();
     await tdb?.destroy();
-  });
+  }, 120_000);
   beforeEach(async () => {
     await tdb.truncate();
     const keys = await redis.keys(`${prefix}:*`);

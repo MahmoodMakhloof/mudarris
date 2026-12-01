@@ -30,7 +30,7 @@ describe('InvoiceJob (monthly invoice job)', () => {
     await app?.close();
     await redis?.quit();
     await tdb?.destroy();
-  });
+  }, 120_000);
   beforeEach(async () => {
     await tdb.truncate();
     const keys = await redis.keys(`${prefix}:*`);
@@ -242,7 +242,7 @@ describe('InvoiceScheduler', () => {
   afterAll(async () => {
     await app?.close();
     await tdb?.destroy();
-  });
+  }, 120_000);
 
   it('when enabled, runs runOnce(new Date(clock())) repeatedly on the interval and never concurrently', async () => {
     const fixed = Date.parse('2026-11-25T08:00:00Z');

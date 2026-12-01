@@ -32,7 +32,7 @@ describe('public registrations', () => {
   afterAll(async () => {
     await app?.close();
     await tdb?.destroy();
-  });
+  }, 120_000);
   beforeEach(async () => {
     await tdb.truncate();
     now = NOW;

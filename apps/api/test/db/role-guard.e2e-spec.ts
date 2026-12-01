@@ -9,7 +9,7 @@ describe('startup DB role assertion', () => {
   }, 120_000);
   afterAll(async () => {
     await tdb?.destroy();
-  });
+  }, 120_000);
 
   it('accepts the mudarris_app role', async () => {
     const db = createKysely(tdb.appUrl);
@@ -41,7 +41,7 @@ describe('app role grant surface', () => {
   }, 120_000);
   afterAll(async () => {
     await tdb?.destroy();
-  });
+  }, 120_000);
 
   it('cannot read schema_migrations', async () => {
     const { rows } = await tdb.owner.query("select has_table_privilege('mudarris_app','schema_migrations','SELECT') as p");

@@ -16,7 +16,7 @@ describe('GET /health', () => {
 
   afterAll(async () => {
     await app?.close();
-  });
+  }, 120_000);
 
   it('returns ok with db ok', async () => {
     const res = await request(app.getHttpServer()).get('/health');

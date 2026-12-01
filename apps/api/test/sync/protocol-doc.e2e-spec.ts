@@ -22,7 +22,7 @@ describe('docs/SYNC_PROTOCOL.md matches the registries', () => {
   afterAll(async () => {
     await app?.close();
     await tdb?.destroy();
-  });
+  }, 120_000);
 
   it('has a "### `<type>`" heading for every registered command and no other command headings', () => {
     const registered = app

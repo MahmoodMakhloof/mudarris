@@ -52,7 +52,7 @@ describe('after-apply hooks (command engine extension point)', () => {
     await app?.close();
     await redis?.quit();
     await tdb?.destroy();
-  });
+  }, 120_000);
   beforeEach(async () => {
     seen.length = 0;
     await tdb.truncate();

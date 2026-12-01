@@ -31,7 +31,7 @@ describe('staff auth', () => {
     await app?.close();
     await redis?.quit();
     await tdb?.destroy();
-  });
+  }, 120_000);
   beforeEach(async () => {
     await tdb.truncate();
     const keys = await redis.keys(`${prefix}:*`);
@@ -295,7 +295,7 @@ describe('staff auth', () => {
       const keys = await redis.keys(`${proxiedPrefix}:*`);
       if (keys.length) await redis.del(...keys);
       await proxied?.close();
-    });
+    }, 120_000);
     const loginFrom = (a: INestApplication, xff: string, n: number) =>
       request(a.getHttpServer())
         .post('/auth/login')
