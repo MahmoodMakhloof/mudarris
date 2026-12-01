@@ -10,7 +10,7 @@ export const RESERVED_SLUGS = [
   'admin', 'api', 'app', 'www', 'login', 'signup', 'pricing', 'register', 'help', 'support', 'static', 'assets', '_next', 'mudarris',
 ];
 
-/** The columns SELECT_PROFILE reads (the feed view); Phase 2d columns are mapped in Task 4. */
+/** The columns SELECT_PROFILE reads (the feed view). */
 type ProfileRow = Pick<Selectable<TeacherProfilesTable>, (typeof SELECT_PROFILE)[number]>;
 type LinkRow = Selectable<TeacherLinksTable>;
 
@@ -28,6 +28,10 @@ export function profileView(r: ProfileRow) {
     slogan: r.slogan,
     bio: r.bio,
     registrationOpen: r.registration_open,
+    dailySummaryEnabled: r.daily_summary_enabled,
+    dailySummaryHour: r.daily_summary_hour,
+    quietHoursStart: r.quiet_hours_start,
+    quietHoursEnd: r.quiet_hours_end,
     billing: {
       mode: r.billing_mode,
       billDay: r.bill_day,
@@ -58,7 +62,8 @@ export const BILLING_FIELDS = {
 const SELECT_PROFILE = [
   'tenant_id', 'display_name', 'honorific', 'gender', 'subjects', 'grades_taught', 'timezone', 'currency', 'contact_phone',
   'slogan', 'bio', 'registration_open', 'billing_mode', 'bill_day', 'half_month_threshold', 'grace_days',
-  'sibling_discount_percent', 'exemption_reasons', 'updated_at',
+  'sibling_discount_percent', 'exemption_reasons', 'daily_summary_enabled', 'daily_summary_hour', 'quiet_hours_start',
+  'quiet_hours_end', 'updated_at',
 ] as const;
 
 @Injectable()

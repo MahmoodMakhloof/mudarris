@@ -17,6 +17,7 @@ import { FamilyModule } from './family/family.module';
 import { GroupsModule } from './groups/groups.module';
 import { LessonsModule } from './lessons/lessons.module';
 import { MoneyModule } from './money/money.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { RegistrationsModule } from './registrations/registrations.module';
 import { SessionsModule } from './sessions/sessions.module';
 import { SettingsModule } from './settings/settings.module';
@@ -56,6 +57,7 @@ import { RateLimitModule } from './rate-limit/rate-limit.module';
     SessionsModule,
     RegistrationsModule,
     MoneyModule,
+    NotificationsModule,
     SyncModule,
   ],
   controllers: [HealthController],

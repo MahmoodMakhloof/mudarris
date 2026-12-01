@@ -577,6 +577,10 @@ The teacher profile is one row per tenant; its id is the **tenant id**. Payload:
 | `slogan` | string or null, max 200 |
 | `bio` | string or null, max 2000 |
 | `registrationOpen` | boolean |
+| `dailySummaryEnabled` | boolean (default `true`): send the daily family summary |
+| `dailySummaryHour` | integer 0 to 23 (default `21`), tenant-local hour from which the daily summary is sent |
+| `quietHoursStart` | integer 0 to 23 or null; push quiet hours start (tenant-local hour) |
+| `quietHoursEnd` | integer 0 to 23 or null; quiet hours end (exclusive). Checked on the merged row (the stored value is used for the one not sent): both null or both set, and different, else `validation_failed`. The window may wrap past midnight; a push created inside it waits until the next local `quietHoursEnd:00` (the in-app notification is immediate) |
 | `billingMode` | `monthly` or `per_session` |
 | `billDay` | integer 1 to 28 |
 | `halfMonthThreshold` | integer 1 to 28 |
@@ -590,7 +594,7 @@ nested under `billing` (`billing.mode`, ...). Changing a billing field writes an
 Side effect: `siblingDiscountPercent`/`halfMonthThreshold` reprice the tenant's invoices (see Repricing).
 
 Result: `applied`, `entityId = tenantId`.
-Rejections: `validation_failed` (including honorific/gender mismatch), `forbidden`, `not_found` (no profile row; should not happen).
+Rejections: `validation_failed` (including honorific/gender mismatch and an incomplete or empty quiet-hours pair), `forbidden`, `not_found` (no profile row; should not happen).
 
 ### `teacher_link.set`
 
@@ -1419,7 +1423,7 @@ Entity names are table names. "View permission": the permission the user needs t
 | `question_bank` | `create_exams` | `id` | `id`, `subject`, `stage`, `gradeYear`, `term`, `lessonId`, `type`, `text`, `textAr`, `imageId`, `optionCount`, `options`, `optionsAr`, `optionsInImage`, `correctOptions`, `acceptedAnswers` (the answer key: only `create_exams` holders receive this entity), `explanation`, `explanationImageId`, `difficulty`, `tags`, `defaultMarks` (marks string), `timesUsed`, `deletedAt` (ISO or null), `updatedAt` |
 | `exams` | `view_exams` | `id` | `id`, `groupId`, `kind`, `title`, `subject`, `term`, `examDate`, `durationMinutes`, `shuffleQuestions`, `shuffleOptions`, `allowBack`, `questionsPerStudent`, `essaysPerStudent`, `participantStudentIds`, `smartStudents`, `bonusStudentIds`, `showWrongAnswersStudentIds`, `essayGraders`, `status` (`draft`/`ready`/`running`/`paused`/`finished`/`deleted`), `questionsHash`, `essaysHash` (sha256 hex or null; see "Exam question files"), `questionCount`, `essayCount`, `bonusCount`, `marksPool` (marks string), `createdAt`, `updatedAt`. Never question content or answer keys |
 | `exam_results` | `view_results` | natural-key id (`examResultId`) | `id`, `examId`, `studentId`, the winning submission's `source` (`online`/`paper`), `attempt`, `revision`, `status` (`in_progress`/`submitted`/`timed_out`/`blocked`), `answers` (in `questionId` order, each answer as sent plus `isCorrect`, `awardedMarks` (marks string), `feedback`, `gradedBy`, `gradedAt`; null for an answer outside the student's set; for a non-essay answer `isCorrect`, `awardedMarks` and `numericMarkedCorrect` are null until the exam is `finished`), `unknownAnswerIds`, `startedAt`, `submittedAt`, `timeTakenSeconds`, `blockedReason`, `tabSwitches`, `tabSwitchCount`, `offRoster`, `totalMarks`, `autoScore`, `essayScore`, `score`, `bonusEarned`, `manualBonus`, `bonus`, `effectiveScore` (marks strings; `effectiveScore` = score + bonus capped to 0..totalMarks), `percentage` (string `0.00`..`100.00`), `rank` (int or null), `essayState` (`none`/`pending`/`approved`), `essaysTotal`, `essaysGraded`, `approvedBy`, `approvedAt`, `familyVisible`, `familyVisibleAt` (first time visible), `updatedAt`. Never answer keys |
-| `teacher_profiles` | any staff | tenant id | `id`, `displayName`, `honorific`, `gender`, `subjects`, `gradesTaught`, `timezone`, `currency`, `contactPhone`, `slogan`, `bio`, `registrationOpen`, `billing` { `mode`, `billDay`, `halfMonthThreshold`, `graceDays`, `siblingDiscountPercent` (decimal string, 2 places), `exemptionReasons` }, plus `id` (= the tenant id, same as the entry's `id`) |
+| `teacher_profiles` | any staff | tenant id | `id`, `displayName`, `honorific`, `gender`, `subjects`, `gradesTaught`, `timezone`, `currency`, `contactPhone`, `slogan`, `bio`, `registrationOpen`, `dailySummaryEnabled`, `dailySummaryHour`, `quietHoursStart`, `quietHoursEnd` (int or null), `billing` { `mode`, `billDay`, `halfMonthThreshold`, `graceDays`, `siblingDiscountPercent` (decimal string, 2 places), `exemptionReasons` }, plus `id` (= the tenant id, same as the entry's `id`) |
 | `teacher_links` | any staff | `id` | `id`, `platform`, `url`, `sortOrder` |
 | `attendance` | `view_attendance` | natural-key id | `id`, `studentId`, `groupId`, `date`, `status`, `notes`, `markedBy` |
 | `homework` | `view_homework` | natural-key id | `id`, `studentId`, `groupId`, `date`, `status`, `notes`, `markedBy` |

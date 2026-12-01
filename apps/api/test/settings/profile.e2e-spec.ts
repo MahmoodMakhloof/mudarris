@@ -61,6 +61,10 @@ describe('teacher profile, slug and links', () => {
       slogan: null,
       bio: null,
       registrationOpen: true,
+      dailySummaryEnabled: true,
+      dailySummaryHour: 21,
+      quietHoursStart: null,
+      quietHoursEnd: null,
       slug: null,
       billing: {
         mode: 'monthly',

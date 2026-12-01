@@ -32,6 +32,10 @@ const fieldsSchema = z
     slogan: text(200).nullable(),
     bio: text(2000).nullable(),
     registrationOpen: z.boolean(),
+    dailySummaryEnabled: z.boolean(),
+    dailySummaryHour: z.number().int().min(0).max(23),
+    quietHoursStart: z.number().int().min(0).max(23).nullable(),
+    quietHoursEnd: z.number().int().min(0).max(23).nullable(),
     billingMode: z.enum(['monthly', 'per_session']),
     billDay: z.number().int().min(1).max(28),
     halfMonthThreshold: z.number().int().min(1).max(28),
@@ -65,6 +69,10 @@ const COLUMNS = {
   slogan: 'slogan',
   bio: 'bio',
   registrationOpen: 'registration_open',
+  dailySummaryEnabled: 'daily_summary_enabled',
+  dailySummaryHour: 'daily_summary_hour',
+  quietHoursStart: 'quiet_hours_start',
+  quietHoursEnd: 'quiet_hours_end',
   ...BILLING_FIELDS,
 } as const;
 
@@ -95,6 +103,13 @@ export class ProfileCommands implements OnModuleInit {
         const gender = fields.gender ?? cur.gender;
         if ((honorific === 'mister' || honorific === 'ustaz') !== (gender === 'male')) {
           throw new CommandRejection('validation_failed', 'honorific and gender do not match');
+        }
+        // Quiet hours are checked on the merged row (as the quiet_hours_pair CHECK): both null or both set, and different.
+        // `undefined` = not sent (keep the stored value); an explicit null clears it.
+        const quietStart = fields.quietHoursStart !== undefined ? fields.quietHoursStart : cur.quiet_hours_start;
+        const quietEnd = fields.quietHoursEnd !== undefined ? fields.quietHoursEnd : cur.quiet_hours_end;
+        if ((quietStart === null) !== (quietEnd === null) || (quietStart !== null && quietStart === quietEnd)) {
+          throw new CommandRejection('validation_failed', 'quiet hours need both a start and an end, and they must differ');
         }
 
         const set: Record<string, unknown> = {};
