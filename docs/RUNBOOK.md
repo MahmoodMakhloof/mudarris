@@ -39,6 +39,13 @@ Local run without TLS: set `API_DOMAIN=http://localhost`, `HTTP_PORT=8080` in `d
 re-sets the `mudarris_app` password from `MUDARRIS_APP_PASSWORD`. Run alone: `docker compose -f deploy/docker-compose.yml run --rm migrate`.
 The API refuses to boot if `mudarris_app` is superuser/BYPASSRLS; check `docker compose logs api` if it exits.
 
+## Release notes
+- **Phase 2c (exams): deploy now requires the `S3_*` variables.** `deploy/docker-compose.yml` fails fast (`:?`) when
+  `S3_BUCKET`, `S3_ACCESS_KEY_ID` or `S3_SECRET_ACCESS_KEY` is unset, so `docker compose ... up` refuses to start
+  before the api is even created. Before the first deploy of this release, create the private bucket and key pair and
+  add `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` and `S3_FORCE_PATH_STYLE`
+  to `deploy/.env` (see `deploy/.env.example` and "Object storage" below).
+
 ## Object storage (exams)
 Exam images and files live in an S3-compatible bucket (`S3_*` in `deploy/.env`); objects are keyed `t/<tenantId>/...` and only
 reachable through short-lived signed URLs (GET 5 min, PUT 10 min). The API refuses to boot with `STORAGE_DRIVER=memory` in
