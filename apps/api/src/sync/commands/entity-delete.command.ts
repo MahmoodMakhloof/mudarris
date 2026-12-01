@@ -6,6 +6,7 @@ import { groupView, GROUP_COLUMNS } from '../../groups/groups.service';
 import { LESSON_COLS, lessonView, resolveLessonId } from '../../lessons/lesson.view';
 import { loadStudentViews } from '../../students/student.view';
 import type { AuditAction } from '../../audit/audit.service';
+import { examView, selectExams } from '../../exams/exam.view';
 import { QUESTION_COLS, questionView } from '../../exams/question.view';
 import { Permission } from '../../permissions/permission.enum';
 import { CommandRegistry } from './command.registry';
@@ -18,7 +19,7 @@ interface Deleter {
   run(ctx: CommandContext, id: string): Promise<string>;
 }
 
-const audit = (ctx: CommandContext, action: Extract<AuditAction, 'group.deleted' | 'lesson.deleted' | 'student.deleted' | 'question.deleted'>, entity: string, id: string, data?: object) =>
+const audit = (ctx: CommandContext, action: Extract<AuditAction, 'group.deleted' | 'lesson.deleted' | 'student.deleted' | 'question.deleted' | 'exam.deleted'>, entity: string, id: string, data?: object) =>
   ctx.audit.record(ctx.trx, {
     tenantId: ctx.tenantId,
     actorType: 'staff',
@@ -83,6 +84,20 @@ const DELETERS: Record<string, Deleter> = {
         // Soft delete: exam snapshots already hold their own copy of the question.
         await ctx.trx.updateTable('question_bank').set({ deleted_at: sql<Date>`now()` }).where('id', '=', id).execute();
         await audit(ctx, 'question.deleted', 'question', id, { before: questionView(q) });
+      }
+      return id;
+    },
+  },
+  exam: {
+    permission: Permission.CreateExams,
+    async run(ctx, id) {
+      const e = await selectExams(ctx.trx).where('id', '=', id).executeTakeFirst();
+      if (!e) throw new CommandRejection('not_found', 'Exam not found');
+      if (e.status !== 'deleted') {
+        // Soft delete: results and submissions stay (student work is never dropped).
+        // Phase 2c Task 6 adds the recompute of this exam's results' family_visible here.
+        await ctx.trx.updateTable('exams').set({ status: 'deleted' }).where('id', '=', id).execute();
+        await audit(ctx, 'exam.deleted', 'exam', id, { before: examView(e) });
       }
       return id;
     },

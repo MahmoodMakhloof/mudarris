@@ -34,9 +34,13 @@ const APP_GRANTS: Record<string, string[]> = {
   invoice_adjustments: ['SELECT', 'INSERT', 'UPDATE'],
   // Phase 2c (exams)
   question_bank: ['SELECT', 'INSERT', 'UPDATE'],
+  exams: ['SELECT', 'INSERT', 'UPDATE'],
+  exam_questions: CRUD,
 };
 /** Tenant tables deliberately outside the change feed. Every other tenant table must be synced. */
-const NOT_SYNCED = ['memberships', 'access_codes', 'family_devices', 'audit_log', 'tenant_sync_state', 'sync_changes', 'sync_commands', 'lesson_aliases'];
+const NOT_SYNCED = ['memberships', 'access_codes', 'family_devices', 'audit_log', 'tenant_sync_state', 'sync_changes', 'sync_commands', 'lesson_aliases',
+  // Question snapshots (with answer keys) never travel in the general feed: served only as signed, content-addressed files.
+  'exam_questions'];
 
 describe('migrations', () => {
   let db: TestDb;
@@ -223,6 +227,19 @@ describe('migrations', () => {
     await ins(q, lessonA);
     await db.owner.query('delete from lessons where id = $1', [lessonA]);
     expect((await db.owner.query('select tenant_id, lesson_id from question_bank where id = $1', [q])).rows).toEqual([{ tenant_id: a, lesson_id: null }]);
+  });
+
+  it('exam_questions has no change-feed trigger (answer keys never reach sync_changes)', async () => {
+    const { rows } = await db.owner.query(
+      `select t.tgname from pg_trigger t join pg_proc p on p.oid = t.tgfoid
+       where t.tgrelid = 'public.exam_questions'::regclass and not t.tgisinternal and p.proname = 'record_sync_change'`,
+    );
+    expect(rows).toEqual([]);
+    const exams = await db.owner.query(
+      `select count(*)::int as n from pg_trigger t join pg_proc p on p.oid = t.tgfoid
+       where t.tgrelid = 'public.exams'::regclass and p.proname = 'record_sync_change'`,
+    );
+    expect(exams.rows).toEqual([{ n: 1 }]);
   });
 
   it('memberships: one tenant per user, status limited to active/disabled', async () => {

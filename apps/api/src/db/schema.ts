@@ -177,6 +177,73 @@ export interface QuestionBankTable {
   updated_at: Timestamp;
 }
 
+/** jsonb column: reads as T, writes JSON.stringify(...). */
+type JsonCol<T> = ColumnType<T, string | undefined, string>;
+
+export interface ExamsTable {
+  id: Uuid;
+  tenant_id: Uuid;
+  group_id: Uuid;
+  kind: 'online' | 'paper';
+  title: string;
+  subject: string;
+  term: 'term1' | 'term2' | null;
+  /** `date`; selected as YYYY-MM-DD text (see exam.view.ts); written as YYYY-MM-DD. */
+  exam_date: ColumnType<string, string, string>;
+  duration_minutes: number;
+  shuffle_questions: Generated<boolean>;
+  shuffle_options: Generated<boolean>;
+  allow_back: Generated<boolean>;
+  questions_per_student: number | null;
+  essays_per_student: number | null;
+  participant_student_ids: JsonCol<string[]>;
+  smart_students: JsonCol<{ studentId: string; hardCount: number | null }[]>;
+  bonus_student_ids: JsonCol<string[]>;
+  show_wrong_answers_student_ids: JsonCol<string[]>;
+  essay_graders: JsonCol<{ staffId: string; questionIds: string[] }[]>;
+  status: Generated<'draft' | 'ready' | 'running' | 'paused' | 'finished' | 'deleted'>;
+  questions_hash: string | null;
+  essays_hash: string | null;
+  question_count: Generated<number>;
+  essay_count: Generated<number>;
+  bonus_count: Generated<number>;
+  /** numeric(7,2) as a decimal string. */
+  marks_pool: ColumnType<string, string | undefined, string>;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+/** The question fields an exam snapshot keeps besides type, marks and the answer key. */
+export interface ExamQuestionContent {
+  text: string | null;
+  textAr: string | null;
+  imageId: string | null;
+  optionCount: number | null;
+  options: string[] | null;
+  optionsAr: string[] | null;
+  optionsInImage: boolean;
+  explanation: string | null;
+  explanationImageId: string | null;
+}
+
+/** NOT synced: question snapshots with answer keys (served only as signed files). */
+export interface ExamQuestionsTable {
+  id: Uuid;
+  tenant_id: Uuid;
+  exam_id: Uuid;
+  bank_question_id: Uuid | null;
+  position: number;
+  type: 'mcq' | 'numeric' | 'essay';
+  is_bonus: Generated<boolean>;
+  /** numeric(7,2) as a decimal string. */
+  marks: string;
+  difficulty: 'easy' | 'medium' | 'hard' | null;
+  content: ColumnType<ExamQuestionContent, string, string>;
+  correct_options: ColumnType<number[] | null, string | null | undefined, string | null>;
+  accepted_answers: ColumnType<string[] | null, string | null | undefined, string | null>;
+  cancelled: Generated<boolean>;
+}
+
 export interface LessonAliasesTable {
   tenant_id: Uuid;
   alias_id: Uuid;
@@ -428,6 +495,8 @@ export interface DB {
   lessons: LessonsTable;
   lesson_aliases: LessonAliasesTable;
   question_bank: QuestionBankTable;
+  exams: ExamsTable;
+  exam_questions: ExamQuestionsTable;
   attendance: AttendanceTable;
   homework: HomeworkTable;
   pending_registrations: PendingRegistrationsTable;
