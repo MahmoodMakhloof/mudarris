@@ -1,10 +1,13 @@
-import { Controller, Get, Req, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Controller, Get, Query, Req, UseGuards, UseInterceptors } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import { FamilyAuthenticated } from './family-auth.decorator';
 import type { FamilyContext } from './family-auth.guard';
 import { FamilyEtagInterceptor } from './family-etag.interceptor';
 import { FamilyReadThrottleGuard } from './family-read.throttle';
 import { FamilyService } from './family.service';
+import { FamilyReadService } from './family-read.service';
+import { parseBody } from '../common/validate';
+import { z } from 'zod';
 
 /** Every route here requires a family device token (class-level guard); add new Family-data routes here. */
 // Decorators apply bottom-up: @FamilyAuthenticated (auth guard) is registered before the per-device throttle guard.
@@ -14,10 +17,19 @@ import { FamilyService } from './family.service';
 @SkipThrottle()
 @FamilyAuthenticated()
 export class FamilyController {
-  constructor(private readonly family: FamilyService) {}
+  constructor(
+    private readonly family: FamilyService,
+    private readonly reads: FamilyReadService,
+  ) {}
 
   @Get('me')
   me(@Req() req: { family: FamilyContext }) {
     return this.family.me(req.family);
+  }
+
+  @Get('teacher')
+  teacher(@Req() req: { family: FamilyContext }, @Query() query: unknown) {
+    parseBody(z.object({}).strict(), query);
+    return this.reads.teacher(req.family);
   }
 }
