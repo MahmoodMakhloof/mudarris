@@ -8,8 +8,8 @@ import { ExamFamilyReads } from './exam-family-reads.service';
 
 /**
  * R1: the Phase 2c FAMILY_EXAMS_SOURCE. Reads only through ExamFamilyReads (the single visibility
- * gate) and maps rows to the family shape (never ResultView). Query budget: list/latest = 1 query,
- * detail = 2; nothing per exam.
+ * gate) and maps rows to the family shape (never ResultView). Query budget: latest = 1 query, list =
+ * 1 (+1 when the page is full, for ties), detail = 2; nothing per exam.
  */
 @Injectable()
 export class FamilyExamsAdapter implements FamilyExamsSource {
@@ -20,7 +20,7 @@ export class FamilyExamsAdapter implements FamilyExamsSource {
   }
 
   async latest(trx: Transaction<DB>, f: FamilyContext): Promise<FamilyExamResultSummary | null> {
-    const [row] = await this.reads.summaries(trx, f.tenantId, f.studentId, { limit: 1 });
+    const [row] = await this.reads.summaries(trx, f.tenantId, f.studentId, { limit: 1, splitTies: true });
     return row ? familyExamSummary(row) : null;
   }
 

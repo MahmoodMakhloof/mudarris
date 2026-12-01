@@ -139,13 +139,17 @@ adapter (`src/exams/family-exams.source.ts`) over `ExamFamilyReads`, the single 
 - `status` is one of `graded | essay_pending | absent`. The current source returns only `graded`; `essay_pending`
   (always with `score`, `totalMarks` and `percent` `null`) and `absent` are reserved: render them if they appear.
 - Lists are newest first by `submittedAt` (then exam id); `before` is an exclusive cursor and must be a UTC ISO
-  timestamp ending in `Z` (pass the last item's `submittedAt`); `limit` is 1 to 50 (default 20).
+  timestamp ending in `Z` (pass the last item's `submittedAt`); `limit` is 1 to 50 (default 20). **A page never ends
+  inside a tie:** exams sharing the last item's `submittedAt` (to the millisecond, common when a teacher releases
+  several results at once) are all returned on that page, so `items` may hold more than `limit` entries. Do not treat
+  `items.length > limit` as an error, and stop paging when a page is empty or shorter than `limit`.
 - No question text, options or answer keys are ever returned: each answer carries only its `kind`, `correct`,
   `marks` and `maxMarks`, in the exam's question order.
 - `gradedPaperUrls` are signed GET URLs of the student's answer photos (in answer order), or `[]`. They are signed at
   the start of the current UTC hour and stay valid until 5 minutes after that hour ends, so the body (and its ETag) is
   identical for every request within the hour and a URL always works for at least 300 s after the response. Fetch
-  them right away; on a `403` from storage, refetch the exam.
+  them right away; on a `403` from storage, refetch the exam. A URL already handed out keeps working until it expires (up to 1 h + 300 s)
+  even if the teacher hides the result in the meantime; the next response simply no longer contains it.
 
 `trend` is the last 10 graded percents, oldest first (for a chart).
 

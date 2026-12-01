@@ -9,6 +9,8 @@ import { type ResultView, resultView, selectResults } from './result.view';
 
 /** submittedAt, or (a paper entry has none) the first time the result became family-visible. */
 const SHOWN_AT = sql<Date | null>`coalesce(r.submitted_at, r.family_visible_at)`;
+/** SHOWN_AT at millisecond precision: the sort key and the `before` cursor's precision. */
+const SHOWN_MS = sql<Date | null>`date_trunc('milliseconds', coalesce(r.submitted_at, r.family_visible_at))`;
 
 /**
  * THE single family gate over exam results (Phase 2e routes must call this and never read
@@ -39,14 +41,31 @@ export class ExamFamilyReads {
   }
 
   /**
-   * One query: the student's family-visible results joined with their exams, newest first by
-   * `shownAt` (submittedAt, or the first-visible time for a paper entry), then exam id. `before` is
-   * an exclusive ISO cursor compared at millisecond precision (the precision the API returns).
+   * The student's family-visible results joined with their exams, newest first by `shownAt`
+   * (submittedAt, or the first-visible time for a paper entry) truncated to milliseconds (the
+   * precision the API returns and `before` is compared at), then exam id. `before` is an exclusive
+   * cursor. A page never ends inside a tie: when it fills, the rows sharing the last row's ms
+   * `shownAt` are appended (so `limit` may be exceeded), because the next `before` cursor would skip
+   * them (one command batch makes several results visible at the same `now()`). One query, plus one
+   * when the page is full, unless `splitTies` (a single latest row needs no cursor).
    */
-  async summaries(trx: Transaction<DB>, tenantId: string, studentId: string, opts: { limit: number; before?: string }): Promise<FamilyExamRow[]> {
+  async summaries(
+    trx: Transaction<DB>,
+    tenantId: string,
+    studentId: string,
+    opts: { limit: number; before?: string; splitTies?: boolean },
+  ): Promise<FamilyExamRow[]> {
     let q = this.visible(trx, tenantId, studentId);
-    if (opts.before) q = q.where(sql<boolean>`date_trunc('milliseconds', ${SHOWN_AT}) < ${opts.before}::timestamptz`);
-    return q.orderBy(sql`${SHOWN_AT} desc nulls last`).orderBy('r.exam_id').limit(opts.limit).execute();
+    if (opts.before) q = q.where(sql<boolean>`${SHOWN_MS} < ${opts.before}::timestamptz`);
+    const rows = await q.orderBy(sql`${SHOWN_MS} desc nulls last`).orderBy('r.exam_id').limit(opts.limit).execute();
+    const last = rows[rows.length - 1];
+    if (opts.splitTies || rows.length < opts.limit || !last?.shownAt) return rows;
+    const ties = await this.visible(trx, tenantId, studentId)
+      .where(sql<boolean>`${SHOWN_MS} = ${last.shownAt.toISOString()}::timestamptz`)
+      .where('r.exam_id', '>', last.examId)
+      .orderBy('r.exam_id')
+      .execute();
+    return [...rows, ...ties];
   }
 
   /**

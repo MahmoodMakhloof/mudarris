@@ -44,17 +44,19 @@ export class ResultsSummaryController {
   /**
    * participants = the exam's participant list or, when it is empty, the group's active non-deleted
    * students; absent = participants with no result. Status counts and the ranking cover every result
-   * (off-roster included). Unknown or other-tenant exam → 404 not_found.
+   * (off-roster included). Unknown or other-tenant exam → 404 not_found. RLS scopes the tenant; every
+   * query also filters tenant_id explicitly (defence in depth, as ExamFamilyReads does).
    */
   @Get('summary')
   @RequirePermission(Permission.ViewResults)
   summary(@Req() req: { user: AccessClaims }, @Param('id', new ParseUuidOr404Pipe('Exam')) id: string): Promise<ResultsSummary> {
     const examId = id.toLowerCase();
+    const tenantId = req.user.tid;
     return withTenant(
       this.db,
-      req.user.tid,
+      tenantId,
       async (trx) => {
-        const exam = await trx.selectFrom('exams').select(['id', 'group_id', 'participant_student_ids']).where('id', '=', examId).executeTakeFirst();
+        const exam = await trx.selectFrom('exams').select(['id', 'group_id', 'participant_student_ids']).where('tenant_id', '=', tenantId).where('id', '=', examId).executeTakeFirst();
         if (!exam) throw apiError(404, 'not_found', 'Exam not found');
         const participants =
           exam.participant_student_ids.length > 0
@@ -64,6 +66,7 @@ export class ResultsSummaryController {
                   await trx
                     .selectFrom('students')
                     .select('id')
+                    .where('tenant_id', '=', tenantId)
                     .where('group_id', '=', exam.group_id)
                     .where('status', '=', 'active')
                     .where('deleted_at', 'is', null)
@@ -73,6 +76,7 @@ export class ResultsSummaryController {
         const rows = await trx
           .selectFrom('exam_results')
           .select(['student_id', 'status', 'essay_state', 'effective_score', 'total_marks', 'percentage', 'rank', 'off_roster'])
+          .where('tenant_id', '=', tenantId)
           .where('exam_id', '=', examId)
           .execute();
 

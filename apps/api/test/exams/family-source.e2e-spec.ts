@@ -195,6 +195,43 @@ describe('family exams over ExamFamilyReads', () => {
     expect(p3.body.items).toEqual([]);
   });
 
+  it('a page never ends inside a tie: two paper results released in one batch share shownAt', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const groupId = await seedGroup(app, a.accessToken);
+    const sid = await student(a.accessToken, groupId);
+    const exams: string[] = [];
+    const batch = [];
+    for (let i = 0; i < 3; i++) {
+      const bank = await seedQuestions(app, a.accessToken, [mcqSpec()]);
+      const examId = await seedExam(app, a.accessToken, { groupId, questions: bank, kind: 'paper', status: 'finished', title: `Paper ${i}` });
+      exams.push(examId);
+      batch.push(cmd('exam_result.record_paper', { examId, studentId: sid, answers: [{ questionId: examQuestionId(examId, bank[0]), selectedOption: 1 }] }));
+    }
+    // One /sync/commands batch: the first result alone, then the other two in one batch (same now()).
+    expect((await postCommands(app, a.accessToken, [batch[0]])).body.results[0]).toMatchObject({ status: 'applied' });
+    const r = (await postCommands(app, a.accessToken, batch.slice(1))).body.results;
+    expect(r.map((x: { status: string }) => x.status)).toEqual(['applied', 'applied']);
+    const t = await familyToken(app, a.accessToken, sid, 'parent');
+    const all = (await familyGet(app, t, '/family/exams').expect(200)).body.items as { examId: string; submittedAt: string }[];
+    expect(all).toHaveLength(3);
+    expect(all[0].submittedAt).toBe(all[1].submittedAt);
+
+    const seen: string[] = [];
+    const pages: number[] = [];
+    let before: string | undefined;
+    for (let guard = 0; guard < 5; guard++) {
+      const q = before ? `?limit=1&before=${encodeURIComponent(before)}` : '?limit=1';
+      const items = (await familyGet(app, t, `/family/exams${q}`).expect(200)).body.items as { examId: string; submittedAt: string }[];
+      if (items.length === 0) break;
+      pages.push(items.length);
+      seen.push(...items.map((x) => x.examId));
+      before = items[items.length - 1].submittedAt;
+    }
+    expect(pages).toEqual([2, 1]);
+    expect([...seen].sort()).toEqual([...exams].sort());
+    expect(new Set(seen).size).toBe(3);
+  });
+
   it('no query per exam: /family/exams and /family/home cost the same with 1 or 2 visible exams', async () => {
     const w = await world();
     const t = await familyToken(app, w.a.accessToken, w.sid, 'parent');

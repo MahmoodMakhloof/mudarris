@@ -1219,7 +1219,7 @@ authentication.
 |---|---|---|---|
 | Question/essay files, question images, staff answer-photo reads | GET | 300 s | fetch right away |
 | Bank images, answer photos (upload) | PUT | 600 s | `image/jpeg`, `image/png` or `image/webp`; bank image ≤ 2 097 152 bytes, answer photo ≤ 5 242 880 bytes; `Content-Type` and `Content-Length` are signed: send exactly the returned `headers` with a body of exactly `bytes` |
-| Answer photos in family bodies | GET | until the end of the current UTC hour + 300 s | signed at the start of the hour so the URL (and the family ETag) is stable within the hour |
+| Answer photos in family bodies | GET | until the end of the current UTC hour + 300 s | signed at the start of the hour so the URL (and the family ETag) is stable within the hour; a URL already handed out stays valid up to 1 h + 300 s after the result stops being family-visible |
 
 ### Results summary
 
