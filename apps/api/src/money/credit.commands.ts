@@ -186,6 +186,9 @@ export class CreditCommands implements OnModuleInit {
     schema: resolveSchema,
     apply: async (ctx, p) => {
       const { trx, tenantId } = ctx;
+      // Lock order as in recompute (R15): the invoice row first, then the conflict.
+      const key = await trx.selectFrom('money_conflicts').select(['invoice_id']).where('id', '=', p.id).executeTakeFirst();
+      if (key?.invoice_id) await trx.selectFrom('invoices').select('id').where('id', '=', key.invoice_id).forUpdate().executeTakeFirst();
       const conflict = await trx
         .selectFrom('money_conflicts')
         .select(['id', 'kind', 'student_id', 'invoice_id', 'amount', 'status', 'event_ids'])
@@ -259,6 +262,7 @@ export class CreditCommands implements OnModuleInit {
             : { acknowledged_amount: conflict.amount }),
         })
         .where('id', '=', conflict.id)
+        .where('status', '=', 'open')
         .execute();
       if (conflict.invoice_id && conflict.kind === 'voided_payment') ({ before, after } = await this.ledger.recompute(trx, tenantId, conflict.invoice_id, staff(ctx)));
 

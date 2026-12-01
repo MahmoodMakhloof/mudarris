@@ -102,6 +102,8 @@ describe('staff & permissions', () => {
     );
     expect(m.rows[0].role).toBe('cashier');
     expect([...m.rows[0].permissions].sort()).toEqual([...ROLE_PRESETS.cashier].sort());
+    // R15: the cashier preset can see the payments it collects / reopens.
+    expect(m.rows[0].permissions).toEqual(expect.arrayContaining(['view_payments', 'edit_invoices', 'collect_payments']));
     expect(m.rows[0].must_change_password).toBe(true);
     const list = await http().get('/staff').set(bearer(owner.accessToken));
     expect(list.status).toBe(200);

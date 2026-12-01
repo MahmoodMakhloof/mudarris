@@ -238,7 +238,7 @@ describe('invoice ledger (DB)', () => {
     expect(inv.id).not.toBe(dec.id);
   });
 
-  it('the feed carries money entities with their views; a cashier (no view_payments) gets invoices only', async () => {
+  it('the feed carries money entities with their views; a cashier without view_payments gets invoices only, the preset cashier all', async () => {
     const { a, studentId, groupId, inv, paymentIds } = await overpaid();
     const { changes } = await feed(a.accessToken);
     const money = changes.filter((c) => ['invoices', 'payment_events', 'student_credits', 'money_conflicts'].includes(c.entity));
@@ -268,7 +268,10 @@ describe('invoice ledger (DB)', () => {
       eventIds: null, acknowledgedEventIds: null, createdAt: expect.any(String),
     });
 
-    const cashier = await staffSession(app, a.accessToken, { email: 'cash@mail.com', role: 'cashier' });
+    // A custom set without view_payments (the presets include it since R15).
+    const cashier = await staffSession(app, a.accessToken, { email: 'cash@mail.com', role: 'cashier', permissions: ['view_invoices', 'collect_payments'] });
+    const preset = await staffSession(app, a.accessToken, { email: 'cash2@mail.com', role: 'cashier' });
+    expect((await feed(preset)).changes.map((c) => c.entity)).toEqual(expect.arrayContaining(['invoices', 'payment_events', 'money_conflicts', 'student_credits']));
     const seen = (await feed(cashier)).changes.filter((c) => ['invoices', 'payment_events', 'student_credits', 'money_conflicts', 'billing_calendar'].includes(c.entity));
     expect(seen.map((c) => c.entity)).toEqual(['invoices']);
   });

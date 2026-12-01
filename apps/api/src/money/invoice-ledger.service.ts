@@ -237,13 +237,14 @@ export class InvoiceLedger {
           data: { kind: 'voided_payment', studentId, invoiceId, amount, eventIds: derived.eventIds },
         });
       } else if (open.amount !== amount || JSON.stringify(open.event_ids ?? []) !== eventIds) {
-        await trx.updateTable('money_conflicts').set({ amount, event_ids: eventIds }).where('id', '=', open.id).execute();
+        await trx.updateTable('money_conflicts').set({ amount, event_ids: eventIds }).where('id', '=', open.id).where('status', '=', 'open').execute();
       }
     } else if (open) {
       await trx
         .updateTable('money_conflicts')
         .set({ status: 'resolved', resolution: 'cleared', resolved_by: actor.type === 'staff' ? actor.id : null, resolved_at: sql<Date>`now()` })
         .where('id', '=', open.id)
+        .where('status', '=', 'open')
         .execute();
       await this.audit.record(trx, {
         tenantId,
@@ -348,13 +349,14 @@ export class InvoiceLedger {
           data: { kind: c.kind, studentId: c.studentId, invoiceId: c.invoiceId, amount },
         });
       } else if (open.amount !== amount) {
-        await trx.updateTable('money_conflicts').set({ amount }).where('id', '=', open.id).execute();
+        await trx.updateTable('money_conflicts').set({ amount }).where('id', '=', open.id).where('status', '=', 'open').execute();
       }
     } else if (open) {
       await trx
         .updateTable('money_conflicts')
         .set({ status: 'resolved', resolution: 'cleared', resolved_by: actor.type === 'staff' ? actor.id : null, resolved_at: sql<Date>`now()` })
         .where('id', '=', open.id)
+        .where('status', '=', 'open')
         .execute();
       await this.audit.record(trx, {
         tenantId,
