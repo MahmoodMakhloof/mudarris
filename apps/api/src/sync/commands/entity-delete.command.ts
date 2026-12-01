@@ -5,6 +5,8 @@ import { zUuid } from '../../common/uuid';
 import { groupView, GROUP_COLUMNS } from '../../groups/groups.service';
 import { LESSON_COLS, lessonView, resolveLessonId } from '../../lessons/lesson.view';
 import { loadStudentViews } from '../../students/student.view';
+import type { AuditAction } from '../../audit/audit.service';
+import { QUESTION_COLS, questionView } from '../../exams/question.view';
 import { Permission } from '../../permissions/permission.enum';
 import { CommandRegistry } from './command.registry';
 import { type CommandContext, CommandRejection } from './command.types';
@@ -16,7 +18,7 @@ interface Deleter {
   run(ctx: CommandContext, id: string): Promise<string>;
 }
 
-const audit = (ctx: CommandContext, action: 'group.deleted' | 'lesson.deleted' | 'student.deleted', entity: string, id: string, data?: object) =>
+const audit = (ctx: CommandContext, action: Extract<AuditAction, 'group.deleted' | 'lesson.deleted' | 'student.deleted' | 'question.deleted'>, entity: string, id: string, data?: object) =>
   ctx.audit.record(ctx.trx, {
     tenantId: ctx.tenantId,
     actorType: 'staff',
@@ -69,6 +71,19 @@ const DELETERS: Record<string, Deleter> = {
       const gone = await ctx.trx.deleteFrom('lessons').where('id', '=', id).returning(LESSON_COLS).executeTakeFirst();
       if (!gone) throw new CommandRejection('not_found', 'Lesson not found');
       await audit(ctx, 'lesson.deleted', 'lesson', id, { before: lessonView(gone) });
+      return id;
+    },
+  },
+  question: {
+    permission: Permission.CreateExams,
+    async run(ctx, id) {
+      const q = await ctx.trx.selectFrom('question_bank').select(QUESTION_COLS).where('id', '=', id).executeTakeFirst();
+      if (!q) throw new CommandRejection('not_found', 'Question not found');
+      if (!q.deleted_at) {
+        // Soft delete: exam snapshots already hold their own copy of the question.
+        await ctx.trx.updateTable('question_bank').set({ deleted_at: sql<Date>`now()` }).where('id', '=', id).execute();
+        await audit(ctx, 'question.deleted', 'question', id, { before: questionView(q) });
+      }
       return id;
     },
   },

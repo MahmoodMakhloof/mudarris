@@ -44,6 +44,24 @@ export const AUDIT_ACTIONS = [
   'money_conflict.raised',
   'money_conflict.resolved',
   'billing_calendar.changed',
+  // Phase 2c (exams)
+  'question.created',
+  'question.patched',
+  'question.deleted',
+  'exam.created',
+  'exam.patched',
+  'exam.questions_set',
+  'exam.status_changed',
+  'exam.deleted',
+  'exam.regraded',
+  'exam_result.submitted',
+  'exam_result.paper_recorded',
+  'exam_result.bonus_set',
+  'exam_result.approved',
+  'exam_result.grade_changed',
+  'exam_result.divergent_submission',
+  'essay.graded',
+  'exam_lan_secret.rotated',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

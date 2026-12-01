@@ -32,6 +32,8 @@ const APP_GRANTS: Record<string, string[]> = {
   student_credits: ['SELECT', 'INSERT', 'UPDATE'],
   money_conflicts: ['SELECT', 'INSERT', 'UPDATE'],
   invoice_adjustments: ['SELECT', 'INSERT', 'UPDATE'],
+  // Phase 2c (exams)
+  question_bank: ['SELECT', 'INSERT', 'UPDATE'],
 };
 /** Tenant tables deliberately outside the change feed. Every other tenant table must be synced. */
 const NOT_SYNCED = ['memberships', 'access_codes', 'family_devices', 'audit_log', 'tenant_sync_state', 'sync_changes', 'sync_commands', 'lesson_aliases'];
@@ -209,6 +211,18 @@ describe('migrations', () => {
     } finally {
       client.release();
     }
+  });
+
+  it('question_bank: a tenant-B lesson_id is refused (23503); a lesson delete nulls lesson_id and keeps tenant_id', async () => {
+    const [a, b, lessonB, lessonA, q] = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    await db.owner.query('insert into tenants(id, display_name) values ($1,$2),($3,$4)', [a, 'A', b, 'B']);
+    await db.owner.query("insert into lessons(id, tenant_id, subject, stage, name) values ($1,$2,'Math','secondary','L'),($3,$4,'Math','secondary','L')", [lessonB, b, lessonA, a]);
+    const ins = (id: string, lesson: string) =>
+      db.owner.query("insert into question_bank(id, tenant_id, subject, stage, type, text, lesson_id) values ($1,$2,'Math','secondary','essay','q',$3)", [id, a, lesson]);
+    await expect(ins(randomUUID(), lessonB)).rejects.toMatchObject({ code: '23503' });
+    await ins(q, lessonA);
+    await db.owner.query('delete from lessons where id = $1', [lessonA]);
+    expect((await db.owner.query('select tenant_id, lesson_id from question_bank where id = $1', [q])).rows).toEqual([{ tenant_id: a, lesson_id: null }]);
   });
 
   it('memberships: one tenant per user, status limited to active/disabled', async () => {

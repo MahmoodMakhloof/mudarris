@@ -12,6 +12,7 @@ import { DbModule } from './db/db.module';
 import { HealthController } from './health/health.controller';
 import { PermissionGuard } from './permissions/permission.guard';
 import { AccessCodesModule } from './access-codes/access-codes.module';
+import { ExamsModule } from './exams/exams.module';
 import { FamilyModule } from './family/family.module';
 import { GroupsModule } from './groups/groups.module';
 import { LessonsModule } from './lessons/lessons.module';
@@ -51,6 +52,7 @@ import { RateLimitModule } from './rate-limit/rate-limit.module';
     SettingsModule,
     GroupsModule,
     LessonsModule,
+    ExamsModule,
     SessionsModule,
     RegistrationsModule,
     MoneyModule,

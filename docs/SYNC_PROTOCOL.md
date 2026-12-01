@@ -287,6 +287,30 @@ Result: `applied`, `entityId` = the canonical lesson id (equal to `id` unless `i
 `data: { "canonicalId": ... }` is also returned).
 Rejections: `validation_failed`, `forbidden`, `not_found`, `already_exists` (natural-key collision with another lesson).
 
+### `question.create`
+
+Permission: `create_exams`
+
+Adds a question-bank entry. Payload (strict): `id`, `subject` (1..100), `stage`, `type` (`mcq`/`numeric`/`essay`), `difficulty` (`easy`/`medium`/`hard`), optional `gradeYear` (must belong to `stage`), `term`, `lessonId` (a lesson id or a lesson alias; resolved to the canonical lesson), `text`/`textAr` (1..5000 chars), `imageId` (a bank image uuid; at least one of `text`, `textAr`, `imageId` is required), `explanation`, `explanationImageId`, `tags` (up to 20 strings of 1..40 chars), `defaultMarks` (decimal string `"5.00"`, greater than 0, at most `9999.99`; default `"1.00"`).
+
+By type:
+
+- `mcq`: `optionCount` 2..6 and `correctOptions` (1..`optionCount` distinct integers in `[0, optionCount)`; the first is the primary answer) are required. `options` (exactly `optionCount` strings of up to 500 chars; an empty string only with `optionsInImage: true`) is required unless `optionsInImage` is true. `optionsAr` is optional with the same length. `acceptedAnswers` is not allowed.
+- `numeric`: `acceptedAnswers` (1..10 plain decimals or fractions such as `"0.5"`, `"1/2"`; Arabic-Indic digits allowed; exponents are not) is required. No option fields.
+- `essay`: no option fields and no `acceptedAnswers`.
+
+Result: `applied`, `entityId = id`.
+Rejections: `validation_failed`, `forbidden`, `already_exists` (the id exists, deleted or not), `not_found` (unknown or other-tenant lesson).
+
+### `question.patch`
+
+Permission: `create_exams`
+
+Payload (strict): `{ "id": uuid, "fields": { ... } }`, any create field except `id` (nullable ones accept `null` to clear). The merged row is validated exactly like `question.create`, so changing `type` also needs the new type's fields and nulls for the old type's.
+
+Result: `applied`, `entityId = id`.
+Rejections: `validation_failed`, `forbidden`, `not_found` (unknown question, or unknown lesson).
+
 ### `profile.patch`
 
 Permission: `manage_settings`
@@ -401,13 +425,14 @@ Rejections: `validation_failed`, `forbidden`, `not_found`.
 
 Permission: per entity (checked by the handler; the owner passes all)
 
-Payload (strict): `{ "entity": "group" | "student" | "lesson", "id": uuid }`. Any other `entity` is `validation_failed`.
+Payload (strict): `{ "entity": "group" | "student" | "lesson" | "question", "id": uuid }`. Any other `entity` is `validation_failed`.
 
 | `entity` | Permission | Effect | In the feed |
 |---|---|---|---|
 | `group` | `edit_groups` | Soft delete: `status` becomes `deleted`. Already deleted is a no-op success. | `groups` upsert with `status: "deleted"` |
 | `student` | `delete_students` | Soft delete: sets `deletedAt`; the student's access codes are deactivated and their family devices signed out in the same transaction. Already deleted is a no-op success. | `students` upsert with `deletedAt` set |
 | `lesson` | `create_exams` | Hard delete. `id` may be a lesson alias (see `lesson.create`); the canonical lesson is deleted. | `lessons` `op:"delete"` |
+| `question` | `create_exams` | Soft delete: sets `deletedAt`. Already deleted is a no-op success. Exam snapshots are unaffected. | `question_bank` upsert with `deletedAt` set |
 
 Every delete is audited with the entity as it was before the delete.
 
@@ -930,6 +955,7 @@ Entity names are table names. "View permission": the permission the user needs t
 | `students` | `view_students` | `id` | `id`, `name`, `cardCode`, `phone`, `parentName`, `parentPhone`, `groupId`, `discountType`, `discountValue` (money string), `discountIsPercent`, `exemptionReason`, `familyId`, `isPrivate`, `customMonthlyFee` (money string or null), `privateSchedule`, `status`, `notes`, `joinDate`, `deletedAt` (ISO or null), `updatedAt` |
 | `groups` | `view_groups` | `id` | `id`, `name`, `subject`, `stage`, `gradeYear`, `schedule`, `maxStudents`, `billingMode`, `pricePerMonth`, `pricePerSession` (money strings), `isOnline`, `color`, `sortOrder`, `status` (includes `deleted`) |
 | `lessons` | `view_exams` | `id` | `id`, `subject`, `stage`, `gradeYear`, `term`, `name`, `sortOrder` |
+| `question_bank` | `create_exams` | `id` | `id`, `subject`, `stage`, `gradeYear`, `term`, `lessonId`, `type`, `text`, `textAr`, `imageId`, `optionCount`, `options`, `optionsAr`, `optionsInImage`, `correctOptions`, `acceptedAnswers` (the answer key: only `create_exams` holders receive this entity), `explanation`, `explanationImageId`, `difficulty`, `tags`, `defaultMarks` (marks string), `timesUsed`, `deletedAt` (ISO or null), `updatedAt` |
 | `teacher_profiles` | any staff | tenant id | `id`, `displayName`, `honorific`, `gender`, `subjects`, `gradesTaught`, `timezone`, `currency`, `contactPhone`, `slogan`, `bio`, `registrationOpen`, `billing` { `mode`, `billDay`, `halfMonthThreshold`, `graceDays`, `siblingDiscountPercent` (decimal string, 2 places), `exemptionReasons` }, plus `id` (= the tenant id, same as the entry's `id`) |
 | `teacher_links` | any staff | `id` | `id`, `platform`, `url`, `sortOrder` |
 | `attendance` | `view_attendance` | natural-key id | `id`, `studentId`, `groupId`, `date`, `status`, `notes`, `markedBy` |

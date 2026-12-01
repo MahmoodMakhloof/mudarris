@@ -142,6 +142,41 @@ export interface LessonsTable {
   updated_at: Timestamp;
 }
 
+export interface QuestionBankTable {
+  id: Uuid;
+  tenant_id: Uuid;
+  subject: string;
+  stage: 'primary' | 'preparatory' | 'secondary';
+  grade_year: string | null;
+  term: 'term1' | 'term2' | null;
+  lesson_id: Uuid | null;
+  type: 'mcq' | 'numeric' | 'essay';
+  text: string | null;
+  text_ar: string | null;
+  image_id: Uuid | null;
+  option_count: number | null;
+  /** jsonb: write JSON.stringify(...). */
+  options: ColumnType<string[] | null, string | null | undefined, string | null>;
+  /** jsonb: write JSON.stringify(...). */
+  options_ar: ColumnType<string[] | null, string | null | undefined, string | null>;
+  options_in_image: Generated<boolean>;
+  /** jsonb: write JSON.stringify(...). */
+  correct_options: ColumnType<number[] | null, string | null | undefined, string | null>;
+  /** jsonb: write JSON.stringify(...). */
+  accepted_answers: ColumnType<string[] | null, string | null | undefined, string | null>;
+  explanation: string | null;
+  explanation_image_id: Uuid | null;
+  difficulty: 'easy' | 'medium' | 'hard' | null;
+  /** jsonb: write JSON.stringify(...). */
+  tags: ColumnType<string[], string | undefined, string>;
+  /** numeric(7,2) as a decimal string. */
+  default_marks: ColumnType<string, string | undefined, string>;
+  times_used: Generated<number>;
+  deleted_at: NullableTimestamp;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
 export interface LessonAliasesTable {
   tenant_id: Uuid;
   alias_id: Uuid;
@@ -392,6 +427,7 @@ export interface DB {
   groups: GroupsTable;
   lessons: LessonsTable;
   lesson_aliases: LessonAliasesTable;
+  question_bank: QuestionBankTable;
   attendance: AttendanceTable;
   homework: HomeworkTable;
   pending_registrations: PendingRegistrationsTable;
