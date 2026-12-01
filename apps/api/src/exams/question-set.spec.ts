@@ -137,6 +137,37 @@ describe('studentQuestionSet', () => {
     expect(studentQuestionSet(s, qs, OTHER, 0).bonusIds).toEqual([qid(3), qid(2)]);
   });
 
+  it('lowercases every uuid input (R3): upper- and lowercase inputs give identical output', () => {
+    const qs = [
+      ...range(1, 12).map((n) => q(n, { difficulty: n % 3 ? 'easy' : 'hard', optionCount: 5 })),
+      q(13, { type: 'essay', optionCount: 0 }),
+      q(14, { type: 'essay', optionCount: 0 }),
+      q(15, { isBonus: true }),
+    ];
+    const s = settings({
+      questionsPerStudent: 6,
+      essaysPerStudent: 1,
+      shuffleQuestions: true,
+      shuffleOptions: true,
+      smartStudents: [{ studentId: STUDENT, hardCount: 2 }],
+      bonusStudentIds: [STUDENT],
+    });
+    const lower = studentQuestionSet(s, qs, STUDENT, 1);
+    const upQs = qs.map((x) => ({ ...x, id: x.id.toUpperCase() }));
+    const upS = settings({
+      ...s,
+      examId: EXAM.toUpperCase(),
+      smartStudents: [{ studentId: STUDENT.toUpperCase(), hardCount: 2 }],
+      bonusStudentIds: [STUDENT.toUpperCase()],
+    });
+    for (const sid of [STUDENT, STUDENT.toUpperCase()]) {
+      expect(studentQuestionSet(upS, upQs, sid, 1)).toEqual(lower);
+      expect(studentQuestionSet(s, qs, sid, 1)).toEqual(lower);
+    }
+    expect(hardIn(lower, qs)).toBe(2);
+    expect(lower.bonusIds).toEqual([qid(15)]);
+  });
+
   describe('portable vectors (question-set.vectors.json, shared with the Dart client)', () => {
     interface VectorCase {
       name: string;

@@ -1,6 +1,13 @@
 {
   "description": "Portable test vectors for studentQuestionSet (apps/api/src/exams/question-set.ts). The Dart client must reproduce every expected value exactly. optionOrder key order is not significant.",
   "algorithmVersion": 1,
+  "notesForDartPort": [
+    "R3: lowercase every uuid input first (examId, studentId, question ids, smartStudents[].studentId, bonusStudentIds). All hashing, sorting, smart/bonus matching and the returned ids use the lowercased values. Upper- and lowercase inputs give identical output.",
+    "H(parts...) = lowercase hex SHA-256 of the UTF-8 bytes of parts joined by '|'. Option index i is hashed as its decimal string. All sorts compare strings by code unit (no locale collation).",
+    "optionOrder has an entry only for questions shown to this student (questionIds plus the visible bonusIds) whose type is mcq, when shuffleOptions is on and optionsInImage is false. Unselected questions get no entry.",
+    "A smart student with hardCount null or 0 wants floor(n / 5) hard questions (the rule is hardCount > 0 ? hardCount : floor(n / 5)), capped at n.",
+    "modelNumber = 100 + parseInt(H('model', examId, studentId)[0:8], 16) % 900; it uses studentId, not the attempt seed key."
+  ],
   "cases": [
     {
       "name": "defaults: all questions by position, no shuffling",
@@ -3885,6 +3892,198 @@
           "00000000-0000-4000-8000-000000000007": [1, 0, 2, 3]
         },
         "modelNumber": 488
+      }
+    },
+    {
+      "name": "uppercase uuid inputs are lowercased (R3); expected ids are lowercase",
+      "settings": {
+        "examId": "6B1F0C2E-4D3A-4E5F-9A7B-0C1D2E3F4A5B",
+        "questionsPerStudent": 5,
+        "essaysPerStudent": 1,
+        "shuffleQuestions": true,
+        "shuffleOptions": true,
+        "smartStudents": [
+          {
+            "studentId": "9A8B7C6D-5E4F-4A3B-9C2D-1E0F9A8B7C6D",
+            "hardCount": 2
+          }
+        ],
+        "bonusStudentIds": ["9A8B7C6D-5E4F-4A3B-9C2D-1E0F9A8B7C6D"]
+      },
+      "questions": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "position": 1,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "position": 2,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "position": 3,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "position": 4,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "position": 5,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "position": 6,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "position": 7,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": true
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "position": 8,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "position": 9,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "position": 10,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "position": 11,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "position": 12,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000013",
+          "position": 13,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000014",
+          "position": 14,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000015",
+          "position": 15,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000016",
+          "position": 16,
+          "type": "mcq",
+          "isBonus": true,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000017",
+          "position": 17,
+          "type": "numeric",
+          "isBonus": true,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        }
+      ],
+      "studentId": "9A8B7C6D-5E4F-4A3B-9C2D-1E0F9A8B7C6D",
+      "attempt": 1,
+      "expected": {
+        "questionIds": [
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000013"
+        ],
+        "bonusIds": ["00000000-0000-4000-8000-000000000016", "00000000-0000-4000-8000-000000000017"],
+        "optionOrder": {
+          "00000000-0000-4000-8000-000000000010": [1, 0],
+          "00000000-0000-4000-8000-000000000009": [1, 2, 5, 4, 0, 3],
+          "00000000-0000-4000-8000-000000000002": [3, 1, 2, 0],
+          "00000000-0000-4000-8000-000000000016": [1, 0, 3, 2]
+        },
+        "modelNumber": 993
       }
     }
   ]

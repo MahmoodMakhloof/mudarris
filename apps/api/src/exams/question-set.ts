@@ -6,6 +6,9 @@ import { createHash } from 'crypto';
  * `question-set.vectors.json`. Do not change it without regenerating the vectors and bumping
  * the client.
  *
+ *   R3: every uuid input (examId, studentId, question ids, smartStudents[].studentId,
+ *   bonusStudentIds) is lowercased first; all hashing, sorting, matching and the returned
+ *   ids use the lowercased values.
  *   H(parts...)  = lowercase hex sha256 of parts joined by '|' (UTF-8)
  *   seedKey      = attempt == 0 ? studentId : studentId + '#' + attempt
  *   byPos(xs)    = xs sorted by position, then id (code-unit string compare)
@@ -56,7 +59,20 @@ function byKey<T extends SetQuestion>(p: string, examId: string, seedKey: string
   return keyed.map((x) => x.q);
 }
 
-export function studentQuestionSet(s: SetSettings, qs: SetQuestion[], studentId: string, attempt: number): StudentSet {
+export function studentQuestionSet(
+  settings: SetSettings,
+  questions: SetQuestion[],
+  rawStudentId: string,
+  attempt: number,
+): StudentSet {
+  const s: SetSettings = {
+    ...settings,
+    examId: settings.examId.toLowerCase(),
+    smartStudents: settings.smartStudents.map((x) => ({ ...x, studentId: x.studentId.toLowerCase() })),
+    bonusStudentIds: settings.bonusStudentIds.map((id) => id.toLowerCase()),
+  };
+  const qs = questions.map((q) => ({ ...q, id: q.id.toLowerCase() }));
+  const studentId = rawStudentId.toLowerCase();
   const seedKey = attempt === 0 ? studentId : `${studentId}#${attempt}`;
   const auto = byPos(qs.filter((q) => !q.isBonus && q.type !== 'essay'));
   const essays = byPos(qs.filter((q) => !q.isBonus && q.type === 'essay'));
