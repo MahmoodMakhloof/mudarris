@@ -1,0 +1,682 @@
+# Mudarris family API (Phase 2e)
+
+Read contract for the Flutter Family app (Phase 4) implementer. It describes what the server does today, derived
+from `apps/api/src/family/**`. A drift test (`apps/api/test/family/family-api-doc.e2e-spec.ts`) fails CI if a
+`GET /family/...` route is missing here, if this file names one that does not exist, or if the keys of a live response
+differ from the keys of the JSON example below. When you add a family route: add its `## GET /family/<path>` section
+(with a `Scope:` line and a `Response (parent):` example) here in the same change.
+
+Family devices **only read**. All teacher-side writes go through the staff protocol (`docs/SYNC_PROTOCOL.md`).
+
+An example value of `"<optional>"` means the key may be absent. Example values are illustrative; only the key
+structure is checked. Counts objects (`counts`) omit a status whose count is 0. A `null` object (for example
+`group`, `currentInvoice`, `lastPayment`, `latestExam`) is documented in prose where it can occur.
+
+## Auth and 401 semantics
+
+- Redeem a teacher-issued access code once with `POST /family/redeem` and keep the returned `deviceToken` in secure storage.
+- Send `Authorization: Family <deviceToken>` on every other request. Staff `Bearer` tokens are never accepted here, and device tokens are never accepted on staff routes.
+- Any authentication failure is `401 unauthorized` with the single fixed message `Invalid device token`. The causes are not distinguishable: missing or unknown token, device revoked by the teacher, access code rotated or deactivated, and the student deleted (or no longer present).
+- **On a 401 the app must drop the stored key and return to the code-entry screen. It is never retried.**
+- `GET /family/me` is the cheapest way to check a stored token at app start.
+
+## Scopes and `AMOUNT_KEYS`
+
+Each access code has a `scope`, returned by `/family/me` and echoed in `/family/home`:
+
+- `parent`: full view including money and teacher notes.
+- `student`: the same learning data and **no amount at all**.
+
+A student-scope response never contains a key from `AMOUNT_KEYS` at any depth:
+`amount, gross, discount, adjustmentsTotal, net, collected, paid, remaining, overpaid, balance, creditBalance, outstanding, outstandingTotal, price, pricePerMonth, pricePerSession, customMonthlyFee, fee`.
+Marks are not money: exam `score`, `totalMarks` and `marks` are decimal strings such as `"17.00"` and are returned to both scopes.
+
+Scope rules by route:
+
+- `GET /family/money` is parent-only. A student token gets `403 forbidden_scope`.
+- The student home carries `subscription` (`state` plus `month`, no amount) instead of the parent `money` block. `state` is one of `overdue | due | paid | none`: `overdue` when any live invoice is past its grace, `due` when the earliest unpaid invoice up to the current month is still inside its grace, `paid` when invoices exist and none is owed, `none` when there is no live invoice or only future-month unpaid ones. A student device uses it only to remind the parent.
+- Teacher notes on attendance and homework (`notes`) are **parent scope only**; the key is absent in student scope.
+- Never exposed to either scope: staff ids, payment internals (reopen and voided events, notes, timestamps beyond the shown date), the invoice pricing snapshot, money conflicts and adjustment proposals, phones, parent contact data, discount fields, family id, card code, billing rules and the tenant status.
+- Teacher-provided text (display name, slogan, bio, group name, location) is returned verbatim. All other strings are enum keys the client localizes.
+- Tenants in any status (`trial`, `active`, `past_due`, `suspended`) stay readable; a suspended teacher's data is kept read-only.
+
+## Caching (ETag)
+
+Every `GET /family/*` response (200 and 304) carries:
+
+- `ETag: "f1.<22 chars>"`: `f1.` plus the first 22 characters of `base64url(sha256("f1|" + scope + "|" + canonicalJson(body)))`. The hash is of the response body, so it changes whenever anything the response contains changes, including things that change with no row written (an invoice turning overdue at tenant midnight, a changed grace period).
+- `Cache-Control: private, no-cache`
+- `Vary: Authorization`
+
+Send `If-None-Match: <etag>` (a comma-separated list is accepted, a `W/` prefix is ignored, `*` matches). When it matches the server answers `304` with an empty body: keep showing the cached body.
+
+- **A 401 always wins over a 304.** Authentication runs before the ETag comparison, so a revoked or rotated device can never keep reading through a cached ETag.
+- The scope is part of the hash, so a student token never gets a 304 for a parent's cached body.
+- Keep one cache entry per URL (including `?month=`).
+
+## Freshness
+
+There is no family WebSocket. The app refreshes by calling the GET routes (with `If-None-Match`, so unchanged data costs a 304):
+
+1. on app open and on resume from background;
+2. on pull-to-refresh;
+3. when a push notification arrives (Phase 2d).
+
+## Rate limits
+
+- Authenticated: **120 requests per minute per device**, counted across all family routes. Over the limit: `429 rate_limited`.
+- Failed token lookups: **30 per minute per IP**. Over the limit: `429 rate_limited` instead of `401`. Since a 401 is final (drop the key), a well-behaved app never hits this.
+- The global per-IP limiter is skipped on family routes (many parents share one mobile-carrier address).
+- `POST /family/redeem` has its own limit of 10 per minute per IP.
+- Back off on 429 and retry after the window; do not drop the key.
+
+## Months and `today`
+
+- `?month=YYYY-MM` (on `/family/attendance` and `/family/homework`) means the calendar month in the **teacher's time zone** (`teacher.timezone`, default `Africa/Cairo`).
+- Omitted: the tenant's current month at request time. The allowed range is `2020-01` to the tenant's current month plus 2; anything else is `400 validation_failed`.
+- Responses that derive anything from the date return `today` (`YYYY-MM-DD`, tenant time zone). **The client never derives overdue, due dates or the current month from its own clock**; a device with a wrong clock or time zone then shows exactly what the teacher sees.
+- Invoice `status` is already derived (`overdue` is computed server-side) and `payBy` (`dueOn` plus the grace days) is the last day before an invoice is overdue.
+- No route takes a student or tenant id; the token decides. Any unknown query key is `400 validation_failed`.
+
+## Error codes
+
+All errors use `{ "error": { "code": "...", "message": "..." } }`.
+
+| Status | `code` | When |
+|---|---|---|
+| 401 | `unauthorized` | Any authentication failure (see above). Drop the key. |
+| 403 | `forbidden_scope` | A student token on a parent-only route (`/family/money`). |
+| 404 | `not_found` | Unknown exam id, or an id that belongs to someone else (byte-identical to a random uuid, a malformed id included). |
+| 404 | `invalid_code` | `POST /family/redeem` with a wrong, expired or malformed code. |
+| 400 | `validation_failed` | Unknown query key, bad `month`, bad `limit` or `before`. |
+| 429 | `rate_limited` | See "Rate limits". |
+
+## Exams source contract (Phase 2c)
+
+Exam routes read through an injectable `FAMILY_EXAMS_SOURCE`. Until Phase 2c rebinds it, the default is empty: `/family/exams` returns `{ "items": [], "trend": [] }`, `latestExam` is `null` and every exam id is `404 not_found`. The Phase 2c source (`src/family/exams.source.ts`) must:
+
+- filter by the token's `studentId` and `tenantId`;
+- return a pending essay only as `status: "essay_pending"`, with no score;
+- not return questions or answer keys beyond each answer's `correct`;
+- list newest first by `submittedAt`; `before` is an exclusive cursor and must be a UTC ISO timestamp ending in `Z` (for example `2026-12-01T10:30:00.000Z`); `limit` is 1 to 50 (default 20);
+- provide `gradedPaperUrls` as short-lived signed URLs (`[]` until storage exists).
+
+`status` is `graded | essay_pending | absent`. `trend` is the last 10 graded percents, oldest first (for a chart).
+
+## GET /family/me
+
+Scope: both
+
+Who the token belongs to; the cheapest authenticated call.
+
+Response (parent):
+
+```json
+{
+  "scope": "parent",
+  "student": {
+    "id": "35fb7514-0876-43c2-b873-091ac91b1a3a",
+    "name": "Omar"
+  },
+  "tenant": {
+    "id": "01a23287-f791-712f-b980-36927507051a",
+    "displayName": "Mr Ahmed"
+  }
+}
+```
+
+Response (student):
+
+```json
+{
+  "scope": "student",
+  "student": {
+    "id": "35fb7514-0876-43c2-b873-091ac91b1a3a",
+    "name": "Omar"
+  },
+  "tenant": {
+    "id": "01a23287-f791-712f-b980-36927507051a",
+    "displayName": "Mr Ahmed"
+  }
+}
+```
+## GET /family/teacher
+
+Scope: both
+
+Teacher branding, identical for both scopes. `slug`, `slogan`, `bio`, `contactPhone` are `null` when unset; `branding` is a placeholder (both `null`) until Phase 5.
+
+Response (parent):
+
+```json
+{
+  "tenantId": "01a23287-f791-712f-b980-36927507051a",
+  "slug": "mr-ahmed",
+  "displayName": "Mr Ahmed",
+  "honorific": "ustaz",
+  "gender": "male",
+  "subjects": [
+    "math"
+  ],
+  "gradesTaught": [
+    "1st_secondary"
+  ],
+  "slogan": "Learn with joy",
+  "bio": "Ten years of teaching.",
+  "contactPhone": "01012345678",
+  "links": [
+    {
+      "platform": "whatsapp",
+      "url": "https://wa.me/201012345678"
+    }
+  ],
+  "branding": {
+    "logoUrl": null,
+    "accentColor": null
+  },
+  "timezone": "Africa/Cairo"
+}
+```
+## GET /family/student
+
+Scope: both
+
+The student summary with the group and its schedule. `group` is `null` when the student has no live group; `privateSchedule` is an array for private-lesson students, otherwise `null`. `day` is `saturday` ... `friday`; `time` is 24h `HH:MM`; `location` may be absent. Phones, parent data, discounts and the card code are never returned.
+
+Response (parent):
+
+```json
+{
+  "id": "35fb7514-0876-43c2-b873-091ac91b1a3a",
+  "name": "Omar",
+  "status": "active",
+  "joinDate": "2025-01-01",
+  "group": {
+    "id": "09ac477e-da9a-4cc7-8013-cca6ddce4bd4",
+    "name": "Secondary 1 - Sat",
+    "subject": "Math",
+    "stage": "secondary",
+    "gradeYear": "1st_secondary",
+    "isOnline": false,
+    "schedule": [
+      {
+        "day": "saturday",
+        "time": "16:00",
+        "durationMinutes": 90,
+        "location": "<optional>"
+      }
+    ]
+  },
+  "privateSchedule": null
+}
+```
+## GET /family/home
+
+Scope: both
+
+One call for the home screen. No query keys. `attendance` and `homework` cover the current month: counts plus the last 5 days (newest first, no notes). `latestExam` is `null` when there is none. Parent: `money.currentInvoice` is the current month's non-cancelled invoice or `null`, `lastPayment` is the latest counted payment (never a refund) or `null`. Student: no `money` key; `subscription` instead.
+
+Response (parent):
+
+```json
+{
+  "today": "2026-12-10",
+  "month": "2026-12",
+  "teacher": {
+    "tenantId": "01a23287-f791-712f-b980-36927507051a",
+    "slug": "mr-ahmed",
+    "displayName": "Mr Ahmed",
+    "honorific": "ustaz",
+    "gender": "male",
+    "subjects": [
+      "math"
+    ],
+    "gradesTaught": [
+      "1st_secondary"
+    ],
+    "slogan": "Learn with joy",
+    "bio": "Ten years of teaching.",
+    "contactPhone": "01012345678",
+    "links": [
+      {
+        "platform": "whatsapp",
+        "url": "https://wa.me/201012345678"
+      }
+    ],
+    "branding": {
+      "logoUrl": null,
+      "accentColor": null
+    },
+    "timezone": "Africa/Cairo"
+  },
+  "student": {
+    "id": "35fb7514-0876-43c2-b873-091ac91b1a3a",
+    "name": "Omar",
+    "status": "active",
+    "joinDate": "2025-01-01",
+    "group": {
+      "id": "09ac477e-da9a-4cc7-8013-cca6ddce4bd4",
+      "name": "Secondary 1 - Sat",
+      "subject": "Math",
+      "stage": "secondary",
+      "gradeYear": "1st_secondary",
+      "isOnline": false,
+      "schedule": [
+        {
+          "day": "saturday",
+          "time": "16:00",
+          "durationMinutes": 90,
+          "location": "<optional>"
+        }
+      ]
+    },
+    "privateSchedule": null
+  },
+  "attendance": {
+    "counts": {
+      "present": 1,
+      "absent": 1,
+      "late": 1
+    },
+    "lastDays": [
+      {
+        "date": "2026-12-04",
+        "status": "late"
+      }
+    ]
+  },
+  "homework": {
+    "counts": {
+      "done": 1,
+      "not_done": 1,
+      "late": 1,
+      "not_submitted": 1
+    },
+    "lastDays": [
+      {
+        "date": "2026-12-05",
+        "status": "not_submitted"
+      }
+    ]
+  },
+  "latestExam": {
+    "examId": "11111111-1111-4111-8111-111111111111",
+    "title": "Algebra quiz",
+    "subject": "math",
+    "examDate": "2026-12-01",
+    "status": "graded",
+    "score": "17.00",
+    "totalMarks": "20.00",
+    "percent": 85,
+    "submittedAt": "2026-12-01T10:30:00.000Z"
+  },
+  "scope": "parent",
+  "money": {
+    "currentInvoice": {
+      "id": "6e04df33-74d0-5f53-8481-6eec8cbdfb48",
+      "month": "2026-12",
+      "status": "partial",
+      "mode": "monthly",
+      "sessionCount": null,
+      "gross": "300.00",
+      "discount": "0.00",
+      "adjustmentsTotal": "0.00",
+      "net": "300.00",
+      "paid": "100.00",
+      "remaining": "200.00",
+      "dueOn": "2026-12-31",
+      "payBy": "2027-01-05",
+      "cancelReason": null
+    },
+    "outstandingTotal": "200.00",
+    "creditBalance": "50.00",
+    "lastPayment": {
+      "id": "5dab9cda-6d8d-4da7-a348-1f3fe9fe9fe8",
+      "kind": "payment",
+      "month": "2026-12",
+      "amount": "100.00",
+      "method": "instapay",
+      "paidOn": "2026-12-01"
+    }
+  }
+}
+```
+
+Response (student):
+
+```json
+{
+  "today": "2026-12-10",
+  "month": "2026-12",
+  "teacher": {
+    "tenantId": "01a23287-f791-712f-b980-36927507051a",
+    "slug": "mr-ahmed",
+    "displayName": "Mr Ahmed",
+    "honorific": "ustaz",
+    "gender": "male",
+    "subjects": [
+      "math"
+    ],
+    "gradesTaught": [
+      "1st_secondary"
+    ],
+    "slogan": "Learn with joy",
+    "bio": "Ten years of teaching.",
+    "contactPhone": "01012345678",
+    "links": [
+      {
+        "platform": "whatsapp",
+        "url": "https://wa.me/201012345678"
+      }
+    ],
+    "branding": {
+      "logoUrl": null,
+      "accentColor": null
+    },
+    "timezone": "Africa/Cairo"
+  },
+  "student": {
+    "id": "35fb7514-0876-43c2-b873-091ac91b1a3a",
+    "name": "Omar",
+    "status": "active",
+    "joinDate": "2025-01-01",
+    "group": {
+      "id": "09ac477e-da9a-4cc7-8013-cca6ddce4bd4",
+      "name": "Secondary 1 - Sat",
+      "subject": "Math",
+      "stage": "secondary",
+      "gradeYear": "1st_secondary",
+      "isOnline": false,
+      "schedule": [
+        {
+          "day": "saturday",
+          "time": "16:00",
+          "durationMinutes": 90,
+          "location": "<optional>"
+        }
+      ]
+    },
+    "privateSchedule": null
+  },
+  "attendance": {
+    "counts": {
+      "present": 1,
+      "absent": 1,
+      "late": 1
+    },
+    "lastDays": [
+      {
+        "date": "2026-12-04",
+        "status": "late"
+      }
+    ]
+  },
+  "homework": {
+    "counts": {
+      "done": 1,
+      "not_done": 1,
+      "late": 1,
+      "not_submitted": 1
+    },
+    "lastDays": [
+      {
+        "date": "2026-12-05",
+        "status": "not_submitted"
+      }
+    ]
+  },
+  "latestExam": {
+    "examId": "11111111-1111-4111-8111-111111111111",
+    "title": "Algebra quiz",
+    "subject": "math",
+    "examDate": "2026-12-01",
+    "status": "graded",
+    "score": "17.00",
+    "totalMarks": "20.00",
+    "percent": 85,
+    "submittedAt": "2026-12-01T10:30:00.000Z"
+  },
+  "scope": "student",
+  "subscription": {
+    "state": "due",
+    "month": "2026-12"
+  }
+}
+```
+## GET /family/attendance
+
+Scope: both
+
+Query: optional `month`. `days` is newest first; `status` is `present | absent | late`. `notes` is parent-only and may be `null`.
+
+Response (parent):
+
+```json
+{
+  "month": "2026-12",
+  "today": "2026-12-10",
+  "counts": {
+    "present": 1,
+    "absent": 1,
+    "late": 1
+  },
+  "days": [
+    {
+      "date": "2026-12-04",
+      "groupId": "09ac477e-da9a-4cc7-8013-cca6ddce4bd4",
+      "status": "late",
+      "notes": "Good work"
+    }
+  ]
+}
+```
+
+Response (student):
+
+```json
+{
+  "month": "2026-12",
+  "today": "2026-12-10",
+  "counts": {
+    "present": 1,
+    "absent": 1,
+    "late": 1
+  },
+  "days": [
+    {
+      "date": "2026-12-04",
+      "groupId": "09ac477e-da9a-4cc7-8013-cca6ddce4bd4",
+      "status": "late"
+    }
+  ]
+}
+```
+## GET /family/homework
+
+Scope: both
+
+Query: optional `month`. `status` is `not_submitted | done | not_done | late`. `notes` is parent-only and may be `null`.
+
+Response (parent):
+
+```json
+{
+  "month": "2026-12",
+  "today": "2026-12-10",
+  "counts": {
+    "done": 1,
+    "not_done": 1,
+    "late": 1,
+    "not_submitted": 1
+  },
+  "days": [
+    {
+      "date": "2026-12-04",
+      "groupId": "09ac477e-da9a-4cc7-8013-cca6ddce4bd4",
+      "status": "late",
+      "notes": "Good work"
+    }
+  ]
+}
+```
+
+Response (student):
+
+```json
+{
+  "month": "2026-12",
+  "today": "2026-12-10",
+  "counts": {
+    "done": 1,
+    "not_done": 1,
+    "late": 1,
+    "not_submitted": 1
+  },
+  "days": [
+    {
+      "date": "2026-12-04",
+      "groupId": "09ac477e-da9a-4cc7-8013-cca6ddce4bd4",
+      "status": "late"
+    }
+  ]
+}
+```
+## GET /family/money
+
+Scope: parent
+
+Student scope: `403 forbidden_scope`. All amounts are decimal strings. Rules:
+
+- `invoices`: every month, newest first. `status` is `pending | partial | paid | cancelled | overdue` (overdue derived at tenant `today`). `mode` is `monthly | per_session` (`sessionCount` is set for per-session). `paid` is capped at the amount due (a cancelled invoice has `remaining` and `paid` of `0.00`); any overpayment shows up as `creditBalance`, so a parent never sees "paid 320 of 250". `cancelReason` is `manual | holiday | no_sessions | null`.
+- `payments`: newest first, only what currently counts: payments and applied credit (`credit_applied`) plus refunds. Voided and reopened payments are hidden; a restored payment appears once, with the original's method and date. `kind` is `payment | credit_applied | refund`; `month` is `null` for refunds; `method` is `cash | instapay | wallet | other`, `null` for credit and refunds. `paidOn` is the tenant-local date.
+- `outstandingTotal`: sum of `remaining` over overdue, pending and partial invoices up to the current month. `creditBalance` may be negative and is shown as is.
+
+Response (parent):
+
+```json
+{
+  "today": "2026-12-10",
+  "creditBalance": "50.00",
+  "outstandingTotal": "200.00",
+  "invoices": [
+    {
+      "id": "6e04df33-74d0-5f53-8481-6eec8cbdfb48",
+      "month": "2026-12",
+      "status": "partial",
+      "mode": "monthly",
+      "sessionCount": null,
+      "gross": "300.00",
+      "discount": "0.00",
+      "adjustmentsTotal": "0.00",
+      "net": "300.00",
+      "paid": "100.00",
+      "remaining": "200.00",
+      "dueOn": "2026-12-31",
+      "payBy": "2027-01-05",
+      "cancelReason": null
+    }
+  ],
+  "payments": [
+    {
+      "id": "5dab9cda-6d8d-4da7-a348-1f3fe9fe9fe8",
+      "kind": "payment",
+      "month": "2026-12",
+      "amount": "100.00",
+      "method": "instapay",
+      "paidOn": "2026-12-01"
+    },
+    {
+      "id": "da1de5b0-eefc-4192-bc9f-8280ce45a3c7",
+      "kind": "refund",
+      "month": null,
+      "amount": "20.00",
+      "method": null,
+      "paidOn": "2026-12-01"
+    }
+  ]
+}
+```
+## GET /family/exams
+
+Scope: both
+
+Query: optional `limit` (1 to 50, default 20) and `before` (UTC `Z` ISO cursor, see the exams contract). `items` is empty until Phase 2c.
+
+Response (parent):
+
+```json
+{
+  "items": [
+    {
+      "examId": "11111111-1111-4111-8111-111111111111",
+      "title": "Algebra quiz",
+      "subject": "math",
+      "examDate": "2026-12-01",
+      "status": "graded",
+      "score": "17.00",
+      "totalMarks": "20.00",
+      "percent": 85,
+      "submittedAt": "2026-12-01T10:30:00.000Z"
+    }
+  ],
+  "trend": [
+    {
+      "examId": "11111111-1111-4111-8111-111111111111",
+      "percent": 85
+    }
+  ]
+}
+```
+## GET /family/exams/:examId
+
+Scope: both
+
+`examId` must be a uuid; anything else, or an exam that is not this student's, is `404 not_found`. No query keys. `answers[].kind` is `mcq | numeric | essay`; `correct` is `null` for a pending essay.
+
+Response (parent):
+
+```json
+{
+  "examId": "11111111-1111-4111-8111-111111111111",
+  "title": "Algebra quiz",
+  "subject": "math",
+  "examDate": "2026-12-01",
+  "status": "graded",
+  "score": "17.00",
+  "totalMarks": "20.00",
+  "percent": 85,
+  "submittedAt": "2026-12-01T10:30:00.000Z",
+  "answers": [
+    {
+      "questionId": "22222222-2222-4222-8222-222222222222",
+      "kind": "mcq",
+      "correct": true,
+      "marks": "2.00",
+      "maxMarks": "2.00"
+    }
+  ],
+  "gradedPaperUrls": []
+}
+```
+## POST /family/redeem
+
+Scope: both
+
+The only public family route (no `Authorization` header; 10 per minute per IP, 200 on success). Body: `{ "code": "<access code>", "deviceName": "<optional, 1-100 chars>" }`. The code is case- and punctuation-tolerant. A wrong code is always `404 invalid_code`. The `deviceToken` is returned **once**; store it securely. The response also carries what `GET /family/me` returns.
+
+Response (parent):
+
+```json
+{
+  "scope": "parent",
+  "student": {
+    "id": "35fb7514-0876-43c2-b873-091ac91b1a3a",
+    "name": "Omar"
+  },
+  "tenant": {
+    "id": "01a23287-f791-712f-b980-36927507051a",
+    "displayName": "Mr Ahmed"
+  },
+  "deviceToken": "<43-char base64url token>"
+}
+```

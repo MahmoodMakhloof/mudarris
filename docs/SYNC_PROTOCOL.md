@@ -11,6 +11,8 @@ Model: devices write by sending **commands** (`POST /sync/commands`) and read by
 All endpoints are authenticated with a staff access token (`Authorization: Bearer <accessToken>`) unless stated.
 Errors outside per-command results use `{ "error": { "code": "...", "message": "..." } }`.
 
+Family app reads are not part of this protocol; see `docs/FAMILY_API.md`.
+
 ## Conventions
 
 | Thing | Rule |
