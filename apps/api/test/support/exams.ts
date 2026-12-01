@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import type { Transaction } from 'kysely';
+import type { DB } from '../../src/db/schema';
+import type { ExamFamilyReads } from '../../src/exams/exam-family-reads.service';
+import { examResultId } from '../../src/exams/exam-ids';
 import { cmd, postCommands } from './sync';
 
 export const QUESTION_SCOPE = { subject: 'Math', stage: 'secondary', gradeYear: '1st_secondary', term: 'term1' } as const;
@@ -94,4 +98,9 @@ export async function feedAll(app: INestApplication, token: string): Promise<{ c
     after = r.body.next;
     if (!r.body.hasMore) return { changes, next: r.body.next };
   }
+}
+
+/** The result ids a family sees for the student, read through the family gate (ExamFamilyReads.summaries). */
+export async function familyResultIds(reads: ExamFamilyReads, trx: Transaction<DB>, tenantId: string, studentId: string): Promise<string[]> {
+  return (await reads.summaries(trx, tenantId, studentId, { limit: 50 })).map((r) => examResultId(r.examId, studentId));
 }

@@ -211,8 +211,8 @@ describe('migrations', () => {
       await client.query('begin');
       await client.query("select set_config('app.tenant_id', $1, true)", [t]);
       await client.query(
-        `insert into exam_result_submissions(id, tenant_id, result_id, source, attempt, revision, status, payload, payload_hash, client_ts, actor_id)
-         values ($1, $2, $3, 'online', 0, 1, 'submitted', '{}', $4, now(), $5)`,
+        `insert into exam_result_submissions(id, tenant_id, result_id, source, attempt, revision, status, payload, payload_hash, client_ts, actor_id, exam_status_at_receipt)
+         values ($1, $2, $3, 'online', 0, 1, 'submitted', '{}', $4, now(), $5, 'running')`,
         [sub, t, r, 'a'.repeat(64), u],
       );
       await client.query(
@@ -230,6 +230,15 @@ describe('migrations', () => {
         await expect(client.query(q)).rejects.toMatchObject({ code: '42501' });
         await client.query('rollback to savepoint s');
       }
+      // R12: exam_status_at_receipt is an exam status.
+      await expect(
+        client.query(
+          `insert into exam_result_submissions(id, tenant_id, result_id, source, attempt, revision, status, payload, payload_hash, client_ts, actor_id, exam_status_at_receipt)
+           values ($1, $2, $3, 'online', 0, 2, 'submitted', '{}', $4, now(), $5, 'started')`,
+          [randomUUID(), t, r, 'b'.repeat(64), u],
+        ),
+      ).rejects.toMatchObject({ code: '23514' });
+      await client.query('rollback to savepoint s');
       expect((await client.query('select status from exam_result_submissions')).rows).toEqual([{ status: 'submitted' }]);
       expect((await client.query('select marks from essay_grade_events')).rows).toEqual([{ marks: '2.00' }]);
       await client.query('commit');

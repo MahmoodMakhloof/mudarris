@@ -29,6 +29,8 @@ export interface Submission {
   payloadHash: string;
   answers: AnswerIn[];
   overrideScore: string | null;
+  /** The exam's status when the submission was stored (R12). */
+  examStatusAtReceipt: string;
 }
 
 export interface GradeEvent {
@@ -94,10 +96,17 @@ function compareSubmissions(a: Submission, b: Submission): number {
   );
 }
 
-/** The winning submission: max by (online over paper, attempt, revision, payloadHash). */
-export function pickSubmission(subs: Submission[]): Submission | null {
+/**
+ * The winning submission: max by (online over paper, attempt, revision, payloadHash) among the
+ * eligible ones. R12: a submission received while the exam was `draft` (a teacher trying the exam
+ * on a real student's device) is eligible only while `examStatus` is still `draft`.
+ */
+export function pickSubmission(subs: Submission[], examStatus: string): Submission | null {
   let best: Submission | null = null;
-  for (const s of subs) if (best === null || compareSubmissions(s, best) > 0) best = s;
+  for (const s of subs) {
+    if (examStatus !== 'draft' && s.examStatusAtReceipt === 'draft') continue;
+    if (best === null || compareSubmissions(s, best) > 0) best = s;
+  }
   return best;
 }
 

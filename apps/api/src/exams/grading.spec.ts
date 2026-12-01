@@ -18,7 +18,7 @@ function permutations<T>(xs: T[]): T[][] {
 const uuid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`;
 
 function sub(id: string, p: Partial<Submission> = {}): Submission {
-  return { id, source: 'online', attempt: 0, revision: 0, status: 'submitted', payloadHash: 'a'.repeat(64), answers: [], overrideScore: null, ...p };
+  return { id, source: 'online', attempt: 0, revision: 0, status: 'submitted', payloadHash: 'a'.repeat(64), answers: [], overrideScore: null, examStatusAtReceipt: 'running', ...p };
 }
 
 function ans(questionId: string, p: Partial<AnswerIn> = {}): AnswerIn {
@@ -41,7 +41,7 @@ const qmap = (...qs: GradedQuestion[]): Map<string, GradedQuestion> => new Map(q
 
 describe('pickSubmission (Review Focus 2)', () => {
   it('returns null for no submissions', () => {
-    expect(pickSubmission([])).toBeNull();
+    expect(pickSubmission([], 'running')).toBeNull();
   });
 
   it('S3, S3′ (same hash) and a stale S2 in_progress → S3 in all 6 permutations', () => {
@@ -50,28 +50,39 @@ describe('pickSubmission (Review Focus 2)', () => {
     const S2 = sub(uuid(3), { revision: 2, status: 'in_progress', payloadHash: 'f'.repeat(64) });
     const perms = permutations([S3, S3b, S2]);
     expect(perms).toHaveLength(6);
-    for (const order of perms) expect(pickSubmission(order)).toBe(S3);
+    for (const order of perms) expect(pickSubmission(order, 'running')).toBe(S3);
   });
 
   it('two divergent rev-3 payloads → the larger hash wins in either order', () => {
     const A = sub(uuid(1), { revision: 3, payloadHash: 'aa'.padEnd(64, '0') });
     const B = sub(uuid(2), { revision: 3, payloadHash: 'bb'.padEnd(64, '0') });
-    expect(pickSubmission([A, B])).toBe(B);
-    expect(pickSubmission([B, A])).toBe(B);
+    expect(pickSubmission([A, B], 'running')).toBe(B);
+    expect(pickSubmission([B, A], 'running')).toBe(B);
   });
 
   it('attempt 1 rev 0 beats attempt 0 rev 9', () => {
     const A0 = sub(uuid(1), { attempt: 0, revision: 9, payloadHash: 'f'.repeat(64) });
     const A1 = sub(uuid(2), { attempt: 1, revision: 0, payloadHash: '0'.repeat(64) });
-    expect(pickSubmission([A0, A1])).toBe(A1);
-    expect(pickSubmission([A1, A0])).toBe(A1);
+    expect(pickSubmission([A0, A1], 'running')).toBe(A1);
+    expect(pickSubmission([A1, A0], 'running')).toBe(A1);
   });
 
   it('an online submission beats a paper one', () => {
     const P = sub(uuid(1), { source: 'paper', attempt: 5, revision: 5, payloadHash: 'f'.repeat(64) });
     const O = sub(uuid(2), { source: 'online' });
-    expect(pickSubmission([P, O])).toBe(O);
-    expect(pickSubmission([O, P])).toBe(O);
+    expect(pickSubmission([P, O], 'running')).toBe(O);
+    expect(pickSubmission([O, P], 'running')).toBe(O);
+  });
+
+  it('R12: a submission received while the exam was draft counts only while the exam is still draft', () => {
+    const test = sub(uuid(1), { revision: 9, payloadHash: 'f'.repeat(64), examStatusAtReceipt: 'draft' });
+    const real = sub(uuid(2), { revision: 1, payloadHash: '0'.repeat(64), examStatusAtReceipt: 'running' });
+    for (const exam of ['ready', 'running', 'paused', 'finished', 'deleted']) {
+      expect(pickSubmission([test, real], exam)).toBe(real);
+      expect(pickSubmission([real, test], exam)).toBe(real);
+      expect(pickSubmission([test], exam)).toBeNull();
+    }
+    expect(pickSubmission([test, real], 'draft')).toBe(test);
   });
 });
 

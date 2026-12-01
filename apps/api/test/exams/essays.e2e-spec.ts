@@ -10,14 +10,14 @@ import { examQuestionId, examResultId } from '../../src/exams/exam-ids';
 import { withTenant } from '../../src/tenancy/with-tenant';
 import { createTestApp } from '../support/app';
 import { createTestDb, TestDb } from '../support/db';
-import { essaySpec, feedAll, mcqSpec, seedExam, seedGroup, seedQuestions } from '../support/exams';
+import { essaySpec, familyResultIds, feedAll, mcqSpec, seedExam, seedGroup, seedQuestions } from '../support/exams';
 import { cmd, postCommands, signupTeacher, staffSession } from '../support/sync';
 
 const CARD_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const cardCode = () => Array.from({ length: 8 }, () => CARD_ALPHABET[Math.floor(Math.random() * CARD_ALPHABET.length)]).join('');
 const sub = (token: string): string => JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')).sub;
 
-/** essay.grade, exam_result.approve, exam_result.set_bonus and the family gate (Review Focus 1 and 5, R5). */
+/** essay.grade, exam_result.approve, exam_result.set_bonus and the family gate (Review Focus 1 and 5, R5, R11, R12). */
 describe('essay grading, approval gating, bonus', () => {
   let tdb: TestDb;
   let app: INestApplication;
@@ -64,7 +64,7 @@ describe('essay grading, approval gating, bonus', () => {
     /** MCQ, a 10-mark essay (Q7) and a 6-mark essay; one submitted student. */
     async function exam(token: string, groupId: string, sid: string) {
       const [mcq, q7, six] = await seedQuestions(app, token, [mcqSpec(), essaySpec({ defaultMarks: '10.00' }), essaySpec({ defaultMarks: '6.00' })]);
-      const examId = await seedExam(app, token, { groupId, questions: [mcq, q7, six], status: 'ready' });
+      const examId = await seedExam(app, token, { groupId, questions: [mcq, q7, six], status: 'finished' });
       const ids = [mcq, q7, six].map((b) => examQuestionId(examId, b));
       const answers = [{ questionId: ids[0], selectedOption: 1 }, { questionId: ids[1], textAnswer: 'Q7 answer' }, { questionId: ids[2], textAnswer: 'six' }];
       expect((await one(token, 'exam_result.submit', submit(examId, sid, answers))).status).toBe('applied');
@@ -96,8 +96,10 @@ describe('essay grading, approval gating, bonus', () => {
         expect(await one(a.accessToken, 'essay.grade', { examId: e.examId, studentId: sid, questionId: e.six, marks: '9.00' })).toMatchObject({ status: 'rejected', code: 'marks_exceed_question' });
         expect(await one(b, 'essay.grade', { examId: e.examId, studentId: sid, questionId: e.mcq, marks: '1.00' })).toMatchObject({ status: 'rejected', code: 'not_an_essay' });
       }
-      // The answers jsonb is identical (question ids differ per exam: compare by position).
-      const byPosition = (r: (typeof runs)[number]) => r.answers.map(({ questionId, ...rest }) => ({ ...rest, q7: questionId === r.q7 }));
+      // The answers jsonb is identical (question ids differ per exam, and answers are stored in questionId
+      // order (T6-m1): compare as a set without the ids).
+      const byPosition = (r: (typeof runs)[number]) =>
+        r.answers.map(({ questionId, ...rest }) => JSON.stringify({ ...rest, q7: questionId === r.q7 })).sort();
       expect(byPosition(runs[1])).toEqual(byPosition(runs[0]));
 
       // Replaying both batches: replayed, no event, no seq, no audit.
@@ -164,7 +166,7 @@ describe('essay grading, approval gating, bonus', () => {
       const s1 = await student(a.accessToken, groupId);
       const s2 = await student(a.accessToken, groupId);
       const bank = await seedQuestions(app, a.accessToken, [...Array.from({ length: 8 }, () => mcqSpec()), essaySpec({ defaultMarks: '6.00' }), essaySpec({ defaultMarks: '6.00' })]);
-      const examId = await seedExam(app, a.accessToken, { groupId, questions: bank, status: 'ready' });
+      const examId = await seedExam(app, a.accessToken, { groupId, questions: bank, status: 'finished' });
       const ids = bank.map((b) => examQuestionId(examId, b));
       const photo = randomUUID();
       const answers = [...ids.slice(0, 8).map((questionId) => ({ questionId, selectedOption: 1 })), { questionId: ids[8], textAnswer: 'e1', photoIds: [photo] }, { questionId: ids[9], textAnswer: 'e2' }];
@@ -176,21 +178,20 @@ describe('essay grading, approval gating, bonus', () => {
       const id = examResultId(examId, s1);
       await one(a.accessToken, 'exam_result.submit', submit(examId, s1, answers));
       expect(await resultRow(a.accessToken, id)).toMatchObject({ essayState: 'pending', familyVisible: false, familyVisibleAt: null, essaysTotal: 2, essaysGraded: 0 });
-      expect(await family(a.tenantId, (trx) => reads.resultsForStudent(trx, a.tenantId, s1))).toEqual([]);
-      await expect(family(a.tenantId, (trx) => reads.answerPhotoUrls(trx, a.tenantId, s1, examId, 'family'))).rejects.toMatchObject({ status: 404, response: { code: 'not_found' } });
+      expect(await family(a.tenantId, (trx) => familyResultIds(reads, trx, a.tenantId, s1))).toEqual([]);
+      expect(await family(a.tenantId, (trx) => reads.detail(trx, a.tenantId, s1, examId))).toBeNull();
 
       expect(await one(a.accessToken, 'essay.grade', { examId, studentId: s1, questionId: e1, marks: '4.00' })).toMatchObject({ status: 'applied', data: { essayState: 'pending' } });
       expect(await one(a.accessToken, 'essay.grade', { examId, studentId: s1, questionId: e2, marks: '5.00' })).toMatchObject({ status: 'applied', data: { essaysGraded: 2 } });
       expect(await resultRow(a.accessToken, id)).toMatchObject({ essayState: 'pending', familyVisible: false, score: '17.00', rank: null });
-      expect(await family(a.tenantId, (trx) => reads.resultsForStudent(trx, a.tenantId, s1))).toEqual([]);
+      expect(await family(a.tenantId, (trx) => familyResultIds(reads, trx, a.tenantId, s1))).toEqual([]);
 
       expect(await one(a.accessToken, 'exam_result.approve', { examId, studentIds: [s1] })).toMatchObject({ status: 'applied', data: { approved: [s1], skipped: [] } });
       const approved = await resultRow(a.accessToken, id);
       expect(approved).toMatchObject({ essayState: 'approved', score: '17.00', percentage: '85.00', familyVisible: true, familyVisibleAt: expect.any(String), rank: 1, approvedBy: a.userId, approvedAt: expect.any(String) });
-      const visible = await family(a.tenantId, (trx) => reads.resultsForStudent(trx, a.tenantId, s1));
-      expect(visible.map((r) => r.id)).toEqual([id]);
-      const urls = await family(a.tenantId, (trx) => reads.answerPhotoUrls(trx, a.tenantId, s1, examId, 'family'));
-      expect(urls).toEqual([{ questionId: e1, photoId: photo, url: expect.stringContaining(photo), expiresAt: expect.any(String) }]);
+      expect(await family(a.tenantId, (trx) => familyResultIds(reads, trx, a.tenantId, s1))).toEqual([id]);
+      const detail = await family(a.tenantId, (trx) => reads.detail(trx, a.tenantId, s1, examId));
+      expect(detail?.photoUrls).toEqual([expect.stringContaining(photo)]);
       const approvedAudit = await tdb.owner.query("select data from audit_log where action = 'exam_result.approved' and entity_id = $1", [id]);
       expect(approvedAudit.rows).toHaveLength(1);
       expect(approvedAudit.rows[0].data).toMatchObject({ examId, studentId: s1, before: { essayState: 'pending' }, after: { essayState: 'approved', rank: 1 } });
@@ -208,7 +209,7 @@ describe('essay grading, approval gating, bonus', () => {
       // A new winning submission (attempt 1) needs approval again; familyVisibleAt is kept.
       expect(await one(a.accessToken, 'exam_result.submit', submit(examId, s1, answers, { attempt: 1 }))).toMatchObject({ status: 'applied', data: { essayState: 'pending' } });
       expect(await resultRow(a.accessToken, id)).toMatchObject({ essayState: 'pending', familyVisible: false, familyVisibleAt: approved?.familyVisibleAt, rank: null });
-      expect(await family(a.tenantId, (trx) => reads.resultsForStudent(trx, a.tenantId, s1))).toEqual([]);
+      expect(await family(a.tenantId, (trx) => familyResultIds(reads, trx, a.tenantId, s1))).toEqual([]);
     });
 
     it('an ungraded essay or a missing / other-tenant result is skipped and stays hidden', async () => {
@@ -239,7 +240,7 @@ describe('essay grading, approval gating, bonus', () => {
       const groupId = await seedGroup(app, a.accessToken);
       const sid = await student(a.accessToken, groupId);
       const bank = await seedQuestions(app, a.accessToken, Array.from({ length: 10 }, () => mcqSpec()));
-      const examId = await seedExam(app, a.accessToken, { groupId, questions: bank, status: 'ready' });
+      const examId = await seedExam(app, a.accessToken, { groupId, questions: bank, status: 'finished' });
       const answers = bank.map((b, i) => ({ questionId: examQuestionId(examId, b), selectedOption: i < 8 ? 1 : 0 }));
       await one(a.accessToken, 'exam_result.submit', submit(examId, sid, answers));
       const id = examResultId(examId, sid);
@@ -264,28 +265,41 @@ describe('essay grading, approval gating, bonus', () => {
     });
   });
 
-  describe('R5: draft and zero-mark exams are never family-visible', () => {
-    it('a draft result is hidden; leaving draft shows it (familyVisibleAt set); back to draft hides it again', async () => {
+  describe('R11/R12: only a finished exam publishes; zero-mark exams never do', () => {
+    it('a draft result is hidden and dropped on leaving draft; running hides; finished shows; finished → running hides again', async () => {
       const a = await signupTeacher(app, 'a@mail.com');
       const groupId = await seedGroup(app, a.accessToken);
       const sid = await student(a.accessToken, groupId);
       const bank = await seedQuestions(app, a.accessToken, Array.from({ length: 4 }, () => mcqSpec()));
       const examId = await seedExam(app, a.accessToken, { groupId, questions: bank });
       const id = examResultId(examId, sid);
-      await one(a.accessToken, 'exam_result.submit', submit(examId, sid, bank.map((b) => ({ questionId: examQuestionId(examId, b), selectedOption: 1 }))));
-      expect(await resultRow(a.accessToken, id)).toMatchObject({ status: 'submitted', score: '4.00', familyVisible: false, familyVisibleAt: null });
-      expect(await family(a.tenantId, (trx) => reads.resultsForStudent(trx, a.tenantId, sid))).toEqual([]);
+      const all = bank.map((b) => ({ questionId: examQuestionId(examId, b), selectedOption: 1 }));
+      const status = (to: string) => one(a.accessToken, 'exam.set_status', { examId, status: to });
+      const visibleIds = () => family(a.tenantId, (trx) => familyResultIds(reads, trx, a.tenantId, sid));
 
-      expect(await one(a.accessToken, 'exam.set_status', { examId, status: 'ready' })).toMatchObject({ status: 'applied' });
+      await one(a.accessToken, 'exam_result.submit', submit(examId, sid, all));
+      expect(await resultRow(a.accessToken, id)).toMatchObject({ status: 'submitted', score: '4.00', familyVisible: false, familyVisibleAt: null });
+      expect(await visibleIds()).toEqual([]);
+
+      // R12: the draft-time try-out never counts once the exam leaves draft.
+      expect(await status('ready')).toMatchObject({ status: 'applied' });
+      expect(await resultRow(a.accessToken, id)).toMatchObject({ status: null, score: '0.00', familyVisible: false });
+      expect(await status('running')).toMatchObject({ status: 'applied' });
+      await one(a.accessToken, 'exam_result.submit', submit(examId, sid, all.slice(0, 3), { revision: 1 }));
+      // R11: an early finisher stays hidden while the exam runs.
+      expect(await resultRow(a.accessToken, id)).toMatchObject({ status: 'submitted', score: '3.00', familyVisible: false, familyVisibleAt: null });
+      expect(await visibleIds()).toEqual([]);
+
+      expect(await status('finished')).toMatchObject({ status: 'applied' });
       const shown = await resultRow(a.accessToken, id);
       expect(shown).toMatchObject({ familyVisible: true, familyVisibleAt: expect.any(String) });
-      expect((await family(a.tenantId, (trx) => reads.resultsForStudent(trx, a.tenantId, sid))).map((r) => r.id)).toEqual([id]);
+      expect(await visibleIds()).toEqual([id]);
 
-      expect(await one(a.accessToken, 'exam.set_status', { examId, status: 'draft' })).toMatchObject({ status: 'applied' });
+      expect(await status('running')).toMatchObject({ status: 'applied' });
       expect(await resultRow(a.accessToken, id)).toMatchObject({ familyVisible: false, familyVisibleAt: shown?.familyVisibleAt });
-      // A recompute of the hidden draft result keeps it hidden.
-      await one(a.accessToken, 'exam_result.submit', submit(examId, sid, [], { revision: 2 }));
-      expect(await resultRow(a.accessToken, id)).toMatchObject({ familyVisible: false, score: '0.00' });
+      expect(await visibleIds()).toEqual([]);
+      expect(await status('finished')).toMatchObject({ status: 'applied' });
+      expect(await resultRow(a.accessToken, id)).toMatchObject({ familyVisible: true, familyVisibleAt: shown?.familyVisibleAt });
     });
 
     it('a zero-mark exam (bonus questions only) is hidden', async () => {
@@ -293,10 +307,10 @@ describe('essay grading, approval gating, bonus', () => {
       const groupId = await seedGroup(app, a.accessToken);
       const sid = await student(a.accessToken, groupId);
       const [q] = await seedQuestions(app, a.accessToken, [mcqSpec()]);
-      const examId = await seedExam(app, a.accessToken, { groupId, questions: [{ bankQuestionId: q, bonus: true }], status: 'ready' });
+      const examId = await seedExam(app, a.accessToken, { groupId, questions: [{ bankQuestionId: q, bonus: true }], status: 'finished' });
       await one(a.accessToken, 'exam_result.submit', submit(examId, sid, [{ questionId: examQuestionId(examId, q), selectedOption: 1 }]));
       expect(await resultRow(a.accessToken, examResultId(examId, sid))).toMatchObject({ status: 'submitted', totalMarks: '0.00', familyVisible: false, familyVisibleAt: null });
-      expect(await family(a.tenantId, (trx) => reads.resultsForStudent(trx, a.tenantId, sid))).toEqual([]);
+      expect(await family(a.tenantId, (trx) => familyResultIds(reads, trx, a.tenantId, sid))).toEqual([]);
     });
   });
 });

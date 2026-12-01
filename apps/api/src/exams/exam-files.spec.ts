@@ -50,9 +50,9 @@ describe('buildExamFile', () => {
 });
 
 describe('examSummary', () => {
-  it('pool sums non-bonus, non-cancelled marks; null past 9999.99', () => {
+  it('pool sums non-bonus marks, cancelled included (R8: matches result totalMarks); null past 9999.99', () => {
     const qs = [q({ marks: '2.50' }), q({ marks: '1.25', isBonus: true }), q({ marks: '3.00', cancelled: true }), q({ type: 'essay', marks: '4.00' })];
-    expect(examSummary(qs)).toEqual({ questionCount: 4, essayCount: 1, bonusCount: 1, marksPool: '6.50' });
+    expect(examSummary(qs)).toEqual({ questionCount: 4, essayCount: 1, bonusCount: 1, marksPool: '9.50' });
     expect(examSummary([q({ marks: '9999.99' }), q({ marks: '0.01' })]).marksPool).toBeNull();
     expect(examSummary([]).marksPool).toBe('0.00');
   });

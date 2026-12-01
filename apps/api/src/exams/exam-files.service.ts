@@ -59,10 +59,13 @@ export function buildExamFile(examId: string, set: ExamFileSet, snapshot: Snapsh
 /** Largest marks_pool numeric(7,2) holds, in hundredths. */
 const MAX_POOL = 999_999n;
 
-/** The exams-row question summary cache; null pool when it would overflow numeric(7,2). */
+/**
+ * The exams-row question summary cache; null pool when it would overflow numeric(7,2). R8: the pool
+ * counts cancelled questions (they award full marks to everyone), so it matches a result's totalMarks.
+ */
 export function examSummary(snapshot: SnapshotQuestion[]) {
   let pool = 0n;
-  for (const q of snapshot) if (!q.isBonus && !q.cancelled) pool += parseMarks(q.marks);
+  for (const q of snapshot) if (!q.isBonus) pool += parseMarks(q.marks);
   return {
     questionCount: snapshot.length,
     essayCount: snapshot.filter((q) => q.type === 'essay').length,

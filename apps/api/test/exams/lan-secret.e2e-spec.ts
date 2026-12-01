@@ -126,4 +126,23 @@ describe('exam LAN secret', () => {
     const settings = await staffSession(app, a.accessToken, { email: 'ms@mail.com', role: 'cashier', permissions: ['manage_settings'] });
     expect((await rotate(settings)).status).toBe(200);
   });
+
+  it('R10: rotate returns the secrets only to a caller who may read them (run_exams or owner)', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const v1 = (await get(a.accessToken)).body.current;
+    const settings = await staffSession(app, a.accessToken, { email: 'ms@mail.com', role: 'cashier', permissions: ['manage_settings'] });
+    const blind = await rotate(settings);
+    expect(blind.status).toBe(200);
+    expect(blind.headers['cache-control']).toBe('no-store');
+    expect(blind.body).toEqual({ current: { version: 2 }, previous: { version: 1, validUntil: expect.any(String) } });
+    expect(JSON.stringify(blind.body)).not.toContain(v1.secret);
+
+    const both = await staffSession(app, a.accessToken, { email: 'both@mail.com', role: 'cashier', permissions: ['manage_settings', 'run_exams'] });
+    const seen = await rotate(both);
+    expect(seen.body).toEqual({
+      current: { version: 3, secret: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) },
+      previous: { version: 2, secret: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/), validUntil: expect.any(String) },
+    });
+    expect((await get(a.accessToken)).body).toEqual(seen.body);
+  });
 });

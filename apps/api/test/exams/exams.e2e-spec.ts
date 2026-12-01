@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import Redis from 'ioredis';
 import { loadEnv } from '../../src/config/env';
+import { examQuestionId, examResultId } from '../../src/exams/exam-ids';
 import { createTestApp } from '../support/app';
 import { createTestDb, TestDb } from '../support/db';
 import { essaySpec, feedAll, seedExam, seedGroup, seedQuestions } from '../support/exams';
@@ -257,7 +258,37 @@ describe('exams', () => {
       expect((await examRow(a.accessToken, examId))?.data).toMatchObject({ status: 'deleted' });
       expect((await tdb.owner.query("select count(*)::int as n from audit_log where action = 'exam.deleted'")).rows).toEqual([{ n: 1 }]);
       expect(await one(a.accessToken, 'exam.patch', { id: examId, fields: { title: 'x' } })).toMatchObject({ code: 'entity_deleted' });
-      expect(await one(a.accessToken, 'exam.set_status', { examId, status: 'draft' })).toMatchObject({ code: 'invalid_transition' });
+      // M2: like patch and regrade.
+      expect(await one(a.accessToken, 'exam.set_status', { examId, status: 'draft' })).toMatchObject({ code: 'entity_deleted' });
+      expect(await one(a.accessToken, 'exam.set_status', { examId, status: 'ready' })).toMatchObject({ code: 'entity_deleted' });
+      expect(await one(a.accessToken, 'exam.set_questions', { examId, questions: [] })).toMatchObject({ code: 'entity_deleted' });
+    });
+
+    it('I3: set_questions and a selection patch re-derive existing results; set_questions resets an earlier regrade fix', async () => {
+      const a = await signupTeacher(app, 'a@mail.com');
+      const g = await seedGroup(app, a.accessToken);
+      const sid = await student(a.accessToken);
+      const [q1, q2] = await seedQuestions(app, a.accessToken, [{}, {}]);
+      const examId = await seedExam(app, a.accessToken, { groupId: g, questions: [q1, q2], status: 'ready' });
+      const [e1, e2] = [q1, q2].map((b) => examQuestionId(examId, b));
+      const id = examResultId(examId, sid);
+      const result = async () => (await feedAll(app, a.accessToken)).changes.find((c) => c.entity === 'exam_results' && c.id === id)?.data;
+      const answers = [{ questionId: e1, selectedOption: 1 }, { questionId: e2, selectedOption: 1 }];
+      expect(await one(a.accessToken, 'exam_result.submit', { examId, studentId: sid, attempt: 0, revision: 1, status: 'submitted', answers, startedAt: '2026-12-10T09:00:00.000Z' })).toMatchObject({ data: { score: '2.00', totalMarks: '2.00' } });
+
+      expect(await one(a.accessToken, 'exam.set_questions', { examId, questions: [{ bankQuestionId: q1, marks: '3' }] })).toMatchObject({ status: 'applied' });
+      expect(await result()).toMatchObject({ score: '3.00', totalMarks: '3.00', unknownAnswerIds: [e2] });
+
+      expect(await one(a.accessToken, 'exam.regrade', { examId, questionId: e1, action: 'set_key', correctOptions: [0] })).toMatchObject({ status: 'applied' });
+      expect(await result()).toMatchObject({ score: '0.00' });
+      // Re-snapshotting copies the bank key again: the regrade fix is gone and the result follows.
+      expect(await one(a.accessToken, 'exam.set_questions', { examId, questions: [{ bankQuestionId: q1, marks: '3' }, { bankQuestionId: q2 }] })).toMatchObject({ status: 'applied' });
+      expect(await result()).toMatchObject({ score: '4.00', totalMarks: '4.00', unknownAnswerIds: [] });
+
+      expect(await one(a.accessToken, 'exam.patch', { id: examId, fields: { questionsPerStudent: 1 } })).toMatchObject({ status: 'applied' });
+      const one1 = await result();
+      expect(['1.00', '3.00']).toContain(one1?.totalMarks);
+      expect(one1?.unknownAnswerIds).toHaveLength(1);
     });
   });
 

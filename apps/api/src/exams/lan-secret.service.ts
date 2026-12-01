@@ -7,6 +7,7 @@ import type { AccessClaims } from '../auth/tokens';
 import { CLOCK, type Clock } from '../common/clock';
 import { ENV, Env } from '../config/env.module';
 import { KYSELY } from '../db/kysely';
+import { Permission } from '../permissions/permission.enum';
 import type { DB } from '../db/schema';
 import { withTenant } from '../tenancy/with-tenant';
 import { LAN_SECRET_GRACE_MS } from './lan-proof';
@@ -16,6 +17,12 @@ export interface LanSecretView {
   /** The latest rotated-out version while still inside its 24 h grace window, else null. */
   previous: { version: number; secret: string; validUntil: string } | null;
 }
+
+/** The rotate response: secrets only for a caller who may read them (R10). */
+export type LanSecretRotateView = LanSecretView | { current: { version: number }; previous: { version: number; validUntil: string } | null };
+
+/** R10 least privilege: the secret is readable with run_exams (GET /exams/lan-secret) or as the owner. */
+const mayReadSecret = (user: AccessClaims): boolean => user.role === 'owner' || user.perms.includes(Permission.RunExams);
 
 /**
  * Per-tenant LAN exam HMAC secret (exam_lan_secrets, not synced). 32 random bytes, base64url, stored
@@ -38,8 +45,21 @@ export class LanSecretService {
     });
   }
 
-  /** Retires the current version and inserts version + 1 in one transaction (current row locked FOR UPDATE). */
-  rotate(user: AccessClaims): Promise<LanSecretView> {
+  /**
+   * Retires the current version and inserts version + 1 in one transaction (current row locked FOR
+   * UPDATE). A caller who may not read the secret (manage_settings without run_exams) gets versions
+   * and validUntil only (R10); the teacher app re-reads with GET.
+   */
+  async rotate(user: AccessClaims): Promise<LanSecretRotateView> {
+    const view = await this.rotateView(user);
+    if (mayReadSecret(user)) return view;
+    return {
+      current: { version: view.current.version },
+      previous: view.previous && { version: view.previous.version, validUntil: view.previous.validUntil },
+    };
+  }
+
+  private rotateView(user: AccessClaims): Promise<LanSecretView> {
     const tenantId = user.tid;
     return withTenant(this.db, tenantId, async (trx) => {
       let cur: { version: number } | undefined;

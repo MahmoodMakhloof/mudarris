@@ -129,9 +129,11 @@ adapter (`src/exams/family-exams.source.ts`) over `ExamFamilyReads`, the single 
 
 - Only the token's own student, and only results the teacher has released (`familyVisible`): status `submitted` or
   `timed_out`, no essay waiting for a grade (a result with essays appears only after the teacher approves it), the
-  exam neither a draft nor deleted, and total marks above 0. A blocked or in-progress result, a deleted exam and
+  exam **finished** (never while it is a draft, ready, running or paused, so an early finisher's answers cannot reach
+  classmates mid-exam), and total marks above 0. A blocked or in-progress result, an unfinished or deleted exam and
   another student's exam are simply absent (`404 not_found` on the detail route).
-- A result can disappear again: a newer submission that needs approval, or the teacher deleting the exam.
+- A result can disappear again: a newer submission that needs approval, the teacher reopening the exam
+  (`finished → running`), or the teacher deleting the exam.
 - `score` is the student's effective score (score plus bonus, capped at `totalMarks`); `percent` is computed from it
   (a number with at most 2 decimals, for example `62.5`).
 - `submittedAt` is when the student submitted, or for a paper exam (no online submission) when the result was

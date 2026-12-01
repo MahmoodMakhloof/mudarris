@@ -13,7 +13,7 @@ import { OBJECT_STORE } from '../../src/storage/object-store';
 import { withTenant } from '../../src/tenancy/with-tenant';
 import { createTestApp } from '../support/app';
 import { createTestDb, TestDb } from '../support/db';
-import { essaySpec, feedAll, mcqSpec, numericSpec, seedExam, seedGroup, seedQuestions } from '../support/exams';
+import { essaySpec, familyResultIds, feedAll, mcqSpec, numericSpec, seedExam, seedGroup, seedQuestions } from '../support/exams';
 import { cmd, postCommands, signupTeacher, staffSession } from '../support/sync';
 
 const CARD_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -232,9 +232,9 @@ describe('exam.regrade', () => {
       expect(await row(a.accessToken, 'exam_results', id)).toMatchObject({ essayState: 'approved', familyVisible: true, score: '4.00', percentage: '80.00', rank: 1 });
       const changed = await tdb.owner.query("select data from audit_log where action = 'exam_result.grade_changed' and entity_id = $1", [id]);
       expect(changed.rows).toHaveLength(1);
-      expect(changed.rows[0].data).toMatchObject({ reason: 'exam.regrade', before: { score: '3.00', essayState: 'approved' }, after: { score: '4.00', essayState: 'approved' } });
+      expect(changed.rows[0].data).toMatchObject({ reason: 'exam.regrade', before: { score: '3.00', essayState: 'approved' }, after: { score: '4.00', essayState: 'approved' }, familyVisible: true });
       expect(await count("audit_log where action = 'exam.regraded'")).toBe(1);
-      expect((await family(a.tenantId, (trx) => reads.resultsForStudent(trx, a.tenantId, sid))).map((r) => r.id)).toEqual([id]);
+      expect(await family(a.tenantId, (trx) => familyResultIds(reads, trx, a.tenantId, sid))).toEqual([id]);
     });
 
     it('T7-m2: restoring an essay after approval drops the result to pending (hidden) until it is graded', async () => {
@@ -248,11 +248,11 @@ describe('exam.regrade', () => {
       // Restore: the essay is ungraded (0 marks); the family must not see the result as approved.
       expect(await one(a.accessToken, 'exam.regrade', { examId, questionId: qe, action: 'restore' })).toMatchObject({ status: 'applied' });
       expect(await row(a.accessToken, 'exam_results', id)).toMatchObject({ essaysTotal: 1, essaysGraded: 0, essayState: 'pending', familyVisible: false, score: '0.00', rank: null });
-      expect(await family(a.tenantId, (trx) => reads.resultsForStudent(trx, a.tenantId, sid))).toEqual([]);
+      expect(await family(a.tenantId, (trx) => familyResultIds(reads, trx, a.tenantId, sid))).toEqual([]);
 
       // Once graded, the existing approval of this submission applies again.
       expect(await one(a.accessToken, 'essay.grade', { examId, studentId: sid, questionId: qe, marks: '2.00' })).toMatchObject({ status: 'applied', data: { essayState: 'approved', familyVisible: true } });
-      expect((await family(a.tenantId, (trx) => reads.resultsForStudent(trx, a.tenantId, sid))).map((r) => r.id)).toEqual([id]);
+      expect(await family(a.tenantId, (trx) => familyResultIds(reads, trx, a.tenantId, sid))).toEqual([id]);
     });
 
     it('T5-m3: after a regrade both file routes return 200 with the feed hashes', async () => {
@@ -265,8 +265,8 @@ describe('exam.regrade', () => {
         expect(essays.hash).toBe(exam.essaysHash);
         expect(essays.json.questions).toEqual([expect.objectContaining({ id: qe, cancelled: true })]);
       }
-      // marksPool excludes the cancelled essay.
-      expect(await row(a.accessToken, 'exams', examId)).toMatchObject({ marksPool: '1.00', questionCount: 2, essayCount: 1 });
+      // R8: marksPool still counts the cancelled essay (it awards full marks), matching the result totalMarks.
+      expect(await row(a.accessToken, 'exams', examId)).toMatchObject({ marksPool: '5.00', questionCount: 2, essayCount: 1 });
     });
 
     it('a stale stored hash is a 500 with a stable code', async () => {

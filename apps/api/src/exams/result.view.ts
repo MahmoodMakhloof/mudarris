@@ -1,4 +1,4 @@
-import type { Selectable, Transaction } from 'kysely';
+import { sql, type Selectable, type Transaction } from 'kysely';
 import type { DB, ExamResultsTable } from '../db/schema';
 
 /** Every exam_results column the feed carries (not tenant_id, winning/approved submission ids or created_at). */
@@ -12,6 +12,36 @@ export const RESULT_COLS = [
 export type ResultRow = Selectable<Pick<ExamResultsTable, (typeof RESULT_COLS)[number]>>;
 
 const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
+
+/**
+ * R13: while an exam is not finished, a staff device (graders hold view_results during the run) must
+ * not learn per-question correctness of an early finisher. Every non-essay answer loses `isCorrect`,
+ * `awardedMarks` and `numericMarkedCorrect`; essays (teacher grades) and the totals are kept.
+ */
+export function redactAnswers(answers: ResultRow['answers'], essayIds: ReadonlySet<string>): ResultRow['answers'] {
+  return answers.map((a) => (essayIds.has(a.questionId) ? a : { ...a, isCorrect: null, awardedMarks: null, numericMarkedCorrect: null }));
+}
+
+/**
+ * The `exam_results` feed rows of `ids`. Results of an exam that is not `finished` carry
+ * redactAnswers(...) (R13); exam.set_status re-sends every result (touchResults) when that flips.
+ */
+export async function loadResultViews(trx: Transaction<DB>, ids: string[]): Promise<Map<string, ResultView>> {
+  const rows = await selectResults(trx).where('id', 'in', ids).execute();
+  const examIds = [...new Set(rows.map((r) => r.exam_id))];
+  const unfinished = examIds.length
+    ? new Set((await trx.selectFrom('exams').select('id').where('id', 'in', examIds).where('status', '<>', 'finished').execute()).map((e) => e.id))
+    : new Set<string>();
+  const essayIds = unfinished.size
+    ? new Set((await trx.selectFrom('exam_questions').select('id').where('exam_id', 'in', [...unfinished]).where('type', '=', 'essay').execute()).map((q) => q.id))
+    : new Set<string>();
+  return new Map(rows.map((r) => [r.id, resultView(unfinished.has(r.exam_id) ? { ...r, answers: redactAnswers(r.answers, essayIds) } : r)]));
+}
+
+/** Gives every result of the exam a new feed entry (updated_at → now(); rows already changed in this transaction are not bumped twice). */
+export async function touchResults(trx: Transaction<DB>, examId: string): Promise<void> {
+  await trx.updateTable('exam_results').set({ updated_at: sql<Date>`now()` }).where('exam_id', '=', examId).execute();
+}
 
 /** The result as the `exam_results` feed carries it (marks and percentage are decimal strings). */
 export function resultView(r: ResultRow) {

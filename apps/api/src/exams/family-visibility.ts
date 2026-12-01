@@ -8,16 +8,16 @@ export const FINAL_STATUSES: ReadonlySet<string> = new Set<ResultStatus>(['submi
 
 /**
  * THE family-visibility rule (ExamResults.recompute, exam.set_status and exam delete all apply it):
- * a final status, no essay pending, an exam neither draft nor deleted (R5: a teacher testing a
- * draft on a real student's device must not publish to the family), and totalMarks > 0.
+ * a final status, no essay pending, a `finished` exam (R11: replaces R5's "not draft"; an early
+ * finisher must not leak per-question results to classmates mid-exam, and a teacher testing a draft
+ * must not publish to the family), and totalMarks > 0. finished → running hides results again.
  */
 export function isFamilyVisible(r: { status: string | null; essayState: string; totalMarks: string }, examStatus: string): boolean {
   return (
     r.status !== null &&
     FINAL_STATUSES.has(r.status) &&
     r.essayState !== 'pending' &&
-    examStatus !== 'draft' &&
-    examStatus !== 'deleted' &&
+    examStatus === 'finished' &&
     parseMarks(r.totalMarks) > 0n
   );
 }

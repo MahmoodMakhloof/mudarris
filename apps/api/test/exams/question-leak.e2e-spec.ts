@@ -7,6 +7,7 @@ import { MemoryObjectStore } from '../../src/storage/memory-object-store';
 import { OBJECT_STORE } from '../../src/storage/object-store';
 import { createTestApp } from '../support/app';
 import { createTestDb, TestDb } from '../support/db';
+import { examQuestionId, examResultId } from '../../src/exams/exam-ids';
 import { essaySpec, feedAll, numericSpec, seedExam, seedGroup, seedQuestions } from '../support/exams';
 import { deepKeys } from '../support/family';
 import { cmd, postCommands, signupTeacher, staffSession } from '../support/sync';
@@ -82,6 +83,62 @@ describe('exam questions never leak', () => {
     expect(seen.some((c) => c.entity === 'exams')).toBe(true);
     expect(seen.some((c) => c.entity === 'question_bank')).toBe(false);
     expect(JSON.stringify(seen)).not.toContain(SENTINEL);
+  });
+
+  it('R13: while the exam runs the exam_results feed carries no per-answer MCQ or numeric correctness; totals stay; finishing re-sends every result', async () => {
+    const { a, g, examId, mcq, num, essay } = await scenario();
+    const [qm, qn, qe] = [mcq, num, essay].map((b) => examQuestionId(examId, b));
+    const student = async () => {
+      const id = randomUUID();
+      expect(await one(a.accessToken, 'student.create', { id, cardCode: id.replace(/-/g, '').slice(0, 8).toUpperCase(), name: 'S', groupId: g })).toMatchObject({ status: 'applied' });
+      return id;
+    };
+    const [s1, s2, s3] = [await student(), await student(), await student()];
+    await one(a.accessToken, 'exam.set_status', { examId, status: 'ready' });
+    await one(a.accessToken, 'exam.set_status', { examId, status: 'running' });
+    const online = (sid: string, status: string) => ({
+      examId, studentId: sid, attempt: 0, revision: 1, status, startedAt: '2026-12-10T09:00:00.000Z',
+      answers: [{ questionId: qm, selectedOption: 2 }, { questionId: qn, numericAnswer: '1/2' }, { questionId: qe, textAnswer: 'essay' }],
+    });
+    // An early finisher, a blocked student and a teacher-marked paper sheet, all mid-exam.
+    expect(await one(a.accessToken, 'exam_result.submit', online(s1, 'submitted'))).toMatchObject({ status: 'applied', data: { score: '2.00' } });
+    expect(await one(a.accessToken, 'exam_result.submit', online(s2, 'blocked'))).toMatchObject({ status: 'applied' });
+    expect(await one(a.accessToken, 'exam_result.record_paper', { examId, studentId: s3, answers: [{ questionId: qm, selectedOption: 0 }, { questionId: qn, numericMarkedCorrect: true }] })).toMatchObject({ status: 'applied' });
+
+    const grader = await staffSession(app, a.accessToken, { email: 'gr@mail.com', role: 'assistant', permissions: ['grade_exams', 'view_results'] });
+    type Answer = { questionId: string; isCorrect: boolean | null; awardedMarks: string | null; numericMarkedCorrect: boolean | null };
+    const results = async (token: string) => {
+      const rows = new Map<string, Record<string, unknown>>();
+      for (const c of (await feedAll(app, token)).changes) if (c.entity === 'exam_results') rows.set(c.id, c.data!);
+      return rows;
+    };
+    for (const token of [a.accessToken, grader]) {
+      const rows = await results(token);
+      expect(rows.size).toBe(3);
+      for (const r of rows.values()) {
+        for (const x of r.answers as Answer[]) {
+          if (x.questionId === qe) continue;
+          expect(x).toMatchObject({ isCorrect: null, awardedMarks: null, numericMarkedCorrect: null });
+        }
+      }
+      expect(rows.get(examResultId(examId, s1))).toMatchObject({ score: '2.00', autoScore: '2.00', totalMarks: '3.00', familyVisible: false });
+    }
+
+    // Finishing re-sends every result (a blocked one too) with its per-answer grades.
+    await one(a.accessToken, 'exam.set_status', { examId, status: 'finished' });
+    const rows = await results(grader);
+    const answer = (sid: string, q: string) => (rows.get(examResultId(examId, sid))!.answers as Answer[]).find((x) => x.questionId === q);
+    expect(answer(s1, qm)).toMatchObject({ isCorrect: true, awardedMarks: '1.00' });
+    expect(answer(s1, qn)).toMatchObject({ isCorrect: true, awardedMarks: '1.00' });
+    expect(answer(s2, qm)).toMatchObject({ isCorrect: true, awardedMarks: '1.00' });
+    expect(answer(s3, qn)).toMatchObject({ isCorrect: true, numericMarkedCorrect: true });
+    // The essay still waits for a grade, so the family sees nothing yet.
+    expect(rows.get(examResultId(examId, s1))).toMatchObject({ essayState: 'pending', familyVisible: false });
+
+    // Back to running: redacted again.
+    await one(a.accessToken, 'exam.set_status', { examId, status: 'running' });
+    const again = await results(grader);
+    expect((again.get(examResultId(examId, s2))!.answers as Answer[]).find((x) => x.questionId === qm)).toMatchObject({ isCorrect: null, awardedMarks: null });
   });
 
   it('questions-url: a content-addressed signed file whose hash is the feed questionsHash; 300 s expiry; tamper fails', async () => {

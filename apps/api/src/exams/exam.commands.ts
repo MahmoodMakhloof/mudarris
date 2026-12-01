@@ -13,6 +13,7 @@ import { examQuestionId } from './exam-ids';
 import { buildExamFile, examSummary, loadSnapshot, type SnapshotQuestion } from './exam-files.service';
 import { ExamResults } from './exam-results.service';
 import { type ExamView, examView, selectExams } from './exam.view';
+import { touchResults } from './result.view';
 import { refreshFamilyVisibility } from './family-visibility';
 import { formatMarks, parseMarks, zPositiveMarks } from './marks';
 import { normalizeNumeric } from './numeric-answer';
@@ -113,6 +114,9 @@ const TRANSITIONS: Record<Status, readonly Status[]> = {
   finished: ['running'],
   deleted: [],
 };
+
+/** Fields whose change re-derives the exam's existing results (question sets, scoring or roster; I3, T6-m2). */
+const RESULT_FIELDS = ['groupId', 'questionsPerStudent', 'essaysPerStudent', 'smartStudents', 'bonusStudentIds', 'shuffleQuestions', 'shuffleOptions', 'participantStudentIds'] as const;
 
 /** Fields that change which questions a student gets: frozen once the exam leaves draft/ready. */
 const LOCKED_FIELDS = ['kind', 'questionsPerStudent', 'essaysPerStudent', 'smartStudents', 'bonusStudentIds', 'shuffleQuestions', 'shuffleOptions'] as const;
@@ -225,6 +229,10 @@ export class ExamCommands implements OnModuleInit {
         await ctx.trx.updateTable('exams').set(set).where('id', '=', p.id).execute();
         const after = await this.view(ctx, p.id);
         if (canonicalJson(after) !== canonicalJson(before)) await this.audit(ctx, 'exam.patched', p.id, { before, after });
+        // I3: a field that changes the question sets or the roster re-derives every existing result.
+        if (RESULT_FIELDS.some((k) => canonicalJson(after[k]) !== canonicalJson(before[k]))) {
+          await this.results.recomputeExam(ctx.trx, ctx.tenantId, p.id, { type: 'staff', id: ctx.actor.sub }, 'exam.patch');
+        }
         return { entityId: p.id };
       },
     });
@@ -236,6 +244,7 @@ export class ExamCommands implements OnModuleInit {
       apply: async (ctx, p) => {
         const exam = await ctx.trx.selectFrom('exams').select(['status', 'questions_hash', 'essays_hash']).where('id', '=', p.examId).executeTakeFirst();
         if (!exam) throw new CommandRejection('not_found', 'Exam not found');
+        if (exam.status === 'deleted') throw new CommandRejection('entity_deleted', 'Exam was deleted');
         if (!EDITABLE.has(exam.status)) throw new CommandRejection('exam_locked', 'Questions cannot change once the exam has started');
         const ids = p.questions.map((q) => q.bankQuestionId);
         const bank = ids.length
@@ -335,6 +344,9 @@ export class ExamCommands implements OnModuleInit {
           essaysHash,
           ...summary,
         });
+        // I3: results already stored (a ready exam tried on devices) follow the new snapshot. The new
+        // snapshot is copied from the bank, so earlier exam.regrade fixes are gone.
+        await this.results.recomputeExam(ctx.trx, ctx.tenantId, p.examId, { type: 'staff', id: ctx.actor.sub }, 'exam.set_questions');
         return { entityId: p.examId };
       },
     });
@@ -346,12 +358,20 @@ export class ExamCommands implements OnModuleInit {
       apply: async (ctx, p) => {
         const exam = await ctx.trx.selectFrom('exams').select(['status', 'kind']).where('id', '=', p.examId).executeTakeFirst();
         if (!exam) throw new CommandRejection('not_found', 'Exam not found');
+        if (exam.status === 'deleted') throw new CommandRejection('entity_deleted', 'Exam was deleted');
         if (exam.status === p.status) return { entityId: p.examId };
         const allowed = TRANSITIONS[exam.status].includes(p.status) || (exam.kind === 'paper' && exam.status === 'ready' && p.status === 'finished');
         if (!allowed) throw new CommandRejection('invalid_transition', `An exam cannot go from ${exam.status} to ${p.status}`);
         await ctx.trx.updateTable('exams').set({ status: p.status }).where('id', '=', p.examId).execute();
-        // R5: a draft exam's results are hidden from families; leaving (or returning to) draft re-applies the rule.
-        await refreshFamilyVisibility(ctx.trx, p.examId);
+        if (exam.status === 'draft' || p.status === 'draft') {
+          // R12: draft-time submissions count only while the exam is draft, so crossing that line re-derives every result.
+          await this.results.recomputeExam(ctx.trx, ctx.tenantId, p.examId, { type: 'staff', id: ctx.actor.sub }, 'exam.set_status');
+        } else {
+          // R11: results are family-visible only while the exam is finished.
+          await refreshFamilyVisibility(ctx.trx, p.examId);
+        }
+        // R13: the feed redacts per-answer correctness unless the exam is finished; re-send every result when that flips.
+        if ((exam.status === 'finished') !== (p.status === 'finished')) await touchResults(ctx.trx, p.examId);
         await this.audit(ctx, 'exam.status_changed', p.examId, { from: exam.status, to: p.status });
         return { entityId: p.examId };
       },
@@ -410,7 +430,7 @@ export class ExamCommands implements OnModuleInit {
   private async refreshFiles(ctx: CommandContext, examId: string): Promise<void> {
     const snapshot = await loadSnapshot(ctx.trx, examId);
     const summary = examSummary(snapshot);
-    // A regrade never adds marks to the pool (cancel lowers it, restore returns it to a stored value).
+    // A regrade never changes the pool: it counts cancelled questions too (R8), and marks are frozen.
     if (summary.marksPool === null) throw new CommandRejection('validation_failed', 'total marks exceed 9999.99');
     await ctx.trx
       .updateTable('exams')

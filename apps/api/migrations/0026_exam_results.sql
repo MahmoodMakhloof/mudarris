@@ -79,6 +79,10 @@ CREATE TABLE exam_result_submissions (
   client_ts timestamptz NOT NULL,
   received_at timestamptz NOT NULL DEFAULT now(),
   actor_id uuid NOT NULL REFERENCES staff_users(id),
+  -- The exam's status when this submission was stored (R12): a 'draft' submission (a teacher trying
+  -- the exam on a real student's device) counts only while the exam is still draft.
+  exam_status_at_receipt text NOT NULL
+    CHECK (exam_status_at_receipt IN ('draft', 'ready', 'running', 'paused', 'finished', 'deleted')),
   -- An identical payload resent under another command id is stored once.
   UNIQUE (tenant_id, result_id, payload_hash),
   FOREIGN KEY (tenant_id, result_id) REFERENCES exam_results (tenant_id, id)

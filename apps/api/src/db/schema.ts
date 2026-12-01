@@ -181,6 +181,8 @@ export interface QuestionBankTable {
 /** jsonb column: reads as T, writes JSON.stringify(...). */
 type JsonCol<T> = ColumnType<T, string | undefined, string>;
 
+export type ExamStatus = 'draft' | 'ready' | 'running' | 'paused' | 'finished' | 'deleted';
+
 export interface ExamsTable {
   id: Uuid;
   tenant_id: Uuid;
@@ -202,7 +204,7 @@ export interface ExamsTable {
   bonus_student_ids: JsonCol<string[]>;
   show_wrong_answers_student_ids: JsonCol<string[]>;
   essay_graders: JsonCol<{ staffId: string; questionIds: string[] }[]>;
-  status: Generated<'draft' | 'ready' | 'running' | 'paused' | 'finished' | 'deleted'>;
+  status: Generated<ExamStatus>;
   questions_hash: string | null;
   essays_hash: string | null;
   question_count: Generated<number>;
@@ -307,6 +309,8 @@ export interface ExamResultSubmissionsTable {
   client_ts: RequiredTimestamp;
   received_at: Timestamp;
   actor_id: Uuid;
+  /** The exam's status when the submission was stored (R12). */
+  exam_status_at_receipt: ExamStatus;
 }
 
 /** NOT synced, append-only (SELECT, INSERT): essay grades; the latest (effective_ts, id) per question wins. */

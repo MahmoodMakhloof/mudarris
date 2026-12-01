@@ -43,14 +43,14 @@ describe('exam_result.submit', () => {
   };
   const resultRow = async (token: string, id: string) => (await feedAll(app, token)).changes.find((c) => c.entity === 'exam_results' && c.id === id);
 
-  /** A teacher, a group with two students and a 10-question one-mark MCQ exam (key: option 1), status `ready` unless given. */
-  async function setup(settings?: Record<string, unknown>, status: 'draft' | 'ready' = 'ready') {
+  /** A teacher, a group with two students and a 10-question one-mark MCQ exam (key: option 1), status `finished` unless given. */
+  async function setup(settings?: Record<string, unknown>, status: 'draft' | 'ready' | 'running' | 'finished' = 'finished') {
     const a = await signupTeacher(app, 'a@mail.com');
     const groupId = await seedGroup(app, a.accessToken);
     const s1 = await student(a.accessToken, groupId);
     const s2 = await student(a.accessToken, groupId);
     const bank = await seedQuestions(app, a.accessToken, Array.from({ length: 10 }, () => ({})));
-    // Out of draft by default: a draft exam's results are never family-visible (R5).
+    // Finished by default: only a finished exam's results are family-visible (R11).
     const examId = await seedExam(app, a.accessToken, { groupId, questions: bank, ...(settings ? { settings } : {}), ...(status === 'draft' ? {} : { status }) });
     const qids = bank.map((b) => examQuestionId(examId, b));
     return { a, groupId, s1, s2, examId, qids };
@@ -74,7 +74,8 @@ describe('exam_result.submit', () => {
       familyVisible: true, familyVisibleAt: expect.any(String), offRoster: false, unknownAnswerIds: [], tabSwitchCount: 0, timeTakenSeconds: 1800,
       startedAt: '2026-12-10T09:00:00.000Z', submittedAt: '2026-12-10T09:30:00.000Z', manualBonus: '0.00', bonus: '0.00', bonusEarned: '0.00',
     });
-    expect((row1?.data?.answers as { awardedMarks: string; isCorrect: boolean }[]).map((x) => x.awardedMarks)).toEqual([...Array(7).fill('1.00'), ...Array(3).fill('0.00')]);
+    const byQuestion = new Map((row1?.data?.answers as { questionId: string; awardedMarks: string }[]).map((x) => [x.questionId, x.awardedMarks]));
+    expect(qids.map((q) => byQuestion.get(q))).toEqual([...Array(7).fill('1.00'), ...Array(3).fill('0.00')]);
     expect(JSON.stringify(row1?.data)).not.toContain('correctOptions');
 
     const r2 = await one(a.accessToken, 'exam_result.submit', submit(examId, s2, { answers: answers(qids, 9) }));
@@ -170,9 +171,61 @@ describe('exam_result.submit', () => {
     expect(changed.rows).toHaveLength(1);
     expect(changed.rows[0].data).toMatchObject({
       reason: 'exam_result.submit',
-      before: { score: '7.00', percentage: '70.00', rank: 1 },
-      after: { score: '9.00', percentage: '90.00', rank: 1 },
+      before: { score: '7.00', percentage: '70.00' },
+      after: { score: '9.00', percentage: '90.00' },
+      familyVisible: true,
     });
+    // M3: rank is reranked after the audit is written, so the audit carries none.
+    expect(changed.rows[0].data.before).not.toHaveProperty('rank');
+    expect(changed.rows[0].data.after).not.toHaveProperty('rank');
+  });
+
+  it('R12: a draft test submission at a higher revision loses to the real run once the exam left draft', async () => {
+    const { a, s1, examId, qids } = await setup(undefined, 'draft');
+    const id = examResultId(examId, s1);
+    // While the exam is draft, the test submission counts (the teacher sees it).
+    expect(await one(a.accessToken, 'exam_result.submit', submit(examId, s1, { revision: 9, answers: answers(qids, 10) }))).toMatchObject({ status: 'applied', data: { score: '10.00' } });
+    expect((await tdb.owner.query('select exam_status_at_receipt from exam_result_submissions where result_id = $1', [id])).rows).toEqual([{ exam_status_at_receipt: 'draft' }]);
+    // Leaving draft drops it: the result is empty again.
+    expect(await one(a.accessToken, 'exam.set_status', { examId, status: 'ready' })).toMatchObject({ status: 'applied' });
+    expect((await resultRow(a.accessToken, id))?.data).toMatchObject({ status: null, score: '0.00', totalMarks: '0.00', answers: [], familyVisible: false, rank: null });
+    expect(await one(a.accessToken, 'exam.set_status', { examId, status: 'running' })).toMatchObject({ status: 'applied' });
+    expect(await one(a.accessToken, 'exam_result.submit', submit(examId, s1, { revision: 1, answers: answers(qids, 3) }))).toMatchObject({ status: 'applied', data: { score: '3.00' } });
+    expect(await one(a.accessToken, 'exam.set_status', { examId, status: 'finished' })).toMatchObject({ status: 'applied' });
+    const row = (await resultRow(a.accessToken, id))?.data;
+    expect(row).toMatchObject({ revision: 1, score: '3.00', percentage: '30.00', familyVisible: true, rank: 1 });
+    const real = await tdb.owner.query("select id from exam_result_submissions where result_id = $1 and exam_status_at_receipt = 'running'", [id]);
+    expect((await tdb.owner.query('select winning_submission_id from exam_results where id = $1', [id])).rows).toEqual([{ winning_submission_id: real.rows[0].id }]);
+  });
+
+  it('T6-m1: a re-serialised equivalent payload (other offsets, answer order) is a duplicate', async () => {
+    const { a, s1, examId, qids } = await setup();
+    const first = submit(examId, s1, {
+      answers: answers(qids, 4).map((x) => ({ ...x, answeredAt: '2026-12-10T09:10:00.000Z' })),
+      tabSwitches: [{ ts: '2026-12-10T09:01:00.000Z', event: 'hidden' }],
+    });
+    expect(await one(a.accessToken, 'exam_result.submit', first)).toMatchObject({ status: 'applied', data: { score: '4.00' } });
+    const seq = await lastSeq(a.tenantId);
+    const resent = submit(examId, s1, {
+      answers: answers(qids, 4).reverse().map((x) => ({ answeredAt: '2026-12-10T11:10:00+02:00', ...x, questionId: x.questionId.toUpperCase() })),
+      startedAt: '2026-12-10T11:00:00+02:00',
+      submittedAt: '2026-12-10T09:30:00Z',
+      tabSwitches: [{ event: 'hidden', ts: '2026-12-10T10:01:00.000+01:00' }],
+    });
+    expect(await one(a.accessToken, 'exam_result.submit', resent)).toMatchObject({ status: 'applied', data: { duplicate: true } });
+    expect(await lastSeq(a.tenantId)).toBe(seq);
+    expect((await tdb.owner.query('select count(*)::int as n from exam_result_submissions')).rows).toEqual([{ n: 1 }]);
+  });
+
+  it('T6-m2: offRoster is re-evaluated when the participants change', async () => {
+    const { a, examId, qids } = await setup(undefined, 'running');
+    const outsider = await student(a.accessToken);
+    expect(await one(a.accessToken, 'exam_result.submit', submit(examId, outsider, { answers: answers(qids, 2) }))).toMatchObject({ status: 'applied' });
+    expect((await resultRow(a.accessToken, examResultId(examId, outsider)))?.data).toMatchObject({ offRoster: true });
+    expect(await one(a.accessToken, 'exam.patch', { id: examId, fields: { participantStudentIds: [outsider] } })).toMatchObject({ status: 'applied' });
+    expect((await resultRow(a.accessToken, examResultId(examId, outsider)))?.data).toMatchObject({ offRoster: false, score: '2.00' });
+    expect(await one(a.accessToken, 'exam.patch', { id: examId, fields: { participantStudentIds: [] } })).toMatchObject({ status: 'applied' });
+    expect((await resultRow(a.accessToken, examResultId(examId, outsider)))?.data).toMatchObject({ offRoster: true });
   });
 
   it('blocked with 3 hidden tab switches: tabSwitchCount 3, not ranked, not family visible', async () => {

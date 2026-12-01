@@ -8,6 +8,7 @@ import { loadStudentViews } from '../../students/student.view';
 import type { AuditAction } from '../../audit/audit.service';
 import { examView, selectExams } from '../../exams/exam.view';
 import { refreshFamilyVisibility } from '../../exams/family-visibility';
+import { touchResults } from '../../exams/result.view';
 import { QUESTION_COLS, questionView } from '../../exams/question.view';
 import { Permission } from '../../permissions/permission.enum';
 import { CommandRegistry } from './command.registry';
@@ -100,6 +101,8 @@ const DELETERS: Record<string, Deleter> = {
         // A deleted exam's results are never family-visible (the shared rule ExamResults.recompute applies);
         // family_visible_at keeps the first-visible time. Grades and ranks are unchanged.
         await refreshFamilyVisibility(ctx.trx, id);
+        // R13: a deleted exam's results are redacted in the feed again; re-send them.
+        if (e.status === 'finished') await touchResults(ctx.trx, id);
         await audit(ctx, 'exam.deleted', 'exam', id, { before: examView(e) });
       }
       return id;

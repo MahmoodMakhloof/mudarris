@@ -347,6 +347,8 @@ Payload (strict): `{ "id": uuid, "fields": { ... } }`, at least one of the `exam
 
 Once the exam's status is not `draft`/`ready`, changing any of `kind`, `questionsPerStudent`, `essaysPerStudent`, `smartStudents`, `bonusStudentIds`, `shuffleQuestions`, `shuffleOptions` is `exam_locked` (sending the current value is not a change). Participants, graders, the show-wrong list, title, date and duration may always change.
 
+A change to `groupId`, `questionsPerStudent`, `essaysPerStudent`, `smartStudents`, `bonusStudentIds`, `shuffleQuestions`, `shuffleOptions` or `participantStudentIds` re-derives every existing result of the exam and re-ranks it (only results that change get a feed entry); each result's `offRoster` is re-evaluated against the new group and participants.
+
 Result: `applied`, `entityId = id`.
 Rejections: `validation_failed`, `forbidden`, `not_found`, `entity_deleted`, `exam_locked`.
 
@@ -356,12 +358,14 @@ Permission: `create_exams`
 
 Payload (strict): `{ "examId": uuid, "questions": [ { "bankQuestionId": uuid, "marks"?: marks string > 0, "bonus"?: boolean } ] }`, 0..300 distinct bank questions, in exam order.
 
-Requires status `draft` or `ready` (else `exam_locked`). Each bank question (non-deleted, of the tenant, else `not_found`) is **copied** into the exam (its snapshot, with the answer key) replacing the previous set; later bank edits do not change the exam. `marks` defaults to the question's `defaultMarks`. The exam question id is `examQuestionId(examId, bankQuestionId)` (see "Natural-key ids").
+Requires status `draft` or `ready` (else `exam_locked`; a deleted exam is `entity_deleted`). Each bank question (non-deleted, of the tenant, else `not_found`) is **copied** into the exam (its snapshot, with the answer key) replacing the previous set; later bank edits do not change the exam. `marks` defaults to the question's `defaultMarks`. The exam question id is `examQuestionId(examId, bankQuestionId)` (see "Natural-key ids").
 
-The snapshot never travels in the feed. The `exams` row gets `questionsHash`/`essaysHash` (sha256 of the question/essay file, see "Exam question files" under "Exams"), `questionCount` (all questions), `essayCount`, `bonusCount` and `marksPool` (sum of the marks of non-bonus, non-cancelled questions; at most `9999.99`, else `validation_failed`). When the result would produce the same files, nothing is written (no feed change). Bank questions newly added to the exam get `timesUsed + 1`.
+The snapshot never travels in the feed. The `exams` row gets `questionsHash`/`essaysHash` (sha256 of the question/essay file, see "Exam question files" under "Exams"), `questionCount` (all questions), `essayCount`, `bonusCount` and `marksPool` (sum of the marks of non-bonus questions, cancelled ones included, so it equals a result's `totalMarks` when every student gets every question; at most `9999.99`, else `validation_failed`). When the result would produce the same files, nothing is written (no feed change). Bank questions newly added to the exam get `timesUsed + 1`.
+
+Results already stored for the exam (a `ready` exam tried on devices) are re-derived against the new snapshot and re-ranked. **The new snapshot is copied from the bank again, so it discards earlier `exam.regrade` fixes** (keys set, questions cancelled): re-apply them after `exam.set_questions` if they are still wanted.
 
 Result: `applied`, `entityId = examId`.
-Rejections: `validation_failed`, `forbidden`, `not_found`, `exam_locked`.
+Rejections: `validation_failed`, `forbidden`, `not_found`, `entity_deleted`, `exam_locked`.
 
 ### `exam.set_status`
 
@@ -369,14 +373,17 @@ Permission: `run_exams`
 
 Payload (strict): `{ "examId": uuid, "status": "draft" | "ready" | "running" | "paused" | "finished" }`.
 
-Allowed: `draft ↔ ready`, `ready → running`, `running ↔ paused`, `running|paused → finished`, `finished → running`, and for `paper` exams also `ready → finished`. The current status is a no-op success (no write). Anything else, including any move of a deleted exam, is `invalid_transition`.
+Allowed: `draft ↔ ready`, `ready → running`, `running ↔ paused`, `running|paused → finished`, `finished → running`, and for `paper` exams also `ready → finished`. The current status is a no-op success (no write). Anything else is `invalid_transition`; any move of a deleted exam is `entity_deleted`.
 
 Every status change re-applies the family-visibility rule to the exam's results (see "Results" under "Exams"):
-moving out of `draft` makes its final, approved-or-essay-free results family-visible; moving back to `draft` hides
-them. Only results whose `familyVisible` flips get a feed entry.
+moving to `finished` makes its final, approved-or-essay-free results family-visible; moving away from `finished`
+(`finished → running`) hides them again. Moving into or out of `draft` re-derives every result, because submissions
+received while the exam was `draft` count only while it still is (see "Submissions, attempts and revisions").
+Only results whose row changes get a feed entry, except that moving into or out of `finished` re-sends **every**
+result of the exam (per-answer correctness is redacted in the feed unless the exam is `finished`, see "Results").
 
 Result: `applied`, `entityId = examId`.
-Rejections: `validation_failed`, `forbidden`, `not_found`, `invalid_transition`.
+Rejections: `validation_failed`, `forbidden`, `not_found`, `entity_deleted`, `invalid_transition`.
 
 ### `exam.regrade`
 
@@ -395,8 +402,8 @@ an unknown or other-tenant exam, or a question not in this exam, is `not_found`.
   earns every student its full marks; a cancelled essay needs no grade and counts in neither `essaysTotal` nor
   `essaysGraded`.
 
-The exam's `questionsHash`/`essaysHash`, `questionCount`, `essayCount`, `bonusCount` and `marksPool` are rebuilt, so
-devices see a new hash in the `exams` feed row and refetch the question files. Every result of the exam is then
+The exam's `questionsHash`/`essaysHash`, `questionCount`, `essayCount`, `bonusCount` and `marksPool` are rebuilt
+(`marksPool` counts cancelled questions, so a cancel or restore leaves it unchanged), so devices see a new hash in the `exams` feed row and refetch the question files. Every result of the exam is then
 re-derived and the exam re-ranked (only results whose grade changes get a feed entry). One `exam.regraded` audit
 records `{ questionId, action, changes: [ { studentId, before, after } ] }` listing only the changed results; each
 changed family-visible result also gets its own `exam_result.grade_changed` audit. An identical regrade (the same key,
@@ -433,12 +440,18 @@ An answer (strict): `questionId` (exam question id), and optionally `selectedOpt
 marking (`exam_result.record_paper`) may mark a numeric answer correct.
 
 **Student work is never refused**: the command applies for any tenant status, any exam status (a `draft` or deleted
-exam included) and a student outside the exam's group and participants (the result gets `offRoster: true`). It is
-rejected only for an unknown or other-tenant exam/student (`not_found`, identical either way), a schema failure or a
-missing permission.
+exam included) and a student outside the exam's group and participants (the result gets `offRoster: true`,
+re-evaluated whenever the result is re-derived). It is rejected only for an unknown or other-tenant exam/student
+(`not_found`, identical either way), a schema failure or a missing permission. The exam's status at receipt is
+stored with the submission: a submission received while the exam was `draft` (a teacher trying the exam on a real
+student's device) counts only while the exam is still `draft`, and is ignored once it leaves `draft`.
 
 Every distinct payload is stored (append-only) under the command id; the **same** payload resent under another
-command id (a LAN relay retry) is `applied` with `data: { "duplicate": true }` and changes nothing. The result row
+command id (a LAN relay retry) is `applied` with `data: { "duplicate": true }` and changes nothing. "Same" is
+judged on the canonical form: every timestamp re-written as UTC ISO with milliseconds (`2026-12-10T09:00:00.000Z`),
+answers sorted by `questionId`, absent optional keys as `null`/`[]`; the payload hash is the sha256 of that canonical
+JSON, so a re-serialised equivalent payload (another offset, key order or answer order) is a duplicate. The stored
+answers (and the feed's `answers`) are in `questionId` order. The result row
 (id `examResultId(examId, studentId)`, see "Natural-key ids") is then re-derived on the server from **all** stored
 submissions, whatever their arrival order: the winner is the max of (online over paper, `attempt`, `revision`,
 payload hash). So a stale lower revision arriving late is stored but never wins. Two different payloads with the
@@ -480,13 +493,16 @@ This is the only command that stores `numericMarkedCorrect`.
   applied and wins: online always beats paper.)
 - `overrideScore` when the student's question set contains a (non-cancelled) essay → `typed_score_with_essays`.
   Essay marks on paper are entered with `essay.grade`; the result then waits for `exam_result.approve` as usual.
+  A cancelled essay needs no grade, so it never blocks a typed score.
+- `overrideScore` above the student's total marks (the non-bonus questions of their set) → `marks_exceed_exam`
+  (a typo guard; extra marks go through `exam_result.set_bonus`).
 - Each entry is stored (append-only, id = the `commandId`) as a submission with `source: "paper"`, `attempt: 0`,
   `status: "submitted"` and `revision` = 1 + the result's highest paper revision, so the **last arrival wins** among
   paper entries (re-entering the same sheet is a new entry). The result is then re-derived and the exam re-ranked as
   for `exam_result.submit`, and an `exam_result.paper_recorded` audit records before/after.
 
 Result: `applied`, `entityId` = the result id, `data: { revision, status, score, totalMarks, percentage, essayState }`.
-Rejections: `validation_failed`, `forbidden`, `not_found`, `result_is_online`, `typed_score_with_essays`.
+Rejections: `validation_failed`, `forbidden`, `not_found`, `result_is_online`, `typed_score_with_essays`, `marks_exceed_exam`.
 
 ### `essay.grade`
 
@@ -1195,6 +1211,10 @@ the `attempt`, so the LAN server, the student's device and the API compute the s
   `attempt` (a new question set) and starts again at revision 0.
 - Every distinct payload is stored append-only under its command id. The winner is the max of (online over paper,
   `attempt`, `revision`, payload hash), so a stale snapshot never regresses a result in any arrival order.
+- **Draft try-outs:** each submission records the exam's status when it was received. Submissions received while the
+  exam was `draft` count only while the exam is still `draft`; once it leaves `draft` they are ignored (a result
+  with nothing else reads empty: `status: null`, zero marks), so a teacher testing a draft on a real student's
+  device never pollutes the real run, whatever its revision.
 - **Duplicate:** the same payload resent under another command id is `applied` with `data: { "duplicate": true }`, adds
   no feed entry and changes nothing. Two **different** payloads with the same `attempt` and `revision` are both
   stored; the larger payload hash wins and an `exam_result.divergent_submission` audit is written.
@@ -1245,8 +1265,9 @@ authentication.
 
 `exam_locked` (question set or selection settings changed after the exam left `draft`/`ready`),
 `invalid_transition` (`exam.set_status` move not allowed), `result_not_found` (no result for that exam and student),
-`not_an_essay`, `marks_exceed_question` (`essay.grade`), `result_is_online`, `typed_score_with_essays`
-(`exam_result.record_paper`). `exam.regrade` uses only the generic codes (`validation_failed` for a key that does not
+`not_an_essay`, `marks_exceed_question` (`essay.grade`), `result_is_online`, `typed_score_with_essays`,
+`marks_exceed_exam` (`exam_result.record_paper`). A deleted exam is the generic `entity_deleted` in `exam.patch`,
+`exam.set_questions`, `exam.set_status` and `exam.regrade`. `exam.regrade` uses only the generic codes (`validation_failed` for a key that does not
 fit the question type). `exam_result.approve` reports `essays_ungraded` and
 `result_not_found` per student in `data.skipped`, not as a rejection.
 
@@ -1259,13 +1280,20 @@ entry.
 
 - `essayState`: `none` when the student's set has no (non-cancelled) essay; `approved` when the result was approved
   for the current winning submission and every (non-cancelled) essay is graded; else `pending`.
-- `familyVisible` = status `submitted`/`timed_out`, `essayState` not `pending`, the exam neither `draft` nor deleted,
-  and `totalMarks` > 0. A teacher trying a draft exam on a real student's device never publishes to the family.
-  The same rule is re-applied when the exam's status changes or it is deleted.
-  `familyVisibleAt` is the first time it became visible and is kept afterwards.
+- `familyVisible` = status `submitted`/`timed_out`, `essayState` not `pending`, the exam `finished`, and
+  `totalMarks` > 0. An early finisher's result stays hidden while the exam runs (classmates must not learn the
+  answers from a family), and a teacher trying a draft exam on a real student's device never publishes to the
+  family. The same rule is re-applied when the exam's status changes or it is deleted: `finished → running` hides
+  the results again. `familyVisibleAt` is the first time it became visible and is kept afterwards.
+- **Per-answer correctness is redacted in the feed until the exam is `finished`:** while the exam is in any other
+  status, every non-essay answer in `exam_results.answers` carries `isCorrect: null`, `awardedMarks: null` and
+  `numericMarkedCorrect: null` (graders hold `view_results` during a run). Essay grades and every total (`score`,
+  `autoScore`, `percentage`, `rank`, …) are unchanged. Moving into or out of `finished` re-sends every result.
 - Families only ever see `familyVisible` results (and their answer photos); a result with essays therefore reaches
   the family only after `exam_result.approve`.
-- When a family-visible result's grade changes, an `exam_result.grade_changed` audit records before/after.
+- When a family-visible result's grade changes, an `exam_result.grade_changed` audit records `reason`, before/after
+  (`score`, `bonus`, `effectiveScore`, `totalMarks`, `percentage`, `essayState`; no `rank`, which is re-ranked after
+  the audit) and `familyVisible` (the after-state; notify a family only when it is `true`).
 
 ### Exam question files
 
@@ -1331,7 +1359,7 @@ it belongs to the tenant. It is not in the change feed (table `exam_lan_secrets`
 | Route | Permission | Response |
 |---|---|---|
 | `GET /exams/lan-secret` | `run_exams` | `200 { "current": { "version", "secret" }, "previous": { "version", "secret", "validUntil" } \| null }` |
-| `POST /exams/lan-secret/rotate` | `manage_settings` | `200`, same shape (after rotation) |
+| `POST /exams/lan-secret/rotate` | `manage_settings` | `200`, same shape (after rotation); without `run_exams` (and not the owner) the `secret` keys are omitted: `{ "current": { "version" }, "previous": { "version", "validUntil" } \| null }` |
 
 - `secret` is 32 random bytes as base64url (43 chars, no padding). Version 1 is created on the first `GET`.
 - Rotation retires the current version and creates `version + 1` atomically; concurrent rotations serialise
@@ -1339,6 +1367,8 @@ it belongs to the tenant. It is not in the change feed (table `exam_lan_secrets`
 - `previous` is the latest rotated-out version while `now < validUntil` (rotation time + **24 h**), else `null`. During
   that window the LAN server should accept proofs from either version.
 - Both responses carry `Cache-Control: no-store`; devices keep the secret only in secure storage.
+- Least privilege: only `run_exams` holders (and the owner) ever receive a secret. A settings manager without
+  `run_exams` rotates blind; the teacher app then re-reads it with `GET /exams/lan-secret`.
 - Proof: `hex(HMAC-SHA256(key, "mudarris-exam|v<version>|<nonce>"))`, lowercase hex, where `key` is the **32 decoded
   bytes** (not the base64url text). The API never verifies proofs; the LAN server does. Test vector: secret
   `AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8` (bytes 0..31), version `1`, nonce `n-123` →
@@ -1388,7 +1418,7 @@ Entity names are table names. "View permission": the permission the user needs t
 | `lessons` | `view_exams` | `id` | `id`, `subject`, `stage`, `gradeYear`, `term`, `name`, `sortOrder` |
 | `question_bank` | `create_exams` | `id` | `id`, `subject`, `stage`, `gradeYear`, `term`, `lessonId`, `type`, `text`, `textAr`, `imageId`, `optionCount`, `options`, `optionsAr`, `optionsInImage`, `correctOptions`, `acceptedAnswers` (the answer key: only `create_exams` holders receive this entity), `explanation`, `explanationImageId`, `difficulty`, `tags`, `defaultMarks` (marks string), `timesUsed`, `deletedAt` (ISO or null), `updatedAt` |
 | `exams` | `view_exams` | `id` | `id`, `groupId`, `kind`, `title`, `subject`, `term`, `examDate`, `durationMinutes`, `shuffleQuestions`, `shuffleOptions`, `allowBack`, `questionsPerStudent`, `essaysPerStudent`, `participantStudentIds`, `smartStudents`, `bonusStudentIds`, `showWrongAnswersStudentIds`, `essayGraders`, `status` (`draft`/`ready`/`running`/`paused`/`finished`/`deleted`), `questionsHash`, `essaysHash` (sha256 hex or null; see "Exam question files"), `questionCount`, `essayCount`, `bonusCount`, `marksPool` (marks string), `createdAt`, `updatedAt`. Never question content or answer keys |
-| `exam_results` | `view_results` | natural-key id (`examResultId`) | `id`, `examId`, `studentId`, the winning submission's `source` (`online`/`paper`), `attempt`, `revision`, `status` (`in_progress`/`submitted`/`timed_out`/`blocked`), `answers` (each answer as sent plus `isCorrect`, `awardedMarks` (marks string), `feedback`, `gradedBy`, `gradedAt`; null for an answer outside the student's set), `unknownAnswerIds`, `startedAt`, `submittedAt`, `timeTakenSeconds`, `blockedReason`, `tabSwitches`, `tabSwitchCount`, `offRoster`, `totalMarks`, `autoScore`, `essayScore`, `score`, `bonusEarned`, `manualBonus`, `bonus`, `effectiveScore` (marks strings; `effectiveScore` = score + bonus capped to 0..totalMarks), `percentage` (string `0.00`..`100.00`), `rank` (int or null), `essayState` (`none`/`pending`/`approved`), `essaysTotal`, `essaysGraded`, `approvedBy`, `approvedAt`, `familyVisible`, `familyVisibleAt` (first time visible), `updatedAt`. Never answer keys |
+| `exam_results` | `view_results` | natural-key id (`examResultId`) | `id`, `examId`, `studentId`, the winning submission's `source` (`online`/`paper`), `attempt`, `revision`, `status` (`in_progress`/`submitted`/`timed_out`/`blocked`), `answers` (in `questionId` order, each answer as sent plus `isCorrect`, `awardedMarks` (marks string), `feedback`, `gradedBy`, `gradedAt`; null for an answer outside the student's set; for a non-essay answer `isCorrect`, `awardedMarks` and `numericMarkedCorrect` are null until the exam is `finished`), `unknownAnswerIds`, `startedAt`, `submittedAt`, `timeTakenSeconds`, `blockedReason`, `tabSwitches`, `tabSwitchCount`, `offRoster`, `totalMarks`, `autoScore`, `essayScore`, `score`, `bonusEarned`, `manualBonus`, `bonus`, `effectiveScore` (marks strings; `effectiveScore` = score + bonus capped to 0..totalMarks), `percentage` (string `0.00`..`100.00`), `rank` (int or null), `essayState` (`none`/`pending`/`approved`), `essaysTotal`, `essaysGraded`, `approvedBy`, `approvedAt`, `familyVisible`, `familyVisibleAt` (first time visible), `updatedAt`. Never answer keys |
 | `teacher_profiles` | any staff | tenant id | `id`, `displayName`, `honorific`, `gender`, `subjects`, `gradesTaught`, `timezone`, `currency`, `contactPhone`, `slogan`, `bio`, `registrationOpen`, `billing` { `mode`, `billDay`, `halfMonthThreshold`, `graceDays`, `siblingDiscountPercent` (decimal string, 2 places), `exemptionReasons` }, plus `id` (= the tenant id, same as the entry's `id`) |
 | `teacher_links` | any staff | `id` | `id`, `platform`, `url`, `sortOrder` |
 | `attendance` | `view_attendance` | natural-key id | `id`, `studentId`, `groupId`, `date`, `status`, `notes`, `markedBy` |

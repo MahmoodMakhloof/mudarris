@@ -27,6 +27,35 @@ export interface GradeSnapshot {
 /** Statuses a rank may include (with no essay pending); the same set gates family visibility. */
 const FINAL = FINAL_STATUSES;
 
+/** A result with no eligible submission (R12): every derived column back to its empty value. */
+const EMPTY_RESULT = {
+  source: null,
+  attempt: null,
+  revision: null,
+  status: null,
+  winning_submission_id: null,
+  answers: '[]',
+  unknown_answer_ids: '[]',
+  started_at: null,
+  submitted_at: null,
+  time_taken_seconds: null,
+  blocked_reason: null,
+  tab_switches: '[]',
+  tab_switch_count: 0,
+  total_marks: '0.00',
+  auto_score: '0.00',
+  essay_score: '0.00',
+  score: '0.00',
+  bonus_earned: '0.00',
+  bonus: '0.00',
+  effective_score: '0.00',
+  percentage: '0.00',
+  essay_state: 'none',
+  essays_total: 0,
+  essays_graded: 0,
+  family_visible: false,
+} as const;
+
 /** numeric(7,2) reads back as "7.00"; normalise any DB marks text through bigint hundredths. */
 const marks = (s: string): string => formatMarks(parseMarks(s));
 
@@ -60,8 +89,11 @@ export class ExamResults {
   constructor(private readonly audit: AuditService) {}
 
   /**
-   * Re-derives one result from its ledgers. When a family-visible result's grade changes, audits
-   * `exam_result.grade_changed` with `reason` and before/after (rank as stored: rerank follows).
+   * Re-derives one result from its ledgers (and re-evaluates `off_roster` against the exam's current
+   * group and participants, T6-m2). Submissions received while the exam was draft count only while
+   * it still is (R12); with no eligible submission the result is reset to empty. When a
+   * family-visible result's grade changes, audits `exam_result.grade_changed` with `reason`,
+   * before/after (without rank: rerank runs after this, M3) and the after-state `familyVisible`.
    */
   async recompute(
     trx: Transaction<DB>,
@@ -79,9 +111,13 @@ export class ExamResults {
     if (!row) throw new CommandRejection('result_not_found', 'Result not found');
     const before = snapshotOf(row);
 
+    const exam = await trx.selectFrom('exams').select(['status', 'group_id', 'participant_student_ids']).where('id', '=', row.exam_id).executeTakeFirstOrThrow();
+    const student = await trx.selectFrom('students').select('group_id').where('id', '=', row.student_id).executeTakeFirst();
+    const offRoster = !exam.participant_student_ids.includes(row.student_id) && student?.group_id !== exam.group_id;
+
     const subs = await trx
       .selectFrom('exam_result_submissions')
-      .select(['id', 'source', 'attempt', 'revision', 'status', 'payload_hash', 'payload'])
+      .select(['id', 'source', 'attempt', 'revision', 'status', 'payload_hash', 'payload', 'exam_status_at_receipt'])
       .where('result_id', '=', resultId)
       .execute();
     const winner = pickSubmission(
@@ -95,10 +131,18 @@ export class ExamResults {
           payloadHash: s.payload_hash,
           answers: (s.payload.answers ?? []) as AnswerIn[],
           overrideScore: (s.payload.overrideScore as string | undefined) ?? null,
+          examStatusAtReceipt: s.exam_status_at_receipt,
         }),
       ),
+      exam.status,
     );
-    if (!winner) return { before, after: before };
+    if (!winner) {
+      // Nothing eligible (only draft-time submissions of an exam that left draft): an empty result.
+      await trx.updateTable('exam_results').set({ ...EMPTY_RESULT, off_roster: offRoster }).where('id', '=', resultId).execute();
+      const after: GradeSnapshot = { score: '0.00', bonus: '0.00', effectiveScore: '0.00', totalMarks: '0.00', percentage: '0.00', rank: before.rank, essayState: 'none' };
+      await this.auditGradeChange(trx, tenantId, actor, reason, row, before, after, false);
+      return { before, after };
+    }
     const payload = subs.find((s) => s.id === winner.id)!.payload as SubmissionPayload;
 
     const { examStatus, set, snapshot } = await this.studentSet(trx, row.exam_id, row.student_id, winner.attempt);
@@ -141,6 +185,7 @@ export class ExamResults {
         blocked_reason: payload.blockedReason ?? null,
         tab_switches: JSON.stringify(tabSwitches),
         tab_switch_count: tabSwitches.filter((t) => t.event === 'hidden').length,
+        off_roster: offRoster,
         total_marks: d.totalMarks,
         auto_score: d.autoScore,
         essay_score: d.essayScore,
@@ -169,17 +214,38 @@ export class ExamResults {
       rank: before.rank,
       essayState,
     };
-    if (row.family_visible && canonicalJson(after) !== canonicalJson(before)) {
-      await this.audit.record(trx, {
-        tenantId,
-        ...auditActor(actor),
-        action: 'exam_result.grade_changed',
-        entity: 'exam_result',
-        entityId: resultId,
-        data: { examId: row.exam_id, studentId: row.student_id, reason, before, after },
-      });
-    }
+    await this.auditGradeChange(trx, tenantId, actor, reason, row, before, after, visible);
     return { before, after };
+  }
+
+  /**
+   * `exam_result.grade_changed` (R6) when a family-visible result's grade changes. Rank is left out
+   * (M3: the exam is reranked after recompute, so the rank here would be stale); `familyVisible` is
+   * the after-state (T9-m4: the 2d notifier notifies only when it is true).
+   */
+  private async auditGradeChange(
+    trx: Transaction<DB>,
+    tenantId: string,
+    actor: AuditActor,
+    reason: string,
+    row: { id: string; exam_id: string; student_id: string; family_visible: boolean },
+    before: GradeSnapshot,
+    after: GradeSnapshot,
+    familyVisible: boolean,
+  ): Promise<void> {
+    const { rank: _b, ...b } = before;
+    const { rank: _a, ...a } = after;
+    void _b;
+    void _a;
+    if (!row.family_visible || canonicalJson(a) === canonicalJson(b)) return;
+    await this.audit.record(trx, {
+      tenantId,
+      ...auditActor(actor),
+      action: 'exam_result.grade_changed',
+      entity: 'exam_result',
+      entityId: row.id,
+      data: { examId: row.exam_id, studentId: row.student_id, reason, before: b, after: a, familyVisible },
+    });
   }
 
   /**

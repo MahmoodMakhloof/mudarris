@@ -45,13 +45,13 @@ describe('exam_result.record_paper', () => {
   };
   const resultRow = async (token: string, id: string) => (await feedAll(app, token)).changes.filter((c) => c.entity === 'exam_results' && c.id === id).at(-1);
 
-  /** 5 one-mark MCQs (key 1) and 1 one-mark numeric; `kind` paper unless given; status ready. */
+  /** 5 one-mark MCQs (key 1) and 1 one-mark numeric; `kind` paper unless given; status finished (R11: family-visible). */
   async function setup(kind: 'paper' | 'online' = 'paper') {
     const a = await signupTeacher(app, 'a@mail.com');
     const groupId = await seedGroup(app, a.accessToken);
     const sid = await student(a.accessToken, groupId);
     const bank = await seedQuestions(app, a.accessToken, [mcqSpec(), mcqSpec(), mcqSpec(), mcqSpec(), mcqSpec(), numericSpec()]);
-    const examId = await seedExam(app, a.accessToken, { groupId, kind, questions: bank, status: 'ready' });
+    const examId = await seedExam(app, a.accessToken, { groupId, kind, questions: bank, status: 'finished' });
     const qids = bank.map((b) => examQuestionId(examId, b));
     return { a, groupId, sid, examId, mcqs: qids.slice(0, 5), numeric: qids[5] };
   }
@@ -96,7 +96,7 @@ describe('exam_result.record_paper', () => {
     expect(r).toMatchObject({ status: 'applied', data: { score: '5.50', totalMarks: '6.00', percentage: '91.67' } });
 
     const [mcq, essay] = await seedQuestions(app, a.accessToken, [mcqSpec(), essaySpec({ defaultMarks: '4.00' })]);
-    const essayExam = await seedExam(app, a.accessToken, { groupId, kind: 'paper', questions: [mcq, essay], status: 'ready' });
+    const essayExam = await seedExam(app, a.accessToken, { groupId, kind: 'paper', questions: [mcq, essay], status: 'finished' });
     const answers = [{ questionId: examQuestionId(essayExam, mcq), selectedOption: 1 }];
     expect(await one(a.accessToken, 'exam_result.record_paper', { examId: essayExam, studentId: sid, answers, overrideScore: '3.00' })).toMatchObject({
       status: 'rejected',
@@ -111,6 +111,35 @@ describe('exam_result.record_paper', () => {
     });
     const g = await one(a.accessToken, 'essay.grade', { examId: essayExam, studentId: sid, questionId: examQuestionId(essayExam, essay), marks: '3.50' });
     expect(g).toMatchObject({ status: 'applied', data: { score: '4.50', essaysGraded: 1, familyVisible: false } });
+  });
+
+  it('R7: an overrideScore above the student total → marks_exceed_exam; equal to the total is accepted', async () => {
+    const { a, sid, examId, mcqs, numeric } = await setup();
+    expect(await one(a.accessToken, 'exam_result.record_paper', { examId, studentId: sid, answers: sheet(mcqs, numeric, 1, false), overrideScore: '6.01' })).toMatchObject({
+      status: 'rejected',
+      code: 'marks_exceed_exam',
+    });
+    expect(await count('exam_results where exam_id = $1', [examId])).toBe(0);
+    expect(await one(a.accessToken, 'exam_result.record_paper', { examId, studentId: sid, answers: [], overrideScore: '6.00' })).toMatchObject({
+      status: 'applied',
+      data: { score: '6.00', totalMarks: '6.00', percentage: '100.00' },
+    });
+  });
+
+  it('T8-m3 (R4): a cancelled essay never blocks a typed score', async () => {
+    const { a, groupId, sid } = await setup();
+    const [mcq, essay] = await seedQuestions(app, a.accessToken, [mcqSpec(), essaySpec({ defaultMarks: '4.00' })]);
+    const examId = await seedExam(app, a.accessToken, { groupId, kind: 'paper', questions: [mcq, essay], status: 'finished' });
+    expect(await one(a.accessToken, 'exam.regrade', { examId, questionId: examQuestionId(examId, essay), action: 'cancel' })).toMatchObject({ status: 'applied' });
+    const r = await one(a.accessToken, 'exam_result.record_paper', { examId, studentId: sid, answers: [], overrideScore: '4.50' });
+    expect(r).toMatchObject({ status: 'applied', data: { score: '4.50', totalMarks: '5.00', essayState: 'none' } });
+    expect((await resultRow(a.accessToken, examResultId(examId, sid)))!.data).toMatchObject({ familyVisible: true, essaysTotal: 0 });
+  });
+
+  it('R12: a paper entry stores the exam status at receipt', async () => {
+    const { a, sid, examId, mcqs, numeric } = await setup();
+    await one(a.accessToken, 'exam_result.record_paper', { examId, studentId: sid, answers: sheet(mcqs, numeric, 1, false) });
+    expect((await tdb.owner.query('select exam_status_at_receipt from exam_result_submissions')).rows).toEqual([{ exam_status_at_receipt: 'finished' }]);
   });
 
   it('a result whose winner is online → result_is_online; the online result is unchanged', async () => {

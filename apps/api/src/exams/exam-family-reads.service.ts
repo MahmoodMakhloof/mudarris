@@ -1,11 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { sql, type Transaction } from 'kysely';
-import { apiError } from '../common/api-error';
 import { CLOCK, type Clock } from '../common/clock';
 import type { DB } from '../db/schema';
 import type { FamilyAnswerRow, FamilyExamRow } from '../family/views/exam.view';
 import { stableGetWindow, TenantStorage } from '../storage/tenant-storage';
-import { type ResultView, resultView, selectResults } from './result.view';
 
 /** submittedAt, or (a paper entry has none) the first time the result became family-visible. */
 const SHOWN_AT = sql<Date | null>`coalesce(r.submitted_at, r.family_visible_at)`;
@@ -16,7 +14,8 @@ const SHOWN_MS = sql<Date | null>`date_trunc('milliseconds', coalesce(r.submitte
  * THE single family gate over exam results (Phase 2e routes must call this and never read
  * exam_results around it). Only `family_visible` rows exist for a family; that flag is derived by
  * isFamilyVisible (src/exams/family-visibility.ts): final status, no essay pending (approval
- * gating), exam neither draft nor deleted, totalMarks > 0.
+ * gating), a finished exam (R11), totalMarks > 0. Every method returns family shapes only, never
+ * the staff ResultView (M1).
  *
  * Signed URLs returned here go into ETag'd family bodies, so they use stableGetWindow (R1): the
  * same URL for every read inside the hour, valid at least 300 s after any read.
@@ -27,18 +26,6 @@ export class ExamFamilyReads {
     private readonly storage: TenantStorage,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
-
-  /** The student's family-visible results, newest submission first. */
-  async resultsForStudent(trx: Transaction<DB>, tenantId: string, studentId: string): Promise<ResultView[]> {
-    const rows = await selectResults(trx)
-      .where('tenant_id', '=', tenantId)
-      .where('student_id', '=', studentId)
-      .where('family_visible', '=', true)
-      .orderBy('submitted_at', (ob) => ob.desc().nullsLast())
-      .orderBy('id')
-      .execute();
-    return rows.map(resultView);
-  }
 
   /**
    * The student's family-visible results joined with their exams, newest first by `shownAt`
@@ -109,28 +96,6 @@ export class ExamFamilyReads {
     }));
     const urls = await this.signPhotos(tenantId, examId, studentId, ordered.flatMap(({ a }) => a.photoIds ?? []));
     return { row, answers, photoUrls: urls.map((u) => u.url) };
-  }
-
-  /** Signed read URLs of the student's answer photos for one exam; 404 not_found unless the result is family-visible. */
-  async answerPhotoUrls(
-    trx: Transaction<DB>,
-    tenantId: string,
-    studentId: string,
-    examId: string,
-    audience: 'family',
-  ): Promise<{ questionId: string; photoId: string; url: string; expiresAt: string }[]> {
-    void audience;
-    const r = await trx
-      .selectFrom('exam_results')
-      .select(['answers', 'family_visible'])
-      .where('tenant_id', '=', tenantId)
-      .where('exam_id', '=', examId)
-      .where('student_id', '=', studentId)
-      .executeTakeFirst();
-    if (!r || !r.family_visible) throw apiError(404, 'not_found', 'Result not found');
-    const photos = r.answers.flatMap((a) => (a.photoIds ?? []).map((photoId) => ({ questionId: a.questionId, photoId })));
-    const urls = await this.signPhotos(tenantId, examId, studentId, photos.map((p) => p.photoId));
-    return photos.map((p, i) => ({ ...p, ...urls[i] }));
   }
 
   /** The gate itself: family-visible results of the student, joined with their exam (family columns only). */
