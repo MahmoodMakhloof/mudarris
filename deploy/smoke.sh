@@ -50,6 +50,21 @@ DEV=$(jq -r .deviceToken <<<"$BODY")
 
 call "family me" 200 -H "authorization: Family $DEV" "$BASE/family/me" || exit 1
 
+# Money (Phase 2b): one payment through the sync command endpoint, then the month report.
+# The smoke student has no group (unbillable month): the payment is never refused, it lands on a 0.00 invoice
+# and becomes student credit.
+MONTH=$(date -u +%Y-%m)
+CMD_ID=$(uuidgen 2>/dev/null | tr 'A-Z' 'a-z' || cat /proc/sys/kernel/random/uuid)
+NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+call "payment.record" 200 "${J[@]}" "${AUTH[@]}" -X POST "$BASE/sync/commands" \
+  -d "$(jq -nc --arg id "$CMD_ID" --arg s "$SID" --arg m "$MONTH" --arg t "$NOW" \
+        '{commands:[{commandId:$id,type:"payment.record",payload:{studentId:$s,month:$m,amount:"100.00"},clientTs:$t}]}')" || exit 1
+[ "$(jq -r '.results[0].status' <<<"$BODY")" = applied ] || bad "payment.record applied" "$BODY"
+
+call "reports/money" 200 "${AUTH[@]}" "$BASE/reports/money?month=$MONTH" || exit 1
+[ "$(jq -r '.creditTotal' <<<"$BODY")" = "100.00" ] && [ "$(jq -r '.counts.invoices' <<<"$BODY")" = 1 ] \
+  || bad "reports/money values" "want creditTotal 100.00 and 1 invoice: $BODY"
+
 call "unauthenticated students rejected" 401 "$BASE/students" || true
 
 if [ "$fail" = 0 ]; then echo "SMOKE PASSED ($BASE)"; else echo "SMOKE FAILED ($BASE)"; exit 1; fi
