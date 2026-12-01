@@ -1,4 +1,4 @@
-import { deriveInvoiceState, displayStatus, LedgerEvent, reopenEffectiveTs, unseenVoidedEvents, voidedBy, voidedPaymentConflict } from './ledger';
+import { deriveInvoiceState, displayStatus, LedgerEvent, reopenEffectiveTs, unseenVoidedEvents, voidedBy, voidedPaymentConflict, withDerivedReopenTs } from './ledger';
 
 const at = (iso: string): Date => new Date(iso);
 const pay = (id: string, amount: bigint, ts: string): LedgerEvent => ({ id, kind: 'payment', amount, effectiveTs: at(ts) });
@@ -188,10 +188,12 @@ describe('voidedPaymentConflict (R13: per-event voided_payment)', () => {
     for (const order of permutations(events)) expect(voidedPaymentConflict(order, none)).toEqual({ amount: 0n, eventIds: [] });
   });
 
-  it('a reopen listing an event it did not void (event at or after it) does not count as seeing it', () => {
+  it('R15: a reopen listing an event later than its stored time moves past it, so the event is voided AND seen', () => {
     const late = pay('late', 7000n, '2026-11-01T10:30:00Z');
     const events = [late, ro('r1', '2026-11-01T10:00:00Z', ['late']), ro('r2', '2026-11-01T11:00:00Z', [])];
-    expect(voidedPaymentConflict(events, none)).toEqual({ amount: 7000n, eventIds: ['late'] });
+    for (const order of permutations(events)) expect(voidedPaymentConflict(order, none)).toEqual({ amount: 0n, eventIds: [] });
+    // Not listed by any reopen: flagged.
+    expect(voidedPaymentConflict([late, ro('r2', '2026-11-01T11:00:00Z', [])], none)).toEqual({ amount: 7000n, eventIds: ['late'] });
   });
 
   it('(5) acknowledged events stay out; a later voided event opens with only itself', () => {
@@ -223,5 +225,33 @@ describe('reopenEffectiveTs (R13)', () => {
     expect(reopenEffectiveTs(at('2026-11-01T08:00:00Z'), seen)).toEqual(at('2026-11-01T10:05:00.124Z'));
     expect(reopenEffectiveTs(at('2026-11-01T11:00:00Z'), seen)).toEqual(at('2026-11-01T11:00:00Z'));
     expect(reopenEffectiveTs(at('2026-11-01T11:00:00Z'), [])).toEqual(at('2026-11-01T11:00:00Z'));
+  });
+});
+
+describe('withDerivedReopenTs (R15: reopen time derived from the set)', () => {
+  const ro = (id: string, ts: string, seen: string[]): LedgerEvent => ({ id, kind: 'reopen', amount: null, effectiveTs: at(ts), seenEventIds: seen });
+  it('a seen event later than the stored reopen time moves the reopen past it, in every arrival order', () => {
+    const P = pay('p', 10000n, '2026-11-01T11:00:00Z');
+    const R = ro('r', '2026-11-01T10:00:00Z', ['p']);
+    expect(withDerivedReopenTs([P, R]).find((e) => e.id === 'r')!.effectiveTs).toEqual(at('2026-11-01T11:00:00.001Z'));
+    for (const order of permutations([P, R, pay('q', 5000n, '2026-11-01T12:00:00Z')])) {
+      expect(deriveInvoiceState(30000n, false, order)).toEqual({
+        collected: 5000n,
+        overpaid: 0n,
+        status: 'partial',
+        lastReopenTs: at('2026-11-01T11:00:00.001Z'),
+        countedIds: ['q'],
+      });
+      expect(voidedPaymentConflict(order, new Set())).toEqual({ amount: 0n, eventIds: [] });
+    }
+  });
+  it('unknown seen ids and reopen ids are ignored; the stored time is never lowered', () => {
+    const R = ro('r', '2026-11-01T10:00:00Z', ['nope', 'r0']);
+    const R0 = ro('r0', '2026-11-01T12:00:00Z', []);
+    expect(withDerivedReopenTs([R, R0, pay('p', 1n, '2026-11-01T09:00:00Z')]).map((e) => e.effectiveTs)).toEqual([
+      at('2026-11-01T10:00:00Z'),
+      at('2026-11-01T12:00:00Z'),
+      at('2026-11-01T09:00:00Z'),
+    ]);
   });
 });

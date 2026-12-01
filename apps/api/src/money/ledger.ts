@@ -46,8 +46,9 @@ function assertValidTimestamps(events: LedgerEvent[]): void {
   for (const e of events) msOf(e.effectiveTs, `${e.kind} event ${e.id}`);
 }
 
-export function deriveInvoiceState(net: bigint, cancelled: boolean, events: LedgerEvent[]): InvoiceState {
-  assertValidTimestamps(events);
+export function deriveInvoiceState(net: bigint, cancelled: boolean, input: LedgerEvent[]): InvoiceState {
+  assertValidTimestamps(input);
+  const events = withDerivedReopenTs(input);
   const lastReopenMs = latestReopenMs(events);
 
   const counted = events.filter((e) => isMoneyEvent(e) && (lastReopenMs === null || e.effectiveTs.getTime() >= lastReopenMs));
@@ -89,6 +90,7 @@ function latestReopenMs(events: LedgerEvent[]): number | null {
 /**
  * Ruling R13: the payment events a reopen voided that nobody knowingly voided and nobody put
  * back. A pure function of the event SET (every arrival order gives the same list):
+ * (reopen times are the derived ones, see withDerivedReopenTs)
  * - a `payment` event e (restore events included) is VOIDED iff e.effectiveTs < the latest reopen;
  * - SEEN iff some reopen R with e.effectiveTs < R.effectiveTs lists e.id in its seenEventIds
  *   (that device showed e as counted and voided it on purpose);
@@ -96,12 +98,13 @@ function latestReopenMs(events: LedgerEvent[]): number | null {
  * Returned: voided ∧ ¬seen ∧ ¬restored, sorted by id. Credits are never returned: a voided
  * credit is not lost money, it simply returns to the student's credit balance.
  */
-export function unseenVoidedEvents(events: LedgerEvent[]): LedgerEvent[] {
-  assertValidTimestamps(events);
+export function unseenVoidedEvents(input: LedgerEvent[]): LedgerEvent[] {
+  assertValidTimestamps(input);
+  for (const r of input) if (r.kind === 'reopen' && !r.seenEventIds) throw new Error(`Ledger reopen event ${r.id} has no seenEventIds`);
+  const events = withDerivedReopenTs(input);
   const last = latestReopenMs(events);
   if (last === null) return [];
   const reopens = events.filter((e) => e.kind === 'reopen');
-  for (const r of reopens) if (!r.seenEventIds) throw new Error(`Ledger reopen event ${r.id} has no seenEventIds`);
   const restored = new Set(events.filter((e) => e.kind === 'payment' && e.restoresEventId).map((e) => e.restoresEventId as string));
   const seen = (e: LedgerEvent) => reopens.some((r) => e.effectiveTs.getTime() < r.effectiveTs.getTime() && r.seenEventIds!.includes(e.id));
   return events
@@ -128,6 +131,23 @@ export function reopenEffectiveTs(clamped: Date, seen: readonly LedgerEvent[]): 
   let ms = msOf(clamped, 'reopen');
   for (const e of seen) ms = Math.max(ms, msOf(e.effectiveTs, `seen event ${e.id}`) + 1);
   return new Date(ms);
+}
+
+/**
+ * R15: every reopen with its effective time DERIVED from the event set: the stored (clamped
+ * client) time raised to 1 ms after the newest of its seen events present in the set
+ * (reopenEffectiveTs). A seen event that reaches the server after its reopen therefore still
+ * moves that reopen, so the result never depends on arrival order. Seen ids only ever name
+ * payment/credit events (never reopens), so this needs no iteration. Other events unchanged.
+ */
+export function withDerivedReopenTs(events: LedgerEvent[]): LedgerEvent[] {
+  const money = new Map(events.filter(isMoneyEvent).map((e) => [e.id, e]));
+  return events.map((e) => {
+    if (e.kind !== 'reopen' || !e.seenEventIds?.length) return e;
+    const seen = e.seenEventIds.flatMap((id) => money.get(id) ?? []);
+    const ts = reopenEffectiveTs(e.effectiveTs, seen);
+    return ts.getTime() === e.effectiveTs.getTime() ? e : { ...e, effectiveTs: ts };
+  });
 }
 
 /** Day number (days since epoch) of a YYYY-MM-DD calendar date. */

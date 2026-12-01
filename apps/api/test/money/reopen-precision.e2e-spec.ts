@@ -213,15 +213,36 @@ describe('reopen precision (R13): per-event voided_payment, restore and acknowle
     expect(await one(token, P)).toMatchObject({ status: 'applied', data: { collected: '120.00' } });
     const R = reopen(studentId, [P], '120.00', { clientTs: minutesAgo(121) });
     expect(await one(token, R)).toMatchObject({ status: 'applied', data: { collected: '0.00', status: 'pending' } });
+    // Stored: the clamped client time; the invoice's derived lastReopenTs is 1 ms after P (R15).
     const { rows } = await tdb.owner.query(
-      `select r.effective_ts - p.effective_ts as gap, r.seen_event_ids from payment_events r, payment_events p where r.id = $1 and p.id = $2`,
+      `select r.effective_ts as stored, i.last_reopen_ts - p.effective_ts as gap, r.seen_event_ids
+         from payment_events r, payment_events p, invoices i where r.id = $1 and p.id = $2 and i.id = r.invoice_id`,
       [R.commandId, P.commandId],
     );
-    expect(rows).toEqual([{ gap: { milliseconds: 1 }, seen_event_ids: [P.commandId] }]);
+    expect(rows).toEqual([{ stored: new Date(R.clientTs), gap: { milliseconds: 1 }, seen_event_ids: [P.commandId] }]);
     expect(await openVoided(studentId)).toEqual([]);
     // A payment after the reopen counts.
     expect(await one(token, pay(studentId, '300.00'))).toMatchObject({ status: 'applied', data: { collected: '300.00', status: 'paid' } });
     expect(await invoiceOf(tdb, a.tenantId, studentId, month)).toMatchObject({ collected: '300.00' });
+  });
+
+  it('R15: a seen payment that reaches the server after its reopen (with a later clock) is still voided and seen; both orders identical', async () => {
+    const states: string[] = [];
+    for (const order of [['R', 'P'], ['P', 'R']]) {
+      const { a, token, studentId } = await teacher();
+      // Device D (clock behind) recorded P and reopened having seen it; P's own clock time is later than R's.
+      const P = pay(studentId, '120.00', { clientTs: minutesAgo(1) });
+      const R = reopen(studentId, [P], '120.00', { clientTs: minutesAgo(30) });
+      const c: Record<string, CommandInput> = { P, R };
+      for (const k of order) expect(await one(token, c[k])).toMatchObject({ status: 'applied' });
+      const inv = (await invoiceOf(tdb, a.tenantId, studentId, month))!;
+      const pTs = (await tdb.owner.query('select effective_ts from payment_events where id = $1', [P.commandId])).rows[0].effective_ts as Date;
+      expect(inv).toMatchObject({ collected: '0.00', status: 'pending' });
+      expect(inv.last_reopen_ts!.getTime()).toBe(pTs.getTime() + 1);
+      expect(await openVoided(studentId)).toEqual([]);
+      states.push(JSON.stringify({ collected: inv.collected, status: inv.status, open: (await openVoided(studentId)).length }));
+    }
+    expect(new Set(states).size).toBe(1);
   });
 
   it('seenEventIds: required, ≤ 200 uuids, lowercased; ids of other invoices or unknown ids are stored but never raise the reopen time', async () => {

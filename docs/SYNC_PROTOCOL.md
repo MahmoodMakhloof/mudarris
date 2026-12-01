@@ -475,15 +475,19 @@ may be empty), optional `reason` (string, trimmed, max 500).
 **counted** when the user pressed reopen, built from **local state including the device's own outbox** (payments
 it recorded offline and has not sent yet: their event id is their commandId). Restore events it displayed count too.
 They are what the user knowingly voids. Ids are lowercased and de-duplicated and stored as sent on the event; an id
-that is not an event of this invoice (another invoice's, or one this server has not received yet) is ignored for the
-time below and logged (it still counts as "seen" if that event later turns out to be on this invoice). A mismatch
+that is not an event of this invoice when the reopen arrives (another invoice's, or one this server has not received
+yet) is logged, and takes full effect (time below and "seen") as soon as that event is on this invoice. A mismatch
 between `seenCollected` and the sum of the seen events is logged and audited (`seenSum`), never rejected.
 
-Appends a `kind: "reopen"` event (`id` = commandId, no amount, `seenCollected` and `seenEventIds` stored on the event) at
+Appends a `kind: "reopen"` event (`id` = commandId, no amount, `seenCollected` and `seenEventIds` stored on the
+event). The stored `effectiveTs` is the clamped client time `least(clientTs, server now + 5 minutes)`; the reopen's
+**ordering time is derived from the event set** every time the invoice is recomputed (R15):
 
-    effectiveTs = max(least(clientTs, server now + 5 minutes), newest effectiveTs of the seen events on this invoice + 1 ms)
+    reopenTs = max(stored effectiveTs, newest effectiveTs of its seen events present on this invoice + 1 ms)
 
-so a device whose clock runs behind still voids what it saw. A reopen at `R` voids every payment and credit of the
+so a device whose clock runs behind still voids what it saw, even when a seen event reaches the server after the
+reopen. The invoice's `lastReopenTs` is the latest derived `reopenTs` (it can be later than the reopen event's own
+`effectiveTs` in the feed); "counted" on the device always compares with the invoice's `lastReopenTs`. A reopen at `R` voids every payment and credit of the
 invoice with `effectiveTs < R`; events at or after `R` count; only the latest reopen matters for `collected`. If the
 invoice does not exist yet it is created first (`origin: "payment"`, like `payment.record`), so a reopen is never lost.
 
@@ -491,8 +495,9 @@ invoice does not exist yet it is created first (`origin: "payment"`, like `payme
 (never raised at arrival time), so every arrival order yields the same open conflicts. A `payment` event `e`
 (restore events included) is
 
-- **voided** iff `e.effectiveTs <` the invoice's latest reopen;
-- **seen** iff some reopen `R` with `e.effectiveTs < R.effectiveTs` lists `e` in its `seenEventIds`;
+- **voided** iff `e.effectiveTs <` the invoice's latest (derived) reopen time;
+- **seen** iff some reopen `R` with `e.effectiveTs <` R's derived time lists `e` in its `seenEventIds` (every listed
+  event of the invoice qualifies, since the derivation moves `R` past it);
 - **restored** iff a restore event points at it (`restoresEventId = e.id`);
 - **acknowledged** iff a resolved `acknowledged` voided_payment conflict of the invoice lists it.
 
@@ -803,8 +808,8 @@ details are under "Commands"; this section holds the rules that span them.
 
 Money is the one place the device clock matters. `payment.record`, `credit.apply`, `credit.refund` and
 `payment.reopen` order by `effectiveTs = least(clientTs, server now + 5 minutes)`: a clock running ahead cannot place
-an event in the future beyond five minutes. A reopen is also raised to 1 ms after the newest event it saw (a clock
-running behind still voids what it saw). Restore events (`money_conflict.resolve`) are the exception: they are
+an event in the future beyond five minutes. A reopen is also raised to 1 ms after the newest event it saw, derived
+from the event set (a clock running behind still voids what it saw; see `payment.reopen`). Restore events (`money_conflict.resolve`) are the exception: they are
 server-stamped (server now, or the latest reopen if later). A reopen at `R` voids the invoice's payment and credit events with `effectiveTs < R`; events
 at or after `R` count; only the latest reopen matters. Payments among themselves are sums and commute, so the
 invoice state is a pure function of its event set, whatever the arrival order.
@@ -852,7 +857,7 @@ collected), `adjustment_not_open` (confirm/dismiss a decided or superseded propo
 
 Permissions note: a role that has `edit_invoices` (reopen, resolve conflicts) also needs `view_payments` to see the
 `payment_events` and `money_conflicts` it acts on (and to build `seenEventIds`). The built-in presets that include
-`edit_invoices` should include `view_payments`; custom permission sets should be granted both. Money commands are never
+`edit_invoices` (`cashier`, `assistant`) include `view_payments`; custom permission sets should be granted both. Money commands are never
 rejected for tenant status or plan.
 
 ### Server-side behaviour

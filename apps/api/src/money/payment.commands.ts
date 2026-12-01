@@ -153,8 +153,11 @@ export class PaymentCommands implements OnModuleInit {
         this.logger.warn(`reopen ${ctx.commandId} (tenant ${tenantId}, invoice ${id}): seenCollected ${formatMoney(seenCollected)} != sum of seen events ${formatMoney(seenSum)}`);
       }
 
-      // effective_ts = max(clamped clientTs, newest seen event + 1 ms): a device clock behind still voids what it saw.
-      const effective = reopenEffectiveTs(await effectiveTs(trx, ctx.clientTs), seen);
+      // Stored: the clamped client time. The ledger derives the reopen's effective time from the event
+      // set (R15: max(stored, newest seen event present + 1 ms)), so a seen event arriving later still
+      // moves it; `effective` here is that derivation over what is present now (audit `voided`).
+      const clamped = await effectiveTs(trx, ctx.clientTs);
+      const effective = reopenEffectiveTs(clamped, seen);
       const voided = voidedBy(effective, events, inv.last_reopen_ts);
       await trx
         .insertInto('payment_events')
@@ -171,7 +174,7 @@ export class PaymentCommands implements OnModuleInit {
           seen_collected: p.seenCollected,
           seen_event_ids: JSON.stringify(seenIds),
           client_ts: ctx.clientTs,
-          effective_ts: effective,
+          effective_ts: clamped,
           actor_id: ctx.actor.sub,
         })
         .execute();
