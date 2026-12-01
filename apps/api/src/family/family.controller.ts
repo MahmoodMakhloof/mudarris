@@ -32,4 +32,20 @@ export class FamilyController {
     parseBody(z.object({}).strict(), query);
     return this.reads.teacher(req.family);
   }
+
+  @Get('student')
+  student(@Req() req: { family: FamilyContext }, @Query() query: unknown) {
+    parseBody(z.object({}).strict(), query);
+    return this.reads.student(req.family);
+  }
+
+  @Get('attendance')
+  attendance(@Req() req: { family: FamilyContext }, @Query() query: unknown) {
+    return this.reads.attendance(req.family, query);
+  }
+
+  @Get('homework')
+  homework(@Req() req: { family: FamilyContext }, @Query() query: unknown) {
+    return this.reads.homework(req.family, query);
+  }
 }
