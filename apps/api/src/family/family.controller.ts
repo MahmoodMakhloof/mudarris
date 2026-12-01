@@ -1,4 +1,4 @@
-import { Controller, Get, Query, Req, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Controller, Get, Param, Query, Req, UseGuards, UseInterceptors } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import { FamilyAuthenticated } from './family-auth.decorator';
 import type { FamilyContext } from './family-auth.guard';
@@ -8,6 +8,7 @@ import { FamilyService } from './family.service';
 import { FamilyReadService } from './family-read.service';
 import { parseBody } from '../common/validate';
 import { z } from 'zod';
+import { ParseUuidOr404Pipe } from '../common/uuid';
 
 /** Every route here requires a family device token (class-level guard); add new Family-data routes here. */
 // Decorators apply bottom-up: @FamilyAuthenticated (auth guard) is registered before the per-device throttle guard.
@@ -52,5 +53,15 @@ export class FamilyController {
   @Get('money')
   money(@Req() req: { family: FamilyContext }, @Query() query: unknown) {
     return this.reads.money(req.family, query);
+  }
+
+  @Get('exams')
+  exams(@Req() req: { family: FamilyContext }, @Query() query: unknown) {
+    return this.reads.examsList(req.family, query);
+  }
+
+  @Get('exams/:examId')
+  exam(@Req() req: { family: FamilyContext }, @Param('examId', new ParseUuidOr404Pipe('Exam')) examId: string) {
+    return this.reads.examDetail(req.family, examId);
   }
 }

@@ -16,6 +16,7 @@ import { subscriptionOf, type FamilySubscriptionView } from './views/money.stude
 import { displayStatus } from '../money/ledger';
 import { familyStudentView } from './views/student.view';
 import { familyTeacherView } from './views/teacher.view';
+import { FAMILY_EXAMS_SOURCE, type FamilyExamsSource } from './exams.source';
 
 export interface TenantReadContext {
   tz: string;
@@ -32,7 +33,34 @@ export class FamilyReadService {
   constructor(
     @Inject(KYSELY) private readonly db: Kysely<DB>,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(FAMILY_EXAMS_SOURCE) private readonly exams: FamilyExamsSource,
   ) {}
+
+  /** Exam results newest first, plus the last 10 graded percents (oldest first) for the trend chart. */
+  examsList(f: FamilyContext, query: unknown) {
+    const q = parseBody(
+      z.object({ limit: z.coerce.number().int().min(1).max(50).default(20), before: z.string().datetime().optional() }).strict(),
+      query,
+    );
+    return withTenant(this.db, f.tenantId, async (trx) => {
+      const items = await this.exams.list(trx, f, { limit: q.limit, before: q.before });
+      const recent = await this.exams.list(trx, f, { limit: 50 });
+      const trend = recent
+        .filter((e) => e.status === 'graded' && e.percent !== null)
+        .slice(0, 10)
+        .reverse()
+        .map((e) => ({ examId: e.examId, percent: e.percent as number }));
+      return { items, trend };
+    });
+  }
+
+  examDetail(f: FamilyContext, examId: string) {
+    return withTenant(this.db, f.tenantId, async (trx) => {
+      const d = await this.exams.detail(trx, f, examId);
+      if (!d) throw apiError(404, 'not_found', 'Exam not found');
+      return d;
+    });
+  }
 
   /** Teacher branding; identical for both scopes. */
   teacher(f: FamilyContext) {
