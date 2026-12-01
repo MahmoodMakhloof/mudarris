@@ -152,7 +152,7 @@ Notification-specific (exact values):
   - It goes only to students with attendance, homework or exam results that day.
   - The parent row adds the open dues lines. The student row never has amounts.
 - **Arabic copy** lives in code (`src/notifications/copy.ts`) and is pure.
-  - Honorific: `mister→مستر`, `ustaz→أستاذ`, `miss→مس`, `ustaza→أستاذة`. Teacher reference = `<honorific> <profile.display_name>`.
+  - Honorific: `mister→مستر`, `ustaz→أستاذ`, `miss→ميس`, `ustaza→أستاذة`. Teacher reference = `<honorific> <profile.display_name>`.
   - Verbs agree with the teacher's `gender`.
   - Western digits. Money is formatted with `formatMoney` plus ` ج.م`.
   - Month names: `يناير … ديسمبر` (Badawy list). Weekdays: `الأحد … السبت`.
