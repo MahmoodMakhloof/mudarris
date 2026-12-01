@@ -35,6 +35,8 @@ export interface MembershipsTable {
   role: 'owner' | 'supervisor' | 'cashier' | 'assistant';
   permissions: Generated<string[]>;
   status: Generated<'active' | 'disabled'>;
+  /** Staff alerts bell: alerts created after this are unread. */
+  alerts_seen_at: NullableTimestamp;
 }
 
 export interface RefreshTokensTable {
@@ -96,6 +98,12 @@ export interface TeacherProfilesTable {
   sibling_discount_percent: ColumnType<string, number | string | undefined, number | string>;
   /** jsonb: write JSON.stringify(...). */
   exemption_reasons: ColumnType<{ key: string; label: string }[], string | undefined, string>;
+  /** Phase 2d: daily family summary at this tenant-local hour (0-23). */
+  daily_summary_enabled: Generated<boolean>;
+  daily_summary_hour: Generated<number>;
+  /** Phase 2d: push quiet hours, tenant-local 0-23; both null or both set, start <> end; may wrap midnight. */
+  quiet_hours_start: number | null;
+  quiet_hours_end: number | null;
   /** Server time; stamped by the sync_touch_updated_at trigger. */
   updated_at: Timestamp;
 }
@@ -406,6 +414,62 @@ export interface FamilyDevicesTable {
   device_name: string | null;
   last_seen_at: NullableTimestamp;
   revoked_at: NullableTimestamp;
+  /** Phase 2d: FCM token; NULL = in-app only. Cleared everywhere by prune_push_token. */
+  push_token: string | null;
+  push_token_updated_at: NullableTimestamp;
+  muted_kinds: Generated<string[]>;
+  notifications_seen_at: NullableTimestamp;
+}
+
+export type NotificationRecipient = 'family' | 'staff';
+export type NotificationAudience = 'parent' | 'student' | 'both';
+export type DeliveryStatus = 'pending' | 'sent' | 'dead' | 'failed' | 'expired' | 'skipped';
+export type DeliveryTarget = 'family_device' | 'staff_device';
+
+/** Append-only for mudarris_app (SELECT, INSERT). Family rows: student_id + audience; staff rows: permission. */
+export interface NotificationsTable {
+  id: Uuid;
+  tenant_id: Uuid;
+  recipient: NotificationRecipient;
+  student_id: Uuid | null;
+  audience: NotificationAudience | null;
+  permission: string | null;
+  kind: string;
+  title: string;
+  body: string;
+  /** jsonb object: write JSON.stringify(...). Never carries amounts. */
+  data: ColumnType<Record<string, unknown>, string | undefined, string>;
+  contains_money: Generated<boolean>;
+  dedupe_key: string;
+  created_at: Timestamp;
+}
+
+export interface NotificationDeliveriesTable {
+  id: Uuid;
+  tenant_id: Uuid;
+  notification_id: Uuid;
+  target: DeliveryTarget;
+  /** family_devices.id or staff_devices.id (polymorphic, no FK). */
+  device_id: Uuid;
+  status: Generated<DeliveryStatus>;
+  attempts: Generated<number>;
+  next_attempt_at: Timestamp;
+  claim_id: Uuid | null;
+  claimed_until: NullableTimestamp;
+  sent_at: NullableTimestamp;
+  last_error: string | null;
+  created_at: Timestamp;
+}
+
+export interface StaffDevicesTable {
+  id: Uuid;
+  tenant_id: Uuid;
+  user_id: Uuid;
+  push_token: string;
+  platform: Generated<'android'>;
+  device_name: string | null;
+  created_at: Timestamp;
+  updated_at: Timestamp;
 }
 
 export interface AuditLogTable {
@@ -600,6 +664,9 @@ export interface DB {
   pending_registrations: PendingRegistrationsTable;
   access_codes: AccessCodesTable;
   family_devices: FamilyDevicesTable;
+  notifications: NotificationsTable;
+  notification_deliveries: NotificationDeliveriesTable;
+  staff_devices: StaffDevicesTable;
   audit_log: AuditLogTable;
   tenant_sync_state: TenantSyncStateTable;
   sync_changes: SyncChangesTable;

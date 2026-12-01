@@ -41,6 +41,10 @@ const APP_GRANTS: Record<string, string[]> = {
   exam_result_submissions: ['SELECT', 'INSERT'],
   essay_grade_events: ['SELECT', 'INSERT'],
   exam_lan_secrets: ['SELECT', 'INSERT', 'UPDATE'],
+  // Phase 2d (notifications). notifications is append-only for the app: deletion only via the retention definer.
+  notifications: ['SELECT', 'INSERT'],
+  notification_deliveries: ['SELECT', 'INSERT', 'UPDATE'],
+  staff_devices: CRUD,
 };
 /** Tenant tables deliberately outside the change feed. Every other tenant table must be synced. */
 const NOT_SYNCED = ['memberships', 'access_codes', 'family_devices', 'audit_log', 'tenant_sync_state', 'sync_changes', 'sync_commands', 'lesson_aliases',
@@ -49,7 +53,9 @@ const NOT_SYNCED = ['memberships', 'access_codes', 'family_devices', 'audit_log'
   // Append-only result ledgers: the exam_results row carries the derived winner (devices never need the history).
   'exam_result_submissions', 'essay_grade_events',
   // Per-tenant LAN exam HMAC secret: served only by GET /exams/lan-secret (run_exams), never to the feed.
-  'exam_lan_secrets'];
+  'exam_lan_secrets',
+  // Notification outbox, push deliveries and staff push devices: served by their own routes and the push worker.
+  'notifications', 'notification_deliveries', 'staff_devices'];
 
 describe('migrations', () => {
   let db: TestDb;
@@ -169,6 +175,51 @@ describe('migrations', () => {
     const actual = Object.fromEntries(rows.map((r) => [r.relname, [...r.privs].sort()]));
     const expected = Object.fromEntries(Object.entries(APP_GRANTS).map(([t, p]) => [t, [...p].sort()]));
     expect(actual).toEqual(expected);
+  });
+
+  it('every SECURITY DEFINER function pins search_path, is not executable by PUBLIC, and is executable by mudarris_app', async () => {
+    const { rows } = await db.owner.query(
+      `select p.proname,
+              coalesce(p.proconfig, '{}') as config,
+              has_function_privilege('mudarris_app', p.oid, 'EXECUTE') as app_exec,
+              exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+                      where a.grantee = 0 and a.privilege_type = 'EXECUTE') as public_exec
+       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'public' and p.prosecdef
+       order by p.proname`,
+    );
+    expect(rows.map((r) => r.proname)).toEqual(expect.arrayContaining(['claim_notification_deliveries', 'prune_push_token', 'redeem_lookup']));
+    for (const r of rows) {
+      expect({ fn: r.proname, config: r.config, app: r.app_exec, pub: r.public_exec }).toEqual({
+        fn: r.proname,
+        config: ['search_path=public, pg_temp'],
+        app: true,
+        pub: false,
+      });
+    }
+  });
+
+  it('notifications is append-only for the app role: UPDATE and DELETE fail with 42501', async () => {
+    const [t, n] = [randomUUID(), randomUUID()];
+    await db.owner.query('insert into tenants(id, display_name) values ($1, $2)', [t, 'T']);
+    const client = await db.app.connect();
+    try {
+      await client.query('begin');
+      await client.query("select set_config('app.tenant_id', $1, true)", [t]);
+      await client.query(
+        "insert into notifications(id, tenant_id, recipient, permission, kind, title, body, dedupe_key) values ($1, $2, 'staff', 'view_students', 'pending_registration', 't', 'b', 'k')",
+        [n, t],
+      );
+      await client.query('savepoint s');
+      await expect(client.query("update notifications set title = 'x'")).rejects.toMatchObject({ code: '42501' });
+      await client.query('rollback to savepoint s');
+      await expect(client.query('delete from notifications')).rejects.toMatchObject({ code: '42501' });
+      await client.query('rollback to savepoint s');
+      expect((await client.query('select title from notifications')).rows).toEqual([{ title: 't' }]);
+      await client.query('commit');
+    } finally {
+      client.release();
+    }
   });
 
   it('payment_events is append-only for the app role: UPDATE and DELETE fail with 42501', async () => {

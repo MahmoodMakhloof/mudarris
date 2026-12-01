@@ -10,7 +10,8 @@ export const RESERVED_SLUGS = [
   'admin', 'api', 'app', 'www', 'login', 'signup', 'pricing', 'register', 'help', 'support', 'static', 'assets', '_next', 'mudarris',
 ];
 
-type ProfileRow = Selectable<TeacherProfilesTable>;
+/** The columns SELECT_PROFILE reads (the feed view); Phase 2d columns are mapped in Task 4. */
+type ProfileRow = Pick<Selectable<TeacherProfilesTable>, (typeof SELECT_PROFILE)[number]>;
 type LinkRow = Selectable<TeacherLinksTable>;
 
 /** The profile as the change feed carries it (id = tenant id); GET /profile adds slug and links. */
