@@ -635,7 +635,10 @@ the group must exist in the tenant; a **soft-deleted student and a deleted (or a
 accepted** (offline work is never lost; the row stays visible in the feed).
 
 Side effect: the student's per-session invoice of `monthOf(date)` follows the attendance (see Per-session invoices).
-A money failure never rejects the mark.
+A money failure never rejects the mark. The mark also notifies the student's family (`attendance_present` for
+`present`/`late`, `attendance_absent` for `absent`; parent and student devices; once per row and status), except for
+a soft-deleted student or a `date` more than 2 days before tenant-local today. A notification failure never rejects
+the mark.
 
 Result: `applied`, `entityId` = the natural-key id.
 Rejections: `validation_failed` (including date more than one day ahead), `forbidden`, `not_found` (student or group).
@@ -659,6 +662,10 @@ Permission: `mark_homework`
 
 Same as `attendance.mark` (same payload, natural key, last-arrival-wins, notes overwrite, date rule) with
 `kind = homework` in the id derivation and `status` one of `not_submitted`, `done`, `not_done`, `late`.
+
+Side effect: notifies the student's family (`homework`; parent and student devices; once per row and status), with
+the same exceptions as `attendance.mark` (soft-deleted student, `date` more than 2 days back). A notification failure
+never rejects the mark.
 
 Result: `applied`, `entityId` = the natural-key id.
 Rejections: `validation_failed`, `forbidden`, `not_found`.
@@ -732,6 +739,10 @@ does not count; unless a later reopen listed it as seen, it joins the invoice's 
 
 The invoice is then re-derived from all its events (`payment.recorded` audit with `before`/`after`). Two devices
 paying the same invoice offline both count (sums are commutative); arrival order never changes the result.
+
+Side effect: a **counted** payment notifies the student's parent devices only (`payment_recorded`, with the amount and
+the remaining balance; once per payment event). A payment that does not count, or one for a soft-deleted student, is
+not notified. A notification failure never rejects the payment.
 
 Constraints: `month` from `2020-01` up to the tenant's current month + 2 (profile time zone). The student must exist
 in the tenant (soft-deleted students are accepted).

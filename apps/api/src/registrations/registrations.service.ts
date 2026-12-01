@@ -8,6 +8,8 @@ import { newId } from '../common/ids';
 import { parseBody } from '../common/validate';
 import { ENV, type Env } from '../config/env.module';
 import { KYSELY } from '../db/kysely';
+import { copy } from '../notifications/copy';
+import { NotificationService } from '../notifications/notification.service';
 import type { DB } from '../db/schema';
 import { RateLimiter, rateLimited } from '../rate-limit/rate-limiter';
 import { SyncWriter } from '../sync/sync-writer';
@@ -53,6 +55,7 @@ export class RegistrationsService {
     @Inject(TURNSTILE_VERIFIER) private readonly turnstile: TurnstileVerifier,
     private readonly limiter: RateLimiter,
     private readonly writer: SyncWriter,
+    private readonly notifications: NotificationService,
   ) {}
 
   /** Slug -> tenant id (the tenants table is global, outside RLS); null when unknown. */
@@ -131,10 +134,11 @@ export class RegistrationsService {
         if (Number(waiting.n) >= MAX_PENDING_PER_PARENT_PHONE) return 'too_many' as const;
         // Only rows actually created count against the tenant's hourly budget (bots/duplicates never do).
         if (await this.limiter.hit(`reg:t:${p.tenantId}`, 60, 3600_000)) return 'limited' as const;
+        const id = newId();
         await trx
           .insertInto('pending_registrations')
           .values({
-            id: newId(),
+            id,
             tenant_id: p.tenantId,
             name: b.name,
             name_norm: nameNorm,
@@ -145,6 +149,20 @@ export class RegistrationsService {
             exemption_reason: b.exemptionReason || null,
           })
           .execute();
+        // Staff alert in the same transaction: a failure rolls the registration back (500, or 400 for a
+        // 23514 below); this public route has nothing queued client-side to lose.
+        await this.notifications.enqueue(
+          trx,
+          p.tenantId,
+          {
+            recipient: 'staff',
+            kind: 'pending_registration',
+            rendered: copy.pendingRegistration({ name: b.name, gradeYear: b.gradeYear }),
+            data: { registrationId: id },
+            dedupeKey: `pending_registration|${id}`,
+          },
+          new Date(this.clock()),
+        );
         return 'created' as const;
       })
       .catch((err: unknown) => {

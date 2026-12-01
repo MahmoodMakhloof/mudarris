@@ -2,7 +2,10 @@ import { Logger, Module } from '@nestjs/common';
 import { CLOCK } from '../common/clock';
 import { ENV, type Env } from '../config/env.module';
 import { ExamsModule } from '../exams/exams.module';
+import { MoneyModule } from '../money/money.module';
 import { SyncModule } from '../sync/sync.module';
+import { ExamResultNotifier } from './exam-result-notifier';
+import { NotificationHooks } from './notification.hooks';
 import { NotificationService } from './notification.service';
 import { FcmHttpV1Sender, type FcmServiceAccount } from './push/fcm-sender';
 import { LogPushSender } from './push/log-sender';
@@ -22,16 +25,18 @@ function pushSenderFactory(env: Env): PushSender {
   return new LogPushSender();
 }
 
-/** Phase 2d notifications. ExamsModule never imports this module (no cycle). */
+/** Phase 2d notifications. ExamsModule and MoneyModule never import this module (no cycle). */
 @Module({
-  imports: [SyncModule, ExamsModule],
+  imports: [SyncModule, ExamsModule, MoneyModule],
   providers: [
     NotificationService,
+    NotificationHooks,
+    ExamResultNotifier,
     PushWorker,
     PushScheduler,
     { provide: PUSH_SENDER, inject: [ENV], useFactory: pushSenderFactory },
     { provide: CLOCK, useValue: () => Date.now() },
   ],
-  exports: [NotificationService, PushWorker, PUSH_SENDER],
+  exports: [NotificationService, ExamResultNotifier, PushWorker, PUSH_SENDER],
 })
 export class NotificationsModule {}

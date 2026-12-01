@@ -14,7 +14,6 @@ import { buildExamFile, examSummary, loadSnapshot, type SnapshotQuestion } from 
 import { ExamResults } from './exam-results.service';
 import { type ExamView, examView, selectExams } from './exam.view';
 import { touchResults } from './result.view';
-import { refreshFamilyVisibility } from './family-visibility';
 import { formatMarks, parseMarks, zPositiveMarks } from './marks';
 import { normalizeNumeric } from './numeric-answer';
 
@@ -367,8 +366,8 @@ export class ExamCommands implements OnModuleInit {
           // R12: draft-time submissions count only while the exam is draft, so crossing that line re-derives every result.
           await this.results.recomputeExam(ctx.trx, ctx.tenantId, p.examId, { type: 'staff', id: ctx.actor.sub }, 'exam.set_status');
         } else {
-          // R11: results are family-visible only while the exam is finished.
-          await refreshFamilyVisibility(ctx.trx, p.examId);
+          // R11: results are family-visible only while the exam is finished (newly shown rows notify, 2d).
+          await this.results.refreshVisibility(ctx.trx, ctx.tenantId, p.examId);
         }
         // R13: the feed redacts per-answer correctness unless the exam is finished; re-send every result when that flips.
         if ((exam.status === 'finished') !== (p.status === 'finished')) await touchResults(ctx.trx, p.examId);

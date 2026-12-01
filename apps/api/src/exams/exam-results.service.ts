@@ -7,7 +7,7 @@ import { type AuditActor, auditActor } from '../money/invoice-ledger.service';
 import { CommandRejection } from '../sync/commands/command.types';
 import { loadSnapshot } from './exam-files.service';
 import { type AnswerIn, competitionRanks, deriveResult, type GradedQuestion, latestGrades, pickSubmission, type Submission } from './grading';
-import { FINAL_STATUSES, isFamilyVisible } from './family-visibility';
+import { FINAL_STATUSES, isFamilyVisible, refreshFamilyVisibility } from './family-visibility';
 import { formatMarks, parseMarks } from './marks';
 import { studentQuestionSet } from './question-set';
 
@@ -23,6 +23,22 @@ export interface GradeSnapshot {
   rank: number | null;
   essayState: 'none' | 'pending' | 'approved';
 }
+
+/**
+ * A family-visible result appeared or changed grade (Phase 2d hook point, C2). `shown`: family_visible
+ * false -> true; `grade_changed`: visible before and after and the rank-free grade snapshot differs
+ * (exactly when `exam_result.grade_changed` carries `familyVisible: true`). A hidden or newly hidden
+ * result never produces one. `after` marks are normalised decimal strings.
+ */
+export interface ExamResultVisibleChange {
+  resultId: string;
+  examId: string;
+  studentId: string;
+  change: 'shown' | 'grade_changed';
+  after: { effectiveScore: string; totalMarks: string; percentage: string };
+}
+/** Runs inside the command transaction (and its savepoint): its writes commit or roll back with the command. */
+export type ExamResultListener = (trx: Transaction<DB>, tenantId: string, e: ExamResultVisibleChange) => Promise<void>;
 
 /** Statuses a rank may include (with no essay pending); the same set gates family visibility. */
 const FINAL = FINAL_STATUSES;
@@ -59,6 +75,15 @@ const EMPTY_RESULT = {
 /** numeric(7,2) reads back as "7.00"; normalise any DB marks text through bigint hundredths. */
 const marks = (s: string): string => formatMarks(parseMarks(s));
 
+/** The rank-free grade comparison (M3: rank is re-derived after recompute) shared by the audit and the listeners. */
+function gradeChanged(before: GradeSnapshot, after: GradeSnapshot): boolean {
+  const { rank: _b, ...b } = before;
+  const { rank: _a, ...a } = after;
+  void _b;
+  void _a;
+  return canonicalJson(a) !== canonicalJson(b);
+}
+
 type GradeRow = {
   score: string;
   bonus: string;
@@ -86,7 +111,46 @@ const snapshotOf = (r: GradeRow): GradeSnapshot => ({
  */
 @Injectable()
 export class ExamResults {
+  private readonly listeners: ExamResultListener[] = [];
+
   constructor(private readonly audit: AuditService) {}
+
+  /**
+   * Registered at module init (like CommandRegistry.afterApply); called in registration order. ExamsModule
+   * never imports the listener's module (NotificationsModule imports ExamsModule).
+   */
+  onVisibleChange(listener: ExamResultListener): void {
+    this.listeners.push(listener);
+  }
+
+  private async emit(trx: Transaction<DB>, tenantId: string, e: ExamResultVisibleChange): Promise<void> {
+    for (const l of this.listeners) await l(trx, tenantId, e);
+  }
+
+  /**
+   * refreshFamilyVisibility + the listeners (`shown`) for every row it turned visible (exam.set_status
+   * outside draft: R11, `running -> finished` publishes). Hiding never notifies.
+   */
+  async refreshVisibility(trx: Transaction<DB>, tenantId: string, examId: string): Promise<void> {
+    const { shown } = await refreshFamilyVisibility(trx, examId);
+    if (shown.length === 0 || this.listeners.length === 0) return;
+    const rows = await trx
+      .selectFrom('exam_results')
+      .select(['id', 'effective_score', 'total_marks', 'percentage'])
+      .where('id', 'in', shown.map((r) => r.id))
+      .execute();
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    for (const r of [...shown].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+      const g = byId.get(r.id)!;
+      await this.emit(trx, tenantId, {
+        resultId: r.id,
+        examId,
+        studentId: r.studentId,
+        change: 'shown',
+        after: { effectiveScore: marks(g.effective_score), totalMarks: marks(g.total_marks), percentage: marks(g.percentage) },
+      });
+    }
+  }
 
   /**
    * Re-derives one result from its ledgers (and re-evaluates `off_roster` against the exam's current
@@ -215,6 +279,15 @@ export class ExamResults {
       essayState,
     };
     await this.auditGradeChange(trx, tenantId, actor, reason, row, before, after, visible);
+    if (visible && (!row.family_visible || gradeChanged(before, after))) {
+      await this.emit(trx, tenantId, {
+        resultId: row.id,
+        examId: row.exam_id,
+        studentId: row.student_id,
+        change: row.family_visible ? 'grade_changed' : 'shown',
+        after: { effectiveScore: marks(after.effectiveScore), totalMarks: marks(after.totalMarks), percentage: marks(after.percentage) },
+      });
+    }
     return { before, after };
   }
 
@@ -233,11 +306,11 @@ export class ExamResults {
     after: GradeSnapshot,
     familyVisible: boolean,
   ): Promise<void> {
+    if (!row.family_visible || !gradeChanged(before, after)) return;
     const { rank: _b, ...b } = before;
     const { rank: _a, ...a } = after;
     void _b;
     void _a;
-    if (!row.family_visible || canonicalJson(a) === canonicalJson(b)) return;
     await this.audit.record(trx, {
       tenantId,
       ...auditActor(actor),

@@ -25,29 +25,31 @@ export function isFamilyVisible(r: { status: string | null; essayState: string; 
 /**
  * Re-applies isFamilyVisible to every result of the exam after an exam-level change (status, delete).
  * Grades are untouched; only rows whose visibility flips are written (no seq otherwise).
- * `family_visible_at` keeps the first-visible time.
+ * `family_visible_at` keeps the first-visible time. Returns the rows it turned visible (the 2d
+ * notification point: ExamResults.refreshVisibility tells its listeners).
  */
-export async function refreshFamilyVisibility(trx: Transaction<DB>, examId: string): Promise<void> {
+export async function refreshFamilyVisibility(trx: Transaction<DB>, examId: string): Promise<{ shown: { id: string; studentId: string }[] }> {
   const exam = await trx.selectFrom('exams').select('status').where('id', '=', examId).executeTakeFirst();
-  if (!exam) return;
+  if (!exam) return { shown: [] };
   const rows = await trx
     .selectFrom('exam_results')
-    .select(['id', 'status', 'essay_state', 'total_marks', 'family_visible'])
+    .select(['id', 'student_id', 'status', 'essay_state', 'total_marks', 'family_visible'])
     .where('exam_id', '=', examId)
     .execute();
-  const show: string[] = [];
+  const shown: { id: string; studentId: string }[] = [];
   const hide: string[] = [];
   for (const r of rows) {
     const v = isFamilyVisible({ status: r.status, essayState: r.essay_state, totalMarks: r.total_marks }, exam.status);
-    if (v && !r.family_visible) show.push(r.id);
+    if (v && !r.family_visible) shown.push({ id: r.id, studentId: r.student_id });
     if (!v && r.family_visible) hide.push(r.id);
   }
-  if (show.length) {
+  if (shown.length) {
     await trx
       .updateTable('exam_results')
       .set({ family_visible: true, family_visible_at: sql<Date>`coalesce(family_visible_at, now())` })
-      .where('id', 'in', show)
+      .where('id', 'in', shown.map((r) => r.id))
       .execute();
   }
   if (hide.length) await trx.updateTable('exam_results').set({ family_visible: false }).where('id', 'in', hide).execute();
+  return { shown };
 }

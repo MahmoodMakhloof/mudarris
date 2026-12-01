@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { CLOCK } from '../common/clock';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { StudentsModule } from '../students/students.module';
 import { SyncModule } from '../sync/sync.module';
 import { PublicRegistrationController } from './public-registration.controller';
@@ -8,7 +9,7 @@ import { RegistrationsService } from './registrations.service';
 import { CloudflareTurnstileVerifier, TURNSTILE_VERIFIER } from './turnstile';
 
 @Module({
-  imports: [SyncModule, StudentsModule],
+  imports: [SyncModule, StudentsModule, NotificationsModule],
   controllers: [PublicRegistrationController],
   providers: [
     RegistrationsService,

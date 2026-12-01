@@ -14,6 +14,10 @@ export type FamilyEnqueue = {
   data?: Record<string, string>;
   dedupeKey: string;
 };
+/** The quiet-hours part of `voice()`; pass it to `enqueue` to skip a second profile read. */
+export type QuietProfile = { timezone: string; quietStart: number | null; quietEnd: number | null };
+export type TeacherProfileVoice = TeacherVoice & QuietProfile;
+
 export type StaffEnqueue = {
   recipient: 'staff';
   kind: (typeof STAFF_KINDS)[number];
@@ -34,6 +38,8 @@ export class NotificationService {
     tenantId: string,
     n: FamilyEnqueue | StaffEnqueue,
     now: Date,
+    /** The tenant's `voice()` when the caller already read it (quiet hours come from it, no second read). */
+    profile?: QuietProfile,
   ): Promise<{ id: string; deliveries: number } | null> {
     // Money is parent-only. A violation is a programming bug (never a stored rejection); the DB CHECK is the backstop.
     if (n.rendered.containsMoney && (n.recipient !== 'family' || n.audience !== 'parent')) {
@@ -65,7 +71,7 @@ export class NotificationService {
     const devices = family ? await this.familyDevices(trx, tenantId, n) : await this.staffDevices(trx, tenantId, n);
     if (devices.length === 0) return { id: inserted.id, deliveries: 0 };
 
-    const release = await this.releaseAt(trx, tenantId, now);
+    const release = await this.releaseAt(trx, tenantId, now, profile);
     const target = family ? 'family_device' : 'staff_device';
     const rows = await trx
       .insertInto('notification_deliveries')
@@ -88,7 +94,7 @@ export class NotificationService {
   }
 
   /** Teacher voice (honorific, gender, display name, timezone, quiet hours) for templates; one query. */
-  async voice(trx: Transaction<DB>): Promise<TeacherVoice & { timezone: string; quietStart: number | null; quietEnd: number | null }> {
+  async voice(trx: Transaction<DB>): Promise<TeacherProfileVoice> {
     // RLS scopes teacher_profiles to the caller's tenant: exactly one row.
     const p = await trx
       .selectFrom('teacher_profiles')
@@ -135,12 +141,14 @@ export class NotificationService {
   }
 
   /** `now`, or the next local quiet_hours_end:00 when `now` falls in the tenant's quiet window. */
-  private async releaseAt(trx: Transaction<DB>, tenantId: string, now: Date): Promise<Date> {
-    const p = await trx
-      .selectFrom('teacher_profiles')
-      .select(['timezone', 'quiet_hours_start', 'quiet_hours_end'])
-      .where('tenant_id', '=', tenantId)
-      .executeTakeFirst();
+  private async releaseAt(trx: Transaction<DB>, tenantId: string, now: Date, profile?: QuietProfile): Promise<Date> {
+    const p = profile
+      ? { timezone: profile.timezone, quiet_hours_start: profile.quietStart, quiet_hours_end: profile.quietEnd }
+      : await trx
+          .selectFrom('teacher_profiles')
+          .select(['timezone', 'quiet_hours_start', 'quiet_hours_end'])
+          .where('tenant_id', '=', tenantId)
+          .executeTakeFirst();
     if (!p || p.quiet_hours_start === null || p.quiet_hours_end === null) return now;
     // quiet_hours_release returns NULL for a NULL zone, and next_attempt_at is NOT NULL: never pass one.
     if (!p.timezone) throw new Error('tenant profile has no timezone');
