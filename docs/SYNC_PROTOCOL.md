@@ -165,6 +165,10 @@ Some entities converge across offline devices through a key instead of a server-
 - **Exam questions** are keyed by `(examId, bankQuestionId)`:
   `id = uuidV5("exam_question|<examId lowercase>|<bankQuestionId lowercase>", namespace = a8e2c4d1-5b7f-4e93-8c16-2d9f0b3e7a54)`.
   Reference implementation: `examQuestionId` in `apps/api/src/exams/exam-ids.ts`.
+- **Exam results** are keyed by `(examId, studentId)`:
+  `id = uuidV5("exam_result|<examId lowercase>|<studentId lowercase>", namespace = a8e2c4d1-5b7f-4e93-8c16-2d9f0b3e7a54)`.
+  Reference implementation: `examResultId` in `apps/api/src/exams/exam-ids.ts`. It is the `exam_result.submit`
+  `entityId` and the `exam_results` feed id.
 
 ## Commands
 
@@ -369,6 +373,53 @@ Allowed: `draft ↔ ready`, `ready → running`, `running ↔ paused`, `running|
 Result: `applied`, `entityId = examId`.
 Rejections: `validation_failed`, `forbidden`, `not_found`, `invalid_transition`.
 
+### `exam_result.submit`
+
+Permission: `run_exams`
+
+Payload (strict):
+
+| Key | Type | Notes |
+|---|---|---|
+| `examId`, `studentId` | uuid | an exam / student of the tenant, **including** soft-deleted ones, else `not_found` |
+| `attempt` | int 0..20 | a retake is a new attempt (it gets a new question set) |
+| `revision` | int 0..1000000 | increases with every save of the same attempt |
+| `status` | `in_progress` / `submitted` / `timed_out` / `blocked` | |
+| `answers` | ≤ 300 answers, distinct `questionId` (else `validation_failed`) | see below |
+| `startedAt` | ISO timestamp | |
+| `submittedAt`? | ISO timestamp or null | |
+| `timeTakenSeconds`? | int 0..86400 or null | |
+| `blockedReason`? | string ≤ 300 or null | e.g. `left_app` |
+| `tabSwitches`? | ≤ 500 `{ ts: ISO timestamp, event: "hidden" \| "visible" }` | `tabSwitchCount` = the number of `hidden` events |
+
+An answer (strict): `questionId` (exam question id), and optionally `selectedOption` (int 0..5 or null),
+`numericAnswer` (string ≤ 40 or null), `textAnswer` (≤ 5000 or null), `photoIds` (≤ 10 distinct uuids),
+`answeredAt` (ISO or null). `numericMarkedCorrect` is accepted but ignored (stored as null): only a teacher's paper
+marking may mark a numeric answer correct.
+
+**Student work is never refused**: the command applies for any tenant status, any exam status (a `draft` or deleted
+exam included) and a student outside the exam's group and participants (the result gets `offRoster: true`). It is
+rejected only for an unknown or other-tenant exam/student (`not_found`, identical either way), a schema failure or a
+missing permission.
+
+Every distinct payload is stored (append-only) under the command id; the **same** payload resent under another
+command id (a LAN relay retry) is `applied` with `data: { "duplicate": true }` and changes nothing. The result row
+(id `examResultId(examId, studentId)`, see "Natural-key ids") is then re-derived on the server from **all** stored
+submissions, whatever their arrival order: the winner is the max of (online over paper, `attempt`, `revision`,
+payload hash). So a stale lower revision arriving late is stored but never wins. Two different payloads with the
+same `attempt` and `revision` are both stored, the larger payload hash wins and an
+`exam_result.divergent_submission` audit is written.
+
+Scoring uses the exam's frozen questions (never the bank) and the student's own question set for the winning
+`attempt` (random subset, essays, bonus). An answer to a question outside the student's set is kept unscored and
+listed in `unknownAnswerIds`. Ranks are competition ranks ("1224") on `percentage` over the exam's results with
+status `submitted`/`timed_out` and no essay pending; other results have `rank: null`. Any other result whose rank
+changes gets a new feed entry.
+
+Result: `applied`, `entityId` = the result id, `data: { status, score, totalMarks, percentage, essayState }`
+(marks/percentage strings).
+Rejections: `validation_failed`, `forbidden`, `not_found`.
+
 ### `profile.patch`
 
 Permission: `manage_settings`
@@ -491,7 +542,7 @@ Payload (strict): `{ "entity": "group" | "student" | "lesson" | "question" | "ex
 | `student` | `delete_students` | Soft delete: sets `deletedAt`; the student's access codes are deactivated and their family devices signed out in the same transaction. Already deleted is a no-op success. | `students` upsert with `deletedAt` set |
 | `lesson` | `create_exams` | Hard delete. `id` may be a lesson alias (see `lesson.create`); the canonical lesson is deleted. | `lessons` `op:"delete"` |
 | `question` | `create_exams` | Soft delete: sets `deletedAt`. Already deleted is a no-op success. Exam snapshots are unaffected. | `question_bank` upsert with `deletedAt` set |
-| `exam` | `create_exams` | Soft delete: `status` becomes `deleted`. Already deleted is a no-op success. Results and submissions are kept. | `exams` upsert with `status: "deleted"` |
+| `exam` | `create_exams` | Soft delete: `status` becomes `deleted`. Already deleted is a no-op success. Results and submissions are kept; its results stop being family-visible (`familyVisible: false`; scores and ranks unchanged). | `exams` upsert with `status: "deleted"`; an `exam_results` upsert for each result that was family-visible |
 
 Every delete is audited with the entity as it was before the delete.
 
@@ -979,6 +1030,19 @@ as `overdue`); `cancelled` is counted separately.
 `exam_locked` (question set or selection settings changed after the exam left `draft`/`ready`),
 `invalid_transition` (`exam.set_status` move not allowed).
 
+### Results
+
+An `exam_results` row is a server-derived cache: devices never write it directly. Every grade field is
+re-derived from the result's stored submissions, the exam's frozen questions, the essay grades and the manual bonus,
+so the same inputs give the same row in any arrival order, and a re-derivation that changes nothing adds no feed
+entry.
+
+- `essayState`: `none` when the student's set has no (non-cancelled) essay; `approved` when the result was approved
+  for the current winning submission; else `pending`.
+- `familyVisible` = status `submitted`/`timed_out`, `essayState` not `pending`, and the exam not deleted.
+  `familyVisibleAt` is the first time it became visible and is kept afterwards.
+- When a family-visible result's grade changes, an `exam_result.grade_changed` audit records before/after.
+
 ### Exam question files
 
 Exam questions (content and answer keys) are **never** in the change feed. Devices fetch them as JSON files through
@@ -1057,6 +1121,7 @@ Entity names are table names. "View permission": the permission the user needs t
 | `lessons` | `view_exams` | `id` | `id`, `subject`, `stage`, `gradeYear`, `term`, `name`, `sortOrder` |
 | `question_bank` | `create_exams` | `id` | `id`, `subject`, `stage`, `gradeYear`, `term`, `lessonId`, `type`, `text`, `textAr`, `imageId`, `optionCount`, `options`, `optionsAr`, `optionsInImage`, `correctOptions`, `acceptedAnswers` (the answer key: only `create_exams` holders receive this entity), `explanation`, `explanationImageId`, `difficulty`, `tags`, `defaultMarks` (marks string), `timesUsed`, `deletedAt` (ISO or null), `updatedAt` |
 | `exams` | `view_exams` | `id` | `id`, `groupId`, `kind`, `title`, `subject`, `term`, `examDate`, `durationMinutes`, `shuffleQuestions`, `shuffleOptions`, `allowBack`, `questionsPerStudent`, `essaysPerStudent`, `participantStudentIds`, `smartStudents`, `bonusStudentIds`, `showWrongAnswersStudentIds`, `essayGraders`, `status` (`draft`/`ready`/`running`/`paused`/`finished`/`deleted`), `questionsHash`, `essaysHash` (sha256 hex or null; see "Exam question files"), `questionCount`, `essayCount`, `bonusCount`, `marksPool` (marks string), `createdAt`, `updatedAt`. Never question content or answer keys |
+| `exam_results` | `view_results` | natural-key id (`examResultId`) | `id`, `examId`, `studentId`, the winning submission's `source` (`online`/`paper`), `attempt`, `revision`, `status` (`in_progress`/`submitted`/`timed_out`/`blocked`), `answers` (each answer as sent plus `isCorrect`, `awardedMarks` (marks string), `feedback`, `gradedBy`, `gradedAt`; null for an answer outside the student's set), `unknownAnswerIds`, `startedAt`, `submittedAt`, `timeTakenSeconds`, `blockedReason`, `tabSwitches`, `tabSwitchCount`, `offRoster`, `totalMarks`, `autoScore`, `essayScore`, `score`, `bonusEarned`, `manualBonus`, `bonus`, `effectiveScore` (marks strings; `effectiveScore` = score + bonus capped to 0..totalMarks), `percentage` (string `0.00`..`100.00`), `rank` (int or null), `essayState` (`none`/`pending`/`approved`), `essaysTotal`, `essaysGraded`, `approvedBy`, `approvedAt`, `familyVisible`, `familyVisibleAt` (first time visible), `updatedAt`. Never answer keys |
 | `teacher_profiles` | any staff | tenant id | `id`, `displayName`, `honorific`, `gender`, `subjects`, `gradesTaught`, `timezone`, `currency`, `contactPhone`, `slogan`, `bio`, `registrationOpen`, `billing` { `mode`, `billDay`, `halfMonthThreshold`, `graceDays`, `siblingDiscountPercent` (decimal string, 2 places), `exemptionReasons` }, plus `id` (= the tenant id, same as the entry's `id`) |
 | `teacher_links` | any staff | `id` | `id`, `platform`, `url`, `sortOrder` |
 | `attendance` | `view_attendance` | natural-key id | `id`, `studentId`, `groupId`, `date`, `status`, `notes`, `markedBy` |

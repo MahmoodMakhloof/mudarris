@@ -36,11 +36,17 @@ const APP_GRANTS: Record<string, string[]> = {
   question_bank: ['SELECT', 'INSERT', 'UPDATE'],
   exams: ['SELECT', 'INSERT', 'UPDATE'],
   exam_questions: CRUD,
+  exam_results: ['SELECT', 'INSERT', 'UPDATE'],
+  // Append-only ledgers: no UPDATE/DELETE, ever.
+  exam_result_submissions: ['SELECT', 'INSERT'],
+  essay_grade_events: ['SELECT', 'INSERT'],
 };
 /** Tenant tables deliberately outside the change feed. Every other tenant table must be synced. */
 const NOT_SYNCED = ['memberships', 'access_codes', 'family_devices', 'audit_log', 'tenant_sync_state', 'sync_changes', 'sync_commands', 'lesson_aliases',
   // Question snapshots (with answer keys) never travel in the general feed: served only as signed, content-addressed files.
-  'exam_questions'];
+  'exam_questions',
+  // Append-only result ledgers: the exam_results row carries the derived winner (devices never need the history).
+  'exam_result_submissions', 'essay_grade_events'];
 
 describe('migrations', () => {
   let db: TestDb;
@@ -186,6 +192,58 @@ describe('migrations', () => {
     } finally {
       client.release();
     }
+  });
+
+  it('exam_result_submissions and essay_grade_events are append-only for the app role: UPDATE and DELETE fail with 42501', async () => {
+    const [t, s, u, g, e, sub, ev] = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    const r = randomUUID();
+    await db.owner.query('insert into tenants(id, display_name) values ($1, $2)', [t, 'T']);
+    await db.owner.query("insert into staff_users(id, email, password_hash, display_name) values ($1,'p@x.com','h','U')", [u]);
+    await db.owner.query("insert into students(id, tenant_id, name, card_code) values ($1, $2, 's', 'c1')", [s, t]);
+    await db.owner.query("insert into groups(id, tenant_id, name, subject, stage, grade_year) values ($1, $2, 'G', 'Math', 'secondary', '1st_secondary')", [g, t]);
+    await db.owner.query("insert into exams(id, tenant_id, group_id, kind, title, subject, exam_date, duration_minutes) values ($1,$2,$3,'online','E','Math','2026-12-10',30)", [e, t, g]);
+    await db.owner.query('insert into exam_results(id, tenant_id, exam_id, student_id) values ($1,$2,$3,$4)', [r, t, e, s]);
+    const client = await db.app.connect();
+    try {
+      await client.query('begin');
+      await client.query("select set_config('app.tenant_id', $1, true)", [t]);
+      await client.query(
+        `insert into exam_result_submissions(id, tenant_id, result_id, source, attempt, revision, status, payload, payload_hash, client_ts, actor_id)
+         values ($1, $2, $3, 'online', 0, 1, 'submitted', '{}', $4, now(), $5)`,
+        [sub, t, r, 'a'.repeat(64), u],
+      );
+      await client.query(
+        `insert into essay_grade_events(id, tenant_id, result_id, question_id, marks, client_ts, effective_ts, actor_id)
+         values ($1, $2, $3, $4, 2, now(), now(), $5)`,
+        [ev, t, r, randomUUID(), u],
+      );
+      await client.query('savepoint s');
+      for (const q of [
+        "update exam_result_submissions set status = 'blocked'",
+        'delete from exam_result_submissions',
+        'update essay_grade_events set marks = 5',
+        'delete from essay_grade_events',
+      ]) {
+        await expect(client.query(q)).rejects.toMatchObject({ code: '42501' });
+        await client.query('rollback to savepoint s');
+      }
+      expect((await client.query('select status from exam_result_submissions')).rows).toEqual([{ status: 'submitted' }]);
+      expect((await client.query('select marks from essay_grade_events')).rows).toEqual([{ marks: '2.00' }]);
+      await client.query('commit');
+    } finally {
+      client.release();
+    }
+  });
+
+  it('exam_results: family_visible requires family_visible_at', async () => {
+    const [t, s, g, e] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    await db.owner.query('insert into tenants(id, display_name) values ($1, $2)', [t, 'T']);
+    await db.owner.query("insert into students(id, tenant_id, name, card_code) values ($1, $2, 's', 'c1')", [s, t]);
+    await db.owner.query("insert into groups(id, tenant_id, name, subject, stage, grade_year) values ($1, $2, 'G', 'Math', 'secondary', '1st_secondary')", [g, t]);
+    await db.owner.query("insert into exams(id, tenant_id, group_id, kind, title, subject, exam_date, duration_minutes) values ($1,$2,$3,'online','E','Math','2026-12-10',30)", [e, t, g]);
+    await expect(
+      db.owner.query('insert into exam_results(id, tenant_id, exam_id, student_id, family_visible) values ($1,$2,$3,$4,true)', [randomUUID(), t, e, s]),
+    ).rejects.toMatchObject({ code: '23514' });
   });
 
   it('isolates tenants for the app role', async () => {

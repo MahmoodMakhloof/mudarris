@@ -1,5 +1,6 @@
 import type { ColumnType, Generated } from 'kysely';
 import type { AccessScope } from '../common/access-scope';
+import type { AnswerOut } from '../exams/grading';
 
 // timestamptz columns: pg returns Date; inserts/updates accept Date or an ISO string.
 /** NOT NULL with a DB default (optional on insert). */
@@ -242,6 +243,86 @@ export interface ExamQuestionsTable {
   correct_options: ColumnType<number[] | null, string | null | undefined, string | null>;
   accepted_answers: ColumnType<string[] | null, string | null | undefined, string | null>;
   cancelled: Generated<boolean>;
+}
+
+type ResultStatus = 'in_progress' | 'submitted' | 'timed_out' | 'blocked';
+/** numeric(7,2) marks as a decimal string (DB default 0 on insert). */
+type MarksCol = ColumnType<string, string | undefined, string>;
+
+/** Synced: one per (exam, student); a cache re-derived by ExamResults.recompute. */
+export interface ExamResultsTable {
+  id: Uuid;
+  tenant_id: Uuid;
+  exam_id: Uuid;
+  student_id: Uuid;
+  source: ColumnType<'online' | 'paper' | null, 'online' | 'paper' | null | undefined, 'online' | 'paper' | null>;
+  attempt: ColumnType<number | null, number | null | undefined, number | null>;
+  revision: ColumnType<number | null, number | null | undefined, number | null>;
+  status: ColumnType<ResultStatus | null, ResultStatus | null | undefined, ResultStatus | null>;
+  winning_submission_id: ColumnType<Uuid | null, Uuid | null | undefined, Uuid | null>;
+  answers: JsonCol<AnswerOut[]>;
+  unknown_answer_ids: JsonCol<string[]>;
+  started_at: NullableTimestamp;
+  submitted_at: NullableTimestamp;
+  time_taken_seconds: ColumnType<number | null, number | null | undefined, number | null>;
+  blocked_reason: ColumnType<string | null, string | null | undefined, string | null>;
+  tab_switches: JsonCol<{ ts: string; event: 'hidden' | 'visible' }[]>;
+  tab_switch_count: Generated<number>;
+  off_roster: Generated<boolean>;
+  total_marks: MarksCol;
+  auto_score: MarksCol;
+  essay_score: MarksCol;
+  score: MarksCol;
+  bonus_earned: MarksCol;
+  manual_bonus: MarksCol;
+  bonus: MarksCol;
+  effective_score: MarksCol;
+  /** numeric(5,2). */
+  percentage: MarksCol;
+  rank: ColumnType<number | null, number | null | undefined, number | null>;
+  essay_state: Generated<'none' | 'pending' | 'approved'>;
+  essays_total: Generated<number>;
+  essays_graded: Generated<number>;
+  approved_submission_id: ColumnType<Uuid | null, Uuid | null | undefined, Uuid | null>;
+  approved_by: ColumnType<Uuid | null, Uuid | null | undefined, Uuid | null>;
+  approved_at: NullableTimestamp;
+  family_visible: Generated<boolean>;
+  family_visible_at: NullableTimestamp;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+/** NOT synced, append-only (SELECT, INSERT): every distinct submission payload of a result. */
+export interface ExamResultSubmissionsTable {
+  /** The commandId that stored it. */
+  id: Uuid;
+  tenant_id: Uuid;
+  result_id: Uuid;
+  source: 'online' | 'paper';
+  attempt: number;
+  revision: number;
+  status: ResultStatus;
+  payload: ColumnType<Record<string, unknown>, string, never>;
+  payload_hash: string;
+  client_ts: RequiredTimestamp;
+  received_at: Timestamp;
+  actor_id: Uuid;
+}
+
+/** NOT synced, append-only (SELECT, INSERT): essay grades; the latest (effective_ts, id) per question wins. */
+export interface EssayGradeEventsTable {
+  /** The commandId that stored it. */
+  id: Uuid;
+  tenant_id: Uuid;
+  result_id: Uuid;
+  question_id: Uuid;
+  /** numeric(7,2) as a decimal string. */
+  marks: string;
+  feedback: string | null;
+  client_ts: RequiredTimestamp;
+  effective_ts: RequiredTimestamp;
+  received_at: Timestamp;
+  actor_id: Uuid;
 }
 
 export interface LessonAliasesTable {
@@ -497,6 +578,9 @@ export interface DB {
   question_bank: QuestionBankTable;
   exams: ExamsTable;
   exam_questions: ExamQuestionsTable;
+  exam_results: ExamResultsTable;
+  exam_result_submissions: ExamResultSubmissionsTable;
+  essay_grade_events: EssayGradeEventsTable;
   attendance: AttendanceTable;
   homework: HomeworkTable;
   pending_registrations: PendingRegistrationsTable;

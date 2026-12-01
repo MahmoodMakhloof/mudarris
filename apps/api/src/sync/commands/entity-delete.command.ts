@@ -95,8 +95,10 @@ const DELETERS: Record<string, Deleter> = {
       if (!e) throw new CommandRejection('not_found', 'Exam not found');
       if (e.status !== 'deleted') {
         // Soft delete: results and submissions stay (student work is never dropped).
-        // Phase 2c Task 6 adds the recompute of this exam's results' family_visible here.
         await ctx.trx.updateTable('exams').set({ status: 'deleted' }).where('id', '=', id).execute();
+        // A deleted exam's results are never family-visible (ExamResults.recompute derives the same);
+        // family_visible_at keeps the first-visible time. Grades and ranks are unchanged.
+        await ctx.trx.updateTable('exam_results').set({ family_visible: false }).where('exam_id', '=', id).where('family_visible', '=', true).execute();
         await audit(ctx, 'exam.deleted', 'exam', id, { before: examView(e) });
       }
       return id;
