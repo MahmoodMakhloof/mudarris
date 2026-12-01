@@ -235,8 +235,16 @@ describe('WebSocket /sync/ws', () => {
 
     it('terminates a socket that stops answering pings', async () => {
       const t = await signupTeacher(app, 'a@mail.com');
-      const c = await authed(t.accessToken, { port: fastPort, autoPong: false });
-      expect((await c.next(2000))?.type).toBe('hello');
+      const c = connect({ port: fastPort, autoPong: false });
+      // Answer pings until the hello arrives (on a loaded machine auth can outlast a 150 ms heartbeat), then go silent.
+      let silent = false;
+      c.ws.on('ping', (d) => {
+        if (!silent) c.ws.pong(d);
+      });
+      await c.opened;
+      c.ws.send(JSON.stringify({ type: 'auth', token: t.accessToken }));
+      expect((await c.next(5000))?.type).toBe('hello');
+      silent = true;
       const started = Date.now();
       expect(await c.closed).toBe(1006); // terminated: no close frame
       expect(Date.now() - started).toBeLessThan(1500);
