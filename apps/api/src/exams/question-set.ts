@@ -1,0 +1,109 @@
+import { createHash } from 'crypto';
+
+/**
+ * The deterministic per-student question set. This is a portable algorithm: the Dart client
+ * (Phase 3) implements it byte-for-byte and must reproduce every case in
+ * `question-set.vectors.json`. Do not change it without regenerating the vectors and bumping
+ * the client.
+ *
+ *   H(parts...)  = lowercase hex sha256 of parts joined by '|' (UTF-8)
+ *   seedKey      = attempt == 0 ? studentId : studentId + '#' + attempt
+ *   byPos(xs)    = xs sorted by position, then id (code-unit string compare)
+ *   byKey(p, xs) = xs sorted by H(p, examId, seedKey, q.id) ascending (string compare)
+ */
+
+export interface SetQuestion {
+  id: string;
+  position: number;
+  type: 'mcq' | 'numeric' | 'essay';
+  isBonus: boolean;
+  difficulty: 'easy' | 'medium' | 'hard';
+  optionCount: number;
+  optionsInImage: boolean;
+}
+
+export interface SetSettings {
+  examId: string;
+  questionsPerStudent: number | null;
+  essaysPerStudent: number | null;
+  shuffleQuestions: boolean;
+  shuffleOptions: boolean;
+  smartStudents: { studentId: string; hardCount: number | null }[];
+  bonusStudentIds: string[];
+}
+
+export interface StudentSet {
+  /** Auto-graded questions, then essays. */
+  questionIds: string[];
+  bonusIds: string[];
+  /** Displayed order of option indexes, only for shuffled MCQs in this student's set. */
+  optionOrder: Record<string, number[]>;
+  /** 100..999, printed on the paper ("model"); depends on exam and student only. */
+  modelNumber: number;
+}
+
+const H = (...parts: string[]): string => createHash('sha256').update(parts.join('|'), 'utf8').digest('hex');
+
+const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+function byPos<T extends SetQuestion>(xs: readonly T[]): T[] {
+  return [...xs].sort((a, b) => a.position - b.position || cmp(a.id, b.id));
+}
+
+function byKey<T extends SetQuestion>(p: string, examId: string, seedKey: string, xs: readonly T[]): T[] {
+  const keyed = xs.map((q) => ({ q, k: H(p, examId, seedKey, q.id) }));
+  keyed.sort((a, b) => cmp(a.k, b.k));
+  return keyed.map((x) => x.q);
+}
+
+export function studentQuestionSet(s: SetSettings, qs: SetQuestion[], studentId: string, attempt: number): StudentSet {
+  const seedKey = attempt === 0 ? studentId : `${studentId}#${attempt}`;
+  const auto = byPos(qs.filter((q) => !q.isBonus && q.type !== 'essay'));
+  const essays = byPos(qs.filter((q) => !q.isBonus && q.type === 'essay'));
+  const bonus = byPos(qs.filter((q) => q.isBonus));
+
+  const qps = s.questionsPerStudent;
+  const n = qps !== null && qps >= 1 && qps < auto.length ? qps : auto.length;
+  const pool = byKey('subset', s.examId, seedKey, auto);
+  let selected: SetQuestion[];
+  if (n === auto.length) {
+    selected = pool;
+  } else {
+    const hard = pool.filter((q) => q.difficulty === 'hard');
+    const rest = pool.filter((q) => q.difficulty !== 'hard');
+    const smart = s.smartStudents.find((x) => x.studentId === studentId);
+    let want = smart ? (smart.hardCount !== null && smart.hardCount > 0 ? smart.hardCount : Math.floor(n / 5)) : 0;
+    want = Math.min(want, n);
+    const take = Math.min(hard.length, want);
+    selected = [...hard.slice(0, take), ...rest.slice(0, n - take)];
+    if (selected.length < n) selected.push(...hard.slice(take, take + n - selected.length));
+  }
+  const ordered = s.shuffleQuestions ? byKey('order', s.examId, seedKey, selected) : byPos(selected);
+
+  const eps = s.essaysPerStudent;
+  const m = eps !== null && eps >= 0 && eps < essays.length ? eps : essays.length;
+  const picked =
+    m < essays.length || s.shuffleQuestions
+      ? byKey('essays', s.examId, seedKey, essays).slice(0, m)
+      : essays.slice(0, m);
+
+  const bonusIds =
+    s.bonusStudentIds.length === 0 || s.bonusStudentIds.includes(studentId) ? bonus.map((q) => q.id) : [];
+
+  const shown = [...ordered, ...picked, ...bonus.filter((q) => bonusIds.includes(q.id))];
+  const optionOrder: Record<string, number[]> = {};
+  if (s.shuffleOptions) {
+    for (const q of shown) {
+      if (q.type !== 'mcq' || q.optionsInImage) continue;
+      const keyed = Array.from({ length: q.optionCount }, (_, i) => ({
+        i,
+        k: H('options', s.examId, seedKey, q.id, String(i)),
+      }));
+      keyed.sort((a, b) => cmp(a.k, b.k));
+      optionOrder[q.id] = keyed.map((x) => x.i);
+    }
+  }
+
+  const modelNumber = 100 + (parseInt(H('model', s.examId, studentId).slice(0, 8), 16) % 900);
+  return { questionIds: [...ordered, ...picked].map((q) => q.id), bonusIds, optionOrder, modelNumber };
+}
