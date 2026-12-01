@@ -31,21 +31,23 @@ export function deepStrings(obj: unknown): string[] {
   return [];
 }
 
-/** Exam mark fields (marks, not money): exempt from the money-string check, by key, under the exams payload only. */
+/** Exam mark fields (marks, not money): exempt from the money-string check, by key, by root path only (see `amountLeaks`). */
 const MARK_KEYS = ['score', 'totalMarks', 'percent', 'marks', 'maxMarks'];
-const EXAMS_SEGMENTS = ['exams', 'items', 'latestExam', 'answers', 'trend', 'detail'];
+/** Root keys under which exam marks live: the home's `latestExam` (and a legacy `exams` wrapper). */
+const EXAM_ROOTS = ['exams', 'latestExam'];
 const MONEY_STRING = /^-?\d{1,10}\.\d{2}$/;
 
 /**
  * Amount leaks in a student-scope body, as key paths. An amount KEY (`amountKeys`) is always a leak;
- * a money-looking string is a leak unless it sits under a mark key inside the exams payload (ruling R4).
+ * a money-looking string is a leak unless it sits under a mark key anchored on the root path:
+ * path[0] in EXAM_ROOTS, or the whole body is an exams route response (`rootIsExam`). Ruling R4, tightened.
  */
 export function amountLeaks(body: unknown, amountKeys: readonly string[], opts: { rootIsExam?: boolean } = {}): string[] {
   const out: string[] = [];
   const walk = (v: unknown, path: string[]): void => {
     if (typeof v === 'string') {
       const key = path[path.length - 1];
-      const exempt = MARK_KEYS.includes(key) && (opts.rootIsExam === true || path.some((s) => EXAMS_SEGMENTS.includes(s)));
+      const exempt = MARK_KEYS.includes(key) && (opts.rootIsExam === true || EXAM_ROOTS.includes(path[0]));
       if (MONEY_STRING.test(v) && !exempt) out.push(`${path.join('.')}=${v}`);
     } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, [...path, String(i)]));
     else if (v && typeof v === 'object') {

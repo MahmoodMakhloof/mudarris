@@ -41,15 +41,21 @@ interface GroupRow {
   status: 'active' | 'archived' | 'deleted';
 }
 
-/** Whitelists schedule item keys (a schedule jsonb is never passed through as-is). */
+const DAYS = ['saturday', 'sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday'];
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Whitelists schedule item keys (a schedule jsonb is never passed through as-is); malformed items are skipped. */
 export function scheduleItems(raw: unknown): FamilyScheduleItem[] {
   if (!Array.isArray(raw)) return [];
-  return raw.map((i: FamilyScheduleItem) => ({
-    day: i.day,
-    time: i.time,
-    durationMinutes: i.durationMinutes,
-    ...(i.location ? { location: i.location } : {}),
-  }));
+  const out: FamilyScheduleItem[] = [];
+  for (const i of raw as Record<string, unknown>[]) {
+    if (!i || typeof i !== 'object') continue;
+    if (typeof i.day !== 'string' || !DAYS.includes(i.day)) continue;
+    if (typeof i.time !== 'string' || !TIME.test(i.time)) continue;
+    if (typeof i.durationMinutes !== 'number' || !Number.isInteger(i.durationMinutes) || i.durationMinutes < 15 || i.durationMinutes > 480) continue;
+    out.push({ day: i.day, time: i.time, durationMinutes: i.durationMinutes, ...(typeof i.location === 'string' && i.location ? { location: i.location } : {}) });
+  }
+  return out;
 }
 
 /** Same for both scopes. Omits phones, parent, discount/fee fields, family id, card code, notes, group colour/price/capacity. */

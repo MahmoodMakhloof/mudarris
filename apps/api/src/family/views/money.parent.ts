@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { formatMoney, maxMoney, minMoney, parseMoney, sumMoney } from '../../common/money';
 import { displayStatus, type InvoiceStatus } from '../../money/ledger';
 
@@ -86,16 +87,24 @@ export interface MoneyEventRow {
 
 const KIND = { payment: 'payment', credit: 'credit_applied', refund: 'refund' } as const;
 
-/** Follows restore pointers to the original payment (a restore can itself be voided and restored). */
+/**
+ * Follows restore pointers to the original payment (a restore can itself be voided and restored).
+ * A broken chain (missing original, cycle) is fail-soft: the event's own method and date are used and a warning is logged.
+ */
 function rootOf(e: MoneyEventRow, byId: Map<string, MoneyEventRow>): MoneyEventRow {
   let cur = e;
   for (let hops = 0; cur.method === 'restore' && cur.restores_event_id; hops++) {
     const next = byId.get(cur.restores_event_id);
-    if (!next || hops > byId.size) throw new Error(`Restore event ${e.id} points at a missing original`);
+    if (!next || hops > byId.size) return broken(e);
     cur = next;
   }
-  if (cur.method === 'restore') throw new Error(`Restore event ${e.id} has no original`);
-  return cur;
+  return cur.method === 'restore' ? broken(e) : cur;
+}
+
+const logger = new Logger('FamilyMoney');
+function broken(e: MoneyEventRow): MoneyEventRow {
+  logger.warn(`Restore event ${e.id} has a broken restore chain; using its own method and date`);
+  return { ...e, method: 'other' };
 }
 
 export function familyMoneyView(input: {

@@ -151,4 +151,21 @@ describe('familyMoneyView (parent scope)', () => {
       expect(keys).not.toContain(k);
     expect(deepStrings(v)).not.toContain('restore');
   });
+
+  it('M6: a broken restore chain is fail-soft (own date, method other), not a throw', () => {
+    const v = familyMoneyView({
+      ...base,
+      invoices: [inv({ id: 'a', month: '2026-12' })],
+      events: [
+        ev({ id: 'orphan', ts: '2026-11-05T08:00:00.000000', method: 'restore', restores_event_id: 'gone', paid_on: '2026-11-05' }),
+        ev({ id: 'cyc1', ts: '2026-11-06T08:00:00.000000', method: 'restore', restores_event_id: 'cyc2', paid_on: '2026-11-06' }),
+        ev({ id: 'cyc2', ts: '2026-11-07T08:00:00.000000', method: 'restore', restores_event_id: 'cyc1', paid_on: '2026-11-07' }),
+      ],
+    });
+    expect(v.payments.map((p) => [p.id, p.method, p.paidOn])).toEqual([
+      ['cyc2', 'other', '2026-11-07'],
+      ['cyc1', 'other', '2026-11-06'],
+      ['orphan', 'other', '2026-11-05'],
+    ]);
+  });
 });

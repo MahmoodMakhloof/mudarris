@@ -140,7 +140,7 @@ describe('family scope and isolation matrix', () => {
       const r = await familyGet(app, f.aStudent, route);
       expect(r.status).toBe(route === '/family/money' ? 403 : 200);
       if (route === '/family/money') expect(r.body.error.code).toBe('forbidden_scope');
-      expect([route, amountLeaks(r.body, AMOUNT_KEYS)]).toEqual([route, []]);
+      expect([route, amountLeaks(r.body, AMOUNT_KEYS, { rootIsExam: route === '/family/exams' })]).toEqual([route, []]);
     }
     for (const route of [`/family/exams/${f.aExam}`, '/family/home']) {
       const r = await familyGet(app, f.aStudent, route);
@@ -241,6 +241,9 @@ describe('family scope and isolation matrix', () => {
     expect(amountLeaks({ exams: [{ title: '12.00' }] }, AMOUNT_KEYS)).toEqual(['exams.0.title=12.00']);
     expect(amountLeaks({ score: '1.00', fee: '3.00' }, AMOUNT_KEYS, { rootIsExam: true })).toEqual(['fee', 'fee=3.00']);
     expect(amountLeaks({ money: { score: '1.00' } }, AMOUNT_KEYS)).toEqual(['money.score=1.00']);
+    expect(amountLeaks({ money: { items: [{ score: '1.00' }] } }, AMOUNT_KEYS)).toEqual(['money.items.0.score=1.00']);
+    expect(amountLeaks({ latestExam: { score: '1.00' } }, AMOUNT_KEYS)).toEqual([]);
+    expect(amountLeaks({ items: [{ score: '1.00' }] }, AMOUNT_KEYS)).toEqual(['items.0.score=1.00']);
   });
 
   it('RF3: foreign exam ids and random ids give byte-identical 404s', async () => {

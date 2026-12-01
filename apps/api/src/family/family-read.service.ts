@@ -195,7 +195,7 @@ export class FamilyReadService {
   money(f: FamilyContext, query: unknown): Promise<FamilyMoneyView> {
     if (f.scope !== 'parent') throw apiError(403, 'forbidden_scope', 'Not available for this access code');
     parseBody(z.object({}).strict(), query);
-    return withTenant(this.db, f.tenantId, async (trx) => this.loadMoney(trx, f, await this.tenantContext(trx, f)));
+    return withTenant(this.db, f.tenantId, async (trx) => this.loadMoney(trx, f, await this.tenantContext(trx, f)), { isolation: 'repeatable read' });
   }
 
   /** Student-scope subscription state (no amounts). */
