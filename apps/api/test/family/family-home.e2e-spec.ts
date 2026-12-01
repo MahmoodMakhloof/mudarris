@@ -138,7 +138,8 @@ describe('family home (one round trip)', () => {
     expect(r.body.subscription).toEqual({ state: 'none', month: null });
   });
 
-  it('runs at most 10 queries per home request (both scopes)', async () => {
+  // R1 (2c): +1 for latestExam (one LIMIT 1 query over the ExamFamilyReads gate, whatever the number of exams).
+  it('runs at most 11 queries per home request (both scopes)', async () => {
     const w = await world();
     const reads = app.get(FamilyReadService) as unknown as { db: { withPlugin(p: KyselyPlugin): unknown } };
     const original = reads.db;
@@ -158,7 +159,7 @@ describe('family home (one round trip)', () => {
       reads.db = original;
       expect(r.status).toBe(200);
       expect(n).toBeGreaterThan(0);
-      expect(n).toBeLessThanOrEqual(10);
+      expect(n).toBeLessThanOrEqual(11);
     }
   });
 

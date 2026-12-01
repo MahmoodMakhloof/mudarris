@@ -3,7 +3,11 @@ export const OBJECT_STORE = Symbol('OBJECT_STORE');
 export interface ObjectStore {
   put(key: string, body: Buffer, contentType: string): Promise<void>;
   head(key: string): Promise<{ bytes: number; contentType: string } | null>;
-  presignGet(key: string, ttlSeconds: number): Promise<{ url: string; expiresAt: Date }>;
+  /**
+   * `signedAt` fixes the signing time (S3: X-Amz-Date) so repeated calls give the identical URL;
+   * it then expires at `signedAt + ttlSeconds`. Default: now.
+   */
+  presignGet(key: string, ttlSeconds: number, signedAt?: Date): Promise<{ url: string; expiresAt: Date }>;
   /** The URL signs Content-Type and Content-Length; `headers` are those the uploader must send. */
   presignPut(
     key: string,

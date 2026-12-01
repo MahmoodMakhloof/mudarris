@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { INestApplication } from '@nestjs/common';
 import { CommandRegistry } from '../../src/sync/commands/command.registry';
+import { ENTITY_DELETE_PERMISSIONS } from '../../src/sync/commands/entity-delete.command';
 import { FeedRegistry } from '../../src/sync/feed.registry';
 import { createTestApp } from '../support/app';
 import { createTestDb, TestDb } from '../support/db';
@@ -80,5 +81,14 @@ describe('docs/SYNC_PROTOCOL.md matches the registries', () => {
       })
       .sort();
     expect(withSideEffect).toEqual(hooked);
+  });
+
+  it('lists every entity.delete kind (and only those) with its permission', () => {
+    const start = doc.indexOf('### `entity.delete`');
+    const next = doc.indexOf('\n### ', start + 1);
+    const body = doc.slice(start, next === -1 ? undefined : next);
+    const rows = [...body.matchAll(/^\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\|/gm)].map((m) => [m[1], m[2]]);
+    expect(Object.fromEntries(rows)).toEqual(ENTITY_DELETE_PERMISSIONS);
+    expect(rows).toHaveLength(Object.keys(ENTITY_DELETE_PERMISSIONS).length);
   });
 });

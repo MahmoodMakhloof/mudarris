@@ -21,8 +21,8 @@ export class MemoryObjectStore implements ObjectStore {
     return o ? { bytes: o.body.length, contentType: o.contentType } : null;
   }
 
-  async presignGet(key: string, ttlSeconds: number) {
-    const e = Math.floor(this.clock() / 1000) + ttlSeconds;
+  async presignGet(key: string, ttlSeconds: number, signedAt?: Date) {
+    const e = Math.floor((signedAt ? signedAt.getTime() : this.clock()) / 1000) + ttlSeconds;
     return { url: this.sign('GET', key, e, '', ''), expiresAt: new Date(e * 1000) };
   }
 

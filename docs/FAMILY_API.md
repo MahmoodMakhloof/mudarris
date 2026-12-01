@@ -32,7 +32,7 @@ Each access code has a `scope`, returned by `/family/me` and echoed in `/family/
 
 A student-scope response never contains a key from `AMOUNT_KEYS` at any depth:
 `amount, gross, discount, adjustmentsTotal, net, collected, paid, remaining, overpaid, balance, creditBalance, outstanding, outstandingTotal, price, pricePerMonth, pricePerSession, customMonthlyFee, fee`.
-Marks are not money: exam `score`, `totalMarks` and `marks` are decimal strings such as `"17.00"` and are returned to both scopes.
+Marks are not money: exam `score`, `totalMarks`, `marks` and `maxMarks` are decimal strings such as `"17.00"` (and `percent` a number) and are returned to both scopes.
 
 Scope rules by route:
 
@@ -122,17 +122,32 @@ All errors use `{ "error": { "code": "...", "message": "..." } }`.
 | 400 | `validation_failed` | Unknown query key, bad `month`, bad `limit` or `before`; on `POST /family/redeem`, a `deviceName` that is not a string of 1 to 100 characters after trimming. |
 | 429 | `rate_limited` | See "Rate limits". |
 
-## Exams source contract (Phase 2c)
+## Exams (Phase 2c)
 
-Exam routes read through an injectable `FAMILY_EXAMS_SOURCE`. Until Phase 2c rebinds it, the default is empty: `/family/exams` returns `{ "items": [], "trend": [] }`, `latestExam` is `null` and every exam id is `404 not_found`. The Phase 2c source (`src/family/exams.source.ts`) must:
+Exam routes read through an injectable `FAMILY_EXAMS_SOURCE` (`src/family/exams.source.ts`), bound to Phase 2c's
+adapter (`src/exams/family-exams.source.ts`) over `ExamFamilyReads`, the single visibility gate. What a family sees:
 
-- filter by the token's `studentId` and `tenantId`;
-- return a pending essay only as `status: "essay_pending"`, with no score;
-- not return questions or answer keys beyond each answer's `correct`;
-- list newest first by `submittedAt`; `before` is an exclusive cursor and must be a UTC ISO timestamp ending in `Z` (for example `2026-12-01T10:30:00.000Z`); `limit` is 1 to 50 (default 20);
-- provide `gradedPaperUrls` as short-lived signed URLs (`[]` until storage exists).
+- Only the token's own student, and only results the teacher has released (`familyVisible`): status `submitted` or
+  `timed_out`, no essay waiting for a grade (a result with essays appears only after the teacher approves it), the
+  exam neither a draft nor deleted, and total marks above 0. A blocked or in-progress result, a deleted exam and
+  another student's exam are simply absent (`404 not_found` on the detail route).
+- A result can disappear again: a newer submission that needs approval, or the teacher deleting the exam.
+- `score` is the student's effective score (score plus bonus, capped at `totalMarks`); `percent` is computed from it
+  (a number with at most 2 decimals, for example `62.5`).
+- `submittedAt` is when the student submitted, or for a paper exam (no online submission) when the result was
+  released. It is never `null` for a returned exam today, and it is the list's sort key.
+- `status` is one of `graded | essay_pending | absent`. The current source returns only `graded`; `essay_pending`
+  (always with `score`, `totalMarks` and `percent` `null`) and `absent` are reserved: render them if they appear.
+- Lists are newest first by `submittedAt` (then exam id); `before` is an exclusive cursor and must be a UTC ISO
+  timestamp ending in `Z` (pass the last item's `submittedAt`); `limit` is 1 to 50 (default 20).
+- No question text, options or answer keys are ever returned: each answer carries only its `kind`, `correct`,
+  `marks` and `maxMarks`, in the exam's question order.
+- `gradedPaperUrls` are signed GET URLs of the student's answer photos (in answer order), or `[]`. They are signed at
+  the start of the current UTC hour and stay valid until 5 minutes after that hour ends, so the body (and its ETag) is
+  identical for every request within the hour and a URL always works for at least 300 s after the response. Fetch
+  them right away; on a `403` from storage, refetch the exam.
 
-`status` is `graded | essay_pending | absent`. `trend` is the last 10 graded percents, oldest first (for a chart).
+`trend` is the last 10 graded percents, oldest first (for a chart).
 
 ## GET /family/me
 
@@ -645,7 +660,7 @@ Response (parent):
 
 Scope: both
 
-Query: optional `limit` (1 to 50, default 20) and `before` (UTC `Z` ISO cursor, see the exams contract). `items` is empty until Phase 2c.
+Query: optional `limit` (1 to 50, default 20) and `before` (UTC `Z` ISO cursor, see "Exams"). Only released results (see "Exams").
 
 Nullable: `items[].subject`, `items[].examDate`, `items[].score`, `items[].totalMarks`, `items[].percent`, `items[].submittedAt`
 
@@ -678,7 +693,7 @@ Response (parent):
 
 Scope: both
 
-`examId` must be a uuid; anything else, or an exam that is not this student's, is `404 not_found`. No query keys. `answers[].kind` is `mcq | numeric | essay`; `correct` is `null` for a pending essay.
+`examId` must be a uuid; anything else, or an exam that is not this student's or not released (see "Exams"), is `404 not_found`. No query keys. `answers[].kind` is `mcq | numeric | essay`; `correct` is `true` only at full marks and `null` for an essay not graded yet; `marks` is what the answer earned and `maxMarks` what the question is worth. `gradedPaperUrls`: see "Exams".
 
 Nullable: `subject`, `examDate`, `score`, `totalMarks`, `percent`, `submittedAt`, `answers[].correct`, `answers[].marks`, `answers[].maxMarks`
 

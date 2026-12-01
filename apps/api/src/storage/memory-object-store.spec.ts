@@ -52,4 +52,17 @@ describe('MemoryObjectStore', () => {
     expect((await store.fetch(url, { method: 'PUT', body: Buffer.alloc(10), headers })).status).toBe(200);
     expect(await store.head(key)).toEqual({ bytes: 10, contentType: 'image/jpeg' });
   });
+
+  it('a fixed signing time gives the identical URL at any later instant (stable family bodies)', async () => {
+    const signedAt = new Date(1_000_000_000_000 - 1_000_000);
+    const a = await store.presignGet(keyA, 3900, signedAt);
+    now += 60_000;
+    const b = await store.presignGet(keyA, 3900, signedAt);
+    expect(b.url).toBe(a.url);
+    expect(a.expiresAt.getTime()).toBe(signedAt.getTime() + 3_900_000);
+    await store.put(keyA, Buffer.from('x'), 'image/png');
+    expect((await store.fetch(a.url, { method: 'GET' })).status).toBe(200);
+    now = signedAt.getTime() + 3_900_001;
+    expect(await store.fetch(a.url, { method: 'GET' })).toMatchObject({ status: 403, code: 'expired' });
+  });
 });

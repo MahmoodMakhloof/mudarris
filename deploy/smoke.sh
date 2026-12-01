@@ -65,6 +65,26 @@ call "reports/money" 200 "${AUTH[@]}" "$BASE/reports/money?month=$MONTH" || exit
 [ "$(jq -r '.creditTotal' <<<"$BODY")" = "100.00" ] && [ "$(jq -r '.counts.invoices' <<<"$BODY")" = 1 ] \
   || bad "reports/money values" "want creditTotal 100.00 and 1 invoice: $BODY"
 
+# Exams (Phase 2c): a group and an exam through sync commands; an exam with no questions has no questions file (404),
+# its results summary is empty, and the family exams list answers.
+uuid() { uuidgen 2>/dev/null | tr 'A-Z' 'a-z' || cat /proc/sys/kernel/random/uuid; }
+GID=$(uuid); EXAM=$(uuid); TODAY=$(date -u +%Y-%m-%d)
+call "group.create + exam.create" 200 "${J[@]}" "${AUTH[@]}" -X POST "$BASE/sync/commands" \
+  -d "$(jq -nc --arg c1 "$(uuid)" --arg c2 "$(uuid)" --arg g "$GID" --arg e "$EXAM" --arg d "$TODAY" --arg t "$NOW" \
+        '{commands:[
+          {commandId:$c1,type:"group.create",payload:{id:$g,name:"Smoke group",subject:"Math",stage:"secondary",gradeYear:"1st_secondary"},clientTs:$t},
+          {commandId:$c2,type:"exam.create",payload:{id:$e,kind:"online",groupId:$g,title:"Smoke exam",subject:"Math",examDate:$d,durationMinutes:30},clientTs:$t}]}')" || exit 1
+[ "$(jq -r '[.results[].status] | join(",")' <<<"$BODY")" = "applied,applied" ] || bad "exam.create applied" "$BODY"
+
+call "questions-url of an exam with no questions" 404 "${AUTH[@]}" "$BASE/exams/$EXAM/questions-url" || true
+[ "$(jq -r '.error.code' <<<"$BODY")" = not_found ] || bad "questions-url code" "$BODY"
+
+call "results summary" 200 "${AUTH[@]}" "$BASE/exams/$EXAM/results/summary" || true
+[ "$(jq -r '.examId' <<<"$BODY")" = "$EXAM" ] && [ "$(jq -r '.ranking | length' <<<"$BODY")" = 0 ] \
+  || bad "results summary values" "$BODY"
+
+call "family exams" 200 -H "authorization: Family $DEV" "$BASE/family/exams" || true
+
 call "unauthenticated students rejected" 401 "$BASE/students" || true
 
 if [ "$fail" = 0 ]; then echo "SMOKE PASSED ($BASE)"; else echo "SMOKE FAILED ($BASE)"; exit 1; fi

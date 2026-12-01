@@ -41,9 +41,10 @@ export class S3ObjectStore implements ObjectStore {
     }
   }
 
-  async presignGet(key: string, ttlSeconds: number) {
-    const url = await getSignedUrl(this.client, new GetObjectCommand({ Bucket: this.bucket, Key: key }), { expiresIn: ttlSeconds });
-    return { url, expiresAt: new Date(Date.now() + ttlSeconds * 1000) };
+  async presignGet(key: string, ttlSeconds: number, signedAt?: Date) {
+    const signingDate = signedAt ?? new Date();
+    const url = await getSignedUrl(this.client, new GetObjectCommand({ Bucket: this.bucket, Key: key }), { expiresIn: ttlSeconds, signingDate });
+    return { url, expiresAt: new Date(signingDate.getTime() + ttlSeconds * 1000) };
   }
 
   async presignPut(key: string, ttlSeconds: number, contentType: string, bytes: number) {

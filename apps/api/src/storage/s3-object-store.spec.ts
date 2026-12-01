@@ -18,4 +18,14 @@ describe('S3ObjectStore presigning', () => {
     expect(decodeURIComponent(url)).toMatch(/X-Amz-SignedHeaders=[^&]*content-type/);
     expect(headers['Content-Type']).toBe('image/png');
   });
+
+  it('a fixed signing time signs X-Amz-Date with it and gives the identical URL', async () => {
+    const signedAt = new Date('2026-12-10T10:00:00.000Z');
+    const a = await store.presignGet(key, 3900, signedAt);
+    const b = await store.presignGet(key, 3900, signedAt);
+    expect(b.url).toBe(a.url);
+    expect(a.url).toContain('X-Amz-Date=20261210T100000Z');
+    expect(a.url).toContain('X-Amz-Expires=3900');
+    expect(a.expiresAt.toISOString()).toBe('2026-12-10T11:05:00.000Z');
+  });
 });

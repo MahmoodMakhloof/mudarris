@@ -1,4 +1,4 @@
-# Mudarris sync protocol (Phases 2a and 2b)
+# Mudarris sync protocol (Phases 2a, 2b and 2c)
 
 Contract for the Flutter teacher app (Phase 3) and family app (Phase 4) implementers. It describes what the
 server does today, derived from `apps/api/src/sync/**` and the feature `*.commands.ts` files. A drift test
@@ -19,6 +19,7 @@ Family app reads are not part of this protocol; see `docs/FAMILY_API.md`.
 |---|---|
 | Ids | uuid. Client-generated ids are sent as uuid (any case accepted; the server lowercases them). Always compare and store ids lowercase. |
 | Money | JSON decimal **strings** matching `^\d{1,10}(\.\d{1,2})?$` (e.g. `"250.00"`); signed values (deltas, credit balance) match `^-?\d{1,10}(\.\d{1,2})?$`. Never floats. |
+| Marks | Exam marks are JSON decimal **strings** matching `^\d{1,4}(\.\d{1,2})?$` (at most `9999.99`); the server always sends 2 decimals. Percentages are strings `0.00`..`100.00`, rounded half-up at 0.01 on hundredths: `pct = (eff * 10000 * 2 + total) / (2 * total)` in integer hundredths (`total = 0` → `0.00`). Never floats. |
 | Dates | `YYYY-MM-DD`, must be a real calendar date with a year from 1900 to 2999. Session dates mean the calendar day in the tenant time zone (default `Africa/Cairo`). |
 | Timestamps | ISO-8601 with seconds and a `Z` or numeric offset, year 1900 to 2999 (the server sends UTC). |
 | Phones | Stored canonical `^01[0125][0-9]{8}$`. Input accepts spaces, dashes, dots, parentheses, Arabic-Indic and Persian digits, and `+20` / `0020` / `20` prefixes. Anything else is `validation_failed`. Feed data always carries the canonical form. In commands, "no phone" is `null` (or omitting the key): an empty string `""` is **not** a phone and is `validation_failed` (the public registration form is the one exception, where `""` means none). |
@@ -417,7 +418,7 @@ Payload (strict):
 |---|---|---|
 | `examId`, `studentId` | uuid | an exam / student of the tenant, **including** soft-deleted ones, else `not_found` |
 | `attempt` | int 0..20 | a retake is a new attempt (it gets a new question set) |
-| `revision` | int 0..1000000 | increases with every save of the same attempt |
+| `revision` | int 0..1000000 | stamped by the LAN exam server: 0 for the first snapshot of a student's attempt, +1 for every later snapshot of that student; a new attempt starts again at 0 |
 | `status` | `in_progress` / `submitted` / `timed_out` / `blocked` | |
 | `answers` | ≤ 300 answers, distinct `questionId` (else `validation_failed`) | see below |
 | `startedAt` | ISO timestamp | |
@@ -1145,6 +1146,100 @@ invoices. `creditTotal` = Σ positive student credit balances of the whole tenan
 as `overdue`); `cancelled` is counted separately.
 
 ## Exams
+
+### Overview
+
+- **Ids.** Exam questions and results use natural-key uuid v5 ids under the namespace
+  `a8e2c4d1-5b7f-4e93-8c16-2d9f0b3e7a54` (see "Natural-key ids"): `examQuestionId(examId, bankQuestionId)` =
+  `uuidV5("exam_question|<examId lc>|<bankQuestionId lc>")`, `examResultId(examId, studentId)` =
+  `uuidV5("exam_result|<examId lc>|<studentId lc>")`. A submission id and an essay-grade event id are the `commandId`
+  of the command that created them.
+- **Where things live.** The question bank (`question_bank`, `create_exams` only), exams (`exams`) and results
+  (`exam_results`) are feed entities. An exam's frozen questions are **never** in the feed: devices fetch them as
+  content-addressed JSON files (see "Exam question files"); the `exams` row carries only `questionsHash`/`essaysHash`,
+  and a device refetches a file exactly when that hash changes.
+- **Never refuse student work.** `exam_result.submit` and `essay.grade` apply for any tenant status (suspended
+  included), any exam status (draft, locked or deleted included) and a student outside the exam's group and
+  participants (flagged `offRoster: true`). They are rejected only for an unknown or other-tenant exam or student
+  (`not_found`), a schema failure or a missing permission. This is the exam twin of "never refuse money".
+- **Families** read results only through the family API (`docs/FAMILY_API.md`, `GET /family/exams`), and only results
+  with `familyVisible: true` (see "Results").
+
+### Per-student question set
+
+Each student's questions are a deterministic function of the exam settings, the frozen questions, the student id and
+the `attempt`, so the LAN server, the student's device and the API compute the same set offline. Reference:
+`studentQuestionSet` in `apps/api/src/exams/question-set.ts`; portable vectors (21 cases, `algorithmVersion: 1`):
+**`apps/api/src/exams/question-set.vectors.json`**. A port must reproduce every vector exactly.
+
+- Lowercase every uuid input first (exam, student, question ids, `smartStudents[].studentId`, `bonusStudentIds`).
+- `H(parts…)` = lowercase hex SHA-256 of the UTF-8 parts joined by `|`. `seedKey` = `studentId` for attempt 0, else
+  `studentId#<attempt>`. Sorting by key = ascending `H(<purpose>, examId, seedKey, questionId)`, compared by code
+  unit; "by position" = `position`, then id.
+- Auto-graded (non-bonus MCQ/numeric) questions: with `questionsPerStudent` `n` below their count, take the first `n`
+  by `H("subset", …)`; a smart student first takes `hardCount` hard questions (`hardCount` null or 0 means
+  `floor(n / 5)`), capped at `n`; every student fills the rest from the non-hard questions (key order), then from the
+  remaining hard ones. Without a limit every auto-graded question is taken. Ordered by
+  `H("order", …)` when `shuffleQuestions`, else by position.
+- Essays come last: the first `essaysPerStudent` by `H("essays", …)` (all of them by position when not limited and
+  not shuffled). Bonus questions go to everyone when `bonusStudentIds` is empty, else only to the listed students.
+- `optionOrder` (only with `shuffleOptions`): for each shown MCQ without `optionsInImage`, option indexes sorted by
+  `H("options", examId, seedKey, questionId, "<i>")`. Options inside an image are never shuffled.
+- `modelNumber` = `100 + parseInt(H("model", examId, studentId)[0..8], 16) % 900` (printed on paper; ignores the
+  attempt).
+
+### Submissions, attempts and revisions
+
+- The LAN exam server stamps `revision`, never the API: it is the only clock that knows snapshot order. It starts at
+  0 for a student's first snapshot of an attempt and adds 1 per later snapshot of that student. A retake is a new
+  `attempt` (a new question set) and starts again at revision 0.
+- Every distinct payload is stored append-only under its command id. The winner is the max of (online over paper,
+  `attempt`, `revision`, payload hash), so a stale snapshot never regresses a result in any arrival order.
+- **Duplicate:** the same payload resent under another command id is `applied` with `data: { "duplicate": true }`, adds
+  no feed entry and changes nothing. Two **different** payloads with the same `attempt` and `revision` are both
+  stored; the larger payload hash wins and an `exam_result.divergent_submission` audit is written.
+- **Paper:** `exam_result.record_paper` never overwrites an online result (`result_is_online`); an online submit
+  always beats a paper entry. Among paper entries the last arrival wins.
+- **Essay grades** are a ledger too: per (result, question) the grade with the latest
+  `least(clientTs, server now + 5 minutes)` wins (an equal time: the larger event id), the same clamp as money.
+- **Approval** (`exam_result.approve`, `create_exams`) is bound to the winning submission; a newer winning submission
+  returns the result to `essayState: "pending"` (hidden from families) until approved again.
+- **Regrade** (`exam.regrade`) fixes a key or cancels/restores a question, re-derives every result and re-ranks in one
+  command, with one `exam.regraded` audit.
+
+### LAN proof
+
+The LAN server proves it belongs to the tenant with `hex(HMAC-SHA256(secret, "mudarris-exam|v<version>|<nonce>"))`
+(see "LAN exam secret"); a rotated-out secret stays valid for a 24 h grace window. It is an app proof, not
+authentication.
+
+### Signed URLs
+
+| Use | Method | TTL | Limits and headers |
+|---|---|---|---|
+| Question/essay files, question images, staff answer-photo reads | GET | 300 s | fetch right away |
+| Bank images, answer photos (upload) | PUT | 600 s | `image/jpeg`, `image/png` or `image/webp`; bank image ≤ 2 097 152 bytes, answer photo ≤ 5 242 880 bytes; `Content-Type` and `Content-Length` are signed: send exactly the returned `headers` with a body of exactly `bytes` |
+| Answer photos in family bodies | GET | until the end of the current UTC hour + 300 s | signed at the start of the hour so the URL (and the family ETag) is stable within the hour |
+
+### Results summary
+
+`GET /exams/:id/results/summary` (permission `view_results`) → `200`:
+
+```json
+{ "examId": "<uuid>", "participants": 4, "absent": 1, "inProgress": 0, "submitted": 3, "timedOut": 0, "blocked": 1,
+  "pendingEssays": 0, "average": "80.00", "highest": "90.00", "lowest": "70.00",
+  "ranking": [ { "studentId": "<uuid>", "rank": 1, "effectiveScore": "9.00", "totalMarks": "10.00",
+                 "percentage": "90.00", "status": "submitted", "essayState": "none", "offRoster": false } ] }
+```
+
+- `participants` = the exam's `participantStudentIds` or, when that is empty, the group's active non-deleted
+  students; `absent` = participants with no result.
+- The status counts, `pendingEssays` (`essayState: "pending"`) and `ranking` cover **every** result, off-roster ones
+  included (`offRoster` is the stored flag).
+- `average`, `highest`, `lowest` are percentages over the rankable results (status `submitted`/`timed_out`, no essay
+  pending); `null` when there are none. `average` is rounded half-up at 0.01 on hundredths.
+- `ranking` is sorted by `rank` (nulls last), then `studentId`.
+- An unknown or other-tenant exam (or a malformed id) is `404 not_found`, identical in every case.
 
 ### Rejection codes added by exams
 

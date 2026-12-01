@@ -1,4 +1,4 @@
-import { formatMarks, parseMarks, percentOf, zMarks, zPositiveMarks } from './marks';
+import { averageOf, formatMarks, parseMarks, percentOf, zMarks, zPositiveMarks } from './marks';
 
 describe('marks', () => {
   it('validates the wire format', () => {
@@ -31,5 +31,14 @@ describe('marks', () => {
     expect(percentOf(0n, 0n)).toBe('0.00');
     expect(percentOf(1000n, 1000n)).toBe('100.00');
     expect(percentOf(1n, 800n)).toBe('0.13'); // 0.125 → half-up
+  });
+
+  it('averageOf: half-up to 0.01 on hundredths; null when empty', () => {
+    expect(averageOf([])).toBeNull();
+    expect(averageOf([9000n, 8000n, 7000n])).toBe('80.00');
+    expect(averageOf([1n, 2n])).toBe('0.02'); // 1.5 → 2
+    expect(averageOf([1n, 1n, 2n])).toBe('0.01'); // 1.33 → 1
+    expect(averageOf([1n, 2n, 2n])).toBe('0.02'); // 1.67 → 2
+    expect(averageOf([10000n, 9999n])).toBe('100.00'); // 9999.5 → 10000
   });
 });

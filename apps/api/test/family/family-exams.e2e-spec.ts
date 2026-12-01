@@ -33,7 +33,7 @@ const testSource: FamilyExamsSource = {
   latest: () => Promise.resolve(rows[0]),
 };
 
-describe('GET /family/exams (default empty source)', () => {
+describe('GET /family/exams (no exam results)', () => {
   let tdb: TestDb;
   let app: INestApplication;
   let redis: Redis;

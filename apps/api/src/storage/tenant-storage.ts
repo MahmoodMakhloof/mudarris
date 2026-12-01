@@ -4,6 +4,26 @@ import { OBJECT_STORE, TTL, UPLOAD_TYPES, type ObjectStore } from './object-stor
 
 const SEGMENT = /^[0-9a-f-]{36}$|^(questions|essays)-[0-9a-f]{64}\.json$/;
 
+/** A fixed signing time and lifetime for a signed GET (see stableGetWindow). */
+export interface GetWindow {
+  signedAt: Date;
+  ttlSeconds: number;
+}
+
+/** Width of a stable-URL bucket. */
+export const STABLE_URL_BUCKET_MS = 3_600_000;
+
+/**
+ * R1: signed GETs inside ETag'd family bodies must not change on every request (the ETag is a body
+ * hash). Sign at the start of the current hour and keep the URL valid for the hour plus TTL.get, so
+ * every read inside the bucket returns the identical URL and it stays valid at least TTL.get (300 s)
+ * after any read. At the top of the hour the URL (and the ETag) changes once.
+ */
+export function stableGetWindow(nowMs: number): GetWindow {
+  const start = Math.floor(nowMs / STABLE_URL_BUCKET_MS) * STABLE_URL_BUCKET_MS;
+  return { signedAt: new Date(start), ttlSeconds: STABLE_URL_BUCKET_MS / 1000 + TTL.get };
+}
+
 /** Tenant-prefixed keys and signed URLs. A bad key is a programming error, never client input. */
 @Injectable()
 export class TenantStorage {
@@ -21,9 +41,10 @@ export class TenantStorage {
     return this.build(tenantId, ['exams', examId, 'answers', studentId, photoId]);
   }
 
-  async getUrl(tenantId: string, key: string): Promise<{ url: string; expiresAt: string }> {
+  /** A signed GET valid TTL.get from now, or for `window` (a fixed signing time: the identical URL on every call). */
+  async getUrl(tenantId: string, key: string, window?: GetWindow): Promise<{ url: string; expiresAt: string }> {
     this.assertKey(tenantId, key);
-    const r = await this.store.presignGet(key, TTL.get);
+    const r = window ? await this.store.presignGet(key, window.ttlSeconds, window.signedAt) : await this.store.presignGet(key, TTL.get);
     return { url: r.url, expiresAt: r.expiresAt.toISOString() };
   }
 

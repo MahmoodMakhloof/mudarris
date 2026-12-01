@@ -40,3 +40,11 @@ export function percentOf(eff: bigint, total: bigint): string {
   if (total <= 0n || eff <= 0n) return '0.00';
   return formatMarks((eff * 10000n * 2n + total) / (2n * total));
 }
+
+/** Mean of hundredths values, half-up to 0.01 (non-negative inputs); `null` when there are none. */
+export function averageOf(hs: readonly bigint[]): string | null {
+  if (hs.length === 0) return null;
+  const n = BigInt(hs.length);
+  const sum = hs.reduce((a, b) => a + b, 0n);
+  return formatMarks((sum * 2n + n) / (2n * n));
+}

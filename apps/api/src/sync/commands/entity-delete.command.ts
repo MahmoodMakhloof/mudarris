@@ -107,6 +107,11 @@ const DELETERS: Record<string, Deleter> = {
   },
 };
 
+/** Each `entity.delete` kind and the permission it needs (the protocol doc's table is checked against this). */
+export const ENTITY_DELETE_PERMISSIONS: Readonly<Record<string, Permission>> = Object.fromEntries(
+  Object.entries(DELETERS).map(([entity, d]) => [entity, d.permission]),
+);
+
 const schema = z
   .object({
     entity: z.string().refine((e) => Object.hasOwn(DELETERS, e), 'unknown entity'),

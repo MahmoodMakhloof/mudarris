@@ -19,12 +19,13 @@ export interface FamilyExamResultSummary {
 
 export interface FamilyExamDetail extends FamilyExamResultSummary {
   answers: { questionId: string; kind: 'mcq' | 'numeric' | 'essay'; correct: boolean | null; marks: string | null; maxMarks: string | null }[];
-  /** Short-lived signed URLs (Phase 2c storage); [] until then. */
+  /** Signed GETs of the answer photos, stable within the UTC hour (R1: the ETag is a body hash); [] when none. */
   gradedPaperUrls: string[];
 }
 
 /**
- * Contract for the Phase 2c source (it rebinds FAMILY_EXAMS_SOURCE in its own module; no family code changes):
+ * Contract for the source. FamilyModule binds FAMILY_EXAMS_SOURCE to Phase 2c's FamilyExamsAdapter
+ * (src/exams/family-exams.source.ts, over the ExamFamilyReads gate):
  * - must filter by `f.studentId` (and `f.tenantId`);
  * - must return pending-essay rows only as `essay_pending`, never with a score;
  * - must not return exam questions or answer keys beyond `correct`;
@@ -36,17 +37,4 @@ export interface FamilyExamsSource {
   detail(trx: Transaction<DB>, f: FamilyContext, examId: string): Promise<FamilyExamDetail | null>;
   /** For the home screen. */
   latest(trx: Transaction<DB>, f: FamilyContext): Promise<FamilyExamResultSummary | null>;
-}
-
-/** Default until Phase 2c: no exams. */
-export class EmptyExamsSource implements FamilyExamsSource {
-  list(): Promise<FamilyExamResultSummary[]> {
-    return Promise.resolve([]);
-  }
-  detail(): Promise<FamilyExamDetail | null> {
-    return Promise.resolve(null);
-  }
-  latest(): Promise<FamilyExamResultSummary | null> {
-    return Promise.resolve(null);
-  }
 }

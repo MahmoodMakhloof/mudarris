@@ -1,5 +1,5 @@
 import { MemoryObjectStore } from './memory-object-store';
-import { TenantStorage } from './tenant-storage';
+import { stableGetWindow, TenantStorage } from './tenant-storage';
 import { UPLOAD_LIMITS } from './object-store';
 
 const A = '11111111-1111-4111-8111-111111111111';
@@ -55,5 +55,29 @@ describe('TenantStorage', () => {
     await ts.ensure(A, key, Buffer.from('v1'), 'application/json');
     await ts.ensure(A, key, Buffer.from('v2-longer'), 'application/json');
     expect(await store.head(key)).toEqual({ bytes: 2, contentType: 'application/json' });
+  });
+
+  describe('stable (hour-bucketed) GET URLs', () => {
+    const H = 3_600_000;
+    const bucket = Date.parse('2026-12-10T10:00:00.000Z');
+
+    it('signs at the start of the hour and stays valid at least TTL.get after any instant in it', () => {
+      for (const now of [bucket, bucket + 1, bucket + H / 2, bucket + H - 1]) {
+        const w = stableGetWindow(now);
+        expect(w.signedAt.getTime()).toBe(bucket);
+        expect(bucket + w.ttlSeconds * 1000 - now).toBeGreaterThanOrEqual(300_000);
+      }
+      expect(stableGetWindow(bucket + H).signedAt.getTime()).toBe(bucket + H);
+    });
+
+    it('getUrl with a window: identical inside the hour, different across the boundary', async () => {
+      const key = ts.answerPhotoKey(A, E, S, P);
+      const a = await ts.getUrl(A, key, stableGetWindow(bucket + 5));
+      const b = await ts.getUrl(A, key, stableGetWindow(bucket + H - 1));
+      const c = await ts.getUrl(A, key, stableGetWindow(bucket + H));
+      expect(b).toEqual(a);
+      expect(c.url).not.toBe(a.url);
+      expect(a.expiresAt).toBe('2026-12-10T11:05:00.000Z');
+    });
   });
 });
