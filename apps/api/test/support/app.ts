@@ -6,9 +6,11 @@ import { AppModule } from '../../src/app.module';
 import { type Env, loadEnv } from '../../src/config/env';
 import { ENV } from '../../src/config/env.module';
 import { applyBodyParsers, applyProxySettings } from '../../src/app.setup';
+import { PUSH_SENDER } from '../../src/notifications/push/push-sender';
 import { SyncModule } from '../../src/sync/sync.module';
 import type { TestDb } from './db';
 import { TEST_POOL_MAX } from './db-names';
+import { FakePushSender } from './fakes';
 
 /**
  * Boots the full AppModule against the per-spec test database. Extra `providers`
@@ -23,7 +25,7 @@ export async function createTestApp(
     providers?: Provider[];
     /** Env overrides applied after loadEnv() (e.g. TURNSTILE_ENABLED). The invoice job is off unless enabled here. */
     env?: Partial<Env>;
-    /** Replaces existing providers (e.g. CLOCK, TURNSTILE_VERIFIER). */
+    /** Replaces existing providers (e.g. CLOCK, TURNSTILE_VERIFIER). PUSH_SENDER defaults to a fresh FakePushSender (`app.get(PUSH_SENDER)`). */
     overrides?: { token: unknown; value: unknown }[];
   } = {},
 ): Promise<{ app: INestApplication; rateLimitPrefix: string }> {
@@ -37,7 +39,10 @@ export async function createTestApp(
   })
     .overrideProvider(ENV)
     .useValue(env);
-  for (const o of opts.overrides ?? []) builder = builder.overrideProvider(o.token).useValue(o.value);
+  const overrides = opts.overrides ?? [];
+  // No network in tests: push always goes to a fake unless a spec supplies its own sender.
+  if (!overrides.some((o) => o.token === PUSH_SENDER)) builder = builder.overrideProvider(PUSH_SENDER).useValue(new FakePushSender());
+  for (const o of overrides) builder = builder.overrideProvider(o.token).useValue(o.value);
   const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication();
   app.useWebSocketAdapter(new WsAdapter(app));

@@ -1,24 +1,12 @@
+import type { PushMessage, PushResult, PushSender } from '../../src/notifications/push/push-sender';
+
 /**
- * Test doubles for the push and email senders. The real interfaces (PushSender / EmailSender and
- * their PUSH_SENDER / EMAIL_SENDER tokens) arrive in later 2d tasks; these classes are structurally
- * compatible and are bound by createTestApp once the tokens exist.
+ * Test doubles for the push and email senders. createTestApp binds a fresh FakePushSender to
+ * PUSH_SENDER (get it with `app.get(PUSH_SENDER)`); the email fake is bound once EMAIL_SENDER exists.
  */
 
-export interface FakePushMessage {
-  token: string;
-  [key: string]: unknown;
-}
-
-export interface FakePushResult {
-  ok: boolean;
-  /** e.g. 'UNREGISTERED', 'UNAVAILABLE' */
-  code?: string;
-  retryable?: boolean;
-  retryAfterMs?: number;
-}
-
 export interface FakePushScript {
-  result?: FakePushResult;
+  result?: PushResult;
   delayMs?: number;
   /** Record the message, then throw (simulates a crash between send and ack). */
   throwAfterRecord?: boolean;
@@ -26,21 +14,31 @@ export interface FakePushScript {
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-export class FakePushSender {
-  readonly sent: FakePushMessage[] = [];
+export class FakePushSender implements PushSender {
+  readonly sent: PushMessage[] = [];
   private readonly scripts = new Map<string, FakePushScript>();
+  private readonly sequences = new Map<string, PushResult[]>();
+  /** Applied to every token without its own script (e.g. a delay for the concurrency test). */
+  defaults: FakePushScript = {};
 
   /** Scripts the outcome for one token (result, delayMs, throwAfterRecord). */
-  setResult(token: string, result: FakePushResult, opts: { delayMs?: number; throwAfterRecord?: boolean } = {}): void {
+  setResult(token: string, result: PushResult, opts: { delayMs?: number; throwAfterRecord?: boolean } = {}): void {
     this.scripts.set(token, { result, ...opts });
   }
 
-  async send(msg: FakePushMessage): Promise<FakePushResult> {
+  /** Scripts one token with a sequence of outcomes (consumed in order, then the last one repeats). */
+  setResults(token: string, results: PushResult[]): void {
+    this.sequences.set(token, [...results]);
+  }
+
+  async send(msg: PushMessage): Promise<PushResult> {
     this.sent.push(msg);
-    const s = this.scripts.get(msg.token);
-    if (s?.delayMs) await sleep(s.delayMs);
-    if (s?.throwAfterRecord) throw new Error('fake push crash after record');
-    return s?.result ?? { ok: true };
+    const s = this.scripts.get(msg.token) ?? this.defaults;
+    if (s.delayMs) await sleep(s.delayMs);
+    if (s.throwAfterRecord) throw new Error('fake push crash after record');
+    const seq = this.sequences.get(msg.token);
+    if (seq && seq.length > 0) return seq.length > 1 ? seq.shift()! : seq[0];
+    return s.result ?? { ok: true };
   }
 
   countFor(token: string): number {
@@ -50,6 +48,8 @@ export class FakePushSender {
   reset(): void {
     this.sent.length = 0;
     this.scripts.clear();
+    this.sequences.clear();
+    this.defaults = {};
   }
 }
 
