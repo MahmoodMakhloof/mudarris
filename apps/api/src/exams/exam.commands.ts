@@ -11,9 +11,11 @@ import { type CommandContext, CommandRejection } from '../sync/commands/command.
 import { FeedRegistry } from '../sync/feed.registry';
 import { examQuestionId } from './exam-ids';
 import { buildExamFile, examSummary, loadSnapshot, type SnapshotQuestion } from './exam-files.service';
+import { ExamResults } from './exam-results.service';
 import { type ExamView, examView, selectExams } from './exam.view';
 import { refreshFamilyVisibility } from './family-visibility';
 import { formatMarks, parseMarks, zPositiveMarks } from './marks';
+import { normalizeNumeric } from './numeric-answer';
 
 const distinct = (xs: string[]) => new Set(xs).size === xs.length;
 const studentList = z.array(zUuid).max(500).refine(distinct, 'ids must be distinct');
@@ -82,6 +84,22 @@ const setQuestionsSchema = z
   })
   .strict();
 
+const regradeSchema = z
+  .object({
+    examId: zUuid,
+    questionId: zUuid,
+    action: z.enum(['set_key', 'cancel', 'restore']),
+    correctOptions: z.array(z.number().int().min(0).max(5)).min(1).max(6).optional(),
+    acceptedAnswers: z.array(z.string().min(1).max(40)).min(1).max(10).optional(),
+  })
+  .strict()
+  .superRefine((p, ctx) => {
+    const keys = (p.correctOptions !== undefined ? 1 : 0) + (p.acceptedAnswers !== undefined ? 1 : 0);
+    if (p.action === 'set_key' && keys !== 1) ctx.addIssue({ code: 'custom', message: 'set_key needs exactly one of correctOptions, acceptedAnswers' });
+    if (p.action !== 'set_key' && keys !== 0) ctx.addIssue({ code: 'custom', message: `${p.action} takes no answer key` });
+  });
+type RegradePayload = z.output<typeof regradeSchema>;
+
 const STATUSES = ['draft', 'ready', 'running', 'paused', 'finished'] as const;
 type Status = (typeof STATUSES)[number] | 'deleted';
 const setStatusSchema = z.object({ examId: zUuid, status: z.enum(STATUSES) }).strict();
@@ -127,12 +145,13 @@ type Settings = Partial<Pick<PatchFields, keyof typeof settingFields>>;
 const normalize = (f: Settings): Settings =>
   f.smartStudents ? { ...f, smartStudents: f.smartStudents.map((s) => ({ studentId: s.studentId, hardCount: s.hardCount ?? null })) } : f;
 
-/** exam.create / exam.patch / exam.set_questions / exam.set_status + the `exams` feed entity (delete lives in entity.delete). */
+/** exam.create / exam.patch / exam.set_questions / exam.set_status / exam.regrade + the `exams` feed entity (delete lives in entity.delete). */
 @Injectable()
 export class ExamCommands implements OnModuleInit {
   constructor(
     private readonly commands: CommandRegistry,
     private readonly feed: FeedRegistry,
+    private readonly results: ExamResults,
   ) {}
 
   onModuleInit(): void {
@@ -337,6 +356,74 @@ export class ExamCommands implements OnModuleInit {
         return { entityId: p.examId };
       },
     });
+
+    this.commands.register({ type: 'exam.regrade', permission: Permission.CreateExams, schema: regradeSchema, apply: (ctx, p) => this.regrade(ctx, p) });
+  }
+
+  /**
+   * Fixes a frozen question's answer key or (un)cancels it, in any exam status but deleted. Rebuilds
+   * the question/essay file hashes and the summary (T5-m3: the file routes compare against them),
+   * re-derives every result and reranks. recompute writes the per-result exam_result.grade_changed
+   * audits for family-visible results (R6); this writes one exam.regraded audit. An identical
+   * regrade writes nothing.
+   */
+  private async regrade(ctx: CommandContext, p: RegradePayload) {
+    const exam = await ctx.trx.selectFrom('exams').select('status').where('id', '=', p.examId).executeTakeFirst();
+    if (!exam) throw new CommandRejection('not_found', 'Exam not found');
+    if (exam.status === 'deleted') throw new CommandRejection('entity_deleted', 'Exam was deleted');
+    const q = await ctx.trx
+      .selectFrom('exam_questions')
+      .select(['type', 'content', 'correct_options', 'accepted_answers', 'cancelled'])
+      .where('id', '=', p.questionId)
+      .where('exam_id', '=', p.examId)
+      .executeTakeFirst();
+    if (!q) throw new CommandRejection('not_found', 'Question not found');
+
+    let set: { correct_options: string } | { accepted_answers: string } | { cancelled: boolean };
+    let same: boolean;
+    if (p.action === 'set_key') {
+      const problem = keyProblem(q.type, q.content.optionCount ?? null, p);
+      if (problem) throw new CommandRejection('validation_failed', problem);
+      if (p.correctOptions) {
+        same = canonicalJson(p.correctOptions) === canonicalJson(q.correct_options);
+        set = { correct_options: JSON.stringify(p.correctOptions) };
+      } else {
+        same = canonicalJson(p.acceptedAnswers) === canonicalJson(q.accepted_answers);
+        set = { accepted_answers: JSON.stringify(p.acceptedAnswers) };
+      }
+    } else {
+      const cancelled = p.action === 'cancel';
+      same = q.cancelled === cancelled;
+      set = { cancelled };
+    }
+    // Identical regrade: no hash change, no seq, no audit.
+    if (same) return { entityId: p.examId };
+
+    await ctx.trx.updateTable('exam_questions').set(set).where('id', '=', p.questionId).where('exam_id', '=', p.examId).execute();
+    await this.refreshFiles(ctx, p.examId);
+    const changes = await this.results.recomputeExam(ctx.trx, ctx.tenantId, p.examId, { type: 'staff', id: ctx.actor.sub }, 'exam.regrade');
+    await this.audit(ctx, 'exam.regraded', p.examId, { questionId: p.questionId, action: p.action, changes });
+    return { entityId: p.examId };
+  }
+
+  /** Rewrites the exams row's file hashes and question summary from the current exam_questions. */
+  private async refreshFiles(ctx: CommandContext, examId: string): Promise<void> {
+    const snapshot = await loadSnapshot(ctx.trx, examId);
+    const summary = examSummary(snapshot);
+    // A regrade never adds marks to the pool (cancel lowers it, restore returns it to a stored value).
+    if (summary.marksPool === null) throw new CommandRejection('validation_failed', 'total marks exceed 9999.99');
+    await ctx.trx
+      .updateTable('exams')
+      .set({
+        questions_hash: buildExamFile(examId, 'questions', snapshot)?.hash ?? null,
+        essays_hash: buildExamFile(examId, 'essays', snapshot)?.hash ?? null,
+        question_count: summary.questionCount,
+        essay_count: summary.essayCount,
+        bonus_count: summary.bonusCount,
+        marks_pool: summary.marksPool,
+      })
+      .where('id', '=', examId)
+      .execute();
   }
 
   private async assertGroup(ctx: CommandContext, groupId: string): Promise<void> {
@@ -369,7 +456,25 @@ export class ExamCommands implements OnModuleInit {
     return (await this.viewOrNull(ctx, id))!;
   }
 
-  private audit(ctx: CommandContext, action: 'exam.created' | 'exam.patched' | 'exam.questions_set' | 'exam.status_changed', id: string, data: object) {
+  private audit(ctx: CommandContext, action: 'exam.created' | 'exam.patched' | 'exam.questions_set' | 'exam.status_changed' | 'exam.regraded', id: string, data: object) {
     return ctx.audit.record(ctx.trx, { tenantId: ctx.tenantId, actorType: 'staff', actorId: ctx.actor.sub, action, entity: 'exam', entityId: id, data });
   }
+}
+
+/** exam.regrade set_key: the key must fit the question type (the bank's rules); essays have no key. */
+function keyProblem(type: 'mcq' | 'numeric' | 'essay', optionCount: number | null, p: RegradePayload): string | null {
+  if (type === 'essay') return 'an essay has no answer key';
+  if (type === 'mcq') {
+    const c = p.correctOptions;
+    if (!c) return 'an mcq key is correctOptions';
+    const n = optionCount ?? 0;
+    if (c.length > n) return 'correctOptions must hold 1..optionCount entries';
+    if (!distinct(c.map(String))) return 'correctOptions must be distinct';
+    if (c.some((i) => i >= n)) return 'correctOptions out of range';
+    return null;
+  }
+  const a = p.acceptedAnswers;
+  if (!a) return 'a numeric key is acceptedAnswers';
+  if (a.some((x) => normalizeNumeric(x) === null)) return 'acceptedAnswers must be plain numbers or fractions';
+  return null;
 }

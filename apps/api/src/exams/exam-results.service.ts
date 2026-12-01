@@ -118,7 +118,11 @@ export class ExamResults {
     );
     const d = deriveResult(set, questions, winner, grades, row.manual_bonus);
 
-    const essayState = d.essaysTotal === 0 ? 'none' : row.approved_submission_id === winner.id ? 'approved' : 'pending';
+    // T7-m2: an approval covers this submission only while every essay is graded. A regrade that
+    // restores a cancelled essay derives 'pending' (hidden, unranked) until it is graded; the stored
+    // approval then applies again, like a later essay.grade on an approved result.
+    const essayState =
+      d.essaysTotal === 0 ? 'none' : row.approved_submission_id === winner.id && d.essaysGraded === d.essaysTotal ? 'approved' : 'pending';
     const visible = isFamilyVisible({ status: winner.status, essayState, totalMarks: d.totalMarks }, examStatus);
     const tabSwitches = payload.tabSwitches ?? [];
     await trx

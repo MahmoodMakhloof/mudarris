@@ -377,6 +377,36 @@ them. Only results whose `familyVisible` flips get a feed entry.
 Result: `applied`, `entityId = examId`.
 Rejections: `validation_failed`, `forbidden`, `not_found`, `invalid_transition`.
 
+### `exam.regrade`
+
+Permission: `create_exams`
+
+Payload (strict): `{ "examId": uuid, "questionId": uuid, "action": "set_key" | "cancel" | "restore", "correctOptions"?: [int, …], "acceptedAnswers"?: [string, …] }`.
+
+Fixes one of the exam's frozen questions after the fact. Allowed in any exam status except deleted (`entity_deleted`);
+an unknown or other-tenant exam, or a question not in this exam, is `not_found`.
+
+- `set_key` needs **exactly one** of `correctOptions` (an MCQ: 1..`optionCount` distinct ints in `[0, optionCount)`,
+  the first is the primary answer, as in the bank) or `acceptedAnswers` (a numeric question: 1..10 plain decimals or
+  fractions). The wrong field for the type, both, neither, or any key on an essay is `validation_failed`. The bank
+  question is not changed.
+- `cancel` / `restore` set / clear the question's `cancelled` flag (no key fields allowed). A cancelled question
+  earns every student its full marks; a cancelled essay needs no grade and counts in neither `essaysTotal` nor
+  `essaysGraded`.
+
+The exam's `questionsHash`/`essaysHash`, `questionCount`, `essayCount`, `bonusCount` and `marksPool` are rebuilt, so
+devices see a new hash in the `exams` feed row and refetch the question files. Every result of the exam is then
+re-derived and the exam re-ranked (only results whose grade changes get a feed entry). One `exam.regraded` audit
+records `{ questionId, action, changes: [ { studentId, before, after } ] }` listing only the changed results; each
+changed family-visible result also gets its own `exam_result.grade_changed` audit. An identical regrade (the same key,
+or cancelling a cancelled question) writes nothing: no hash change, no feed entry, no audit.
+
+If an approved result's essays are no longer all graded (an essay was restored), it reads `essayState: "pending"`
+(hidden from families, unranked) until that essay is graded; the existing approval then applies again.
+
+Result: `applied`, `entityId = examId`.
+Rejections: `validation_failed`, `forbidden`, `not_found`, `entity_deleted`.
+
 ### `exam_result.submit`
 
 Permission: `run_exams`
@@ -1121,7 +1151,8 @@ as `overdue`); `cancelled` is counted separately.
 `exam_locked` (question set or selection settings changed after the exam left `draft`/`ready`),
 `invalid_transition` (`exam.set_status` move not allowed), `result_not_found` (no result for that exam and student),
 `not_an_essay`, `marks_exceed_question` (`essay.grade`), `result_is_online`, `typed_score_with_essays`
-(`exam_result.record_paper`). `exam_result.approve` reports `essays_ungraded` and
+(`exam_result.record_paper`). `exam.regrade` uses only the generic codes (`validation_failed` for a key that does not
+fit the question type). `exam_result.approve` reports `essays_ungraded` and
 `result_not_found` per student in `data.skipped`, not as a rejection.
 
 ### Results
@@ -1132,7 +1163,7 @@ so the same inputs give the same row in any arrival order, and a re-derivation t
 entry.
 
 - `essayState`: `none` when the student's set has no (non-cancelled) essay; `approved` when the result was approved
-  for the current winning submission; else `pending`.
+  for the current winning submission and every (non-cancelled) essay is graded; else `pending`.
 - `familyVisible` = status `submitted`/`timed_out`, `essayState` not `pending`, the exam neither `draft` nor deleted,
   and `totalMarks` > 0. A teacher trying a draft exam on a real student's device never publishes to the family.
   The same rule is re-applied when the exam's status changes or it is deleted.
@@ -1174,6 +1205,9 @@ exam's `questionsHash`/`essaysHash`. The `essays` file keeps only `type: "essay"
   requested id is listed in `unknown`.
 - An unknown, other-tenant or deleted exam, and an exam with no questions (or no essays, for `essays`), is
   `404 not_found` (identical for every case).
+- `500 exam_file_out_of_date` means the stored hash no longer matches the frozen questions (a server bug: every
+  write to an exam's questions, including `exam.regrade`, rebuilds the hashes). The server logs
+  `exam_file_out_of_date examId=… set=…`; retry later.
 
 ### Answer photos
 

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Kysely, Transaction } from 'kysely';
 import type { AccessClaims } from '../auth/tokens';
 import { apiError } from '../common/api-error';
@@ -71,6 +71,7 @@ export function examSummary(snapshot: SnapshotQuestion[]) {
   };
 }
 
+const logger = new Logger('ExamFiles');
 const notFound = () => apiError(404, 'not_found', 'Exam not found');
 const forbidden = () => apiError(403, 'forbidden', 'You do not have permission to do this');
 
@@ -97,7 +98,11 @@ export class ExamFilesService {
     if (!exam) return null;
     const stored = set === 'questions' ? exam.questions_hash : exam.essays_hash;
     const built = buildExamFile(examId, set, await loadSnapshot(trx, examId));
-    if ((built?.hash ?? null) !== stored) throw new Error(`exam ${examId} ${set} file does not match its stored hash`);
+    if ((built?.hash ?? null) !== stored) {
+      // A write changed exam_questions without rebuilding the hashes (exam.set_questions / exam.regrade must).
+      logger.error(`exam_file_out_of_date examId=${examId} set=${set} stored=${stored ?? 'null'} built=${built?.hash ?? 'null'}`);
+      throw apiError(500, 'exam_file_out_of_date', 'The exam file is out of date');
+    }
     if (!built) return null;
     return { key: this.storage.examFileKey(tenantId, examId, set, built.hash), body: built.body, sha256: built.hash, imageIds: built.imageIds };
   }
