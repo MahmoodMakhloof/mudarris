@@ -112,4 +112,26 @@ describe('loadEnv', () => {
     expect(() => loadEnv({ ...valid(), NODE_ENV: 'production' })).toThrow(/STORAGE_DRIVER/);
     expect(() => loadEnv({ ...valid(), NODE_ENV: 'production', STORAGE_DRIVER: 'memory' })).toThrow(/STORAGE_DRIVER/);
   });
+  it('WEB_COOKIE_PATH_PREFIX: defaults to /api, accepts empty or a clean path, rejects junk', () => {
+    expect(loadEnv(valid()).WEB_COOKIE_PATH_PREFIX).toBe('/api');
+    expect(loadEnv({ ...valid(), WEB_COOKIE_PATH_PREFIX: '' }).WEB_COOKIE_PATH_PREFIX).toBe('');
+    expect(loadEnv({ ...valid(), WEB_COOKIE_PATH_PREFIX: '/v1/api' }).WEB_COOKIE_PATH_PREFIX).toBe('/v1/api');
+    for (const bad of ['api', '/api/', '/a;b', '/a b', '/a,b']) {
+      expect(() => loadEnv({ ...valid(), WEB_COOKIE_PATH_PREFIX: bad })).toThrow(/WEB_COOKIE_PATH_PREFIX/);
+    }
+  });
+
+  it('WEB_DEV_ORIGINS: a comma list of origins, empty by default, refused in production', () => {
+    expect(loadEnv(valid()).WEB_DEV_ORIGINS).toEqual([]);
+    expect(loadEnv({ ...valid(), WEB_DEV_ORIGINS: '' }).WEB_DEV_ORIGINS).toEqual([]);
+    expect(
+      loadEnv({ ...valid(), WEB_DEV_ORIGINS: 'http://localhost:3001, http://localhost:8080' }).WEB_DEV_ORIGINS,
+    ).toEqual(['http://localhost:3001', 'http://localhost:8080']);
+    for (const bad of ['localhost:3001', 'http://localhost:3001/', 'http://localhost/x', '*']) {
+      expect(() => loadEnv({ ...valid(), WEB_DEV_ORIGINS: bad })).toThrow(/WEB_DEV_ORIGINS/);
+    }
+    const prod = { ...valid(), NODE_ENV: 'production', STORAGE_DRIVER: 's3', S3_BUCKET: 'b', S3_ACCESS_KEY_ID: 'k', S3_SECRET_ACCESS_KEY: 's' };
+    expect(loadEnv(prod).WEB_DEV_ORIGINS).toEqual([]);
+    expect(() => loadEnv({ ...prod, WEB_DEV_ORIGINS: 'http://localhost:3001' })).toThrow(/WEB_DEV_ORIGINS/);
+  });
 });

@@ -52,6 +52,26 @@ const schema = z
       .string()
       .default('https://mudarris.online')
       .refine((v) => /^https:\/\/[^/\s]+(\/[^\s]*[^/\s])?$/.test(v), 'APP_WEB_URL must be an https URL without a trailing slash'),
+    /**
+     * Path the browser sees the API under (Caddy strips it): the web refresh cookie is scoped to
+     * `${WEB_COOKIE_PATH_PREFIX}/auth/web`. Empty = the API is served at the root.
+     */
+    WEB_COOKIE_PATH_PREFIX: z
+      .string()
+      .default('/api')
+      .refine((v) => /^(\/[A-Za-z0-9._~-]+)*$/.test(v), 'WEB_COOKIE_PATH_PREFIX must be empty or a path like /api'),
+    /**
+     * Extra web origins (comma list, e.g. http://localhost:3001) the CSRF guard accepts besides APP_WEB_URL.
+     * Dev only: refused when NODE_ENV=production.
+     */
+    WEB_DEV_ORIGINS: z
+      .string()
+      .default('')
+      .transform((v) => v.split(',').map((s) => s.trim()).filter(Boolean))
+      .refine(
+        (list) => list.every((o) => /^https?:\/\/[^/\s,]+$/.test(o)),
+        'WEB_DEV_ORIGINS must be a comma list of origins (scheme://host[:port], no path)',
+      ),
     NODE_ENV: z.string().optional(),
     /** Object storage for exam images/files. `memory` is in-process (dev/tests only; refused in production). */
     STORAGE_DRIVER: z.enum(['s3', 'memory']).default('memory'),
@@ -91,6 +111,9 @@ const schema = z
     }
     if (e.EMAIL_PROVIDER === 'resend' && !e.RESEND_API_KEY) {
       ctx.addIssue({ code: 'custom', path: ['RESEND_API_KEY'], message: 'RESEND_API_KEY is required when EMAIL_PROVIDER=resend' });
+    }
+    if (e.WEB_DEV_ORIGINS.length > 0 && e.NODE_ENV === 'production') {
+      ctx.addIssue({ code: 'custom', path: ['WEB_DEV_ORIGINS'], message: 'WEB_DEV_ORIGINS is not allowed in production' });
     }
     if (e.STORAGE_DRIVER === 'memory' && e.NODE_ENV === 'production') {
       ctx.addIssue({ code: 'custom', path: ['STORAGE_DRIVER'], message: 'STORAGE_DRIVER=memory is not allowed in production' });

@@ -34,7 +34,9 @@ if a required one is missing or invalid):
 | `EMAIL_PROVIDER` | no, default `log` | `resend` sends through Resend; `log` only logs the masked recipient and subject (never the body, link or token, in any environment; a warning at boot in production). |
 | `RESEND_API_KEY` | only when `EMAIL_PROVIDER=resend` | Resend API key. |
 | `EMAIL_FROM` | no, default `مدرّس <no-reply@mudarris.online>` | From header of outgoing email. |
-| `APP_WEB_URL` | no, default `https://mudarris.online` | Base of the password-reset link; https, no trailing slash. |
+| `APP_WEB_URL` | no, default `https://mudarris.online` | Base of the password-reset link; https, no trailing slash. Its origin is also the only `Origin` the `/auth/web/*` CSRF check accepts in production. |
+| `WEB_COOKIE_PATH_PREFIX` | no, default `/api` | The path the browser reaches the API under (Caddy strips it). The web refresh cookie `mdr_rt` is scoped to `${WEB_COOKIE_PATH_PREFIX}/auth/web`; empty or `/segment(/segment)*`. If it does not match the Caddy route, web refresh always fails (`401`, the teacher is logged out every 15 min). |
+| `WEB_DEV_ORIGINS` | no, dev only | Comma list of extra origins (e.g. `http://localhost:3001`) the CSRF check accepts. The API refuses to boot with it set when `NODE_ENV=production` (the image), so never put it in `deploy/.env`. |
 
 **Invoice job.** Each run walks every tenant (any status, suspended included), one transaction per tenant, and
 creates the missing invoices of active, non-deleted students for the previous month and, from the tenant-local
@@ -60,6 +62,34 @@ cannot obtain. So the production smoke logs in as a dedicated, pre-created smoke
 
 Without `SMOKE_EMAIL`/`SMOKE_PASSWORD` the script signs up a fresh tenant (`acceptTerms:true`, no Turnstile token),
 which only works where `TURNSTILE_ENABLED=false` (local compose, staging).
+
+## Web sessions (Phase 5)
+
+The web app keeps staff sessions in cookies; the mobile/desktop apps keep using the body-based `/auth/*` routes.
+Both share `AuthService` (same rotation, reuse detection, revocation, login throttle and `must_change_password` 403).
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /auth/web/signup` | the `/auth/signup` body (`acceptTerms`, `slug`, `turnstileToken`) | `201 {accessToken, user, tenant}` + cookie |
+| `POST /auth/web/login` | `{email, password}` (device name `web`, login throttle 10/min/IP, 5/min/email) | `200 {accessToken, user, tenant, mustChangePassword}` + cookie |
+| `POST /auth/web/refresh` | none; reads the cookie | `200 {accessToken}` + rotated cookie; missing/invalid/reused cookie: `401 unauthorized` + cleared cookie |
+| `POST /auth/web/logout` | none; reads the cookie | `204` + cleared cookie; revokes the refresh family; idempotent |
+
+- **Cookie:** `mdr_rt=<refresh token>; Max-Age=5184000; Path=/api/auth/web; HttpOnly; Secure; SameSite=Strict` (path from
+  `WEB_COOKIE_PATH_PREFIX`). Page scripts never see the refresh token; no response body carries it. Cleared with `Max-Age=0`.
+  `Secure` is left off only under `NODE_ENV=test`, and outside production for a request whose `Origin` is `http://localhost[:port]`.
+- **CSRF:** every route needs the header `x-mudarris-csrf: 1`, and a present `Origin` must equal the `APP_WEB_URL` origin
+  (or, outside production, one of `WEB_DEV_ORIGINS`); otherwise `403 csrf_failed` (checked before the throttle, so forged
+  requests cost no login budget). The API sends no CORS headers, so a cross-origin page cannot send the header.
+- **Two tabs refreshing:** the web client serialises refresh across tabs (`navigator.locks`, `BroadcastChannel` fallback). The
+  API also coalesces refreshes of the same cookie that are in flight at the same time in one process: they share one
+  rotation and all get the same new cookie. A cookie presented after its rotation has finished is reuse (family revoked).
+  With several API replicas the coalescing is per process, so keep one `api` replica (the client lock still applies).
+- **Logged out every 15 minutes on the web:** the cookie path does not match what the browser requests. Check in the
+  browser devtools that `mdr_rt` has `Path=/api/auth/web` and the web calls `/api/auth/web/refresh`; fix
+  `WEB_COOKIE_PATH_PREFIX` or the Caddy route. `403 csrf_failed` on every web login: `APP_WEB_URL` differs from the
+  site origin (scheme, host and port must match exactly).
+- Tokens are never logged; audit rows (`auth.login`, `auth.token_reused`, `auth.logout`) carry no tokens.
 
 ## Push and email setup (Phase 2d)
 
