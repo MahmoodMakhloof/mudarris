@@ -1,0 +1,118 @@
+import 'package:flutter/material.dart';
+
+import 'md_colors.dart';
+import 'tokens.g.dart';
+
+/// Light and dark Material 3 themes built from the generated tokens.
+///
+/// Pass [MdAccent] to brand a theme for one teacher: it overrides
+/// `colorScheme.secondary` and `MdColors.accent`/`onAccent`; gold stays the
+/// primary colour.
+abstract final class MdTheme {
+  static const _uiFont = 'IBMPlexSansArabic';
+  static const _buttonHeight = 48.0;
+  static const _focusWidth = 1.5;
+
+  static ThemeData light({MdAccent? accent}) =>
+      _build(Brightness.light, mdLight, accent);
+
+  static ThemeData dark({MdAccent? accent}) =>
+      _build(Brightness.dark, mdDark, accent);
+
+  static ThemeData _build(
+    Brightness brightness,
+    MdColorSet c,
+    MdAccent? accent,
+  ) {
+    final colors = MdColors.fromSet(c, accent: accent);
+
+    final scheme = ColorScheme(
+      brightness: brightness,
+      primary: c.gold,
+      onPrimary: c.onGold,
+      secondary: colors.accent,
+      onSecondary: colors.onAccent,
+      error: c.warn,
+      onError: c.surface,
+      errorContainer: c.warnSoft,
+      onErrorContainer: c.warn,
+      surface: c.surface,
+      onSurface: c.text,
+      onSurfaceVariant: c.textMuted,
+      surfaceContainerLowest: c.surface,
+      surfaceContainerLow: c.surface,
+      surfaceContainer: c.surfaceRaised,
+      surfaceContainerHigh: c.surfaceRaised,
+      surfaceContainerHighest: c.surfaceRaised,
+      outline: c.textMuted,
+      outlineVariant: c.hairline,
+      inverseSurface: c.surfaceInverse,
+      onInverseSurface: c.onSurfaceInverse,
+      scrim: c.scrim,
+      shadow: c.scrim,
+      surfaceTint: Colors.transparent,
+    );
+
+    final textTheme = TextTheme(
+      displayLarge: MdType.displayXl.copyWith(color: c.text),
+      headlineMedium: MdType.displayL.copyWith(color: c.text),
+      titleLarge: MdType.titleL.copyWith(color: c.text),
+      titleMedium: MdType.titleM.copyWith(color: c.text),
+      bodyLarge: MdType.bodyL.copyWith(color: c.text),
+      bodyMedium: MdType.body.copyWith(color: c.text),
+      bodySmall: MdType.bodyS.copyWith(color: c.text),
+      labelSmall: MdType.label.copyWith(color: c.text),
+    );
+
+    OutlineInputBorder inputBorder(Color color, [double width = 1]) =>
+        OutlineInputBorder(
+          borderRadius: BorderRadius.circular(MdRadius.md),
+          borderSide: BorderSide(color: color, width: width),
+        );
+
+    return ThemeData(
+      useMaterial3: true,
+      brightness: brightness,
+      fontFamily: _uiFont,
+      colorScheme: scheme,
+      scaffoldBackgroundColor: c.bg,
+      canvasColor: c.bg,
+      textTheme: textTheme,
+      dividerTheme: DividerThemeData(color: c.hairline, thickness: 1, space: 1),
+      cardTheme: CardThemeData(
+        color: c.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(MdRadius.lg),
+          side: BorderSide(color: c.hairline),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: c.surface,
+        hintStyle: MdType.body.copyWith(color: c.textMuted),
+        labelStyle: MdType.body.copyWith(color: c.textMuted),
+        border: inputBorder(c.hairline),
+        enabledBorder: inputBorder(c.hairline),
+        disabledBorder: inputBorder(c.hairline),
+        focusedBorder: inputBorder(c.focus, _focusWidth),
+        errorBorder: inputBorder(c.warn),
+        focusedErrorBorder: inputBorder(c.warn, _focusWidth),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: c.gold,
+          foregroundColor: c.onGold,
+          minimumSize: const Size(64, _buttonHeight),
+          textStyle: MdType.bodyStrong,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(MdRadius.md),
+          ),
+        ),
+      ),
+      extensions: <ThemeExtension<dynamic>>[colors],
+    );
+  }
+}
