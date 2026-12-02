@@ -15,3 +15,31 @@ body {
   letter-spacing: 0;
   min-block-size: 100dvh;
 }
+
+/* ---- UI primitives (src/components/ui) ---- */
+
+/* Logo: light artwork by default, dark artwork under the dark theme (matches tokens.css's theme switch). */
+.md-logo__art { display: inline-flex; block-size: 100%; }
+.md-logo__art > svg { block-size: 100%; inline-size: auto; }
+.md-logo__art--dark { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .md-logo__art--light { display: none; }
+  :root:not([data-theme="light"]) .md-logo__art--dark { display: inline-flex; }
+}
+:root[data-theme="dark"] .md-logo__art--light { display: none; }
+:root[data-theme="dark"] .md-logo__art--dark { display: inline-flex; }
+
+/* GoldNumber: champagne gradient text, flat gold where background-clip:text is unsupported. */
+.md-gold-number { color: var(--md-gold-text); }
+@supports (-webkit-background-clip: text) or (background-clip: text) {
+  .md-gold-number {
+    background: var(--md-gradient-champagne);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+  }
+}
+@supports not ((-webkit-background-clip: text) or (background-clip: text)) {
+  .md-gold-number { color: var(--md-gold); }
+}
