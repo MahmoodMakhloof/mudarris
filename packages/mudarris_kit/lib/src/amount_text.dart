@@ -52,24 +52,41 @@ class AmountText extends StatelessWidget {
     AmountSize.hero => MdType.displayL,
   };
 
+  /// What screen readers announce for a negative amount: «سالب N جنيه», N
+  /// without the minus. Null (the visible text is read) otherwise.
+  static String? semanticsLabel(Money m) =>
+      m.isNegative ? 'سالب ${Money(-m.piastres).display()} جنيه' : null;
+
   @override
   Widget build(BuildContext context) {
-    final text = hidden ? mask : label(m);
     final style = styleFor(size);
-    if (size == AmountSize.hero) {
-      // Big numbers shrink rather than overflow on narrow phones.
-      return FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: AlignmentDirectional.centerStart,
-        child: MdGoldText(text, style: style),
+    if (hidden) {
+      return Semantics(
+        label: 'مبلغ مخفي',
+        excludeSemantics: true,
+        child: _fit(_paint(context, mask, style)),
       );
     }
-    return Text(
-      text,
-      maxLines: 1,
-      softWrap: false,
-      overflow: TextOverflow.fade,
-      style: style.copyWith(color: MdColors.of(context).text),
-    );
+    final painted = _fit(_paint(context, label(m), style));
+    final spoken = semanticsLabel(m);
+    if (spoken == null) return painted;
+    return Semantics(label: spoken, excludeSemantics: true, child: painted);
   }
+
+  Widget _paint(BuildContext context, String text, TextStyle style) =>
+      size == AmountSize.hero
+      ? MdGoldText(text, style: style)
+      : Text(
+          text,
+          maxLines: 1,
+          softWrap: false,
+          style: style.copyWith(color: MdColors.of(context).text),
+        );
+
+  /// Large amounts shrink to fit rather than clip or overflow.
+  Widget _fit(Widget child) => FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: AlignmentDirectional.centerStart,
+    child: child,
+  );
 }

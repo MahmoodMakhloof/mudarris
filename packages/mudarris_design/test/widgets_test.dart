@@ -411,6 +411,7 @@ void main() {
       final field = tester.widget<TextField>(find.byType(TextField));
       expect(field.maxLines, 1);
       expect(field.maxLength, 6);
+      expect(field.decoration!.counterText, '');
       expect(field.textDirection, TextDirection.ltr);
       expect(field.textInputAction, TextInputAction.done);
       expect(field.autofocus, isTrue);
@@ -438,6 +439,7 @@ void main() {
       final field = tester.widget<TextField>(find.byType(TextField));
       expect(field.maxLines, 1);
       expect(field.maxLength, isNull);
+      expect(field.decoration!.counterText, isNull);
       expect(field.textDirection, isNull);
       expect(field.decoration!.prefixIcon, isNull);
     });

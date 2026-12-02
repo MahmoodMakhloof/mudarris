@@ -77,6 +77,50 @@ void main() {
       expect(AmountText.label(Money.parse('10')), '10 ج.م');
     });
 
+    testWidgets('a negative amount reads as سالب ... جنيه', (tester) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(_wrap(AmountText(Money.parse('-1250.5'))));
+      expect(find.bySemanticsLabel('سالب 1,250.50 جنيه'), findsOneWidget);
+      handle.dispose();
+    });
+
+    testWidgets('a hidden amount reads as مبلغ مخفي, not the mask', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(
+        _wrap(AmountText(Money.parse('48250'), hidden: true)),
+      );
+      expect(find.bySemanticsLabel('مبلغ مخفي'), findsOneWidget);
+      expect(find.bySemanticsLabel('•••'), findsNothing);
+      handle.dispose();
+    });
+
+    testWidgets('a large body amount scales down instead of clipping', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _wrap(
+          SizedBox(width: 60, child: AmountText(Money.parse('999999999.99'))),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(
+        find.descendant(
+          of: find.byType(AmountText),
+          matching: find.byType(FittedBox),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.getSize(find.byType(AmountText)).width,
+        lessThanOrEqualTo(60),
+      );
+      final text = tester.widget<Text>(find.text('999,999,999.99 ج.م'));
+      expect(text.overflow, isNot(TextOverflow.fade));
+      expect(text.overflow, isNot(TextOverflow.clip));
+    });
+
     test('letterSpacing is 0 in every size (ruling P0-LS)', () {
       for (final size in AmountSize.values) {
         expect(AmountText.styleFor(size).letterSpacing, 0, reason: '$size');

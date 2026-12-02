@@ -2,6 +2,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_kit/mudarris_kit.dart';
 
+/// ACCENT_HEX from apps/api/src/settings/accents.ts (phase5-web), the hex
+/// the Family API sends as `branding.accentColor`.
+const _apiAccentHex = {
+  'champagne': '#C9A45C',
+  'sapphire': '#2B4C8C',
+  'emerald': '#1F6B52',
+  'ruby': '#9E2B3A',
+  'amethyst': '#5B3F8C',
+  'teal': '#1D6F78',
+  'copper': '#A8613A',
+  'graphite': '#3A3A3F',
+};
+
 void main() {
   group('accentFromBranding', () {
     test('an accent name returns that accent', () {
@@ -26,6 +39,20 @@ void main() {
             .padLeft(6, '0');
         expect(accentFromBranding('#$hex'), a, reason: hex);
       }
+    });
+
+    test('the API ACCENT_HEX values map to their accent, any case', () {
+      expect(_apiAccentHex.keys, MdAccent.values.map((a) => a.name));
+      _apiAccentHex.forEach((name, hex) {
+        final want = MdAccent.values.byName(name);
+        expect(accentFromBranding(hex), want, reason: hex);
+        expect(accentFromBranding(hex.toLowerCase()), want, reason: hex);
+      });
+    });
+
+    test('surrounding whitespace is trimmed', () {
+      expect(accentFromBranding(' sapphire\n'), MdAccent.sapphire);
+      expect(accentFromBranding('  #2B4C8C '), MdAccent.sapphire);
     });
 
     test('null or anything else returns null (champagne default)', () {

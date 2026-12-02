@@ -14,6 +14,51 @@ Widget _wrap(Widget child, {ThemeData? theme}) => MaterialApp(
 final _now = DateTime.utc(2026, 12, 2, 10, 30);
 
 void main() {
+  test('ageText: Arabic number agreement at every boundary', () {
+    const table = {
+      -5: 'الآن',
+      0: 'الآن',
+      1: 'منذ دقيقة',
+      2: 'منذ دقيقتين',
+      3: 'منذ 3 دقائق',
+      10: 'منذ 10 دقائق',
+      11: 'منذ 11 دقيقة',
+      59: 'منذ 59 دقيقة',
+      60: 'منذ ساعة',
+      119: 'منذ ساعة',
+      120: 'منذ ساعتين',
+      179: 'منذ ساعتين',
+      180: 'منذ 3 ساعات',
+      600: 'منذ 10 ساعات',
+      659: 'منذ 10 ساعات',
+      660: 'منذ 11 ساعة',
+      1439: 'منذ 23 ساعة',
+      1440: 'منذ يوم',
+      2879: 'منذ يوم',
+      2880: 'منذ يومين',
+      4320: 'منذ 3 أيام',
+      14400: 'منذ 10 أيام',
+      15839: 'منذ 10 أيام',
+      15840: 'منذ 11 يومًا',
+      144000: 'منذ 100 يومًا',
+    };
+    table.forEach((minutes, text) {
+      expect(StaleBanner.ageText(minutes), text, reason: '$minutes min');
+    });
+  });
+
+  test('the label prefixes ageText with the last-update caption', () {
+    final now = DateTime.utc(2026, 12, 2, 12);
+    expect(
+      StaleBanner.ageLabel(now.subtract(const Duration(seconds: 59)), now),
+      'آخر تحديث: الآن',
+    );
+    expect(
+      StaleBanner.ageLabel(now.subtract(const Duration(hours: 2)), now),
+      'آخر تحديث: منذ ساعتين',
+    );
+  });
+
   group('StaleBanner', () {
     testWidgets('shows the minutes since the last fetch', (tester) async {
       await tester.pumpWidget(
@@ -24,7 +69,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('آخر تحديث: منذ 7 دقيقة'), findsOneWidget);
+      expect(find.text('آخر تحديث: منذ 7 دقائق'), findsOneWidget);
     });
 
     testWidgets('shows the error line under the age', (tester) async {
@@ -37,19 +82,17 @@ void main() {
           ),
         ),
       );
-      expect(find.text('آخر تحديث: منذ 3 دقيقة'), findsOneWidget);
+      expect(find.text('آخر تحديث: منذ 3 دقائق'), findsOneWidget);
       expect(find.text('تعذّر الاتصال بالخادم'), findsOneWidget);
     });
 
-    testWidgets('a future fetchedAt (clock skew) reads as 0 minutes', (
-      tester,
-    ) async {
+    testWidgets('a future fetchedAt (clock skew) reads as now', (tester) async {
       await tester.pumpWidget(
         _wrap(
           StaleBanner(_now.add(const Duration(minutes: 2)), clock: () => _now),
         ),
       );
-      expect(find.text('آخر تحديث: منذ 0 دقيقة'), findsOneWidget);
+      expect(find.text('آخر تحديث: الآن'), findsOneWidget);
     });
 
     testWidgets('without fetchedAt only the error is shown', (tester) async {
@@ -79,10 +122,10 @@ void main() {
           ),
         ),
       );
-      expect(find.text('آخر تحديث: منذ 1 دقيقة'), findsOneWidget);
+      expect(find.text('آخر تحديث: منذ دقيقة'), findsOneWidget);
       now = now.add(const Duration(minutes: 1));
       await tester.pump(const Duration(minutes: 1));
-      expect(find.text('آخر تحديث: منذ 2 دقيقة'), findsOneWidget);
+      expect(find.text('آخر تحديث: منذ دقيقتين'), findsOneWidget);
     });
 
     testWidgets('the error uses the warn colours', (tester) async {

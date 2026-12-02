@@ -7,6 +7,8 @@ final _hex = RegExp(r'^#([0-9a-fA-F]{6})$');
 /// - An [MdAccent] name (`sapphire`) returns that accent.
 /// - A `#RRGGBB` colour returns the nearest [MdAccent] by RGB distance, so a
 ///   free colour never escapes Phase 0's contrast-checked accent set.
+/// - Surrounding whitespace is ignored; hex digits may be either case
+///   (the API's `ACCENT_HEX` sends uppercase).
 /// - `null` or anything else returns `null`, which means champagne.
 ///
 /// Ruling P0-ACCENT: use the result as a fill only (`MdTheme(accent:)`,
@@ -14,6 +16,7 @@ final _hex = RegExp(r'^#([0-9a-fA-F]{6})$');
 /// the dark background.
 MdAccent? accentFromBranding(String? value) {
   if (value == null) return null;
+  value = value.trim();
   for (final a in MdAccent.values) {
     if (a.name == value) return a;
   }

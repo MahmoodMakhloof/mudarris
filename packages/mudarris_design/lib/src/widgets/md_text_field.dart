@@ -90,6 +90,8 @@ class MdTextField extends StatelessWidget {
           decoration: InputDecoration(
             hintText: hint,
             errorText: error,
+            // maxLength enforces the limit; the "3/6" counter is noise.
+            counterText: maxLength == null ? null : '',
             errorStyle: MdType.caption.copyWith(color: c.warn),
             isDense: true,
             contentPadding: const EdgeInsetsDirectional.symmetric(
