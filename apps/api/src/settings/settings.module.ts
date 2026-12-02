@@ -9,5 +9,6 @@ import { ProfileService } from './profile.service';
   imports: [SyncModule],
   controllers: [ProfileController],
   providers: [ProfileService, ProfileCommands, LinksCommands],
+  exports: [ProfileService],
 })
 export class SettingsModule {}

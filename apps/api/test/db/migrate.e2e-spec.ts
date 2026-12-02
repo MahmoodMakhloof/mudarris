@@ -47,6 +47,9 @@ const APP_GRANTS: Record<string, string[]> = {
   staff_devices: CRUD,
   // Global like refresh_tokens (staff_users has no tenant), so not in NOT_SYNCED. Rows are voided via used_at.
   password_reset_tokens: CRUD,
+  // Phase 5: global like tenants (owner_tenant_id, not tenant_id: the old-slug lookup is cross-tenant
+  // and unauthenticated, so no RLS and not in NOT_SYNCED). A re-hold is DELETE + INSERT, so no UPDATE.
+  tenant_slug_history: ['SELECT', 'INSERT', 'DELETE'],
 };
 /** Tenant tables deliberately outside the change feed. Every other tenant table must be synced. */
 const NOT_SYNCED = ['memberships', 'access_codes', 'family_devices', 'audit_log', 'tenant_sync_state', 'sync_changes', 'sync_commands', 'lesson_aliases',

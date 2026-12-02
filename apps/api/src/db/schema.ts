@@ -19,6 +19,13 @@ export interface TenantsTable {
   created_at: Timestamp;
 }
 
+/** Global (no RLS): old slugs held for SLUG_HOLD_DAYS after a rename (0031). */
+export interface TenantSlugHistoryTable {
+  old_slug: string;
+  owner_tenant_id: Uuid;
+  changed_at: Timestamp;
+}
+
 export interface StaffUsersTable {
   id: Uuid;
   email: string;
@@ -653,6 +660,7 @@ export interface InvoiceAdjustmentsTable {
 
 export interface DB {
   tenants: TenantsTable;
+  tenant_slug_history: TenantSlugHistoryTable;
   staff_users: StaffUsersTable;
   memberships: MembershipsTable;
   refresh_tokens: RefreshTokensTable;

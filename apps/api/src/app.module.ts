@@ -20,6 +20,7 @@ import { LessonsModule } from './lessons/lessons.module';
 import { MoneyModule } from './money/money.module';
 import { JobsModule } from './jobs/jobs.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { PublicModule } from './public/public.module';
 import { RegistrationsModule } from './registrations/registrations.module';
 import { SessionsModule } from './sessions/sessions.module';
 import { SettingsModule } from './settings/settings.module';
@@ -59,6 +60,7 @@ import { RateLimitModule } from './rate-limit/rate-limit.module';
     ExamsModule,
     SessionsModule,
     RegistrationsModule,
+    PublicModule,
     MoneyModule,
     NotificationsModule,
     JobsModule,
