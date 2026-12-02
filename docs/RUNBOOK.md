@@ -122,6 +122,8 @@ token), which is fine for local compose and staging.
   the API itself sets none. There is no `trusted_proxies`, on purpose, so Caddy overwrites a
   client-supplied `X-Forwarded-For` (the `/web-api/revalidate` limiter keys on its first entry). If a CDN is added later, trust only
   its ranges. `/api/profile/media` is capped at 1572864 bytes in Caddy, equal to the API's `MEDIA_BODY_LIMIT`.
+  **Never publish the API port:** `GET /public/t/:slug` skips its per-IP limit for requests without `X-Forwarded-For` (the web
+  tier's internal calls; Caddy always sets it), so a published API port would turn that exemption into a limiter bypass.
 - **ISR cache:** the page cache is container-local (`.next` inside the `web` container) and rebuilt on every deploy; the
   editor's save calls `/web-api/revalidate`. After launch, check cache growth caused by unknown slugs (every distinct
   `/<random>` can store a cached 404): compare `docker compose exec web du -sh /app/apps/web/.next/server/app` after a day and

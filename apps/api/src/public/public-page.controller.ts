@@ -8,6 +8,11 @@ import { isMediaKind, ProfileMediaService } from '../settings/profile-media.serv
 import { ProfileService } from '../settings/profile.service';
 import { PublicPageService } from './public-page.service';
 
+/** True when the request carries no X-Forwarded-For, i.e. it did not pass through Caddy (see `page`). */
+export function isInternalWebTierRequest(req: { headers?: Record<string, unknown> }): boolean {
+  return req.headers?.['x-forwarded-for'] === undefined;
+}
+
 /** Unauthenticated routes of the public web (mudarris.online). */
 @Controller('public')
 export class PublicPageController {
@@ -37,8 +42,12 @@ export class PublicPageController {
    */
   @Public()
   @Get('t/:slug')
-  async page(@Param('slug') slug: string, @Req() req: { ip?: string }) {
-    if (await this.limiter.hit(`pubpage:ip:${ipBucket(req.ip ?? 'unknown')}`, 300, 60_000))
+  async page(@Param('slug') slug: string, @Req() req: { ip?: string; headers?: Record<string, unknown> }) {
+    // INVARIANT (P5-INTERNAL): only Caddy publishes ports and it always sets X-Forwarded-For, so a request
+    // WITHOUT that header came from inside the compose network (the web tier's SSR/ISR/og fetches, all
+    // sharing one container IP) and is exempt from the per-IP limit. The API port must NEVER be published:
+    // if it is, a client omitting X-Forwarded-For bypasses this limit.
+    if (!isInternalWebTierRequest(req) && await this.limiter.hit(`pubpage:ip:${ipBucket(req.ip ?? 'unknown')}`, 300, 60_000))
       throw rateLimited('Too many page requests from this address');
     return this.pages.page(slug);
   }
