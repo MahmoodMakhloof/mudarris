@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
+import '../settings/logout_flow.dart';
 
 /// One entry under المزيد. [perm] null means everyone sees it.
 class MoreEntry {
@@ -59,6 +60,12 @@ class MorePage extends StatelessWidget {
               ),
             ),
           ),
+        // Every signed-in role may log out (ruling P3-LOGOUT).
+        MdListRow(
+          title: 'تسجيل الخروج',
+          leading: Icon(Icons.logout, color: MdColors.of(context).textMuted),
+          onTap: () => showLogoutFlow(context),
+        ),
       ],
     );
   }

@@ -75,11 +75,11 @@ class _LanExamSettingsPageState extends State<LanExamSettingsPage> {
         MdButton(
           label: 'إلغاء',
           kind: MdButtonKind.ghost,
-          onPressed: () => Navigator.of(context).pop(false),
+          onPressed: () => Navigator.of(context, rootNavigator: true).pop(false),
         ),
         MdButton(
           label: 'تغيير السر',
-          onPressed: () => Navigator.of(context).pop(true),
+          onPressed: () => Navigator.of(context, rootNavigator: true).pop(true),
         ),
       ],
     );

@@ -120,11 +120,11 @@ class _LinksPageState extends State<LinksPage> {
         MdButton(
           label: 'إلغاء',
           kind: MdButtonKind.ghost,
-          onPressed: () => Navigator.of(context).pop(false),
+          onPressed: () => Navigator.of(context, rootNavigator: true).pop(false),
         ),
         MdButton(
           label: 'تأكيد التغيير',
-          onPressed: () => Navigator.of(context).pop(true),
+          onPressed: () => Navigator.of(context, rootNavigator: true).pop(true),
         ),
       ],
     );

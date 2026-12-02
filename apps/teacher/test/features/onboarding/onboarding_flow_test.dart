@@ -146,6 +146,14 @@ void main() {
       expect(find.text('الخطوة 1 من 3'), findsOneWidget);
     });
 
+    testWidgets('onboarding offers logout as an escape', (tester) async {
+      tallScreen(tester);
+      final p = FakeProfileAccess(profileJson(subjects: const []));
+      await tester.pumpWidget(gate(p, const AuthReadyLike('owner')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('onboardingLogout')), findsOneWidget);
+    });
+
     testWidgets('owner with subjects sees the shell', (tester) async {
     tallScreen(tester);
       final p = FakeProfileAccess(profileJson());

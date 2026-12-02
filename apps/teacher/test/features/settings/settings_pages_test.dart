@@ -102,6 +102,33 @@ void main() {
     });
   });
 
+  group('teaching page validation', () {
+    testWidgets('removing every subject is refused', (tester) async {
+      tallScreen(tester);
+      final fake = FakeProfileAccess(profileJson());
+      await tester.pumpWidget(app(TeachingSettingsPage(profile: fake)));
+      await tester.pumpAndSettle();
+      tester.widget<InputChip>(find.byType(InputChip).first).onDeleted!();
+      await tester.pump();
+      await tester.tap(find.text('حفظ'));
+      await tester.pumpAndSettle();
+      expect(find.text('أضف مادة واحدة على الأقل'), findsOneWidget);
+      expect(fake.patches, isEmpty);
+    });
+
+    testWidgets('a failing patch shows an Arabic message', (tester) async {
+      tallScreen(tester);
+      final fake = FakeProfileAccess(profileJson())..patchError = StateError('x');
+      await tester.pumpWidget(app(TeachingSettingsPage(profile: fake)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('الصف الثاني الثانوي'));
+      await tester.pump();
+      await tester.tap(find.text('حفظ'));
+      await tester.pumpAndSettle();
+      expect(find.text('تعذّر الحفظ. راجع البيانات وحاول مرة أخرى.'), findsOneWidget);
+    });
+  });
+
   group('billing page', () {
     testWidgets('a sibling discount of ١٢٫٥ sends the number 12.5', (
       tester,

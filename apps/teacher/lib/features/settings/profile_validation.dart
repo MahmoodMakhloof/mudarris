@@ -98,7 +98,7 @@ String? validateExemptionLabel(String v) {
 
 /// A key for a new reason: the label itself when it is plain Latin, otherwise
 /// `reason_<n>` with the smallest free `n`. Always matches `^[a-z0-9_]{1,32}$`
-/// and is not in [used].
+/// and is not in [used]; the number is max(existing `reason_<n>`) + 1.
 String exemptionKeyFor(String label, Set<String> used) {
   final slug = label
       .trim()
@@ -107,9 +107,14 @@ String exemptionKeyFor(String label, Set<String> used) {
       .replaceAll(RegExp(r'^_+|_+$'), '');
   final latin = !RegExp('[^\u0000-\u007f]').hasMatch(label);
   if (latin && _keyRe.hasMatch(slug) && !used.contains(slug)) return slug;
-  var n = used.length + 1;
-  while (used.contains('reason_$n')) {
-    n++;
+  // max(existing n) + 1: a key freed by a delete is never handed out again.
+  var n = 1;
+  for (final k in used) {
+    final m = RegExp(r'^reason_(\d+)$').firstMatch(k);
+    if (m != null) {
+      final v = int.parse(m.group(1)!) + 1;
+      if (v > n) n = v;
+    }
   }
   return 'reason_$n';
 }

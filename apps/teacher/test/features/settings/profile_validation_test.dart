@@ -44,7 +44,10 @@ void main() {
     expect(exemptionKeyFor('يتيم', {'reason_1'}), 'reason_2');
     expect(exemptionKeyFor('يتيم', {'reason_2'}), 'reason_3');
     expect(exemptionKeyFor('Orphan', {}), 'orphan');
-    expect(exemptionKeyFor('Orphan', {'orphan'}), 'reason_2');
+    expect(exemptionKeyFor('Orphan', {'orphan'}), 'reason_1');
+    // Freed keys are never reused: max(existing n) + 1.
+    expect(exemptionKeyFor('يتيم', {'reason_1', 'reason_3'}), 'reason_4');
+    expect(exemptionKeyFor('يتيم', {'reason_5'}), 'reason_6');
     expect(exemptionKeyFor('A' * 40, {}), startsWith('reason_'));
     for (final l in ['يتيم', 'Orphan', 'a b', 'A' * 40, 'x؟']) {
       expect(re.hasMatch(exemptionKeyFor(l, {'reason_1'})), isTrue, reason: l);

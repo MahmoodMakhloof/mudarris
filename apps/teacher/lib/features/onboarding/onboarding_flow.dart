@@ -9,16 +9,25 @@ import '../../app/permission_gate.dart';
 import '../../data/repos/profile_repository.dart';
 import '../auth/auth_cubit.dart';
 import '../settings/billing_form.dart';
+import '../settings/logout_flow.dart';
 import '../settings/profile_validation.dart';
 import '../settings/settings_widgets.dart';
 
 /// First run of the owner: name and honorific, subjects and grades, billing
 /// defaults. Finishes with ONE `profile.patch` holding every field.
 class OnboardingFlow extends StatefulWidget {
-  const OnboardingFlow({super.key, required this.profile, required this.onDone});
+  const OnboardingFlow({
+    super.key,
+    required this.profile,
+    required this.onDone,
+    this.onLogout,
+  });
 
   final ProfileAccess profile;
   final VoidCallback onDone;
+
+  /// An escape from the flow (the gate passes the logout flow).
+  final VoidCallback? onLogout;
 
   @override
   State<OnboardingFlow> createState() => _OnboardingFlowState();
@@ -143,6 +152,14 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       appBar: AppBar(
         title: const Text('إعداد حسابك'),
         automaticallyImplyLeading: false,
+        actions: [
+          if (widget.onLogout != null)
+            TextButton(
+              key: const Key('onboardingLogout'),
+              onPressed: _saving ? null : widget.onLogout,
+              child: const Text('تسجيل الخروج'),
+            ),
+        ],
       ),
       body: SafeArea(
         child: Column(
@@ -241,7 +258,11 @@ class _OnboardingGateState extends State<OnboardingGate> {
         }
         final row = snap.data;
         if (row != null && row.subjects.isEmpty) {
-          return OnboardingFlow(profile: p, onDone: () {});
+          return OnboardingFlow(
+            profile: p,
+            onDone: () {},
+            onLogout: () => showLogoutFlow(context),
+          );
         }
         return widget.child;
       },

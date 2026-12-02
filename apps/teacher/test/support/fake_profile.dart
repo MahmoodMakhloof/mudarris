@@ -52,6 +52,7 @@ class FakeProfileAccess implements ProfileAccess {
   final linkDeletes = <String>[];
   final slugs = <String>[];
   Object? slugError;
+  Object? patchError;
   String? slug = 'old-slug';
   Object? slugReadError;
 
@@ -73,6 +74,7 @@ class FakeProfileAccess implements ProfileAccess {
 
   @override
   Future<void> patch(Map<String, dynamic> fields) async {
+    if (patchError != null) throw patchError!;
     patches.add(fields);
   }
 

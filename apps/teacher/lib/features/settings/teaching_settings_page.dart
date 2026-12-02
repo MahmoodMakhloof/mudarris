@@ -34,11 +34,17 @@ class _FormState extends State<_Form> {
   late List<String> _subjects = List.of(widget.row.subjects);
   late List<String> _grades = List.of(widget.row.gradesTaught);
   bool _saving = false;
+  String? _error;
 
   bool _same(List<String> a, List<String> b) =>
       a.length == b.length && [for (var i = 0; i < a.length; i++) a[i] == b[i]].every((x) => x);
 
   Future<void> _save() async {
+    if (_subjects.isEmpty) {
+      setState(() => _error = 'أضف مادة واحدة على الأقل');
+      return;
+    }
+    setState(() => _error = null);
     final fields = <String, dynamic>{};
     if (!_same(_subjects, widget.row.subjects)) fields['subjects'] = _subjects;
     if (!_same(_grades, widget.row.gradesTaught)) {
@@ -52,6 +58,10 @@ class _FormState extends State<_Form> {
     try {
       await widget.profile.patch(fields);
       if (mounted) savedFeedback(context);
+    } on Object {
+      if (mounted) {
+        setState(() => _error = 'تعذّر الحفظ. راجع البيانات وحاول مرة أخرى.');
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -63,9 +73,11 @@ class _FormState extends State<_Form> {
       SubjectsGradesEditor(
         subjects: _subjects,
         grades: _grades,
+        subjectsError: _error,
         onChanged: (s, g) {
           _subjects = s;
           _grades = g;
+          if (s.isNotEmpty && _error != null) setState(() => _error = null);
         },
       ),
       SaveButton(onPressed: _saving ? null : _save, loading: _saving),
