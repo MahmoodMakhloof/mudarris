@@ -11,12 +11,13 @@ const CTA = 'min-h-12 px-6';
 // Content only: no checkout until Phase 6.
 export function PricingView({ pricing }: { pricing: PricingContent }) {
   const t = pricing.plan;
+  const live = pricing.published && pricing.plans.length > 0;
   return (
     <div className={`${CONTAINER} py-14 md:py-20`}>
       <h1 className="font-display text-[34px] leading-[1.25] font-bold md:text-[44px]">{pricing.title}</h1>
-      <p className="mt-3 max-w-2xl text-[16px] leading-[1.8] text-text-muted">{pricing.lead}</p>
+      <p className="mt-3 max-w-2xl text-[16px] leading-[1.8] text-text-muted">{live ? pricing.lead : pricing.leadSoon}</p>
 
-      {!pricing.published || pricing.plans.length === 0 ? (
+      {!live ? (
         <section className="md-band-onyx md-hero-glow mt-10 rounded-[var(--md-radius-xxl)] px-6 py-12 text-center md:py-16" aria-labelledby="soon-title">
           <h2 id="soon-title" className="mx-auto max-w-xl font-display text-[26px] leading-[1.4] font-bold md:text-[32px]">
             {pricing.comingSoon.title}

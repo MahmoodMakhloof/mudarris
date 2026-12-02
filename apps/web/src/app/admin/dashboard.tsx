@@ -7,7 +7,7 @@ import { GoldNumber } from '@/components/ui/GoldNumber';
 import { Pill } from '@/components/ui/Pill';
 import { adminFetch } from '@/lib/admin-session';
 import { ApiError } from '@/lib/api';
-import { STATUS_LABEL, STATUS_TONE, dateAr, relativeAr, type TenantStatus } from './format';
+import { STATUS_LABEL, STATUS_TONE, dateAr, pageWindow, relativeAr, type TenantStatus } from './format';
 
 const PAGE_SIZE = 25;
 const STATUSES: TenantStatus[] = ['active', 'trial', 'past_due', 'suspended'];
@@ -25,11 +25,12 @@ type Row = {
 };
 type List = { items: Row[]; total: number; page: number };
 
-function Tile({ label, value }: { label: string; value: number }) {
+function Tile({ label, value }: { label: string; value: number | undefined }) {
   return (
     <Card className="flex flex-col gap-1">
       <span className="text-[13px] text-text-muted">{label}</span>
-      <GoldNumber value={value} className="text-[32px] leading-[1.2]" />
+      {/* No stats yet (loading or failed): a dash, never a misleading 0. */}
+      {value === undefined ? <span className="text-[32px] leading-[1.2] text-text-muted">—</span> : <GoldNumber value={value} className="text-[32px] leading-[1.2]" />}
     </Card>
   );
 }
@@ -46,6 +47,7 @@ export function AdminDashboard() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [list, setList] = useState<List | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [statsError, setStatsError] = useState(false);
 
   // URL state in, once.
   useEffect(() => {
@@ -71,7 +73,9 @@ export function AdminDashboard() {
 
   useEffect(() => {
     if (!ready) return;
-    adminFetch<Stats>('/admin/stats').then(setStats, () => undefined);
+    adminFetch<Stats>('/admin/stats').then(setStats, (e) => {
+      if (!(e instanceof ApiError && e.status === 401)) setStatsError(true);
+    });
   }, [ready]);
 
   useEffect(() => {
@@ -98,14 +102,19 @@ export function AdminDashboard() {
 
   return (
     <div className="flex flex-col gap-8">
+      {statsError && (
+        <p role="alert" className="rounded-md bg-warn-soft px-4 py-3 text-warn">
+          مش قادرين نحمّل الإحصائيات، جرّب تاني
+        </p>
+      )}
       <section aria-label="إحصائيات المنصّة" className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <Tile label="معلّمين نشطين" value={stats?.tenantsByStatus.active ?? 0} />
-        <Tile label="تجريبي" value={stats?.tenantsByStatus.trial ?? 0} />
-        <Tile label="متأخر في الدفع" value={stats?.tenantsByStatus.past_due ?? 0} />
-        <Tile label="موقوف" value={stats?.tenantsByStatus.suspended ?? 0} />
-        <Tile label="تسجيلات آخر 7 أيام" value={stats?.signups7d ?? 0} />
-        <Tile label="تسجيلات آخر 30 يوم" value={stats?.signups30d ?? 0} />
-        <Tile label="طلاب نشطين" value={stats?.activeStudentsTotal ?? 0} />
+        <Tile label="معلّمين نشطين" value={stats?.tenantsByStatus.active} />
+        <Tile label="تجريبي" value={stats?.tenantsByStatus.trial} />
+        <Tile label="متأخر في الدفع" value={stats?.tenantsByStatus.past_due} />
+        <Tile label="موقوف" value={stats?.tenantsByStatus.suspended} />
+        <Tile label="تسجيلات آخر 7 أيام" value={stats?.signups7d} />
+        <Tile label="تسجيلات آخر 30 يوم" value={stats?.signups30d} />
+        <Tile label="طلاب نشطين" value={stats?.activeStudentsTotal} />
       </section>
 
       <section className="flex flex-col gap-4">
@@ -167,6 +176,7 @@ export function AdminDashboard() {
                     <Pill tone={STATUS_TONE[t.status]}>{STATUS_LABEL[t.status]}</Pill>
                   </td>
                   <td className="px-3 py-3">{t.activeStudents.toLocaleString('en-US')}</td>
+                  {/* staffCount is the tenant's active memberships, owner included (admin_list_tenants), so assistants = staffCount - 1 */}
                   <td className="px-3 py-3">{Math.max(0, t.staffCount - 1).toLocaleString('en-US')}</td>
                   <td className="px-3 py-3">{relativeAr(t.lastActivityAt)}</td>
                   <td className="px-3 py-3">{dateAr(t.createdAt)}</td>
@@ -187,7 +197,7 @@ export function AdminDashboard() {
             <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)} className={`${fieldCls} cursor-pointer disabled:opacity-40`}>
               السابق
             </button>
-            {Array.from({ length: Math.min(pages, 7) }, (_, i) => i + 1).map((n) => (
+            {pageWindow(page, pages).map((n) => (
               <button
                 key={n}
                 type="button"

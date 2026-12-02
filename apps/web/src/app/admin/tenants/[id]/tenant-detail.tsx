@@ -8,7 +8,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { Pill } from '@/components/ui/Pill';
 import { adminFetch } from '@/lib/admin-session';
 import { ApiError } from '@/lib/api';
-import { STATUS_LABEL, STATUS_TONE, dateAr, dateTimeAr, relativeAr, type TenantStatus } from '../../format';
+import { STATUS_LABEL, STATUS_TONE, dateAr, dateTimeAr, memberStatusAr, relativeAr, roleAr, type TenantStatus } from '../../format';
 
 type Detail = {
   id: string;
@@ -117,6 +117,11 @@ export function TenantDetail({ id }: { id: string }) {
   if (!t) return <p className="text-text-muted">جاري التحميل…</p>;
 
   const target: 'active' | 'suspended' = t.status === 'suspended' ? 'active' : 'suspended';
+  const closeDialog = () => {
+    setDialog(false);
+    setReason('');
+    setFormError(null);
+  };
   const trimmed = reason.trim();
   const valid = trimmed.length >= REASON_MIN && trimmed.length <= REASON_MAX;
 
@@ -134,7 +139,7 @@ export function TenantDetail({ id }: { id: string }) {
       if (e instanceof ApiError && e.code === 'no_change') {
         setFormError('الحالة دي متسجّلة بالفعل');
         setT({ ...t, status: target });
-      } else if (e instanceof ApiError && e.status < 500 && e.status !== 401) setFormError('السبب لازم يكون من 3 لـ 500 حرف');
+      } else if (e instanceof ApiError && e.status === 400) setFormError('السبب لازم يكون من 3 لـ 500 حرف');
       else if (!(e instanceof ApiError && e.status === 401)) setFormError('حصلت مشكلة، جرّب تاني');
     } finally {
       setBusy(false);
@@ -185,7 +190,7 @@ export function TenantDetail({ id }: { id: string }) {
             <li key={s.email} className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline py-2 text-[14px] last:border-0">
               <span dir="ltr">{s.email}</span>
               <span className="text-text-muted">
-                {s.role} · {s.status}
+                {roleAr(s.role)} · {memberStatusAr(s.status)}
               </span>
             </li>
           ))}
@@ -214,14 +219,14 @@ export function TenantDetail({ id }: { id: string }) {
 
       <Dialog
         open={dialog}
-        onClose={() => setDialog(false)}
+        onClose={closeDialog}
         title={target === 'suspended' ? 'إيقاف المعلّم' : 'تفعيل المعلّم'}
         actions={
           <>
             <Button kind={target === 'suspended' ? 'danger' : 'primary'} loading={busy} disabled={!valid} onClick={() => void submit()}>
               {target === 'suspended' ? 'أوقف' : 'فعّل'}
             </Button>
-            <Button kind="ghost" onClick={() => setDialog(false)}>
+            <Button kind="ghost" onClick={closeDialog}>
               إلغاء
             </Button>
           </>

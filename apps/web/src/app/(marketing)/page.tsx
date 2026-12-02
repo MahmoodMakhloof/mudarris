@@ -11,14 +11,12 @@ export const metadata = marketingMetadata({
   absoluteTitle: true,
 });
 
-const SLUG = /^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/;
-
+// The page stays static (cacheable). DEMO_SLUG is runtime config, so the demo button is a client island that asks
+// /web-api/demo (see components/marketing/DemoCta.tsx); it is hidden when the slug is unset or invalid.
 export default function HomePage() {
-  // DEMO_SLUG is read at build time; the demo CTA is hidden when it is unset or not a valid slug.
-  const demo = process.env.DEMO_SLUG?.trim().toLowerCase() ?? '';
   return (
     <>
-      <Hero hero={home.hero} demoSlug={SLUG.test(demo) ? demo : null} />
+      <Hero hero={home.hero} />
       <Pillars pillars={home.pillars} />
       <Features features={home.features} />
       <Steps steps={home.steps} />

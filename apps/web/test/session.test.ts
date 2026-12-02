@@ -277,5 +277,15 @@ describe('fix round 1', () => {
     expect(await pending).toBeNull();
     expect(s.__testing.peek()).toBeNull();
   });
-});
 
+  it('W-M5: a logout broadcast from another tab bumps this tab generation and clears its token', async () => {
+    fakeApi();
+    const a = await tab();
+    const b = await tab();
+    a.__testing.setAccessToken(jwt(600));
+    const before = a.__testing.generation();
+    await b.logout();
+    await vi.waitFor(() => expect(a.__testing.peek()).toBeNull());
+    expect(a.__testing.generation()).toBe(before + 1);
+  });
+});

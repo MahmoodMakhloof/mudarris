@@ -15,6 +15,8 @@ export type PricingContent = {
   plans: Plan[];
   title: string;
   lead: string;
+  /** Lead shown while `published` is false (must not promise a plan shape). */
+  leadSoon: string;
   comingSoon: { title: string; body: string };
   cta: string;
   contact: { label: string; href: string };
@@ -27,6 +29,7 @@ export const pricing: PricingContent = {
   plans: [] as Plan[],
   title: 'الأسعار',
   lead: 'اشتراك واحد واضح، وكل مميزات مدرّس معاك من أول يوم.',
+  leadSoon: 'ابدأ بمدرّس دلوقتي مجاناً، والأسعار والباقات هتتعلن قريب.',
   comingSoon: {
     title: 'الأسعار هتتعلن قريب — ابدأ دلوقتي مجاناً',
     body: 'بنظبط الباقات عشان تناسب المدرس اللي شغال لوحده ومع مساعدينه. سجّل دلوقتي وجرّب كل حاجة، ولو عندك سؤال كلّمنا.',

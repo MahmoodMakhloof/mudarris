@@ -70,6 +70,9 @@ describe('pricing', () => {
   it('the page shows the coming-soon block with sign-up and contact links', () => {
     render(createElement(PricingPage));
     expect(screen.getByText('الأسعار هتتعلن قريب — ابدأ دلوقتي مجاناً')).toBeTruthy();
+    // unpublished: the lead must not promise a single-plan shape
+    expect(screen.getByText(pricing.leadSoon)).toBeTruthy();
+    expect(screen.queryByText(pricing.lead)).toBeNull();
     expect(screen.getByRole('link', { name: 'ابدأ مجاناً' }).getAttribute('href')).toBe('/signup');
     expect(screen.getByRole('link', { name: pricing.contact.label }).getAttribute('href')).toBe(pricing.contact.href);
   });
@@ -150,7 +153,7 @@ describe('robots', () => {
     vi.stubEnv('SITE_URL', 'https://example.test');
     const r = robots();
     const rule = Array.isArray(r.rules) ? r.rules[0] : r.rules;
-    expect(rule.disallow).toEqual(['/dashboard', '/admin', '/web-api', '/og', '/reset-password']);
+    expect(rule.disallow).toEqual(['/dashboard', '/admin', '/web-api', '/reset-password']);
     expect(r.sitemap).toBe('https://example.test/sitemap.xml');
   });
 });

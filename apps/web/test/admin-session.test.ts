@@ -81,6 +81,9 @@ describe('admin session client', () => {
     expect(mod.safeAdminNext('/dashboard')).toBe('/admin');
     expect(mod.safeAdminNext('/admin\\x')).toBe('/admin');
     expect(mod.safeAdminNext(null)).toBe('/admin');
+    expect(mod.safeAdminNext('/admin/login')).toBe('/admin');
+    expect(mod.safeAdminNext('/admin/login?next=/admin/x')).toBe('/admin');
+    expect(mod.safeAdminNext('/admin/loginx')).toBe('/admin/loginx');
   });
 
   it('logout posts /api/admin/auth/logout and clears the token even on failure', async () => {

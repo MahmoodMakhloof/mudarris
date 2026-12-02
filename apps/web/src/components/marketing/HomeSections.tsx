@@ -3,6 +3,7 @@ import { GoldNumber } from '@/components/ui/GoldNumber';
 import { Logo } from '@/components/ui/Logo';
 import { Pill } from '@/components/ui/Pill';
 import type { HomeContent } from '@/content/home';
+import { DemoCta } from './DemoCta';
 import { Icon } from './Icons';
 
 // Layout notes: sizes use w-/h-/max-w- (Tailwind 4.1 emits no logical-size utilities; ruling P5-SIZING). Spacing and
@@ -13,7 +14,7 @@ const H2 = 'font-display text-[28px] leading-[1.3] font-bold md:text-[36px]';
 const LEAD = 'mt-3 max-w-2xl text-[16px] leading-[1.8] text-text-muted';
 const CTA = 'min-h-12 px-6';
 
-export function Hero({ hero, demoSlug }: { hero: HomeContent['hero']; demoSlug: string | null }) {
+export function Hero({ hero }: { hero: HomeContent['hero'] }) {
   return (
     <section className="md-band-onyx md-hero-glow" aria-labelledby="hero-title">
       <div className={`${CONTAINER} grid items-center gap-12 py-14 md:py-24 lg:grid-cols-[1.15fr_1fr]`}>
@@ -28,11 +29,7 @@ export function Hero({ hero, demoSlug }: { hero: HomeContent['hero']; demoSlug: 
             <Button native href="/signup" className={CTA}>
               {hero.primaryCta}
             </Button>
-            {demoSlug && (
-              <Button href={`/${demoSlug}`} kind="ghost" className={CTA}>
-                {hero.demoCta}
-              </Button>
-            )}
+            <DemoCta label={hero.demoCta} className={CTA} />
           </div>
           <p className="mt-5 text-[13px] text-text-muted">{hero.note}</p>
         </div>
@@ -163,31 +160,34 @@ export function FamilyShowcase({ family }: { family: HomeContent['familyShowcase
               ))}
             </ul>
           </div>
-          {/* Phone mock of the Family app (decorative). */}
-          <div aria-hidden="true" className="mx-auto w-full max-w-[320px] rounded-[36px] border border-hairline p-2.5">
-            <div className="rounded-[28px] bg-surface p-4">
-              <div className="flex items-center justify-between">
-                <span className="font-display text-[18px] font-bold">{p.child}</span>
-                <Pill tone="inverse">{p.teacher}</Pill>
+          {/* Phone mock of the Family app (decorative; the caption says it is an illustration). */}
+          <div className="mx-auto w-full max-w-[320px]">
+            <div aria-hidden="true" className="rounded-[36px] border border-hairline p-2.5">
+              <div className="rounded-[28px] bg-surface p-4">
+                <div className="flex items-center justify-between">
+                  <span className="font-display text-[18px] font-bold">{p.child}</span>
+                  <Pill tone="inverse">{p.teacher}</Pill>
+                </div>
+                <div className="mt-4 grid grid-cols-2 gap-3">
+                  {p.stats.map((s) => (
+                    <div key={s.label} className="rounded-[var(--md-radius-md)] border border-hairline p-3">
+                      <p className="text-[12px] text-text-muted">{s.label}</p>
+                      <GoldNumber value={s.value} className="mt-1 block text-[24px] leading-[1.2]" />
+                      <p className="mt-1 text-[11px] text-text-muted">{s.sub}</p>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-3 flex items-center justify-between rounded-[var(--md-radius-md)] border border-hairline p-3">
+                  <span>
+                    <span className="block text-[12px] text-text-muted">{p.invoice.label}</span>
+                    <span className="block font-display text-[18px] font-bold">{p.invoice.amount}</span>
+                  </span>
+                  <Pill tone="ok">{p.invoice.status}</Pill>
+                </div>
+                <p className="mt-3 rounded-[var(--md-radius-md)] bg-[color-mix(in_srgb,var(--md-brand-ivory)_8%,transparent)] p-3 text-[13px]">{p.notice}</p>
               </div>
-              <div className="mt-4 grid grid-cols-2 gap-3">
-                {p.stats.map((s) => (
-                  <div key={s.label} className="rounded-[var(--md-radius-md)] border border-hairline p-3">
-                    <p className="text-[12px] text-text-muted">{s.label}</p>
-                    <GoldNumber value={s.value} className="mt-1 block text-[24px] leading-[1.2]" />
-                    <p className="mt-1 text-[11px] text-text-muted">{s.sub}</p>
-                  </div>
-                ))}
-              </div>
-              <div className="mt-3 flex items-center justify-between rounded-[var(--md-radius-md)] border border-hairline p-3">
-                <span>
-                  <span className="block text-[12px] text-text-muted">{p.invoice.label}</span>
-                  <span className="block font-display text-[18px] font-bold">{p.invoice.amount}</span>
-                </span>
-                <Pill tone="ok">{p.invoice.status}</Pill>
-              </div>
-              <p className="mt-3 rounded-[var(--md-radius-md)] bg-[color-mix(in_srgb,var(--md-brand-ivory)_8%,transparent)] p-3 text-[13px]">{p.notice}</p>
             </div>
+          <p className="mt-3 text-center text-[12px] text-text-muted">{p.caption}</p>
           </div>
         </div>
       </div>

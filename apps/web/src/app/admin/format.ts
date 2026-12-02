@@ -16,3 +16,16 @@ export const dateTimeAr = (iso: string) => DATETIME.format(new Date(iso));
 export type TenantStatus = 'trial' | 'active' | 'past_due' | 'suspended';
 export const STATUS_LABEL: Record<TenantStatus, string> = { active: 'نشط', trial: 'تجريبي', past_due: 'متأخر في الدفع', suspended: 'موقوف' };
 export const STATUS_TONE = { active: 'ok', trial: 'goldOutline', past_due: 'warn', suspended: 'inverse' } as const;
+
+/** Staff roles (memberships.role) and membership statuses, in Arabic. Unknown values show as-is. */
+export const ROLE_LABEL: Record<string, string> = { owner: 'المالك', supervisor: 'مشرف', cashier: 'كاشير', assistant: 'مساعد' };
+export const MEMBER_STATUS_LABEL: Record<string, string> = { active: 'نشط', disabled: 'موقوف' };
+export const roleAr = (r: string) => ROLE_LABEL[r] ?? r;
+export const memberStatusAr = (s: string) => MEMBER_STATUS_LABEL[s] ?? s;
+
+/** Page numbers to show: a window of up to 7 around the current page, never past the last page. */
+export function pageWindow(page: number, pages: number, size = 7): number[] {
+  const start = Math.max(1, Math.min(page - Math.floor(size / 2), pages - size + 1));
+  const end = Math.min(pages, start + size - 1);
+  return Array.from({ length: end - start + 1 }, (_, i) => start + i);
+}

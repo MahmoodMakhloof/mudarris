@@ -21,7 +21,7 @@ export type HomeContent = {
     title: string;
     body: string;
     points: string[];
-    preview: { child: string; teacher: string; stats: { label: string; value: string; sub: string }[]; invoice: { label: string; amount: string; status: string }; notice: string };
+    preview: { caption: string; child: string; teacher: string; stats: { label: string; value: string; sub: string }[]; invoice: { label: string; amount: string; status: string }; notice: string };
   };
   trust: { title: string; lead: string; points: { title: string; body: string }[] };
   faq: { title: string; items: { q: string; a: string }[] };
@@ -100,8 +100,9 @@ export const home: HomeContent = {
       'التطبيق بيظهر بلونك وشعارك انت',
     ],
     preview: {
+      caption: 'نموذج توضيحي',
       child: 'يوسف',
-      teacher: 'فيزيا – أ/ محمد سامي',
+      teacher: 'فيزيا – أ/ سامي نموذجي',
       stats: [
         { label: 'آخر امتحان', value: '18 / 20', sub: 'الترتيب 4 من 62' },
         { label: 'الحضور', value: '7 / 8', sub: 'غاب الخميس' },
