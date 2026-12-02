@@ -10,6 +10,8 @@
     "./fonts/*": "./fonts/*"
   },
   "scripts": {
+    "build": "tsx scripts/build.ts",
+    "check": "tsx scripts/check.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

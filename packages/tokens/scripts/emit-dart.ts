@@ -39,7 +39,20 @@ function gradient(name: string, g: any): string {
   return `  static const ${name} = LinearGradient(\n    begin: ${begin},\n    end: ${end},\n    colors: [${colors}],\n    stops: [${stops}],\n  );`;
 }
 
-export function emitDart(t: Tokens): string {
+/** The `d` of the single <path> in packages/brand/assets/svg/shadda-gold.svg. */
+export function shaddaPathFromSvg(svg: string): string {
+  const ds = [...svg.matchAll(/<path[^>]* d="([^"]+)"/g)].map((m) => m[1]!);
+  if (ds.length !== 1) throw new Error(`emit-dart: expected one <path> in shadda-gold.svg, found ${ds.length}`);
+  const d = ds[0]!;
+  if (/[^MLZ0-9.\s,-]/.test(d)) throw new Error('emit-dart: shadda path must be absolute M/L/Z only');
+  return d;
+}
+
+/**
+ * `extras.shaddaPath` (preflight C5) is the outlined brand shadda, in the 100×100
+ * icon space; it is emitted as `mdShaddaPath` for `MdShaddaMark`.
+ */
+export function emitDart(t: Tokens, extras: { shaddaPath?: string } = {}): string {
   const o: string[] = [DART_HEADER, '// ignore_for_file: public_member_api_docs', ''];
   o.push("import 'package:flutter/widgets.dart';", '');
 
@@ -95,5 +108,13 @@ export function emitDart(t: Tokens): string {
     ([k, v]) => `  ${k}(${dartColor(v.color)}, ${dartColor(v.on)})`,
   );
   o.push('enum MdAccent {', `${acc.join(',\n')};`, '', '  const MdAccent(this.color, this.on);', '  final Color color;', '  final Color on;', '}', '');
+  if (extras.shaddaPath !== undefined) {
+    o.push(
+      '/// The outlined brand shadda (packages/brand/assets/svg/shadda-gold.svg),',
+      '/// absolute M/L/Z commands in the 100×100 icon space.',
+      `const mdShaddaPath = '${extras.shaddaPath}';`,
+      '',
+    );
+  }
   return o.join('\n');
 }

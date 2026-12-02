@@ -309,6 +309,34 @@ void main() {
       expect(tester.getSize(find.byType(MdShaddaMark)), const Size.square(48));
     });
 
+    testWidgets('MdShaddaMark paints the brand shadda path, not a placeholder', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_wrap(const MdShaddaMark(size: 100)));
+      final paint = tester.renderObject(
+        find.descendant(
+          of: find.byType(MdShaddaMark),
+          matching: find.byType(CustomPaint),
+        ),
+      );
+      expect(paint, paintsExactlyCountTimes(#drawCircle, 0));
+      // The mark is fitted to the box width: the left and right tips are
+      // inked, the box corners and the gap under the middle cusp are not.
+      expect(
+        paint,
+        paints..path(
+          includes: const [Offset(50, 40)],
+          excludes: const [Offset(1, 1), Offset(99, 99), Offset(50, 60)],
+        ),
+      );
+    });
+
+    test('mdShaddaPath is the outlined brand mark (absolute M/L/Z only)', () {
+      expect(mdShaddaPath, startsWith('M'));
+      expect(mdShaddaPath, endsWith('Z'));
+      expect(mdShaddaPath, isNot(contains(RegExp('[^MLZ0-9. -]'))));
+    });
+
     testWidgets('MdGoldText paints through a ShaderMask', (tester) async {
       await tester.pumpWidget(_wrap(const MdGoldText('48,250 ج')));
       expect(

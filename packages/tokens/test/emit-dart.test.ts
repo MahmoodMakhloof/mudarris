@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { emitDart } from '../scripts/emit-dart';
+import { emitDart, shaddaPathFromSvg } from '../scripts/emit-dart';
 
 const tokens = JSON.parse(
   readFileSync(new URL('../tokens.json', import.meta.url), 'utf8'),
@@ -46,5 +46,19 @@ describe('emitDart', () => {
 
   it('is deterministic', () => {
     expect(emitDart(tokens)).toBe(emitDart(tokens));
+  });
+
+  it('emits mdShaddaPath only when the brand path is given', () => {
+    expect(dart).not.toContain('mdShaddaPath');
+    const withPath = emitDart(tokens, { shaddaPath: 'M1 2 L3 4 Z' });
+    expect(withPath).toContain("const mdShaddaPath = 'M1 2 L3 4 Z';");
+    expect(withPath.startsWith(dart.trimEnd())).toBe(true);
+  });
+
+  it('shaddaPathFromSvg reads the single path d and rejects anything else', () => {
+    expect(shaddaPathFromSvg('<svg><path d="M1 2 L3 4 Z" fill="x"/></svg>')).toBe('M1 2 L3 4 Z');
+    expect(() => shaddaPathFromSvg('<svg></svg>')).toThrow();
+    expect(() => shaddaPathFromSvg('<svg><path d="M1 2Z"/><path d="M3 4Z"/></svg>')).toThrow();
+    expect(() => shaddaPathFromSvg("<svg><path d=\"M1 2 L3' 4 Z\"/></svg>")).toThrow();
   });
 });
