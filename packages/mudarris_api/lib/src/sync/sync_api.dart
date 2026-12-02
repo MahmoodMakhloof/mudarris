@@ -4,6 +4,13 @@ import 'changes_page.dart';
 import 'command.dart';
 import 'command_result.dart';
 
+/// The answer to a command batch does not line up with the batch (wrong count, or a
+/// result whose `commandId` is not the command at that index). The client must treat
+/// it as a transport failure and resend, never apply it.
+class ResultMismatchException extends FormatException {
+  const ResultMismatchException(super.message);
+}
+
 /// `POST /sync/commands` and `GET /sync/changes` (docs/SYNC_PROTOCOL.md).
 ///
 /// Transport outcomes are left to the caller (the outbox): `ApiException` with status
@@ -33,14 +40,16 @@ class SyncApi {
     );
     final out = CommandBatchResult.fromJson(r.jsonMap);
     if (out.results.length != commands.length) {
-      throw FormatException(
+      throw ResultMismatchException(
         'expected ${commands.length} results, got ${out.results.length}',
       );
     }
     for (var i = 0; i < commands.length; i++) {
       if (out.results[i].commandId.toLowerCase() !=
           commands[i].commandId.toLowerCase()) {
-        throw FormatException('result $i does not answer command $i');
+        throw ResultMismatchException(
+          'result $i does not answer command $i',
+        );
       }
     }
     return out;

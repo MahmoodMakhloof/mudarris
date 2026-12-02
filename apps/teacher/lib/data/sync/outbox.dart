@@ -50,6 +50,10 @@ class OutboxEntry extends PendingCommand {
   final String clientTs;
   final DateTime createdAt;
   final DateTime? sentAt;
+
+  /// Counts answers that did not settle the command: a `retry` result and an
+  /// unrecognised status (see [rawStatus]). Transport failures (offline, 5xx, 4xx) and
+  /// plain POSTs do not count.
   final int attempts;
   final bool quarantined;
   final String? rawStatus;
@@ -129,15 +133,38 @@ class Outbox implements SessionOutbox {
   ];
 
   /// Rows still to be sent (not quarantined), in order, at most [limit].
-  Future<List<OutboxEntry>> sendable({int limit = 100}) async => [
+  /// [excludeSeqs] skips rows (photo-blocked ones) for the rest of one flush.
+  Future<List<OutboxEntry>> sendable({
+    int limit = 100,
+    Set<int> excludeSeqs = const {},
+  }) async => [
     for (final r in await _db.query(
       LocalTables.outbox,
-      where: 'quarantined = 0',
+      where: excludeSeqs.isEmpty
+          ? 'quarantined = 0'
+          : 'quarantined = 0 AND seq NOT IN (${excludeSeqs.join(',')})',
       orderBy: 'seq',
       limit: limit,
     ))
       OutboxEntry.fromRow(r),
   ];
+
+  /// Takes a quarantined command out of quarantine so it is sent again (attempts reset).
+  /// Nothing else ever un-quarantines a command, a restart included.
+  Future<void> release(String commandId) async {
+    await _db.update(
+      LocalTables.outbox,
+      {
+        'quarantined': 0,
+        'attempts': 0,
+        'raw_status': null,
+        'last_error': null,
+      },
+      where: 'command_id = ?',
+      whereArgs: [commandId],
+    );
+    onChanged?.call();
+  }
 
   /// Deletes only rows never sent (`sent_at IS NULL`) that [match] selects. Used for
   /// LAN `in_progress` snapshots; a row that was ever sent is never touched.
@@ -168,7 +195,7 @@ class Outbox implements SessionOutbox {
     final nowMs = _now().millisecondsSinceEpoch;
     final n = await _db.transaction((tx) async {
       await tx.rawInsert(
-        'INSERT OR REPLACE INTO ${LocalTables.commandLog} '
+        'INSERT OR IGNORE INTO ${LocalTables.commandLog} '
         '(command_id, type, payload, status, code, message, at, acknowledged) '
         "SELECT command_id, type, payload, 'expired', 'expired', NULL, ?, 0 "
         'FROM ${LocalTables.outbox} WHERE created_at < ? AND type != ?',

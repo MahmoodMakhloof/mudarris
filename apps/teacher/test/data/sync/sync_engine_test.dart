@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mudarris_api/testing.dart';
 import 'package:mudarris_teacher/data/db/tables.dart';
 import 'package:mudarris_teacher/data/sync/command_specs.dart';
+import 'package:mudarris_teacher/data/sync/outbox.dart';
 import 'package:mudarris_teacher/data/sync/sync_engine.dart';
 
 import 'harness.dart';
@@ -136,21 +137,148 @@ void main() {
     expect((await h.outbox.pending()).single.quarantined, isTrue);
   });
 
-  test('a whole-batch 400 quarantines it, logs it, and later commands still go', () async {
+  test('a single command that always gets 400 is quarantined, logged, later ones go', () async {
     final ids = await three();
-    h.fake.failNext(route: _post, status: 400);
+    h.hooks.badCommandId = ids[1];
     final r = await h.engine.flush();
-    expect(r.quarantined, 3);
+    expect(r.quarantined, 1);
+    expect(r.applied, 2);
     expect(r.needsReset, isTrue);
-    expect((await h.outbox.pending()).every((e) => e.quarantined), isTrue);
+    expect((await h.outbox.pending()).single.commandId, ids[1]);
+    expect((await h.outbox.pending()).single.quarantined, isTrue);
+    expect((await h.log()).where((l) => l['status'] == 'quarantined'), hasLength(1));
+    expect((await h.engine.currentStatus()).quarantined, 1);
+    expect(h.fake.sync.recorded.map((c) => c.commandId), [ids[0], ids[2]]);
+  });
+
+  test('P3-QUAR: valid payments + one malformed command: only that one is quarantined', () async {
+    final pay = {
+      'studentId': FakeApi.ownerId,
+      'month': '2026-09',
+      'amount': '10.00',
+    };
+    final p1 = await h.outbox.enqueue('payment.record', pay);
+    final bad = await h.outbox.enqueue('student.create', studentPayload(1));
+    final p2 = await h.outbox.enqueue('payment.record', {...pay, 'amount': '20.00'});
+    final p3 = await h.outbox.enqueue('payment.record', {...pay, 'amount': '30.00'});
+    h.hooks.badCommandId = bad;
+    final r = await h.engine.flush();
+    expect(r.quarantined, 1);
+    expect(r.applied + r.rejected, 3);
+    final left = await h.outbox.pending();
+    expect(left.single.commandId, bad);
+    final sentIds = h.fake.commandBodies
+        .expand((b) => _cmds(b))
+        .map((c) => c['commandId'])
+        .toSet();
+    expect(sentIds, containsAll([p1, p2, p3]));
+    final st = await h.engine.currentStatus();
+    expect(st.quarantinedByType, {'student.create': 1});
+  });
+
+  test('a quarantined payment.record is visible by type', () async {
+    final id = await h.outbox.enqueue('payment.record', {'x': 1});
+    h.hooks.badCommandId = id;
+    await h.engine.flush();
+    final st = await h.engine.currentStatus();
+    expect(st.quarantinedByType, {'payment.record': 1});
+  });
+
+  test('release() resends a quarantined command; a restart does not without it', () async {
+    final id = await h.outbox.enqueue('student.create', studentPayload(1));
+    h.hooks.badCommandId = id;
+    await h.engine.flush();
+    expect((await h.outbox.pending()).single.quarantined, isTrue);
+    h.hooks.badCommandId = null;
+    // "Restart": new Outbox and engine over the same database.
+    final o2 = Outbox(h.db, specs: testSpecs(), now: () => h.fake.now);
+    final e2 = SyncEngine(
+      outbox: o2,
+      db: h.db,
+      api: h.api,
+      photos: h.photos,
+    );
+    final before = h.fake.commandBodies.length;
+    await e2.flush();
+    expect(h.fake.commandBodies.length, before);
+    await o2.release(id);
+    final e = (await o2.pending()).single;
+    expect(e.quarantined, isFalse);
+    expect(e.attempts, 0);
+    final r = await e2.flush();
+    expect(r.applied, 1);
+    expect(await o2.count(), 0);
+  });
+
+  test('I2: a result list that does not match the batch is a transport failure, resent', () async {
+    final ids = await three();
+    h.hooks.rewrite = (b) => {
+      ...b,
+      'results': (b['results'] as List).sublist(0, 2),
+    };
+    var r = await h.engine.flush();
+    expect(r.error, 'result_mismatch');
+    expect(r.retryAfter, const Duration(seconds: 2));
     expect(await h.outbox.count(), 3);
-    expect((await h.log()).map((l) => l['status']).toSet(), {'quarantined'});
-    expect((await h.engine.currentStatus()).quarantined, 3);
-    final next = await h.outbox.enqueue('student.create', studentPayload(7));
-    final r2 = await h.engine.flush();
-    expect(r2.applied, 1);
-    expect(h.fake.sync.recorded.map((c) => c.commandId), [next]);
-    expect((await h.outbox.pending()).map((e) => e.commandId), ids);
+    h.hooks.rewrite = (b) => {
+      ...b,
+      'results': [
+        for (final x in b['results'] as List)
+          {...(x as Map<String, dynamic>), 'commandId': ids[0]},
+      ],
+    };
+    r = await h.engine.flush();
+    expect(r.error, 'result_mismatch');
+    expect(await h.outbox.count(), 3);
+    h.hooks.rewrite = null;
+    expect((await h.engine.flush()).applied, 3);
+    expect(h.fake.sync.recorded, hasLength(3));
+  });
+
+  test('P3-BLOCK: 5 identical permanent 4xx set blockedPermanent; nothing dropped; cleared on success', () async {
+    await three();
+    for (var i = 0; i < 4; i++) {
+      h.fake.failNext(route: _post, status: 403);
+      final r = await h.engine.flush();
+      expect(r.retryAfter, isNotNull);
+      expect((await h.engine.currentStatus()).blockedPermanent, isFalse);
+    }
+    h.fake.failNext(route: _post, status: 403);
+    await h.engine.flush();
+    expect((await h.engine.currentStatus()).blockedPermanent, isTrue);
+    expect(await h.outbox.count(), 3);
+    expect((await h.outbox.pending()).every((e) => !e.quarantined), isTrue);
+    expect((await h.engine.flush()).applied, 3);
+    expect((await h.engine.currentStatus()).blockedPermanent, isFalse);
+  });
+
+  test('a different permanent code restarts the count', () async {
+    await three();
+    for (final code in [403, 403, 403, 404, 403, 403]) {
+      h.fake.failNext(route: _post, status: code);
+      await h.engine.flush();
+    }
+    expect((await h.engine.currentStatus()).blockedPermanent, isFalse);
+  });
+
+  test('two concurrent flush() calls send once, in order', () async {
+    final ids = await three();
+    final a = h.engine.flush();
+    final b = h.engine.flush();
+    final ra = await a;
+    final rb = await b;
+    expect(identical(ra, rb), isTrue);
+    expect(h.fake.commandBodies, hasLength(1));
+    expect(h.fake.sync.recorded.map((c) => c.commandId), ids);
+  });
+
+  test('a command enqueued while a flush runs is sent by the same flush', () async {
+    await three();
+    final f = h.engine.flush();
+    final late = await h.outbox.enqueue('student.create', studentPayload(8));
+    await f;
+    expect(await h.outbox.count(), 0);
+    expect(h.fake.sync.recorded.map((c) => c.commandId), contains(late));
   });
 
   test('an entry 91 days old expires and is never sent; a sent one too; payment.record is exempt', () async {
@@ -341,7 +469,32 @@ void main() {
       expect(h.fake.uploads, hasLength(2));
     });
 
-    test('a command naming un-uploaded photos holds the batch at that command', () async {
+    test('P3-PHOTO: a payment queued behind a stuck photo command is still sent; the stuck one is kept and surfaced after 10 tries', () async {
+      await seed();
+      final stuck = await h.outbox.enqueue('student.create', {
+        ...studentPayload(2),
+        'photoIds': [photoA],
+      });
+      final pay = await h.outbox.enqueue('payment.record', {
+        'studentId': FakeApi.ownerId,
+        'month': '2026-09',
+        'amount': '10.00',
+      });
+      for (var i = 0; i < 10; i++) {
+        h.fake.failNext(route: '/exams/*', status: 503);
+        h.fake.failNext(route: '/exams/*', status: 503);
+        final r = await h.engine.flush();
+        expect(r.blockedOnPhotos, isTrue);
+      }
+      final sent = h.fake.commandBodies
+          .expand((b) => _cmds(b))
+          .map((c) => c['commandId']);
+      expect(sent, [pay]);
+      expect((await h.outbox.pending()).single.commandId, stuck);
+      expect((await h.engine.currentStatus()).stuckPhotos, 1);
+    });
+
+    test('a command naming un-uploaded photos is held while later photo-free commands go', () async {
       await seed();
       final first = await h.outbox.enqueue('student.create', studentPayload(1));
       await h.outbox.enqueue('student.create', {
@@ -353,13 +506,15 @@ void main() {
       h.fake.failNext(route: '/exams/*', status: 503);
       final r = await h.engine.flush();
       expect(r.blockedOnPhotos, isTrue);
-      expect(_cmds(h.fake.commandBodies.single).map((c) => c['commandId']), [first]);
-      expect((await h.outbox.pending()).length, 2);
-      // Next flush drains, then sends the rest.
+      expect(
+        h.fake.commandBodies.expand((b) => _cmds(b)).map((c) => c['commandId']),
+        [first, last],
+      );
+      expect((await h.outbox.pending()).length, 1);
+      // Next flush drains, then sends the held one.
       final r2 = await h.engine.flush();
       expect(r2.blockedOnPhotos, isFalse);
       expect(await h.outbox.count(), 0);
-      expect(_cmds(h.fake.commandBodies.last).last['commandId'], last);
     });
   });
 }

@@ -47,6 +47,7 @@ class Harness {
     this.outbox,
     this.engine,
     this.photos,
+    this.api,
     this.hooks,
   );
 
@@ -55,6 +56,7 @@ class Harness {
   final Outbox outbox;
   final SyncEngine engine;
   final PhotoUploadQueue photos;
+  final SyncApi api;
   final ResponseHooks hooks;
 
   static Future<Harness> create({
@@ -87,13 +89,14 @@ class Harness {
       api: ExamFilesApi(api),
       putClient: f.client,
     );
+    final syncApi = SyncApi(api);
     final engine = SyncEngine(
       outbox: outbox,
       db: db,
-      api: SyncApi(api),
+      api: syncApi,
       photos: photos,
     );
-    return Harness._(f, db, outbox, engine, photos, hooks);
+    return Harness._(f, db, outbox, engine, photos, syncApi, hooks);
   }
 
   Future<List<Map<String, Object?>>> log() =>
@@ -109,6 +112,8 @@ class Harness {
 }
 
 class ResponseHooks {
+  /// A request whose body contains this text is answered `400` (a malformed command).
+  String? badCommandId;
   Map<String, dynamic> Function(Map<String, dynamic> body)? rewrite;
 }
 
@@ -120,6 +125,24 @@ class _HookClient extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final bad = _hooks.badCommandId;
+    if (bad != null &&
+        request is http.Request &&
+        request.url.path.endsWith('/sync/commands') &&
+        request.body.contains(bad)) {
+      return http.StreamedResponse(
+        Stream.value(
+          utf8.encode(
+            jsonEncode({
+              'error': {'code': 'validation_failed', 'message': 'bad'},
+            }),
+          ),
+        ),
+        400,
+        headers: {'content-type': 'application/json'},
+        request: request,
+      );
+    }
     final res = await _inner.send(request);
     final rewrite = _hooks.rewrite;
     if (rewrite == null || !request.url.path.endsWith('/sync/commands')) {

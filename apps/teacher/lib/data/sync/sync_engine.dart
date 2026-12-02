@@ -20,6 +20,14 @@ const kMaxBatchBytes = 450000;
 /// is quarantined and surfaced instead of being resent forever.
 const kMaxUnrecognizedAttempts = 3;
 
+/// After this many consecutive identical permanent 4xx answers the engine reports
+/// [SyncStatus.blockedPermanent] (it keeps backing off and never drops anything).
+const kBlockedAfter = 5;
+
+/// A photo-dependent command still waiting for its photos after this many flushes is
+/// reported in [SyncStatus.stuckPhotos] (it is kept, never deleted).
+const kStuckPhotoAttempts = 10;
+
 /// Cap of the 2^n second backoff.
 const kMaxBackoff = Duration(seconds: 300);
 
@@ -31,6 +39,10 @@ class SyncStatus {
     required this.lastError,
     required this.rejectedUnacknowledged,
     this.quarantined = 0,
+    this.quarantinedByType = const {},
+    this.blockedPermanent = false,
+    this.blockedCode,
+    this.stuckPhotos = 0,
   });
 
   /// Commands still in the outbox (quarantined ones included).
@@ -44,6 +56,20 @@ class SyncStatus {
   /// Commands parked in quarantine: they need attention, they are not sent.
   final int quarantined;
 
+  /// [quarantined] grouped by command type, so a quarantined `payment.record` shows.
+  final Map<String, int> quarantinedByType;
+
+  /// [kBlockedAfter] consecutive identical permanent 4xx answers (403, 404, 409, 422...).
+  /// Nothing is dropped; cleared by the next successful batch.
+  final bool blockedPermanent;
+
+  /// The HTTP status behind [blockedPermanent].
+  final int? blockedCode;
+
+  /// Photo-dependent commands waiting for their photos for [kStuckPhotoAttempts]
+  /// flushes or more. Kept, never deleted.
+  final int stuckPhotos;
+
   @override
   bool operator ==(Object other) =>
       other is SyncStatus &&
@@ -51,7 +77,14 @@ class SyncStatus {
       other.sending == sending &&
       other.lastError == lastError &&
       other.rejectedUnacknowledged == rejectedUnacknowledged &&
-      other.quarantined == quarantined;
+      other.quarantined == quarantined &&
+      other.blockedPermanent == blockedPermanent &&
+      other.blockedCode == blockedCode &&
+      other.stuckPhotos == stuckPhotos &&
+      other.quarantinedByType.length == quarantinedByType.length &&
+      other.quarantinedByType.entries.every(
+        (e) => quarantinedByType[e.key] == e.value,
+      );
 
   @override
   int get hashCode => Object.hash(
@@ -60,12 +93,17 @@ class SyncStatus {
     lastError,
     rejectedUnacknowledged,
     quarantined,
+    blockedPermanent,
+    blockedCode,
+    stuckPhotos,
   );
 
   @override
   String toString() =>
       'SyncStatus(pending: $pending, sending: $sending, lastError: $lastError, '
-      'rejectedUnacknowledged: $rejectedUnacknowledged, quarantined: $quarantined)';
+      'rejectedUnacknowledged: $rejectedUnacknowledged, quarantined: $quarantined '
+      '$quarantinedByType, blockedPermanent: $blockedPermanent, '
+      'stuckPhotos: $stuckPhotos)';
 }
 
 /// The outcome of one [SyncEngine.flush].
@@ -122,32 +160,68 @@ class SyncEngine {
   bool _sending = false;
   String? _lastError;
   int _failures = 0;
+  int? _permCode;
+  int _permCount = 0;
+  bool _blocked = false;
 
   /// Sends everything sendable. Concurrent calls share one run.
-  Future<SendReport> flush() => _inflight ??= _run().whenComplete(() {
+  Future<SendReport> flush() => _inflight ??= _runAgain().whenComplete(() {
     _inflight = null;
   });
 
-  Future<SyncStatus> currentStatus() async => SyncStatus(
-    pending: await _outbox.count(),
-    sending: _sending,
-    lastError: _lastError,
-    rejectedUnacknowledged:
+  /// Runs, then runs again while commands enqueued during the run are still sendable
+  /// (a clean run empties the queue, so this ends; a stop or a photo hold ends it too).
+  Future<SendReport> _runAgain() async {
+    final report = SendReport();
+    while (true) {
+      await _run(report);
+      if (report.error != null ||
+          report.authRequired ||
+          report.blockedOnPhotos) {
+        return report;
+      }
+      if ((await _outbox.sendable(limit: 1)).isEmpty) return report;
+    }
+  }
+
+  Future<SyncStatus> currentStatus() async {
+    final byType = <String, int>{};
+    for (final r in await _db.rawQuery(
+      'SELECT type, count(*) AS n FROM ${LocalTables.outbox} '
+      'WHERE quarantined = 1 GROUP BY type',
+    )) {
+      byType[r['type']! as String] = r['n']! as int;
+    }
+    final stuck =
         Sqflite.firstIntValue(
           await _db.rawQuery(
-            'SELECT count(*) FROM ${LocalTables.commandLog} '
-            "WHERE status = 'rejected' AND acknowledged = 0",
+            'SELECT count(*) FROM ${LocalTables.outbox} o JOIN '
+            '${LocalTables.localPrefs} p ON p.key = '
+            "'$_photoGatePrefix' || o.command_id "
+            'WHERE o.quarantined = 0 AND CAST(p.value AS INTEGER) >= ?',
+            [kStuckPhotoAttempts],
           ),
         ) ??
-        0,
-    quarantined:
-        Sqflite.firstIntValue(
-          await _db.rawQuery(
-            'SELECT count(*) FROM ${LocalTables.outbox} WHERE quarantined = 1',
-          ),
-        ) ??
-        0,
-  );
+        0;
+    return SyncStatus(
+      pending: await _outbox.count(),
+      sending: _sending,
+      lastError: _lastError,
+      rejectedUnacknowledged:
+          Sqflite.firstIntValue(
+            await _db.rawQuery(
+              'SELECT count(*) FROM ${LocalTables.commandLog} '
+              "WHERE status = 'rejected' AND acknowledged = 0",
+            ),
+          ) ??
+          0,
+      quarantined: byType.values.fold<int>(0, (a, b) => a + b),
+      quarantinedByType: byType,
+      blockedPermanent: _blocked,
+      blockedCode: _blocked ? _permCode : null,
+      stuckPhotos: stuck,
+    );
+  }
 
   Future<void> refreshStatus() async {
     if (_status.isClosed || !_status.hasListener) return;
@@ -169,37 +243,73 @@ class SyncEngine {
 
   Future<void> dispose() => _status.close();
 
-  Future<SendReport> _run() async {
-    final report = SendReport();
+  static const _photoGatePrefix = 'photo_gate:';
+
+  Future<SendReport> _run(SendReport report) async {
     _sending = true;
     try {
       await refreshStatus();
-      report.expired = await _outbox.expireStale();
+      report.expired += await _outbox.expireStale();
       try {
         await _photos?.drain();
       } on Object {
-        // Photos stay queued; the gate below holds their commands back.
+        // Photos stay queued; their commands are held back below.
       }
+      // Commands held back for their photos during this run (they stay queued).
+      final held = <int>{};
       while (true) {
-        final entries = await _outbox.sendable(limit: kMaxBatchCommands);
+        final entries = await _outbox.sendable(
+          limit: kMaxBatchCommands,
+          excludeSeqs: held,
+        );
         if (entries.isEmpty) break;
         final batch = _cut(entries);
-        final allowed = await _photoReady(batch);
-        if (allowed.isEmpty) {
-          report.blockedOnPhotos = true;
-          break;
+        final ready = <OutboxEntry>[];
+        for (final e in batch) {
+          if (await _waitingForPhotos(e)) {
+            held.add(e.seq);
+            await _countPhotoWait(e);
+          } else {
+            ready.add(e);
+          }
         }
-        if (!await _send(allowed, report)) break;
-        if (allowed.length < batch.length) {
-          report.blockedOnPhotos = true;
-          break;
-        }
+        if (ready.isEmpty) continue;
+        if (!await _send(ready, report)) break;
       }
+      report.blockedOnPhotos = held.isNotEmpty;
     } finally {
       _sending = false;
       await refreshStatus();
     }
     return report;
+  }
+
+  /// A command waits only when it names photos that are not uploaded. Every other
+  /// command, `payment.record` first of all, passes the gate (P3-PHOTO).
+  Future<bool> _waitingForPhotos(OutboxEntry e) async {
+    final photos = _photos;
+    if (photos == null || e.type == kNeverExpireType) return false;
+    for (final id in _photoIds(e)) {
+      if (!await photos.isUploaded(id)) return true;
+    }
+    return false;
+  }
+
+  Future<void> _countPhotoWait(OutboxEntry e) async {
+    final key = '$_photoGatePrefix${e.commandId}';
+    final rows = await _db.query(
+      LocalTables.localPrefs,
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: [key],
+    );
+    final n = rows.isEmpty
+        ? 0
+        : int.tryParse((rows.first['value'] as String?) ?? '') ?? 0;
+    await _db.insert(LocalTables.localPrefs, {
+      'key': key,
+      'value': '${n + 1}',
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   /// The longest prefix of [entries] whose JSON body fits [kMaxBatchBytes].
@@ -211,26 +321,6 @@ class SyncEngine {
       if (out.isNotEmpty && size + n > kMaxBatchBytes) break;
       out.add(e);
       size += n;
-    }
-    return out;
-  }
-
-  /// The prefix before the first command naming a photo that is not uploaded.
-  Future<List<OutboxEntry>> _photoReady(List<OutboxEntry> batch) async {
-    final photos = _photos;
-    if (photos == null) return batch;
-    final out = <OutboxEntry>[];
-    for (final e in batch) {
-      final ids = _photoIds(e);
-      var ready = true;
-      for (final id in ids) {
-        if (!await photos.isUploaded(id)) {
-          ready = false;
-          break;
-        }
-      }
-      if (!ready) break;
-      out.add(e);
     }
     return out;
   }
@@ -273,10 +363,28 @@ class SyncEngine {
           await _quarantine(batch, 'payload_too_large', e.message, report);
           return true;
         case 400:
+          // One bad command must not park the rest (P3-QUAR): bisect like a 413 and
+          // quarantine only a single command that still gets 400 on its own.
+          if (batch.length > 1) {
+            final half = batch.length ~/ 2;
+            if (!await _send(batch.sublist(0, half), report)) return false;
+            return _send(batch.sublist(half), report);
+          }
           await _quarantine(batch, e.code, e.message, report);
           return true;
         default:
-          // 429, 5xx and anything unexpected: transient, resend the same batch.
+          if (e.status == 429 || e.status >= 500) {
+            return _transportFailure('${e.status} ${e.code}', report);
+          }
+          // 403, 404, 409, 422...: never dropped, keep backing off; after
+          // [kBlockedAfter] identical answers the status shows it (P3-BLOCK).
+          if (_permCode == e.status) {
+            _permCount++;
+          } else {
+            _permCode = e.status;
+            _permCount = 1;
+          }
+          if (_permCount >= kBlockedAfter) _blocked = true;
           return _transportFailure('${e.status} ${e.code}', report);
       }
     } on NetworkException catch (e) {
@@ -285,10 +393,15 @@ class SyncEngine {
       return _transportFailure(e.message, report);
     } on TimeoutException {
       return _transportFailure('timeout', report);
+    } on ResultMismatchException {
+      return _transportFailure('result_mismatch', report);
     } on FormatException catch (e) {
       return _transportFailure('bad response: ${e.message}', report);
     }
     _lastError = null;
+    _permCode = null;
+    _permCount = 0;
+    _blocked = false;
     return _handleResults(batch, res, report);
   }
 
@@ -344,6 +457,12 @@ class SyncEngine {
     'at': at,
     'acknowledged': 0,
   }, conflictAlgorithm: ConflictAlgorithm.replace);
+
+  Future<void> _clearGate(DatabaseExecutor tx, OutboxEntry e) => tx.delete(
+    LocalTables.localPrefs,
+    where: 'key = ?',
+    whereArgs: ['$_photoGatePrefix${e.commandId}'],
+  );
 
   Future<bool> _handleResults(
     List<OutboxEntry> batch,
@@ -416,6 +535,7 @@ class SyncEngine {
               where: 'command_id = ?',
               whereArgs: [e.commandId],
             );
+            await _clearGate(tx, e);
             report.applied++;
           case CommandStatus.rejected:
             await _log(tx, e, 'rejected', r.code, r.message, at);
@@ -424,6 +544,7 @@ class SyncEngine {
               where: 'command_id = ?',
               whereArgs: [e.commandId],
             );
+            await _clearGate(tx, e);
             report.rejected++;
           case CommandStatus.retry:
             await tx.update(

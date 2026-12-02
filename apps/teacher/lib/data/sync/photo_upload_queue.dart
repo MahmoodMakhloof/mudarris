@@ -37,10 +37,11 @@ class PhotoUploadQueue {
   /// with exactly the returned headers. A failed request or PUT leaves the row for
   /// the next drain. Returns how many were uploaded.
   Future<int> drain() async {
-    final rows = await _db.query(
-      LocalTables.answerPhotos,
-      where: 'uploaded = 0',
-      orderBy: 'exam_id, rowid',
+    // No blobs here: each photo's bytes are loaded one row at a time, at PUT time.
+    final rows = await _db.rawQuery(
+      'SELECT photo_id, exam_id, student_id, content_type, '
+      'length(bytes) AS size FROM ${LocalTables.answerPhotos} '
+      'WHERE uploaded = 0 ORDER BY exam_id, rowid',
     );
     final byExam = <String, List<Map<String, Object?>>>{};
     for (final r in rows) {
@@ -62,7 +63,7 @@ class PhotoUploadQueue {
                 studentId: r['student_id']! as String,
                 photoId: r['photo_id']! as String,
                 contentType: r['content_type']! as String,
-                bytes: (r['bytes']! as Uint8List).length,
+                bytes: r['size']! as int,
               ),
           ]);
         } on ApiException {
@@ -73,12 +74,18 @@ class PhotoUploadQueue {
           continue;
         }
         for (final u in urls) {
-          final row = byId[u.photoId];
-          if (row == null) continue;
+          if (!byId.containsKey(u.photoId)) continue;
           try {
+            final blob = await _db.query(
+              LocalTables.answerPhotos,
+              columns: ['bytes'],
+              where: 'photo_id = ?',
+              whereArgs: [u.photoId],
+            );
+            if (blob.isEmpty) continue;
             final req = http.Request('PUT', Uri.parse(u.url))
               ..headers.addAll(u.headers)
-              ..bodyBytes = row['bytes']! as Uint8List;
+              ..bodyBytes = blob.first['bytes']! as Uint8List;
             final res = await http.Response.fromStream(
               await _http.send(req),
             );
