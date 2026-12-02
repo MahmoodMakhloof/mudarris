@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Button } from './client-ui';
+import { Button } from '@/components/ui/Button';
 import { GoldNumber } from '@/components/ui/GoldNumber';
 import { Pill } from '@/components/ui/Pill';
 import type { PricingContent } from '@/content/pricing';

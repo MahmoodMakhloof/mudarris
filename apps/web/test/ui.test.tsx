@@ -179,3 +179,26 @@ describe('Dialog', () => {
     expect(dialog.hasAttribute('open')).toBe(false);
   });
 });
+
+describe('Dialog backdrop', () => {
+  it('closes on a backdrop click but not on a click inside the content', () => {
+    render(<Dialog open onClose={() => {}} title="t"><button type="button">داخل</button></Dialog>);
+    const dialog = document.querySelector('dialog') as HTMLDialogElement;
+    expect(dialog.hasAttribute('open')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'داخل', hidden: true }));
+    fireEvent.click(screen.getByText('t')); // title / padding area
+    fireEvent.click(dialog.firstElementChild as Element); // inner padded wrapper
+    expect(dialog.hasAttribute('open')).toBe(true);
+    fireEvent.click(dialog); // target is the <dialog> itself = backdrop
+    expect(dialog.hasAttribute('open')).toBe(false);
+  });
+});
+
+describe('Header on mobile', () => {
+  it('hides the section links below sm but keeps دخول and the CTA, with 44px targets', () => {
+    render(<Header />);
+    for (const t of ['المميزات', 'الأسعار']) expect(screen.getByRole('link', { name: t }).className).toContain('max-sm:hidden');
+    for (const t of ['دخول']) expect(screen.getByRole('link', { name: t }).className).not.toContain('max-sm:hidden');
+    expect(screen.getByRole('link', { name: 'دخول' }).className).toContain('min-h-11');
+  });
+});

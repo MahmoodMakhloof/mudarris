@@ -42,15 +42,19 @@ export function Dialog({ open, onClose, title, children, actions }: { open: bool
       ref={ref}
       aria-labelledby={titleId}
       onClick={(e) => {
-        if (e.target === e.currentTarget) e.currentTarget.close(); // backdrop click
+        // The dialog has no padding of its own (it lives on the inner wrapper), so a click whose target is the
+        // <dialog> itself can only be on the backdrop.
+        if (e.target === e.currentTarget) e.currentTarget.close();
       }}
-      className="m-auto inline-size-[min(100%,360px)] p-6 bg-surface-raised text-text border border-hairline rounded-[var(--md-radius-xxl)] shadow-[var(--md-shadow-raised)] backdrop:bg-scrim"
+      className="m-auto w-[min(100%,360px)] p-0 bg-surface-raised text-text border border-hairline rounded-[var(--md-radius-xxl)] shadow-[var(--md-shadow-raised)] backdrop:bg-scrim"
     >
-      <h2 id={titleId} className="font-display text-[22px] leading-[1.3] font-bold">
-        {title}
-      </h2>
-      <div className="my-3 text-[15px] leading-[1.6] text-text-muted">{children}</div>
-      {actions && <div className="flex gap-3">{actions}</div>}
+      <div className="p-6">
+        <h2 id={titleId} className="font-display text-[22px] leading-[1.3] font-bold">
+          {title}
+        </h2>
+        <div className="my-3 text-[15px] leading-[1.6] text-text-muted">{children}</div>
+        {actions && <div className="flex gap-3">{actions}</div>}
+      </div>
     </dialog>
   );
 }

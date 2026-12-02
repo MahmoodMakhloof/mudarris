@@ -1,4 +1,4 @@
-import { Button } from './client-ui';
+import { Button } from '@/components/ui/Button';
 import { GoldNumber } from '@/components/ui/GoldNumber';
 import { Logo } from '@/components/ui/Logo';
 import { Pill } from '@/components/ui/Pill';

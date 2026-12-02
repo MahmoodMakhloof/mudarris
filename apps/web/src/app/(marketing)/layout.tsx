@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Footer } from '@/components/ui/Footer';
-import { Header } from '@/components/marketing/client-ui';
+import { Header } from '@/components/ui/Header';
 
 export default function MarketingLayout({ children }: { children: ReactNode }) {
   return (

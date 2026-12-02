@@ -1,3 +1,5 @@
+'use client';
+
 import Link from 'next/link';
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, MouseEvent, ReactNode } from 'react';
 
@@ -12,7 +14,7 @@ const KIND: Record<ButtonKind, string> = {
 };
 
 const BASE =
-  'relative inline-flex min-block-size-12 min-inline-size-16 items-center justify-center gap-2 px-5 ' +
+  'relative inline-flex min-h-12 min-w-16 items-center justify-center gap-2 px-5 ' +
   'rounded-md border font-ui text-[15px] leading-[1.6] font-semibold tracking-normal no-underline cursor-pointer ' +
   'transition-opacity [transition-duration:var(--md-motion-fast)] [transition-timing-function:var(--md-easing)] ' +
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ' +
@@ -24,7 +26,7 @@ type AsLink = Common & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, keyof Commo
 
 export function Button(props: AsButton | AsLink) {
   const { kind = 'primary', loading = false, block = false, children, className, ...rest } = props;
-  const cls = [BASE, KIND[kind], block ? 'flex inline-size-full' : '', className ?? ''].filter(Boolean).join(' ');
+  const cls = [BASE, KIND[kind], block ? 'flex w-full' : '', className ?? ''].filter(Boolean).join(' ');
   // The label stays in layout (transparent) while loading so the button keeps its width.
   const inner = (
     <>
@@ -32,7 +34,7 @@ export function Button(props: AsButton | AsLink) {
       {loading && (
         <span
           aria-hidden="true"
-          className="absolute inset-0 m-auto inline-size-[18px] block-size-[18px] animate-spin rounded-full border-2 border-current border-e-transparent"
+          className="absolute inset-0 m-auto size-[18px] animate-spin motion-reduce:animate-none rounded-full border-2 border-current border-e-transparent"
         />
       )}
     </>

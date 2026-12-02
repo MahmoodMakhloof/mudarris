@@ -85,3 +85,11 @@ body {
 
 .md-faq summary { list-style: none; }
 .md-faq summary::-webkit-details-marker { display: none; }
+
+/* Inverse Card (components.html:96-98): hairline edge in dark, muted ivory caption/note. */
+:root[data-theme="dark"] .md-card-inverse { border-color: var(--md-hairline); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .md-card-inverse { border-color: var(--md-hairline); }
+}
+.md-card-inverse .md-card__caption,
+.md-card-inverse .md-card__note { color: color-mix(in srgb, var(--md-brand-ivory) 66%, transparent); }

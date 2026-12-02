@@ -28,12 +28,16 @@ for (const f of svgs) copyFileSync(join(assets, 'svg', f), join(brandDir, f));
 
 // Inline SVG strings for <Logo> (preflight C14: no ?raw loader). The a11y name lives on the wrapper, so the SVG's own
 // role/aria-label/comment are stripped; gradient ids get a per-file suffix so light + dark copies never collide.
-const inline = (file, suffix) =>
-  readFileSync(join(assets, 'svg', file), 'utf8')
+const inline = (file, suffix) => {
+  const raw = readFileSync(join(assets, 'svg', file), 'utf8');
+  const a11y = / role="img" aria-label="[^"]*"/;
+  if (!a11y.test(raw)) throw new Error(`copy-brand: ${file} has no role="img" aria-label to strip; the SVG format changed`);
+  return raw
     .replace(/<!--.*?-->\s*/gs, '')
-    .replace(/ role="img" aria-label="[^"]*"/, ' aria-hidden="true" focusable="false"')
+    .replace(a11y, ' aria-hidden="true" focusable="false"')
     .replace(/mdr-(champ|onyx)/g, `mdr-$1-${suffix}`)
     .trim();
+};
 const logos = {
   wordmark: { light: 'wordmark-light.svg', dark: 'wordmark-dark.svg' },
   icon: { light: 'icon.svg', dark: 'icon.svg' },
