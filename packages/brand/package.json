@@ -1,0 +1,27 @@
+{
+  "name": "@mudarris/brand",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "$comment": "Ships TypeScript source (src/index.ts): consumers must use transpilePackages.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./assets/*": "./assets/*",
+    "./fonts/*": "./fonts/*"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "polygon-clipping": "^0.15.7",
+    "svg-path-properties": "^2.0.0"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/node": "^22.10.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.0"
+  }
+}
