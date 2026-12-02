@@ -1,0 +1,14 @@
+# Whitelist: nothing enters the context except what apps/api/Dockerfile COPYs (keeps keystores, Dart/Android/iOS trees,
+# env files, docs and the web app out). Build context is the repository root.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!apps/api
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+**/*.tsbuildinfo
+apps/api/test
+apps/api/coverage

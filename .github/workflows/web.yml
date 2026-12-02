@@ -2,9 +2,12 @@ name: web
 
 on:
   push:
-    paths: ["apps/web/**", "packages/**", "deploy/**", ".github/workflows/web.yml", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
+    paths: ["apps/web/**", "apps/api/src/settings/**", "packages/**", "deploy/**", ".github/workflows/web.yml", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
   pull_request:
-    paths: ["apps/web/**", "packages/**", "deploy/**", ".github/workflows/web.yml", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
+    paths: ["apps/web/**", "apps/api/src/settings/**", "packages/**", "deploy/**", ".github/workflows/web.yml", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
+
+permissions:
+  contents: read
 
 jobs:
   web:

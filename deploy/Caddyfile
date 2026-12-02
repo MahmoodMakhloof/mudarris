@@ -3,7 +3,8 @@
 # WEB_DOMAIN=http://localhost:8080, WWW_DOMAIN=http://www.localhost:8080, WEB_ORIGIN=http://localhost:8080.
 #
 # Headers: Next.js sets HSTS, CSP, Referrer-Policy etc. for the web routes (apps/web/src/lib/security-headers.ts).
-# Do NOT add Strict-Transport-Security or Content-Security-Policy here, or browsers get duplicate headers.
+# Do NOT add Strict-Transport-Security or Content-Security-Policy to the web/www hosts, or browsers get duplicate headers.
+# The API sets no HSTS itself (no helmet), so the api host block below adds it.
 #
 # Client IP: there is deliberately NO `trusted_proxies` / `servers { trusted_proxies }` setting. Caddy faces the public
 # internet directly, so it overwrites any client-supplied X-Forwarded-For with the real peer address. The web
@@ -11,6 +12,7 @@
 # dodge it. Only add trusted_proxies if a CDN (e.g. Cloudflare) is put in front, and then list only its ranges.
 {$API_DOMAIN:api.mudarris.online} {
 	encode gzip
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	# Teacher logo/cover uploads: same cap as the API (MEDIA_BODY_LIMIT 1536kb = 1572864 bytes, apps/api).
 	request_body /profile/media {
 		max_size 1572864

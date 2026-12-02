@@ -2,7 +2,7 @@
 # Smoke test: ./deploy/smoke.sh <base-url>   e.g. http://localhost:8081 or https://api.mudarris.online
 # With WEB_BASE set (e.g. https://mudarris.online or http://localhost:8080) the web routing checks run too.
 # With SMOKE_EMAIL and SMOKE_PASSWORD set, the signup step is skipped and the run logs in as that pre-created
-# smoke tenant's owner (needed in production: Turnstile blocks scripted signup). See docs/RUNBOOK.md.
+# smoke tenant's owner (recommended in production so each run does not create a tenant). See docs/RUNBOOK.md.
 set -uo pipefail
 BASE="${1:?usage: smoke.sh <base-url>}"
 BASE="${BASE%/}"

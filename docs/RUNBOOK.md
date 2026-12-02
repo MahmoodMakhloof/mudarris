@@ -4,13 +4,44 @@ Stack (`deploy/docker-compose.yml`): postgres:17, redis:7, a one-shot `migrate` 
 (automatic TLS for `mudarris.online`, `www` and `api.mudarris.online`). Image: `apps/api/Dockerfile` (node:22-alpine, non-root, `/health` healthcheck).
 
 ## First deploy
-1. Server with Docker + compose plugin, DNS `api.mudarris.online` pointing at it, ports 80/443 open.
-2. `cp deploy/.env.example deploy/.env`, fill every `change-me` value (`openssl rand -hex 32`; `CODE_ENC_KEY` = `openssl rand -base64 32`).
-   `MUDARRIS_APP_PASSWORD` must equal the password inside `DATABASE_URL`. Keep `TRUST_PROXY=1`.
-3. `docker compose -f deploy/docker-compose.yml up -d --build` (postgres -> migrate -> api -> caddy; api starts only if migrate succeeded).
-4. `deploy/smoke.sh https://api.mudarris.online` must end with `SMOKE PASSED`. With `TURNSTILE_ENABLED=true` run it as the
-   pre-created smoke tenant (see "Production smoke tenant" below), since Turnstile blocks a scripted signup.
-5. Add the nightly backup (below).
+One ordered list, from an empty server to a smoke-tested site. Firebase (push) and Resend (email) are optional up front: leave
+`PUSH_PROVIDER=log` and `EMAIL_PROVIDER=log` and set them up later ("Push and email setup"); password reset emails are only
+logged until Resend is configured.
+
+1. **Server:** Docker with the compose plugin, ports 80 and 443 open (and `restic` later, step 12).
+2. **DNS:** A records for the apex `mudarris.online`, `www.mudarris.online` and `api.mudarris.online` pointing at the server.
+   Caddy gets the certificates on first start, so the records must resolve before `up`.
+3. **Object storage:** create an S3-compatible bucket for exam files and an access key pair limited to it
+   (`S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`; compose refuses to start without the
+   bucket and keys). A second bucket (or prefix) with its own keys is needed for the restic backups (step 12).
+4. **Turnstile:** in the Cloudflare dashboard create a widget for `mudarris.online` (and `localhost` if you test locally). Keep the
+   site key (`TURNSTILE_SITE_KEY`, public) and the secret (`TURNSTILE_SECRET`). Set `TURNSTILE_ENABLED=true` only once both exist.
+5. **Env file:** `cp deploy/.env.example deploy/.env` and replace every `change-me`:
+
+       openssl rand -hex 32      # POSTGRES_PASSWORD, MUDARRIS_APP_PASSWORD, JWT_SECRET, ADMIN_JWT_SECRET (different from JWT_SECRET), FORM_TOKEN_SECRET, RESTIC_PASSWORD
+       openssl rand -hex 16      # CODE_PEPPER
+       openssl rand -base64 32   # CODE_ENC_KEY
+
+   `DATABASE_OWNER_URL` must carry the same password as `POSTGRES_PASSWORD`, and `DATABASE_URL`/`MUDARRIS_APP_PASSWORD` the same
+   app password; use hex secrets only (a `/`, `@` or `:` would break the URLs). `WEB_DOMAIN`, `WEB_ORIGIN` and `APP_WEB_URL` must
+   agree (host and scheme); keep `TRUST_PROXY=1`. Never commit `deploy/.env`.
+6. **Check it:** `docker compose -f deploy/docker-compose.yml config -q` prints nothing when every required variable is set.
+7. **Start:** `docker compose -f deploy/docker-compose.yml up -d --build` (postgres -> migrate -> api -> web -> caddy; the api starts
+   only if migrate succeeded).
+8. **Health:** `docker compose -f deploy/docker-compose.yml ps` shows `api` and `web` healthy; `curl -sI https://mudarris.online/`
+   answers 200.
+9. **Platform admin:** create the first admin with the CLI ("Platform admin" below) and enrol its authenticator.
+10. **Smoke tenant:** sign up once at `https://mudarris.online/signup` with a dedicated address (see "Production smoke tenant") and keep
+    the credentials in the password manager.
+11. **Smoke:** `SMOKE_EMAIL=... SMOKE_PASSWORD=... WEB_BASE=https://mudarris.online deploy/smoke.sh https://api.mudarris.online` must end
+    with `SMOKE PASSED`.
+12. **Backups:** on the host install restic, `restic init` the repository (`RESTIC_REPOSITORY`, `RESTIC_PASSWORD`, `AWS_*` in `deploy/.env`),
+    keep the checkout at `/srv/mudarris` (the cron entry below uses that path) and add the nightly job ("Backups").
+13. **Keep offline** (a password manager plus a printed or offline copy; losing these is not recoverable):
+    - the Android keystore file and its passwords (lost = no more updates of the installed apps);
+    - `deploy/.env`, above all `CODE_ENC_KEY` and `CODE_PEPPER` (without them access codes and admin TOTP secrets cannot be read after a
+      database restore) and `JWT_SECRET`/`ADMIN_JWT_SECRET`;
+    - the restic password (without it the backups are unreadable).
 
 ### API environment (public registration)
 The `api` service needs these in `deploy/.env` (passed through by `deploy/docker-compose.yml`; the API refuses to boot
@@ -20,8 +51,12 @@ if a required one is missing or invalid):
 |---|---|---|
 | `ADMIN_JWT_SECRET` | yes, at least 32 chars (`openssl rand -hex 32`), different from `JWT_SECRET` | HS256 key of platform admin access tokens (see "Platform admin"). Never reuse `JWT_SECRET`: the API refuses to boot if they are equal. Compose fails fast (`:?`) if unset. |
 | `FORM_TOKEN_SECRET` | yes, at least 32 chars (`openssl rand -hex 32`) | HMAC key for the public registration form tokens (`GET /public/t/:slug/registration-form`). Compose fails fast (`:?`) if unset. |
-| `TURNSTILE_ENABLED` | no, default `false` | `true` makes `POST /public/t/:slug/registrations` and `POST /auth/signup` require a Cloudflare Turnstile token (`403 captcha_failed` when missing or rejected). |
+| `TURNSTILE_ENABLED` | no, default `false` | `true` makes `POST /public/t/:slug/registrations` and `POST /auth/web/signup` (the website) require a Cloudflare Turnstile token (`403 captcha_failed` when missing or rejected). The in-app `POST /auth/signup` never needs one (the teacher app cannot render Turnstile; Ruling P5-SIGNUP); it keeps `acceptTerms: true` and its 5 per 10 minutes per IP limit. |
 | `TURNSTILE_SECRET` | only when `TURNSTILE_ENABLED=true` | Turnstile secret key (from the Cloudflare dashboard) used to verify that token server-side. |
+| `STORAGE_DRIVER` | `s3` in production (`memory` is refused at boot) | Object storage backend for exam images and files. |
+| `S3_ENDPOINT`, `S3_REGION` | endpoint of the provider; region default `us-east-1` | S3-compatible endpoint and region. |
+| `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | yes (compose fails fast with `:?`) | Bucket and key pair; objects are keyed `t/<tenantId>/...`. |
+| `S3_FORCE_PATH_STYLE` | no, default `false` | `true` for providers that need path-style URLs (MinIO). |
 | `INVOICE_JOB_ENABLED` | no, default `true` | Runs the monthly invoice job inside the API process (first run 30 s after boot, then every interval). |
 | `INVOICE_JOB_INTERVAL_MS` | no, default `3600000` (hourly), at least `60000` | How often the invoice job runs. |
 | `PUSH_WORKER_ENABLED` | no, default `true` | Runs the push delivery worker inside the API process. |
@@ -47,11 +82,12 @@ NOTHING`), only redundant; one process never overlaps itself. A failing tenant i
 (`invoice job failed for tenant ...` in `docker compose logs api`), the others continue, and the next hourly run
 retries it. To stop it, set `INVOICE_JOB_ENABLED=false` and restart the api.
 
-Local run without TLS: set `API_DOMAIN=http://localhost`, `HTTP_PORT=8080` in `deploy/.env`, then `deploy/smoke.sh http://localhost:8080`.
+For a local run without TLS see the "Local stack" bullet under "Web (mudarris.online)".
 
 ### Production smoke tenant
-`POST /auth/signup` requires `acceptTerms: true` and, when `TURNSTILE_ENABLED=true`, a Turnstile token that a script
-cannot obtain. So the production smoke logs in as a dedicated, pre-created smoke tenant instead of signing up:
+Only the website sign-up (`POST /auth/web/signup`) needs Turnstile; the in-app `POST /auth/signup` (what `smoke.sh` calls) does
+not, but each run would then create a fresh tenant in production. So the production smoke logs in as a dedicated, pre-created
+smoke tenant instead of signing up:
 
 1. Once, sign up through the web sign-up page (it solves Turnstile) with a dedicated address, e.g.
    `smoke@mudarris.online`, a long random password (`openssl rand -base64 24`) and teacher name `Smoke Test`.
@@ -61,14 +97,20 @@ cannot obtain. So the production smoke logs in as a dedicated, pre-created smoke
    `SMOKE PASSED`. Money checks compare against the report read before the payment, so the tenant can be reused.
 3. The smoke tenant collects a student, a group and an exam per run. That is expected; it is never a real teacher.
 
-Without `SMOKE_EMAIL`/`SMOKE_PASSWORD` the script signs up a fresh tenant (`acceptTerms:true`, no Turnstile token),
-which only works where `TURNSTILE_ENABLED=false` (local compose, staging).
+Without `SMOKE_EMAIL`/`SMOKE_PASSWORD` the script signs up a fresh tenant through `/auth/signup` (`acceptTerms:true`, no Turnstile
+token), which is fine for local compose and staging.
 
 ## Web (mudarris.online)
 - **DNS:** A records for `mudarris.online`, `www.mudarris.online` and `api.mudarris.online` pointing at the VPS (ports 80/443 open).
   Caddy gets the certificates automatically; `www` redirects (301) to the apex.
-- **Env** (`deploy/.env`, see `.env.example`): `WEB_DOMAIN`, `APP_WEB_URL` (must equal the site origin exactly, it drives CSRF and
-  the cookie), `TURNSTILE_SITE_KEY`, `DEMO_SLUG`, `ADMIN_JWT_SECRET`, `WEB_COOKIE_PATH_PREFIX=/api`. The browser reaches the API at
+- **Env** (`deploy/.env`, see `.env.example`): `WEB_DOMAIN`, `WWW_DOMAIN`, `WEB_ORIGIN`, `API_DOMAIN`, `HTTP_PORT`/`HTTPS_PORT`,
+  `APP_WEB_URL` (must equal the site origin exactly, it drives CSRF and the cookie; `WEB_DOMAIN`, `WEB_ORIGIN` and `APP_WEB_URL`
+  must agree), `TURNSTILE_SITE_KEY`, `DEMO_SLUG`, `ADMIN_JWT_SECRET`, `WEB_COOKIE_PATH_PREFIX=/api`, and the `S3_*` variables
+  (API, see its table).
+  `TURNSTILE_SITE_KEY` and `DEMO_SLUG` are read by the web container at request time (restart `web` to change them, no rebuild):
+  the home page stays static and its demo button asks `/web-api/demo` after load. `SITE_URL` (from `APP_WEB_URL`) feeds the
+  sitemap, robots and the canonical/OG URLs; the statically rendered marketing pages bake it at build time and the default is
+  `https://mudarris.online`, so a staging host that is not that origin needs a rebuild with `SITE_URL` set. The browser reaches the API at
   `https://mudarris.online/api` (Caddy strips `/api`); the web container reaches it internally via `API_INTERNAL_URL=http://api:3000`.
 - **Image:** `apps/web/Dockerfile` (context = repo root, `Dockerfile.dockerignore` beside it). It does not rebuild Phase 0
   packages (their outputs are committed), runs `pnpm -C apps/web build` (prebuild copies brand assets), and the runtime
@@ -76,7 +118,8 @@ which only works where `TURNSTILE_ENABLED=false` (local compose, staging).
   with `HOSTNAME=0.0.0.0` and a `/healthz` healthcheck.
 - **Build and deploy:** `git pull && docker compose -f deploy/docker-compose.yml up -d --build web caddy` (add `api migrate` when
   the API or migrations changed). Images are built on the VPS so native modules (`@resvg/resvg-js`) match its arch.
-- **Caddy:** do not add HSTS or CSP there (Next sets them). There is no `trusted_proxies`, on purpose, so Caddy overwrites a
+- **Caddy:** do not add HSTS or CSP to the web and www hosts (Next sets them). The api host does get HSTS from Caddy, because
+  the API itself sets none. There is no `trusted_proxies`, on purpose, so Caddy overwrites a
   client-supplied `X-Forwarded-For` (the `/web-api/revalidate` limiter keys on its first entry). If a CDN is added later, trust only
   its ranges. `/api/profile/media` is capped at 1572864 bytes in Caddy, equal to the API's `MEDIA_BODY_LIMIT`.
 - **ISR cache:** the page cache is container-local (`.next` inside the `web` container) and rebuilt on every deploy; the
@@ -184,7 +227,7 @@ All are `@Public()` for the staff guard and go through the CSRF guard (`x-mudarr
   any token carrying `typ`, and the secrets differ, so neither token works on the other side.
 - **TOTP:** RFC 6238 (SHA-1, 6 digits, 30 s), one step of clock drift either way. A code (and any older step) is accepted
   once: `totp_last_step` is advanced atomically at login. If an admin's codes are always rejected, check the phone's clock.
-- **Audit:** `admin.login` (actor `admin`, tenant null) on success; `admin.login_failed` (email only) on any failure,
+- **Audit:** `admin.login` (actor `admin`, tenant null) on success; `admin.login_failed` (the email, cut to 64 characters, never the password or code) on any failure,
   including a lost same-code race and an undecryptable TOTP secret (the latter also logs `TOTP secret of platform admin <id>
   cannot be decrypted` at error level: `CODE_ENC_KEY` changed or the row is corrupt; re-create that admin);
   `admin.token_reused` (session id) on refresh-cookie reuse. No password, code, secret or token is ever logged or audited.
@@ -217,7 +260,7 @@ no CSRF header. Errors are the usual `{error:{code,message}}`; a query or body t
 | `GET /admin/stats` | `{tenantsByStatus:{trial,active,past_due,suspended}, signups7d, signups30d, activeStudentsTotal}` |
 | `GET /admin/tenants?q=&status=&page=1` | `{items:[{id, slug, displayName, status, createdAt, ownerEmail, staffCount, activeStudents, lastActivityAt}], total, page}`; 25 per page, newest first. `q` matches display name, slug or owner email (case-insensitive, `%` and `_` literal); `status` is one of the four statuses |
 | `GET /admin/tenants/:id` | the list fields plus `groupsActive, studentsTotal, familyDevices, pendingRegistrations, staff:[{email, role, status}]`; `404 not_found` |
-| `GET /admin/tenants/:id/audit?before=&limit=50` | `{items:[{id, createdAt, actorType, actorId, action, entity, entityId, data}], nextBefore}`, newest first; `limit` 1..100; pass `nextBefore` back as `before` (opaque `<ISO µs>~<id>`; a plain ISO timestamp also works); `nextBefore: null` on the last page. Keys in `data` that look like credentials (`password`, `secret`, `token`, `hash`, ...) come back as `"[redacted]"` |
+| `GET /admin/tenants/:id/audit?before=&limit=50` | `{items:[{id, createdAt, actorType, actorId, action, entity, entityId, data}], nextBefore}`, newest first; `limit` 1..100; pass `nextBefore` back as `before` (opaque `<ISO µs>~<id>`; a plain ISO timestamp also works); `nextBefore: null` on the last page. Keys in `data` that look like credentials (`password`, `secret`, `token`, `hash`, ...) or exam answer keys (`correctOptions`, `acceptedAnswers`) come back as `"[redacted]"` at any depth |
 | `POST /admin/tenants/:id/status` | body `{status:'active'|'suspended', reason}` (reason 3..500 chars) → `200 {id, status}`; `409 no_change` if already in that status; `trial`/`past_due` are refused (`400`, billing owns them in Phase 6) |
 
 - **Suspend** is read-only with all data kept. In Phase 5 it closes the public registration form and submissions (404),
@@ -225,6 +268,9 @@ no CSRF header. Errors are the usual `{error:{code,message}}`; a query or body t
   10 minutes). Family reads, sync commands and jobs keep working; command-level limits come in Phase 6. **Restore** sets
   `active`. Both are audited as `admin.tenant_status_changed` (actor `admin`, the admin id, `{before, after, reason}`) in the
   tenant's own audit log.
+- **Audit data is sensitive.** A tenant's `audit_log.data` can hold student names, phones and money amounts. Only a platform admin
+  reads it through the viewer (collapsed by default in the UI); do not copy it into tickets or chat. The viewer redacts credential and
+  answer-key keys only, not personal data.
 - **How the cross-tenant reads work:** the app role stays under RLS. The list, detail and stats come from three
   `SECURITY DEFINER` functions owned by the migrating role (migration `0034`: `admin_list_tenants`, `admin_tenant_detail`,
   `admin_platform_stats`; `search_path` pinned, `EXECUTE` revoked from `PUBLIC`, granted to `mudarris_app`) that return
@@ -358,6 +404,15 @@ unset in production = pg default 10).
   audit rows without an explicit policy, so that change needs a policy review.
 - `ALTER ROLE ... PASSWORD` can appear in Postgres server logs if `log_statement` is `ddl` or `all`; keep it at `none`/`mod` or use a pre-hashed password.
 - WAL archiving / PITR (RPO is 24h with nightly dumps). Redis is persisted (AOF) but holds only rate-limit counters.
+
+- Slug rename squatting: a tenant can rename its slug repeatedly and hold old ones for 90 days each; add a cap on renames per period if abused.
+- Admin login lockout: the per-email throttle (5 / 10 min) also locks the real admin while someone hammers their email. Clear the key as
+  documented under "Platform admin" after confirming the attempts were not theirs.
+- `mudarris_app` can reach the admin tables (platform_admins, platform_admin_sessions) at the grants listed under "Platform admin"; this
+  is an accepted risk (the API is the only client and the admin secrets are encrypted or hashed), revisit with the non-superuser owner role.
+- `POST /profile/media` is buffered by the API before authentication; Caddy caps the body at 1.5 MB (1572864 bytes) so an anonymous
+  caller cannot send more.
+- `contactPhone` is public on the teacher page by design; add a hint in the teacher editor that it is shown to everyone.
 
 ## Status
 | Item | State |

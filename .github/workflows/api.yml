@@ -2,7 +2,12 @@ name: api
 
 on:
   push:
+    paths: ["apps/api/**", "deploy/**", ".github/workflows/api.yml", "pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json"]
   pull_request:
+    paths: ["apps/api/**", "deploy/**", ".github/workflows/api.yml", "pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json"]
+
+permissions:
+  contents: read
 
 jobs:
   test:
