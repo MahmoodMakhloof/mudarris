@@ -109,6 +109,252 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'قريبًا'**
   String get comingSoon;
+
+  /// Login screen title.
+  ///
+  /// In ar, this message translates to:
+  /// **'تسجيل الدخول'**
+  String get authLoginTitle;
+
+  /// Login screen subtitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'أهلاً بك في مدرّس'**
+  String get authLoginSubtitle;
+
+  /// Email field label.
+  ///
+  /// In ar, this message translates to:
+  /// **'البريد الإلكتروني'**
+  String get authEmail;
+
+  /// Password field label.
+  ///
+  /// In ar, this message translates to:
+  /// **'كلمة المرور'**
+  String get authPassword;
+
+  /// Tooltip of the show-password toggle.
+  ///
+  /// In ar, this message translates to:
+  /// **'إظهار كلمة المرور'**
+  String get authShowPassword;
+
+  /// Tooltip of the hide-password toggle.
+  ///
+  /// In ar, this message translates to:
+  /// **'إخفاء كلمة المرور'**
+  String get authHidePassword;
+
+  /// Login button.
+  ///
+  /// In ar, this message translates to:
+  /// **'دخول'**
+  String get authLoginButton;
+
+  /// Link to the forgot-password screen.
+  ///
+  /// In ar, this message translates to:
+  /// **'نسيت كلمة المرور؟'**
+  String get authForgotPassword;
+
+  /// Link to the signup screen.
+  ///
+  /// In ar, this message translates to:
+  /// **'إنشاء حساب جديد'**
+  String get authCreateAccount;
+
+  /// Link from signup back to login.
+  ///
+  /// In ar, this message translates to:
+  /// **'لديك حساب بالفعل؟ سجّل الدخول'**
+  String get authHaveAccount;
+
+  /// Signup screen title.
+  ///
+  /// In ar, this message translates to:
+  /// **'حساب جديد'**
+  String get authSignupTitle;
+
+  /// Signup screen subtitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'أنشئ مساحة السنتر الخاصة بك'**
+  String get authSignupSubtitle;
+
+  /// Signup: the user's own name.
+  ///
+  /// In ar, this message translates to:
+  /// **'اسمك'**
+  String get authDisplayName;
+
+  /// Signup: the teacher name shown to families.
+  ///
+  /// In ar, this message translates to:
+  /// **'اسم المدرّس كما يظهر لأولياء الأمور'**
+  String get authTeacherName;
+
+  /// Signup button.
+  ///
+  /// In ar, this message translates to:
+  /// **'إنشاء الحساب'**
+  String get authSignupButton;
+
+  /// Change-password screen title.
+  ///
+  /// In ar, this message translates to:
+  /// **'تغيير كلمة المرور'**
+  String get authChangePasswordTitle;
+
+  /// Shown when the account has a temporary password.
+  ///
+  /// In ar, this message translates to:
+  /// **'يجب تغيير كلمة المرور المؤقتة قبل المتابعة.'**
+  String get authMustChangeBody;
+
+  /// Current password label.
+  ///
+  /// In ar, this message translates to:
+  /// **'كلمة المرور الحالية'**
+  String get authCurrentPassword;
+
+  /// New password label.
+  ///
+  /// In ar, this message translates to:
+  /// **'كلمة المرور الجديدة'**
+  String get authNewPassword;
+
+  /// Confirm new password label.
+  ///
+  /// In ar, this message translates to:
+  /// **'تأكيد كلمة المرور الجديدة'**
+  String get authConfirmPassword;
+
+  /// Save new password button.
+  ///
+  /// In ar, this message translates to:
+  /// **'حفظ كلمة المرور'**
+  String get authChangePasswordButton;
+
+  /// Shown after a successful password change.
+  ///
+  /// In ar, this message translates to:
+  /// **'تم تغيير كلمة المرور.'**
+  String get authPasswordChanged;
+
+  /// Validation: new and confirm differ.
+  ///
+  /// In ar, this message translates to:
+  /// **'كلمتا المرور غير متطابقتين.'**
+  String get authPasswordsDoNotMatch;
+
+  /// Validation: password length bounds.
+  ///
+  /// In ar, this message translates to:
+  /// **'كلمة المرور من {min} إلى {max} حرفًا.'**
+  String authPasswordLength(String min, String max);
+
+  /// Validation: empty field.
+  ///
+  /// In ar, this message translates to:
+  /// **'هذا الحقل مطلوب.'**
+  String get authFieldRequired;
+
+  /// Validation: malformed email.
+  ///
+  /// In ar, this message translates to:
+  /// **'أدخل بريدًا إلكترونيًا صحيحًا.'**
+  String get authInvalidEmail;
+
+  /// Forgot-password screen title.
+  ///
+  /// In ar, this message translates to:
+  /// **'استعادة كلمة المرور'**
+  String get authForgotTitle;
+
+  /// Forgot-password explanation.
+  ///
+  /// In ar, this message translates to:
+  /// **'أدخل بريدك الإلكتروني وسنرسل لك رابط إعادة التعيين.'**
+  String get authForgotBody;
+
+  /// Send reset request button.
+  ///
+  /// In ar, this message translates to:
+  /// **'إرسال'**
+  String get authForgotSend;
+
+  /// Shown after any reset request (no account enumeration).
+  ///
+  /// In ar, this message translates to:
+  /// **'إذا كان البريد مسجلاً، ستصلك رسالة لإعادة تعيين كلمة المرور.'**
+  String get authResetSent;
+
+  /// Back to login link.
+  ///
+  /// In ar, this message translates to:
+  /// **'العودة لتسجيل الدخول'**
+  String get authBackToLogin;
+
+  /// No HTTP answer (offline, DNS, timeout).
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر الاتصال بالخادم. تحقّق من الإنترنت وحاول مرة أخرى.'**
+  String get authNetworkError;
+
+  /// Login refused: another staff user has unsent commands on this phone (Review Focus 1).
+  ///
+  /// In ar, this message translates to:
+  /// **'يوجد عمليات لم تُرسل بعد لحساب {name}. سجّل الدخول بنفس الحساب أولاً.'**
+  String authOtherUserPending(String name);
+
+  /// The refresh token was refused.
+  ///
+  /// In ar, this message translates to:
+  /// **'انتهت الجلسة. سجّل الدخول مرة أخرى.'**
+  String get authSessionExpired;
+
+  /// Five wrong PINs: a password login is required.
+  ///
+  /// In ar, this message translates to:
+  /// **'تم إيقاف رمز القفل بعد محاولات خاطئة كثيرة. سجّل الدخول بكلمة المرور.'**
+  String get authPinLockedOut;
+
+  /// PIN lock screen title.
+  ///
+  /// In ar, this message translates to:
+  /// **'التطبيق مقفل'**
+  String get pinLockTitle;
+
+  /// PIN lock screen explanation.
+  ///
+  /// In ar, this message translates to:
+  /// **'أدخل رمز القفل للمتابعة.'**
+  String get pinLockBody;
+
+  /// PIN field label.
+  ///
+  /// In ar, this message translates to:
+  /// **'رمز القفل'**
+  String get pinLabel;
+
+  /// Unlock button.
+  ///
+  /// In ar, this message translates to:
+  /// **'فتح'**
+  String get pinUnlock;
+
+  /// Wrong PIN; remaining tries before lockout (Western digits).
+  ///
+  /// In ar, this message translates to:
+  /// **'رمز غير صحيح. المحاولات المتبقية: {remaining}'**
+  String pinWrong(String remaining);
+
+  /// Leave the lock screen for a password login.
+  ///
+  /// In ar, this message translates to:
+  /// **'الدخول بكلمة المرور'**
+  String get pinUsePassword;
 }
 
 class _AppLocalizationsDelegate

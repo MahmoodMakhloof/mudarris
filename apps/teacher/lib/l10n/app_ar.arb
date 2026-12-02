@@ -7,5 +7,187 @@
   "comingSoon": "قريبًا",
   "@comingSoon": {
     "description": "Placeholder text on the stub home route until Task 15 replaces it."
+  },
+  "authLoginTitle": "تسجيل الدخول",
+  "@authLoginTitle": {
+    "description": "Login screen title."
+  },
+  "authLoginSubtitle": "أهلاً بك في مدرّس",
+  "@authLoginSubtitle": {
+    "description": "Login screen subtitle."
+  },
+  "authEmail": "البريد الإلكتروني",
+  "@authEmail": {
+    "description": "Email field label."
+  },
+  "authPassword": "كلمة المرور",
+  "@authPassword": {
+    "description": "Password field label."
+  },
+  "authShowPassword": "إظهار كلمة المرور",
+  "@authShowPassword": {
+    "description": "Tooltip of the show-password toggle."
+  },
+  "authHidePassword": "إخفاء كلمة المرور",
+  "@authHidePassword": {
+    "description": "Tooltip of the hide-password toggle."
+  },
+  "authLoginButton": "دخول",
+  "@authLoginButton": {
+    "description": "Login button."
+  },
+  "authForgotPassword": "نسيت كلمة المرور؟",
+  "@authForgotPassword": {
+    "description": "Link to the forgot-password screen."
+  },
+  "authCreateAccount": "إنشاء حساب جديد",
+  "@authCreateAccount": {
+    "description": "Link to the signup screen."
+  },
+  "authHaveAccount": "لديك حساب بالفعل؟ سجّل الدخول",
+  "@authHaveAccount": {
+    "description": "Link from signup back to login."
+  },
+  "authSignupTitle": "حساب جديد",
+  "@authSignupTitle": {
+    "description": "Signup screen title."
+  },
+  "authSignupSubtitle": "أنشئ مساحة السنتر الخاصة بك",
+  "@authSignupSubtitle": {
+    "description": "Signup screen subtitle."
+  },
+  "authDisplayName": "اسمك",
+  "@authDisplayName": {
+    "description": "Signup: the user's own name."
+  },
+  "authTeacherName": "اسم المدرّس كما يظهر لأولياء الأمور",
+  "@authTeacherName": {
+    "description": "Signup: the teacher name shown to families."
+  },
+  "authSignupButton": "إنشاء الحساب",
+  "@authSignupButton": {
+    "description": "Signup button."
+  },
+  "authChangePasswordTitle": "تغيير كلمة المرور",
+  "@authChangePasswordTitle": {
+    "description": "Change-password screen title."
+  },
+  "authMustChangeBody": "يجب تغيير كلمة المرور المؤقتة قبل المتابعة.",
+  "@authMustChangeBody": {
+    "description": "Shown when the account has a temporary password."
+  },
+  "authCurrentPassword": "كلمة المرور الحالية",
+  "@authCurrentPassword": {
+    "description": "Current password label."
+  },
+  "authNewPassword": "كلمة المرور الجديدة",
+  "@authNewPassword": {
+    "description": "New password label."
+  },
+  "authConfirmPassword": "تأكيد كلمة المرور الجديدة",
+  "@authConfirmPassword": {
+    "description": "Confirm new password label."
+  },
+  "authChangePasswordButton": "حفظ كلمة المرور",
+  "@authChangePasswordButton": {
+    "description": "Save new password button."
+  },
+  "authPasswordChanged": "تم تغيير كلمة المرور.",
+  "@authPasswordChanged": {
+    "description": "Shown after a successful password change."
+  },
+  "authPasswordsDoNotMatch": "كلمتا المرور غير متطابقتين.",
+  "@authPasswordsDoNotMatch": {
+    "description": "Validation: new and confirm differ."
+  },
+  "authPasswordLength": "كلمة المرور من {min} إلى {max} حرفًا.",
+  "@authPasswordLength": {
+    "description": "Validation: password length bounds.",
+    "placeholders": {
+      "min": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "authFieldRequired": "هذا الحقل مطلوب.",
+  "@authFieldRequired": {
+    "description": "Validation: empty field."
+  },
+  "authInvalidEmail": "أدخل بريدًا إلكترونيًا صحيحًا.",
+  "@authInvalidEmail": {
+    "description": "Validation: malformed email."
+  },
+  "authForgotTitle": "استعادة كلمة المرور",
+  "@authForgotTitle": {
+    "description": "Forgot-password screen title."
+  },
+  "authForgotBody": "أدخل بريدك الإلكتروني وسنرسل لك رابط إعادة التعيين.",
+  "@authForgotBody": {
+    "description": "Forgot-password explanation."
+  },
+  "authForgotSend": "إرسال",
+  "@authForgotSend": {
+    "description": "Send reset request button."
+  },
+  "authResetSent": "إذا كان البريد مسجلاً، ستصلك رسالة لإعادة تعيين كلمة المرور.",
+  "@authResetSent": {
+    "description": "Shown after any reset request (no account enumeration)."
+  },
+  "authBackToLogin": "العودة لتسجيل الدخول",
+  "@authBackToLogin": {
+    "description": "Back to login link."
+  },
+  "authNetworkError": "تعذّر الاتصال بالخادم. تحقّق من الإنترنت وحاول مرة أخرى.",
+  "@authNetworkError": {
+    "description": "No HTTP answer (offline, DNS, timeout)."
+  },
+  "authOtherUserPending": "يوجد عمليات لم تُرسل بعد لحساب {name}. سجّل الدخول بنفس الحساب أولاً.",
+  "@authOtherUserPending": {
+    "description": "Login refused: another staff user has unsent commands on this phone (Review Focus 1).",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "authSessionExpired": "انتهت الجلسة. سجّل الدخول مرة أخرى.",
+  "@authSessionExpired": {
+    "description": "The refresh token was refused."
+  },
+  "authPinLockedOut": "تم إيقاف رمز القفل بعد محاولات خاطئة كثيرة. سجّل الدخول بكلمة المرور.",
+  "@authPinLockedOut": {
+    "description": "Five wrong PINs: a password login is required."
+  },
+  "pinLockTitle": "التطبيق مقفل",
+  "@pinLockTitle": {
+    "description": "PIN lock screen title."
+  },
+  "pinLockBody": "أدخل رمز القفل للمتابعة.",
+  "@pinLockBody": {
+    "description": "PIN lock screen explanation."
+  },
+  "pinLabel": "رمز القفل",
+  "@pinLabel": {
+    "description": "PIN field label."
+  },
+  "pinUnlock": "فتح",
+  "@pinUnlock": {
+    "description": "Unlock button."
+  },
+  "pinWrong": "رمز غير صحيح. المحاولات المتبقية: {remaining}",
+  "@pinWrong": {
+    "description": "Wrong PIN; remaining tries before lockout (Western digits).",
+    "placeholders": {
+      "remaining": {
+        "type": "String"
+      }
+    }
+  },
+  "pinUsePassword": "الدخول بكلمة المرور",
+  "@pinUsePassword": {
+    "description": "Leave the lock screen for a password login."
   }
 }

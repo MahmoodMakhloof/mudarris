@@ -22,6 +22,8 @@ dependencies:
   # Tech Stack (floors: preflight section G; do not raise, newer majors need Flutter 3.44).
   firebase_core: ^4.15.0
   firebase_messaging: ^16.7.0
+  crypto: ^3.0.6
+  device_info_plus: ^13.3.0
   fl_chart: ^1.2.0
   flutter_bloc: ^9.1.1
   flutter_foreground_task: ^10.0.0
