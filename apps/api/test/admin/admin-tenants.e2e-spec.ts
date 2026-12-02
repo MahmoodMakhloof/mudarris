@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { sign } from 'jsonwebtoken';
 import { Pool } from 'pg';
@@ -30,14 +30,19 @@ describe('platform admin tenants (/admin/stats, /admin/tenants*)', () => {
   const http = () => request(app.getHttpServer());
   const bearer = (t: string) => ({ Authorization: `Bearer ${t}` });
 
-  /** An active admin row plus a valid admin access token (as AdminAuthService signs it). */
+  /** An active admin row, a live session and a valid admin access token (as AdminAuthService signs it). */
   async function adminToken(): Promise<{ id: string; token: string }> {
     const id = randomUUID();
+    const sid = randomUUID();
     await tdb.owner.query(
       "insert into platform_admins(id, email, password_hash, totp_secret_enc) values ($1, $2, 'x', '\\x00')",
       [id, `${id}@admin.test`],
     );
-    return { id, token: sign({ sub: id, typ: 'admin' }, env.ADMIN_JWT_SECRET, { algorithm: 'HS256', expiresIn: 600 }) };
+    await tdb.owner.query(
+      "insert into platform_admin_sessions(id, admin_id, token_hash, absolute_expires_at) values ($1, $2, $3, now() + interval '12 hours')",
+      [sid, id, randomBytes(32)],
+    );
+    return { id, token: sign({ sub: id, sid, typ: 'admin' }, env.ADMIN_JWT_SECRET, { algorithm: 'HS256', expiresIn: 600 }) };
   }
 
   let ipN = 0;

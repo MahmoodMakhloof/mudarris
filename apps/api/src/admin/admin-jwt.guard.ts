@@ -15,8 +15,8 @@ const unauthorized = () => apiError(401, 'unauthorized', 'Admin authentication r
 
 /**
  * Platform admin access: `Authorization: Bearer <admin token>`, HS256 under ADMIN_JWT_SECRET (never the staff
- * JWT_SECRET), claim `typ === 'admin'`, and an active admin row (re-read on every request, so disabling an
- * admin takes effect at once). Sets `req.admin`. Staff tokens fail the signature; staff-shaped claims fail `typ`.
+ * JWT_SECRET), claims `typ === 'admin'` and `sid`, an active admin row and a live session `sid` (both re-read
+ * on every request, so disabling an admin or logging out takes effect at once). Sets `req.admin`. Staff tokens fail the signature; staff-shaped claims fail `typ`.
  */
 @Injectable()
 export class AdminJwtGuard implements CanActivate {
@@ -37,8 +37,9 @@ export class AdminJwtGuard implements CanActivate {
       throw unauthorized();
     }
     const c = claims as Partial<Record<string, unknown>> | null;
-    if (typeof c !== 'object' || c === null || c.typ !== 'admin' || !isUuid(c.sub)) throw unauthorized();
-    const admin = await this.admins.findActiveAdmin(c.sub.toLowerCase());
+    if (typeof c !== 'object' || c === null || c.typ !== 'admin' || !isUuid(c.sub) || !isUuid(c.sid)) throw unauthorized();
+    // One read: active admin AND its session `sid` unrevoked and unexpired (logout kills the token at once).
+    const admin = await this.admins.findActiveAdmin(c.sub.toLowerCase(), c.sid.toLowerCase());
     if (!admin) throw unauthorized();
     req.admin = { id: admin.id, email: admin.email };
     return true;

@@ -51,8 +51,21 @@ const APP_GRANTS: Record<string, string[]> = {
   // and unauthenticated, so no RLS and not in NOT_SYNCED). A re-hold is DELETE + INSERT, so no UPDATE.
   tenant_slug_history: ['SELECT', 'INSERT', 'DELETE'],
   // Phase 5: platform admins and their sessions, global (no tenant). Disabled/revoked, never deleted by the app.
-  platform_admins: ['SELECT', 'INSERT', 'UPDATE'],
-  platform_admin_sessions: ['SELECT', 'INSERT', 'UPDATE'],
+  // UPDATE only on the columns in APP_COLUMN_GRANTS (0035), never table-wide.
+  platform_admins: ['SELECT', 'INSERT'],
+  platform_admin_sessions: ['SELECT', 'INSERT'],
+};
+/**
+ * Column-level grants of mudarris_app (pg_attribute.attacl), as `table.column` -> privileges. Every column
+ * privilege the app role holds must be listed here, and nothing else (table-level grants are APP_GRANTS).
+ */
+const APP_COLUMN_GRANTS: Record<string, string[]> = {
+  // Phase 5 (0035): login only advances the TOTP step; status/password/secret change only as the owner.
+  'platform_admins.totp_last_step': ['UPDATE'],
+  // Refresh rotates the hash (keeping the previous one for reuse detection); logout/reuse revoke.
+  'platform_admin_sessions.prev_token_hash': ['UPDATE'],
+  'platform_admin_sessions.revoked_at': ['UPDATE'],
+  'platform_admin_sessions.token_hash': ['UPDATE'],
 };
 /** Tenant tables deliberately outside the change feed. Every other tenant table must be synced. */
 const NOT_SYNCED = ['memberships', 'access_codes', 'family_devices', 'audit_log', 'tenant_sync_state', 'sync_changes', 'sync_commands', 'lesson_aliases',
@@ -182,6 +195,21 @@ describe('migrations', () => {
     );
     const actual = Object.fromEntries(rows.map((r) => [r.relname, [...r.privs].sort()]));
     const expected = Object.fromEntries(Object.entries(APP_GRANTS).map(([t, p]) => [t, [...p].sort()]));
+    expect(actual).toEqual(expected);
+  });
+
+  it('mudarris_app column privileges match APP_COLUMN_GRANTS exactly', async () => {
+    const { rows } = await db.owner.query(
+      `select c.relname || '.' || a.attname as col, array_agg(distinct x.privilege_type order by x.privilege_type) as privs
+       from pg_attribute a
+       join pg_class c on c.oid = a.attrelid
+       join pg_namespace n on n.oid = c.relnamespace
+       cross join lateral aclexplode(a.attacl) x
+       where n.nspname = 'public' and a.attacl is not null and x.grantee = 'mudarris_app'::regrole
+       group by 1 order by 1`,
+    );
+    const actual = Object.fromEntries(rows.map((r) => [r.col, [...r.privs].sort()]));
+    const expected = Object.fromEntries(Object.entries(APP_COLUMN_GRANTS).map(([c, p]) => [c, [...p].sort()]));
     expect(actual).toEqual(expected);
   });
 

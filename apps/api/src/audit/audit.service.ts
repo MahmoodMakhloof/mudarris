@@ -70,6 +70,7 @@ export const AUDIT_ACTIONS = [
   // Phase 5 (platform admin; tenant null, actorType 'admin')
   'admin.login',
   'admin.login_failed',
+  'admin.token_reused',
   'admin.tenant_status_changed',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

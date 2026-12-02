@@ -176,6 +176,8 @@ describe('platform admin auth (/admin/auth/*) and create-admin', () => {
       expect(p.sub).toBe(r.body.admin.id);
       expect(p.typ).toBe('admin');
       expect(p.exp - p.iat).toBe(600);
+      const { rows } = await tdb.owner.query('select id from platform_admin_sessions');
+      expect(p.sid).toBe(rows[0].id);
     });
 
     it('wrong TOTP, wrong password and unknown email give identical 401 bodies', async () => {
@@ -223,6 +225,48 @@ describe('platform admin auth (/admin/auth/*) and create-admin', () => {
       const code = totpAt(secret, step());
       const rs = await Promise.all([1, 2, 3].map(() => login({ email: EMAIL, password: PASSWORD, totp: code })));
       expect(rs.map((r) => r.status).sort()).toEqual([200, 401, 401]);
+      const { rows } = await tdb.owner.query(`select count(*)::int as n from audit_log where action = 'admin.login_failed'`);
+      expect(rows[0].n).toBe(2);
+    });
+
+    it('M2: losing the TOTP step race (verified, then the conditional UPDATE finds the step used) is 401 + admin.login_failed', async () => {
+      const secret = await createAdmin();
+      const code = totpAt(secret, step());
+      // Hold a row lock that sets the step: the login reads the committed (old) step, verifies the code,
+      // then blocks on its conditional UPDATE, which re-checks after our commit and matches no row.
+      const holder = await tdb.owner.connect();
+      try {
+        await holder.query('begin');
+        await holder.query('update platform_admins set totp_last_step = $1', [step()]);
+        const pending = login({ email: EMAIL, password: PASSWORD, totp: code });
+        const done = pending.then((r) => r);
+        for (let i = 0; i < 200; i++) {
+          const { rows } = await tdb.owner.query(
+            `select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+          );
+          if (rows[0].n > 0) break;
+          await new Promise((res) => setTimeout(res, 25));
+        }
+        await holder.query('commit');
+        const r = await done;
+        expect(r.status).toBe(401);
+        expect(r.body.error.code).toBe('invalid_credentials');
+      } finally {
+        holder.release();
+      }
+      const { rows } = await tdb.owner.query(`select action from audit_log where action like 'admin.%' order by at`);
+      expect(rows.map((x) => x.action)).toEqual(['admin.login_failed']);
+      const sessions = await tdb.owner.query('select count(*)::int as n from platform_admin_sessions');
+      expect(sessions.rows[0].n).toBe(0);
+    });
+
+    it('M1: an undecryptable TOTP secret (rotated key, corrupt row) is the same 401 + admin.login_failed, not a 500', async () => {
+      const secret = await createAdmin();
+      await tdb.owner.query(`update platform_admins set totp_secret_enc = '\\x00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff'`);
+      const r = await login({ email: EMAIL, password: PASSWORD, totp: totpAt(secret, step()) }).expect(401);
+      expect(r.body).toEqual({ error: { code: 'invalid_credentials', message: expect.any(String) } });
+      const { rows } = await tdb.owner.query(`select action, data from audit_log where action like 'admin.%'`);
+      expect(rows).toEqual([{ action: 'admin.login_failed', data: { email: EMAIL } }]);
     });
 
     it('a disabled admin cannot log in (same 401)', async () => {
@@ -291,8 +335,10 @@ describe('platform admin auth (/admin/auth/*) and create-admin', () => {
       expect(next).not.toBe(old);
       // Max-Age counts down to the absolute expiry, never past it.
       expect(adminCookie(r)).toContain(`Max-Age=${(TWELVE_HOURS_MS - 60 * 60 * 1000) / 1000};`);
+      const next2 = cookieValue(await refresh(next).expect(200));
+      // Two rotations back is no longer prev_token_hash: a plain 401, the session stays live.
       await refresh(old).expect(401);
-      await refresh(next).expect(200);
+      await refresh(next2).expect(200);
     });
 
     it('refresh at or after absolute_expires_at is 401 and clears the cookie', async () => {
@@ -325,6 +371,61 @@ describe('platform admin auth (/admin/auth/*) and create-admin', () => {
       await refresh(c).expect(401);
       await post('/admin/auth/logout').set('Cookie', `mdr_admin_rt=${c}`).expect(204);
       await post('/admin/auth/logout').expect(204);
+    });
+
+    const stats = (token: string) => request(app.getHttpServer()).get('/admin/stats').set('Authorization', `Bearer ${token}`);
+
+    it('logout revokes the sid: the access token of that session is 401 at once', async () => {
+      const l = await loginOk();
+      await stats(l.body.accessToken).expect(200);
+      await post('/admin/auth/logout').set('Cookie', `mdr_admin_rt=${cookieValue(l)}`).expect(204);
+      await stats(l.body.accessToken).expect(401);
+    });
+
+    it('an access token is only good for its own live session (other sessions unaffected)', async () => {
+      const secret = await createAdmin();
+      const a = await login({ email: EMAIL, password: PASSWORD, totp: totpAt(secret, step()) }).expect(200);
+      now += TOTP_PERIOD_SECONDS * 1000;
+      const b = await login({ email: EMAIL, password: PASSWORD, totp: totpAt(secret, step()) }).expect(200);
+      await post('/admin/auth/logout').set('Cookie', `mdr_admin_rt=${cookieValue(a)}`).expect(204);
+      await stats(a.body.accessToken).expect(401);
+      await stats(b.body.accessToken).expect(200);
+      // Past the session's absolute expiry the access token is dead too, whatever its own exp says.
+      now += TWELVE_HOURS_MS;
+      await stats(b.body.accessToken).expect(401);
+    });
+
+    it('reuse detection: a stolen cookie rotated by the attacker, then the stale legit cookie revokes the session', async () => {
+      const l = await loginOk();
+      const stolen = cookieValue(l);
+      // The attacker refreshes first and now holds the live cookie.
+      const atk = await refresh(stolen).expect(200);
+      const attackerCookie = cookieValue(atk);
+      await stats(atk.body.accessToken).expect(200);
+      // The legitimate browser presents its (now rotated-out) cookie: reuse -> 401, session revoked.
+      const legit = await refresh(stolen).expect(401);
+      expect(adminCookie(legit)).toContain('Max-Age=0');
+      const { rows } = await tdb.owner.query('select revoked_at from platform_admin_sessions');
+      expect(rows[0].revoked_at).not.toBeNull();
+      const audit = await tdb.owner.query(
+        `select actor_type, actor_id, action, entity, entity_id, data from audit_log where action = 'admin.token_reused'`,
+      );
+      expect(audit.rows).toEqual([
+        { actor_type: 'admin', actor_id: l.body.admin.id, action: 'admin.token_reused', entity: 'platform_admin_session', entity_id: expect.any(String), data: {} },
+      ]);
+      // The attacker's cookie and access token are both dead now.
+      await refresh(attackerCookie).expect(401);
+      await stats(atk.body.accessToken).expect(401);
+    });
+
+    it('concurrent refreshes of one cookie (two tabs) share one rotation instead of tripping reuse', async () => {
+      const l = await loginOk();
+      const c = cookieValue(l);
+      const rs = await Promise.all([refresh(c), refresh(c)]);
+      expect(rs.map((r) => r.status)).toEqual([200, 200]);
+      expect(cookieValue(rs[0])).toBe(cookieValue(rs[1]));
+      const { rows } = await tdb.owner.query('select revoked_at from platform_admin_sessions');
+      expect(rows[0].revoked_at).toBeNull();
     });
   });
 });

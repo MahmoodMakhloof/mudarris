@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Body, Controller, HttpCode, HttpException, Inject, Post, Req, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -34,6 +35,13 @@ interface WebRequest {
  */
 @Controller('admin/auth')
 export class AdminAuthController {
+  /**
+   * In-flight refreshes by sha256(cookie): two admin tabs sending the same cookie at the same moment share one
+   * rotation, instead of the second presenting a just-rotated-out hash and tripping reuse detection (which
+   * revokes the session). Only while the first is running; a stale cookie sent after it finished is reuse.
+   */
+  private readonly inflight = new Map<string, Promise<{ accessToken: string; refreshToken: string; maxAgeSeconds: number }>>();
+
   constructor(
     private readonly auth: AdminAuthService,
     @Inject(ENV) private readonly env: Env,
@@ -64,9 +72,9 @@ export class AdminAuthController {
     if (!token) throw fail();
     let s: { accessToken: string; refreshToken: string; maxAgeSeconds: number };
     try {
-      s = await this.auth.refresh(token);
+      s = await this.rotateOnce(token);
     } catch (e) {
-      // Unknown, rotated, revoked or past absolute expiry: the cookie is dead; the client only needs "logged out".
+      // Unknown, reused (session now revoked), revoked or past absolute expiry: the client only needs "logged out".
       if (e instanceof HttpException && e.getStatus() === 401) throw fail();
       throw e;
     }
@@ -82,6 +90,16 @@ export class AdminAuthController {
     const token = this.cookieToken(req);
     if (token) await this.auth.logout(token);
     this.clearCookie(req, res);
+  }
+
+  private rotateOnce(token: string) {
+    const key = createHash('sha256').update(token).digest('hex');
+    let p = this.inflight.get(key);
+    if (!p) {
+      p = this.auth.refresh(token).finally(() => this.inflight.delete(key));
+      this.inflight.set(key, p);
+    }
+    return p;
   }
 
   private cookieToken(req: WebRequest): string | undefined {

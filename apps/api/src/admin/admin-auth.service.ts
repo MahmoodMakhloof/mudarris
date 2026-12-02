@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { sign } from 'jsonwebtoken';
 import { Kysely } from 'kysely';
 import { AuditService } from '../audit/audit.service';
@@ -20,6 +20,8 @@ export const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
 export interface AdminAccessClaims {
   sub: string;
+  /** The platform_admin_sessions id: AdminJwtGuard rejects the token once that session is revoked or expired. */
+  sid: string;
   typ: 'admin';
 }
 
@@ -49,6 +51,8 @@ export class AdminAuthService {
     private readonly audit: AuditService,
   ) {}
 
+  private readonly logger = new Logger('AdminAuthService');
+
   /**
    * Password then TOTP. The TOTP step is recorded with a conditional UPDATE (`totp_last_step < step`) in the
    * same transaction as the session, so a code is accepted at most once even under concurrent logins.
@@ -63,22 +67,22 @@ export class AdminAuthService {
     const now = this.clock();
     let step: number | undefined;
     if (admin && passwordOk && admin.status === 'active') {
-      const r = verifyTotp(decryptTotpSecret(admin.totp_secret_enc, this.env.CODE_ENC_KEY), totp, now, Number(admin.totp_last_step));
-      if (r.ok) step = r.step;
+      let secret: Buffer | undefined;
+      try {
+        secret = decryptTotpSecret(admin.totp_secret_enc, this.env.CODE_ENC_KEY);
+      } catch (e) {
+        // CODE_ENC_KEY rotated or a corrupt row: a failed second factor for the caller, an error for the operator.
+        // Only the admin id and the error class: never the blob, the key or the code.
+        this.logger.error(`TOTP secret of platform admin ${admin.id} cannot be decrypted (${(e as Error)?.name ?? 'Error'})`);
+      }
+      if (secret) {
+        const r = verifyTotp(secret, totp, now, Number(admin.totp_last_step));
+        if (r.ok) step = r.step;
+      }
     }
-    if (!admin || step === undefined) {
-      // Never log the password or the code. The email is attacker-chosen but length-capped by the schema.
-      await this.audit.record(this.db, {
-        tenantId: null,
-        actorType: 'admin',
-        actorId: null,
-        action: 'admin.login_failed',
-        entity: 'platform_admin',
-        data: { email },
-      });
-      throw invalidCredentials();
-    }
+    if (!admin || step === undefined) throw await this.loginFailed(email);
     const refreshToken = randomBytes(32).toString('base64url');
+    const sessionId = newId();
     const won = await this.db.transaction().execute(async (trx) => {
       const used = await trx
         .updateTable('platform_admins')
@@ -92,7 +96,7 @@ export class AdminAuthService {
       await trx
         .insertInto('platform_admin_sessions')
         .values({
-          id: newId(),
+          id: sessionId,
           admin_id: admin.id,
           token_hash: sha256(refreshToken),
           created_at: new Date(now),
@@ -110,40 +114,77 @@ export class AdminAuthService {
       });
       return true;
     });
-    // Lost the race for this step to a concurrent login with the same code: a replay.
-    if (!won) throw invalidCredentials();
+    // Lost the race for this step to a concurrent login with the same code (or the admin was just disabled): a replay.
+    if (!won) throw await this.loginFailed(email);
     return {
-      accessToken: this.accessToken(admin.id),
+      accessToken: this.accessToken(admin.id, sessionId),
       refreshToken,
       maxAgeSeconds: ADMIN_SESSION_TTL_MS / 1000,
       admin: { id: admin.id, email: admin.email },
     };
   }
 
+  /** Audits a failed login (email only; never the password or the code) and returns the single 401. */
+  private async loginFailed(email: string) {
+    await this.audit.record(this.db, {
+      tenantId: null,
+      actorType: 'admin',
+      actorId: null,
+      action: 'admin.login_failed',
+      entity: 'platform_admin',
+      data: { email },
+    });
+    return invalidCredentials();
+  }
+
   /**
    * Rotates the session's refresh token in place, only while the session is unrevoked, before its absolute
-   * expiry, and its admin is active. The old token stops working at once (the hash is swapped atomically).
+   * expiry, and its admin is active; the rotated-out hash is kept in prev_token_hash. A token that matches a
+   * live session's prev_token_hash is a replayed cookie (stolen, or the victim's stale copy after an attacker
+   * rotated): the session is revoked (killing every token of it, access tokens included via `sid`), audited
+   * as admin.token_reused, and the caller gets 401.
    */
   async refresh(token: string) {
     const now = new Date(this.clock());
+    const presented = sha256(token);
     const next = randomBytes(32).toString('base64url');
     const row = await this.db
       .updateTable('platform_admin_sessions as s')
-      .set({ token_hash: sha256(next) })
+      .set((eb) => ({ token_hash: sha256(next), prev_token_hash: eb.ref('s.token_hash') }))
       .from('platform_admins as a')
       .whereRef('a.id', '=', 's.admin_id')
-      .where('s.token_hash', '=', sha256(token))
+      .where('s.token_hash', '=', presented)
       .where('s.revoked_at', 'is', null)
       .where('s.absolute_expires_at', '>', now)
       .where('a.status', '=', 'active')
-      .returning(['s.admin_id', 's.absolute_expires_at'])
+      .returning(['s.id', 's.admin_id', 's.absolute_expires_at'])
       .executeTakeFirst();
-    if (!row) throw sessionExpired();
+    if (!row) {
+      await this.db.transaction().execute(async (trx) => {
+        const reused = await trx
+          .updateTable('platform_admin_sessions')
+          .set({ revoked_at: now })
+          .where('prev_token_hash', '=', presented)
+          .where('revoked_at', 'is', null)
+          .returning(['id', 'admin_id'])
+          .executeTakeFirst();
+        if (!reused) return;
+        await this.audit.record(trx, {
+          tenantId: null,
+          actorType: 'admin',
+          actorId: reused.admin_id,
+          action: 'admin.token_reused',
+          entity: 'platform_admin_session',
+          entityId: reused.id,
+        });
+      });
+      throw sessionExpired();
+    }
     const maxAgeSeconds = Math.max(1, Math.floor((row.absolute_expires_at.getTime() - now.getTime()) / 1000));
-    return { accessToken: this.accessToken(row.admin_id), refreshToken: next, maxAgeSeconds };
+    return { accessToken: this.accessToken(row.admin_id, row.id), refreshToken: next, maxAgeSeconds };
   }
 
-  /** Revokes the session of this refresh token, if any. Idempotent. */
+  /** Revokes the session of this refresh token, if any (its access tokens die with it). Idempotent. */
   async logout(token: string): Promise<void> {
     await this.db
       .updateTable('platform_admin_sessions')
@@ -153,18 +194,25 @@ export class AdminAuthService {
       .execute();
   }
 
-  /** The admin behind an access token, only while the account is active. */
-  async findActiveAdmin(id: string): Promise<AdminIdentity | undefined> {
+  /**
+   * The admin behind an access token: one read checks the admin is active and its session `sid` belongs to
+   * it, is not revoked and is before its absolute expiry.
+   */
+  async findActiveAdmin(id: string, sid: string): Promise<AdminIdentity | undefined> {
     return this.db
-      .selectFrom('platform_admins')
-      .select(['id', 'email'])
-      .where('id', '=', id)
-      .where('status', '=', 'active')
+      .selectFrom('platform_admins as a')
+      .innerJoin('platform_admin_sessions as s', 's.admin_id', 'a.id')
+      .select(['a.id', 'a.email'])
+      .where('a.id', '=', id)
+      .where('a.status', '=', 'active')
+      .where('s.id', '=', sid)
+      .where('s.revoked_at', 'is', null)
+      .where('s.absolute_expires_at', '>', new Date(this.clock()))
       .executeTakeFirst();
   }
 
-  private accessToken(adminId: string): string {
-    const claims: AdminAccessClaims = { sub: adminId, typ: 'admin' };
+  private accessToken(adminId: string, sessionId: string): string {
+    const claims: AdminAccessClaims = { sub: adminId, sid: sessionId, typ: 'admin' };
     return sign(claims, this.env.ADMIN_JWT_SECRET, { algorithm: 'HS256', expiresIn: ADMIN_ACCESS_TTL_SECONDS });
   }
 }

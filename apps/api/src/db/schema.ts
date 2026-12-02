@@ -44,6 +44,8 @@ export interface PlatformAdminSessionsTable {
   id: Uuid;
   admin_id: Uuid;
   token_hash: Buffer;
+  /** The hash rotated out by the last refresh; presenting it again = reuse (0035). */
+  prev_token_hash: Buffer | null;
   created_at: Timestamp;
   absolute_expires_at: RequiredTimestamp;
   revoked_at: NullableTimestamp;

@@ -99,15 +99,20 @@ tables (`platform_admins`, `platform_admin_sessions`, global, no RLS), own token
 
 ### Create the first admin
 There is no sign-up for admins; create each one with the CLI inside the api image (it reads `DATABASE_URL` and
-`CODE_ENC_KEY` from the api environment and the password from `ADMIN_PASSWORD`, at least 14 chars):
+`CODE_ENC_KEY` from the api environment and the password from `ADMIN_PASSWORD`, at least 14 chars). Read the password
+without echo and pass it by name, so it never lands in shell history, `ps` or the terminal:
 
-    docker compose -f deploy/docker-compose.yml run --rm -e ADMIN_PASSWORD=… api node dist/admin/create-admin.js you@example.com
+    read -s ADMIN_PASSWORD; export ADMIN_PASSWORD
+    docker compose -f deploy/docker-compose.yml run --rm -e ADMIN_PASSWORD api node dist/admin/create-admin.js you@example.com
+    unset ADMIN_PASSWORD
+
+(`-e ADMIN_PASSWORD` with no `=` copies the value from your shell. The brief's one-liner
+`run --rm -e ADMIN_PASSWORD=… api …` also works but puts the password in history; avoid it.)
 
 It prints exactly two lines, `created you@example.com` and an `otpauth://totp/Mudarris:you@example.com?secret=…&issuer=Mudarris&algorithm=SHA1&digits=6&period=30`
 URI. Scan that URI (or type the `secret`) into an authenticator app now: it is shown once and cannot be read back (the secret
 is stored encrypted, AES-256-GCM under a key derived from `CODE_ENC_KEY`). Do not paste the URI into chat, tickets or logs.
 The password is never printed. Exit code 1 if the email already exists (case-insensitive) or the input is invalid.
-Prefer a leading space or `read -s ADMIN_PASSWORD; export ADMIN_PASSWORD` + `-e ADMIN_PASSWORD` so the password stays out of shell history.
 Local dev: `ADMIN_PASSWORD=… pnpm -C apps/api exec ts-node src/admin/create-admin.ts you@example.com`.
 
 ### Routes
@@ -116,18 +121,36 @@ All are `@Public()` for the staff guard and go through the CSRF guard (`x-mudarr
 | Route | Body | Answer |
 |---|---|---|
 | `POST /admin/auth/login` | `{email, password, totp}` | `200 {accessToken, admin:{id,email}}` + cookie; any failure `401 invalid_credentials` (one message for unknown email, wrong password, wrong/replayed code, disabled admin); 5 attempts / 10 min per IP and per email: `429 rate_limited` |
-| `POST /admin/auth/refresh` | none; reads the cookie | `200 {accessToken}` + rotated cookie, only before the session's absolute expiry (login + 12 h) and while it is not revoked and the admin is active; otherwise `401 unauthorized` + cleared cookie |
-| `POST /admin/auth/logout` | none; reads the cookie | `204` + cleared cookie; revokes the session; idempotent |
+| `POST /admin/auth/refresh` | none; reads the cookie | `200 {accessToken}` + rotated cookie, only before the session's absolute expiry (login + 12 h) and while it is not revoked and the admin is active; otherwise `401 unauthorized` + cleared cookie. Presenting the cookie that the last rotation replaced (stolen or stale) revokes the whole session and audits `admin.token_reused` |
+| `POST /admin/auth/logout` | none; reads the cookie | `204` + cleared cookie; revokes the session, which also kills its access tokens at once (`sid`); idempotent |
 
 - **Cookie:** `mdr_admin_rt=<token>; Max-Age=43200; Path=/api/admin/auth; HttpOnly; Secure; SameSite=Strict` (path from
   `WEB_COOKIE_PATH_PREFIX`; on refresh Max-Age counts down to the absolute expiry). The session never outlives 12 h: log in again.
-- **Access token:** HS256 under `ADMIN_JWT_SECRET`, claims `{sub, typ:"admin"}`, 10 minutes. Admin routes use
-  `@AdminAuthenticated()` (AdminJwtGuard: `typ === "admin"` and an active admin, re-read per request). The staff guard rejects
+- **Access token:** HS256 under `ADMIN_JWT_SECRET`, claims `{sub, sid, typ:"admin"}`, 10 minutes. Admin routes use
+  `@AdminAuthenticated()` (AdminJwtGuard: `typ === "admin"`, an active admin and its session `sid` unrevoked and unexpired,
+  one DB read per request). The staff guard rejects
   any token carrying `typ`, and the secrets differ, so neither token works on the other side.
 - **TOTP:** RFC 6238 (SHA-1, 6 digits, 30 s), one step of clock drift either way. A code (and any older step) is accepted
   once: `totp_last_step` is advanced atomically at login. If an admin's codes are always rejected, check the phone's clock.
-- **Audit:** `admin.login` (actor `admin`, tenant null) on success, `admin.login_failed` (email only) on failure. No
-  password, code, secret or token is ever logged or audited.
+- **Audit:** `admin.login` (actor `admin`, tenant null) on success; `admin.login_failed` (email only) on any failure,
+  including a lost same-code race and an undecryptable TOTP secret (the latter also logs `TOTP secret of platform admin <id>
+  cannot be decrypted` at error level: `CODE_ENC_KEY` changed or the row is corrupt; re-create that admin);
+  `admin.token_reused` (session id) on refresh-cookie reuse. No password, code, secret or token is ever logged or audited.
+- **Grants:** the app role has `SELECT, INSERT` on both tables and `UPDATE` only on `platform_admins.totp_last_step` and
+  `platform_admin_sessions.(token_hash, prev_token_hash, revoked_at)` (migration `0035`). Status, password, TOTP secret and
+  session expiry change only as the owner (psql below).
+- **Revoke all sessions of an admin** (suspected compromise; their access tokens die at once too, via `sid`), as the owner:
+
+      update platform_admin_sessions set revoked_at = now()
+       where revoked_at is null
+         and admin_id = (select id from platform_admins where email = 'you@example.com');
+
+- **Admin locked out by the login throttle** (5 / 10 min per email and per IP) during an incident: the per-email counter is
+  the Redis key `<RATE_LIMIT_PREFIX>:admin-login:email:<sha256 of the trimmed, lower-cased email>` (prefix `rl` by default):
+
+      docker compose -f deploy/docker-compose.yml exec redis redis-cli DEL "rl:admin-login:email:$(printf %s 'you@example.com' | tr A-Z a-z | sha256sum | cut -d' ' -f1)"
+
+  The per-IP counter is `rl:admin-login:ip:<client ip>`. Clear only after confirming the attempts were the admin's own.
 - **Disable an admin** (lost phone, leaver): `update platform_admins set status = 'disabled' where email = '…';` as the
   owner (`docker compose -f deploy/docker-compose.yml exec postgres psql -U postgres mudarris`). Access tokens stop working
   at once and refresh fails. To re-enrol a lost authenticator, delete the row as the owner
