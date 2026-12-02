@@ -3,11 +3,11 @@ import 'digits.dart';
 /// Canonical Egyptian mobile (`01XXXXXXXXX`), or null for null/blank/invalid.
 String? canonicalPhone(String? input) {
   if (input == null) return null;
-  var d = normalizeDigits(input).replaceAll(RegExp(r'[^0-9+]'), '');
+  var d = normalizeDigits(input).replaceAll(RegExp(r'[\s\-.()]'), '');
   if (d.isEmpty) return null;
-  if (d.startsWith('+')) d = d.substring(1);
-  if (d.contains('+')) return null;
-  if (d.startsWith('0020')) {
+  if (d.startsWith('+20')) {
+    d = d.substring(3);
+  } else if (d.startsWith('0020')) {
     d = d.substring(4);
   } else if (d.startsWith('20') && d.length == 12) {
     d = d.substring(2);

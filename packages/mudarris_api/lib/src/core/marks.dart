@@ -1,6 +1,6 @@
-final _re = RegExp(r'^(-?)(\d{1,10})(?:\.(\d{1,2}))?$');
+final _re = RegExp(r'^(\d{1,4})(?:\.(\d{1,2}))?$');
 
-/// Exam marks in hundredths. Never goes through `double`.
+/// Non-negative exam marks (at most 9999.99, like the API's `MARKS_RE`) in hundredths. Never goes through `double`.
 class Marks {
   const Marks(this.hundredths);
 
@@ -9,15 +9,13 @@ class Marks {
   static Marks parse(String s) {
     final m = _re.firstMatch(s);
     if (m == null) throw FormatException('Invalid marks', s);
-    final v = int.parse(m.group(2)!) * 100 +
-        int.parse((m.group(3) ?? '').padRight(2, '0'));
-    return Marks(m.group(1) == '-' ? -v : v);
+    return Marks(int.parse(m.group(1)!) * 100 +
+        int.parse((m.group(2) ?? '').padRight(2, '0')));
   }
 
   /// Always 2 decimals.
   String toWire() {
-    final a = hundredths.abs();
-    return '${hundredths < 0 ? '-' : ''}${a ~/ 100}.${(a % 100).toString().padLeft(2, '0')}';
+    return '${hundredths ~/ 100}.${(hundredths % 100).toString().padLeft(2, '0')}';
   }
 
   @override

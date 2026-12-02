@@ -16,6 +16,11 @@ void main() {
     expect(canonicalPhone('0131234567'), isNull);
     expect(canonicalPhone('0101234567'), isNull);
     expect(canonicalPhone('abc'), isNull);
+    expect(canonicalPhone('+1012345678'), isNull);
+    expect(canonicalPhone('+0101234 5678'), isNull);
+    expect(canonicalPhone('010/1234/5678'), isNull);
+    expect(canonicalPhone('010_12345678'), isNull);
+    expect(canonicalPhone('010.1234.5678'), '01012345678');
   });
 
   test('isValidPhoneInput', () {

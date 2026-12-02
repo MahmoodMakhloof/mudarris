@@ -14,5 +14,7 @@ void main() {
     expect(secret.length, 43);
     expect(redact('s=$secret'), isNot(contains(secret)));
     expect(redact('plain text 123'), 'plain text 123');
+    expect(redact('Unauthorized request'), 'Unauthorized request');
+    expect(redact('code abcdefgh2345'), isNot(contains('abcdefgh2345')));
   });
 }

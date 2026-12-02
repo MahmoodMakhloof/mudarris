@@ -11,4 +11,11 @@ void main() {
     expect(() => Marks.parse('x'), throwsFormatException);
     expect(Marks.parse('1') == Marks.parse('1.00'), isTrue);
   });
+
+  test('Marks match the API: non-negative, at most 9999.99', () {
+    expect(Marks.parse('9999.99').hundredths, 999999);
+    expect(() => Marks.parse('-1'), throwsFormatException);
+    expect(() => Marks.parse('10000'), throwsFormatException);
+    expect(() => Marks.parse('12345.5'), throwsFormatException);
+  });
 }

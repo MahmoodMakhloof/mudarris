@@ -27,4 +27,10 @@ void main() {
     expect(canonicalJson(withProto), '{"__proto__":{"x":1},"a":1}');
     expect(canonicalJson(withProto), isNot(canonicalJson({'a': 1})));
   });
+
+  test('integral doubles encode like JS numbers', () {
+    expect(canonicalJson(jsonDecode('{"a":1.0,"b":[2.0,-3.0],"c":1.5}')),
+        '{"a":1,"b":[2,-3],"c":1.5}');
+    expect(canonicalJson(1.0), '1');
+  });
 }

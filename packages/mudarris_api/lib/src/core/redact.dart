@@ -10,5 +10,8 @@ String redact(String s) {
               caseSensitive: false),
           (m) => '${m[1]}***')
       .replaceAll(RegExp(r'(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])'), '***')
-      .replaceAll(RegExp(r'(?<![A-Za-z0-9])[A-Za-z0-9]{12}(?![A-Za-z0-9])'), '***');
+      .replaceAll(
+          RegExp(r'(?<![A-Za-z0-9])[0-9A-HJKMNP-TV-Z]{12}(?![A-Za-z0-9])',
+              caseSensitive: false),
+          '***');
 }
