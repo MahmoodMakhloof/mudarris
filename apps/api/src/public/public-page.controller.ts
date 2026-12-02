@@ -18,10 +18,15 @@ export class PublicPageController {
     private readonly pages: PublicPageService,
   ) {}
 
-  /** `{pages:[{slug, updatedAt}]}`: listed teacher pages (slug set, not suspended), by slug, at most 50 000. */
+  /**
+   * `{pages:[{slug, updatedAt}]}`: listed teacher pages (slug set, not suspended), by slug, at most 50 000.
+   * Served from a 10-minute in-memory copy; 10 calls per minute per client IP.
+   */
   @Public()
   @Get('sitemap')
-  sitemap() {
+  async sitemap(@Req() req: { ip?: string }) {
+    if (await this.limiter.hit(`sitemap:ip:${ipBucket(req.ip ?? 'unknown')}`, 10, 60_000))
+      throw rateLimited('Too many sitemap requests from this address');
     return this.pages.sitemap();
   }
 

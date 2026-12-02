@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import Redis from 'ioredis';
 import request from 'supertest';
+import { CLOCK } from '../../src/common/clock';
 import { loadEnv } from '../../src/config/env';
+import { PublicPageService, SITEMAP_TTL_MS } from '../../src/public/public-page.service';
 import { createTestApp } from '../support/app';
 import { createTestDb, TestDb } from '../support/db';
 import { deepKeys } from '../support/family';
@@ -31,10 +33,12 @@ describe('GET /public/t/:slug and GET /public/sitemap', () => {
   let app: INestApplication;
   let redis: Redis;
   let prefix: string;
+  /** The sitemap memo reads CLOCK; each test starts past the previous test's cached copy. */
+  let now = Date.parse('2026-12-02T10:00:00Z');
 
   beforeAll(async () => {
     tdb = await createTestDb();
-    ({ app, rateLimitPrefix: prefix } = await createTestApp(tdb));
+    ({ app, rateLimitPrefix: prefix } = await createTestApp(tdb, { overrides: [{ token: CLOCK, value: () => now }] }));
     redis = new Redis(loadEnv().REDIS_URL);
   }, 120_000);
   afterAll(async () => {
@@ -43,6 +47,7 @@ describe('GET /public/t/:slug and GET /public/sitemap', () => {
     await tdb?.destroy();
   }, 120_000);
   beforeEach(async () => {
+    now += SITEMAP_TTL_MS + 1;
     await tdb.truncate();
     const keys = await redis.keys(`${prefix}:*`);
     if (keys.length) await redis.del(...keys);
@@ -183,5 +188,60 @@ describe('GET /public/t/:slug and GET /public/sitemap', () => {
     const r = await http().get('/public/t/mr-form/registration-form');
     expect(r.status).toBe(200);
     expect(r.body.formToken).toEqual(expect.any(String));
+  });
+  it('a history row whose owner now has no slug is 404', async () => {
+    const a = await seedTeacher('a@mail.com', 'mr-gone-old');
+    await http().put('/profile/slug').set(bearer(a.accessToken)).send({ slug: 'mr-gone-new' }).expect(200);
+    await tdb.owner.query(`update tenants set slug = null where id = $1`, [a.tenantId]);
+    const r = await http().get('/public/t/mr-gone-old');
+    expect([r.status, r.body.error?.code]).toEqual([404, 'not_found']);
+  });
+
+  it('slot items without a valid day, time or duration are dropped, not rendered', async () => {
+    const a = await seedTeacher('a@mail.com', 'mr-slots');
+    await tdb.owner.query(`update groups set schedule = $1::jsonb where tenant_id = $2 and status = 'active'`, [
+      JSON.stringify([
+        { day: 'sunday', time: '10:00', durationMinutes: 60 },
+        { time: '11:00', durationMinutes: 60 },
+        { day: 'funday', time: '11:00', durationMinutes: 60 },
+        { day: 'monday', time: '25:00', durationMinutes: 60 },
+        { day: 'monday', time: '12:00' },
+        'junk',
+        null,
+      ]),
+      a.tenantId,
+    ]);
+    const r = await http().get('/public/t/mr-slots');
+    expect(r.body.schedule[0].slots).toEqual([{ day: 'sunday', time: '10:00', durationMinutes: 60 }]);
+  });
+
+  it('the sitemap is memoised for 10 minutes and concurrent calls share one build', async () => {
+    await seedTeacher('a@mail.com', 'aa-cache');
+    const svc = app.get(PublicPageService);
+    const build = jest.spyOn(svc as unknown as { buildSitemap: () => Promise<unknown> }, 'buildSitemap');
+    try {
+      const [r1, r2] = await Promise.all([http().get('/public/sitemap'), http().get('/public/sitemap')]);
+      expect([r1.status, r2.status]).toEqual([200, 200]);
+      expect(r1.body).toEqual(r2.body);
+      expect(build).toHaveBeenCalledTimes(1);
+
+      // Within the TTL a new tenant is not visible yet and nothing is rebuilt.
+      await seedTeacher('b@mail.com', 'bb-cache');
+      now += SITEMAP_TTL_MS - 1;
+      expect((await http().get('/public/sitemap')).body.pages.map((p: { slug: string }) => p.slug)).toEqual(['aa-cache']);
+      expect(build).toHaveBeenCalledTimes(1);
+
+      now += 2;
+      expect((await http().get('/public/sitemap')).body.pages.map((p: { slug: string }) => p.slug)).toEqual(['aa-cache', 'bb-cache']);
+      expect(build).toHaveBeenCalledTimes(2);
+    } finally {
+      build.mockRestore();
+    }
+  });
+
+  it('the 11th sitemap call in a minute from one IP is 429 rate_limited', async () => {
+    for (let i = 0; i < 10; i++) expect((await http().get('/public/sitemap')).status).toBe(200);
+    const r = await http().get('/public/sitemap');
+    expect([r.status, r.body.error?.code]).toEqual([429, 'rate_limited']);
   });
 });

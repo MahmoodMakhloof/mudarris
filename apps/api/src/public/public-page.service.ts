@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Kysely, sql, type Transaction } from 'kysely';
 import { apiError } from '../common/api-error';
+import { CLOCK, type Clock } from '../common/clock';
 import { KYSELY } from '../db/kysely';
 import type { DB } from '../db/schema';
 import { SLUG_RE } from '../settings/profile.service';
@@ -11,13 +12,24 @@ import { publicPageView, type PublicMovedView, type PublicPageView } from './pub
 export const SITEMAP_MAX = 50_000;
 /** Tenants read at once while building the sitemap. */
 const SITEMAP_CONCURRENCY = 4;
+/** How long a built sitemap is served from memory. */
+export const SITEMAP_TTL_MS = 10 * 60_000;
+
+type Sitemap = { pages: { slug: string; updatedAt: string }[] };
 
 const notFound = () => apiError(404, 'not_found', 'Teacher page not found');
 
 /** Reads of the public teacher page (mudarris.online/<slug>) and the sitemap. */
 @Injectable()
 export class PublicPageService {
-  constructor(@Inject(KYSELY) private readonly db: Kysely<DB>) {}
+  /** The last built sitemap (per process) and the in-flight build that every concurrent caller shares. */
+  private cached: { at: number; value: Sitemap } | null = null;
+  private inflight: Promise<Sitemap> | null = null;
+
+  constructor(
+    @Inject(KYSELY) private readonly db: Kysely<DB>,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
 
   /**
    * The page of the tenant whose current slug is `slug`; `{kind:'moved'}` for an old slug of a tenant
@@ -65,8 +77,26 @@ export class PublicPageService {
     return view;
   }
 
-  /** Every listed page: a non-null slug and a tenant that is not suspended, by slug, at most SITEMAP_MAX. */
-  async sitemap(): Promise<{ pages: { slug: string; updatedAt: string }[] }> {
+  /**
+   * Every listed page: a non-null slug and a tenant that is not suspended, by slug, at most SITEMAP_MAX.
+   * Memoised for SITEMAP_TTL_MS and single-flight: the build opens one transaction per tenant, so concurrent
+   * callers await the same build instead of each starving the pool.
+   */
+  sitemap(): Promise<Sitemap> {
+    const now = this.clock();
+    if (this.cached && now - this.cached.at < SITEMAP_TTL_MS) return Promise.resolve(this.cached.value);
+    this.inflight ??= this.buildSitemap()
+      .then((value) => {
+        this.cached = { at: this.clock(), value };
+        return value;
+      })
+      .finally(() => {
+        this.inflight = null;
+      });
+    return this.inflight;
+  }
+
+  private async buildSitemap(): Promise<Sitemap> {
     const tenants = await this.db
       .selectFrom('tenants')
       .select(['id', 'slug'])

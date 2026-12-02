@@ -1596,7 +1596,7 @@ without a database read. Otherwise:
     page is still served);
   - `schedule`: `[]` when `pageShowSchedule` is false; else the `active` groups by `sortOrder`, then `name`, each
     `{ name, subject, gradeYear, isOnline, slots }` where `slots` are the group's stored schedule items
-    `{ day, time, durationMinutes, location? }`. No prices, capacities, counts or ids;
+    `{ day, time, durationMinutes, location? }` (an item without a valid day, time and duration is left out). No prices, capacities, counts or ids;
   - `updatedAt`: ISO time of the latest `updated_at` of the profile, its links and its groups;
 - an **old** slug (in the slug history, any age) of a tenant that still has a current slug:
   `200 { "kind": "moved", "slug": "<current>" }` (the web answers a 308);
@@ -1606,7 +1606,9 @@ without a database read. Otherwise:
 `GET /public/t/:slug/media/:kind` are separate routes (above) and resolve the current slug only.
 
 `GET /public/sitemap` returns `{ "pages": [{ "slug", "updatedAt" }] }`: every tenant with a slug whose status
-is not `suspended`, ordered by slug, at most 50 000 entries. `updatedAt` is the page's `updatedAt`.
+is not `suspended`, ordered by slug, at most 50 000 entries. `updatedAt` is the page's `updatedAt`. The API
+serves a copy built at most 10 minutes earlier (one shared build for concurrent callers), so a new or renamed
+page can take up to 10 minutes to appear. 10 calls per minute per client IP (`429 rate_limited`).
 
 ## Quick reference for implementers
 
