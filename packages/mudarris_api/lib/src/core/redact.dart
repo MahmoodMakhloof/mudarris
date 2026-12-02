@@ -1,6 +1,9 @@
 /// Masks secrets before anything is logged or shown.
 String redact(String s) {
   return s
+      // JWTs (staff access tokens), wherever they appear.
+      .replaceAll(
+          RegExp(r'eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*'), '***')
       .replaceAllMapped(RegExp(r'(Bearer\s+)\S+', caseSensitive: false),
           (m) => '${m[1]}***')
       .replaceAllMapped(
