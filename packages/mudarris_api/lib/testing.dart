@@ -1,4 +1,6 @@
 /// Test doubles for code built on `mudarris_api`. Never import from app code.
 library;
 
+export 'src/testing/fake_api.dart';
 export 'src/testing/fake_socket_server.dart';
+export 'src/testing/fake_sync_server.dart';

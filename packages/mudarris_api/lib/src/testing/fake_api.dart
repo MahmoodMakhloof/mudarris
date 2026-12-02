@@ -1,0 +1,1189 @@
+import 'dart:convert';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import '../auth/auth_models.dart';
+import '../auth/staff_auth_api.dart';
+import '../auth/staff_token_manager.dart';
+import '../core/canonical_json.dart';
+import '../core/money.dart';
+import '../http/api_client.dart';
+import '../ids/codes.dart';
+import '../ids/ids.dart';
+import '../staff/access_codes_api.dart';
+import 'fake_socket_server.dart';
+import 'fake_sync_server.dart';
+
+/// A staff user of the fake tenant.
+class FakeStaffUser {
+  FakeStaffUser({
+    required this.id,
+    required this.email,
+    required this.password,
+    required this.displayName,
+    required this.role,
+    required this.perms,
+    this.mustChangePassword = false,
+  });
+
+  final String id;
+  final String email;
+  String password;
+  final String displayName;
+  String role;
+  List<String> perms;
+  bool mustChangePassword;
+
+  /// `active` or `disabled`.
+  String status = 'active';
+
+  FakeActor get actor =>
+      FakeActor(userId: id, role: role, perms: perms.toSet());
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'email': email,
+    'displayName': displayName,
+    'role': role,
+    'permissions': perms,
+    'status': status,
+  };
+}
+
+/// An in-memory refresh-token store for tests.
+class MemoryRefreshTokenStore implements RefreshTokenStore {
+  String? value;
+
+  @override
+  Future<String?> read() async => value;
+
+  @override
+  Future<void> write(String refreshToken) async => value = refreshToken;
+
+  @override
+  Future<void> delete() async => value = null;
+}
+
+/// A signed-in client stack over a [FakeApi]: the real `ApiClient`, `StaffAuthApi` and
+/// `StaffTokenManager` (single-flight refresh), backed by a [MemoryRefreshTokenStore].
+class FakeSession {
+  FakeSession._(this.api, this.auth, this.tokens, this.store, this.session);
+
+  final ApiClient api;
+  final StaffAuthApi auth;
+  final StaffTokenManager tokens;
+  final MemoryRefreshTokenStore store;
+
+  /// The login answer.
+  final StaffSession session;
+}
+
+class _Refresh {
+  _Refresh(this.userId, this.family);
+  final String userId;
+  final String family;
+  bool rotated = false;
+  bool revoked = false;
+}
+
+class _SignedObject {
+  _SignedObject(
+    this.key,
+    this.method,
+    this.expiresAt, {
+    this.contentType,
+    this.bytes,
+  });
+  final String key;
+  final String method;
+  final DateTime expiresAt;
+  final String? contentType;
+  final int? bytes;
+}
+
+class _Alert {
+  _Alert(this.id, this.kind, this.title, this.body, this.data, this.createdAt);
+  final String id;
+  final String kind;
+  final String title;
+  final String body;
+  final Map<String, Object?> data;
+  final String createdAt;
+  bool seen = false;
+}
+
+class _Device {
+  _Device(
+    this.id,
+    this.studentId,
+    this.scope,
+    this.deviceName,
+    this.lastSeenAt,
+  );
+  final String id;
+  final String studentId;
+  final AccessScope scope;
+  final String? deviceName;
+  final String? lastSeenAt;
+  String? revokedAt;
+}
+
+/// The in-memory staff API the Teacher app's widget and integration tests run against.
+///
+/// [client] is a `MockClient` that answers every route under [baseUrl] (default
+/// `https://mudarris.online/api`, ruling X1) plus the fake signed-URL host
+/// [signedHost]. Nothing touches the network. The sync engine is [sync]
+/// (see `FakeSyncServer` for which API behaviours it mirrors); [socket] is the optional
+/// WebSocket nudge server ([start] binds one on loopback; the plain constructor has none,
+/// for widget tests that cannot do real I/O).
+///
+/// Auth mirrors `apps/api/src/auth`: access tokens are opaque and live until
+/// [expireAccess]; refresh tokens rotate single-use; presenting a rotated or revoked
+/// refresh token revokes its whole family and answers `401 token_reused`; an unknown one is
+/// `401 invalid_token`. Every route except login/refresh/logout/password-reset needs
+/// `Authorization: Bearer <current access>` (`401 unauthorized` otherwise); while
+/// `mustChangePassword` is set every route but change-password is `403 must_change_password`.
+class FakeApi {
+  FakeApi({Uri? baseUrl, DateTime Function()? clock, this.socket})
+    : baseUrl = baseUrl ?? Uri.parse('https://mudarris.online/api'),
+      _clock = clock ?? DateTime.now {
+    sync = FakeSyncServer(tenantId: tenantId, clock: () => _clock());
+    _users[ownerId] = FakeStaffUser(
+      id: ownerId,
+      email: ownerEmail,
+      password: ownerPassword,
+      displayName: 'المالك',
+      role: 'owner',
+      perms: const [],
+    );
+    sync.onHead = (head) {
+      final s = socket;
+      if (s == null) return;
+      s.head = head;
+      s.pushChanges(head);
+    };
+    final s = socket;
+    if (s != null) s.acceptToken = (t) => _access.containsKey(t);
+  }
+
+  /// A fake with a [FakeSocketServer] bound on loopback. Call [close] when done.
+  static Future<FakeApi> start({
+    Uri? baseUrl,
+    DateTime Function()? clock,
+  }) async {
+    final socket = await FakeSocketServer.start();
+    return FakeApi(baseUrl: baseUrl, clock: clock, socket: socket);
+  }
+
+  static const tenantId = '0193a1b2-0000-7000-8000-000000000002';
+  static const tenantName = 'سنتر الاختبار';
+  static const ownerId = '0193a1b2-0000-7000-8000-000000000800';
+  static const ownerEmail = 'owner@mudarris.test';
+  static const ownerPassword = 'owner-pass-1';
+
+  /// Host of the fake signed URLs (question files, images, uploads).
+  static const signedHost = 'storage.mudarris.test';
+
+  final Uri baseUrl;
+  final FakeSocketServer? socket;
+  late final FakeSyncServer sync;
+  final DateTime Function() _clock;
+
+  late final http.Client client = MockClient(_handle);
+
+  final Map<String, FakeStaffUser> _users = {};
+  final Map<String, String> _access = {};
+  final Map<String, _Refresh> _refresh = {};
+  final Map<String, Set<String>> _pushTokens = {};
+  final Random _random = Random(7);
+  int _tokenCounter = 0;
+
+  /// Successful `POST /auth/refresh` calls.
+  int refreshCount = 0;
+
+  /// Emails passed to `POST /auth/password-reset/request`.
+  final List<String> passwordResetRequests = [];
+
+  /// `"<METHOD> <path below the base>"` of every request, signed URLs included.
+  final List<String> requests = [];
+
+  /// The raw body of every `POST /sync/commands` (for byte-for-byte resend checks).
+  final List<String> commandBodies = [];
+
+  /// Bytes PUT to signed upload URLs, by object key.
+  final Map<String, Uint8List> uploads = {};
+
+  /// Slugs owned by other tenants (`409 slug_taken`).
+  final Set<String> takenSlugs = {};
+  String? _slug;
+
+  final Map<String, _SignedObject> _signed = {};
+  final Map<String, Uint8List> _objects = {};
+  final Map<String, Map<String, String>> _examFiles =
+      {}; // examId -> set -> object key
+  final Map<String, Map<String, String>> _examImages =
+      {}; // '$examId|$set' -> imageId -> key
+  final List<_Alert> _alerts = [];
+  final List<_Device> _devices = [];
+  final List<Map<String, Object?>> _lanSecrets = [];
+
+  /// Closes the socket server, if any.
+  Future<void> close() async => socket?.close();
+
+  // ------------------------------------------------------------------ test controls
+
+  /// Adds a staff user of this tenant. Returns the user id.
+  String addStaff({
+    required String email,
+    required String password,
+    String displayName = 'موظف',
+    String role = 'assistant',
+    List<String> perms = const [],
+    bool mustChangePassword = false,
+  }) {
+    final id = newId();
+    _users[id] = FakeStaffUser(
+      id: id,
+      email: email,
+      password: password,
+      displayName: displayName,
+      role: role,
+      perms: List.of(perms),
+      mustChangePassword: mustChangePassword,
+    );
+    return id;
+  }
+
+  FakeStaffUser? user(String id) => _users[id];
+
+  /// Every access token issued so far stops working (`401 unauthorized`), as at the 15 min
+  /// expiry; sockets authenticated with them are closed `4401` like the gateway does at `exp`.
+  void expireAccess() {
+    _access.clear();
+    socket?.closeWith(4401);
+  }
+
+  /// The push tokens registered by [userId].
+  Set<String> pushTokensOf(String userId) => {...?_pushTokens[userId]};
+
+  void failNextCommands(int status, {bool afterApplying = false}) =>
+      sync.failNextCommands(status, afterApplying: afterApplying);
+  void retryFromIndex(int i) => sync.retryFromIndex(i);
+  void setPermsKey(String key) => sync.setPermsKey(key);
+  void resetServer() => sync.resetServer();
+  String seedEntity(String entity, Map<String, dynamic> data) =>
+      sync.seedEntity(entity, data);
+
+  /// Logs in with the real client stack. Throws `ApiException` like the app would see.
+  Future<FakeSession> signIn({
+    String email = ownerEmail,
+    String password = ownerPassword,
+  }) async {
+    final store = MemoryRefreshTokenStore();
+    late final StaffTokenManager tokens;
+    final bare = ApiClient(baseUrl: baseUrl, http: client);
+    final refreshApi = StaffAuthApi(bare);
+    tokens = StaffTokenManager(store: store, refresh: refreshApi.refresh);
+    final api = ApiClient(baseUrl: baseUrl, http: client, tokens: tokens);
+    final auth = StaffAuthApi(api, currentRefreshToken: tokens.refreshToken);
+    final session = await auth.login(email, password);
+    await tokens.setSession(session.tokens);
+    return FakeSession._(api, auth, tokens, store, session);
+  }
+
+  /// Stores an exam question/essay file (`set` = `questions` or `essays`) and returns its
+  /// hash: sha256 hex of the canonical JSON of `{examId, set, questions}` (docs "Exam
+  /// question files"). An existing `exams` row gets the matching `questionsHash`/`essaysHash`.
+  String setExamFile(
+    String examId,
+    String set,
+    List<Map<String, dynamic>> questions,
+  ) {
+    final id = examId.toLowerCase();
+    final body = {'examId': id, 'set': set, 'questions': questions};
+    final hash = sha256.convert(utf8.encode(canonicalJson(body))).toString();
+    final bytes = utf8.encode(canonicalJson({...body, 'hash': hash}));
+    final key = 't/$tenantId/exams/$id/$set-$hash.json';
+    _objects[key] = Uint8List.fromList(bytes);
+    _examFiles.putIfAbsent(id, () => {})[set] = key;
+    final exam = sync.row('exams', id);
+    if (exam != null) {
+      sync.seedEntity('exams', {
+        ...exam,
+        set == 'essays' ? 'essaysHash' : 'questionsHash': hash,
+        if (set == 'questions') 'questionCount': questions.length,
+      });
+    }
+    return hash;
+  }
+
+  /// Stores an image referenced by an exam file set.
+  void setExamImage(
+    String examId,
+    String set,
+    String imageId,
+    List<int> bytes,
+  ) {
+    final key = 't/$tenantId/exams/${examId.toLowerCase()}/images/$imageId';
+    _objects[key] = Uint8List.fromList(bytes);
+    _examImages.putIfAbsent('${examId.toLowerCase()}|$set', () => {})[imageId] =
+        key;
+  }
+
+  /// Adds a family device signed in for [studentId]. Returns the device id.
+  String seedFamilyDevice(
+    String studentId, {
+    AccessScope scope = AccessScope.parent,
+    String? deviceName,
+    String? lastSeenAt,
+  }) {
+    final id = newId();
+    _devices.add(
+      _Device(id, studentId.toLowerCase(), scope, deviceName, lastSeenAt),
+    );
+    return id;
+  }
+
+  /// Adds a staff alert (newest last). Returns its id.
+  String addAlert({
+    required String kind,
+    required String title,
+    required String body,
+    Map<String, Object?> data = const {},
+  }) {
+    final id = newId();
+    _alerts.add(_Alert(id, kind, title, body, data, _iso(_clock())));
+    return id;
+  }
+
+  // ------------------------------------------------------------------ dispatch
+
+  static String _iso(DateTime t) => t.toUtc().toIso8601String();
+
+  static http.Response _json(
+    Object? body, [
+    int status = 200,
+    Map<String, String>? headers,
+  ]) => http.Response.bytes(
+    utf8.encode(jsonEncode(body)),
+    status,
+    headers: {'content-type': 'application/json; charset=utf-8', ...?headers},
+  );
+
+  static http.Response _empty([int status = 204]) => http.Response('', status);
+
+  static http.Response _error(int status, String code, String message) =>
+      _json({
+        'error': {'code': code, 'message': message},
+      }, status);
+
+  Future<http.Response> _handle(http.Request req) async {
+    if (req.url.host == signedHost) {
+      requests.add('${req.method} ${req.url.path}');
+      return _signedRequest(req);
+    }
+    final base = baseUrl.pathSegments.where((s) => s.isNotEmpty).toList();
+    final segs = req.url.pathSegments.where((s) => s.isNotEmpty).toList();
+    final under =
+        req.url.host == baseUrl.host &&
+        segs.length >= base.length &&
+        List.generate(base.length, (i) => segs[i] == base[i]).every((x) => x);
+    final path = under ? segs.sublist(base.length) : segs;
+    requests.add('${req.method} /${path.join('/')}');
+    if (!under) return _error(404, 'not_found', 'Not found');
+    try {
+      return await _route(req, path);
+    } on FakeHttpError catch (e) {
+      return _error(e.status, e.code, e.message);
+    }
+  }
+
+  Object? _body(http.Request req) {
+    if (req.bodyBytes.isEmpty) return null;
+    try {
+      return jsonDecode(utf8.decode(req.bodyBytes));
+    } on FormatException {
+      throw FakeHttpError(400, 'validation_failed', 'Body is not JSON');
+    }
+  }
+
+  Map<String, dynamic> _obj(http.Request req) {
+    final b = _body(req);
+    if (b is Map<String, dynamic>) return b;
+    throw FakeHttpError(400, 'validation_failed', 'Body must be an object');
+  }
+
+  /// The signed-in user, from `Authorization: Bearer <access>` (jwt.guard.ts).
+  FakeStaffUser _auth(http.Request req, {bool allowMustChange = false}) {
+    final h = req.headers['authorization'] ?? req.headers['Authorization'];
+    final token = (h != null && h.startsWith('Bearer '))
+        ? h.substring(7).trim()
+        : null;
+    if (token == null) {
+      throw FakeHttpError(401, 'unauthorized', 'Missing access token');
+    }
+    final userId = _access[token];
+    if (userId == null) {
+      throw FakeHttpError(
+        401,
+        'unauthorized',
+        'Invalid or expired access token',
+      );
+    }
+    final u = _users[userId]!;
+    if (u.status != 'active') {
+      throw FakeHttpError(401, 'unauthorized', 'Account is not active');
+    }
+    if (u.mustChangePassword && !allowMustChange) {
+      throw FakeHttpError(
+        403,
+        'must_change_password',
+        'Password change required',
+      );
+    }
+    return u;
+  }
+
+  static void _need(FakeStaffUser u, List<String> anyOf) {
+    if (u.role == 'owner' || anyOf.any(u.perms.contains)) return;
+    throw FakeHttpError(403, 'forbidden', 'Missing permission');
+  }
+
+  Future<http.Response> _route(http.Request req, List<String> p) async {
+    final m = req.method;
+    final route = p.join('/');
+    switch ((m, p)) {
+      case ('POST', ['auth', 'login']):
+        return _login(_obj(req));
+      case ('POST', ['auth', 'refresh']):
+        return _refreshRoute(_obj(req));
+      case ('POST', ['auth', 'logout']):
+        return _logout(_obj(req));
+      case ('POST', ['auth', 'change-password']):
+        return _changePassword(_auth(req, allowMustChange: true), _obj(req));
+      case ('GET', ['auth', 'me']):
+        final u = _auth(req);
+        return _json({
+          'sub': u.id,
+          'tid': tenantId,
+          'role': u.role,
+          'perms': u.perms,
+        });
+      case ('POST', ['auth', 'password-reset', 'request']):
+        final email = _obj(req)['email'];
+        if (email is String) passwordResetRequests.add(email);
+        return _json({'status': 'sent'}, 202);
+    }
+
+    final u = _auth(req);
+    switch ((m, p)) {
+      case ('POST', ['sync', 'commands']):
+        if (req.bodyBytes.length > 512 * 1024) {
+          throw FakeHttpError(413, 'payload_too_large', 'Body over 512 KB');
+        }
+        commandBodies.add(utf8.decode(req.bodyBytes));
+        return _json(sync.postCommands(_body(req), u.actor));
+      case ('GET', ['sync', 'changes']):
+        final q = req.url.queryParameters;
+        final after = int.tryParse(q['after'] ?? '0');
+        final limit = int.tryParse(q['limit'] ?? '500');
+        if (after == null ||
+            after < 0 ||
+            limit == null ||
+            limit < 1 ||
+            limit > 1000) {
+          throw FakeHttpError(400, 'validation_failed', 'Bad after/limit');
+        }
+        return _json(sync.changes(after: after, limit: limit, actor: u.actor));
+
+      case ('GET', ['students', final s, 'access-codes']):
+        _need(u, ['manage_access_codes']);
+        final codes = _codes(s);
+        return _json({
+          'parent': formatAccessCode(codes['parent']!),
+          'student': formatAccessCode(codes['student']!),
+        });
+      case (
+        'POST',
+        ['students', final s, 'access-codes', final scope, 'rotate'],
+      ):
+        _need(u, ['manage_access_codes']);
+        final codes = _codes(s);
+        if (scope != 'parent' && scope != 'student') {
+          throw FakeHttpError(400, 'validation_failed', 'Bad scope');
+        }
+        codes[scope] = FakeSyncServer.newAccessCodeRaw();
+        final now = _iso(_clock());
+        for (final d in _devices) {
+          if (d.studentId == s.toLowerCase() && d.scope.name == scope) {
+            d.revokedAt ??= now;
+          }
+        }
+        return _json({'code': formatAccessCode(codes[scope]!)});
+      case ('GET', ['students', final s, 'devices']):
+        _need(u, ['manage_access_codes']);
+        _codes(s);
+        return _json([
+          for (final d in _devices.where((d) => d.studentId == s.toLowerCase()))
+            {
+              'id': d.id,
+              'scope': d.scope.name,
+              'device_name': d.deviceName,
+              'last_seen_at': d.lastSeenAt,
+              'revoked_at': d.revokedAt,
+            },
+        ]);
+      case ('DELETE', ['students', final s, 'devices', final id]):
+        _need(u, ['manage_access_codes']);
+        final d = _devices
+            .where(
+              (d) =>
+                  d.studentId == s.toLowerCase() &&
+                  d.id == id &&
+                  d.revokedAt == null,
+            )
+            .firstOrNull;
+        if (d == null) throw FakeHttpError(404, 'not_found', 'Unknown device');
+        d.revokedAt = _iso(_clock());
+        return _empty();
+
+      case ('GET', ['staff']):
+        _need(u, ['manage_employees']);
+        return _json([for (final x in _users.values) x.toJson()]);
+      case ('POST', ['staff']):
+        _need(u, ['manage_employees']);
+        return _createStaff(_obj(req));
+      case ('PATCH', ['staff', final id]):
+        _need(u, ['manage_employees']);
+        return _updateStaff(u, id, _obj(req));
+
+      case ('GET', ['alerts']):
+        return _listAlerts(req.url.queryParameters);
+      case ('POST', ['alerts', 'seen']):
+        final upTo = _obj(req)['upTo'];
+        final i = _alerts.indexWhere((a) => a.id == upTo);
+        if (i < 0) throw FakeHttpError(404, 'not_found', 'Unknown alert');
+        for (var k = 0; k <= i; k++) {
+          _alerts[k].seen = true;
+        }
+        return _empty();
+
+      case ('GET', ['exams', 'lan-secret']):
+        _need(u, ['run_exams']);
+        if (_lanSecrets.isEmpty) _lanSecrets.add(_newSecret(1));
+        return _lanSecretAnswer(withSecrets: true);
+      case ('POST', ['exams', 'lan-secret', 'rotate']):
+        _need(u, ['manage_settings']);
+        if (_lanSecrets.isEmpty) _lanSecrets.add(_newSecret(1));
+        final cur = _lanSecrets.last;
+        cur['validUntil'] = _iso(_clock().add(const Duration(hours: 24)));
+        _lanSecrets.add(_newSecret((cur['version'] as int) + 1));
+        return _lanSecretAnswer(
+          withSecrets: u.role == 'owner' || u.perms.contains('run_exams'),
+        );
+      case ('GET', ['exams', final id, 'questions-url']):
+        _need(u, ['run_exams', 'create_exams']);
+        return _fileUrl(id, 'questions');
+      case ('GET', ['exams', final id, 'essays-url']):
+        _need(u, ['grade_exams', 'run_exams', 'create_exams']);
+        final alone =
+            u.role != 'owner' &&
+            !u.perms.contains('run_exams') &&
+            !u.perms.contains('create_exams');
+        if (alone && sync.row('exams', id)?['status'] != 'finished') {
+          throw FakeHttpError(
+            403,
+            'forbidden',
+            'Essays open to graders once finished',
+          );
+        }
+        return _fileUrl(id, 'essays');
+      case ('POST', ['exams', final id, 'image-urls']):
+        _need(u, ['run_exams', 'create_exams', 'grade_exams']);
+        return _imageUrls(id, req.url.queryParameters['set'], _obj(req));
+      case ('POST', ['exams', final id, 'answer-photos', 'upload-urls']):
+        _need(u, ['run_exams', 'grade_exams']);
+        return _photoUploadUrls(id, _obj(req));
+      case ('POST', ['exams', final id, 'answer-photos', 'read-urls']):
+        _need(u, ['grade_exams', 'view_results']);
+        return _photoReadUrls(id, _obj(req));
+      case ('POST', ['question-bank', 'image-upload-urls']):
+        _need(u, ['create_exams']);
+        return _bankUploadUrls(_obj(req));
+      case ('POST', ['question-bank', 'image-read-urls']):
+        _need(u, ['create_exams']);
+        final ids = _obj(req)['imageIds'];
+        if (ids is! List || ids.isEmpty || ids.length > 300) {
+          throw FakeHttpError(400, 'validation_failed', 'imageIds');
+        }
+        return _json({
+          'items': [
+            for (final i in ids)
+              {'imageId': i, ..._sign('t/$tenantId/bank/$i', 'GET', 300)},
+          ],
+        });
+
+      case ('GET', ['reports', 'money']):
+        _need(u, ['view_reports']);
+        return _moneyReport(req.url.queryParameters['month']);
+
+      case ('GET', ['profile']):
+        final profile = sync.row('teacher_profiles', tenantId)!..remove('id');
+        final links = sync.rows('teacher_links')
+          ..sort(
+            (a, b) => (a['sortOrder'] as int).compareTo(b['sortOrder'] as int),
+          );
+        return _json({...profile, 'slug': _slug, 'links': links});
+      case ('PUT', ['profile', 'slug']):
+        _need(u, ['manage_settings']);
+        final slug = _obj(req)['slug'];
+        const reserved = {'api', 'admin', 'www', 'app', 'login', 'signup', 'k'};
+        if (slug is! String ||
+            !RegExp(r'^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$').hasMatch(slug) ||
+            reserved.contains(slug)) {
+          throw FakeHttpError(400, 'validation_failed', 'Bad slug');
+        }
+        if (takenSlugs.contains(slug)) {
+          throw FakeHttpError(409, 'slug_taken', 'Slug taken');
+        }
+        _slug = slug;
+        return _json({'slug': slug});
+
+      case ('PUT', ['devices', 'push-token']):
+        final b = _obj(req);
+        if (b['token'] is! String ||
+            (b['platform'] != 'android' && b['platform'] != 'ios')) {
+          throw FakeHttpError(
+            400,
+            'validation_failed',
+            'token and platform are required',
+          );
+        }
+        _pushTokens.putIfAbsent(u.id, () => {}).add(b['token'] as String);
+        return _empty();
+      case ('DELETE', ['devices', 'push-token']):
+        _pushTokens[u.id]?.remove(_obj(req)['token']);
+        return _empty();
+    }
+    throw FakeHttpError(404, 'not_found', 'No route $m /$route');
+  }
+
+  // ------------------------------------------------------------------ auth
+
+  ({String access, String refresh}) _issue(String userId, String family) {
+    _tokenCounter++;
+    final access = 'acc-$_tokenCounter-${_random.nextInt(1 << 30)}';
+    final refresh = 'ref-$_tokenCounter-${_random.nextInt(1 << 30)}';
+    _access[access] = userId;
+    _refresh[refresh] = _Refresh(userId, family);
+    return (access: access, refresh: refresh);
+  }
+
+  http.Response _login(Map<String, dynamic> b) {
+    final u = _users.values
+        .where(
+          (x) =>
+              x.email == b['email'] &&
+              x.password == b['password'] &&
+              x.status == 'active',
+        )
+        .firstOrNull;
+    if (u == null) {
+      throw FakeHttpError(
+        401,
+        'invalid_credentials',
+        'Invalid email or password',
+      );
+    }
+    final t = _issue(u.id, newId());
+    return _json({
+      'accessToken': t.access,
+      'refreshToken': t.refresh,
+      'user': {'id': u.id, 'email': u.email, 'displayName': u.displayName},
+      'tenant': {'id': tenantId, 'displayName': tenantName},
+      'mustChangePassword': u.mustChangePassword,
+    });
+  }
+
+  void _revokeFamily(String family) {
+    for (final r in _refresh.values) {
+      if (r.family == family) r.revoked = true;
+    }
+  }
+
+  /// auth.service.ts `refresh`: unknown is `invalid_token`; rotated or revoked is
+  /// `token_reused` and revokes the whole family; otherwise rotate (single use).
+  http.Response _refreshRoute(Map<String, dynamic> b) {
+    final row = _refresh[b['refreshToken']];
+    if (row == null) {
+      throw FakeHttpError(401, 'invalid_token', 'Invalid refresh token');
+    }
+    if (row.rotated || row.revoked) {
+      _revokeFamily(row.family);
+      throw FakeHttpError(
+        401,
+        'token_reused',
+        'Refresh token was already used',
+      );
+    }
+    if (_users[row.userId]?.status != 'active') {
+      throw FakeHttpError(401, 'invalid_token', 'Invalid refresh token');
+    }
+    row.rotated = true;
+    final t = _issue(row.userId, row.family);
+    refreshCount++;
+    return _json({'accessToken': t.access, 'refreshToken': t.refresh});
+  }
+
+  http.Response _logout(Map<String, dynamic> b) {
+    final row = _refresh[b['refreshToken']];
+    if (row != null) {
+      _revokeFamily(row.family);
+      final push = b['pushToken'];
+      if (push is String) _pushTokens[row.userId]?.remove(push);
+    }
+    return _empty();
+  }
+
+  http.Response _changePassword(FakeStaffUser u, Map<String, dynamic> b) {
+    final next = b['newPassword'];
+    if (next is! String ||
+        next.length < kMinPasswordLength ||
+        next.length > kMaxPasswordLength ||
+        b['currentPassword'] is! String) {
+      throw FakeHttpError(400, 'validation_failed', 'Bad password');
+    }
+    final keep = _refresh[b['refreshToken']];
+    if (keep == null || keep.userId != u.id || keep.rotated || keep.revoked) {
+      throw FakeHttpError(401, 'invalid_token', 'Invalid refresh token');
+    }
+    if (b['currentPassword'] != u.password) {
+      throw FakeHttpError(
+        400,
+        'wrong_password',
+        'Current password is incorrect',
+      );
+    }
+    u.password = next;
+    u.mustChangePassword = false;
+    for (final r in _refresh.values) {
+      if (r.userId == u.id && r.family != keep.family) r.revoked = true;
+    }
+    _pushTokens.remove(u.id);
+    return _empty();
+  }
+
+  // ------------------------------------------------------------------ staff, codes, alerts
+
+  Map<String, String> _codes(String studentId) {
+    final id = studentId.toLowerCase();
+    if (sync.row('students', id) == null) {
+      throw FakeHttpError(404, 'not_found', 'Unknown student');
+    }
+    return sync.accessCodes.putIfAbsent(
+      id,
+      () => {
+        'parent': FakeSyncServer.newAccessCodeRaw(),
+        'student': FakeSyncServer.newAccessCodeRaw(),
+      },
+    );
+  }
+
+  http.Response _createStaff(Map<String, dynamic> b) {
+    final email = b['email'];
+    if (email is! String ||
+        b['displayName'] is! String ||
+        b['role'] is! String) {
+      throw FakeHttpError(400, 'validation_failed', 'email, displayName, role');
+    }
+    if (_users.values.any((x) => x.email == email)) {
+      throw FakeHttpError(409, 'email_taken', 'Email taken');
+    }
+    final password = 'init-${_random.nextInt(1 << 30)}';
+    final id = addStaff(
+      email: email,
+      password: password,
+      displayName: b['displayName'] as String,
+      role: b['role'] as String,
+      perms: [...?(b['permissions'] as List?)?.cast<String>()],
+      mustChangePassword: true,
+    );
+    return _json({'id': id, 'email': email, 'initialPassword': password}, 201);
+  }
+
+  http.Response _updateStaff(
+    FakeStaffUser me,
+    String id,
+    Map<String, dynamic> b,
+  ) {
+    final target = _users[id];
+    if (target == null) throw FakeHttpError(404, 'not_found', 'Unknown staff');
+    if (target.role == 'owner' || target.id == me.id) {
+      throw FakeHttpError(
+        403,
+        'forbidden',
+        'Cannot edit the owner or yourself',
+      );
+    }
+    if (b.isEmpty) {
+      throw FakeHttpError(400, 'validation_failed', 'Nothing to update');
+    }
+    if (b['role'] is String) target.role = b['role'] as String;
+    if (b['permissions'] is List) {
+      target.perms = (b['permissions'] as List).cast<String>();
+    }
+    if (b['status'] is String) {
+      target.status = b['status'] as String;
+      if (target.status != 'active') {
+        _access.removeWhere((_, uid) => uid == id);
+        for (final r in _refresh.values) {
+          if (r.userId == id) r.revoked = true;
+        }
+        _pushTokens.remove(id);
+      }
+    }
+    return _json(target.toJson());
+  }
+
+  http.Response _listAlerts(Map<String, String> q) {
+    final limit = int.tryParse(q['limit'] ?? '30') ?? 30;
+    var list = _alerts.reversed.toList();
+    final before = q['before'];
+    if (before != null) {
+      final i = list.indexWhere((a) => a.id == before);
+      list = i < 0 ? [] : list.sublist(i + 1);
+    }
+    final page = list.take(limit).toList();
+    return _json({
+      'items': [
+        for (final a in page)
+          {
+            'id': a.id,
+            'kind': a.kind,
+            'title': a.title,
+            'body': a.body,
+            'data': a.data,
+            'createdAt': a.createdAt,
+            'seen': a.seen,
+          },
+      ],
+      'unseen': _alerts.where((a) => !a.seen).length,
+      'next': list.length > limit ? page.last.id : null,
+    });
+  }
+
+  // ------------------------------------------------------------------ exams & files
+
+  Map<String, Object?> _newSecret(int version) {
+    final bytes = List<int>.generate(32, (_) => _random.nextInt(256));
+    return {
+      'version': version,
+      'secret': base64Url.encode(bytes).replaceAll('=', ''),
+      'validUntil': null,
+    };
+  }
+
+  http.Response _lanSecretAnswer({required bool withSecrets}) {
+    final cur = _lanSecrets.last;
+    final prev = _lanSecrets.length > 1
+        ? _lanSecrets[_lanSecrets.length - 2]
+        : null;
+    final prevLive =
+        prev != null &&
+        _clock().isBefore(DateTime.parse(prev['validUntil'] as String));
+    return _json(
+      {
+        'current': {
+          'version': cur['version'],
+          if (withSecrets) 'secret': cur['secret'],
+        },
+        'previous': prevLive
+            ? {
+                'version': prev['version'],
+                if (withSecrets) 'secret': prev['secret'],
+                'validUntil': prev['validUntil'],
+              }
+            : null,
+      },
+      200,
+      {'cache-control': 'no-store'},
+    );
+  }
+
+  Map<String, Object?> _sign(
+    String key,
+    String method,
+    int ttlSeconds, {
+    String? contentType,
+    int? bytes,
+  }) {
+    final token = sha256
+        .convert(
+          utf8.encode(
+            '$key|$method|${_tokenCounter++}|${_random.nextInt(1 << 30)}',
+          ),
+        )
+        .toString()
+        .substring(0, 32);
+    final exp = _clock().add(Duration(seconds: ttlSeconds));
+    _signed[token] = _SignedObject(
+      key,
+      method,
+      exp,
+      contentType: contentType,
+      bytes: bytes,
+    );
+    return {
+      'url': Uri(
+        scheme: 'https',
+        host: signedHost,
+        path: '/o/$token',
+      ).toString(),
+      'expiresAt': _iso(exp),
+    };
+  }
+
+  http.Response _fileUrl(String examId, String set) {
+    final key = _examFiles[examId.toLowerCase()]?[set];
+    final exam = sync.row('exams', examId);
+    if (key == null || (exam != null && exam['status'] == 'deleted')) {
+      throw FakeHttpError(404, 'not_found', 'No $set file');
+    }
+    final hash = RegExp(r'-([0-9a-f]{64})\.json$').firstMatch(key)!.group(1);
+    return _json({
+      ..._sign(key, 'GET', 300),
+      'hash': hash,
+      'bytes': _objects[key]!.length,
+    });
+  }
+
+  http.Response _imageUrls(String examId, String? set, Map<String, dynamic> b) {
+    if (set != 'questions' && set != 'essays') {
+      throw FakeHttpError(400, 'validation_failed', 'set');
+    }
+    final ids = b['imageIds'];
+    if (ids is! List || ids.isEmpty || ids.length > 300) {
+      throw FakeHttpError(400, 'validation_failed', 'imageIds');
+    }
+    if (_examFiles[examId.toLowerCase()]?[set] == null) {
+      throw FakeHttpError(404, 'not_found', 'No $set file');
+    }
+    final known = _examImages['${examId.toLowerCase()}|$set'] ?? const {};
+    return _json({
+      'items': [
+        for (final i in ids)
+          if (known.containsKey(i))
+            {'imageId': i, ..._sign(known[i]!, 'GET', 300)},
+      ],
+      'unknown': [
+        for (final i in ids)
+          if (!known.containsKey(i)) i,
+      ],
+    });
+  }
+
+  static const _imageTypes = {'image/jpeg', 'image/png', 'image/webp'};
+
+  Map<String, Object?> _putUrl(String key, String contentType, int bytes) {
+    final s = _sign(key, 'PUT', 600, contentType: contentType, bytes: bytes);
+    return {
+      ...s,
+      'headers': {'Content-Type': contentType, 'Content-Length': '$bytes'},
+    };
+  }
+
+  http.Response _photoUploadUrls(String examId, Map<String, dynamic> b) {
+    final photos = b['photos'];
+    if (photos is! List || photos.isEmpty || photos.length > 50) {
+      throw FakeHttpError(400, 'validation_failed', 'photos');
+    }
+    if (sync.row('exams', examId) == null) {
+      throw FakeHttpError(404, 'not_found', 'exam');
+    }
+    final items = <Map<String, Object?>>[];
+    for (final raw in photos) {
+      final ph = (raw as Map).cast<String, dynamic>();
+      final type = ph['contentType'];
+      final bytes = ph['bytes'];
+      if (!_imageTypes.contains(type) ||
+          bytes is! int ||
+          bytes < 1 ||
+          bytes > 5242880) {
+        throw FakeHttpError(400, 'validation_failed', 'contentType/bytes');
+      }
+      final student = ph['studentId'] as String;
+      if (sync.row('students', student) == null) {
+        throw FakeHttpError(404, 'not_found', 'student');
+      }
+      final key =
+          't/$tenantId/exams/${examId.toLowerCase()}/answers/${student.toLowerCase()}/${ph['photoId']}';
+      items.add({
+        'studentId': student,
+        'photoId': ph['photoId'],
+        ..._putUrl(key, type as String, bytes),
+      });
+    }
+    return _json({'items': items});
+  }
+
+  /// URLs for photos that were uploaded (the API checks the result's `photoIds`).
+  http.Response _photoReadUrls(String examId, Map<String, dynamic> b) {
+    final list = b['items'];
+    if (list is! List || list.isEmpty || list.length > 200) {
+      throw FakeHttpError(400, 'validation_failed', 'items');
+    }
+    final items = <Map<String, Object?>>[];
+    final unknown = <Map<String, Object?>>[];
+    for (final raw in list) {
+      final it = (raw as Map).cast<String, dynamic>();
+      final key =
+          't/$tenantId/exams/${examId.toLowerCase()}/answers/${(it['studentId'] as String).toLowerCase()}/${it['photoId']}';
+      final ref = {'studentId': it['studentId'], 'photoId': it['photoId']};
+      if (uploads.containsKey(key)) {
+        items.add({...ref, ..._sign(key, 'GET', 300)});
+      } else {
+        unknown.add(ref);
+      }
+    }
+    return _json({'items': items, 'unknown': unknown});
+  }
+
+  http.Response _bankUploadUrls(Map<String, dynamic> b) {
+    final list = b['items'];
+    if (list is! List || list.isEmpty || list.length > 50) {
+      throw FakeHttpError(400, 'validation_failed', 'items');
+    }
+    return _json({
+      'items': [
+        for (final raw in list)
+          () {
+            final it = (raw as Map).cast<String, dynamic>();
+            final type = it['contentType'];
+            final bytes = it['bytes'];
+            if (!_imageTypes.contains(type) ||
+                bytes is! int ||
+                bytes < 1 ||
+                bytes > 2097152) {
+              throw FakeHttpError(
+                400,
+                'validation_failed',
+                'contentType/bytes',
+              );
+            }
+            return {
+              'imageId': it['imageId'],
+              ..._putUrl(
+                't/$tenantId/bank/${it['imageId']}',
+                type as String,
+                bytes,
+              ),
+            };
+          }(),
+      ],
+    });
+  }
+
+  /// Signed URLs need no `Authorization`; they expire (`403`) and a PUT must send exactly
+  /// the signed `Content-Type` and a body of exactly the signed length.
+  http.Response _signedRequest(http.Request req) {
+    final segs = req.url.pathSegments;
+    final s = segs.length == 2 && segs[0] == 'o' ? _signed[segs[1]] : null;
+    if (s == null) return http.Response('not found', 404);
+    if (s.method != req.method || _clock().isAfter(s.expiresAt)) {
+      return http.Response('forbidden', 403);
+    }
+    if (s.method == 'GET') {
+      final bytes = _objects[s.key] ?? uploads[s.key];
+      if (bytes == null) return http.Response('not found', 404);
+      return http.Response.bytes(
+        bytes,
+        200,
+        headers: {
+          'content-type': s.key.endsWith('.json')
+              ? 'application/json'
+              : 'application/octet-stream',
+        },
+      );
+    }
+    final type = req.headers['content-type'] ?? req.headers['Content-Type'];
+    if (type != s.contentType || req.bodyBytes.length != s.bytes) {
+      return http.Response('signature mismatch', 403);
+    }
+    uploads[s.key] = Uint8List.fromList(req.bodyBytes);
+    return http.Response('', 200);
+  }
+
+  // ------------------------------------------------------------------ reports
+
+  /// docs "Month report": sums over the month's non-cancelled invoices; overdue iff
+  /// pending/partial and tenant-local today > dueOn + graceDays.
+  http.Response _moneyReport(String? month) {
+    final m = month == null
+        ? null
+        : RegExp(r'^(\d{4})-(0[1-9]|1[0-2])$').firstMatch(month);
+    final year = m == null ? 0 : int.parse(m.group(1)!);
+    if (m == null || year < 1900 || year > 2999) {
+      throw FakeHttpError(400, 'validation_failed', 'month must be YYYY-MM');
+    }
+    final grace =
+        ((sync.row('teacher_profiles', tenantId)!['billing']
+                as Map)['graceDays']
+            as int?) ??
+        0;
+    final local = _clock().toUtc().add(const Duration(hours: 2));
+    final today = DateTime.utc(local.year, local.month, local.day);
+    var expected = 0, collected = 0, outstanding = 0, overdueOut = 0;
+    final counts = {
+      'invoices': 0,
+      'paid': 0,
+      'partial': 0,
+      'pending': 0,
+      'overdue': 0,
+      'cancelled': 0,
+    };
+    for (final i in sync.rows('invoices').where((i) => i['month'] == month)) {
+      if (i['status'] == 'cancelled') {
+        counts['cancelled'] = counts['cancelled']! + 1;
+        continue;
+      }
+      final net = Money.parse(i['net'] as String).piastres;
+      final col = Money.parse(i['collected'] as String).piastres;
+      final out = max(0, net - col);
+      expected += net;
+      collected += min(col, net);
+      outstanding += out;
+      counts['invoices'] = counts['invoices']! + 1;
+      final status = i['status'] as String;
+      final overdue =
+          (status == 'pending' || status == 'partial') &&
+          today.isAfter(
+            DateTime.parse(
+              '${i['dueOn']}T00:00:00Z',
+            ).add(Duration(days: grace)),
+          );
+      if (overdue) {
+        overdueOut += out;
+        counts['overdue'] = counts['overdue']! + 1;
+      } else {
+        counts[status] = counts[status]! + 1;
+      }
+    }
+    var credit = 0;
+    for (final c in sync.rows('student_credits')) {
+      credit += max(0, Money.parse(c['balance'] as String).piastres);
+    }
+    return _json({
+      'month': month,
+      'expected': Money(expected).toWire(),
+      'collected': Money(collected).toWire(),
+      'outstanding': Money(outstanding).toWire(),
+      'overdueOutstanding': Money(overdueOut).toWire(),
+      'creditTotal': Money(credit).toWire(),
+      'counts': counts,
+    });
+  }
+}
