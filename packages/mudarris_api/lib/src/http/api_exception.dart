@@ -13,6 +13,9 @@ class ApiException implements Exception {
 
   final int status;
   final String code;
+
+  /// The server's English developer text. Never show it to the user: apps translate
+  /// [code] (`kErrorMessagesAr` / `errorMessageAr` in `sync/rejection_messages.dart`).
   final String message;
 
   @override

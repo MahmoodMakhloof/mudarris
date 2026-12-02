@@ -19,6 +19,11 @@ abstract class RefreshTokenStore {
 /// session: both tokens are dropped and [onSessionExpired] fires (the outbox is the
 /// caller's and is kept). A [NetworkException] during refresh propagates and keeps the
 /// session.
+///
+/// Known limit: if [RefreshTokenStore.write] fails after the server has already
+/// rotated the token, the phone still holds the old (rotated) token; the next refresh
+/// then gets `token_reused`, the server revokes the whole family, and the user must
+/// log in again (the outbox is kept).
 class StaffTokenManager implements TokenProvider {
   StaffTokenManager({
     required RefreshTokenStore store,

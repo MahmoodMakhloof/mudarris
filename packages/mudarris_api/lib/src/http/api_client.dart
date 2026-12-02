@@ -30,9 +30,20 @@ class ApiResponse {
   final Uint8List bodyBytes;
 
   /// The decoded JSON body, or `null` for an empty body.
-  late final Object? json = bodyBytes.isEmpty
-      ? null
-      : jsonDecode(utf8.decode(bodyBytes));
+  ///
+  /// A malformed body throws `FormatException('Invalid JSON body')` with no source
+  /// attached, so a truncated login or refresh answer never carries its tokens into
+  /// an error message or a log.
+  late final Object? json = _decode(bodyBytes);
+
+  static Object? _decode(Uint8List bytes) {
+    if (bytes.isEmpty) return null;
+    try {
+      return jsonDecode(utf8.decode(bytes));
+    } on FormatException {
+      throw const FormatException('Invalid JSON body');
+    }
+  }
 
   /// [json] as an object; throws [FormatException] for anything else.
   Map<String, Object?> get jsonMap {
@@ -96,23 +107,37 @@ class ApiClient {
   /// already obtained, or one from a single shared [TokenProvider.refreshAfter401].
   /// Business `401`s (`invalid_token`, `invalid_credentials`, `token_reused`) are
   /// never retried.
+  ///
+  /// [jsonBuilder] (exclusive with [json]) is called and encoded on every attempt,
+  /// for a body that must change after a refresh (change-password carries the
+  /// refresh token, which the refresh has just rotated).
   Future<ApiResponse> send(
     String method,
     String path, {
     Object? json,
+    FutureOr<Object?> Function()? jsonBuilder,
     Map<String, String>? query,
     Map<String, String>? headers,
     AuthMode auth = AuthMode.staff,
   }) async {
     final url = urlFor(path, query);
-    final body = json == null ? null : utf8.encode(jsonEncode(json));
+    if (json != null && jsonBuilder != null) {
+      throw ArgumentError('pass either json or jsonBuilder, not both');
+    }
+    final fixed = json == null ? null : utf8.encode(jsonEncode(json));
+    Future<List<int>?> body() async {
+      if (jsonBuilder == null) return fixed;
+      final j = await jsonBuilder();
+      return j == null ? null : utf8.encode(jsonEncode(j));
+    }
+
     final tokens = _tokens;
     if (auth != AuthMode.none && tokens == null) {
       throw StateError('AuthMode.$auth needs a TokenProvider');
     }
 
     final token = auth == AuthMode.none ? null : await tokens!.accessToken();
-    final first = await _once(method, url, body, headers, auth, token);
+    final first = await _once(method, url, await body(), headers, auth, token);
     if (first.statusCode != 401 ||
         auth != AuthMode.staff ||
         !_isAccessFailure(first)) {
@@ -127,7 +152,7 @@ class ApiClient {
       next = await _refreshOnce(tokens);
     }
     if (next == null) return _finish(first);
-    return _finish(await _once(method, url, body, headers, auth, next));
+    return _finish(await _once(method, url, await body(), headers, auth, next));
   }
 
   Future<String?> _refreshOnce(TokenProvider tokens) {

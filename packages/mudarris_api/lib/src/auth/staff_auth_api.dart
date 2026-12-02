@@ -7,9 +7,13 @@ const int kMaxPasswordLength = 200;
 
 /// Staff routes of `apps/api/src/auth`.
 class StaffAuthApi {
-  StaffAuthApi(this._api);
+  /// [currentRefreshToken] reads the live refresh token (normally
+  /// `StaffTokenManager.refreshToken`); [changePassword] reads it on every attempt.
+  StaffAuthApi(this._api, {Future<String?> Function()? currentRefreshToken})
+    : _currentRefreshToken = currentRefreshToken;
 
   final ApiClient _api;
+  final Future<String?> Function()? _currentRefreshToken;
 
   /// `POST /auth/login` -> 200. A wrong email or password is `401 invalid_credentials`.
   Future<StaffSession> login(
@@ -72,15 +76,15 @@ class StaffAuthApi {
     );
   }
 
-  /// `POST /auth/change-password` -> 204. Keeps the family of [refreshToken] and
+  /// `POST /auth/change-password` -> 204. Keeps the family of the refresh token and
   /// revokes every other session; the server also drops this user's push devices, so
   /// re-register the push token afterwards. `400 wrong_password`; `401 invalid_token`
-  /// when [refreshToken] is not this user's live token.
+  /// when the refresh token is not this user's live token.
   ///
-  /// Sent with [AuthMode.staff], so an expired access token is refreshed once. The
-  /// refresh rotates the refresh token, which makes [refreshToken] in the retried body
-  /// stale (`401 invalid_token`): callers should refresh first when the access token
-  /// may be near expiry, and on `invalid_token` retry with the current refresh token.
+  /// Sent with [AuthMode.staff]: an expired access token is refreshed once, and that
+  /// refresh rotates the refresh token. The body is therefore rebuilt on every attempt
+  /// with the token from `currentRefreshToken` (constructor), falling back to
+  /// [refreshToken] when no source was given or it has none.
   Future<void> changePassword({
     required String current,
     required String next,
@@ -90,10 +94,10 @@ class StaffAuthApi {
     await _api.send(
       'POST',
       '/auth/change-password',
-      json: {
+      jsonBuilder: () async => {
         'currentPassword': current,
         'newPassword': next,
-        'refreshToken': refreshToken,
+        'refreshToken': (await _currentRefreshToken?.call()) ?? refreshToken,
       },
     );
   }

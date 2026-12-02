@@ -343,7 +343,10 @@ void main() {
         }),
         tokens: tokens,
       );
-      auth = authRef = StaffAuthApi(api);
+      auth = authRef = StaffAuthApi(
+        api,
+        currentRefreshToken: tokens.refreshToken,
+      );
     });
 
     test(
@@ -468,6 +471,42 @@ void main() {
         expect(await f, isNull);
         expect(await mgr.accessToken(), isNull);
         expect(store.value, isNull);
+      },
+    );
+
+    test(
+      'change-password after an expired access token: the retry carries the rotated RT2',
+      () async {
+        await tokens.setSession(
+          const TokenPair(accessToken: 'acc-1', refreshToken: 'RT1'),
+        );
+        final bodies = <Map<String, Object?>>[];
+        reply = (r) {
+          if (r.url.path == '/api/auth/refresh') {
+            expect(body(r), {'refreshToken': 'RT1'});
+            return ok({'accessToken': 'acc-2', 'refreshToken': 'RT2'});
+          }
+          bodies.add(body(r));
+          if (r.headers['authorization'] == 'Bearer acc-1') {
+            return err(401, 'unauthorized');
+          }
+          // Server: only the live (unrotated) token is accepted.
+          return body(r)['refreshToken'] == 'RT2'
+              ? ok(null, 204)
+              : err(401, 'invalid_token');
+        };
+        await auth.changePassword(
+          current: 'temp-pass',
+          next: 'new-password',
+          refreshToken: 'RT1',
+        );
+        expect(bodies, hasLength(2));
+        expect(bodies[0]['refreshToken'], 'RT1');
+        expect(bodies[1], {
+          'currentPassword': 'temp-pass',
+          'newPassword': 'new-password',
+          'refreshToken': 'RT2',
+        });
       },
     );
 

@@ -155,6 +155,37 @@ void main() {
   });
 
   group('error mapping', () {
+    test(
+      'malformed JSON in a 2xx body throws a FormatException without the source',
+      () async {
+        const leaked = 'Qk3vY0Z9a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r';
+        final api = ApiClient(
+          baseUrl: base,
+          http: MockClient(
+            (_) async => http.Response('{"refreshToken":"$leaked"', 200),
+          ),
+        );
+        final res = await api.send(
+          'POST',
+          '/auth/refresh',
+          auth: AuthMode.none,
+        );
+        expect(
+          () => res.json,
+          throwsA(
+            isA<FormatException>()
+                .having((e) => e.message, 'message', 'Invalid JSON body')
+                .having((e) => e.source, 'source', isNull)
+                .having(
+                  (e) => e.toString(),
+                  'toString',
+                  isNot(contains(leaked)),
+                ),
+          ),
+        );
+      },
+    );
+
     test('{error:{code,message}} becomes ApiException', () async {
       final api = ApiClient(
         baseUrl: base,
@@ -253,6 +284,36 @@ void main() {
   });
 
   group('401 handling (staff)', () {
+    test('jsonBuilder is rebuilt for the retry after a refresh', () async {
+      final tokens = FakeTokens(refreshTo: 'access-2');
+      final seen = <String>[];
+      var n = 0;
+      final api = ApiClient(
+        baseUrl: base,
+        http: MockClient((r) async {
+          seen.add(utf8.decode(r.bodyBytes));
+          return r.headers['authorization'] == 'Bearer access-1'
+              ? err(401, 'unauthorized')
+              : ok({});
+        }),
+        tokens: tokens,
+      );
+      await api.send('POST', '/x', jsonBuilder: () => {'attempt': ++n});
+      expect(seen, ['{"attempt":1}', '{"attempt":2}']);
+    });
+
+    test('json and jsonBuilder together are rejected', () {
+      final api = ApiClient(
+        baseUrl: base,
+        http: MockClient((_) async => ok({})),
+        tokens: FakeTokens(),
+      );
+      expect(
+        () => api.send('POST', '/x', json: {}, jsonBuilder: () => {}),
+        throwsArgumentError,
+      );
+    });
+
     test(
       'refreshes once, then retries the identical request with the new bearer',
       () async {
