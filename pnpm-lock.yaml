@@ -139,7 +139,7 @@ importers:
         version: 2.2.0
     devDependencies:
       '@resvg/resvg-js':
-        specifier: ^2.6.2
+        specifier: 2.6.2
         version: 2.6.2
       '@types/node':
         specifier: ^22.10.0

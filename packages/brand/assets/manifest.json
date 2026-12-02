@@ -1,0 +1,163 @@
+{
+  "assets": [
+    {
+      "path": "favicon.ico",
+      "bytes": 3880,
+      "sha256": "088791be6d86773f78b87def3786c4405ce9770c09ebbacd2bc85e29e094b119"
+    },
+    {
+      "path": "png/adaptive-background-432.png",
+      "bytes": 32325,
+      "sha256": "a02781fe977b8ebc45fbc7db73f07a8147fbdcc7dcc07248ad5c309db5ebff5f",
+      "width": 432,
+      "height": 432
+    },
+    {
+      "path": "png/adaptive-foreground-432.png",
+      "bytes": 13543,
+      "sha256": "b6049ecadcf009e533ec73799e3866bc346c37a2f116d97e1c64d02304feeb80",
+      "width": 432,
+      "height": 432
+    },
+    {
+      "path": "png/adaptive-monochrome-432.png",
+      "bytes": 4262,
+      "sha256": "4c0eb0e9a13377f55ce09c7c8e4a6d41852cc982d2d6ef770d3276005eaf675f",
+      "width": 432,
+      "height": 432
+    },
+    {
+      "path": "png/icon-1024.png",
+      "bytes": 147491,
+      "sha256": "6be4efbaacacbd65e39c1bf47bb280bb45a9384413d8e56caf44e1b534d2c7b1",
+      "width": 1024,
+      "height": 1024
+    },
+    {
+      "path": "png/icon-16.png",
+      "bytes": 384,
+      "sha256": "ebaf512ff17dd42e88e1d4bfcaa988bd15009dd385039cf8e2ae1a78ca235b7f",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "path": "png/icon-180.png",
+      "bytes": 16481,
+      "sha256": "caa9e4241e16d2046eb02872d14f9f606e41f211e5d017259e77232d2e8e4256",
+      "width": 180,
+      "height": 180
+    },
+    {
+      "path": "png/icon-192.png",
+      "bytes": 18162,
+      "sha256": "dfe0efa0be794e270d1cae06ff8070435e534d48e3d8de437598b3d5c1468c4a",
+      "width": 192,
+      "height": 192
+    },
+    {
+      "path": "png/icon-32.png",
+      "bytes": 709,
+      "sha256": "45c6dc7de434642d319744b64a876c2b630eaea0d709f0d2c06424bcdb800149",
+      "width": 32,
+      "height": 32
+    },
+    {
+      "path": "png/icon-48.png",
+      "bytes": 2733,
+      "sha256": "3eceaeee8e8c962cf7b6fe4e55acc2a8913effcf8db04e3ffa48b0939904fae3",
+      "width": 48,
+      "height": 48
+    },
+    {
+      "path": "png/icon-512.png",
+      "bytes": 64902,
+      "sha256": "07beddbfade6935aed70a2b8182528b595ab1207335229a03368e485b2ea4bbd",
+      "width": 512,
+      "height": 512
+    },
+    {
+      "path": "png/og-default-1200x630.png",
+      "bytes": 20618,
+      "sha256": "679cfae9b3808e92a475fe9a118928eb96bd6f20ccdb4120bcbf98fcf2c8301d",
+      "width": 1200,
+      "height": 630
+    },
+    {
+      "path": "png/play-store-512.png",
+      "bytes": 56908,
+      "sha256": "5a1cf14538def1635504dd900f2eacc96ffc5ca05995eb1c16fcce6065d83d8f",
+      "width": 512,
+      "height": 512
+    },
+    {
+      "path": "svg/adaptive-background.svg",
+      "bytes": 388,
+      "sha256": "6f92fed598dc5a71a6d0b90242e517891d5491d67c711e684cc9671de63b8d02"
+    },
+    {
+      "path": "svg/adaptive-foreground.svg",
+      "bytes": 6991,
+      "sha256": "62acbdc3f0b65258e052f992f03e6fc4ee05e5db0915973c31bbc2eea79d8269"
+    },
+    {
+      "path": "svg/adaptive-monochrome.svg",
+      "bytes": 6773,
+      "sha256": "23ce188bef2d2035194021d31dea6bcfd0febae0e19b18f9a3f78fb8dceaed61"
+    },
+    {
+      "path": "svg/favicon.svg",
+      "bytes": 6745,
+      "sha256": "8cfaa62fca9838bfa9e06be0d93249013a2e2acef4ed4edb498b901e14270d6e"
+    },
+    {
+      "path": "svg/icon-mono-dark.svg",
+      "bytes": 7043,
+      "sha256": "b8d3fe1f17d98e81f0776a554b3ffac7e4378b58ff7e16c95833d13fe3619039"
+    },
+    {
+      "path": "svg/icon-mono-light.svg",
+      "bytes": 7043,
+      "sha256": "e1b14a0ba7977171fb77ce89568110d338ccc7bf14403f86710b8d8d48bcc5d5"
+    },
+    {
+      "path": "svg/icon.svg",
+      "bytes": 7580,
+      "sha256": "dddbb33ebd1b79a57e23d1d4e7097008e57f6aca44bdaffe34ec8c87071e7f6d"
+    },
+    {
+      "path": "svg/lockup-horizontal-dark.svg",
+      "bytes": 22198,
+      "sha256": "ed62feeb07a6fc9711481deed8798b4ab7de09c4b978476428ad2b2eece58bc7"
+    },
+    {
+      "path": "svg/lockup-horizontal-light.svg",
+      "bytes": 22190,
+      "sha256": "7daad14e1df6af2b0c9c64459d95a877a33121efcd824e7444eaf89a51992c4f"
+    },
+    {
+      "path": "svg/shadda-gold.svg",
+      "bytes": 6998,
+      "sha256": "52cb7db219caf6743e28d33af4f9c2c096cc4e47f18056eb9d284010a3701e1f"
+    },
+    {
+      "path": "svg/wordmark-dark.svg",
+      "bytes": 14929,
+      "sha256": "b92c74e8d9a53d913fc8fe80097236ac2e2df9b2a7e92ebd2b83a5410515a5be"
+    },
+    {
+      "path": "svg/wordmark-light.svg",
+      "bytes": 14711,
+      "sha256": "b085a6ecfb1c2e3ce4ea53a79d2c03368ab7231cc09dea61f23a94dddb2b0d1a"
+    },
+    {
+      "path": "svg/wordmark-mono.svg",
+      "bytes": 14711,
+      "sha256": "a9982a88d1b3cefff0a43501da653ba80ab85abaa98516d2e462fe06d10af305"
+    },
+    {
+      "path": "svg/wordmark-print.svg",
+      "bytes": 14711,
+      "sha256": "dbdbbc3fca06b554cb6d9e18b4cbab4ee46c41a2497b8d8d3ccd6de0915ae6d7"
+    }
+  ]
+}
