@@ -43,6 +43,7 @@ class SyncStatus {
     this.blockedPermanent = false,
     this.blockedCode,
     this.stuckPhotos = 0,
+    this.updateRequired = false,
   });
 
   /// Commands still in the outbox (quarantined ones included).
@@ -70,6 +71,10 @@ class SyncStatus {
   /// flushes or more. Kept, never deleted.
   final int stuckPhotos;
 
+  /// A feed page held an op this build cannot read; the pull is held at its cursor
+  /// until the app is updated ("update the app" state).
+  final bool updateRequired;
+
   @override
   bool operator ==(Object other) =>
       other is SyncStatus &&
@@ -81,6 +86,7 @@ class SyncStatus {
       other.blockedPermanent == blockedPermanent &&
       other.blockedCode == blockedCode &&
       other.stuckPhotos == stuckPhotos &&
+      other.updateRequired == updateRequired &&
       other.quarantinedByType.length == quarantinedByType.length &&
       other.quarantinedByType.entries.every(
         (e) => quarantinedByType[e.key] == e.value,
@@ -96,6 +102,7 @@ class SyncStatus {
     blockedPermanent,
     blockedCode,
     stuckPhotos,
+    updateRequired,
   );
 
   @override
@@ -103,7 +110,7 @@ class SyncStatus {
       'SyncStatus(pending: $pending, sending: $sending, lastError: $lastError, '
       'rejectedUnacknowledged: $rejectedUnacknowledged, quarantined: $quarantined '
       '$quarantinedByType, blockedPermanent: $blockedPermanent, '
-      'stuckPhotos: $stuckPhotos)';
+      'stuckPhotos: $stuckPhotos, updateRequired: $updateRequired)';
 }
 
 /// The outcome of one [SyncEngine.flush].
@@ -197,7 +204,7 @@ class SyncEngine {
           await _db.rawQuery(
             'SELECT count(*) FROM ${LocalTables.outbox} o JOIN '
             '${LocalTables.localPrefs} p ON p.key = '
-            "'$_photoGatePrefix' || o.command_id "
+            "'$kPhotoGatePrefix' || o.command_id "
             'WHERE o.quarantined = 0 AND CAST(p.value AS INTEGER) >= ?',
             [kStuckPhotoAttempts],
           ),
@@ -220,6 +227,11 @@ class SyncEngine {
       blockedPermanent: _blocked,
       blockedCode: _blocked ? _permCode : null,
       stuckPhotos: stuck,
+      updateRequired: (await _db.query(
+        LocalTables.syncState,
+        where: 'key = ?',
+        whereArgs: [SyncStateKeys.updateRequired],
+      )).isNotEmpty,
     );
   }
 
@@ -233,17 +245,13 @@ class SyncEngine {
 
   /// Marks every rejected command as seen.
   Future<void> acknowledgeRejected() async {
-    await _db.update(
-      LocalTables.commandLog,
-      {'acknowledged': 1},
-      where: "status = 'rejected' AND acknowledged = 0",
-    );
+    await _db.update(LocalTables.commandLog, {
+      'acknowledged': 1,
+    }, where: "status = 'rejected' AND acknowledged = 0");
     await refreshStatus();
   }
 
   Future<void> dispose() => _status.close();
-
-  static const _photoGatePrefix = 'photo_gate:';
 
   Future<SendReport> _run(SendReport report) async {
     _sending = true;
@@ -271,6 +279,7 @@ class SyncEngine {
             await _countPhotoWait(e);
           } else {
             ready.add(e);
+            if (_photoIds(e).isNotEmpty) await clearPhotoGate(_db, e.commandId);
           }
         }
         if (ready.isEmpty) continue;
@@ -296,7 +305,7 @@ class SyncEngine {
   }
 
   Future<void> _countPhotoWait(OutboxEntry e) async {
-    final key = '$_photoGatePrefix${e.commandId}';
+    final key = '$kPhotoGatePrefix${e.commandId}';
     final rows = await _db.query(
       LocalTables.localPrefs,
       columns: ['value'],
@@ -458,11 +467,8 @@ class SyncEngine {
     'acknowledged': 0,
   }, conflictAlgorithm: ConflictAlgorithm.replace);
 
-  Future<void> _clearGate(DatabaseExecutor tx, OutboxEntry e) => tx.delete(
-    LocalTables.localPrefs,
-    where: 'key = ?',
-    whereArgs: ['$_photoGatePrefix${e.commandId}'],
-  );
+  Future<void> _clearGate(DatabaseExecutor tx, OutboxEntry e) =>
+      clearPhotoGate(tx, e.commandId);
 
   Future<bool> _handleResults(
     List<OutboxEntry> batch,
@@ -524,12 +530,16 @@ class SyncEngine {
             final spec = _outbox.specs[e.type];
             await spec?.onResult?.call(tx, e.payloadMap, r);
             await _log(tx, e, 'applied', null, null, at);
-            await tx.insert(LocalTables.ackedCommands, {
-              'command_id': e.commandId,
-              'type': e.type,
-              'ack_seq': res.seq,
-              'acked_at': at,
-            }, conflictAlgorithm: ConflictAlgorithm.replace);
+            await tx.insert(
+              LocalTables.ackedCommands,
+              {
+                'command_id': e.commandId,
+                'type': e.type,
+                'ack_seq': res.seq,
+                'acked_at': at,
+              },
+              conflictAlgorithm: ConflictAlgorithm.replace,
+            );
             await tx.delete(
               LocalTables.outbox,
               where: 'command_id = ?',

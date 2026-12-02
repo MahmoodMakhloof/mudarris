@@ -1,0 +1,381 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mudarris_api/mudarris_api.dart';
+import 'package:mudarris_teacher/data/db/tables.dart';
+import 'package:mudarris_teacher/data/sync/feed_applier.dart';
+import 'package:mudarris_teacher/data/sync/sync_coordinator.dart';
+import 'package:mudarris_teacher/data/sync/sync_engine.dart';
+
+import 'feed_applier_test.dart' show feedSpecs;
+import 'harness.dart';
+
+class FakeSocket implements SyncSocketPort {
+  final headsCtl = StreamController<int>.broadcast();
+  final endedCtl = StreamController<void>.broadcast();
+  int starts = 0;
+  int stops = 0;
+  bool disposed = false;
+
+  @override
+  Stream<int> get heads => headsCtl.stream;
+  @override
+  Stream<void> get ended => endedCtl.stream;
+  @override
+  Future<void> start() async => starts++;
+  @override
+  Future<void> stop() async => stops++;
+  @override
+  Future<void> dispose() async => disposed = true;
+}
+
+/// A coordinator over scripted flush / pull functions.
+class Rig {
+  Rig({this.cursor = 10, Duration poll = const Duration(minutes: 5)}) {
+    coordinator = SyncCoordinator(
+      flush: () async {
+        flushes++;
+        await flushGate?.future;
+        return nextFlush ?? SendReport();
+      },
+      pull: () async {
+        pulls++;
+        await pullGate?.future;
+        cursor = pullTo ?? cursor;
+        return PullReport();
+      },
+      resetAndPull: () async {
+        resets++;
+        cursor = pullTo ?? cursor;
+        return PullReport()..reset = true;
+      },
+      cursor: () async => cursor,
+      socket: socket,
+      pollInterval: poll,
+    );
+  }
+
+  final socket = FakeSocket();
+  late final SyncCoordinator coordinator;
+  int cursor;
+  int? pullTo;
+  int flushes = 0;
+  int pulls = 0;
+  int resets = 0;
+  SendReport? nextFlush;
+  Completer<void>? flushGate;
+  Completer<void>? pullGate;
+}
+
+Future<void> settle([int ms = 30]) =>
+    Future<void>.delayed(Duration(milliseconds: ms));
+
+void main() {
+  test(
+    'socket head 12 with cursor 10 triggers exactly one pull, even for 3 frames within 100 ms',
+    () async {
+      final r = Rig();
+      await r.coordinator.start();
+      await settle();
+      r.pullTo = 12;
+      final base = r.pulls;
+      r.pullGate = Completer<void>();
+      r.socket.headsCtl.add(12);
+      await settle(5);
+      r.socket.headsCtl.add(12);
+      await settle(5);
+      r.socket.headsCtl.add(12);
+      await settle(20);
+      r.pullGate!.complete();
+      r.pullGate = null;
+      await settle(50);
+      expect(r.pulls - base, 1);
+      await r.coordinator.dispose();
+    },
+  );
+
+  test('a head not greater than the cursor does nothing', () async {
+    final r = Rig();
+    await r.coordinator.start();
+    await settle();
+    final base = r.pulls;
+    r.socket.headsCtl.add(10);
+    r.socket.headsCtl.add(9);
+    await settle();
+    expect(r.pulls, base);
+    await r.coordinator.dispose();
+  });
+
+  test('head -1 is an unconditional pull, whatever the cursor', () async {
+    final r = Rig(cursor: 500);
+    await r.coordinator.start();
+    await settle();
+    final base = r.pulls;
+    r.socket.headsCtl.add(-1);
+    await settle();
+    expect(r.pulls, base + 1);
+    await r.coordinator.dispose();
+  });
+
+  test(
+    'start() starts the socket on every ready transition; stop stops it; dispose disposes it',
+    () async {
+      final r = Rig();
+      final ready = StreamController<bool>();
+      r.coordinator.bindReady(ready.stream);
+      ready.add(true);
+      await settle();
+      expect(r.socket.starts, 1);
+      ready.add(false);
+      await settle();
+      expect(r.socket.stops, 1);
+      ready.add(true);
+      await settle();
+      expect(r.socket.starts, 2);
+      // A second `ready` without a stop still calls start (the socket ignores it if running).
+      await r.coordinator.start();
+      expect(r.socket.starts, 3);
+      await r.coordinator.dispose();
+      expect(r.socket.disposed, isTrue);
+      await ready.close();
+    },
+  );
+
+  test('an ended socket is noted and restarted by the next start()', () async {
+    final r = Rig();
+    await r.coordinator.start();
+    r.socket.endedCtl.add(null);
+    await settle();
+    expect(r.coordinator.socketEnded, isTrue);
+    await r.coordinator.start();
+    expect(r.coordinator.socketEnded, isFalse);
+    expect(r.socket.starts, 2);
+    await r.coordinator.dispose();
+  });
+
+  test(
+    'the poll timer and app resume trigger a pull; pause stops the timer',
+    () async {
+      final r = Rig(poll: const Duration(milliseconds: 60));
+      await r.coordinator.start();
+      await settle();
+      final base = r.pulls;
+      await settle(150);
+      expect(r.pulls, greaterThanOrEqualTo(base + 2));
+      r.coordinator.onPaused();
+      await settle(20);
+      final paused = r.pulls;
+      await settle(150);
+      expect(r.pulls, paused);
+      await r.coordinator.onResumed();
+      expect(r.pulls, paused + 1);
+      await r.coordinator.dispose();
+    },
+  );
+
+  test(
+    'every flush is followed by a pull; triggers during a run coalesce into one follow-up',
+    () async {
+      final r = Rig();
+      await r.coordinator.start();
+      await settle();
+      final f = r.flushes;
+      final p = r.pulls;
+      r.flushGate = Completer<void>();
+      final a = r.coordinator.syncNow();
+      final b = r.coordinator.syncNow();
+      final c = r.coordinator.syncNow();
+      await settle();
+      expect(r.flushes - f, 1, reason: 'only one flush at a time');
+      r.flushGate!.complete();
+      r.flushGate = null;
+      await Future.wait([a, b, c]);
+      expect(r.flushes - f, 2, reason: 'one coalesced follow-up');
+      expect(r.pulls - p, 2);
+      await r.coordinator.dispose();
+    },
+  );
+
+  test('never a flush and a pull at the same time', () async {
+    final r = Rig();
+    var active = 0;
+    var overlap = false;
+    final c = SyncCoordinator(
+      flush: () async {
+        if (++active > 1) overlap = true;
+        await settle(10);
+        active--;
+        return SendReport();
+      },
+      pull: () async {
+        if (++active > 1) overlap = true;
+        await settle(10);
+        active--;
+        return PullReport();
+      },
+      resetAndPull: () async => PullReport(),
+      cursor: () async => 0,
+    );
+    await c.start();
+    unawaited(c.syncNow());
+    unawaited(c.onResumed());
+    await c.syncNow();
+    expect(overlap, isFalse);
+    await c.dispose();
+    expect(r.flushes, 0);
+  });
+
+  test(
+    'SendReport.retryAfter: no flush before it elapses; triggers coalesce; then it flushes again',
+    () async {
+      final r = Rig();
+      r.nextFlush = SendReport()
+        ..error = 'timeout'
+        ..retryAfter = const Duration(milliseconds: 200);
+      await r.coordinator.start();
+      await settle();
+      expect(r.flushes, 1);
+      r.nextFlush = SendReport();
+      await r.coordinator.syncNow();
+      await r.coordinator.syncNow();
+      expect(r.flushes, 1, reason: 'still inside retryAfter');
+      await settle(260);
+      expect(r.flushes, 2, reason: 'the retry timer flushes once it elapsed');
+      await r.coordinator.dispose();
+    },
+  );
+
+  test(
+    'a flush with rejected/expired/quarantined runs resetAndPull instead of a plain pull',
+    () async {
+      for (final rep in [
+        SendReport()..rejected = 1,
+        SendReport()..expired = 1,
+        SendReport()..quarantined = 1,
+      ]) {
+        final r = Rig();
+        r.nextFlush = rep;
+        await r.coordinator.start();
+        await settle();
+        expect(r.resets, 1);
+        await r.coordinator.dispose();
+      }
+    },
+  );
+
+  test(
+    'authRequired stops flushing and pulling until the next start()',
+    () async {
+      final r = Rig();
+      r.nextFlush = SendReport()
+        ..authRequired = true
+        ..error = 'unauthorized';
+      await r.coordinator.start();
+      await settle();
+      final f = r.flushes;
+      await r.coordinator.syncNow();
+      expect(r.flushes, f);
+      r.nextFlush = SendReport();
+      await r.coordinator.start();
+      await settle();
+      expect(r.flushes, f + 1);
+      await r.coordinator.dispose();
+    },
+  );
+
+  test('a pull error is kept and does not stop the loop', () async {
+    var n = 0;
+    final c = SyncCoordinator(
+      flush: () async => SendReport(),
+      pull: () async {
+        if (n++ == 0) throw NetworkException('offline');
+        return PullReport();
+      },
+      resetAndPull: () async => PullReport(),
+      cursor: () async => 0,
+    );
+    await c.start();
+    expect(c.lastPullError, isNotNull);
+    await c.syncNow();
+    expect(c.lastPullError, isNull);
+    await c.dispose();
+  });
+
+  group('with the real engine and applier', () {
+    late Harness h;
+    late FeedApplier applier;
+    late SyncCoordinator coordinator;
+
+    setUp(() async {
+      h = await Harness.create(specs: feedSpecs());
+      applier = FeedApplier(db: h.db, api: h.api, outbox: h.outbox);
+      coordinator = SyncCoordinator.forSession(
+        engine: h.engine,
+        applier: applier,
+        pollInterval: const Duration(minutes: 5),
+      );
+    });
+    tearDown(() async {
+      await coordinator.dispose();
+      await h.db.close();
+    });
+
+    test(
+      'flush then pull: the queued create is sent and the row ends not pending',
+      () async {
+        final sid = newId();
+        await h.outbox.enqueue('student.create', {
+          'id': sid,
+          'cardCode': 'ABCDEFGH',
+          'name': 'جديد',
+        });
+        await coordinator.start();
+        await coordinator.syncNow();
+        expect(await h.outbox.count(), 0);
+        final rows = await h.db.query('students');
+        expect(rows.single['pending'], 0);
+      },
+    );
+
+    test(
+      'P3-7: a rejected command leaves no phantom row (reset and re-pull)',
+      () async {
+        // The server knows no such student: student.patch is rejected not_found.
+        final ghost = newId();
+        await h.db.insert('students', {
+          'id': ghost,
+          'data': '{"name":"x"}',
+          'pending': 0,
+        });
+        await h.outbox.enqueue('student.patch', {
+          'id': ghost,
+          'fields': {'name': 'y'},
+        });
+        expect((await h.db.query('students')).single['pending'], 1);
+        await coordinator.start();
+        await coordinator.syncNow();
+        expect(await h.outbox.count(), 0);
+        expect(await h.db.query('students'), isEmpty);
+        expect(
+          (await h.db.query(LocalTables.commandLog)).single['status'],
+          'rejected',
+        );
+      },
+    );
+
+    test('a ChangeOp.unknown page shows up in the status stream', () async {
+      // Covered at the applier level; here the status reader reflects the flag.
+      await h.db.insert(LocalTables.syncState, {
+        'key': SyncStateKeys.updateRequired,
+        'value': '1',
+      });
+      final seen = <SyncStatus>[];
+      final sub = coordinator.status.listen(seen.add);
+      await coordinator.start();
+      await coordinator.syncNow();
+      await settle();
+      await sub.cancel();
+      expect(seen.any((s) => s.updateRequired), isTrue);
+    });
+  });
+}

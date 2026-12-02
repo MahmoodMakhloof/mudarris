@@ -13,6 +13,17 @@ const kCommandExpiry = Duration(days: 90);
 /// The one command type that is never expired and never dropped locally (P3-5).
 const kNeverExpireType = 'payment.record';
 
+/// `local_prefs` key prefix of the per-command photo-wait counter.
+const kPhotoGatePrefix = 'photo_gate:';
+
+/// Removes the photo-wait counter of [commandId] (photos ready, released, expired,
+/// dropped or superseded).
+Future<void> clearPhotoGate(DatabaseExecutor ex, String commandId) => ex.delete(
+  LocalTables.localPrefs,
+  where: 'key = ?',
+  whereArgs: ['$kPhotoGatePrefix$commandId'],
+);
+
 /// One outbox row. Implements the session layer's [PendingCommand] (payload is the
 /// stored JSON text).
 class OutboxEntry extends PendingCommand {
@@ -152,17 +163,20 @@ class Outbox implements SessionOutbox {
   /// Takes a quarantined command out of quarantine so it is sent again (attempts reset).
   /// Nothing else ever un-quarantines a command, a restart included.
   Future<void> release(String commandId) async {
-    await _db.update(
-      LocalTables.outbox,
-      {
-        'quarantined': 0,
-        'attempts': 0,
-        'raw_status': null,
-        'last_error': null,
-      },
-      where: 'command_id = ?',
-      whereArgs: [commandId],
-    );
+    await _db.transaction((tx) async {
+      await tx.update(
+        LocalTables.outbox,
+        {
+          'quarantined': 0,
+          'attempts': 0,
+          'raw_status': null,
+          'last_error': null,
+        },
+        where: 'command_id = ?',
+        whereArgs: [commandId],
+      );
+      await clearPhotoGate(tx, commandId);
+    });
     onChanged?.call();
   }
 
@@ -176,11 +190,13 @@ class Outbox implements SessionOutbox {
     )) {
       final e = OutboxEntry.fromRow(r);
       if (match(e)) {
-        n += await _db.delete(
+        final d = await _db.delete(
           LocalTables.outbox,
           where: 'seq = ? AND sent_at IS NULL',
           whereArgs: [e.seq],
         );
+        if (d > 0) await clearPhotoGate(_db, e.commandId);
+        n += d;
       }
     }
     if (n > 0) onChanged?.call();
@@ -194,6 +210,12 @@ class Outbox implements SessionOutbox {
     final cutoff = _now().subtract(kCommandExpiry).millisecondsSinceEpoch;
     final nowMs = _now().millisecondsSinceEpoch;
     final n = await _db.transaction((tx) async {
+      await tx.rawDelete(
+        'DELETE FROM ${LocalTables.localPrefs} WHERE key IN '
+        "(SELECT '$kPhotoGatePrefix' || command_id FROM ${LocalTables.outbox} "
+        'WHERE created_at < ? AND type != ?)',
+        [cutoff, kNeverExpireType],
+      );
       await tx.rawInsert(
         'INSERT OR IGNORE INTO ${LocalTables.commandLog} '
         '(command_id, type, payload, status, code, message, at, acknowledged) '

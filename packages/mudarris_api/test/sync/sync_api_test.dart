@@ -317,7 +317,7 @@ void main() {
     );
 
     test(
-      'an unknown op or entity still parses (the applier skips it, the cursor advances)',
+      'an unknown op or entity still parses (an unknown op holds the cursor and asks for an update; an unknown entity is skipped)',
       () {
         final c = Change.fromJson({
           'seq': 5,

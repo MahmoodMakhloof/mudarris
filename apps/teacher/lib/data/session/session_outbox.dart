@@ -67,6 +67,11 @@ class SqlSessionOutbox implements SessionOutbox {
       'FROM ${LocalTables.outbox} ORDER BY seq',
       [at.millisecondsSinceEpoch],
     );
+    await tx.delete(
+      LocalTables.localPrefs,
+      where: 'key LIKE ?',
+      whereArgs: ['photo_gate:%'],
+    );
     return tx.delete(LocalTables.outbox);
   });
 }

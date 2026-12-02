@@ -7,7 +7,10 @@ enum ChangeOp {
   /// `data` is null: remove the local row.
   delete,
 
-  /// An op this client does not know: skip it (the cursor still advances).
+  /// An op this client does not know. The client must NOT apply any of the page and
+  /// must NOT advance the cursor: it holds at its cursor and asks the user to update
+  /// the app (skipping it would lose the change for good). Unknown *entity* names are
+  /// different: those entries are skipped and the cursor advances.
   unknown,
 }
 

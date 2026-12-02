@@ -11,6 +11,7 @@ import '../../data/session/pin_lock.dart';
 import '../../data/session/session_outbox.dart';
 import '../../data/session/session_store.dart';
 import '../../data/session/token_manager.dart';
+import '../../data/sync/outbox.dart';
 
 // ------------------------------------------------------------------------ states
 
@@ -182,7 +183,7 @@ class AuthCubit extends Cubit<AuthState> {
        _pin = pin,
        _openDb = openDb,
        _deviceName = deviceName,
-       _outboxFor = outboxFor ?? SqlSessionOutbox.new,
+       _outboxFor = outboxFor ?? ((db) => Outbox(db)),
        _clock = clock ?? DateTime.now,
        _monotonic = monotonic ?? _defaultMonotonic,
        super(const AuthStarting()) {
