@@ -50,11 +50,13 @@ export class AuthService {
 
   /**
    * Creates tenant, profile, owner user and membership in one transaction. Turnstile (when enabled)
-   * is checked before the argon2 hash (SignupThrottleGuard has already run). With `slug`, claimSlug
+   * is checked before the argon2 hash (SignupThrottleGuard has already run), but ONLY when the caller passes
+   * `captcha` (the web route does; the in-app route cannot render Turnstile and passes none: Ruling P5-SIGNUP). With `slug`, claimSlug
    * runs in the same READ COMMITTED transaction; slug_taken aborts it, so nothing is created.
    */
-  async signup(input: SignupInput, captcha: { turnstileToken?: string; ip: string } = { ip: 'unknown' }) {
+  async signup(input: SignupInput, captcha?: { turnstileToken?: string; ip: string }) {
     if (
+      captcha &&
       this.env.TURNSTILE_ENABLED &&
       !(captcha.turnstileToken && (await this.turnstile.verify(captcha.turnstileToken, captcha.ip)))
     ) {

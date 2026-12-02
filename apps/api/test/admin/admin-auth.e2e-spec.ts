@@ -269,6 +269,13 @@ describe('platform admin auth (/admin/auth/*) and create-admin', () => {
       expect(rows).toEqual([{ action: 'admin.login_failed', data: { email: EMAIL } }]);
     });
 
+    it('A-M6: the email in the admin.login_failed audit row is truncated to 64 chars', async () => {
+      const long = `${'a'.repeat(200)}@mail.com`;
+      await login({ email: long, password: PASSWORD, totp: '000000' }).expect(401);
+      const { rows } = await tdb.owner.query(`select data from audit_log where action = 'admin.login_failed'`);
+      expect(rows[0].data.email).toBe('a'.repeat(64));
+    });
+
     it('a disabled admin cannot log in (same 401)', async () => {
       const secret = await createAdmin();
       await tdb.owner.query(`update platform_admins set status = 'disabled'`);

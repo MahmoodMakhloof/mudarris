@@ -31,13 +31,15 @@ export class PublicPageController {
   }
 
   /**
-   * The public teacher page: `{kind:'page', ...}`, or `{kind:'moved', slug}` for an old slug. No IP limit
-   * (ISR fronts it). A slug failing the format is 404 before any DB read. Sub-paths
+   * The public teacher page: `{kind:'page', ...}`, or `{kind:'moved', slug}` for an old slug. 300 calls per
+   * minute per client IP (ISR fronts it, but the API is public). A slug failing the format is 404 before any DB read. Sub-paths
    * (`/registration-form`, `/registrations`, `/media/:kind`) are separate routes.
    */
   @Public()
   @Get('t/:slug')
-  page(@Param('slug') slug: string) {
+  async page(@Param('slug') slug: string, @Req() req: { ip?: string }) {
+    if (await this.limiter.hit(`pubpage:ip:${ipBucket(req.ip ?? 'unknown')}`, 300, 60_000))
+      throw rateLimited('Too many page requests from this address');
     return this.pages.page(slug);
   }
 
@@ -57,7 +59,15 @@ export class PublicPageController {
    */
   @Public()
   @Get('t/:slug/media/:kind')
-  async mediaFile(@Param('slug') slug: string, @Param('kind') kind: string, @Query('v') v: unknown, @Res() res: Response) {
+  async mediaFile(
+    @Param('slug') slug: string,
+    @Param('kind') kind: string,
+    @Query('v') v: unknown,
+    @Req() req: { ip?: string },
+    @Res() res: Response,
+  ) {
+    if (await this.limiter.hit(`pubmedia:ip:${ipBucket(req.ip ?? 'unknown')}`, 300, 60_000))
+      throw rateLimited('Too many media requests from this address');
     const m = isMediaKind(kind) ? await this.media.readPublic(slug, kind) : null;
     if (!m) throw apiError(404, 'not_found', 'Not found');
     res.set({

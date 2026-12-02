@@ -87,8 +87,8 @@ const tenantView = (r: TenantRow) => ({
   lastActivityAt: iso(r.last_activity_at),
 });
 
-/** Audit data keys that could hold a credential. Nothing writes such keys today; this is defence in depth. */
-const SECRET_KEY_RE = /password|secret|token|otp|hash|hmac|cookie|authorization/i;
+/** Audit data keys that could hold a credential. Nothing writes such keys today; this is defence in depth. It also hides exam answer keys (correctOptions, acceptedAnswers) at any depth. */
+const SECRET_KEY_RE = /password|secret|token|otp|hash|hmac|cookie|authorization|correctOptions|acceptedAnswers/i;
 export function redactSecrets(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(redactSecrets);
   if (v && typeof v === 'object') {

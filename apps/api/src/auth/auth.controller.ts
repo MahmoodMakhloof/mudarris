@@ -26,9 +26,9 @@ export const signupSchema = z.object({
   acceptTerms: z.literal(true),
   /** Optional page address, same rule as PUT /profile/slug. */
   slug: slugRule.optional(),
-  /** Required (and verified) only when TURNSTILE_ENABLED. */
-  turnstileToken: z.string().max(4096).optional(),
 });
+/** Web signup adds the Turnstile token (required and verified only when TURNSTILE_ENABLED). The in-app route has none. */
+export const webSignupSchema = signupSchema.extend({ turnstileToken: z.string().max(4096).optional() });
 export const loginSchema = z.object({ email, password: z.string().min(1).max(200), deviceName });
 const tokenSchema = z.object({ refreshToken: z.string().min(1).max(200) });
 /** Logout may also name this device's FCM token, so the signed-out phone stops getting staff pushes. */
@@ -46,12 +46,16 @@ export class AuthController {
   @Public()
   @Post('signup')
   @UseGuards(SignupThrottleGuard)
-  signup(@Body() body: unknown, @Req() req: { ip?: string }) {
+  signup(@Body() body: unknown) {
+    // In-app signup: no Turnstile (Ruling P5-SIGNUP); SignupThrottleGuard is its abuse limit.
     const b = parseBody(signupSchema, body);
-    return this.auth.signup(
-      { email: b.email, password: b.password, displayName: b.displayName, teacherName: b.teacherName, slug: b.slug },
-      { turnstileToken: b.turnstileToken, ip: req.ip ?? 'unknown' },
-    );
+    return this.auth.signup({
+      email: b.email,
+      password: b.password,
+      displayName: b.displayName,
+      teacherName: b.teacherName,
+      slug: b.slug,
+    });
   }
 
   @Public()

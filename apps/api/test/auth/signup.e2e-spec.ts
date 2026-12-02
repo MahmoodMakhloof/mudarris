@@ -53,6 +53,8 @@ describe('signup hardening: terms, slug at signup, Turnstile', () => {
   });
   const signup = (body: object, a: INestApplication = app) =>
     request(a.getHttpServer()).post('/auth/signup').set('X-Forwarded-For', freshIp()).send(body);
+  const webSignup = (body: object, a: INestApplication = app, ip: string = freshIp()) =>
+    request(a.getHttpServer()).post('/auth/web/signup').set('X-Forwarded-For', ip).set('x-mudarris-csrf', '1').send(body);
   const userExists = async (email: string) =>
     (await tdb.owner.query('select 1 from staff_users where email = $1', [email])).rowCount === 1;
   const counts = async () =>
@@ -130,8 +132,8 @@ describe('signup hardening: terms, slug at signup, Turnstile', () => {
     expect(await counts()).toEqual({ t: 0, u: 0, m: 0 });
   });
 
-  it('rejects an over-long turnstileToken with 400', async () => {
-    expect((await signup(base('a@mail.com', { turnstileToken: 'x'.repeat(4097) }))).status).toBe(400);
+  it('rejects an over-long turnstileToken with 400 on the web route', async () => {
+    expect((await webSignup(base('a@mail.com', { turnstileToken: 'x'.repeat(4097) }))).status).toBe(400);
   });
 
   it('Turnstile disabled: no token needed and the verifier is not called', async () => {
@@ -141,13 +143,13 @@ describe('signup hardening: terms, slug at signup, Turnstile', () => {
 
   it('Turnstile enabled: a failed or missing token -> 403 captcha_failed and no staff_users row', async () => {
     turnstileResult = false;
-    const bad = await signup(base('a@mail.com', { turnstileToken: 'tok' }), tApp);
+    const bad = await webSignup(base('a@mail.com', { turnstileToken: 'tok' }), tApp);
     expect(bad.status).toBe(403);
     expect(bad.body.error.code).toBe('captcha_failed');
     expect(verifyCalls).toEqual([{ token: 'tok', ip: expect.stringMatching(/^10\.70\./) }]);
 
     turnstileResult = true;
-    const missing = await signup(base('a@mail.com'), tApp);
+    const missing = await webSignup(base('a@mail.com'), tApp);
     expect(missing.status).toBe(403);
     expect(missing.body.error.code).toBe('captcha_failed');
     expect(verifyCalls).toHaveLength(1);
@@ -156,8 +158,8 @@ describe('signup hardening: terms, slug at signup, Turnstile', () => {
     expect(await counts()).toEqual({ t: 0, u: 0, m: 0 });
   });
 
-  it('Turnstile enabled: a valid token signs up', async () => {
-    const r = await signup(base('a@mail.com', { turnstileToken: 'good' }), tApp);
+  it('Turnstile enabled: a valid token signs up on the web route', async () => {
+    const r = await webSignup(base('a@mail.com', { turnstileToken: 'good' }), tApp);
     expect(r.status).toBe(201);
     expect(await userExists('a@mail.com')).toBe(true);
   });
@@ -165,10 +167,21 @@ describe('signup hardening: terms, slug at signup, Turnstile', () => {
   it('Turnstile runs after the signup throttle: the 6th signup from one IP is 429 and never reaches the verifier', async () => {
     turnstileResult = false;
     const send = () =>
-      request(tApp.getHttpServer()).post('/auth/signup').set('X-Forwarded-For', '10.99.0.1').send(base('x@mail.com', { turnstileToken: 'tok' }));
+      webSignup(base('x@mail.com', { turnstileToken: 'tok' }), tApp, '10.99.0.1');
     for (let i = 0; i < 5; i++) expect((await send()).status).toBe(403);
     expect(verifyCalls).toHaveLength(5);
     expect((await send()).status).toBe(429);
     expect(verifyCalls).toHaveLength(5);
+  });
+
+  it('Ruling P5-SIGNUP: in-app /auth/signup needs no Turnstile even when enabled (still needs acceptTerms and the throttle)', async () => {
+    turnstileResult = false;
+    const r = await signup(base('app@mail.com'), tApp);
+    expect(r.status).toBe(201);
+    expect(verifyCalls).toEqual([]);
+    expect((await signup(base('app2@mail.com', { acceptTerms: false }), tApp)).status).toBe(400);
+    const send = () => request(tApp.getHttpServer()).post('/auth/signup').set('X-Forwarded-For', '10.99.0.2').send(base('y@mail.com', { acceptTerms: false }));
+    for (let i = 0; i < 5; i++) expect((await send()).status).toBe(400);
+    expect((await send()).status).toBe(429);
   });
 });

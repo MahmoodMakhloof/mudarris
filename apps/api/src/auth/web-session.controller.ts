@@ -4,7 +4,7 @@ import type { Response } from 'express';
 import { apiError } from '../common/api-error';
 import { parseBody } from '../common/validate';
 import { ENV, type Env } from '../config/env.module';
-import { loginSchema, signupSchema } from './auth.controller';
+import { loginSchema, webSignupSchema } from './auth.controller';
 import { AuthService } from './auth.service';
 import { CsrfGuard } from './csrf.guard';
 import { LoginThrottleGuard } from './login-throttle.guard';
@@ -54,7 +54,7 @@ export class WebSessionController {
   @Post('signup')
   @UseGuards(CsrfGuard, SignupThrottleGuard)
   async signup(@Body() body: unknown, @Req() req: WebRequest, @Res({ passthrough: true }) res: Response) {
-    const b = parseBody(signupSchema, body);
+    const b = parseBody(webSignupSchema, body);
     const s = await this.auth.signup(
       { email: b.email, password: b.password, displayName: b.displayName, teacherName: b.teacherName, slug: b.slug },
       { turnstileToken: b.turnstileToken, ip: req.ip ?? 'unknown' },

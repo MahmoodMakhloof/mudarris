@@ -241,11 +241,11 @@ describe('platform admin tenants (/admin/stats, /admin/tenants*)', () => {
     const { a } = await seed();
     await tdb.owner.query(
       `insert into audit_log(id, tenant_id, actor_type, action, entity, data)
-       values ($1, $2, 'system', 'retention.pruned', 'retention', '{"refreshToken":"t","nested":{"password":"p","codeHash":"h","ok":1}}')`,
+       values ($1, $2, 'system', 'retention.pruned', 'retention', '{"refreshToken":"t","nested":{"password":"p","codeHash":"h","ok":1,"list":[{"correctOptions":[1],"acceptedAnswers":["x"],"n":2}]}}')`,
       [randomUUID(), a.tenantId],
     );
     const r = await http().get(`/admin/tenants/${a.tenantId}/audit?limit=1`).set(bearer(token));
-    expect(r.body.items[0].data).toEqual({ refreshToken: '[redacted]', nested: { password: '[redacted]', codeHash: '[redacted]', ok: 1 } });
+    expect(r.body.items[0].data).toEqual({ refreshToken: '[redacted]', nested: { password: '[redacted]', codeHash: '[redacted]', ok: 1, list: [{ correctOptions: '[redacted]', acceptedAnswers: '[redacted]', n: 2 }] } });
   });
 
   it('GET /admin/stats counts match the seed; staff tokens and no token are 401', async () => {

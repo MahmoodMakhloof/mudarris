@@ -132,7 +132,7 @@ export class AdminAuthService {
       actorId: null,
       action: 'admin.login_failed',
       entity: 'platform_admin',
-      data: { email },
+      data: { email: email.slice(0, 64) },
     });
     return invalidCredentials();
   }

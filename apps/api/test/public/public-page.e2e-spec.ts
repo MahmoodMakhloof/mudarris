@@ -244,4 +244,14 @@ describe('GET /public/t/:slug and GET /public/sitemap', () => {
     const r = await http().get('/public/sitemap');
     expect([r.status, r.body.error?.code]).toEqual([429, 'rate_limited']);
   });
+
+  it('the 301st page call and the 301st media call in a minute from one IP are 429 rate_limited (envelope)', async () => {
+    for (let i = 0; i < 300; i++) await http().get('/public/t/no-such-slug');
+    const page = await http().get('/public/t/no-such-slug');
+    expect([page.status, page.body.error?.code]).toEqual([429, 'rate_limited']);
+    expect(typeof page.body.error.message).toBe('string');
+    for (let i = 0; i < 300; i++) await http().get('/public/t/no-such-slug/media/logo');
+    const media = await http().get('/public/t/no-such-slug/media/logo');
+    expect([media.status, media.body.error?.code]).toEqual([429, 'rate_limited']);
+  }, 60_000);
 });
