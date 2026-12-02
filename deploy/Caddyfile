@@ -1,6 +1,43 @@
-# API_DOMAIN defaults to the production host (automatic TLS). For a local run use API_DOMAIN=http://localhost
-# (explicit http:// disables TLS).
+# API_DOMAIN / WEB_DOMAIN default to the production hosts (automatic TLS). For a local run use
+# API_DOMAIN=http://localhost:8081 and WEB_DOMAIN=http://localhost:8080 (explicit http:// disables TLS).
+#
+# Headers: Next.js sets HSTS, CSP, Referrer-Policy etc. for the web routes (apps/web/src/lib/security-headers.ts).
+# Do NOT add Strict-Transport-Security or Content-Security-Policy here, or browsers get duplicate headers.
+#
+# Client IP: there is deliberately NO `trusted_proxies` / `servers { trusted_proxies }` setting. Caddy faces the public
+# internet directly, so it overwrites any client-supplied X-Forwarded-For with the real peer address. The web
+# /web-api/revalidate limiter keys on the first X-Forwarded-For entry, so trusting client-sent values would let anyone
+# dodge it. Only add trusted_proxies if a CDN (e.g. Cloudflare) is put in front, and then list only its ranges.
 {$API_DOMAIN:api.mudarris.online} {
 	encode gzip
+	# Teacher logo/cover uploads: same cap as the API (MEDIA_BODY_LIMIT 1536kb = 1572864 bytes, apps/api).
+	request_body /profile/media {
+		max_size 1572864
+	}
 	reverse_proxy api:3000
+}
+
+{$WEB_DOMAIN:mudarris.online} {
+	encode zstd gzip
+	# Browser calls to /api/* reach the API with the prefix stripped (the web refresh cookie path is /api/auth/web).
+	handle_path /api/* {
+		request_body /profile/media {
+			max_size 1572864
+		}
+		reverse_proxy api:3000
+	}
+	handle /downloads/* {
+		root * /srv
+		header /downloads/*.apk Content-Type application/vnd.android.package-archive
+		header /downloads/*.apk Content-Disposition attachment
+		header /downloads/manifest.json Cache-Control "no-cache"
+		file_server
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+}
+
+www.{$WEB_DOMAIN:mudarris.online} {
+	redir https://{$WEB_DOMAIN:mudarris.online}{uri} permanent
 }

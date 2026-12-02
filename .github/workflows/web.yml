@@ -2,9 +2,9 @@ name: web
 
 on:
   push:
-    paths: ["apps/web/**", "packages/**", ".github/workflows/web.yml", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
+    paths: ["apps/web/**", "packages/**", "deploy/**", ".github/workflows/web.yml", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
   pull_request:
-    paths: ["apps/web/**", "packages/**", ".github/workflows/web.yml", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
+    paths: ["apps/web/**", "packages/**", "deploy/**", ".github/workflows/web.yml", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
 
 jobs:
   web:
@@ -25,6 +25,13 @@ jobs:
       - run: pnpm -C apps/web typecheck
       - run: pnpm -C apps/web test
       - run: pnpm -C apps/web build
+      - name: deploy files (static checks)
+        run: |
+          bash -n deploy/smoke.sh
+          cp deploy/.env.example deploy/.env
+          docker compose -f deploy/docker-compose.yml config -q
+          docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml config -q
+          rm deploy/.env
       - name: e2e (Chromium headless shell only)
         run: pnpm -C apps/web exec playwright install --only-shell chromium && pnpm -C apps/web e2e
       - uses: actions/upload-artifact@v4

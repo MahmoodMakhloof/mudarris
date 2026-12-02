@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Smoke test: ./deploy/smoke.sh <base-url>   e.g. http://localhost or https://api.mudarris.online
+# Smoke test: ./deploy/smoke.sh <base-url>   e.g. http://localhost:8081 or https://api.mudarris.online
+# With WEB_BASE set (e.g. https://mudarris.online or http://localhost:8080) the web routing checks run too.
 # With SMOKE_EMAIL and SMOKE_PASSWORD set, the signup step is skipped and the run logs in as that pre-created
 # smoke tenant's owner (needed in production: Turnstile blocks scripted signup). See docs/RUNBOOK.md.
 set -uo pipefail
@@ -103,5 +104,30 @@ call "password reset request" 202 "${J[@]}" -X POST "$BASE/auth/password-reset/r
 [ "$(jq -r '.status' <<<"$BODY")" = sent ] || bad "password reset request body" "$BODY"
 
 call "unauthenticated students rejected" 401 "$BASE/students" || true
+
+# Web (Phase 5): only when WEB_BASE is set. Checks the Caddy routing: web app, /api prefix strip, downloads, www redirect.
+if [ -n "${WEB_BASE:-}" ]; then
+  WB="${WEB_BASE%/}"
+  call "web healthz" 200 "$WB/healthz" || true
+  hdrs=$(curl -sS -m 15 -D - -o /dev/null "$WB/" | tr -d '\r'); wcode=$(head -n1 <<<"$hdrs" | awk '{print $2}')
+  if [ "$wcode" = 200 ] && grep -qi '^content-security-policy:' <<<"$hdrs"; then ok "web home (200, CSP present)"
+  else bad "web home" "status $wcode or no content-security-policy header"; fi
+  call "web /api prefix strip (/api/health)" 200 "$WB/api/health" || true
+  rp=$(curl -sS -m 15 -D - -o /dev/null "$WB/reset-password" | tr -d '\r' | grep -i '^referrer-policy:' | awk '{print tolower($2)}')
+  if [ "$rp" = no-referrer ]; then ok "reset-password referrer-policy"; else bad "reset-password referrer-policy" "got '$rp'"; fi
+  dcode=$(curl -sS -m 15 -o /dev/null -w '%{http_code}' "$WB/downloads/manifest.json")
+  case "$dcode" in
+    200) ok "downloads manifest" ;;
+    404) echo "WARN downloads/manifest.json not published yet (404)" ;;
+    *) bad "downloads manifest" "status $dcode" ;;
+  esac
+  case "$WB" in
+    http://localhost*|http://127.0.0.1*) echo "SKIP www redirect (local http)" ;;
+    *)
+      host="${WB#*://}"
+      wc=$(curl -sS -m 15 -o /dev/null -w '%{http_code}' "https://www.$host/")
+      if [ "$wc" = 301 ]; then ok "www redirect"; else bad "www redirect" "status $wc (want 301)"; fi ;;
+  esac
+fi
 
 if [ "$fail" = 0 ]; then echo "SMOKE PASSED ($BASE)"; else echo "SMOKE FAILED ($BASE)"; exit 1; fi

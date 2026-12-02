@@ -87,6 +87,21 @@ services:
       redis:
         condition: service_healthy
 
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    image: mudarris-web:${WEB_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      # web -> api stays on the compose network; browsers reach the API through Caddy at ${APP_WEB_URL}/api.
+      API_INTERNAL_URL: http://api:3000
+      SITE_URL: ${APP_WEB_URL:-https://mudarris.online}
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+      DEMO_SLUG: ${DEMO_SLUG:-}
+    depends_on:
+      - api
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
@@ -95,12 +110,15 @@ services:
       - "${HTTPS_PORT:-443}:443"
     environment:
       API_DOMAIN: ${API_DOMAIN:-api.mudarris.online}
+      WEB_DOMAIN: ${WEB_DOMAIN:-mudarris.online}
     volumes:
+      - ./downloads:/srv/downloads:ro
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddydata:/data
       - caddyconfig:/config
     depends_on:
       - api
+      - web
 
 volumes:
   pgdata:

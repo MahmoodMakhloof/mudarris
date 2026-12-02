@@ -1,7 +1,7 @@
 # Mudarris API runbook
 
-Stack (`deploy/docker-compose.yml`): postgres:17, redis:7, a one-shot `migrate` service, `api`, and `caddy`
-(automatic TLS for `api.mudarris.online`). Image: `apps/api/Dockerfile` (node:22-alpine, non-root, `/health` healthcheck).
+Stack (`deploy/docker-compose.yml`): postgres:17, redis:7, a one-shot `migrate` service, `api`, `web` (Next.js) and `caddy`
+(automatic TLS for `mudarris.online`, `www` and `api.mudarris.online`). Image: `apps/api/Dockerfile` (node:22-alpine, non-root, `/health` healthcheck).
 
 ## First deploy
 1. Server with Docker + compose plugin, DNS `api.mudarris.online` pointing at it, ports 80/443 open.
@@ -63,6 +63,57 @@ cannot obtain. So the production smoke logs in as a dedicated, pre-created smoke
 
 Without `SMOKE_EMAIL`/`SMOKE_PASSWORD` the script signs up a fresh tenant (`acceptTerms:true`, no Turnstile token),
 which only works where `TURNSTILE_ENABLED=false` (local compose, staging).
+
+## Web (mudarris.online)
+- **DNS:** A records for `mudarris.online`, `www.mudarris.online` and `api.mudarris.online` pointing at the VPS (ports 80/443 open).
+  Caddy gets the certificates automatically; `www` redirects (301) to the apex.
+- **Env** (`deploy/.env`, see `.env.example`): `WEB_DOMAIN`, `APP_WEB_URL` (must equal the site origin exactly, it drives CSRF and
+  the cookie), `TURNSTILE_SITE_KEY`, `DEMO_SLUG`, `ADMIN_JWT_SECRET`, `WEB_COOKIE_PATH_PREFIX=/api`. The browser reaches the API at
+  `https://mudarris.online/api` (Caddy strips `/api`); the web container reaches it internally via `API_INTERNAL_URL=http://api:3000`.
+- **Image:** `apps/web/Dockerfile` (context = repo root, `Dockerfile.dockerignore` beside it). It does not rebuild Phase 0
+  packages (their outputs are committed), runs `pnpm -C apps/web build` (prebuild copies brand assets), and the runtime
+  stage ships standalone output, `.next/static`, `public` and the font folder the OG route reads. It runs as `node` on port 3000
+  with `HOSTNAME=0.0.0.0` and a `/healthz` healthcheck.
+- **Build and deploy:** `git pull && docker compose -f deploy/docker-compose.yml up -d --build web caddy` (add `api migrate` when
+  the API or migrations changed). Images are built on the VPS so native modules (`@resvg/resvg-js`) match its arch.
+- **Caddy:** do not add HSTS or CSP there (Next sets them). There is no `trusted_proxies`, on purpose, so Caddy overwrites a
+  client-supplied `X-Forwarded-For` (the `/web-api/revalidate` limiter keys on its first entry). If a CDN is added later, trust only
+  its ranges. `/api/profile/media` is capped at 1572864 bytes in Caddy, equal to the API's `MEDIA_BODY_LIMIT`.
+- **ISR cache:** the page cache is container-local (`.next` inside the `web` container) and rebuilt on every deploy; the
+  editor's save calls `/web-api/revalidate`. After launch, check cache growth caused by unknown slugs (every distinct
+  `/<random>` can store a cached 404): compare `docker compose exec web du -sh /app/apps/web/.next/server/app` after a day and
+  after a crawl; if it grows without bound, restart `web` (it is stateless) and add a rate limit or `revalidate = 0` for 404s.
+- **Local stack:** `API_DOMAIN=http://localhost:8081 WEB_DOMAIN=http://localhost:8080 APP_WEB_URL=http://localhost:8080` with
+  `-f deploy/docker-compose.yml -f deploy/docker-compose.local.yml`. Set `WEB_DEV_ORIGINS=http://localhost:8080` for the API.
+
+### Publishing APKs
+No restart needed (Caddy serves `deploy/downloads/` read-only at `/downloads/*`).
+1. Copy `mudarris-teacher-<ver>.apk` and `mudarris-family-<ver>.apk` into `deploy/downloads/`.
+2. Write `deploy/downloads/manifest.json` with the checksums, for example (run in `deploy/downloads/`, versions edited):
+```
+T=mudarris-teacher-1.0.0.apk; F=mudarris-family-1.0.0.apk
+jq -n --arg t "$T" --arg ts "$(sha256sum $T | cut -d' ' -f1)" --arg f "$F" --arg fs "$(sha256sum $F | cut -d' ' -f1)" \
+  '{teacher:{file:$t,sha256:$ts},family:{file:$f,sha256:$fs}}' > manifest.json
+```
+3. Check `curl -sI https://mudarris.online/downloads/manifest.json` (200, `cache-control: no-cache`) and that the `.apk` answers with
+   `application/vnd.android.package-archive` and `content-disposition: attachment`.
+
+### Turnstile
+Create the widget in the Cloudflare dashboard for the hostnames `mudarris.online` and `localhost`. Set `TURNSTILE_SITE_KEY`
+(web), `TURNSTILE_SECRET` and `TURNSTILE_ENABLED=true` (API) in `deploy/.env`, then `docker compose -f deploy/docker-compose.yml up -d api web`.
+With Turnstile on, run the smoke as the pre-created smoke tenant (see above).
+
+### VPS checklist (not run on the dev Mac: disk, preflight C8)
+1. `docker compose -f deploy/docker-compose.yml config -q` (fails on a missing variable).
+2. `docker compose -f deploy/docker-compose.yml up -d --build`; `docker compose ps` shows `web` healthy.
+3. `docker images mudarris-web` is under 250 MB; then `docker builder prune -f` if disk is tight.
+4. `WEB_BASE=https://mudarris.online deploy/smoke.sh https://api.mudarris.online` ends with `SMOKE PASSED`.
+5. Manual end to end: sign up at `/signup`; set slug, logo and accent in `/dashboard`; open `/<slug>` and register a student at
+   `/<slug>/register`; see the pending registration in `GET /api/sync/changes` as the owner; request a reset and open the
+   emailed `/reset-password#token=...` link; create an admin with the CLI, log in at `/admin`, suspend the tenant and see that
+   `/<slug>/register` shows closed. Confirm `/og/<slug>` returns a PNG (fonts and WASM present in the image).
+6. `curl -sI https://mudarris.online/ | grep -ci strict-transport-security` prints 1 (no duplicate HSTS/CSP from Caddy).
+7. Record the results in "Status".
 
 ## Web sessions (Phase 5)
 
@@ -312,6 +363,7 @@ unset in production = pg default 10).
 |---|---|
 | Image build, local compose, `smoke.sh` | Done 2026-11-29 (local) |
 | Local restore drill | Done 2026-11-29: `tenants` 3/3, `staff_users` 3/3, `students` 2/2 (prod vs scratch DB), PASS |
+| Web container, Caddy routes, compose local override | Written and statically checked (bash -n, vitest); image build, compose run, image size and manual end to end PENDING on the VPS (checklist under "Web (mudarris.online)") |
 | Staging VPS deploy + `smoke.sh https://api.mudarris.online` | PENDING: owner to provide server and DNS |
 | Manual push to a test Android device (real Firebase project) | PENDING: owner to provide the Firebase project |
 | Restore drill on the VPS | PENDING (same procedure as `restore.md` section 2, record result here) |

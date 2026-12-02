@@ -1,0 +1,12 @@
+**/node_modules
+**/.next
+**/.env
+**/.env.*
+!**/.env.example
+**/*.tsbuildinfo
+apps/web/e2e
+apps/web/playwright-report
+apps/web/test-results
+.git
+.superpowers
+docs
