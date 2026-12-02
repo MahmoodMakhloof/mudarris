@@ -26,7 +26,7 @@ export function emitCss(t: Tokens): string {
   const defaultAccent = t.teacherAccents[accentKeys[0]];
 
   // :root (light + scales)
-  const root: string[] = [':root {'];
+  const root: string[] = [':root {', '  color-scheme: light;'];
   root.push(...colorVars(t.color.light, '  '));
   root.push(`  --md-accent: ${defaultAccent.color};`);
   root.push(`  --md-on-accent: ${defaultAccent.on};`);
@@ -56,12 +56,13 @@ export function emitCss(t: Tokens): string {
     [
       '@media (prefers-color-scheme: dark) {',
       '  :root:not([data-theme="light"]) {',
+      '    color-scheme: dark;',
       ...colorVars(t.color.dark, '    '),
       '  }',
       '}',
     ].join('\n'),
   );
-  out.push([':root[data-theme="dark"] {', ...colorVars(t.color.dark, '  '), '}'].join('\n'));
+  out.push([':root[data-theme="dark"] {', '  color-scheme: dark;', ...colorVars(t.color.dark, '  '), '}'].join('\n'));
 
   // accents
   out.push(

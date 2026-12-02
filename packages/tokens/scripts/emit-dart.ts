@@ -99,7 +99,7 @@ export function emitDart(t: Tokens, extras: { shaddaPath?: string } = {}): strin
     const family = FAMILY[fam];
     if (!family) throw new Error(`emit-dart: no Dart family name for ${fam}`);
     o.push(
-      `  static const ${k} = TextStyle(\n    fontFamily: '${family}',\n    fontSize: ${num(s.size)},\n    height: ${num(s.lineHeight)},\n    letterSpacing: ${num(s.letterSpacing)},\n    fontWeight: FontWeight.w${s.weight},\n  );`,
+      `  static const ${k} = TextStyle(\n    fontFamily: '${family}',\n    package: 'mudarris_design',\n    fontSize: ${num(s.size)},\n    height: ${num(s.lineHeight)},\n    letterSpacing: ${num(s.letterSpacing)},\n    fontWeight: FontWeight.w${s.weight},\n  );`,
     );
   }
   o.push('}', '');

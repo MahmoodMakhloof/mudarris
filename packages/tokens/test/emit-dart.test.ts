@@ -25,6 +25,15 @@ describe('emitDart', () => {
     for (const s of styles) expect(s).toContain('letterSpacing: 0,');
   });
 
+  // Final review C1: fonts declared in the mudarris_design pubspec register in consumer
+  // apps as packages/mudarris_design/<Family>; a bare family silently falls back.
+  it('every MdType style is package-qualified (package: mudarris_design)', () => {
+    const type = dart.slice(dart.indexOf('abstract final class MdType'));
+    const styles = type.slice(0, type.indexOf('\n}\n')).split('TextStyle(').slice(1);
+    expect(styles).toHaveLength(Object.keys(tokens.type).length);
+    for (const s of styles) expect(s).toContain("package: 'mudarris_design',");
+  });
+
   it('moves alpha to the front (ARGB)', () => {
     expect(dart).toContain('Color(0x990A0A0B)');
     expect(dart).toContain('Color(0xB3000000)');

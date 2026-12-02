@@ -36,6 +36,16 @@ describe('emitCss', () => {
     for (const b of blocks) expect(b.slice(0, b.indexOf('}'))).toContain('letter-spacing: 0;');
   });
 
+  // Final review M4: native controls and scrollbars follow the theme.
+  it('declares color-scheme light on :root and dark in both dark rules', () => {
+    const root = css.slice(css.indexOf(':root {'), css.indexOf('}', css.indexOf(':root {')));
+    expect(root).toContain('color-scheme: light;');
+    const media = css.slice(css.indexOf(':root:not([data-theme="light"]) {'));
+    expect(media.slice(0, media.indexOf('}'))).toContain('color-scheme: dark;');
+    const forced = css.slice(css.indexOf(':root[data-theme="dark"] {'));
+    expect(forced.slice(0, forced.indexOf('}'))).toContain('color-scheme: dark;');
+  });
+
   it('theme block has the exact utility names', () => {
     const theme = css.slice(css.indexOf('@theme inline'));
     for (const n of [

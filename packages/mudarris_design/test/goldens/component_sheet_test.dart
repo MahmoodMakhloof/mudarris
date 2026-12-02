@@ -11,9 +11,14 @@ import 'package:mudarris_design/mudarris_design.dart';
 const _sheetSize = Size(390, 1600);
 
 Future<void> _loadFonts() async {
+  // Consumer apps see this package's fonts as packages/mudarris_design/<Family>
+  // (final review C1), and MdType names them that way, so register them so.
   final families = <String, List<String>>{
-    'ElMessiri': ['fonts/ElMessiri-SemiBold.ttf', 'fonts/ElMessiri-Bold.ttf'],
-    'IBMPlexSansArabic': [
+    'packages/mudarris_design/ElMessiri': [
+      'fonts/ElMessiri-SemiBold.ttf',
+      'fonts/ElMessiri-Bold.ttf',
+    ],
+    'packages/mudarris_design/IBMPlexSansArabic': [
       'fonts/IBMPlexSansArabic-Light.ttf',
       'fonts/IBMPlexSansArabic-Regular.ttf',
       'fonts/IBMPlexSansArabic-Medium.ttf',
@@ -140,24 +145,24 @@ class ComponentSheet extends StatelessWidget {
                   const MdStatCard(
                     caption: 'تحصيل نوفمبر',
                     value: '48,250 ج',
-                    badge: '٨٢٪ من المتوقع',
+                    badge: '82% من المتوقع',
                     progress: 0.82,
-                    footerStart: '٣٧ فاتورة متأخرة',
-                    footerEnd: '١٠,٦٠٠ ج متبقي',
+                    footerStart: '37 فاتورة متأخرة',
+                    footerEnd: '10,600 ج متبقي',
                   ),
                   heading('الصفوف والحالات'),
                   const MdListRow(
                     title: 'تالتة ثانوي – أ',
-                    subtitle: '٤:٠٠ م · سنتر النور · ٢٨ طالب',
+                    subtitle: '4:00 م – سنتر النور – 28 طالب',
                     trailing: MdPill(
-                      label: 'الحضور اتاخد ✓',
+                      label: 'الحضور اتاخد',
                       tone: MdPillTone.ok,
                     ),
                   ),
                   const SizedBox(height: 8),
                   const MdListRow(
                     title: 'تانية ثانوي – ب',
-                    subtitle: '٦:٣٠ م · أونلاين · ٣٤ طالب',
+                    subtitle: '6:30 م – أونلاين – 34 طالب',
                     leading: Icon(Icons.wifi_tethering, size: 22),
                     trailing: MdPill(
                       label: 'امسح الحضور',
@@ -167,7 +172,7 @@ class ComponentSheet extends StatelessWidget {
                   const SizedBox(height: 8),
                   const MdListRow(
                     title: 'امتحان الشهر – تالتة',
-                    subtitle: '٨:٠٠ م · ٦٢ طالب · ٢٠ سؤال',
+                    subtitle: '8:00 م – 62 طالب – 20 سؤال',
                     trailing: MdPill(
                       label: 'جاهز',
                       tone: MdPillTone.goldOutline,
@@ -179,7 +184,7 @@ class ComponentSheet extends StatelessWidget {
                     runSpacing: 6,
                     children: [
                       MdPill(label: 'عادي'),
-                      MdPill(label: 'مدفوعة ✓', tone: MdPillTone.ok),
+                      MdPill(label: 'مدفوعة', tone: MdPillTone.ok),
                       MdPill(label: 'متأخرة', tone: MdPillTone.warn),
                       MdPill(label: 'مميز', tone: MdPillTone.gold),
                       MdPill(label: 'جاهز', tone: MdPillTone.goldOutline),

@@ -9,7 +9,9 @@ import 'tokens.g.dart';
 /// `colorScheme.secondary` and `MdColors.accent`/`onAccent`; gold stays the
 /// primary colour.
 abstract final class MdTheme {
-  static const _uiFont = 'IBMPlexSansArabic';
+  /// The UI family, package-qualified (`packages/mudarris_design/...`) so it
+  /// resolves in consumer apps, where this package's fonts are registered.
+  static final _uiFont = MdType.body.fontFamily;
   static const _buttonHeight = 48.0;
   static const _focusWidth = 1.5;
 

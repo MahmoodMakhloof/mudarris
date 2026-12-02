@@ -163,7 +163,7 @@ void main() {
         _wrap(
           const MdListRow(
             title: 'تالتة ثانوي – أ',
-            subtitle: '٤:٠٠ م · سنتر النور',
+            subtitle: '4:00 م – سنتر النور',
             trailing: MdPill(label: 'جاهز'),
           ),
         ),
@@ -204,9 +204,9 @@ void main() {
   group('MdPill', () {
     testWidgets('ok tone uses the ok text colour', (tester) async {
       await tester.pumpWidget(
-        _wrap(const MdPill(label: 'مدفوعة ✓', tone: MdPillTone.ok)),
+        _wrap(const MdPill(label: 'مدفوعة', tone: MdPillTone.ok)),
       );
-      final text = tester.widget<Text>(find.text('مدفوعة ✓'));
+      final text = tester.widget<Text>(find.text('مدفوعة'));
       expect(text.style!.color, mdLight.ok);
     });
 
@@ -356,16 +356,16 @@ void main() {
           const MdStatCard(
             caption: 'تحصيل نوفمبر',
             value: '48,250 ج',
-            badge: '٨٢٪ من المتوقع',
+            badge: '82% من المتوقع',
             progress: 0.82,
-            footerStart: '٣٧ فاتورة متأخرة',
-            footerEnd: '١٠,٦٠٠ ج متبقي',
+            footerStart: '37 فاتورة متأخرة',
+            footerEnd: '10,600 ج متبقي',
           ),
         ),
       );
       expect(find.widgetWithText(MdGoldText, '48,250 ج'), findsOneWidget);
-      expect(find.text('٨٢٪ من المتوقع'), findsOneWidget);
-      expect(find.text('١٠,٦٠٠ ج متبقي'), findsOneWidget);
+      expect(find.text('82% من المتوقع'), findsOneWidget);
+      expect(find.text('10,600 ج متبقي'), findsOneWidget);
     });
 
     testWidgets('MdTextField shows label, hint and error', (tester) async {

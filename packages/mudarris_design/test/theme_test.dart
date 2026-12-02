@@ -24,11 +24,31 @@ void main() {
       expect(theme.colorScheme.primary, const Color(0xFFC9A45C));
     });
 
-    test('display text uses El Messiri, body uses IBM Plex Sans Arabic', () {
-      final t = MdTheme.light().textTheme;
-      expect(t.displayLarge!.fontFamily, 'ElMessiri');
-      expect(t.bodyMedium!.fontFamily, 'IBMPlexSansArabic');
+    // Final review C1: fonts declared in this package's pubspec register in
+    // consumer apps as `packages/mudarris_design/<Family>`; bare names fall
+    // back to the platform font in the Teacher and Family apps.
+    const display = 'packages/mudarris_design/ElMessiri';
+    const ui = 'packages/mudarris_design/IBMPlexSansArabic';
+
+    test('MdType families are package-qualified', () {
+      expect(MdType.body.fontFamily, ui);
+      expect(MdType.displayXl.fontFamily, display);
+      expect(MdType.label.fontFamily, ui);
     });
+
+    test(
+      'display text uses El Messiri, body and labels IBM Plex Sans Arabic',
+      () {
+        for (final theme in [MdTheme.light(), MdTheme.dark()]) {
+          final t = theme.textTheme;
+          expect(t.displayLarge!.fontFamily, display);
+          expect(t.bodyMedium!.fontFamily, ui);
+          // labelLarge is not built from MdType: it inherits ThemeData.fontFamily.
+          expect(t.labelLarge!.fontFamily, ui);
+          expect(theme.primaryTextTheme.labelLarge!.fontFamily, ui);
+        }
+      },
+    );
 
     test('material 3 and colour scheme mapping', () {
       for (final (theme, c) in [

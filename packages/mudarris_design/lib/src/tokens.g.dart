@@ -152,6 +152,7 @@ abstract final class MdMotion {
 abstract final class MdType {
   static const displayXl = TextStyle(
     fontFamily: 'ElMessiri',
+    package: 'mudarris_design',
     fontSize: 40,
     height: 1.2,
     letterSpacing: 0,
@@ -159,6 +160,7 @@ abstract final class MdType {
   );
   static const displayL = TextStyle(
     fontFamily: 'ElMessiri',
+    package: 'mudarris_design',
     fontSize: 34,
     height: 1.2,
     letterSpacing: 0,
@@ -166,6 +168,7 @@ abstract final class MdType {
   );
   static const titleL = TextStyle(
     fontFamily: 'ElMessiri',
+    package: 'mudarris_design',
     fontSize: 22,
     height: 1.3,
     letterSpacing: 0,
@@ -173,6 +176,7 @@ abstract final class MdType {
   );
   static const titleM = TextStyle(
     fontFamily: 'ElMessiri',
+    package: 'mudarris_design',
     fontSize: 16,
     height: 1.4,
     letterSpacing: 0,
@@ -180,6 +184,7 @@ abstract final class MdType {
   );
   static const bodyL = TextStyle(
     fontFamily: 'IBMPlexSansArabic',
+    package: 'mudarris_design',
     fontSize: 16,
     height: 1.7,
     letterSpacing: 0,
@@ -187,6 +192,7 @@ abstract final class MdType {
   );
   static const body = TextStyle(
     fontFamily: 'IBMPlexSansArabic',
+    package: 'mudarris_design',
     fontSize: 15,
     height: 1.6,
     letterSpacing: 0,
@@ -194,6 +200,7 @@ abstract final class MdType {
   );
   static const bodyStrong = TextStyle(
     fontFamily: 'IBMPlexSansArabic',
+    package: 'mudarris_design',
     fontSize: 15,
     height: 1.6,
     letterSpacing: 0,
@@ -201,6 +208,7 @@ abstract final class MdType {
   );
   static const bodyS = TextStyle(
     fontFamily: 'IBMPlexSansArabic',
+    package: 'mudarris_design',
     fontSize: 13,
     height: 1.6,
     letterSpacing: 0,
@@ -208,6 +216,7 @@ abstract final class MdType {
   );
   static const caption = TextStyle(
     fontFamily: 'IBMPlexSansArabic',
+    package: 'mudarris_design',
     fontSize: 12,
     height: 1.5,
     letterSpacing: 0,
@@ -215,6 +224,7 @@ abstract final class MdType {
   );
   static const label = TextStyle(
     fontFamily: 'IBMPlexSansArabic',
+    package: 'mudarris_design',
     fontSize: 11,
     height: 1.4,
     letterSpacing: 0,
