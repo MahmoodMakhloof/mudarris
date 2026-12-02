@@ -1,0 +1,17 @@
+{
+  "id": "0193a1b2-0000-7000-8000-000000000d01",
+  "studentId": "0193a1b2-0000-7000-8000-000000000101",
+  "invoiceId": "4a5b6c7d-8e9f-5a0b-9c1d-2e3f4a5b6c7d",
+  "month": "2026-11",
+  "kind": "payment",
+  "amount": "150.00",
+  "method": "cash",
+  "note": "دفع جزء",
+  "seenCollected": null,
+  "seenEventIds": null,
+  "restoresEventId": null,
+  "clientTs": "2026-11-15T09:29:58.000Z",
+  "effectiveTs": "2026-11-15T09:29:58.000Z",
+  "receivedAt": "2026-11-15T09:30:00.000Z",
+  "actorId": "0193a1b2-0000-7000-8000-000000000801"
+}

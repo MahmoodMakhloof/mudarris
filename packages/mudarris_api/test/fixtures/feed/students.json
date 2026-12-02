@@ -1,0 +1,25 @@
+{
+  "id": "0193a1b2-0000-7000-8000-000000000101",
+  "name": "يوسف أحمد محمود",
+  "cardCode": "7KQ2M9XA",
+  "phone": "01012345678",
+  "parentName": "أحمد محمود",
+  "parentPhone": "01112345678",
+  "groupId": "0193a1b2-0000-7000-8000-000000000201",
+  "discountType": "custom",
+  "discountValue": "50.00",
+  "discountIsPercent": false,
+  "exemptionReason": null,
+  "familyId": "0193a1b2-0000-7000-8000-000000000901",
+  "isPrivate": false,
+  "customMonthlyFee": null,
+  "privateSchedule": [
+    { "day": "saturday", "time": "16:30", "durationMinutes": 90, "location": "السنتر" },
+    { "day": "tuesday", "time": "18:00", "durationMinutes": 60 }
+  ],
+  "status": "active",
+  "notes": "يحتاج متابعة في الكسور",
+  "joinDate": "2026-09-15",
+  "deletedAt": null,
+  "updatedAt": "2026-11-30T08:12:45.123Z"
+}

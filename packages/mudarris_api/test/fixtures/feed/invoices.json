@@ -1,0 +1,27 @@
+{
+  "id": "4a5b6c7d-8e9f-5a0b-9c1d-2e3f4a5b6c7d",
+  "studentId": "0193a1b2-0000-7000-8000-000000000101",
+  "month": "2026-11",
+  "groupId": "0193a1b2-0000-7000-8000-000000000201",
+  "mode": "monthly",
+  "sessionCount": null,
+  "pricing": {
+    "mode": "monthly", "groupId": "0193a1b2-0000-7000-8000-000000000201", "unitPrice": "250.00", "halfMonth": false,
+    "calendarPercent": 100, "discount": { "type": "custom", "value": "50.00", "isPercent": false, "siblingPercent": "12.50" }
+  },
+  "gross": "250.00",
+  "discount": "50.00",
+  "adjustmentsTotal": "0.00",
+  "net": "200.00",
+  "collected": "150.00",
+  "overpaid": "0.00",
+  "remaining": "50.00",
+  "status": "partial",
+  "lastReopenTs": null,
+  "issuedOn": "2026-11-01",
+  "dueOn": "2026-11-30",
+  "origin": "job",
+  "cancelledAt": null,
+  "cancelReason": null,
+  "updatedAt": "2026-11-15T09:30:00.000Z"
+}

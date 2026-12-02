@@ -1,0 +1,16 @@
+{
+  "id": "0193a1b2-0000-7000-8000-000000000e01",
+  "studentId": "0193a1b2-0000-7000-8000-000000000101",
+  "invoiceId": "4a5b6c7d-8e9f-5a0b-9c1d-2e3f4a5b6c7d",
+  "kind": "voided_payment",
+  "amount": "100.00",
+  "paymentEventId": null,
+  "status": "resolved",
+  "resolution": "acknowledged",
+  "resolvedBy": "0193a1b2-0000-7000-8000-000000000800",
+  "resolvedAt": "2026-11-21T10:00:00.000Z",
+  "acknowledgedAmount": null,
+  "eventIds": ["0193a1b2-0000-7000-8000-000000000d02", "0193a1b2-0000-7000-8000-000000000d03"],
+  "acknowledgedEventIds": ["0193a1b2-0000-7000-8000-000000000d02", "0193a1b2-0000-7000-8000-000000000d03"],
+  "createdAt": "2026-11-20T18:00:00.000Z"
+}

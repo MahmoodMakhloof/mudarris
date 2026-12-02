@@ -1,0 +1,19 @@
+{
+  "id": "0193a1b2-0000-7000-8000-000000000201",
+  "name": "تالتة إعدادي - السبت",
+  "subject": "رياضيات",
+  "stage": "preparatory",
+  "gradeYear": "3rd_preparatory",
+  "schedule": [
+    { "day": "saturday", "time": "16:00", "durationMinutes": 120, "location": "قاعة ١" },
+    { "day": "wednesday", "time": "17:00", "durationMinutes": 120 }
+  ],
+  "maxStudents": 40,
+  "billingMode": "monthly",
+  "pricePerMonth": "250.00",
+  "pricePerSession": "0.00",
+  "isOnline": false,
+  "color": "#C9A227",
+  "sortOrder": 10,
+  "status": "active"
+}

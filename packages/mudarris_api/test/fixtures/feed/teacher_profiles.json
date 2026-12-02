@@ -1,0 +1,26 @@
+{
+  "id": "0193a1b2-0000-7000-8000-000000000002",
+  "displayName": "أحمد سامي",
+  "honorific": "mister",
+  "gender": "male",
+  "subjects": ["رياضيات"],
+  "gradesTaught": ["1st_preparatory", "2nd_preparatory", "3rd_preparatory"],
+  "timezone": "Africa/Cairo",
+  "currency": "EGP",
+  "contactPhone": "01012345670",
+  "slogan": "الرياضيات بسهولة",
+  "bio": null,
+  "registrationOpen": true,
+  "dailySummaryEnabled": true,
+  "dailySummaryHour": 21,
+  "quietHoursStart": 23,
+  "quietHoursEnd": 7,
+  "billing": {
+    "mode": "monthly",
+    "billDay": 1,
+    "halfMonthThreshold": 15,
+    "graceDays": 5,
+    "siblingDiscountPercent": "12.50",
+    "exemptionReasons": [ { "key": "orphan", "label": "يتيم" }, { "key": "teacher_child", "label": "ابن مدرس" } ]
+  }
+}

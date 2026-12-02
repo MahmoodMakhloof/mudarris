@@ -1,0 +1,17 @@
+{
+  "id": "0193a1b2-0000-7000-8000-000000000c01",
+  "invoiceId": "4a5b6c7d-8e9f-5a0b-9c1d-2e3f4a5b6c7d",
+  "studentId": "0193a1b2-0000-7000-8000-000000000101",
+  "month": "2026-11",
+  "kind": "rules",
+  "delta": "-25.00",
+  "proposedGross": "250.00",
+  "proposedDiscount": "75.00",
+  "reason": "student_changed",
+  "note": null,
+  "status": "proposed",
+  "createdBy": null,
+  "decidedBy": null,
+  "decidedAt": null,
+  "createdAt": "2026-11-20T11:00:00.000Z"
+}

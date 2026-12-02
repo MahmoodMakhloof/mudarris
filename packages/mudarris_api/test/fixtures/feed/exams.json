@@ -1,0 +1,34 @@
+{
+  "id": "0193a1b2-0000-7000-8000-000000000501",
+  "groupId": "0193a1b2-0000-7000-8000-000000000201",
+  "kind": "online",
+  "title": "امتحان الشهر - نوفمبر",
+  "subject": "رياضيات",
+  "term": "term1",
+  "examDate": "2026-11-29",
+  "durationMinutes": 45,
+  "shuffleQuestions": true,
+  "shuffleOptions": true,
+  "allowBack": false,
+  "questionsPerStudent": 10,
+  "essaysPerStudent": null,
+  "participantStudentIds": [],
+  "smartStudents": [
+    { "studentId": "0193a1b2-0000-7000-8000-000000000101", "hardCount": null },
+    { "studentId": "0193a1b2-0000-7000-8000-000000000102", "hardCount": 3 }
+  ],
+  "bonusStudentIds": [],
+  "showWrongAnswersStudentIds": ["0193a1b2-0000-7000-8000-000000000101"],
+  "essayGraders": [
+    { "staffId": "0193a1b2-0000-7000-8000-000000000801", "questionIds": ["6c3e1f52-9d0a-5b7e-8f41-2a6d9c0b1e73"] }
+  ],
+  "status": "finished",
+  "questionsHash": "53528a0f5ab6d3564ffa6d0e392d664109c831afb8a5e7e42a94e79c42e79827",
+  "essaysHash": "1015ae847a1cbe362942c581f3c795f8c4e4705b0d78e31ef03e87a4cddb2396",
+  "questionCount": 12,
+  "essayCount": 1,
+  "bonusCount": 1,
+  "marksPool": "15.00",
+  "createdAt": "2026-11-20T10:00:00.000Z",
+  "updatedAt": "2026-11-29T12:46:10.512Z"
+}
