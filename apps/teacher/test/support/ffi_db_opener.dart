@@ -33,6 +33,7 @@ class FfiDbOpener implements DbOpener {
         version: schemaVersion,
         onCreate: createSchema,
         onUpgrade: upgradeSchema,
+        onDowngrade: refuseDowngrade,
         singleInstance: dir != null,
       ),
     );

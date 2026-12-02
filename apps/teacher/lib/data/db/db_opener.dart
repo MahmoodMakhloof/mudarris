@@ -1,4 +1,5 @@
 import 'dart:io' show File;
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:sqflite_sqlcipher/sqflite.dart';
@@ -22,6 +23,7 @@ class DbOpenResult {
     required this.db,
     required this.recoveredFromUnreadable,
     this.lostOutboxCount,
+    this.movedAsidePath,
   });
 
   final Database db;
@@ -34,6 +36,21 @@ class DbOpenResult {
   /// Unsent commands lost with the old file, when they could be counted. When the
   /// key is gone the outbox cannot be read, so this is null ("غير معروف").
   final int? lostOutboxCount;
+
+  /// Where the unreadable file went (`<file>.unreadable-<epochMs>`), when
+  /// [recoveredFromUnreadable] and there was a file to move.
+  final String? movedAsidePath;
+}
+
+/// A tenant DB file that exists but cannot be decrypted with the current key.
+/// Thrown by [SqlCipherDbOpener] for sqflite_sqlcipher's bare `open_failed`.
+class UnreadableDatabaseException implements Exception {
+  const UnreadableDatabaseException(this.path, this.cause);
+  final String path;
+  final Object cause;
+
+  @override
+  String toString() => 'UnreadableDatabaseException($path)';
 }
 
 final _tenantIdPattern = RegExp(r'^[A-Za-z0-9_-]+$');
@@ -52,7 +69,12 @@ String tenantDbPath(String directory, String tenantId) =>
 
 /// SQLITE_NOTADB (26): "file is not a database". This is what SQLCipher reports for
 /// a wrong or missing key, and SQLite for a file that is not a database at all.
+///
+/// Also [UnreadableDatabaseException]: on device, sqflite_sqlcipher 3.4.1 reports
+/// a wrong key only as `open_failed <path>` (no code, no text), and
+/// [SqlCipherDbOpener] classifies that from the file itself.
 bool isUnreadableDbError(Object e) {
+  if (e is UnreadableDatabaseException) return true;
   if (e is! DatabaseException) return false;
   final code = e.getResultCode();
   if (code != null && (code & 0xff) == 26) return true;
@@ -72,16 +94,18 @@ Future<DbOpenResult> openTenantDb(
       db: await _openAndProbe(o, tenantId),
       recoveredFromUnreadable: false,
     );
-  } on DatabaseException catch (e) {
+  } catch (e) {
+    // Key-store errors, I/O errors, downgrades: rethrown, the file is untouched.
     if (!isUnreadableDbError(e)) rethrow;
   }
   final epochMs = (clock ?? DateTime.now)().millisecondsSinceEpoch;
-  await o.moveAside(tenantId, epochMs);
+  final movedTo = await o.moveAside(tenantId, epochMs);
   return DbOpenResult(
     db: await _openAndProbe(o, tenantId),
     recoveredFromUnreadable: true,
     // The file was undecryptable, so its outbox could not be counted.
     lostOutboxCount: null,
+    movedAsidePath: movedTo,
   );
 }
 
@@ -95,6 +119,32 @@ Future<Database> _openAndProbe(DbOpener o, String tenantId) async {
     await db.close();
     rethrow;
   }
+}
+
+const _sqliteHeader = 'SQLite format 3\u0000';
+
+/// True when [path] exists, is non-empty and is not a plaintext SQLite file
+/// (no `SQLite format 3\0` header): i.e. an encrypted or foreign file that the
+/// current key could not open.
+Future<bool> isNonPlaintextDbFile(String path) async {
+  final f = File(path);
+  if (!await f.exists()) return false;
+  if (await f.length() == 0) return false;
+  final raf = await f.open();
+  try {
+    final head = await raf.read(16);
+    return !_startsWithHeader(head);
+  } finally {
+    await raf.close();
+  }
+}
+
+bool _startsWithHeader(Uint8List head) {
+  if (head.length < 16) return false;
+  for (var i = 0; i < 16; i++) {
+    if (head[i] != _sqliteHeader.codeUnitAt(i)) return false;
+  }
+  return true;
 }
 
 /// Moves `path` and its `-journal`, `-wal` and `-shm` siblings to
@@ -139,8 +189,19 @@ class SqlCipherDbOpener implements DbOpener {
   @override
   Future<Database> open(String tenantId) async {
     final path = await _path(tenantId);
+    // A key-store read error propagates from here: it is never "unreadable".
     final key = await _keys.getOrCreate('db_key_$tenantId');
-    return _openFn(path, password: _hex(key), version: schemaVersion);
+    try {
+      return await _openFn(path, password: _hex(key), version: schemaVersion);
+    } on DatabaseException catch (e) {
+      // sqflite_sqlcipher 3.4.1 turns SQLITE_NOTADB into a bare
+      // `open_failed <path>` (Android handleException, iOS .m), so classify by
+      // the file: present, non-empty and not plaintext SQLite = wrong key.
+      if (e.isOpenFailedError() && await isNonPlaintextDbFile(path)) {
+        throw UnreadableDatabaseException(path, e);
+      }
+      rethrow;
+    }
   }
 
   @override
@@ -158,6 +219,7 @@ Future<Database> _openSqlCipher(
   version: version,
   onCreate: createSchema,
   onUpgrade: upgradeSchema,
+  onDowngrade: refuseDowngrade,
 );
 
 String _hex(List<int> bytes) =>

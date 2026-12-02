@@ -1,9 +1,12 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 
+import '../secure/pbkdf2.dart';
 import '../secure/secure_kv.dart';
 
 /// The outcome of [PinLock.verify].
@@ -60,22 +63,38 @@ final class PinLockedOut extends PinResult {
 
 /// The optional app-lock PIN (4 to 6 digits).
 ///
-/// Only `sha256(salt + pin)` and its 16-byte random salt are stored, in secure
-/// storage; never the PIN. Five wrong tries in a row lock it out until a password
-/// login ([resetFailures]); the counter is persisted, so killing the app does not
+/// Ruling P3-PIN: the PIN is stored only as one versioned record in secure
+/// storage, `v2$pbkdf2-sha256$<iterations>$<salt b64>$<hash b64>`
+/// (PBKDF2-HMAC-SHA256, 210000 iterations, 16-byte random salt, 32-byte hash);
+/// never the PIN. One write, so a crash cannot pair a salt with another hash.
+/// The old Task 12 form (`pin_hash` = hex `sha256(salt + pin)`, salt in
+/// `pin_salt`) still verifies and is rewritten as v2 on the next right PIN.
+///
+/// Five wrong tries in a row lock it out until a password login
+/// ([resetFailures]); the counter is persisted, so killing the app does not
 /// reset it.
 class PinLock {
-  PinLock(this._kv, {Random? random}) : _random = random ?? Random.secure();
+  PinLock(this._kv, {Random? random, this.iterations = defaultIterations})
+    : _random = random ?? Random.secure();
 
   final SecureKv _kv;
   final Random _random;
 
+  /// PBKDF2 cost for records written by this instance (a stored record carries
+  /// its own count, so verification never depends on this).
+  final int iterations;
+
   static const hashKey = 'pin_hash';
-  static const saltKey = 'pin_salt';
+
+  /// The salt of the legacy sha256 form only; v2 keeps the salt in its record.
+  static const legacySaltKey = 'pin_salt';
   static const failuresKey = 'pin_failures';
 
+  static const defaultIterations = 210000;
   static const maxTries = 5;
   static const saltLength = 16;
+  static const _v2 = 'v2';
+  static const _alg = 'pbkdf2-sha256';
 
   /// The lock screen shows on resume after this long in the background.
   static const lockAfter = Duration(minutes: 5);
@@ -88,29 +107,63 @@ class PinLock {
     return _pinPattern.hasMatch(p) ? p : null;
   }
 
-  Future<bool> isSet() async => (await _kv.read(hashKey)) != null;
+  /// Fails closed: if the PIN record cannot be read, the PIN counts as set, so
+  /// the lock screen shows (and [verify] then reports [PinLockedOut]).
+  Future<bool> isSet() async {
+    try {
+      return (await _kv.read(hashKey)) != null;
+    } catch (_) {
+      return true;
+    }
+  }
 
   /// Sets (or replaces) the PIN. Throws [ArgumentError] unless it is 4 to 6 digits.
   Future<void> set(String pin) async {
     final p = normalize(pin);
     if (p == null) throw ArgumentError('PIN must be 4 to 6 digits');
-    final salt = List<int>.generate(saltLength, (_) => _random.nextInt(256));
-    await _kv.write(saltKey, base64Encode(salt));
-    await _kv.write(hashKey, _hash(salt, p));
+    await _writeRecord(p);
     await _kv.delete(failuresKey);
   }
 
+  /// Fails closed: a secure-storage read error is [PinLockedOut] (password
+  /// login), never "no PIN" and never a reset failure counter.
   Future<PinResult> verify(String pin) async {
-    final failures = await _failures();
-    if (failures >= maxTries) return const PinResult.lockedOut();
-    final hash = await _kv.read(hashKey);
-    final saltB64 = await _kv.read(saltKey);
+    final int failures;
+    final String? stored;
+    final String? legacySalt;
+    try {
+      failures = await _failures();
+      if (failures >= maxTries) return const PinResult.lockedOut();
+      stored = await _kv.read(hashKey);
+      legacySalt = stored == null || stored.startsWith('$_v2\$')
+          ? null
+          : await _kv.read(legacySaltKey);
+    } catch (_) {
+      return const PinResult.lockedOut();
+    }
     final p = normalize(pin);
     var ok = false;
-    if (hash != null && saltB64 != null && p != null) {
-      ok = _constantTimeEquals(_hash(base64Decode(saltB64), p), hash);
+    var legacy = false;
+    if (stored != null && p != null) {
+      if (stored.startsWith('$_v2\$')) {
+        ok = await _verifyV2(stored, p);
+      } else {
+        legacy = true;
+        final saltB64 = legacySalt;
+        ok =
+            saltB64 != null &&
+            _constantTimeEquals(
+              utf8.encode(_legacyHash(base64Decode(saltB64), p)),
+              utf8.encode(stored),
+            );
+      }
     }
     if (ok) {
+      if (legacy) {
+        // Migrate: one write of the v2 record, then drop the legacy salt.
+        await _writeRecord(p!);
+        await _kv.delete(legacySaltKey);
+      }
       if (failures != 0) await _kv.delete(failuresKey);
       return const PinResult.ok();
     }
@@ -126,7 +179,7 @@ class PinLock {
 
   Future<void> clear() async {
     await _kv.delete(hashKey);
-    await _kv.delete(saltKey);
+    await _kv.delete(legacySaltKey);
     await _kv.delete(failuresKey);
   }
 
@@ -138,14 +191,55 @@ class PinLock {
   Future<int> _failures() async =>
       int.tryParse(await _kv.read(failuresKey) ?? '') ?? 0;
 
-  static String _hash(List<int> salt, String pin) =>
+  Future<void> _writeRecord(String pin) async {
+    final salt = Uint8List.fromList(
+      List<int>.generate(saltLength, (_) => _random.nextInt(256)),
+    );
+    final hash = await _derive(pin, salt, iterations);
+    await _kv.write(
+      hashKey,
+      [
+        _v2,
+        _alg,
+        '$iterations',
+        base64Encode(salt),
+        base64Encode(hash),
+      ].join(r'$'),
+    );
+  }
+
+  static Future<bool> _verifyV2(String record, String pin) async {
+    final parts = record.split(r'$');
+    if (parts.length != 5 || parts[1] != _alg) return false;
+    final n = int.tryParse(parts[2]);
+    if (n == null || n < 1) return false;
+    try {
+      final salt = base64Decode(parts[3]);
+      final want = base64Decode(parts[4]);
+      return _constantTimeEquals(await _derive(pin, salt, n), want);
+    } on FormatException {
+      return false;
+    }
+  }
+
+  /// PBKDF2 off the UI isolate (about half a second at 210000 iterations).
+  static Future<Uint8List> _derive(String pin, List<int> salt, int n) =>
+      Isolate.run(
+        () => pbkdf2HmacSha256(
+          password: utf8.encode(pin),
+          salt: salt,
+          iterations: n,
+        ),
+      );
+
+  static String _legacyHash(List<int> salt, String pin) =>
       sha256.convert([...salt, ...utf8.encode(pin)]).toString();
 
-  static bool _constantTimeEquals(String a, String b) {
+  static bool _constantTimeEquals(List<int> a, List<int> b) {
     if (a.length != b.length) return false;
     var diff = 0;
     for (var i = 0; i < a.length; i++) {
-      diff |= a.codeUnitAt(i) ^ b.codeUnitAt(i);
+      diff |= a[i] ^ b[i];
     }
     return diff == 0;
   }

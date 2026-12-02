@@ -2,26 +2,42 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'secure_kv.dart';
 
 /// Random secret keys kept in secure storage. Never logged, never in SharedPreferences.
 abstract class SecureKeyStore {
-  /// The 32-byte key stored under [name], created from `Random.secure()` on first use.
+  /// The 32-byte key stored under [name], created from `Random.secure()` only
+  /// when the entry is genuinely absent. A read error propagates.
   Future<Uint8List> getOrCreate(String name);
 }
 
-/// [SecureKeyStore] over flutter_secure_storage. On Android the default
-/// `AndroidOptions` wrap the value with an Android Keystore key (RSA-OAEP key
-/// wrapping, AES-GCM data). A value that cannot be decrypted (Keystore wiped, app
-/// restored from a backup) reads as missing, so a new key is made and the old DB
-/// becomes unreadable: `openTenantDb` then recovers (Review Focus 5).
+/// A stored entry that is not a base64 32-byte key. Not replaced: overwriting it
+/// would make the data it protects unrecoverable for good.
+class CorruptKeyException implements Exception {
+  const CorruptKeyException(this.name);
+  final String name;
+
+  @override
+  String toString() => 'CorruptKeyException($name)';
+}
+
+/// [SecureKeyStore] over [SecureKv] (by default [FlutterSecureKv] with
+/// `resetOnError: false`, ruling P3-KEY).
+///
+/// - absent entry: a new key is made and written;
+/// - read throws (Keystore unavailable, decrypt failure): the error propagates;
+///   no key is made and the DB is not touched;
+/// - entry present but not a 32-byte key: [CorruptKeyException].
+///
+/// When the Keystore entry is really gone (e.g. app data restored from a backup
+/// without its Keystore), the entry reads as absent, a new key is made, the old
+/// DB is undecryptable and `openTenantDb` recovers (Review Focus 5).
 class FlutterSecureKeyStore implements SecureKeyStore {
-  FlutterSecureKeyStore([FlutterSecureStorage? storage])
-    : _storage = storage ?? const FlutterSecureStorage();
+  FlutterSecureKeyStore([SecureKv? kv]) : _kv = kv ?? FlutterSecureKv();
 
   static const keyLength = 32;
 
-  final FlutterSecureStorage _storage;
+  final SecureKv _kv;
   final Map<String, Future<Uint8List>> _inFlight = {};
 
   @override
@@ -38,16 +54,19 @@ class FlutterSecureKeyStore implements SecureKeyStore {
   }
 
   Future<Uint8List> _getOrCreate(String name) async {
-    final stored = await _storage.read(key: name);
+    final stored = await _kv.read(name);
     if (stored != null) {
       final bytes = _tryDecode(stored);
-      if (bytes != null && bytes.length == keyLength) return bytes;
+      if (bytes == null || bytes.length != keyLength) {
+        throw CorruptKeyException(name);
+      }
+      return bytes;
     }
     final rnd = Random.secure();
     final key = Uint8List.fromList(
       List<int>.generate(keyLength, (_) => rnd.nextInt(256)),
     );
-    await _storage.write(key: name, value: base64Encode(key));
+    await _kv.write(name, base64Encode(key));
     return key;
   }
 

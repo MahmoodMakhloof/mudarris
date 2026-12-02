@@ -18,6 +18,18 @@ class _NotADatabase extends DatabaseException {
   Object? get result => null;
 }
 
+/// The shape sqflite_sqlcipher 3.4.1 really throws for a wrong key on device:
+/// `DatabaseException('open_failed <path>')`, no result code, no "not a database"
+/// text (Android `SqfliteSqlCipherPlugin.handleException`, iOS `.m`). Same message
+/// as `SqfliteDatabaseException('open_failed /path', null)`, which is not exported.
+class _OpenFailed extends DatabaseException {
+  _OpenFailed(String path) : super('open_failed $path');
+  @override
+  int? getResultCode() => null;
+  @override
+  Object? get result => null;
+}
+
 class _OtherDbError extends DatabaseException {
   _OtherDbError() : super('disk I/O error');
   @override
@@ -54,11 +66,15 @@ class _FlakyOpener implements DbOpener {
 }
 
 class _FakeKeys implements SecureKeyStore {
+  _FakeKeys({this.readError});
+  final Object? readError;
   final names = <String>[];
   final Uint8List key = Uint8List.fromList(List.generate(32, (i) => i * 7));
   @override
   Future<Uint8List> getOrCreate(String name) async {
     names.add(name);
+    final e = readError;
+    if (e != null) throw e;
     return key;
   }
 }
@@ -108,6 +124,7 @@ void main() {
     expect(r2.db.path, '${dir.path}/mudarris_t2.db');
     expect(r1.recoveredFromUnreadable, isFalse);
     expect(r1.lostOutboxCount, isNull);
+    expect(r1.movedAsidePath, isNull);
 
     await r1.db.insert('sync_state', {'key': 'tenant_id', 'value': 't1'});
     expect(await r2.db.query('sync_state'), isEmpty);
@@ -145,6 +162,10 @@ void main() {
       final r = await open(flaky, 't1', clock: () => at);
 
       expect(r.recoveredFromUnreadable, isTrue);
+      expect(
+        r.movedAsidePath,
+        '${dir.path}/mudarris_t1.db.unreadable-1764667800000',
+      );
       // The outbox of an undecryptable file cannot be counted: "غير معروف".
       expect(r.lostOutboxCount, isNull);
       expect(flaky.moved, [('t1', 1764667800000)]);
@@ -195,6 +216,11 @@ void main() {
   test('isUnreadableDbError matches SQLITE_NOTADB only', () {
     expect(isUnreadableDbError(_NotADatabase()), isTrue);
     expect(isUnreadableDbError(_OtherDbError()), isFalse);
+    expect(isUnreadableDbError(_OpenFailed('/x')), isFalse);
+    expect(
+      isUnreadableDbError(UnreadableDatabaseException('/x', _OpenFailed('/x'))),
+      isTrue,
+    );
   });
 
   test('moveDbFilesAside also moves journal siblings', () async {
@@ -240,6 +266,87 @@ void main() {
         expect(gotPassword!.substring(0, 6), '00070e');
       },
     );
+
+    SqlCipherDbOpener throwingOpener(_FakeKeys keys, {required int fails}) {
+      var left = fails;
+      return SqlCipherDbOpener(
+        keys,
+        directory: dir.path,
+        openFn: (path, {required password, required version}) async {
+          if (left-- > 0) throw _OpenFailed(path);
+          final db = await FfiDbOpener(directory: dir.path).open('t1');
+          opened.add(db);
+          return db;
+        },
+      );
+    }
+
+    test(
+      'device shape: open_failed on an existing non-SQLite file recovers',
+      () async {
+        final path = '${dir.path}/mudarris_t1.db';
+        // An encrypted SQLCipher file: no plaintext "SQLite format 3" header.
+        File(
+          path,
+        ).writeAsBytesSync(List.generate(4096, (i) => (i * 31) & 0xff));
+        final r = await open(
+          throwingOpener(_FakeKeys(), fails: 1),
+          't1',
+          clock: () => DateTime.fromMillisecondsSinceEpoch(99),
+        );
+        expect(r.recoveredFromUnreadable, isTrue);
+        expect(r.movedAsidePath, '$path.unreadable-99');
+        expect(File('$path.unreadable-99').existsSync(), isTrue);
+        expect(await r.db.query('outbox'), isEmpty);
+      },
+    );
+
+    test(
+      'open_failed with no file on disk is rethrown, nothing moved',
+      () async {
+        await expectLater(
+          openTenantDb(throwingOpener(_FakeKeys(), fails: 1), 't1'),
+          throwsA(isA<DatabaseException>()),
+        );
+        expect(dir.listSync(), isEmpty);
+      },
+    );
+
+    test(
+      'open_failed on an empty or plaintext SQLite file is rethrown',
+      () async {
+        final path = '${dir.path}/mudarris_t1.db';
+        File(path).writeAsBytesSync([]);
+        await expectLater(
+          openTenantDb(throwingOpener(_FakeKeys(), fails: 1), 't1'),
+          throwsA(isA<DatabaseException>()),
+        );
+        File(path).writeAsBytesSync([
+          ...'SQLite format 3'.codeUnits,
+          0,
+          ...List.filled(100, 1),
+        ]);
+        await expectLater(
+          openTenantDb(throwingOpener(_FakeKeys(), fails: 1), 't1'),
+          throwsA(isA<DatabaseException>()),
+        );
+        expect(File(path).existsSync(), isTrue);
+      },
+    );
+
+    test('a key read error propagates and never moves the DB aside', () async {
+      final path = '${dir.path}/mudarris_t1.db';
+      File(path).writeAsBytesSync(List.filled(4096, 0x33));
+      final o = SqlCipherDbOpener(
+        _FakeKeys(readError: StateError('keystore unavailable')),
+        directory: dir.path,
+        openFn: (path, {required password, required version}) =>
+            throw StateError('must not open without a key'),
+      );
+      await expectLater(openTenantDb(o, 't1'), throwsA(isA<StateError>()));
+      expect(File(path).existsSync(), isTrue);
+      expect(dir.listSync(), hasLength(1));
+    });
 
     test('moveAside renames the tenant file', () async {
       File('${dir.path}/mudarris_t1.db').writeAsStringSync('x');

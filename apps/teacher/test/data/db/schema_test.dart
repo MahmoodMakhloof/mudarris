@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mudarris_api/mudarris_api.dart' show kFeedEntities;
 import 'package:mudarris_teacher/data/db/schema.dart';
@@ -134,12 +136,21 @@ void main() {
     final want = {
       for (final e in _feedIndexColumns.entries)
         for (final c in e.value) 'idx_${e.key}_$c',
+      for (final t in _feedIndexColumns.keys) 'idx_${t}_pending_cmd',
       'idx_acked_commands_ack_seq',
     };
     expect(got, want);
     // The index really covers its column.
     final info = await db.rawQuery("PRAGMA index_info('idx_invoices_month')");
     expect(info.single['name'], 'month');
+    // pending_cmd is partial: only rows projected by a local command.
+    final sql =
+        (await db.rawQuery(
+              "SELECT sql FROM sqlite_master WHERE name = 'idx_students_pending_cmd'",
+            )).single['sql']!
+            as String;
+    expect(sql, contains('(pending_command_id)'));
+    expect(sql, contains('WHERE pending_command_id IS NOT NULL'));
   });
 
   test('local-only tables have the listed columns', () async {
@@ -170,8 +181,55 @@ void main() {
     expect(rows.first['sent_at'], isNull);
     expect(rows.first['raw_status'], isNull);
     await expectLater(
-      db.insert('outbox', {'command_id': 'c1', 'type': 'x', 'created_at': 3}),
-      throwsA(isA<DatabaseException>()),
+      db.insert('outbox', {
+        'command_id': 'c1',
+        'type': 'x',
+        'payload': '{}',
+        'created_at': 3,
+      }),
+      throwsA(
+        isA<DatabaseException>().having(
+          (e) => e.isUniqueConstraintError(),
+          'unique',
+          isTrue,
+        ),
+      ),
+    );
+    for (final missing in ['type', 'payload', 'created_at']) {
+      final row = <String, Object?>{
+        'command_id': 'n-$missing',
+        'type': 'x',
+        'payload': '{}',
+        'created_at': 4,
+      }..remove(missing);
+      await expectLater(
+        db.insert('outbox', row),
+        throwsA(
+          isA<DatabaseException>().having(
+            (e) => e.isNotNullConstraintError(),
+            'not null',
+            isTrue,
+          ),
+        ),
+        reason: missing,
+      );
+    }
+  });
+
+  test('a file from a newer schema is refused with a typed error', () async {
+    final tmp = await Directory.systemTemp.createTemp('mudarris_dg_');
+    addTearDown(() => tmp.delete(recursive: true));
+    final o = FfiDbOpener(directory: tmp.path);
+    final first = await o.open('t1');
+    await first.setVersion(schemaVersion + 1);
+    await first.close();
+    await expectLater(
+      o.open('t1'),
+      throwsA(
+        isA<SchemaDowngradeException>()
+            .having((e) => e.fileVersion, 'fileVersion', schemaVersion + 1)
+            .having((e) => e.appVersion, 'appVersion', schemaVersion),
+      ),
     );
   });
 
