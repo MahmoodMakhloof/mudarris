@@ -1,0 +1,230 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { Kysely, sql } from 'kysely';
+import { z } from 'zod';
+import { AuditService } from '../audit/audit.service';
+import { apiError } from '../common/api-error';
+import { UUID_RE } from '../common/uuid';
+import { parseBody } from '../common/validate';
+import { KYSELY } from '../db/kysely';
+import type { DB } from '../db/schema';
+import { withTenant } from '../tenancy/with-tenant';
+
+export const TENANT_STATUSES = ['trial', 'active', 'past_due', 'suspended'] as const;
+export type TenantStatus = (typeof TENANT_STATUSES)[number];
+/** GET /admin/tenants page size. */
+export const ADMIN_TENANTS_PAGE_SIZE = 25;
+export const ADMIN_AUDIT_DEFAULT_LIMIT = 50;
+export const ADMIN_AUDIT_MAX_LIMIT = 100;
+
+const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/;
+const validIso = (s: string) => ISO_RE.test(s) && !Number.isNaN(Date.parse(s));
+
+export const listQuerySchema = z
+  .object({
+    q: z.string().trim().max(200).optional(),
+    status: z.enum(TENANT_STATUSES).optional(),
+    page: z.string().regex(/^[1-9]\d{0,5}$/, 'must be a positive integer').optional(),
+  })
+  .strict();
+
+/**
+ * `before` is the opaque `nextBefore` of the previous page (`<ISO µs>~<uuid>`), or a plain ISO timestamp.
+ * The id half breaks ties: rows written in one transaction share `at` (now()), so a time-only cursor would skip them.
+ */
+export const auditQuerySchema = z
+  .object({
+    before: z
+      .string()
+      .max(80)
+      .refine((s) => {
+        const [at, id, ...rest] = s.split('~');
+        return rest.length === 0 && validIso(at) && (id === undefined || UUID_RE.test(id));
+      }, 'must be an ISO timestamp or a nextBefore cursor')
+      .optional(),
+    limit: z.string().regex(/^\d{1,3}$/, 'must be an integer').optional(),
+  })
+  .strict();
+
+export const statusBodySchema = z
+  .object({
+    // trial / past_due belong to billing (Phase 6); the admin only suspends and restores.
+    status: z.enum(['active', 'suspended']),
+    reason: z.string().trim().min(3).max(500),
+  })
+  .strict();
+
+interface TenantRow {
+  id: string;
+  slug: string | null;
+  display_name: string;
+  status: TenantStatus;
+  created_at: Date;
+  owner_email: string | null;
+  staff_count: number;
+  active_students: number;
+  last_activity_at: Date | null;
+  total_count: string;
+}
+interface TenantDetailRow extends TenantRow {
+  groups_active: number;
+  students_total: number;
+  family_devices: number;
+  pending_registrations: number;
+  staff: { email: string; role: string; status: string }[];
+}
+
+const iso = (d: Date | string | null) => (d === null ? null : new Date(d).toISOString());
+
+const tenantView = (r: TenantRow) => ({
+  id: r.id,
+  slug: r.slug,
+  displayName: r.display_name,
+  status: r.status,
+  createdAt: iso(r.created_at),
+  ownerEmail: r.owner_email,
+  staffCount: r.staff_count,
+  activeStudents: r.active_students,
+  lastActivityAt: iso(r.last_activity_at),
+});
+
+/** Audit data keys that could hold a credential. Nothing writes such keys today; this is defence in depth. */
+const SECRET_KEY_RE = /password|secret|token|otp|hash|hmac|cookie|authorization/i;
+export function redactSecrets(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(redactSecrets);
+  if (v && typeof v === 'object') {
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, SECRET_KEY_RE.test(k) ? '[redacted]' : redactSecrets(x)]));
+  }
+  return v;
+}
+
+const notFound = () => apiError(404, 'not_found', 'Tenant not found');
+
+/**
+ * Platform admin reads and the suspend/restore switch. Cross-tenant reads go only through the owner-owned
+ * SECURITY DEFINER functions of migration 0034 (aggregates, no student PII, no money); per-tenant reads and
+ * the status write run inside withTenant(id), so the app role's RLS is never widened.
+ */
+@Injectable()
+export class AdminTenantsService {
+  constructor(
+    @Inject(KYSELY) private readonly db: Kysely<DB>,
+    private readonly audit: AuditService,
+  ) {}
+
+  async stats() {
+    const { rows } = await sql<{
+      tenants_by_status: Record<TenantStatus, number>;
+      signups_7d: number;
+      signups_30d: number;
+      active_students_total: number;
+    }>`select * from admin_platform_stats()`.execute(this.db);
+    const r = rows[0];
+    return {
+      tenantsByStatus: r.tenants_by_status,
+      signups7d: r.signups_7d,
+      signups30d: r.signups_30d,
+      activeStudentsTotal: r.active_students_total,
+    };
+  }
+
+  async list(query: unknown) {
+    const q = parseBody(listQuerySchema, query);
+    const page = q.page ? Number(q.page) : 1;
+    const text = q.q ?? '';
+    const status = q.status ?? null;
+    const call = (limit: number, offset: number) =>
+      sql<TenantRow>`select * from admin_list_tenants(${text}, ${status}, ${limit}, ${offset})`.execute(this.db);
+    const { rows } = await call(ADMIN_TENANTS_PAGE_SIZE, (page - 1) * ADMIN_TENANTS_PAGE_SIZE);
+    let total = rows.length ? Number(rows[0].total_count) : 0;
+    // Past the last page the window count has no row to ride on; ask for the first row only.
+    if (!rows.length && page > 1) {
+      const first = await call(1, 0);
+      total = first.rows.length ? Number(first.rows[0].total_count) : 0;
+    }
+    return { items: rows.map(tenantView), total, page };
+  }
+
+  async detail(id: string) {
+    const { rows } = await sql<TenantDetailRow>`select * from admin_tenant_detail(${id})`.execute(this.db);
+    const r = rows[0];
+    if (!r) throw notFound();
+    return {
+      ...tenantView(r),
+      groupsActive: r.groups_active,
+      studentsTotal: r.students_total,
+      familyDevices: r.family_devices,
+      pendingRegistrations: r.pending_registrations,
+      staff: r.staff,
+    };
+  }
+
+  /** The tenant's audit log, newest first (`at DESC, id DESC`), keyset-paged by `before`. */
+  async auditLog(id: string, query: unknown) {
+    const q = parseBody(auditQuerySchema, query);
+    const limit = q.limit ? Number(q.limit) : ADMIN_AUDIT_DEFAULT_LIMIT;
+    if (limit < 1 || limit > ADMIN_AUDIT_MAX_LIMIT) {
+      throw apiError(400, 'validation_failed', `limit: must be between 1 and ${ADMIN_AUDIT_MAX_LIMIT}`);
+    }
+    await this.assertTenant(id);
+    const [beforeAt, beforeId] = q.before ? q.before.split('~') : [undefined, undefined];
+    const rows = await withTenant(this.db, id, (trx) => {
+      let s = trx
+        .selectFrom('audit_log')
+        .select(['id', 'at', 'actor_type', 'actor_id', 'action', 'entity', 'entity_id', 'data'])
+        // Full microsecond precision for the cursor (a JS Date keeps only milliseconds).
+        .select(sql<string>`to_char(at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as('cursor_at'))
+        .where('tenant_id', '=', id);
+      if (beforeAt !== undefined) {
+        s = beforeId
+          ? s.where(sql<boolean>`(at, id) < (${beforeAt}::timestamptz, ${beforeId.toLowerCase()}::uuid)`)
+          : s.where(sql<boolean>`at < ${beforeAt}::timestamptz`);
+      }
+      return s.orderBy('at', 'desc').orderBy('id', 'desc').limit(limit + 1).execute();
+    });
+    const page = rows.slice(0, limit);
+    const last = page[page.length - 1];
+    return {
+      items: page.map((r) => ({
+        id: r.id,
+        createdAt: iso(r.at as Date),
+        actorType: r.actor_type,
+        actorId: r.actor_id,
+        action: r.action,
+        entity: r.entity,
+        entityId: r.entity_id,
+        data: redactSecrets(r.data ?? {}),
+      })),
+      nextBefore: rows.length > limit && last ? `${last.cursor_at}~${last.id}` : null,
+    };
+  }
+
+  /**
+   * Suspend (read-only, data kept; in Phase 5 it closes registration and the public form) or restore.
+   * `tenants` is a global table outside the change feed, so this is a plain update (no SyncWriter); it runs in
+   * withTenant(id) so the audit row is written under the tenant's RLS context in the same transaction.
+   */
+  async setStatus(adminId: string, id: string, body: unknown) {
+    const b = parseBody(statusBodySchema, body);
+    return withTenant(this.db, id, async (trx) => {
+      const cur = await trx.selectFrom('tenants').select('status').where('id', '=', id).forUpdate().executeTakeFirst();
+      if (!cur) throw notFound();
+      if (cur.status === b.status) throw apiError(409, 'no_change', `Tenant is already ${b.status}`);
+      await trx.updateTable('tenants').set({ status: b.status }).where('id', '=', id).execute();
+      await this.audit.record(trx, {
+        tenantId: id,
+        actorType: 'admin',
+        actorId: adminId,
+        action: 'admin.tenant_status_changed',
+        entity: 'tenant',
+        entityId: id,
+        data: { before: cur.status, after: b.status, reason: b.reason },
+      });
+      return { id, status: b.status };
+    });
+  }
+
+  private async assertTenant(id: string) {
+    const t = await this.db.selectFrom('tenants').select('id').where('id', '=', id).executeTakeFirst();
+    if (!t) throw notFound();
+  }
+}

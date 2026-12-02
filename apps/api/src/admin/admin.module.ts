@@ -5,15 +5,18 @@ import { AdminAuthController } from './admin-auth.controller';
 import { AdminAuthService } from './admin-auth.service';
 import { AdminJwtGuard } from './admin-jwt.guard';
 import { AdminLoginThrottleGuard } from './admin-login-throttle.guard';
+import { AdminTenantsController } from './admin-tenants.controller';
+import { AdminTenantsService } from './admin-tenants.service';
 
-/** Platform admin identity (login, sessions, AdminJwtGuard). Separate from staff auth on purpose. */
+/** Platform admin identity (login, sessions, AdminJwtGuard) and the admin tenant pages. Separate from staff auth on purpose. */
 @Module({
   imports: [AuthModule],
-  controllers: [AdminAuthController],
+  controllers: [AdminAuthController, AdminTenantsController],
   providers: [
     AdminAuthService,
     AdminJwtGuard,
     AdminLoginThrottleGuard,
+    AdminTenantsService,
     { provide: CLOCK, useValue: () => Date.now() },
   ],
   exports: [AdminAuthService, AdminJwtGuard],

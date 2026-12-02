@@ -133,6 +133,29 @@ All are `@Public()` for the staff guard and go through the CSRF guard (`x-mudarr
   at once and refresh fails. To re-enrol a lost authenticator, delete the row as the owner
   (`delete from platform_admins where email = '…';`, sessions cascade; audit rows keep the id) and run the CLI again.
 
+### Tenant pages (Task 7)
+Bearer admin access token only (`@AdminAuthenticated()`); a staff token or no token is `401 unauthorized`. No cookie, so
+no CSRF header. Errors are the usual `{error:{code,message}}`; a query or body that fails validation is `400 validation_failed`.
+
+| Route | Answer |
+|---|---|
+| `GET /admin/stats` | `{tenantsByStatus:{trial,active,past_due,suspended}, signups7d, signups30d, activeStudentsTotal}` |
+| `GET /admin/tenants?q=&status=&page=1` | `{items:[{id, slug, displayName, status, createdAt, ownerEmail, staffCount, activeStudents, lastActivityAt}], total, page}`; 25 per page, newest first. `q` matches display name, slug or owner email (case-insensitive, `%` and `_` literal); `status` is one of the four statuses |
+| `GET /admin/tenants/:id` | the list fields plus `groupsActive, studentsTotal, familyDevices, pendingRegistrations, staff:[{email, role, status}]`; `404 not_found` |
+| `GET /admin/tenants/:id/audit?before=&limit=50` | `{items:[{id, createdAt, actorType, actorId, action, entity, entityId, data}], nextBefore}`, newest first; `limit` 1..100; pass `nextBefore` back as `before` (opaque `<ISO µs>~<id>`; a plain ISO timestamp also works); `nextBefore: null` on the last page. Keys in `data` that look like credentials (`password`, `secret`, `token`, `hash`, ...) come back as `"[redacted]"` |
+| `POST /admin/tenants/:id/status` | body `{status:'active'|'suspended', reason}` (reason 3..500 chars) → `200 {id, status}`; `409 no_change` if already in that status; `trial`/`past_due` are refused (`400`, billing owns them in Phase 6) |
+
+- **Suspend** is read-only with all data kept. In Phase 5 it closes the public registration form and submissions (404),
+  shows the page with `registrationOpen:false` and drops the page from the sitemap (the API memoises the sitemap for up to
+  10 minutes). Family reads, sync commands and jobs keep working; command-level limits come in Phase 6. **Restore** sets
+  `active`. Both are audited as `admin.tenant_status_changed` (actor `admin`, the admin id, `{before, after, reason}`) in the
+  tenant's own audit log.
+- **How the cross-tenant reads work:** the app role stays under RLS. The list, detail and stats come from three
+  `SECURITY DEFINER` functions owned by the migrating role (migration `0034`: `admin_list_tenants`, `admin_tenant_detail`,
+  `admin_platform_stats`; `search_path` pinned, `EXECUTE` revoked from `PUBLIC`, granted to `mudarris_app`) that return
+  counts and tenant/staff identity only, never student names, phones or money. The audit viewer and the status change run
+  inside `withTenant(id)`.
+
 ## Push and email setup (Phase 2d)
 
 Contract: `docs/NOTIFICATIONS.md`. Tests never touch the network; the providers below only run in a real deploy.
