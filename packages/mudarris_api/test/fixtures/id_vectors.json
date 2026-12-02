@@ -1,0 +1,158 @@
+{
+  "generator": "packages/mudarris_api/tool/gen_id_vectors.mjs",
+  "uuid": "11.1.1",
+  "namespaces": {
+    "SESSION_ID_NAMESPACE": "6f1d7c1e-2a9b-4c55-9a51-3f0d6f2b8e10",
+    "MONEY_ID_NAMESPACE": "3c9a5e0f-8d27-4b6e-a1f4-52e07b9d6c13",
+    "EXAM_ID_NAMESPACE": "a8e2c4d1-5b7f-4e93-8c16-2d9f0b3e7a54"
+  },
+  "vectors": [
+    {
+      "fn": "sessionRowId",
+      "args": [
+        "attendance",
+        "0192F3A4-0000-7000-8000-0000000000aA",
+        "0192f3a4-0000-7000-8000-0000000000BB",
+        "2026-12-01"
+      ],
+      "expected": "aaab68f7-fe3b-5dda-8600-769f91b29ca5"
+    },
+    {
+      "fn": "sessionRowId",
+      "args": [
+        "homework",
+        "0192F3A4-0000-7000-8000-0000000000aA",
+        "0192f3a4-0000-7000-8000-0000000000BB",
+        "2026-12-01"
+      ],
+      "expected": "3666b54d-2a61-5c50-925a-5bcab1673ca2"
+    },
+    {
+      "fn": "sessionRowId",
+      "args": [
+        "attendance",
+        "35FB7514-0876-43C2-B873-091AC91B1A3A",
+        "e7c1A2b3-4D5e-7f60-9a1B-c2D3e4F5a6B7",
+        "2027-02-28"
+      ],
+      "expected": "95312f21-49b5-565f-9b07-1c26a8a69cc7"
+    },
+    {
+      "fn": "invoiceId",
+      "args": [
+        "0192F3A4-0000-7000-8000-0000000000aA",
+        "2026-12"
+      ],
+      "expected": "c6a44ebc-3883-5cd2-856f-f375e24acf47"
+    },
+    {
+      "fn": "invoiceId",
+      "args": [
+        "35FB7514-0876-43C2-B873-091AC91B1A3A",
+        "2027-01"
+      ],
+      "expected": "e264c873-ad2b-51d1-ba19-16588c4d9507"
+    },
+    {
+      "fn": "invoiceId",
+      "args": [
+        "e7c1A2b3-4D5e-7f60-9a1B-c2D3e4F5a6B7",
+        "2026-09"
+      ],
+      "expected": "8e91b8ad-13d2-5206-95b0-0a1df522332c"
+    },
+    {
+      "fn": "calendarRowId",
+      "args": [
+        "2026-12"
+      ],
+      "expected": "8774a0e6-42ad-542d-83f0-0e89ad51b713"
+    },
+    {
+      "fn": "calendarRowId",
+      "args": [
+        "2027-01"
+      ],
+      "expected": "74c8aee1-202b-55e9-952e-6bee4d424b22"
+    },
+    {
+      "fn": "calendarRowId",
+      "args": [
+        "2025-09"
+      ],
+      "expected": "c2202b29-35f2-5da3-b122-a235304ed719"
+    },
+    {
+      "fn": "restoreEventId",
+      "args": [
+        "0192F3A4-0000-7000-8000-0000000000aA",
+        "0192f3a4-0000-7000-8000-0000000000BB"
+      ],
+      "expected": "22a5c333-820c-5a75-87a2-e99df1293ae6"
+    },
+    {
+      "fn": "restoreEventId",
+      "args": [
+        "0192f3a4-0000-7000-8000-0000000000BB",
+        "0192F3A4-0000-7000-8000-0000000000aA"
+      ],
+      "expected": "46081751-046a-5de2-b896-8f63c6ce6187"
+    },
+    {
+      "fn": "restoreEventId",
+      "args": [
+        "35FB7514-0876-43C2-B873-091AC91B1A3A",
+        "e7c1A2b3-4D5e-7f60-9a1B-c2D3e4F5a6B7"
+      ],
+      "expected": "cecc88e6-dc3f-525a-bb02-5c7a6ac18ea5"
+    },
+    {
+      "fn": "examQuestionId",
+      "args": [
+        "0192F3A4-0000-7000-8000-0000000000aA",
+        "0192f3a4-0000-7000-8000-0000000000BB"
+      ],
+      "expected": "61bcb359-47e9-5faa-a72d-716349eca847"
+    },
+    {
+      "fn": "examQuestionId",
+      "args": [
+        "35FB7514-0876-43C2-B873-091AC91B1A3A",
+        "e7c1A2b3-4D5e-7f60-9a1B-c2D3e4F5a6B7"
+      ],
+      "expected": "9417c5b6-62a3-5b8b-ba71-6e9ee9fdd9af"
+    },
+    {
+      "fn": "examQuestionId",
+      "args": [
+        "e7c1A2b3-4D5e-7f60-9a1B-c2D3e4F5a6B7",
+        "35FB7514-0876-43C2-B873-091AC91B1A3A"
+      ],
+      "expected": "66ba5524-7ca1-50f4-9a75-202e4273ce4a"
+    },
+    {
+      "fn": "examResultId",
+      "args": [
+        "0192F3A4-0000-7000-8000-0000000000aA",
+        "0192f3a4-0000-7000-8000-0000000000BB"
+      ],
+      "expected": "f7cd2f69-fafe-59b1-bf6f-2dae1fde5cd1"
+    },
+    {
+      "fn": "examResultId",
+      "args": [
+        "35FB7514-0876-43C2-B873-091AC91B1A3A",
+        "e7c1A2b3-4D5e-7f60-9a1B-c2D3e4F5a6B7"
+      ],
+      "expected": "676c8cb7-894f-5269-b6f0-810bad885471"
+    },
+    {
+      "fn": "examResultId",
+      "args": [
+        "e7c1A2b3-4D5e-7f60-9a1B-c2D3e4F5a6B7",
+        "35FB7514-0876-43C2-B873-091AC91B1A3A"
+      ],
+      "expected": "db837cbc-3e06-573e-abba-b8e44b195407"
+    }
+  ]
+}
