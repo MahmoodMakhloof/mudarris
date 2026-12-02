@@ -125,7 +125,7 @@ void main() {
     );
 
     test(
-      'family mode sends the Family scheme; none sends no authorization',
+      'an explicit Family header passes through; none sends no authorization',
       () async {
         final seen = <http.Request>[];
         final api = ApiClient(
@@ -136,7 +136,12 @@ void main() {
           }),
           tokens: FakeTokens(access: 'dev-tok'),
         );
-        await api.send('GET', '/family/home', auth: AuthMode.family);
+        await api.send(
+          'GET',
+          '/family/home',
+          auth: AuthMode.none,
+          headers: {'authorization': 'Family dev-tok'},
+        );
         await api.send('GET', '/brand', auth: AuthMode.none);
         expect(seen[0].headers['authorization'], 'Family dev-tok');
         expect(seen[1].headers.containsKey('authorization'), isFalse);
@@ -415,7 +420,7 @@ void main() {
       },
     );
 
-    test('AuthMode.none and AuthMode.family never refresh', () async {
+    test('AuthMode.none (even with a Family header) never refreshes', () async {
       final tokens = FakeTokens(refreshTo: 'access-2');
       final api = ApiClient(
         baseUrl: base,
@@ -427,7 +432,12 @@ void main() {
         throwsA(isA<ApiException>()),
       );
       await expectLater(
-        api.send('GET', '/a', auth: AuthMode.family),
+        api.send(
+          'GET',
+          '/a',
+          auth: AuthMode.none,
+          headers: {'authorization': 'Family x'},
+        ),
         throwsA(isA<ApiException>()),
       );
       expect(tokens.refreshCalls, 0);

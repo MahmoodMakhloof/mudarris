@@ -13,10 +13,10 @@ enum AuthMode {
   none,
 
   /// `Bearer <access>`; a `401 unauthorized` refreshes once and retries once.
+  ///
+  /// Family routes use [none] plus an explicit `Authorization: Family <token>` header
+  /// (the token is chosen per call) and are never refreshed.
   staff,
-
-  /// `Family <device token>`; never refreshed.
-  family,
 }
 
 /// A successful (status < 400) answer. `204` and `304` have an empty body.
@@ -69,6 +69,9 @@ class ApiClient {
        _timeout = timeout;
 
   final Uri _base;
+
+  /// The base URL this client appends request paths to.
+  Uri get baseUrl => _base;
   final http.Client _http;
   final TokenProvider? _tokens;
   final Duration _timeout;
@@ -180,9 +183,7 @@ class ApiClient {
     req.headers['accept'] = 'application/json';
     if (extra != null) req.headers.addAll(extra);
     if (token != null) {
-      req.headers['authorization'] = auth == AuthMode.family
-          ? 'Family $token'
-          : 'Bearer $token';
+      req.headers['authorization'] = 'Bearer $token';
     }
     if (body != null) {
       req.headers['content-type'] = 'application/json; charset=utf-8';
