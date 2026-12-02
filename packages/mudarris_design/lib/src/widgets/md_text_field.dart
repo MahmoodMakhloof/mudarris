@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../md_colors.dart';
 import '../tokens.g.dart';
 
 /// A labelled text input. The label sits above the field (start-aligned) so
 /// long Arabic labels never collide with the input text.
+///
+/// The input parameters after [suffix] are optional and forwarded unchanged
+/// to the [TextField] (ruling P3-23). Pass `textDirection: TextDirection.ltr`
+/// for phones, codes, emails and amounts inside RTL screens.
 class MdTextField extends StatelessWidget {
   const MdTextField({
     super.key,
@@ -15,6 +20,17 @@ class MdTextField extends StatelessWidget {
     this.keyboardType,
     this.obscure = false,
     this.suffix,
+    this.maxLines = 1,
+    this.maxLength,
+    this.textDirection,
+    this.inputFormatters,
+    this.onChanged,
+    this.onSubmitted,
+    this.textInputAction,
+    this.enabled,
+    this.readOnly = false,
+    this.autofocus = false,
+    this.prefix,
   });
 
   final String label;
@@ -24,6 +40,19 @@ class MdTextField extends StatelessWidget {
   final TextInputType? keyboardType;
   final bool obscure;
   final Widget? suffix;
+  final int? maxLines;
+  final int? maxLength;
+  final TextDirection? textDirection;
+  final List<TextInputFormatter>? inputFormatters;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final TextInputAction? textInputAction;
+  final bool? enabled;
+  final bool readOnly;
+  final bool autofocus;
+
+  /// Leading widget inside the field (the start side, right in RTL).
+  final Widget? prefix;
 
   @override
   Widget build(BuildContext context) {
@@ -46,6 +75,16 @@ class MdTextField extends StatelessWidget {
           controller: controller,
           keyboardType: keyboardType,
           obscureText: obscure,
+          maxLines: maxLines,
+          maxLength: maxLength,
+          textDirection: textDirection,
+          inputFormatters: inputFormatters,
+          onChanged: onChanged,
+          onSubmitted: onSubmitted,
+          textInputAction: textInputAction,
+          enabled: enabled,
+          readOnly: readOnly,
+          autofocus: autofocus,
           style: MdType.body.copyWith(color: c.text),
           cursorColor: c.focus,
           decoration: InputDecoration(
@@ -57,6 +96,7 @@ class MdTextField extends StatelessWidget {
               horizontal: 14,
               vertical: 12,
             ),
+            prefixIcon: prefix,
             suffixIcon: suffix,
           ),
         ),

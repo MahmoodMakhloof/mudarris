@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
@@ -382,6 +383,63 @@ void main() {
       expect(find.text('رقم الموبايل'), findsOneWidget);
       expect(find.text('01xxxxxxxxx'), findsOneWidget);
       expect(find.text('الرقم مش صحيح'), findsOneWidget);
+    });
+  });
+
+  group('MdTextField input params (P3-23)', () {
+    testWidgets('forwards the optional input parameters to the TextField', (
+      tester,
+    ) async {
+      final changed = <String>[];
+      final submitted = <String>[];
+      await tester.pumpWidget(
+        _wrap(
+          MdTextField(
+            label: 'المبلغ',
+            maxLines: 1,
+            maxLength: 6,
+            textDirection: TextDirection.ltr,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            onChanged: changed.add,
+            onSubmitted: submitted.add,
+            textInputAction: TextInputAction.done,
+            autofocus: true,
+            prefix: const Icon(Icons.payments_outlined),
+          ),
+        ),
+      );
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.maxLines, 1);
+      expect(field.maxLength, 6);
+      expect(field.textDirection, TextDirection.ltr);
+      expect(field.textInputAction, TextInputAction.done);
+      expect(field.autofocus, isTrue);
+      expect(field.enabled, isNull); // TextField default (enabled)
+      expect(field.readOnly, isFalse);
+      expect(field.decoration!.prefixIcon, isA<Icon>());
+
+      await tester.enterText(find.byType(TextField), '12ab3');
+      expect(changed.last, '123');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      expect(submitted, ['123']);
+    });
+
+    testWidgets('enabled false and readOnly are forwarded', (tester) async {
+      await tester.pumpWidget(
+        _wrap(const MdTextField(label: 'كود', enabled: false, readOnly: true)),
+      );
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.enabled, isFalse);
+      expect(field.readOnly, isTrue);
+    });
+
+    testWidgets('defaults keep the previous single-line field', (tester) async {
+      await tester.pumpWidget(_wrap(const MdTextField(label: 'الاسم')));
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.maxLines, 1);
+      expect(field.maxLength, isNull);
+      expect(field.textDirection, isNull);
+      expect(field.decoration!.prefixIcon, isNull);
     });
   });
 }
