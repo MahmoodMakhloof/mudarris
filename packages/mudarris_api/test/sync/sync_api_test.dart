@@ -196,6 +196,17 @@ void main() {
           'status': 'deferred_v9',
         });
         expect(r.status, CommandStatus.retry);
+        expect(r.rawStatus, 'deferred_v9');
+        expect(r.statusRecognized, isFalse);
+        final known = CommandResult.fromJson({
+          'commandId': c1,
+          'status': 'retry',
+        });
+        expect(known.rawStatus, 'retry');
+        expect(known.statusRecognized, isTrue);
+        final missing = CommandResult.fromJson({'commandId': c1});
+        expect(missing.rawStatus, isNull);
+        expect(missing.statusRecognized, isFalse);
       },
     );
 

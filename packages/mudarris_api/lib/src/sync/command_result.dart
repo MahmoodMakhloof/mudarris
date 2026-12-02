@@ -20,12 +20,22 @@ class CommandResult {
     this.replayed = false,
     this.code,
     this.message,
+    this.rawStatus,
+    this.statusRecognized = true,
   });
 
   /// An unknown `status` decodes as [CommandStatus.retry], so a command the client does not
-  /// understand the answer to is kept and resent rather than dropped.
+  /// understand the answer to is kept and resent rather than dropped. [rawStatus] and
+  /// [statusRecognized] let the outbox count such answers and quarantine the command after
+  /// a few, instead of resending it forever.
   factory CommandResult.fromJson(Map<String, dynamic> json) => CommandResult(
     commandId: json['commandId'] as String,
+    rawStatus: json['status']?.toString(),
+    statusRecognized: const {
+      'applied',
+      'rejected',
+      'retry',
+    }.contains(json['status']),
     status: switch (json['status']) {
       'applied' => CommandStatus.applied,
       'rejected' => CommandStatus.rejected,
@@ -53,6 +63,13 @@ class CommandResult {
   /// Rejection code (open set; unknown codes get a generic message).
   final String? code;
   final String? message;
+
+  /// The `status` exactly as the server sent it (null when absent).
+  final String? rawStatus;
+
+  /// False when [rawStatus] is not `applied`, `rejected` or `retry` ([status] is then
+  /// [CommandStatus.retry]).
+  final bool statusRecognized;
 }
 
 /// The `POST /sync/commands` answer.
