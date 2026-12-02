@@ -6,7 +6,7 @@ import 'package:sqflite_sqlcipher/sqflite.dart';
 import 'secure.dart';
 
 export 'package:sqflite_sqlcipher/sqflite.dart'
-    show Database, DatabaseExecutor, DatabaseException;
+    show ConflictAlgorithm, Database, DatabaseExecutor, DatabaseException;
 
 export 'secure.dart';
 

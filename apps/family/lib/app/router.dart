@@ -17,14 +17,10 @@ GoRouter buildRouter() => GoRouter(
     GoRoute(path: '/welcome', builder: (context, state) => const WelcomePage()),
     GoRoute(
       path: '/add-code',
-      // The cubit comes from the service locator once the data layer is wired;
-      // until then the route shows the placeholder.
-      builder: (context, state) => getIt.isRegistered<RedeemCubit>()
-          ? BlocProvider(
-              create: (_) => getIt<RedeemCubit>(),
-              child: const CodeEntryPage(),
-            )
-          : const _ComingSoon(),
+      builder: (context, state) => BlocProvider(
+        create: (_) => getIt<RedeemCubit>(),
+        child: const CodeEntryPage(),
+      ),
     ),
     GoRoute(
       path: '/child/:groupId',

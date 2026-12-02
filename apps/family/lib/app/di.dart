@@ -1,13 +1,74 @@
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
+import 'package:mudarris_api/mudarris_api.dart';
 
+import '../data/app_lifecycle_refresher.dart';
+import '../data/child_groups.dart';
+import '../data/db.dart';
+import '../data/etag_cache.dart';
+import '../data/family_read_repository.dart';
+import '../data/keyring_store.dart';
+import '../data/push_registrar.dart';
+import '../features/code_entry/redeem_cubit.dart';
+import '../platform/device_name.dart';
+import 'env.dart';
 import 'router.dart';
 
 /// Service locator, wired by hand (no codegen).
 final GetIt getIt = GetIt.instance;
 
-/// The production graph. Idempotent.
-void configureDependencies() {
+/// The production graph. Idempotent. Tests pass fakes for the edges: the DB
+/// opener, secure storage, the HTTP client and the base URL.
+Future<void> configureDependencies({
+  DbOpener? opener,
+  SecureKv? secureKv,
+  http.Client? httpClient,
+  String? apiBaseUrl,
+  Future<String?> Function()? deviceName,
+}) async {
   if (getIt.isRegistered<GoRouter>()) return;
-  getIt.registerSingleton<GoRouter>(buildRouter());
+  final kv = secureKv ?? FlutterSecureKv();
+  final dbOpener = opener ?? SqlCipherDbOpener(FlutterSecureKeyStore(kv));
+  final db = (await openFamilyDb(dbOpener)).db;
+  final api = FamilyApi(
+    ApiClient(
+      baseUrl: Uri.parse(apiBaseUrl ?? Env.apiBaseUrl),
+      http: httpClient ?? http.Client(),
+    ),
+  );
+  final keyring = KeyringStore(db, kv);
+  final groups = ChildGroups(db);
+  const push = NoopPushRegistrar();
+  final reads = FamilyReadRepository(
+    api: api,
+    keyring: keyring,
+    cache: EtagCache(db),
+  );
+  final visible = VisibleRoutes();
+
+  getIt
+    ..registerSingleton<Database>(db)
+    ..registerSingleton<FamilyApi>(api)
+    ..registerSingleton<KeyringStore>(keyring)
+    ..registerSingleton<ChildGroups>(groups)
+    ..registerSingleton<PushRegistrar>(push)
+    ..registerSingleton<FamilyReadRepository>(reads)
+    ..registerSingleton<VisibleRoutes>(visible)
+    ..registerSingleton<AppLifecycleRefresher>(
+      AppLifecycleRefresher(reads, keyring, visible),
+    )
+    ..registerFactory<RedeemCubit>(
+      () => RedeemCubit(
+        api: api,
+        keyring: keyring,
+        groups: groups,
+        deviceName: deviceName ?? androidDeviceName,
+        push: push,
+      ),
+    )
+    ..registerSingleton<GoRouter>(buildRouter());
 }
+
+/// Test helper: forget every registration.
+Future<void> resetDependencies() => getIt.reset();
