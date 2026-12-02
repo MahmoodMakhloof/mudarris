@@ -111,6 +111,8 @@ services:
     environment:
       API_DOMAIN: ${API_DOMAIN:-api.mudarris.online}
       WEB_DOMAIN: ${WEB_DOMAIN:-mudarris.online}
+      WWW_DOMAIN: ${WWW_DOMAIN:-www.mudarris.online}
+      WEB_ORIGIN: ${WEB_ORIGIN:-https://mudarris.online}
     volumes:
       - ./downloads:/srv/downloads:ro
       - ./Caddyfile:/etc/caddy/Caddyfile:ro

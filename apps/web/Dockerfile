@@ -1,6 +1,6 @@
 # Build context is the repository root:  docker build -f apps/web/Dockerfile -t mudarris-web .
 # Phase 0 outputs (tokens dist, brand assets) are committed, so only the web build runs here (preflight C15).
-FROM node:22-alpine AS build
+FROM node:22.22-alpine AS build
 RUN corepack enable
 WORKDIR /repo
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -17,7 +17,7 @@ COPY apps/web apps/web
 # `pnpm build` runs the prebuild step (copies brand assets into public/).
 RUN pnpm -C apps/web build
 
-FROM node:22-alpine
+FROM node:22.22-alpine
 ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app
 # Standalone trace (monorepo layout: server at apps/web/server.js). It already includes the OG fonts and HarfBuzz

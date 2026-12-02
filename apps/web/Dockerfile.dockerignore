@@ -1,12 +1,19 @@
+# Whitelist: nothing enters the context except what apps/web/Dockerfile COPYs (keeps keystores, Dart/Android/iOS trees,
+# env files and docs out).
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!apps/api/package.json
+!apps/web
+!packages/tokens
+!packages/brand
+!packages/mudarris_design/fonts
 **/node_modules
 **/.next
 **/.env
 **/.env.*
-!**/.env.example
 **/*.tsbuildinfo
 apps/web/e2e
 apps/web/playwright-report
 apps/web/test-results
-.git
-.superpowers
-docs

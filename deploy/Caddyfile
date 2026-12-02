@@ -1,5 +1,6 @@
-# API_DOMAIN / WEB_DOMAIN default to the production hosts (automatic TLS). For a local run use
-# API_DOMAIN=http://localhost:8081 and WEB_DOMAIN=http://localhost:8080 (explicit http:// disables TLS).
+# API_DOMAIN / WEB_DOMAIN / WWW_DOMAIN default to the production hosts (automatic TLS). WEB_ORIGIN is the https origin
+# the www host redirects to. Local run (explicit http:// disables TLS): API_DOMAIN=http://localhost:8081,
+# WEB_DOMAIN=http://localhost:8080, WWW_DOMAIN=http://www.localhost:8080, WEB_ORIGIN=http://localhost:8080.
 #
 # Headers: Next.js sets HSTS, CSP, Referrer-Policy etc. for the web routes (apps/web/src/lib/security-headers.ts).
 # Do NOT add Strict-Transport-Security or Content-Security-Policy here, or browsers get duplicate headers.
@@ -38,6 +39,6 @@
 	}
 }
 
-www.{$WEB_DOMAIN:mudarris.online} {
-	redir https://{$WEB_DOMAIN:mudarris.online}{uri} permanent
+{$WWW_DOMAIN:www.mudarris.online} {
+	redir {$WEB_ORIGIN:https://mudarris.online}{uri} permanent
 }

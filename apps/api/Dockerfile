@@ -1,5 +1,5 @@
 # Build context is the repository root:  docker build -f apps/api/Dockerfile -t mudarris-api .
-FROM node:22-alpine AS build
+FROM node:22.22-alpine AS build
 RUN corepack enable
 WORKDIR /repo
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -11,7 +11,7 @@ RUN pnpm --filter api build \
  && cp -r apps/api/dist /out/dist \
  && cp -r apps/api/migrations /out/migrations
 
-FROM node:22-alpine
+FROM node:22.22-alpine
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build --chown=node:node /out /app

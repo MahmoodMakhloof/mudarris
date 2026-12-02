@@ -83,8 +83,9 @@ which only works where `TURNSTILE_ENABLED=false` (local compose, staging).
   editor's save calls `/web-api/revalidate`. After launch, check cache growth caused by unknown slugs (every distinct
   `/<random>` can store a cached 404): compare `docker compose exec web du -sh /app/apps/web/.next/server/app` after a day and
   after a crawl; if it grows without bound, restart `web` (it is stateless) and add a rate limit or `revalidate = 0` for 404s.
-- **Local stack:** `API_DOMAIN=http://localhost:8081 WEB_DOMAIN=http://localhost:8080 APP_WEB_URL=http://localhost:8080` with
-  `-f deploy/docker-compose.yml -f deploy/docker-compose.local.yml`. Set `WEB_DEV_ORIGINS=http://localhost:8080` for the API.
+- **Local stack:** `API_DOMAIN=http://localhost:8081 WEB_DOMAIN=http://localhost:8080 WWW_DOMAIN=http://www.localhost:8080 WEB_ORIGIN=http://localhost:8080 APP_WEB_URL=http://localhost:8080` with
+  `-f deploy/docker-compose.yml -f deploy/docker-compose.local.yml`.
+  The browser calls `/api` on the same origin, so no `WEB_DEV_ORIGINS` is needed (and the API refuses it in production).
 
 ### Publishing APKs
 No restart needed (Caddy serves `deploy/downloads/` read-only at `/downloads/*`).
