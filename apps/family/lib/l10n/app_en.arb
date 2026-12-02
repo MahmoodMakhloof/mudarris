@@ -1,5 +1,33 @@
 {
   "@@locale": "en",
   "appTitle": "Mudarris for Families",
-  "comingSoon": "Coming soon"
+  "comingSoon": "Coming soon",
+  "welcomeTitle": "Welcome to Mudarris",
+  "welcomeBody": "Add the parent or student code your teacher gave you.",
+  "welcomeAddCode": "Add a code",
+  "codeEntryTitle": "Add a code",
+  "codeFieldLabel": "Code",
+  "codeFieldHint": "XXXX-XXXX-XXXX",
+  "codeSubmit": "Confirm",
+  "codeScan": "Scan with camera",
+  "codeErrInvalid": "Invalid code: 12 letters/digits",
+  "codeErrCard": "This is the attendance code. Scan the parent or student code.",
+  "codeErrWrong": "The code is wrong or was changed",
+  "codeErrRate": "Too many attempts, try again in a minute",
+  "codeErrNetwork": "Check your internet connection",
+  "codeErrUnknown": "Something went wrong, try again",
+  "codeAdded": "Added {student} with {tenant}",
+  "@codeAdded": {
+    "placeholders": {
+      "student": {
+        "type": "String"
+      },
+      "tenant": {
+        "type": "String"
+      }
+    }
+  },
+  "scanTitle": "Scan code",
+  "scanHint": "Point the camera at the QR code",
+  "scanUnavailable": "The camera is not available. Type the code."
 }

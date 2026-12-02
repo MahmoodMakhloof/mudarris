@@ -7,5 +7,34 @@
   "comingSoon": "قريبًا",
   "@comingSoon": {
     "description": "Placeholder text on the stub routes until their tasks replace them."
-  }
+  },
+  "welcomeTitle": "أهلًا بيك في مدرّس",
+  "welcomeBody": "ضيف كود ولي الأمر أو الطالب اللي المدرس إداهولك، وتابع كل حاجة في مكان واحد.",
+  "welcomeAddCode": "إضافة كود",
+  "codeEntryTitle": "إضافة كود",
+  "codeFieldLabel": "الكود",
+  "codeFieldHint": "XXXX-XXXX-XXXX",
+  "codeSubmit": "تأكيد",
+  "codeScan": "مسح الكود بالكاميرا",
+  "codeErrInvalid": "الكود غير صحيح: 12 حرفًا/رقمًا",
+  "codeErrCard": "هذا كود الحضور. امسح كود ولي الأمر أو الطالب.",
+  "codeErrWrong": "الكود غير صحيح أو تم تغييره",
+  "codeErrRate": "محاولات كثيرة، حاول بعد دقيقة",
+  "codeErrNetwork": "تحقق من الاتصال بالإنترنت",
+  "codeErrUnknown": "حصل خطأ غير متوقع، حاول تاني",
+  "codeAdded": "تمت إضافة {student} مع {tenant}",
+  "@codeAdded": {
+    "description": "Shown after a code is redeemed.",
+    "placeholders": {
+      "student": {
+        "type": "String"
+      },
+      "tenant": {
+        "type": "String"
+      }
+    }
+  },
+  "scanTitle": "مسح الكود",
+  "scanHint": "وجّه الكاميرا ناحية كود QR",
+  "scanUnavailable": "الكاميرا مش متاحة. اكتب الكود بإيدك."
 }

@@ -1,16 +1,31 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
+import '../features/code_entry/code_entry_page.dart';
+import '../features/code_entry/redeem_cubit.dart';
+import '../features/onboarding/welcome_page.dart';
 import '../l10n/gen/app_localizations.dart';
+import 'di.dart';
 
 /// The Phase 4 route table. Screens replace the placeholders task by task.
 /// `/child/:groupId` is the tabbed shell; the exam page nests under it.
 GoRouter buildRouter() => GoRouter(
   initialLocation: '/welcome',
   routes: [
-    _stub('/welcome'),
-    _stub('/add-code'),
+    GoRoute(path: '/welcome', builder: (context, state) => const WelcomePage()),
+    GoRoute(
+      path: '/add-code',
+      // The cubit comes from the service locator once the data layer is wired;
+      // until then the route shows the placeholder.
+      builder: (context, state) => getIt.isRegistered<RedeemCubit>()
+          ? BlocProvider(
+              create: (_) => getIt<RedeemCubit>(),
+              child: const CodeEntryPage(),
+            )
+          : const _ComingSoon(),
+    ),
     GoRoute(
       path: '/child/:groupId',
       builder: (context, state) => const _ComingSoon(),
