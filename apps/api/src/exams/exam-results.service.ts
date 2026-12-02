@@ -1,7 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { sql, type Transaction } from 'kysely';
 import { AuditService } from '../audit/audit.service';
 import { canonicalJson } from '../common/canonical-json';
+import { guardSavepoint } from '../common/savepoint-guard';
 import type { DB } from '../db/schema';
 import { type AuditActor, auditActor } from '../money/invoice-ledger.service';
 import { CommandRejection } from '../sync/commands/command.types';
@@ -111,20 +112,25 @@ const snapshotOf = (r: GradeRow): GradeSnapshot => ({
  */
 @Injectable()
 export class ExamResults {
+  private readonly logger = new Logger(ExamResults.name);
   private readonly listeners: ExamResultListener[] = [];
 
   constructor(private readonly audit: AuditService) {}
 
   /**
    * Registered at module init (like CommandRegistry.afterApply); called in registration order. ExamsModule
-   * never imports the listener's module (NotificationsModule imports ExamsModule).
+   * never imports the listener's module (NotificationsModule imports ExamsModule). Each call runs in its own
+   * savepoint `exam_listener` and any error is logged and swallowed: a listener never rejects, retries or
+   * undoes the grade/visibility change. (A listener may nest its own guard under another savepoint name.)
    */
   onVisibleChange(listener: ExamResultListener): void {
     this.listeners.push(listener);
   }
 
   private async emit(trx: Transaction<DB>, tenantId: string, e: ExamResultVisibleChange): Promise<void> {
-    for (const l of this.listeners) await l(trx, tenantId, e);
+    for (const l of this.listeners) {
+      await guardSavepoint(trx, this.logger, 'exam_listener', `exam result ${e.resultId} ${e.change} listener (tenant ${tenantId})`, () => l(trx, tenantId, e));
+    }
   }
 
   /**

@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { sql, type Transaction } from 'kysely';
 import { CLOCK, type Clock } from '../common/clock';
 import { tenantTodaySql } from '../common/dates';
+import { guardSavepoint } from '../common/savepoint-guard';
 import { formatMoney, parseMoney } from '../common/money';
 import type { DB } from '../db/schema';
 import { InvoiceLedger } from '../money/invoice-ledger.service';
@@ -16,27 +17,18 @@ import { NotificationService } from './notification.service';
 export const BACKFILL_DAYS = 2;
 
 /**
- * Runs a notification side effect in its own nested savepoint. A notification bug must never reject or
- * retry the change that caused it, so ANY error rolls back to the savepoint (nothing of the notification
- * stays), is logged and swallowed. A later failure of the enclosing command still rolls the notification
- * back with it (it is inside the command's savepoint).
+ * Runs a notification side effect in its own nested savepoint (guardSavepoint). A notification bug must
+ * never reject or retry the change that caused it, so ANY error rolls back to the savepoint, is logged and
+ * swallowed. A later failure of the enclosing command still rolls the notification back with it.
  */
-export async function guardNotification(
+export function guardNotification(
   trx: Transaction<DB>,
   logger: Logger,
   savepoint: 'notify' | 'notify_exam',
   what: string,
   fn: () => Promise<void>,
 ): Promise<void> {
-  await sql.raw(`savepoint ${savepoint}`).execute(trx);
-  try {
-    await fn();
-    await sql.raw(`release savepoint ${savepoint}`).execute(trx);
-  } catch (err) {
-    await sql.raw(`rollback to savepoint ${savepoint}`).execute(trx);
-    await sql.raw(`release savepoint ${savepoint}`).execute(trx);
-    logger.error(`${what}: notification skipped: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`);
-  }
+  return guardSavepoint(trx, logger, savepoint, what, fn);
 }
 
 type PaymentPayload = { studentId: string; month: string; amount: string };

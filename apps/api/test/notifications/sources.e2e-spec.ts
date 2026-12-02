@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable, INestApplication, OnModuleInit } from '@nestjs/common';
 import Redis from 'ioredis';
+import { sql } from 'kysely';
 import request from 'supertest';
+import { CLOCK } from '../../src/common/clock';
 import { loadEnv } from '../../src/config/env';
 import { examQuestionId, examResultId } from '../../src/exams/exam-ids';
 import { invoiceId } from '../../src/money/money-ids';
@@ -59,10 +61,12 @@ describe('notification sources', () => {
   let svc: NotificationService;
   let sender: FakePushSender;
   const secret = loadEnv().FORM_TOKEN_SECRET;
+  /** CLOCK: real time unless a test pins it. */
+  let fixedNow: number | null = null;
 
   beforeAll(async () => {
     tdb = await createTestDb();
-    ({ app, rateLimitPrefix: prefix } = await createTestApp(tdb, { trustProxy: 1, providers: [FailingHook], env: { TURNSTILE_ENABLED: false } }));
+    ({ app, rateLimitPrefix: prefix } = await createTestApp(tdb, { trustProxy: 1, providers: [FailingHook], env: { TURNSTILE_ENABLED: false }, overrides: [{ token: CLOCK, value: () => fixedNow ?? Date.now() }] }));
     redis = new Redis(loadEnv().REDIS_URL);
     svc = app.get(NotificationService);
     sender = app.get(PUSH_SENDER);
@@ -75,6 +79,7 @@ describe('notification sources', () => {
   beforeEach(async () => {
     await tdb.truncate();
     FailingHook.mode = {};
+    fixedNow = null;
     sender.reset();
     jest.restoreAllMocks();
     const keys = await redis.keys(`${prefix}:*`);
@@ -240,12 +245,15 @@ describe('notification sources', () => {
       expect(await notifications()).toHaveLength(2);
     });
 
-    it('a date 3 days back → none (2 days back still notifies); a soft-deleted student → none', async () => {
+    it('a date 3 days back → none (2 days back still notifies, tenant-local today); a soft-deleted student → none', async () => {
       const w = await world();
-      expect(await one(w.a.accessToken, mark('attendance', w, 'absent', cairoDay(-3)))).toMatchObject({ status: 'applied' });
+      // 2026-11-20T22:30Z is 00:30 on 2026-11-21 in Cairo (UTC+2): tenant-local today is the 21st, not the UTC 20th.
+      fixedNow = Date.parse('2026-11-20T22:30:00Z');
+      expect(await one(w.a.accessToken, mark('attendance', w, 'absent', '2026-11-18'))).toMatchObject({ status: 'applied' });
       expect(await notifications()).toEqual([]);
-      expect(await one(w.a.accessToken, mark('attendance', w, 'absent', cairoDay(-2)))).toMatchObject({ status: 'applied' });
+      expect(await one(w.a.accessToken, mark('attendance', w, 'absent', '2026-11-19'))).toMatchObject({ status: 'applied' });
       expect(await notifications()).toHaveLength(1);
+      fixedNow = null;
 
       await applied(w.a.accessToken, 'entity.delete', { entity: 'student', id: w.studentId });
       expect(await one(w.a.accessToken, mark('attendance', w, 'present'))).toMatchObject({ status: 'applied' });
@@ -260,6 +268,17 @@ describe('notification sources', () => {
       const [n] = await notifications('homework');
       expect(n).toMatchObject({ audience: 'both', dedupe_key: `homework|${sessionRowId('homework', w.studentId, w.groupId, date)}|done` });
       expect(n.body.endsWith('تم التسليم')).toBe(true);
+    });
+
+    it('a notification that aborts the transaction (SQL error inside enqueue) → the command still applies and its row persists', async () => {
+      const w = await world();
+      jest.spyOn(svc, 'enqueue').mockImplementationOnce(async (trx) => {
+        await sql`select 1/0`.execute(trx);
+        return null;
+      });
+      expect(await one(w.a.accessToken, mark('attendance', w, 'absent'))).toMatchObject({ status: 'applied' });
+      expect((await tdb.owner.query('select status from attendance')).rows).toEqual([{ status: 'absent' }]);
+      expect(await notifications()).toEqual([]);
     });
 
     it('a failing notification (enqueue throws) → the command still applies, the row exists, no notification', async () => {
@@ -434,6 +453,20 @@ describe('notification sources', () => {
       jest.spyOn(svc, 'enqueue').mockRejectedValueOnce(new Error('notification bug'));
       await applied(w.a.accessToken, 'exam.set_status', { examId: e.examId, status: 'finished' });
       expect((await tdb.owner.query('select family_visible from exam_results')).rows).toEqual([{ family_visible: true }]);
+      expect(await notifications()).toEqual([]);
+    });
+
+    it('an exam announcement that aborts the transaction → set_status still applied, family_visible set, no notification', async () => {
+      const w = await world();
+      const e = await mcqExam(w);
+      await applied(w.a.accessToken, 'exam_result.submit', submitPayload(e.examId, w.sid, [{ questionId: e.q[0], selectedOption: 1 }]));
+      jest.spyOn(svc, 'enqueue').mockImplementationOnce(async (trx) => {
+        await sql`select 1/0`.execute(trx);
+        return null;
+      });
+      await applied(w.a.accessToken, 'exam.set_status', { examId: e.examId, status: 'finished' });
+      expect((await tdb.owner.query('select family_visible from exam_results')).rows).toEqual([{ family_visible: true }]);
+      expect((await tdb.owner.query('select status from exams')).rows).toEqual([{ status: 'finished' }]);
       expect(await notifications()).toEqual([]);
     });
 
