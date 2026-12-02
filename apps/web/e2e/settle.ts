@@ -1,13 +1,11 @@
 import type { Page, Request } from '@playwright/test';
 
-// Like waitForLoadState('networkidle'), but ignores speculative router prefetches (`Next-Router-Prefetch` / `_rsc`).
-// Prefetches of routes that do not exist yet (/login, /signup until Tasks 11/13) stay pending forever in Chromium,
-// so networkidle never fires on any page that renders the Header.
+// Like waitForLoadState('networkidle') with an explicit quiet window: every request counts, router prefetches
+// included (every route the Header and Footer link to exists, so a pending prefetch is now a real failure).
 export async function settle(page: Page, quietMs = 500, timeoutMs = 15_000): Promise<void> {
   const inflight = new Set<Request>();
-  const speculative = (r: Request) => r.headers()['next-router-prefetch'] !== undefined || new URL(r.url()).searchParams.has('_rsc');
   const add = (r: Request) => {
-    if (!speculative(r)) inflight.add(r);
+    inflight.add(r);
   };
   const done = (r: Request) => inflight.delete(r);
   page.on('request', add);

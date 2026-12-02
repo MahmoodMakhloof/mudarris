@@ -15,9 +15,6 @@ test.describe('smoke', () => {
     const errors: string[] = [];
     page.on('console', (m) => {
       if (m.type() !== 'error') return;
-      // Interim: the Header prefetches /login and /signup, which 404 until Tasks 11/13 add them. Remove then.
-      const at = m.location().url ? new URL(m.location().url) : null;
-      if (at && at.searchParams.has('_rsc') && ['/login', '/signup'].includes(at.pathname)) return;
       errors.push(`${m.text()} ${m.location().url}`);
     });
     page.on('pageerror', (e) => errors.push(e.message));
