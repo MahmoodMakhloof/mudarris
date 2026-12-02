@@ -161,6 +161,47 @@ describe('component sheet lint', () => {
     });
   });
 
+  // Ruling P0-DIGITS + final review I1: Western digits only, the check mark is the SVG
+  // icon (the glyph reads as a seven in Arabic fonts), and no «·» next to a digit.
+  // logo-c-colors.html and ui-direction.html are frozen approved mockups, not linted.
+  describe('Western digits, no check glyph (P0-DIGITS)', () => {
+    const files = [...pages, 'screens/kit.css', 'screens/screen.js'].filter((f) => existsSync(repo(`${DOCS}/${f}`)));
+    const text = (f: string) => read(f).replace(/<[^>]+>/g, ' ');
+    it('lints at least the sheet and the 8 screens', () => expect(files.length).toBeGreaterThanOrEqual(11));
+    it.each(files)('%s has no Arabic-Indic digits or Arabic number punctuation', (f) => {
+      expect(read(f)).not.toMatch(/[\u0660-\u0669\u06F0-\u06F9\u066A-\u066C]/);
+    });
+    it.each(files)('%s has no check-mark glyph', (f) => expect(read(f)).not.toMatch(/[\u2713\u2714]/));
+    it.each(files)('%s has no «·» separator next to a digit', (f) => {
+      expect(text(f)).not.toMatch(/\d[^\S\n]*·|·[^\S\n]*\d/);
+    });
+    it('the ok pills in components.html carry the SVG check icon', () => {
+      const html = read('components.html');
+      expect(html.match(/md-pill--ok">[^<]+<svg class="icon--xs"[^>]*><path d="M5 12\.5l4\.5 4\.5L19 7\.5"\/><\/svg>/g)?.length).toBeGreaterThanOrEqual(2);
+    });
+  });
+
+  describe('docs copy (final review)', () => {
+    const html = existsSync(repo(`${DOCS}/components.html`)) ? read('components.html') : '';
+    it('names the teal and ruby accents «بترولي» and «ياقوت أحمر»', () => {
+      expect(html).toMatch(/data-accent="teal">[\s\S]*?accent-head__meta">بترولي</);
+      expect(html).toMatch(/data-accent="ruby">[\s\S]*?accent-head__meta">ياقوت أحمر</);
+    });
+    it('contrast labels name the background in Arabic and isolate the ratio as LTR', () => {
+      expect(html).not.toMatch(/' على ' \+ el\.dataset\.against/);
+      expect(html).toMatch(/NAME\[el\.dataset\.against\]/);
+      expect(html).toMatch(/dir = 'ltr'|setAttribute\('dir', 'ltr'\)/);
+    });
+    it('teacher-page eyebrow uses the high-contrast text token (>= 7:1 on bg, both themes)', async () => {
+      const kit = read('screens/kit.css');
+      const rule = /\.tp__honorific\s*\{([^}]*)\}/.exec(kit)?.[1] ?? '';
+      expect(rule).toMatch(/color:\s*var\(--md-text\)/);
+      const { contrastRatio } = await import('../../tokens/src/contrast');
+      const t = JSON.parse(readFileSync(new URL('../../tokens/tokens.json', import.meta.url), 'utf8'));
+      for (const mode of ['light', 'dark']) expect(contrastRatio(t.color[mode].text, t.color[mode].bg), mode).toBeGreaterThanOrEqual(7);
+    });
+  });
+
   describe('docs/brand/assets is in sync', () => {
     it('matches the generated copies byte for byte', () => {
       for (const [rel, buf] of Object.entries(docsAssets())) {

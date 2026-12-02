@@ -60,6 +60,8 @@ h1, h2, h3, p { margin: 0; }
 .accent-head { display: flex; align-items: center; justify-content: space-between; gap: var(--md-space-3); padding: var(--md-space-4); border-radius: var(--md-radius-lg); background: var(--md-accent); color: var(--md-on-accent); }
 .accent-head__name { font-family: var(--md-font-display); font-weight: 700; font-size: 16px; line-height: 1.4; }
 .accent-head__meta { font-size: 12px; opacity: 0.9; }
+/* The check mark is this SVG, never the check-mark glyph (P0-DIGITS); same rule as screens/kit.css. */
+.icon--xs { inline-size: 12px; block-size: 12px; vertical-align: -2px; stroke-width: 2.6; }
 
 /* ---- component kit: class semantics are re-implemented as React in Phase 5 ---- */
 .md-btn { --md-btn-fill: var(--md-gold); --md-btn-ink: var(--md-on-gold); --md-btn-line: transparent;
@@ -180,16 +182,16 @@ h1, h2, h3, p { margin: 0; }
   <section class="sheet__section" aria-labelledby="s-type">
     <h2 id="s-type">الخطوط</h2>
     <div>
-      <div class="type-row"><span class="type-row__meta lang-latin">display-xl · 40/700</span><span class="md-type-display-xl">٤٨٬٢٥٠ ج</span></div>
-      <div class="type-row"><span class="type-row__meta lang-latin">display-l · 34/700</span><span class="md-type-display-l">تحصيل نوفمبر</span></div>
-      <div class="type-row"><span class="type-row__meta lang-latin">title-l · 22/700</span><span class="md-type-title-l">الصفوف والحالات</span></div>
-      <div class="type-row"><span class="type-row__meta lang-latin">title-m · 16/700</span><span class="md-type-title-m">تالتة ثانوي – أ</span></div>
-      <div class="type-row"><span class="type-row__meta lang-latin">body-l · 16/400</span><span class="md-type-body-l">هيتشال من كل المجموعات، ومش هتقدر ترجع في الخطوة دي.</span></div>
-      <div class="type-row"><span class="type-row__meta lang-latin">body · 15/400</span><span class="md-type-body">ضيف أول طالب عشان تبدأ.</span></div>
-      <div class="type-row"><span class="type-row__meta lang-latin">body-strong · 15/600</span><span class="md-type-body-strong">الحضور اتاخد</span></div>
-      <div class="type-row"><span class="type-row__meta lang-latin">body-s · 13/400</span><span class="md-type-body-s">٤:٠٠ م · سنتر النور · ٢٨ طالب</span></div>
-      <div class="type-row"><span class="type-row__meta lang-latin">caption · 12/400</span><span class="md-type-caption">غاب الخميس</span></div>
-      <div class="type-row"><span class="type-row__meta lang-latin">label · 11/500</span><span class="md-type-label">مدفوعة</span></div>
+      <div class="type-row"><span class="type-row__meta lang-latin">display-xl – 40/700</span><span class="md-type-display-xl">48,250 ج</span></div>
+      <div class="type-row"><span class="type-row__meta lang-latin">display-l – 34/700</span><span class="md-type-display-l">تحصيل نوفمبر</span></div>
+      <div class="type-row"><span class="type-row__meta lang-latin">title-l – 22/700</span><span class="md-type-title-l">الصفوف والحالات</span></div>
+      <div class="type-row"><span class="type-row__meta lang-latin">title-m – 16/700</span><span class="md-type-title-m">تالتة ثانوي – أ</span></div>
+      <div class="type-row"><span class="type-row__meta lang-latin">body-l – 16/400</span><span class="md-type-body-l">هيتشال من كل المجموعات، ومش هتقدر ترجع في الخطوة دي.</span></div>
+      <div class="type-row"><span class="type-row__meta lang-latin">body – 15/400</span><span class="md-type-body">ضيف أول طالب عشان تبدأ.</span></div>
+      <div class="type-row"><span class="type-row__meta lang-latin">body-strong – 15/600</span><span class="md-type-body-strong">الحضور اتاخد</span></div>
+      <div class="type-row"><span class="type-row__meta lang-latin">body-s – 13/400</span><span class="md-type-body-s">4:00 م – سنتر النور – 28 طالب</span></div>
+      <div class="type-row"><span class="type-row__meta lang-latin">caption – 12/400</span><span class="md-type-caption">غاب الخميس</span></div>
+      <div class="type-row"><span class="type-row__meta lang-latin">label – 11/500</span><span class="md-type-label">مدفوعة</span></div>
     </div>
   </section>
 
@@ -228,13 +230,13 @@ h1, h2, h3, p { margin: 0; }
   <section class="sheet__section" aria-labelledby="s-card">
     <h2 id="s-card">الكروت</h2>
     <div class="grid">
-      <div class="md-card"><div class="md-card__caption">الحضور</div><div class="md-card__value">٨ / ٧</div><div class="md-card__note">غاب الخميس</div></div>
-      <div class="md-card md-card--inverse"><div class="md-card__caption">الواجب</div><div class="md-card__value" style="font-size: 34px">٧ / ٦</div><div class="md-card__note">واجب واحد ناقص</div></div>
+      <div class="md-card"><div class="md-card__caption">الحضور</div><div class="md-card__value">7 / 8</div><div class="md-card__note">غاب الخميس</div></div>
+      <div class="md-card md-card--inverse"><div class="md-card__caption">الواجب</div><div class="md-card__value" style="font-size: 34px">6 / 7</div><div class="md-card__note">واجب واحد ناقص</div></div>
       <div class="md-card md-card--inverse" style="grid-column: 1 / -1">
-        <div class="md-card__head"><span class="md-card__caption">تحصيل نوفمبر</span><span class="md-card__badge">٨٢٪ من المتوقع</span></div>
-        <div class="md-card__value">٤٨٬٢٥٠ ج</div>
+        <div class="md-card__head"><span class="md-card__caption">تحصيل نوفمبر</span><span class="md-card__badge">82% من المتوقع</span></div>
+        <div class="md-card__value">48,250 ج</div>
         <div class="md-progress" role="progressbar" aria-valuenow="82" aria-valuemin="0" aria-valuemax="100" aria-label="نسبة التحصيل" style="--md-progress: 82%"><span></span></div>
-        <div class="md-card__foot"><span>٣٧ فاتورة متأخرة</span><span>١٠٬٦٠٠ ج متبقي</span></div>
+        <div class="md-card__foot"><span>37 فاتورة متأخرة</span><span>10,600 ج متبقي</span></div>
       </div>
     </div>
   </section>
@@ -243,13 +245,13 @@ h1, h2, h3, p { margin: 0; }
     <h2 id="s-rows">الصفوف والحالات</h2>
     <div class="grid">
       <div class="stack">
-        <div class="md-row"><div class="md-row__body"><div class="md-row__title">تالتة ثانوي – أ</div><div class="md-row__sub">٤:٠٠ م · سنتر النور · ٢٨ طالب</div></div><div class="md-row__end"><span class="md-pill md-pill--ok">الحضور اتاخد ✓</span></div></div>
-        <div class="md-row"><span class="md-row__lead"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M8 8a5.7 5.7 0 0 0 0 8M16 8a5.7 5.7 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></svg></span><div class="md-row__body"><div class="md-row__title">تانية ثانوي – ب</div><div class="md-row__sub">٦:٣٠ م · أونلاين · ٣٤ طالب</div></div><div class="md-row__end"><span class="md-pill md-pill--inverse">امسح الحضور</span></div></div>
-        <div class="md-row"><div class="md-row__body"><div class="md-row__title">امتحان الشهر – تالتة</div><div class="md-row__sub">٨:٠٠ م · ٦٢ طالب · ٢٠ سؤال</div></div><div class="md-row__end"><span class="md-pill md-pill--gold-outline">جاهز</span></div></div>
+        <div class="md-row"><div class="md-row__body"><div class="md-row__title">تالتة ثانوي – أ</div><div class="md-row__sub">4:00 م – سنتر النور – 28 طالب</div></div><div class="md-row__end"><span class="md-pill md-pill--ok">الحضور اتاخد <svg class="icon--xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></div></div>
+        <div class="md-row"><span class="md-row__lead"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M8 8a5.7 5.7 0 0 0 0 8M16 8a5.7 5.7 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></svg></span><div class="md-row__body"><div class="md-row__title">تانية ثانوي – ب</div><div class="md-row__sub">6:30 م – أونلاين – 34 طالب</div></div><div class="md-row__end"><span class="md-pill md-pill--inverse">امسح الحضور</span></div></div>
+        <div class="md-row"><div class="md-row__body"><div class="md-row__title">امتحان الشهر – تالتة</div><div class="md-row__sub">8:00 م – 62 طالب – 20 سؤال</div></div><div class="md-row__end"><span class="md-pill md-pill--gold-outline">جاهز</span></div></div>
       </div>
       <div class="cluster" aria-label="الحالات">
         <span class="md-pill">عادي</span>
-        <span class="md-pill md-pill--ok">مدفوعة ✓</span>
+        <span class="md-pill md-pill--ok">مدفوعة <svg class="icon--xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
         <span class="md-pill md-pill--warn">متأخرة</span>
         <span class="md-pill md-pill--gold">مميز</span>
         <span class="md-pill md-pill--gold-outline">جاهز</span>
@@ -297,9 +299,9 @@ h1, h2, h3, p { margin: 0; }
       <div class="accent-head" data-accent="champagne"><div><div class="accent-head__name">أ. أحمد بدوي</div><div class="accent-head__meta">شمبانيا</div></div><span class="accent-head__meta" data-contrast></span></div>
       <div class="accent-head" data-accent="sapphire"><div><div class="accent-head__name">أ. أحمد بدوي</div><div class="accent-head__meta">سفير</div></div><span class="accent-head__meta" data-contrast></span></div>
       <div class="accent-head" data-accent="emerald"><div><div class="accent-head__name">أ. أحمد بدوي</div><div class="accent-head__meta">زمرد</div></div><span class="accent-head__meta" data-contrast></span></div>
-      <div class="accent-head" data-accent="ruby"><div><div class="accent-head__name">أ. أحمد بدوي</div><div class="accent-head__meta">ياقوت</div></div><span class="accent-head__meta" data-contrast></span></div>
+      <div class="accent-head" data-accent="ruby"><div><div class="accent-head__name">أ. أحمد بدوي</div><div class="accent-head__meta">ياقوت أحمر</div></div><span class="accent-head__meta" data-contrast></span></div>
       <div class="accent-head" data-accent="amethyst"><div><div class="accent-head__name">أ. أحمد بدوي</div><div class="accent-head__meta">جمشت</div></div><span class="accent-head__meta" data-contrast></span></div>
-      <div class="accent-head" data-accent="teal"><div><div class="accent-head__name">أ. أحمد بدوي</div><div class="accent-head__meta">تركواز</div></div><span class="accent-head__meta" data-contrast></span></div>
+      <div class="accent-head" data-accent="teal"><div><div class="accent-head__name">أ. أحمد بدوي</div><div class="accent-head__meta">بترولي</div></div><span class="accent-head__meta" data-contrast></span></div>
       <div class="accent-head" data-accent="copper"><div><div class="accent-head__name">أ. أحمد بدوي</div><div class="accent-head__meta">نحاس</div></div><span class="accent-head__meta" data-contrast></span></div>
       <div class="accent-head" data-accent="graphite"><div><div class="accent-head__name">أ. أحمد بدوي</div><div class="accent-head__meta">جرافيت</div></div><span class="accent-head__meta" data-contrast></span></div>
     </div>
@@ -339,10 +341,14 @@ h1, h2, h3, p { margin: 0; }
     ['focus', 'التركيز', null]
   ];
   var BRAND = [
-    ['brand-onyx', 'أونيكس'], ['brand-onyx2', 'أونيكس ٢'], ['brand-ivory', 'عاجي'], ['brand-paper', 'ورقي'], ['brand-hairline', 'فاصل'],
+    ['brand-onyx', 'أونيكس'], ['brand-onyx2', 'أونيكس 2'], ['brand-ivory', 'عاجي'], ['brand-paper', 'ورقي'], ['brand-hairline', 'فاصل'],
     ['brand-muted', 'خافت'], ['brand-gold-solid', 'ذهبي صلب'], ['brand-champagne-light', 'شامبانيا فاتح'], ['brand-champagne', 'شامبانيا'],
     ['brand-champagne-deep', 'شامبانيا غامق'], ['brand-ok', 'أخضر الحالة'], ['brand-brick', 'قرميدي']
   ];
+
+  // token -> Arabic name, for the «على …» contrast labels.
+  var NAME = {};
+  SEMANTIC.forEach(function (it) { NAME[it[0]] = it[1]; });
 
   function swatch(token, name, against) {
     var el = document.createElement('div');
@@ -371,13 +377,18 @@ h1, h2, h3, p { margin: 0; }
       if (el.dataset.against) {
         var bg = rgbOf('var(--md-' + el.dataset.against + ')');
         var v = ratio(rgb, bg);
-        r.textContent = ' · ' + fmt(v) + ' على ' + el.dataset.against;
+        // Arabic background name; the ratio is isolated LTR so «4.52:1» never reorders in RTL.
+        var num = document.createElement('bdi');
+        num.dir = 'ltr';
+        num.textContent = fmt(v);
+        r.append(' – ', num, ' على ' + NAME[el.dataset.against]);
         r.className = 'swatch__ratio';
       }
     });
     document.querySelectorAll('[data-accent] [data-contrast]').forEach(function (el) {
       var host = el.closest('[data-accent]');
       var cs = getComputedStyle(host);
+      el.setAttribute('dir', 'ltr');
       el.textContent = fmt(ratio(rgbOf(cs.color), rgbOf(cs.backgroundColor)));
     });
   }
