@@ -45,6 +45,59 @@ retries it. To stop it, set `INVOICE_JOB_ENABLED=false` and restart the api.
 
 Local run without TLS: set `API_DOMAIN=http://localhost`, `HTTP_PORT=8080` in `deploy/.env`, then `deploy/smoke.sh http://localhost:8080`.
 
+## Push and email setup (Phase 2d)
+
+Contract: `docs/NOTIFICATIONS.md`. Tests never touch the network; the providers below only run in a real deploy.
+
+### Push (FCM)
+1. Create a Firebase project; Project settings > Service accounts > Generate new private key (a JSON file, call it `sa.json`).
+2. Encode it on one line: `base64 -w0 sa.json` (macOS: `base64 -i sa.json | tr -d '\n'`). Put the output in
+   `FCM_SERVICE_ACCOUNT_B64`; the decoded JSON must contain `project_id`, `client_email` and `private_key`. Set `PUSH_PROVIDER=fcm`
+   and `up -d api`. Delete `sa.json` afterwards.
+3. **Until a Firebase project exists keep `PUSH_PROVIDER=log`**: deliveries are only logged (the API warns at boot in production)
+   and nothing leaves the server. In-app notifications work either way.
+4. **Dead tokens** are pruned automatically: FCM `UNREGISTERED`/404 marks the delivery `dead` and removes that token from every
+   device row. Nothing to do by hand; an app registers a new token on its next launch.
+5. **Quiet hours** are per tenant (`profile.patch` `quietHoursStart`/`quietHoursEnd`, tenant-local). A push created inside the
+   window waits in `notification_deliveries` (`pending`, future `next_attempt_at`) until the window ends. That is expected,
+   not stuck.
+6. Rotating the key: create a new key in Firebase, update `FCM_SERVICE_ACCOUNT_B64`, `up -d api`, then delete the old key.
+
+### Email (Resend, password reset)
+1. In Resend, add and verify the domain `mudarris.online`: publish the SPF and DKIM DNS records it gives you (and a DMARC record).
+2. Create an API key; set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, optionally `EMAIL_FROM`, and `up -d api`.
+3. **Turn click tracking OFF for the sending domain** (Resend dashboard > Domains > `mudarris.online` > Click Tracking off;
+   open tracking is not needed either). With it on, reset links are rewritten through Resend's redirector and the reset
+   token leaves our domain. Re-check after any domain change.
+4. The web `/reset-password` page (Phase 5) must read the token from the URL fragment, clear it with `history.replaceState`,
+   send `Referrer-Policy: no-referrer` and load no third-party scripts.
+
+### Reading worker logs
+`docker compose -f deploy/docker-compose.yml logs --since 1h api | grep -E "push:|summary|retention|email"`.
+The push worker logs one line per non-empty run: `push: N claimed, N sent, N retried, N dead, N failed, N expired, N skipped`.
+Unexpected per-delivery errors are logged as `push delivery <id> (tenant <id>) failed unexpectedly`; tokens and keys are scrubbed.
+
+### Push stuck: triage
+As the database owner (the app role is subject to RLS and sees one tenant at most):
+
+    select status, count(*) from notification_deliveries group by 1;
+
+- Many `pending` with a future `next_attempt_at`: quiet hours or retry backoff (30 s doubling to 1 h, 8 attempts). Check
+  `last_error` on those rows (`select last_error, count(*) from notification_deliveries where status = 'pending' group by 1`).
+- `pending` with past `next_attempt_at` and not draining: is `PUSH_WORKER_ENABLED=true`, is the api running, is there a
+  `push:` line in the logs? A row under a live lease (`claimed_until` in the future) is being sent.
+- Many `failed`: read `last_error` (a 401/403 config error means a wrong or revoked `FCM_SERVICE_ACCOUNT_B64`).
+- Many `skipped`: the device has no token (never registered, or pruned).
+- `expired`: older than 24 h when it came up; never sent by design.
+- All `sent` but nothing arrives: `PUSH_PROVIDER` may still be `log`.
+
+### Go-live checklist (notifications and email)
+- [ ] `PUSH_PROVIDER=fcm` and `FCM_SERVICE_ACCOUNT_B64` set; one manual push to a test Android device recorded below.
+- [ ] `EMAIL_PROVIDER=resend`, domain `mudarris.online` verified (SPF, DKIM), **Resend click tracking OFF**.
+- [ ] `APP_WEB_URL` is the https web origin; the `/reset-password` page meets the requirements above.
+- [ ] `smoke.sh` ends with `SMOKE PASSED` (includes the password-reset request check).
+- [ ] No `*_ENABLED=false` left over from debugging (`PUSH_WORKER_ENABLED`, `SUMMARY_JOB_ENABLED`, `RETENTION_JOB_ENABLED`).
+
 ## Deploy an update / migrate
 `git pull && docker compose -f deploy/docker-compose.yml up -d --build`. The `migrate` service re-runs on every `up`
 (idempotent, advisory-locked, applies only pending `apps/api/migrations/*.sql`, runs as `DATABASE_OWNER_URL`) and
@@ -116,4 +169,5 @@ unset in production = pg default 10).
 | Image build, local compose, `smoke.sh` | Done 2026-11-29 (local) |
 | Local restore drill | Done 2026-11-29: `tenants` 3/3, `staff_users` 3/3, `students` 2/2 (prod vs scratch DB), PASS |
 | Staging VPS deploy + `smoke.sh https://api.mudarris.online` | PENDING: owner to provide server and DNS |
+| Manual push to a test Android device (real Firebase project) | PENDING: owner to provide the Firebase project |
 | Restore drill on the VPS | PENDING (same procedure as `restore.md` section 2, record result here) |

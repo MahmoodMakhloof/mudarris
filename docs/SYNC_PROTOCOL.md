@@ -138,6 +138,25 @@ receives** them. Two devices patching different fields both survive (device A `p
 `clientTs`. A patch that changes nothing creates no feed entry and no seq bump, so replays and repeated patches
 are invisible to other devices.
 
+## Command result retention
+
+Stored command results are kept **90 days** (a retention job prunes them). Consequences for clients:
+
+- **Drop an outbox entry as soon as you hold a stored result for it** (`applied` or `rejected`). Do not keep commands
+  around "just in case".
+- A resend after 90 days finds no stored result. **Money commands stay idempotent**: the event id is the command id,
+  so a replay cannot add a second event (it is refused as `already_exists`). **Natural-key commands converge** on the
+  same row. But a resend of an old `*.patch`, `invoice.cancel` or `invoice.uncancel` command (more than 90 days old)
+  **can be re-applied** and may overwrite or reverse a newer edit. Never resend one.
+- **Clients must not hold unsent commands longer than 90 days.** Drop or re-create them instead of sending them late.
+- There is no cut-off on `clientTs`: an offline device's old payment is never refused for being old.
+
+## Notifications are not feed entities
+
+In-app notifications and staff alerts are read over REST (`docs/NOTIFICATIONS.md`, `docs/FAMILY_API.md`), never through
+the change feed or the WebSocket. Some commands write a notification in their own transaction (see their `Side effect:`
+lines and `exam.set_status`); it never changes a command's result, and a replayed command never notifies again.
+
 ## Natural-key ids
 
 Some entities converge across offline devices through a key instead of a server-assigned id.
@@ -381,6 +400,9 @@ moving to `finished` makes its final, approved-or-essay-free results family-visi
 received while the exam was `draft` count only while it still is (see "Submissions, attempts and revisions").
 Only results whose row changes get a feed entry, except that moving into or out of `finished` re-sends **every**
 result of the exam (per-answer correctness is redacted in the feed unless the exam is `finished`, see "Results").
+
+A result that becomes family-visible (or whose visible grade later changes) writes an `exam_result` notification in the
+same transaction; re-showing an unchanged grade is silent (see `docs/NOTIFICATIONS.md`).
 
 Result: `applied`, `entityId = examId`.
 Rejections: `validation_failed`, `forbidden`, `not_found`, `entity_deleted`, `invalid_transition`.

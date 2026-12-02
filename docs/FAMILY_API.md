@@ -65,7 +65,7 @@ There is no family WebSocket. The app refreshes by calling the GET routes (with 
 
 1. on app open and on resume from background;
 2. on pull-to-refresh;
-3. when a push notification arrives (Phase 2d).
+3. when a push notification arrives (Phase 2d; payload, dedupe by `notificationId` and token lifecycle in `docs/NOTIFICATIONS.md`).
 
 ## Rate limits
 

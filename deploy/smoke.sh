@@ -85,6 +85,12 @@ call "results summary" 200 "${AUTH[@]}" "$BASE/exams/$EXAM/results/summary" || t
 
 call "family exams" 200 -H "authorization: Family $DEV" "$BASE/family/exams" || true
 
+# Password reset (Phase 2d): the request always answers 202, whatever the email (no enumeration).
+RESET_EMAIL="smoke-reset-$(uuid)@example.invalid"
+call "password reset request" 202 "${J[@]}" -X POST "$BASE/auth/password-reset/request" \
+  -d "$(jq -nc --arg e "$RESET_EMAIL" '{email:$e}')" || true
+[ "$(jq -r '.status' <<<"$BODY")" = sent ] || bad "password reset request body" "$BODY"
+
 call "unauthenticated students rejected" 401 "$BASE/students" || true
 
 if [ "$fail" = 0 ]; then echo "SMOKE PASSED ($BASE)"; else echo "SMOKE FAILED ($BASE)"; exit 1; fi
