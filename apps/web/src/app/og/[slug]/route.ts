@@ -1,4 +1,4 @@
-import { OgGlyphError, renderTeacherOg } from '@/lib/og';
+import { OgGlyphError, ogCache } from '@/lib/og';
 import { SLUG_RE, fetchPublicPage } from '@/lib/public-page';
 import { OG_DEFAULT } from '@/lib/site';
 
@@ -24,9 +24,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
   if (res.kind !== 'page') return notFound();
   let png: Buffer;
   try {
-    png = await renderTeacherOg(res);
+    png = await ogCache.get(res);
   } catch (e) {
-    // A name the brand fonts cannot shape (emoji, a rare script): the generic brand image instead (preflight C11).
+    // A name the brand fonts cannot shape (emoji, a rare script, Latin/digits needing bidi): the generic brand image instead (preflight C11).
     if (e instanceof OgGlyphError) return redirect(OG_DEFAULT);
     throw e;
   }

@@ -70,7 +70,10 @@ test.describe('teacher page', () => {
   test('/Mr-Sami -> 308 -> /mr-sami', async ({ request }) => {
     const res = await request.get('/Mr-Sami', { maxRedirects: 0 });
     expect(res.status()).toBe(308);
-    expect(res.headers()['location']).toMatch(/\/mr-sami$/);
+    expect(res.headers()['location']).toBe('/mr-sami'); // relative on the wire
+    const reg = await request.get('/Mr-Sami/register?x=1', { maxRedirects: 0 });
+    expect(reg.status()).toBe(308);
+    expect(reg.headers()['location']).toBe('/mr-sami/register?x=1');
   });
 
   test('an old slug (moved) ends on the new one', async ({ page: p, request }) => {

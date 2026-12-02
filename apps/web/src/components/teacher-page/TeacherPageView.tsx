@@ -195,13 +195,13 @@ export function TeacherPageView({ page, preview = false }: { page: PublicPage; p
             <h1 className="font-display text-[30px] leading-[1.25] font-bold md:text-[40px]">{name}</h1>
             {page.slogan && <p className="md-tp-slogan text-[15px] text-text-muted">{page.slogan}</p>}
             <div className="md-tp-pills">
-              {page.subjects.map((s) => (
-                <span key={s} className="md-tp-pill-accent">
+              {page.subjects.map((s, i) => (
+                <span key={`${i}-${s}`} className="md-tp-pill-accent">
                   {s}
                 </span>
               ))}
-              {grades.map((g) => (
-                <Pill key={g}>{g}</Pill>
+              {grades.map((g, i) => (
+                <Pill key={`${i}-${g}`}>{g}</Pill>
               ))}
             </div>
           </div>

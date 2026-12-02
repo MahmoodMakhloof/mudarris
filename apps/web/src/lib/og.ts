@@ -70,14 +70,36 @@ function lockup(): string {
   return `<svg x="96" y="${OG_H - 72 - LOCKUP_H}" width="${width}" height="${LOCKUP_H}" viewBox="${vb}">${inner}</svg>`;
 }
 
+/** The shaper does no bidi (Phase 0 C9): Latin letters or digits in an Arabic run would draw reversed. */
+const NEEDS_BIDI = /[\p{Script=Latin}\p{Nd}]/u;
+
+const NAME_MAX_GRAPHEMES = 60;
+const SUBJECTS_MAX = 3;
+const SUBJECTS_MAX_CHARS = 60;
+const ELLIPSIS = '…';
+
+/**
+ * Caps teacher text before shaping (P5-OG): the name at 60 graphemes and the subjects at the first 3, joined text at
+ * 60 chars, each with «…». Shaping cost stays bounded whatever the API sends.
+ */
+export function capOgText({ name, subjects }: { name: string; subjects: string[] }): { name: string; subjects: string } {
+  // Pre-slice so the segmenter never walks a huge string (a grapheme is far below 16 code units).
+  const graphemes = Array.from(new Intl.Segmenter('ar', { granularity: 'grapheme' }).segment(name.slice(0, NAME_MAX_GRAPHEMES * 16 + 16)), (g) => g.segment);
+  const cappedName = graphemes.length > NAME_MAX_GRAPHEMES || name.length > NAME_MAX_GRAPHEMES * 16 + 16 ? graphemes.slice(0, NAME_MAX_GRAPHEMES).join('') + ELLIPSIS : name;
+  const joined = subjects.slice(0, SUBJECTS_MAX).map((x) => x.slice(0, SUBJECTS_MAX_CHARS + 1)).join(' · ');
+  const cappedSubjects = joined.length > SUBJECTS_MAX_CHARS ? joined.slice(0, SUBJECTS_MAX_CHARS) + ELLIPSIS : joined;
+  return { name: cappedName, subjects: cappedSubjects };
+}
+
 export async function buildTeacherOgSvg(page: PublicPage): Promise<string> {
-  const name = fit(font('ElMessiri-Bold.ttf'), teacherName(page), NAME.size, NAME.min, NAME.maxWidth);
+  const text = capOgText({ name: teacherName(page), subjects: page.subjects });
+  if (NEEDS_BIDI.test(text.name) || NEEDS_BIDI.test(text.subjects)) throw new OgGlyphError('mixed-direction text needs bidi');
+  const name = fit(font('ElMessiri-Bold.ttf'), text.name, NAME.size, NAME.min, NAME.maxWidth);
   if (name.shaped.missing > 0) throw new OgGlyphError('name has glyphs the brand font lacks');
 
-  const subjectsText = page.subjects.join(' · ');
   let subjects = '';
-  if (subjectsText) {
-    const sub = fit(font('IBMPlexSansArabic-SemiBold.ttf'), subjectsText, SUB.size, SUB.min, SUB.maxWidth);
+  if (text.subjects) {
+    const sub = fit(font('IBMPlexSansArabic-SemiBold.ttf'), text.subjects, SUB.size, SUB.min, SUB.maxWidth);
     if (sub.shaped.missing === 0) subjects = runPath(sub.shaped, SUB.right, SUB.baseline, SUB.maxWidth, tokens.brand.champagne);
   }
 
@@ -103,3 +125,29 @@ export async function renderTeacherOg(page: PublicPage): Promise<Buffer> {
   const svg = await buildTeacherOgSvg(page);
   return new Resvg(svg, { font: { loadSystemFonts: false }, fitTo: { mode: 'original' } }).render().asPng();
 }
+
+/**
+ * In-process LRU of rendered PNGs keyed by slug + updatedAt (P5-OG): the CDN-less VPS would otherwise shape and
+ * rasterise on every request. `?v=` is ignored; updatedAt changes whenever the page data does. Failures are not cached.
+ */
+export function createOgCache(render: (page: PublicPage) => Promise<Buffer>, max = 300) {
+  const lru = new Map<string, Buffer>();
+  return {
+    async get(page: PublicPage): Promise<Buffer> {
+      const key = `${page.slug}\n${page.updatedAt}`;
+      const hit = lru.get(key);
+      if (hit) {
+        lru.delete(key);
+        lru.set(key, hit);
+        return hit;
+      }
+      const png = await render(page);
+      lru.set(key, png);
+      while (lru.size > max) lru.delete(lru.keys().next().value as string);
+      return png;
+    },
+    size: () => lru.size,
+  };
+}
+
+export const ogCache = createOgCache(renderTeacherOg, 300);

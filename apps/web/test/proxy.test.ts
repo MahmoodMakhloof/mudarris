@@ -10,11 +10,14 @@ describe('proxy: uppercase slug -> 308 lowercase', () => {
   it('redirects /Mr-Sami and /Mr-Sami/register, keeping the query', () => {
     const a = run('/Mr-Sami');
     expect(a.status).toBe(308);
-    expect(new URL(a.headers.get('location')!).pathname).toBe('/mr-sami');
+    // Same origin as the request; Next's adapter relativizes it on the wire (e2e asserts `location: /mr-sami`).
+    const la = new URL(a.headers.get('location')!);
+    expect(la.port).toBe('3001'); // NextURL spells 127.0.0.1 as localhost
+    expect(la.pathname).toBe('/mr-sami');
     const b = run('/MR-SAMI/register?x=1');
     expect(b.status).toBe(308);
-    const loc = new URL(b.headers.get('location')!);
-    expect(loc.pathname + loc.search).toBe('/mr-sami/register?x=1');
+    const lb = new URL(b.headers.get('location')!);
+    expect(lb.pathname + lb.search).toBe('/mr-sami/register?x=1');
   });
 
   it('passes through lowercase and non-slug paths', () => {

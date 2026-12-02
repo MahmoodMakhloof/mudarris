@@ -13,10 +13,10 @@ export function proxy(req: NextRequest): NextResponse {
     const seg = m[1]!;
     const lower = seg.toLowerCase();
     if (seg !== lower && SLUG_RE.test(lower)) {
-      const to = req.nextUrl.clone();
-      to.pathname = `/${lower}${m[2] ?? ''}`;
-      to.search = search;
-      return NextResponse.redirect(to, 308);
+      // The target is the relative path `/${lower}${rest}${search}`. Next's proxy adapter requires an absolute Location
+      // (a relative one is a 500), so it is resolved against the request URL; for a same-host target the adapter then
+      // rewrites it back to the relative form on the wire (web/adapter.js getRelativeURL). The e2e asserts that.
+      return NextResponse.redirect(new URL(`/${lower}${m[2] ?? ''}${search}`, req.nextUrl), 308);
     }
   }
   return NextResponse.next();

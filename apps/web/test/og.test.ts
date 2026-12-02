@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { Resvg } from '@resvg/resvg-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api';
-import { buildTeacherOgSvg, renderTeacherOg } from '@/lib/og';
+import { OgGlyphError, buildTeacherOgSvg, capOgText, createOgCache, renderTeacherOg } from '@/lib/og';
 import { pageFixture } from './fixtures/public-page';
 
 const serverGet = vi.fn();
@@ -65,7 +65,7 @@ describe('renderTeacherOg', () => {
   });
 
   it('carries no text nodes (all text is shaped to paths) and no teacher-controlled markup', async () => {
-    const svg = await buildTeacherOgSvg(pageFixture({ displayName: '<script>&amp;' }));
+    const svg = await buildTeacherOgSvg(pageFixture({ displayName: '<سامي>&"' }));
     expect(svg).not.toContain('<text');
     expect(svg).not.toContain('<script');
   });
@@ -75,6 +75,60 @@ describe('renderTeacherOg', () => {
     const svg = await buildTeacherOgSvg(pageFixture());
     expect(svg).toContain(tokens.color.dark.text);
     expect(svg).toContain(tokens.brand.champagne);
+  });
+});
+
+describe('OG bidi fallback (P5-OG I1)', () => {
+  it('a Latin letter or a digit in the name, honorific or subjects falls back (the shaper does no bidi)', async () => {
+    await expect(buildTeacherOgSvg(pageFixture({ displayName: 'Ahmed' }))).rejects.toBeInstanceOf(OgGlyphError); // «مستر Ahmed»
+    await expect(buildTeacherOgSvg(pageFixture({ displayName: 'أحمد 2024' }))).rejects.toBeInstanceOf(OgGlyphError); // «مستر أحمد 2024»
+    await expect(buildTeacherOgSvg(pageFixture({ subjects: ['Physics'] }))).rejects.toBeInstanceOf(OgGlyphError);
+    await expect(buildTeacherOgSvg(pageFixture({ displayName: 'أحمد ٢٠٢٤' }))).rejects.toBeInstanceOf(OgGlyphError);
+  });
+
+  it('the route serves the default image for «مستر Ahmed» and «مستر أحمد 2024»', async () => {
+    const { GET } = await import('@/app/og/[slug]/route');
+    for (const displayName of ['Ahmed', 'أحمد 2024']) {
+      serverGet.mockImplementation(async () => pageFixture({ displayName, updatedAt: `2026-11-30T10:00:0${displayName.length % 10}.000Z` }));
+      const res = await GET(new Request('http://x/og/mr-sami'), { params: Promise.resolve({ slug: 'mr-sami' }) });
+      expect(res.status).toBe(302);
+      expect(res.headers.get('location')).toBe('/og-default-1200x630.png');
+    }
+  });
+});
+
+describe('OG input caps and cache (P5-OG I2)', () => {
+  it('caps the name at 60 graphemes and the subjects at 3 / 60 chars, with «…»', () => {
+    const c = capOgText({ name: 'ب'.repeat(500), subjects: ['أ', 'ب', 'ج', 'د', 'ه'] });
+    expect(Array.from(new Intl.Segmenter('ar', { granularity: 'grapheme' }).segment(c.name))).toHaveLength(61);
+    expect(c.name.endsWith('…')).toBe(true);
+    expect(c.subjects).toBe('أ · ب · ج');
+    const long = capOgText({ name: 'سامي', subjects: ['ف'.repeat(200)] });
+    expect(long.name).toBe('سامي');
+    expect(long.subjects).toHaveLength(61);
+    expect(long.subjects.endsWith('…')).toBe(true);
+  });
+
+  it('a huge input renders in bounded time', async () => {
+    const t0 = Date.now();
+    const png = await renderTeacherOg(pageFixture({ displayName: 'سامي '.repeat(20_000), subjects: Array.from({ length: 5000 }, () => 'فيزياء'.repeat(50)) }));
+    expect(ihdr(png)).toEqual({ w: 1200, h: 630 });
+    expect(Date.now() - t0).toBeLessThan(3000);
+  });
+
+  it('a cache hit (same slug + updatedAt) skips rendering; a new updatedAt renders again; LRU-bounded', async () => {
+    const render = vi.fn(async () => Buffer.from('png'));
+    const cache = createOgCache(render, 2);
+    const a = pageFixture();
+    await cache.get(a);
+    await cache.get({ ...a });
+    expect(render).toHaveBeenCalledTimes(1);
+    await cache.get({ ...a, updatedAt: '2026-12-01T00:00:00.000Z' });
+    expect(render).toHaveBeenCalledTimes(2);
+    await cache.get({ ...a, slug: 'b-b-b' });
+    expect(cache.size()).toBe(2);
+    await cache.get(a); // evicted (least recently used) -> renders again
+    expect(render).toHaveBeenCalledTimes(4);
   });
 });
 
@@ -111,7 +165,7 @@ describe('GET /og/[slug]', () => {
   });
 
   it('a name the fonts cannot shape falls back to the default OG image', async () => {
-    serverGet.mockImplementation(async () => pageFixture({ displayName: '\u{1F600}' }));
+    serverGet.mockImplementation(async () => pageFixture({ displayName: '\u{1F600}', updatedAt: '2026-11-29T00:00:00.000Z' }));
     const res = await call('mr-sami');
     expect(res.status).toBe(302);
     expect(res.headers.get('location')).toBe('/og-default-1200x630.png');
