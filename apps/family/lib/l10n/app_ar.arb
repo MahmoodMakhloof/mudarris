@@ -1,0 +1,11 @@
+{
+  "@@locale": "ar",
+  "appTitle": "مدرّس للعائلة",
+  "@appTitle": {
+    "description": "App name shown in the task switcher and the title bar."
+  },
+  "comingSoon": "قريبًا",
+  "@comingSoon": {
+    "description": "Placeholder text on the stub routes until their tasks replace them."
+  }
+}

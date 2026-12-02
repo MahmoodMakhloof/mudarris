@@ -1,0 +1,46 @@
+name: mudarris_family
+description: Mudarris («مدرّس للعائلة») family app (Android, Arabic-first).
+publish_to: none
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.10.0
+  flutter: ">=3.38.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  mudarris_api:
+    path: ../../packages/mudarris_api
+  mudarris_design:
+    path: ../../packages/mudarris_design
+  mudarris_kit:
+    path: ../../packages/mudarris_kit
+
+  # Floors as in apps/teacher (preflight section G); later tasks add the rest.
+  flutter_bloc: ^9.1.1
+  get_it: ^9.3.0
+  go_router: ^17.5.0
+  intl: any # pinned by flutter_localizations
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_launcher_icons: ^0.14.4
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  generate: true
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  min_sdk_android: 24
+  image_path: assets/icon/icon-1024.png
+  adaptive_icon_foreground: assets/icon/adaptive-foreground-432.png
+  adaptive_icon_background: assets/icon/adaptive-background-432.png
+  adaptive_icon_monochrome: assets/icon/adaptive-monochrome-432.png
+  adaptive_icon_foreground_inset: 0
