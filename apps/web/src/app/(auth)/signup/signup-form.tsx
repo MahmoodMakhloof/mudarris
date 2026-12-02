@@ -2,29 +2,15 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { AuthTitle, FormAlert, MSG, generalMessage, isRateLimited, looksLikeEmail } from '@/components/auth/AuthUi';
+import { useCallback, useRef, useState, type FormEvent } from 'react';
+import { AuthTitle, FormAlert, MSG, generalMessage, looksLikeEmail } from '@/components/auth/AuthUi';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
-import { ApiError, clientFetch } from '@/lib/api';
+import { ApiError } from '@/lib/api';
 import { signup, type SignupInput } from '@/lib/session';
+import { SLUG_RE } from '@/lib/slug';
+import { SLUG_REASON, useSlugCheck } from '@/lib/use-slug-check';
 import { Turnstile, type TurnstileHandle } from '@/lib/turnstile';
-
-/** The API slug rule (apps/api settings slugRule). */
-const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/;
-/** Debounce for GET /public/slug-available (30/min per IP): typing pauses only, results cached per slug. */
-const SLUG_DEBOUNCE_MS = 400;
-/** After a 429 from the check, stop asking for a minute (the submit still validates server-side). */
-const SLUG_BACKOFF_MS = 60_000;
-
-type SlugReason = 'invalid' | 'reserved' | 'taken';
-type SlugCheck = { kind: 'available' } | { kind: 'unavailable'; reason: SlugReason } | { kind: 'unknown' };
-
-const SLUG_REASON: Record<SlugReason, string> = {
-  taken: 'مستخدم',
-  reserved: 'محجوز',
-  invalid: 'حروف إنجليزي صغيرة وأرقام وشرطة بس',
-};
 
 const ERR = {
   name: 'اكتب اسمك',
@@ -37,50 +23,6 @@ const ERR = {
 } as const;
 
 type Errors = Partial<Record<'name' | 'email' | 'password' | 'slug' | 'terms' | 'general', string>>;
-
-function useSlugCheck(slug: string) {
-  const cache = useRef(new Map<string, SlugCheck>());
-  const pausedUntil = useRef(0);
-  const [result, setResult] = useState<{ slug: string; check: SlugCheck } | null>(null);
-
-  useEffect(() => {
-    if (!slug) return;
-    const ctl = new AbortController();
-    const timer = setTimeout(async () => {
-      const cached = cache.current.get(slug);
-      if (cached) return setResult({ slug, check: cached });
-      if (!SLUG_RE.test(slug)) return setResult({ slug, check: { kind: 'unavailable', reason: 'invalid' } });
-      if (Date.now() < pausedUntil.current) return setResult({ slug, check: { kind: 'unknown' } });
-      try {
-        const r = await clientFetch<{ available: boolean; reason: SlugReason | null }>(
-          `/public/slug-available?slug=${encodeURIComponent(slug)}`,
-          { signal: ctl.signal },
-        );
-        const check: SlugCheck = r.available ? { kind: 'available' } : { kind: 'unavailable', reason: r.reason ?? 'invalid' };
-        cache.current.set(slug, check);
-        setResult({ slug, check });
-      } catch (e) {
-        if (ctl.signal.aborted) return;
-        if (isRateLimited(e)) pausedUntil.current = Date.now() + SLUG_BACKOFF_MS;
-        setResult({ slug, check: { kind: 'unknown' } });
-      }
-    }, SLUG_DEBOUNCE_MS);
-    return () => {
-      clearTimeout(timer);
-      ctl.abort();
-    };
-  }, [slug]);
-
-  const markTaken = useCallback((s: string) => {
-    const check: SlugCheck = { kind: 'unavailable', reason: 'taken' };
-    cache.current.set(s, check);
-    setResult({ slug: s, check });
-  }, []);
-
-  // Derived: a result only counts for the slug currently typed.
-  const state: SlugCheck | 'idle' | 'checking' = !slug ? 'idle' : result?.slug === slug ? result.check : 'checking';
-  return { state, markTaken };
-}
 
 export function SignupForm({ siteKey }: { siteKey: string }) {
   const router = useRouter();

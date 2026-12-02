@@ -4,7 +4,7 @@ import { parseApiResponse } from './api';
 
 export { ApiError } from './api';
 
-function apiBase(): string {
+export function apiBase(): string {
   return (process.env.API_INTERNAL_URL ?? 'http://api:3000').replace(/\/+$/, '');
 }
 

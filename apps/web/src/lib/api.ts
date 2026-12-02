@@ -47,6 +47,8 @@ export async function clientFetch<T>(
   if (accessToken) h.set('authorization', `Bearer ${accessToken}`);
   if (typeof rest.body === 'string' && !h.has('content-type')) h.set('content-type', 'application/json');
   if (!h.has('accept')) h.set('accept', 'application/json');
-  const res = await fetch(`/api${path}`, { ...rest, headers: h, credentials: 'same-origin' });
+  // `/web-api/*` are this app's own route handlers (same origin, not proxied to the API).
+  const url = path.startsWith('/web-api/') ? path : `/api${path}`;
+  const res = await fetch(url, { ...rest, headers: h, credentials: 'same-origin' });
   return parseApiResponse<T>(res);
 }

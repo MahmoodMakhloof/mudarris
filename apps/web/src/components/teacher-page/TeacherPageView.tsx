@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { Logo } from '@/components/ui/Logo';
 import { Pill } from '@/components/ui/Pill';
 import { formatSlot, gradeLabel, platformLabel, type Honorific } from '@/lib/labels';
-import { safeHttpUrl, teacherName, type PublicPage, type PublicScheduleGroup } from '@/lib/public-page';
+import { safeHttpUrl, teacherName, type PublicPage, type PublicScheduleGroup } from '@/lib/page-model';
 
 // The public teacher page (layout: docs/brand/screens/teacher-page.html). Server-rendered; the only client island is
 // the register Button (a native <a>, P5-CSP-NAV).

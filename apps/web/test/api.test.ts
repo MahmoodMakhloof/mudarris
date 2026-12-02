@@ -59,4 +59,11 @@ describe('clientFetch', () => {
     expect(err.status).toBe(502);
     expect(err.code).toBe('http_502');
   });
+
+  it('sends /web-api/* paths to this app, not through the /api proxy', async () => {
+    const f = respond(200, { revalidated: 'x' });
+    await clientFetch('/web-api/revalidate', { method: 'POST' });
+    expect(f.mock.calls[0]![0]).toBe('/web-api/revalidate');
+    expect(new Headers(f.mock.calls[0]![1]!.headers).get('x-mudarris-csrf')).toBe('1');
+  });
 });
