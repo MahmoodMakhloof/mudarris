@@ -1,0 +1,17 @@
+@import "tailwindcss";
+@import "@mudarris/tokens/tokens.css";
+
+/* next/font/local sets --font-el-messiri / --font-plex on <html> (preflight C12). Put them in front of the
+   token stacks; `html:root` outranks tokens.css's `:root`, so this wins regardless of source order. */
+html:root {
+  --md-font-display: var(--font-el-messiri), "El Messiri", serif;
+  --md-font-ui: var(--font-plex), "IBM Plex Sans Arabic", system-ui, sans-serif;
+}
+
+body {
+  background: var(--md-bg);
+  color: var(--md-text);
+  font-family: var(--md-font-ui);
+  letter-spacing: 0;
+  min-block-size: 100dvh;
+}

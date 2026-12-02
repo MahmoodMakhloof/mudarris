@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ACCENT_HEX, ACCENTS } from './accents';
 import { ACCENTS as COMMAND_ACCENTS } from './profile.commands';
@@ -14,8 +14,7 @@ describe('teacher accents', () => {
     for (const hex of Object.values(ACCENT_HEX)) expect(hex).toMatch(/^#[0-9A-F]{6}$/);
   });
 
-  // packages/tokens arrives with Phase 0 (preflight C10); until then this check is skipped, not faked.
-  (existsSync(TOKENS) ? it : it.skip)('match packages/tokens/tokens.json teacherAccents (keys, order and colours)', () => {
+  it('match packages/tokens/tokens.json teacherAccents (keys, order and colours)', () => {
     const tokens = JSON.parse(readFileSync(TOKENS, 'utf8')) as { teacherAccents: Record<string, { color: string }> };
     expect(Object.keys(tokens.teacherAccents)).toEqual([...ACCENTS]);
     for (const k of ACCENTS) expect(ACCENT_HEX[k]).toBe(tokens.teacherAccents[k].color);
