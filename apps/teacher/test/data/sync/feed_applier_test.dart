@@ -436,6 +436,48 @@ void main() {
     expect(await applier.cursor(), h.fake.sync.head);
   });
 
+  group('P3-REPROJ: quarantined entries on re-projection', () {
+    Future<void> quarantine(String id) => h.db.update(
+      LocalTables.outbox,
+      {'quarantined': 1},
+      where: 'command_id = ?',
+      whereArgs: [id],
+    );
+
+    test(
+      'a quarantined non-payment is absent after reset; once released it reappears',
+      () async {
+        final sid = newId();
+        final id = await h.outbox.enqueue('student.create', {
+          'id': sid,
+          'cardCode': 'ABCDEFGH',
+          'name': 'x',
+        });
+        await quarantine(id);
+        final scripted = ScriptedApi()..script.add(page([], next: 0));
+        final a = FeedApplier(db: h.db, api: scripted, outbox: h.outbox);
+        await a.resetAndPull();
+        expect(await student(sid), isNull);
+        expect(await h.outbox.count(), 1, reason: 'kept in the outbox');
+        await h.outbox.release(id);
+        scripted.script.add(page([], next: 0));
+        await a.resetAndPull();
+        expect((await student(sid))!['pending'], 1);
+      },
+    );
+
+    test('a quarantined payment.record stays visible as pending', () async {
+      final id = await h.outbox.enqueue('payment.record', {'amount': '5.00'});
+      await quarantine(id);
+      final scripted = ScriptedApi()..script.add(page([], next: 0));
+      final a = FeedApplier(db: h.db, api: scripted, outbox: h.outbox);
+      await a.resetAndPull();
+      final ev = await h.db.query('payment_events');
+      expect(ev.single['id'], id);
+      expect(ev.single['pending'], 1);
+    });
+  });
+
   test(
     'SyncEngine status unaffected: a clean DB reports updateRequired false',
     () async {

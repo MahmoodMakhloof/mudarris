@@ -44,6 +44,7 @@ class SyncStatus {
     this.blockedCode,
     this.stuckPhotos = 0,
     this.updateRequired = false,
+    this.pullError,
   });
 
   /// Commands still in the outbox (quarantined ones included).
@@ -75,6 +76,24 @@ class SyncStatus {
   /// until the app is updated ("update the app" state).
   final bool updateRequired;
 
+  /// The last feed pull failed with this message (null when it worked).
+  final String? pullError;
+
+  /// This status with [pullError] set.
+  SyncStatus withPullError(String? error) => SyncStatus(
+    pending: pending,
+    sending: sending,
+    lastError: lastError,
+    rejectedUnacknowledged: rejectedUnacknowledged,
+    quarantined: quarantined,
+    quarantinedByType: quarantinedByType,
+    blockedPermanent: blockedPermanent,
+    blockedCode: blockedCode,
+    stuckPhotos: stuckPhotos,
+    updateRequired: updateRequired,
+    pullError: error,
+  );
+
   @override
   bool operator ==(Object other) =>
       other is SyncStatus &&
@@ -87,6 +106,7 @@ class SyncStatus {
       other.blockedCode == blockedCode &&
       other.stuckPhotos == stuckPhotos &&
       other.updateRequired == updateRequired &&
+      other.pullError == pullError &&
       other.quarantinedByType.length == quarantinedByType.length &&
       other.quarantinedByType.entries.every(
         (e) => quarantinedByType[e.key] == e.value,
@@ -103,6 +123,7 @@ class SyncStatus {
     blockedCode,
     stuckPhotos,
     updateRequired,
+    pullError,
   );
 
   @override
@@ -110,7 +131,7 @@ class SyncStatus {
       'SyncStatus(pending: $pending, sending: $sending, lastError: $lastError, '
       'rejectedUnacknowledged: $rejectedUnacknowledged, quarantined: $quarantined '
       '$quarantinedByType, blockedPermanent: $blockedPermanent, '
-      'stuckPhotos: $stuckPhotos, updateRequired: $updateRequired)';
+      'stuckPhotos: $stuckPhotos, updateRequired: $updateRequired, pullError: $pullError)';
 }
 
 /// The outcome of one [SyncEngine.flush].

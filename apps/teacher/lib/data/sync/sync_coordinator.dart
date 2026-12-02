@@ -119,9 +119,14 @@ class SyncCoordinator {
   int _headTarget = -1;
   DateTime? _notBefore;
   Future<void>? _loop;
+  bool _running = false;
+  Future<void> _lifecycle = Future<void>.value();
 
   /// The last pull failure (null after a pull that worked).
   Object? lastPullError;
+
+  /// The last failure of `socket.start()` (null when it worked).
+  Object? lastSocketError;
 
   /// The report of the last pull that ran.
   PullReport? lastPull;
@@ -132,7 +137,13 @@ class SyncCoordinator {
   /// Starts (or, called again on a later `ready` transition, restarts) the sync: the
   /// socket is started every time, the poll timer runs, and one flush-and-pull cycle
   /// is requested.
-  Future<void> start() {
+  Future<void> start() async {
+    await _begin();
+    await _request(flush: true);
+  }
+
+  /// The synchronous-ish part of [start]: flags, subscriptions, timer and the socket.
+  Future<void> _begin() async {
     _stopped = false;
     _authBlocked = false;
     _socketEnded = false;
@@ -143,11 +154,20 @@ class SyncCoordinator {
         _headsSub = socket.heads.listen(_onHead);
         _endedSub = socket.ended.listen((_) => _socketEnded = true);
       }
-      _statusSub = _engineStatus?.listen(_status.add);
+      _statusSub = _engineStatus?.listen((st) => _status.add(_withPull(st)));
     }
     if (!_paused) _startPoll();
-    unawaited(_socket?.start());
-    return _request(flush: true);
+    await _startSocket();
+  }
+
+  Future<void> _startSocket() async {
+    try {
+      await _socket?.start();
+      lastSocketError = null;
+    } on Object catch (e) {
+      lastSocketError = e;
+      await _publishStatus();
+    }
   }
 
   /// Stops sync: timers, subscriptions and the socket connection. [start] resumes it.
@@ -179,11 +199,20 @@ class SyncCoordinator {
   void bindReady(Stream<bool> ready) {
     _readySub?.cancel();
     _readySub = ready.listen((isReady) {
-      if (isReady) {
-        unawaited(start());
-      } else {
-        unawaited(stop());
-      }
+      // One chain: a quick true, false, true runs in order and cannot leak a
+      // subscription or stop the socket the next start just opened.
+      _lifecycle = _lifecycle.then((_) async {
+        try {
+          if (isReady) {
+            await _begin();
+            unawaited(_request(flush: true));
+          } else {
+            await stop();
+          }
+        } on Object catch (e) {
+          lastSocketError = e;
+        }
+      });
     });
   }
 
@@ -227,7 +256,11 @@ class SyncCoordinator {
     if (_stopped) return Future<void>.value();
     if (flush) _wantFlush = true;
     if (pull) _forcePull = true;
-    return _loop ??= _drain().whenComplete(() => _loop = null);
+    if (!_running) {
+      _running = true;
+      _loop = _drain();
+    }
+    return _loop!;
   }
 
   Future<void> _drain() async {
@@ -269,10 +302,16 @@ class SyncCoordinator {
       }
       await _publishStatus();
 
-      if (!(_wantFlush || _forcePull || _headTarget > await _safeCursor())) {
-        break;
+      // Read the cursor first, then look at the flags in one synchronous section: a
+      // request that arrived during the await is seen, and one that arrives after
+      // `_running = false` starts a new drain (no lost wake-up).
+      final cur = await _safeCursor();
+      if (!(_wantFlush || _forcePull || _headTarget > cur)) {
+        _running = false;
+        return;
       }
     }
+    _running = false;
   }
 
   Future<int> _safeCursor() async {
@@ -314,11 +353,16 @@ class SyncCoordinator {
     });
   }
 
+  SyncStatus _withPull(SyncStatus st) =>
+      lastPullError == null ? st : st.withPullError('$lastPullError');
+
   Future<void> _publishStatus() async {
     final read = _readStatus;
     if (read == null || _status.isClosed || !_status.hasListener) return;
     try {
-      _status.add(await read());
+      final st = await read();
+      if (_status.isClosed) return;
+      _status.add(_withPull(st));
     } on Object {
       // The database may be closing (logout); the next cycle publishes again.
     }

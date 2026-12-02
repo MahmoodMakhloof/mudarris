@@ -196,11 +196,13 @@ class FeedApplier {
     );
   }
 
-  /// Runs `applyLocal` of every unsent command in `seq` order (quarantined ones too:
-  /// they are still the user's data). Money is never skipped here.
+  /// Runs `applyLocal` of every unsent command in `seq` order. A quarantined command
+  /// is skipped (P3-REPROJ: its projection is a phantom until it is released) except
+  /// `payment.record`, which stays visible as pending so cash taken is never hidden.
   Future<void> _reproject(Transaction tx) async {
     for (final r in await tx.query(LocalTables.outbox, orderBy: 'seq')) {
       final e = OutboxEntry.fromRow(r);
+      if (e.quarantined && e.type != kNeverExpireType) continue;
       final spec = _outbox.specs[e.type];
       if (spec == null) continue;
       await spec.applyLocal(tx, e.payloadMap, e.commandId);

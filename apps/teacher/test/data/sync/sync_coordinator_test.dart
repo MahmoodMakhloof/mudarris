@@ -15,6 +15,8 @@ class FakeSocket implements SyncSocketPort {
   final endedCtl = StreamController<void>.broadcast();
   int starts = 0;
   int stops = 0;
+  bool running = false;
+  Object? startError;
   bool disposed = false;
 
   @override
@@ -22,9 +24,19 @@ class FakeSocket implements SyncSocketPort {
   @override
   Stream<void> get ended => endedCtl.stream;
   @override
-  Future<void> start() async => starts++;
+  Future<void> start() async {
+    starts++;
+    if (startError != null) throw startError!;
+    running = true;
+  }
+
   @override
-  Future<void> stop() async => stops++;
+  Future<void> stop() async {
+    stops++;
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    running = false;
+  }
+
   @override
   Future<void> dispose() async => disposed = true;
 }
@@ -49,7 +61,10 @@ class Rig {
         cursor = pullTo ?? cursor;
         return PullReport()..reset = true;
       },
-      cursor: () async => cursor,
+      cursor: () async {
+        await cursorGate?.future;
+        return cursor;
+      },
       socket: socket,
       pollInterval: poll,
     );
@@ -65,6 +80,7 @@ class Rig {
   SendReport? nextFlush;
   Completer<void>? flushGate;
   Completer<void>? pullGate;
+  Completer<void>? cursorGate;
 }
 
 Future<void> settle([int ms = 30]) =>
@@ -298,6 +314,108 @@ void main() {
     expect(c.lastPullError, isNotNull);
     await c.syncNow();
     expect(c.lastPullError, isNull);
+    await c.dispose();
+  });
+
+  test(
+    'fix1: a syncNow arriving during the final cursor read is not lost; its future completes after its work',
+    () async {
+      final r = Rig();
+      await r.coordinator.start();
+      await settle();
+      final f = r.flushes;
+      r.cursorGate = Completer<void>();
+      final first = r.coordinator.syncNow();
+      await settle(20);
+      expect(r.flushes - f, 1);
+      var secondDone = false;
+      final second = r.coordinator.syncNow().then((_) => secondDone = true);
+      await settle(20);
+      expect(secondDone, isFalse);
+      r.cursorGate!.complete();
+      r.cursorGate = null;
+      await Future.wait([first, second]);
+      expect(r.flushes - f, 2);
+      await r.coordinator.dispose();
+    },
+  );
+
+  test(
+    'fix1: a resume or -1 head during the cursor read still pulls',
+    () async {
+      final r = Rig();
+      await r.coordinator.start();
+      await settle();
+      final p = r.pulls;
+      r.cursorGate = Completer<void>();
+      final first = r.coordinator.onResumed();
+      await settle(20);
+      r.socket.headsCtl.add(-1);
+      await settle(20);
+      r.cursorGate!.complete();
+      r.cursorGate = null;
+      await first;
+      await settle(20);
+      expect(r.pulls - p, 2);
+      await r.coordinator.dispose();
+    },
+  );
+
+  test(
+    'fix3: ready true, false, true in a burst leaves one live socket and one listener',
+    () async {
+      final r = Rig();
+      final ready = StreamController<bool>();
+      r.coordinator.bindReady(ready.stream);
+      ready
+        ..add(true)
+        ..add(false)
+        ..add(true);
+      await settle(150);
+      expect(r.socket.running, isTrue);
+      expect(r.socket.headsCtl.hasListener, isTrue);
+      final p = r.pulls;
+      r.pullTo = 99;
+      r.socket.headsCtl.add(50);
+      await settle(40);
+      expect(r.pulls - p, 1, reason: 'one listener, not two');
+      await r.coordinator.dispose();
+      await ready.close();
+    },
+  );
+
+  test(
+    'fix4: a socket start failure is caught and surfaced, not unhandled',
+    () async {
+      final r = Rig();
+      r.socket.startError = StateError('boom');
+      await r.coordinator.start();
+      await settle();
+      expect(r.coordinator.lastSocketError, isNotNull);
+      await r.coordinator.dispose();
+    },
+  );
+
+  test('fix5: lastPullError is surfaced in SyncStatus', () async {
+    const base = SyncStatus(
+      pending: 0,
+      sending: false,
+      lastError: null,
+      rejectedUnacknowledged: 0,
+    );
+    final c = SyncCoordinator(
+      flush: () async => SendReport(),
+      pull: () async => throw NetworkException('offline'),
+      resetAndPull: () async => PullReport(),
+      cursor: () async => 0,
+      readStatus: () async => base,
+    );
+    final seen = <SyncStatus>[];
+    final sub = c.status.listen(seen.add);
+    await c.start();
+    await settle();
+    await sub.cancel();
+    expect(seen.last.pullError, isNotNull);
     await c.dispose();
   });
 
