@@ -25,7 +25,7 @@ export function Header() {
               {n.label}
             </Link>
           ))}
-          <Button href="/signup">ابدأ مجاناً</Button>
+          <Button native href="/signup">ابدأ مجاناً</Button>
         </nav>
       </div>
     </header>

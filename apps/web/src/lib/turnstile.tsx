@@ -30,19 +30,34 @@ declare global {
 
 export type TurnstileHandle = { reset: () => void };
 
+/** No widget within this long (script blocked, offline, CSP left over from a soft navigation): say so. */
+export const TURNSTILE_LOAD_TIMEOUT_MS = 10_000;
+const FAILED = 'التحقق ما اتحملش. حدّث الصفحة.';
+
 type Props = {
   siteKey: string;
   onToken: (token: string) => void;
   onExpire: () => void;
   ref?: Ref<TurnstileHandle>;
+  /** Test seam; defaults to a full document reload. */
+  onReload?: () => void;
 };
 
 /** Renders nothing when `siteKey` is empty (dev / e2e): the form then omits `turnstileToken`. */
-export function Turnstile({ siteKey, onToken, onExpire, ref }: Props) {
+export function Turnstile({ siteKey, onToken, onExpire, ref, onReload }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const widget = useRef<string | null>(null);
   const cbs = useRef({ onToken, onExpire });
   const [loaded, setLoaded] = useState(false);
+  const [rendered, setRendered] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  // Never wait forever: if no widget rendered within the timeout, show the failure with a reload button.
+  useEffect(() => {
+    if (!siteKey || rendered) return;
+    const t = setTimeout(() => setFailed(true), TURNSTILE_LOAD_TIMEOUT_MS);
+    return () => clearTimeout(t);
+  }, [siteKey, rendered]);
 
   useEffect(() => {
     cbs.current = { onToken, onExpire };
@@ -67,9 +82,16 @@ export function Turnstile({ siteKey, onToken, onExpire, ref }: Props) {
       theme: 'auto',
       callback: (t) => cbs.current.onToken(t),
       'expired-callback': () => cbs.current.onExpire(),
-      'error-callback': () => cbs.current.onExpire(),
+      'error-callback': () => {
+        // The widget's token (if any) is unusable; start a fresh challenge.
+        cbs.current.onExpire();
+        if (widget.current) window.turnstile?.reset(widget.current);
+      },
     });
     widget.current = id;
+    // Rendering into the DOM is a one-off side effect of the external widget; record that it happened.
+    setRendered(true);
+    setFailed(false);
     return () => {
       widget.current = null;
       window.turnstile?.remove(id);
@@ -80,8 +102,25 @@ export function Turnstile({ siteKey, onToken, onExpire, ref }: Props) {
   return (
     <>
       {/* onReady also fires when the script is already loaded (client-side navigation back to the page). */}
-      <Script src={TURNSTILE_SRC} strategy="afterInteractive" onReady={() => setLoaded(true)} />
-      <div ref={box} className="min-h-[65px]" />
+      <Script
+        src={TURNSTILE_SRC}
+        strategy="afterInteractive"
+        onReady={() => setLoaded(true)}
+        onError={() => setFailed(true)}
+      />
+      <div ref={box} className={failed ? 'hidden' : 'min-h-[65px]'} />
+      {failed && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-warn-soft px-4 py-3 text-[14px] text-warn">
+          <span>{FAILED}</span>
+          <button
+            type="button"
+            className="min-h-11 font-semibold underline underline-offset-4"
+            onClick={() => (onReload ? onReload() : window.location.reload())}
+          >
+            حدّث الصفحة
+          </button>
+        </div>
+      )}
     </>
   );
 }

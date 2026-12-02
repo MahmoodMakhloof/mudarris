@@ -25,7 +25,7 @@ export function Hero({ hero, demoSlug }: { hero: HomeContent['hero']; demoSlug: 
           </h1>
           <p className="mt-5 max-w-[40ch] text-[16px] leading-[1.85] text-text-muted md:text-[18px]">{hero.subtitle}</p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Button href="/signup" className={CTA}>
+            <Button native href="/signup" className={CTA}>
               {hero.primaryCta}
             </Button>
             {demoSlug && (
@@ -254,7 +254,7 @@ export function FinalCta({ cta }: { cta: HomeContent['finalCta'] }) {
             {cta.title}
           </h2>
           <p className="mt-3 max-w-lg text-[16px] leading-[1.8] text-text-muted">{cta.body}</p>
-          <Button href="/signup" className={`${CTA} mt-8`}>
+          <Button native href="/signup" className={`${CTA} mt-8`}>
             {cta.cta}
           </Button>
         </div>

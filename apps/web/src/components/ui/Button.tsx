@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, MouseEvent, ReactNode } from 'react';
 
-export type ButtonKind = 'primary' | 'secondary' | 'ghost' | 'danger';
+export type ButtonKind = 'primary' | 'secondary' | 'ghost' | 'danger' | 'accent';
 
 // Mirrors .md-btn / .md-btn--{secondary,ghost,danger} in docs/brand/components.html.
 const KIND: Record<ButtonKind, string> = {
@@ -11,6 +11,8 @@ const KIND: Record<ButtonKind, string> = {
   secondary: 'bg-surface-inverse text-on-surface-inverse border-transparent',
   ghost: 'bg-transparent text-text border-hairline',
   danger: 'bg-warn-soft text-warn border-transparent',
+  /** The teacher accent; only inside `/<slug>` (data-accent). */
+  accent: 'bg-accent text-on-accent border-transparent',
 };
 
 const BASE =
@@ -22,7 +24,16 @@ const BASE =
 
 type Common = { kind?: ButtonKind; loading?: boolean; block?: boolean; children?: ReactNode };
 type AsButton = Common & Omit<ButtonHTMLAttributes<HTMLButtonElement>, keyof Common> & { href?: undefined };
-type AsLink = Common & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, keyof Common | 'href'> & { href: string };
+type AsLink = Common &
+  Omit<AnchorHTMLAttributes<HTMLAnchorElement>, keyof Common | 'href'> & {
+    href: string;
+    /**
+     * A plain <a> (full document navigation) instead of next/link. Required for links into pages with their own
+     * CSP (/signup, /<slug>/register): a soft navigation keeps the previous page's CSP, which blocks Turnstile
+     * (ruling P5-CSP-NAV).
+     */
+    native?: boolean;
+  };
 
 export function Button(props: AsButton | AsLink) {
   const { kind = 'primary', loading = false, block = false, children, className, ...rest } = props;
@@ -41,20 +52,23 @@ export function Button(props: AsButton | AsLink) {
   );
 
   if ('href' in rest && rest.href !== undefined) {
-    const { href, onClick, ...a } = rest as AsLink;
-    return (
-      <Link
-        {...a}
-        href={href}
-        className={cls}
-        aria-busy={loading || undefined}
-        aria-disabled={loading || undefined}
-        tabIndex={loading ? -1 : a.tabIndex}
-        onClick={(e: MouseEvent<HTMLAnchorElement>) => {
-          if (loading) return e.preventDefault();
-          onClick?.(e);
-        }}
-      >
+    const { href, onClick, native, ...a } = rest as AsLink;
+    const props = {
+      ...a,
+      href,
+      className: cls,
+      tabIndex: loading ? -1 : a.tabIndex,
+      onClick: (e: MouseEvent<HTMLAnchorElement>) => {
+        if (loading) return e.preventDefault();
+        onClick?.(e);
+      },
+    };
+    return native ? (
+      <a {...props} aria-busy={loading || undefined} aria-disabled={loading || undefined}>
+        {inner}
+      </a>
+    ) : (
+      <Link {...props} aria-busy={loading || undefined} aria-disabled={loading || undefined}>
         {inner}
       </Link>
     );

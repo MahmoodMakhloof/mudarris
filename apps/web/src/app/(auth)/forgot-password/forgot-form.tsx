@@ -30,8 +30,9 @@ export function ForgotForm() {
       await clientFetch<void>('/auth/password-reset/request', { method: 'POST', body: JSON.stringify({ email: email.trim() }) });
       setSent(true);
     } catch (err) {
-      // Only a throttle or a network failure is worth telling apart; every API answer reads the same.
+      // A throttle, a server failure or a network failure is told apart; every 4xx answer reads the same.
       if (isRateLimited(err)) setGeneral(MSG.rateLimited);
+      else if (err instanceof ApiError && err.status >= 500) setGeneral(MSG.generic); // nothing was sent
       else if (err instanceof ApiError) setSent(true);
       else setGeneral(MSG.network);
     } finally {

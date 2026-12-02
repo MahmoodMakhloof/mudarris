@@ -15,12 +15,16 @@ const CHANNEL = 'mdr-auth';
 const MARGIN_MS = 30_000;
 /** Used when a token carries no readable `exp` (not expected from our API). */
 const UNKNOWN_EXP_MS = 60_000;
+/** Refresh/logout run inside the cross-tab lock: a hung request must not hold it (and every tab) forever. */
+const LOCKED_REQUEST_TIMEOUT_MS = 15_000;
 
 type Held = { token: string; exp: number };
 type Message = { type: 'token'; accessToken: string } | { type: 'logout' };
 
 let held: Held | null = null;
 let inflight: Promise<string | null> | null = null;
+/** Bumped by logout: a refresh that started before it must not resurrect the session (no-Web-Locks race). */
+let generation = 0;
 let channel: BroadcastChannel | null = null;
 let navigate: (url: string) => void = (url) => window.location.assign(url);
 
@@ -74,8 +78,13 @@ function adopt(token: string): string {
 }
 
 async function refreshNow(): Promise<string | null> {
+  const gen = generation;
   try {
-    const r = await clientFetch<{ accessToken: string }>('/auth/web/refresh', { method: 'POST' });
+    const r = await clientFetch<{ accessToken: string }>('/auth/web/refresh', {
+      method: 'POST',
+      signal: AbortSignal.timeout(LOCKED_REQUEST_TIMEOUT_MS),
+    });
+    if (gen !== generation) return null; // logged out meanwhile
     return adopt(r.accessToken);
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) {
@@ -157,8 +166,10 @@ export async function login(
     method: 'POST',
     body: JSON.stringify({ email, password }),
   });
-  adopt(r.accessToken);
-  return { user: r.user, tenant: r.tenant, mustChangePassword: r.mustChangePassword === true };
+  const mustChangePassword = r.mustChangePassword === true;
+  // A must-change session is ended by the caller; never hold or share its token.
+  if (!mustChangePassword) adopt(r.accessToken);
+  return { user: r.user, tenant: r.tenant, mustChangePassword };
 }
 
 export type SignupInput = {
@@ -179,8 +190,12 @@ export async function signup(input: SignupInput): Promise<{ user: SessionUser; t
 
 /** Revokes the cookie session (under the refresh lock, so it never races a rotation) and forgets the token. */
 export async function logout(): Promise<void> {
+  generation++;
+  hold(null);
   try {
-    await withLock(() => clientFetch<void>('/auth/web/logout', { method: 'POST' }));
+    await withLock(() =>
+      clientFetch<void>('/auth/web/logout', { method: 'POST', signal: AbortSignal.timeout(LOCKED_REQUEST_TIMEOUT_MS) }),
+    );
   } catch {
     // the local session ends regardless
   } finally {
@@ -199,6 +214,7 @@ export const __testing = {
   reset: () => {
     held = null;
     inflight = null;
+    generation = 0;
     channel?.close();
     channel = null;
     navigate = (url) => window.location.assign(url);

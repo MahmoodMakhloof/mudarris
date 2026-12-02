@@ -40,7 +40,7 @@ function json(status: number, body?: unknown): Response {
  * the request starts, rotated when it ends. A refresh that presents an already-rotated cookie is reuse -> 401,
  * exactly what the server does (and then revokes the session).
  */
-function fakeApi(opts: { refresh?: 'ok' | 'unauthorized'; resource?: (auth: string | null, n: number) => Response } = {}) {
+function fakeApi(opts: { refresh?: 'ok' | 'unauthorized'; mustChange?: boolean; resource?: (auth: string | null, n: number) => Response } = {}) {
   const state = { cookie: 1, inflight: 0, maxInflight: 0, refreshes: 0, reused: 0, issued: [] as string[], resourceCalls: 0 };
   const fetchMock = vi.fn(async (url: string, init: RequestInit = {}) => {
     const h = new Headers(init.headers);
@@ -61,7 +61,8 @@ function fakeApi(opts: { refresh?: 'ok' | 'unauthorized'; resource?: (auth: stri
       state.issued.push(t);
       return json(200, { accessToken: t });
     }
-    if (url === '/api/auth/web/login') return json(200, { accessToken: jwt(900, 'login'), user: {}, tenant: {}, mustChangePassword: false });
+    if (url === '/api/auth/web/login')
+      return json(200, { accessToken: jwt(900, 'login'), user: {}, tenant: {}, mustChangePassword: opts.mustChange === true });
     if (url === '/api/auth/web/logout') return json(204);
     if (url.startsWith('/api/resource')) {
       state.resourceCalls++;
@@ -243,3 +244,38 @@ describe('safeNext', () => {
       expect(s.safeNext(bad)).toBe('/dashboard');
   });
 });
+
+describe('fix round 1', () => {
+  it('M1: refresh and logout carry an abort timeout signal so a hung request cannot hold the cross-tab lock', async () => {
+    const { fetchMock } = fakeApi();
+    const s = await tab();
+    await s.getAccessToken();
+    await s.logout();
+    const refresh = refreshCalls(fetchMock)[0][1] as RequestInit;
+    const out = fetchMock.mock.calls.find(([u]) => u === '/api/auth/web/logout')![1] as RequestInit;
+    expect(refresh.signal).toBeInstanceOf(AbortSignal);
+    expect(out.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('M3: login with mustChangePassword neither holds nor broadcasts the token', async () => {
+    fakeApi({ mustChange: true });
+    const a = await tab();
+    const b = await tab();
+    const r = await a.login('a@b.co', 'secret123');
+    expect(r.mustChangePassword).toBe(true);
+    expect(a.__testing.peek()).toBeNull();
+    await new Promise((res) => setTimeout(res, 30));
+    expect(b.__testing.peek()).toBeNull();
+  });
+
+  it('M2: a refresh that lands after logout (no Web Locks) is discarded', async () => {
+    Object.defineProperty(navigator, 'locks', { value: undefined, configurable: true });
+    fakeApi();
+    const s = await tab();
+    const pending = s.getAccessToken();
+    await s.logout();
+    expect(await pending).toBeNull();
+    expect(s.__testing.peek()).toBeNull();
+  });
+});
+

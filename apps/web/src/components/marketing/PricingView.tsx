@@ -23,7 +23,7 @@ export function PricingView({ pricing }: { pricing: PricingContent }) {
           </h2>
           <p className="mx-auto mt-4 max-w-lg text-[16px] leading-[1.8] text-text-muted">{pricing.comingSoon.body}</p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Button href="/signup" className={CTA}>
+            <Button native href="/signup" className={CTA}>
               {pricing.cta}
             </Button>
             <Button href={pricing.contact.href} kind="ghost" className={CTA}>
@@ -62,7 +62,7 @@ export function PricingView({ pricing }: { pricing: PricingContent }) {
                     </li>
                   ))}
                 </ul>
-                <Button href="/signup" className={`${CTA} mt-6`} block>
+                <Button native href="/signup" className={`${CTA} mt-6`} block>
                   {pricing.cta}
                 </Button>
               </li>

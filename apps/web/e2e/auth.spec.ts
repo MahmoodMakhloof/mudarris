@@ -19,6 +19,22 @@ test.beforeEach(async () => {
 });
 
 test.describe('auth pages', () => {
+  test('the Header CTA into /signup is a full document navigation, so the Turnstile CSP applies (P5-CSP-NAV)', async ({ page }) => {
+    await page.goto('/');
+    await settle(page);
+    const docs: { url: string; csp: string }[] = [];
+    page.on('response', (r) => {
+      if (r.request().resourceType() === 'document') docs.push({ url: r.url(), csp: r.headers()['content-security-policy'] ?? '' });
+    });
+    await page.locator('header').getByRole('link', { name: 'ابدأ مجاناً' }).click();
+    await page.waitForURL('**/signup');
+    await expect(page.getByLabel('اسمك زي ما هيظهر للطلاب')).toBeVisible();
+    const nav = await page.evaluate(() => (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).name);
+    expect(new URL(nav).pathname).toBe('/signup');
+    const signupDoc = docs.find((d) => new URL(d.url).pathname === '/signup');
+    expect(signupDoc?.csp).toContain('https://challenges.cloudflare.com');
+  });
+
   test('signup: slug lowercased + checked once, posts acceptTerms/slug with the CSRF header, lands on /dashboard?welcome=1', async ({ page }) => {
     await mock.on('GET', '/public/slug-available', { body: { slug: 'mr-sami', available: true, reason: null } });
     await mock.on('POST', '/auth/web/signup', { status: 201, body: session });

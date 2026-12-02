@@ -92,9 +92,11 @@ export function LoginForm({ next }: { next: string }) {
       </Button>
       <p className="text-center text-[14px] text-text-muted">
         لسه معندكش حساب؟{' '}
-        <Link href="/signup" className="font-semibold text-text underline underline-offset-4">
+        {/* Plain <a>: /signup has its own CSP (Turnstile), so it needs a document navigation (P5-CSP-NAV). */}
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- deliberate document navigation (P5-CSP-NAV) */}
+        <a href="/signup" className="font-semibold text-text underline underline-offset-4">
           ابدأ مجاناً
-        </Link>
+        </a>
       </p>
     </form>
   );

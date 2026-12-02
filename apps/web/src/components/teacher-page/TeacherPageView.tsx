@@ -1,11 +1,13 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { Button } from '@/components/ui/Button';
 import { Logo } from '@/components/ui/Logo';
 import { Pill } from '@/components/ui/Pill';
 import { formatSlot, gradeLabel, platformLabel, type Honorific } from '@/lib/labels';
 import { safeHttpUrl, teacherName, type PublicPage, type PublicScheduleGroup } from '@/lib/public-page';
 
-// The public teacher page (layout: docs/brand/screens/teacher-page.html). Server-renderable, no client JS.
+// The public teacher page (layout: docs/brand/screens/teacher-page.html). Server-rendered; the only client island is
+// the register Button (a native <a>, P5-CSP-NAV).
 // The teacher accent is a fill only (P0-ACCENT): cover band, monogram, CTA and tinted pills; never text or a border.
 // `preview` (the editor, Task 14) renders every link inert.
 
@@ -23,6 +25,16 @@ const CTA_CLASS =
   'inline-flex min-h-12 w-full items-center justify-center gap-2 px-5 rounded-md bg-accent text-on-accent ' +
   'font-ui text-[15px] leading-[1.6] font-semibold no-underline ' +
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus';
+
+/** «سجّل دلوقتي»: a native Button (plain <a>, document navigation, P5-CSP-NAV) in the teacher accent; inert in preview. */
+function RegisterCta({ href, preview }: { href: string; preview?: boolean }) {
+  if (preview) return <span className={CTA_CLASS}>سجّل دلوقتي</span>;
+  return (
+    <Button native href={href} kind="accent" block>
+      سجّل دلوقتي
+    </Button>
+  );
+}
 
 /** An anchor, or an inert span in preview. External links get rel/target. Plain <a>: no client-side navigation. */
 function A({ href, preview, external, className, label, children }: { href: string; preview?: boolean; external?: boolean; className?: string; label?: string; children: ReactNode }) {
@@ -224,9 +236,7 @@ export function TeacherPageView({ page, preview = false }: { page: PublicPage; p
                 <h2 className="md-tp-h" id="tp-reg">التسجيل مفتوح</h2>
                 <p className="mb-4 text-[13px] text-text-muted">املا الاستمارة وهيتواصل معاك يأكد المجموعة والميعاد.</p>
                 {/* A full document navigation, never next/link: /<slug>/register has its own CSP (ruling P5-CSP-NAV). */}
-                <A href={register} preview={preview} className={CTA_CLASS}>
-                  سجّل دلوقتي
-                </A>
+                <RegisterCta href={register} preview={preview} />
               </section>
             )}
           </div>
@@ -246,9 +256,7 @@ export function TeacherPageView({ page, preview = false }: { page: PublicPage; p
 
       {page.registrationOpen && (
         <div className="md-tp-sticky md:hidden">
-          <A href={register} preview={preview} className={CTA_CLASS}>
-            سجّل دلوقتي
-          </A>
+          <RegisterCta href={register} preview={preview} />
         </div>
       )}
     </main>
