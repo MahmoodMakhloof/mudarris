@@ -1574,6 +1574,39 @@ Response `200 { "kind": "logo", "version": "<16 hex>" }`. The same bytes again c
 `Cross-Origin-Resource-Policy: cross-origin`, and `Cache-Control: public, max-age=31536000, immutable` when `v`
 equals the current version, else `public, max-age=60`. Build the URL from the feed's `logoVersion`/`coverVersion`.
 
+## Public teacher page and sitemap (public, unauthenticated)
+
+Read by the web app (`mudarris.online`), not by the Flutter apps. Slugs match `^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$`;
+the web lowercases before calling (the API never redirects).
+
+`GET /public/slug-available?slug=<s>` returns `{ "slug": "<s>", "available": bool, "reason": null | "invalid" |
+"reserved" | "taken" }`. `invalid`: fails the format (uppercase included); `reserved`: in
+`apps/api/src/settings/reserved-slugs.json`; `taken`: another tenant's current slug, or an old slug still held for
+its previous owner (90 days after a rename). 30 checks per minute per client IP (`429 rate_limited`).
+
+`GET /public/t/:slug` (no IP limit; the web's ISR cache fronts it). A slug failing the format is `404 not_found`
+without a database read. Otherwise:
+
+- the tenant's **current** slug: `200` with
+  `{ "kind": "page", slug, displayName, honorific, gender, subjects, gradesTaught, slogan, bio, contactPhone,
+  accent, logoUrl, coverUrl, links: [{platform, url}], registrationOpen, schedule, updatedAt }`;
+  - `logoUrl` / `coverUrl`: the site-relative `/api/public/t/<slug>/media/<kind>?v=<version>`, or `null`;
+  - `registrationOpen`: the profile's `registrationOpen` and the tenant is not suspended (a suspended tenant's
+    page is still served);
+  - `schedule`: `[]` when `pageShowSchedule` is false; else the `active` groups by `sortOrder`, then `name`, each
+    `{ name, subject, gradeYear, isOnline, slots }` where `slots` are the group's stored schedule items
+    `{ day, time, durationMinutes, location? }`. No prices, capacities, counts or ids;
+  - `updatedAt`: ISO time of the latest `updated_at` of the profile, its links and its groups;
+- an **old** slug (in the slug history, any age) of a tenant that still has a current slug:
+  `200 { "kind": "moved", "slug": "<current>" }` (the web answers a 308);
+- anything else: `404 not_found`.
+
+`GET /public/t/:slug/registration-form`, `POST /public/t/:slug/registrations` and
+`GET /public/t/:slug/media/:kind` are separate routes (above) and resolve the current slug only.
+
+`GET /public/sitemap` returns `{ "pages": [{ "slug", "updatedAt" }] }`: every tenant with a slug whose status
+is not `suspended`, ordered by slug, at most 50 000 entries. `updatedAt` is the page's `updatedAt`.
+
 ## Quick reference for implementers
 
 - Every write is a command; never write rows over REST (REST reads exist only for web/admin).

@@ -6,6 +6,7 @@ import { ipBucket } from '../registrations/ip-bucket';
 import { apiError } from '../common/api-error';
 import { isMediaKind, ProfileMediaService } from '../settings/profile-media.service';
 import { ProfileService } from '../settings/profile.service';
+import { PublicPageService } from './public-page.service';
 
 /** Unauthenticated routes of the public web (mudarris.online). */
 @Controller('public')
@@ -14,7 +15,26 @@ export class PublicPageController {
     private readonly profile: ProfileService,
     private readonly media: ProfileMediaService,
     private readonly limiter: RateLimiter,
+    private readonly pages: PublicPageService,
   ) {}
+
+  /** `{pages:[{slug, updatedAt}]}`: listed teacher pages (slug set, not suspended), by slug, at most 50 000. */
+  @Public()
+  @Get('sitemap')
+  sitemap() {
+    return this.pages.sitemap();
+  }
+
+  /**
+   * The public teacher page: `{kind:'page', ...}`, or `{kind:'moved', slug}` for an old slug. No IP limit
+   * (ISR fronts it). A slug failing the format is 404 before any DB read. Sub-paths
+   * (`/registration-form`, `/registrations`, `/media/:kind`) are separate routes.
+   */
+  @Public()
+  @Get('t/:slug')
+  page(@Param('slug') slug: string) {
+    return this.pages.page(slug);
+  }
 
   /** `{slug, available, reason}`; reason is null when available, else 'invalid' | 'reserved' | 'taken'. */
   @Public()

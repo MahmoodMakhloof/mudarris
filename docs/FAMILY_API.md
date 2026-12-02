@@ -199,9 +199,9 @@ Response (student):
 
 Scope: both
 
-Teacher branding, identical for both scopes. `slug`, `slogan`, `bio`, `contactPhone` are `null` when unset; `branding` is a placeholder (both `null`) until Phase 5.
+Teacher branding, identical for both scopes. `slug`, `slogan`, `bio`, `contactPhone` are `null` when unset. `branding.logoUrl` is the absolute URL of the teacher's public logo (`<APP_WEB_URL>/api/public/t/<slug>/media/logo?v=<version>`; the `v` changes with the image, so the URL is safe to cache forever), or `null` when there is no logo or no slug. `branding.accentColor` is the `#RRGGBB` colour of the teacher's page accent (never `null`; `#C9A45C` champagne by default).
 
-Nullable: `slug`, `slogan`, `bio`, `contactPhone`, `branding.logoUrl`, `branding.accentColor`
+Nullable: `slug`, `slogan`, `bio`, `contactPhone`, `branding.logoUrl`
 
 Response (parent):
 
@@ -228,8 +228,8 @@ Response (parent):
     }
   ],
   "branding": {
-    "logoUrl": null,
-    "accentColor": null
+    "logoUrl": "https://mudarris.online/api/public/t/mr-ahmed/media/logo?v=3f2a9c0d1e4b5a67",
+    "accentColor": "#1D6F78"
   },
   "timezone": "Africa/Cairo"
 }
@@ -275,7 +275,7 @@ Scope: both
 
 One call for the home screen. No query keys. `attendance` and `homework` cover the current month: counts plus the last 5 days (newest first, no notes). `latestExam` is `null` when there is none. Parent: `money.currentInvoice` is the current month's non-cancelled invoice or `null`, `lastPayment` is the latest counted event of kind `payment`: never a `refund` and never a `credit_applied`; `null` when there is none. Student: no `money` key; `subscription` instead.
 
-Nullable: `teacher.slug`, `teacher.slogan`, `teacher.bio`, `teacher.contactPhone`, `teacher.branding.logoUrl`, `teacher.branding.accentColor`, `student.joinDate`, `student.group`, `student.privateSchedule`, `latestExam`, `latestExam.subject`, `latestExam.examDate`, `latestExam.score`, `latestExam.totalMarks`, `latestExam.percent`, `latestExam.submittedAt`, `money.currentInvoice`, `money.currentInvoice.sessionCount`, `money.currentInvoice.cancelReason`, `money.lastPayment`, `money.lastPayment.method`, `subscription.month` (null exactly when `subscription.state` is `none`)
+Nullable: `teacher.slug`, `teacher.slogan`, `teacher.bio`, `teacher.contactPhone`, `teacher.branding.logoUrl`, `student.joinDate`, `student.group`, `student.privateSchedule`, `latestExam`, `latestExam.subject`, `latestExam.examDate`, `latestExam.score`, `latestExam.totalMarks`, `latestExam.percent`, `latestExam.submittedAt`, `money.currentInvoice`, `money.currentInvoice.sessionCount`, `money.currentInvoice.cancelReason`, `money.lastPayment`, `money.lastPayment.method`, `subscription.month` (null exactly when `subscription.state` is `none`)
 
 Response (parent):
 
@@ -305,8 +305,8 @@ Response (parent):
       }
     ],
     "branding": {
-      "logoUrl": null,
-      "accentColor": null
+      "logoUrl": "https://mudarris.online/api/public/t/mr-ahmed/media/logo?v=3f2a9c0d1e4b5a67",
+      "accentColor": "#1D6F78"
     },
     "timezone": "Africa/Cairo"
   },
@@ -431,8 +431,8 @@ Response (student):
       }
     ],
     "branding": {
-      "logoUrl": null,
-      "accentColor": null
+      "logoUrl": "https://mudarris.online/api/public/t/mr-ahmed/media/logo?v=3f2a9c0d1e4b5a67",
+      "accentColor": "#1D6F78"
     },
     "timezone": "Africa/Cairo"
   },
