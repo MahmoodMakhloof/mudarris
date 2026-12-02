@@ -124,60 +124,70 @@ export const tokens = {
     "displayXl": {
       "size": 40,
       "lineHeight": 1.2,
+      "letterSpacing": 0,
       "weight": 700,
       "font": "display"
     },
     "displayL": {
       "size": 34,
       "lineHeight": 1.2,
+      "letterSpacing": 0,
       "weight": 700,
       "font": "display"
     },
     "titleL": {
       "size": 22,
       "lineHeight": 1.3,
+      "letterSpacing": 0,
       "weight": 700,
       "font": "display"
     },
     "titleM": {
       "size": 16,
       "lineHeight": 1.4,
+      "letterSpacing": 0,
       "weight": 700,
       "font": "display"
     },
     "bodyL": {
       "size": 16,
       "lineHeight": 1.7,
+      "letterSpacing": 0,
       "weight": 400,
       "font": "ui"
     },
     "body": {
       "size": 15,
       "lineHeight": 1.6,
+      "letterSpacing": 0,
       "weight": 400,
       "font": "ui"
     },
     "bodyStrong": {
       "size": 15,
       "lineHeight": 1.6,
+      "letterSpacing": 0,
       "weight": 600,
       "font": "ui"
     },
     "bodyS": {
       "size": 13,
       "lineHeight": 1.6,
+      "letterSpacing": 0,
       "weight": 400,
       "font": "ui"
     },
     "caption": {
       "size": 12,
       "lineHeight": 1.5,
+      "letterSpacing": 0,
       "weight": 400,
       "font": "ui"
     },
     "label": {
       "size": 11,
       "lineHeight": 1.4,
+      "letterSpacing": 0,
       "weight": 500,
       "font": "ui"
     }

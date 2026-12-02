@@ -30,6 +30,24 @@ describe('tokens', () => {
       expect(tokens).toHaveProperty(k);
   });
 
+  it('every type entry has letterSpacing 0 (Arabic joins, ruling P0-LS)', () => {
+    const entries = Object.entries<any>(tokens.type);
+    expect(entries.length).toBeGreaterThan(0);
+    for (const [k, v] of entries) expect([k, v.letterSpacing]).toEqual([k, 0]);
+  });
+
+  it('schema rejects a type entry without letterSpacing or with non-zero spacing', () => {
+    const ajv = new Ajv2020({ allErrors: true, strict: false });
+    const validate = ajv.compile(schema);
+    const clone = () => JSON.parse(JSON.stringify(tokens));
+    const missing = clone();
+    delete missing.type.body.letterSpacing;
+    expect(validate(missing)).toBe(false);
+    const spaced = clone();
+    spaced.type.body.letterSpacing = 0.25;
+    expect(validate(spaced)).toBe(false);
+  });
+
   it('light and dark have identical key sets', () => {
     expect(Object.keys(tokens.color.dark).sort()).toEqual(Object.keys(tokens.color.light).sort());
   });

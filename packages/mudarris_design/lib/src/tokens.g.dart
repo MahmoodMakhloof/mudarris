@@ -154,60 +154,70 @@ abstract final class MdType {
     fontFamily: 'ElMessiri',
     fontSize: 40,
     height: 1.2,
+    letterSpacing: 0,
     fontWeight: FontWeight.w700,
   );
   static const displayL = TextStyle(
     fontFamily: 'ElMessiri',
     fontSize: 34,
     height: 1.2,
+    letterSpacing: 0,
     fontWeight: FontWeight.w700,
   );
   static const titleL = TextStyle(
     fontFamily: 'ElMessiri',
     fontSize: 22,
     height: 1.3,
+    letterSpacing: 0,
     fontWeight: FontWeight.w700,
   );
   static const titleM = TextStyle(
     fontFamily: 'ElMessiri',
     fontSize: 16,
     height: 1.4,
+    letterSpacing: 0,
     fontWeight: FontWeight.w700,
   );
   static const bodyL = TextStyle(
     fontFamily: 'IBMPlexSansArabic',
     fontSize: 16,
     height: 1.7,
+    letterSpacing: 0,
     fontWeight: FontWeight.w400,
   );
   static const body = TextStyle(
     fontFamily: 'IBMPlexSansArabic',
     fontSize: 15,
     height: 1.6,
+    letterSpacing: 0,
     fontWeight: FontWeight.w400,
   );
   static const bodyStrong = TextStyle(
     fontFamily: 'IBMPlexSansArabic',
     fontSize: 15,
     height: 1.6,
+    letterSpacing: 0,
     fontWeight: FontWeight.w600,
   );
   static const bodyS = TextStyle(
     fontFamily: 'IBMPlexSansArabic',
     fontSize: 13,
     height: 1.6,
+    letterSpacing: 0,
     fontWeight: FontWeight.w400,
   );
   static const caption = TextStyle(
     fontFamily: 'IBMPlexSansArabic',
     fontSize: 12,
     height: 1.5,
+    letterSpacing: 0,
     fontWeight: FontWeight.w400,
   );
   static const label = TextStyle(
     fontFamily: 'IBMPlexSansArabic',
     fontSize: 11,
     height: 1.4,
+    letterSpacing: 0,
     fontWeight: FontWeight.w500,
   );
 }

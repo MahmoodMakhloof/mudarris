@@ -53,6 +53,20 @@ void main() {
       expect(opacity.opacity, 0.4);
     });
 
+    testWidgets('a loading button is not dimmed, even without onPressed',
+        (tester) async {
+      await tester.pumpWidget(
+        _wrap(const MdButton(label: 'إرسال', loading: true)),
+      );
+      final opacity = tester.widget<Opacity>(
+        find.descendant(
+          of: find.byType(MdButton),
+          matching: find.byType(Opacity),
+        ),
+      );
+      expect(opacity.opacity, 1);
+    });
+
     testWidgets('a loading button does not call back on tap', (tester) async {
       var taps = 0;
       await tester.pumpWidget(

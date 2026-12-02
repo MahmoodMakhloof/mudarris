@@ -112,7 +112,8 @@ class MdButton extends StatelessWidget {
       button: true,
       enabled: enabled && !loading,
       label: loading ? label : null,
-      child: Opacity(opacity: enabled ? 1 : 0.4, child: button),
+      // Loading is busy, not disabled: keep full strength.
+      child: Opacity(opacity: enabled || loading ? 1 : 0.4, child: button),
     );
   }
 

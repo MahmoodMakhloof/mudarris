@@ -90,7 +90,7 @@ export function emitCss(t: Tokens): string {
     Object.entries<any>(t.type)
       .map(
         ([k, s]) =>
-          `.md-type-${kebab(k)} {\n  font-family: var(--md-font-${s.font});\n  font-size: ${px(s.size)};\n  line-height: ${r2(s.lineHeight)};\n  font-weight: ${s.weight};\n}`,
+          `.md-type-${kebab(k)} {\n  font-family: var(--md-font-${s.font});\n  font-size: ${px(s.size)};\n  line-height: ${r2(s.lineHeight)};\n  letter-spacing: ${px(s.letterSpacing)};\n  font-weight: ${s.weight};\n}`,
       )
       .join('\n'),
   );

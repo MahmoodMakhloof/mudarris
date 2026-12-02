@@ -30,6 +30,12 @@ describe('emitCss', () => {
     expect(css).toContain('.md-type-display-xl');
   });
 
+  it('every .md-type-* class sets letter-spacing: 0', () => {
+    const blocks = css.split('.md-type-').slice(1);
+    expect(blocks).toHaveLength(Object.keys(tokens.type).length);
+    for (const b of blocks) expect(b.slice(0, b.indexOf('}'))).toContain('letter-spacing: 0;');
+  });
+
   it('theme block has the exact utility names', () => {
     const theme = css.slice(css.indexOf('@theme inline'));
     for (const n of [

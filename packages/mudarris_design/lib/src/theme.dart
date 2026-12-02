@@ -53,14 +53,25 @@ abstract final class MdTheme {
       surfaceTint: Colors.transparent,
     );
 
+    // Arabic needs letterSpacing 0 (ruling P0-LS): Material's geometry adds
+    // 0.1–0.5 to unset slots, which opens gaps in cursive joins. Slots not
+    // built from MdType only pin the spacing and keep Material's metrics.
+    const arabicSpacing = TextStyle(letterSpacing: 0);
     final textTheme = TextTheme(
       displayLarge: MdType.displayXl.copyWith(color: c.text),
+      displayMedium: arabicSpacing,
+      displaySmall: arabicSpacing,
+      headlineLarge: arabicSpacing,
       headlineMedium: MdType.displayL.copyWith(color: c.text),
+      headlineSmall: arabicSpacing,
       titleLarge: MdType.titleL.copyWith(color: c.text),
       titleMedium: MdType.titleM.copyWith(color: c.text),
+      titleSmall: arabicSpacing,
       bodyLarge: MdType.bodyL.copyWith(color: c.text),
       bodyMedium: MdType.body.copyWith(color: c.text),
       bodySmall: MdType.bodyS.copyWith(color: c.text),
+      labelLarge: arabicSpacing,
+      labelMedium: arabicSpacing,
       labelSmall: MdType.label.copyWith(color: c.text),
     );
 

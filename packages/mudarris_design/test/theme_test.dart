@@ -98,4 +98,77 @@ void main() {
       expect(found.bg, mdDark.bg);
     });
   });
+
+  group('letterSpacing 0 for Arabic (ruling P0-LS)', () {
+    for (final entry in {
+      'light': MdTheme.light,
+      'dark': MdTheme.dark,
+    }.entries) {
+      testWidgets('${entry.key}: DefaultTextStyle and every textTheme slot', (
+        tester,
+      ) async {
+        late TextStyle inherited;
+        late TextTheme textTheme;
+        late TextStyle buttonText;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: entry.value(),
+            home: Material(
+              child: Builder(
+                builder: (context) {
+                  inherited = DefaultTextStyle.of(context).style;
+                  textTheme = Theme.of(context).textTheme;
+                  buttonText = Theme.of(context)
+                      .filledButtonTheme
+                      .style!
+                      .textStyle!
+                      .resolve(<WidgetState>{})!;
+                  return const SizedBox();
+                },
+              ),
+            ),
+          ),
+        );
+        expect(inherited.letterSpacing, 0);
+        final slots = <String, TextStyle?>{
+          'displayLarge': textTheme.displayLarge,
+          'displayMedium': textTheme.displayMedium,
+          'displaySmall': textTheme.displaySmall,
+          'headlineLarge': textTheme.headlineLarge,
+          'headlineMedium': textTheme.headlineMedium,
+          'headlineSmall': textTheme.headlineSmall,
+          'titleLarge': textTheme.titleLarge,
+          'titleMedium': textTheme.titleMedium,
+          'titleSmall': textTheme.titleSmall,
+          'bodyLarge': textTheme.bodyLarge,
+          'bodyMedium': textTheme.bodyMedium,
+          'bodySmall': textTheme.bodySmall,
+          'labelLarge': textTheme.labelLarge,
+          'labelMedium': textTheme.labelMedium,
+          'labelSmall': textTheme.labelSmall,
+        };
+        for (final slot in slots.entries) {
+          expect(slot.value!.letterSpacing, 0, reason: slot.key);
+        }
+        expect(buttonText.letterSpacing, 0);
+      });
+    }
+
+    test('every MdType token has letterSpacing 0', () {
+      for (final style in [
+        MdType.displayXl,
+        MdType.displayL,
+        MdType.titleL,
+        MdType.titleM,
+        MdType.bodyL,
+        MdType.body,
+        MdType.bodyStrong,
+        MdType.bodyS,
+        MdType.caption,
+        MdType.label,
+      ]) {
+        expect(style.letterSpacing, 0);
+      }
+    });
+  });
 }

@@ -449,6 +449,11 @@
             "lineHeight": {
               "type": "number"
             },
+            "letterSpacing": {
+              "type": "number",
+              "const": 0,
+              "$comment": "Arabic: 0 keeps cursive joins and ligatures (ruling P0-LS)."
+            },
             "weight": {
               "type": "integer"
             },
@@ -462,6 +467,7 @@
           "required": [
             "size",
             "lineHeight",
+            "letterSpacing",
             "weight",
             "font"
           ],
@@ -476,6 +482,11 @@
             "lineHeight": {
               "type": "number"
             },
+            "letterSpacing": {
+              "type": "number",
+              "const": 0,
+              "$comment": "Arabic: 0 keeps cursive joins and ligatures (ruling P0-LS)."
+            },
             "weight": {
               "type": "integer"
             },
@@ -489,6 +500,7 @@
           "required": [
             "size",
             "lineHeight",
+            "letterSpacing",
             "weight",
             "font"
           ],
@@ -503,6 +515,11 @@
             "lineHeight": {
               "type": "number"
             },
+            "letterSpacing": {
+              "type": "number",
+              "const": 0,
+              "$comment": "Arabic: 0 keeps cursive joins and ligatures (ruling P0-LS)."
+            },
             "weight": {
               "type": "integer"
             },
@@ -516,6 +533,7 @@
           "required": [
             "size",
             "lineHeight",
+            "letterSpacing",
             "weight",
             "font"
           ],
@@ -530,6 +548,11 @@
             "lineHeight": {
               "type": "number"
             },
+            "letterSpacing": {
+              "type": "number",
+              "const": 0,
+              "$comment": "Arabic: 0 keeps cursive joins and ligatures (ruling P0-LS)."
+            },
             "weight": {
               "type": "integer"
             },
@@ -543,6 +566,7 @@
           "required": [
             "size",
             "lineHeight",
+            "letterSpacing",
             "weight",
             "font"
           ],
@@ -557,6 +581,11 @@
             "lineHeight": {
               "type": "number"
             },
+            "letterSpacing": {
+              "type": "number",
+              "const": 0,
+              "$comment": "Arabic: 0 keeps cursive joins and ligatures (ruling P0-LS)."
+            },
             "weight": {
               "type": "integer"
             },
@@ -570,6 +599,7 @@
           "required": [
             "size",
             "lineHeight",
+            "letterSpacing",
             "weight",
             "font"
           ],
@@ -584,6 +614,11 @@
             "lineHeight": {
               "type": "number"
             },
+            "letterSpacing": {
+              "type": "number",
+              "const": 0,
+              "$comment": "Arabic: 0 keeps cursive joins and ligatures (ruling P0-LS)."
+            },
             "weight": {
               "type": "integer"
             },
@@ -597,6 +632,7 @@
           "required": [
             "size",
             "lineHeight",
+            "letterSpacing",
             "weight",
             "font"
           ],
@@ -611,6 +647,11 @@
             "lineHeight": {
               "type": "number"
             },
+            "letterSpacing": {
+              "type": "number",
+              "const": 0,
+              "$comment": "Arabic: 0 keeps cursive joins and ligatures (ruling P0-LS)."
+            },
             "weight": {
               "type": "integer"
             },
@@ -624,6 +665,7 @@
           "required": [
             "size",
             "lineHeight",
+            "letterSpacing",
             "weight",
             "font"
           ],
@@ -638,6 +680,11 @@
             "lineHeight": {
               "type": "number"
             },
+            "letterSpacing": {
+              "type": "number",
+              "const": 0,
+              "$comment": "Arabic: 0 keeps cursive joins and ligatures (ruling P0-LS)."
+            },
             "weight": {
               "type": "integer"
             },
@@ -651,6 +698,7 @@
           "required": [
             "size",
             "lineHeight",
+            "letterSpacing",
             "weight",
             "font"
           ],
@@ -665,6 +713,11 @@
             "lineHeight": {
               "type": "number"
             },
+            "letterSpacing": {
+              "type": "number",
+              "const": 0,
+              "$comment": "Arabic: 0 keeps cursive joins and ligatures (ruling P0-LS)."
+            },
             "weight": {
               "type": "integer"
             },
@@ -678,6 +731,7 @@
           "required": [
             "size",
             "lineHeight",
+            "letterSpacing",
             "weight",
             "font"
           ],
@@ -692,6 +746,11 @@
             "lineHeight": {
               "type": "number"
             },
+            "letterSpacing": {
+              "type": "number",
+              "const": 0,
+              "$comment": "Arabic: 0 keeps cursive joins and ligatures (ruling P0-LS)."
+            },
             "weight": {
               "type": "integer"
             },
@@ -705,6 +764,7 @@
           "required": [
             "size",
             "lineHeight",
+            "letterSpacing",
             "weight",
             "font"
           ],
