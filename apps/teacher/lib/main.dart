@@ -6,6 +6,9 @@ import 'package:intl/intl.dart';
 import 'app/app.dart';
 import 'app/di.dart';
 import 'app/env.dart';
+import 'app/sync_host.dart';
+import 'features/auth/auth_cubit.dart';
+import 'features/shell/recovery_notice.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -13,5 +16,15 @@ void main() {
   // `ar`, not `ar_EG`: Western digits in every NumberFormat/DateFormat.
   Intl.defaultLocale = 'ar';
   configureDependencies();
-  runApp(TeacherApp(router: getIt<GoRouter>()));
+  final auth = getIt<AuthCubit>();
+  // Restores the stored session; the router follows the state it ends in.
+  auth.start();
+  runApp(
+    TeacherApp(
+      router: getIt<GoRouter>(),
+      auth: auth,
+      sync: getIt<SyncHost>(),
+      recovery: getIt<RecoveryNoticeSource>(),
+    ),
+  );
 }

@@ -1,0 +1,332 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mudarris_teacher/data/sync/command_specs.dart';
+import 'package:mudarris_teacher/data/sync/sync_engine.dart';
+import 'package:mudarris_teacher/features/sync/sync_badge.dart';
+import 'package:mudarris_teacher/features/sync/sync_controls.dart';
+import 'package:mudarris_teacher/features/sync/sync_status_page.dart';
+
+import '../../support/fake_auth_cubit.dart';
+import '../../support/fake_sync.dart';
+import '../../support/pump_app.dart';
+
+final _t0 = DateTime(2026, 12, 1, 9);
+
+QueuedCommand q(String id, String type, {DateTime? at}) =>
+    QueuedCommand(commandId: id, type: type, createdAt: at ?? _t0);
+
+CommandLogEntry rejected(String id, String type, String? code) =>
+    CommandLogEntry(
+      commandId: id,
+      type: type,
+      status: 'rejected',
+      code: code,
+      at: _t0,
+    );
+
+void main() {
+  setUpAll(() {
+    kCommandSpecs['payment.record'] = CommandSpec(
+      type: 'payment.record',
+      labelAr: 'تسجيل دفعة',
+      applyLocal: (tx, p, id) async {},
+    );
+    kCommandSpecs['student.patch'] = CommandSpec(
+      type: 'student.patch',
+      labelAr: 'تعديل بيانات طالب',
+      applyLocal: (tx, p, id) async {},
+    );
+  });
+  tearDownAll(kCommandSpecs.clear);
+
+  Future<FakeSyncControls> pumpPage(
+    WidgetTester tester,
+    SyncSnapshot snap,
+  ) async {
+    final c = FakeSyncControls(snap);
+    await tester.pumpWidget(
+      wrapApp(FakeAuthCubit(readyAs('owner')), SyncStatusPage(controls: c)),
+    );
+    await tester.pumpAndSettle();
+    return c;
+  }
+
+  group('rejection messages', () {
+    testWidgets('a rejected payment.record with forbidden', (tester) async {
+      await pumpPage(
+        tester,
+        SyncSnapshot(
+          status: status(),
+          log: [rejected('c1', 'payment.record', 'forbidden')],
+        ),
+      );
+      expect(find.text('تسجيل دفعة'), findsOneWidget);
+      expect(find.text('ليس لديك صلاحية لهذه العملية'), findsOneWidget);
+    });
+
+    testWidgets('an unknown code falls back with the code in it', (
+      tester,
+    ) async {
+      await pumpPage(
+        tester,
+        SyncSnapshot(
+          status: status(),
+          log: [rejected('c1', 'student.patch', 'zzz')],
+        ),
+      );
+      expect(find.text('تعذّر تنفيذ العملية (zzz)'), findsOneWidget);
+    });
+
+    test('the fixed table', () {
+      const table = {
+        'forbidden': 'ليس لديك صلاحية لهذه العملية',
+        'not_found': 'العنصر غير موجود أو تم حذفه',
+        'entity_deleted': 'تم حذف هذا العنصر',
+        'validation_failed': 'بيانات غير صالحة',
+        'already_exists': 'موجود بالفعل',
+        'invalid_transition': 'لا يمكن تغيير الحالة بهذا الشكل',
+        'invoice_has_payments': 'لا يمكن إلغاء فاتورة عليها مدفوعات',
+        'insufficient_credit': 'الرصيد غير كافٍ',
+        'exceeds_remaining': 'المبلغ أكبر من المتبقي',
+        'net_would_be_negative': 'الصافي سيصبح بالسالب',
+        'adjustment_not_open': 'تم البت في هذا التعديل بالفعل',
+        'conflict_not_open': 'تم حل هذا التعارض بالفعل',
+        'not_billable': 'لا يوجد ما يُحاسب عليه لهذا الشهر',
+      };
+      for (final e in table.entries) {
+        expect(rejectionMessageAr(e.key), e.value, reason: e.key);
+      }
+      expect(rejectionMessageAr(null), 'تعذّر تنفيذ العملية');
+    });
+
+    testWidgets('acknowledge removes the entry', (tester) async {
+      final c = await pumpPage(
+        tester,
+        SyncSnapshot(
+          status: status(),
+          log: [rejected('c1', 'payment.record', 'forbidden')],
+        ),
+      );
+      await tester.tap(find.text('تم'));
+      await tester.pumpAndSettle();
+      expect(c.calls, ['ack:c1']);
+      expect(find.text('ليس لديك صلاحية لهذه العملية'), findsNothing);
+    });
+
+    testWidgets('an expired command says so', (tester) async {
+      await pumpPage(
+        tester,
+        SyncSnapshot(
+          status: status(),
+          log: [
+            CommandLogEntry(
+              commandId: 'c9',
+              type: 'student.patch',
+              status: 'expired',
+              code: 'expired',
+              at: _t0,
+            ),
+          ],
+        ),
+      );
+      expect(find.text('انتهت مهلة هذه العملية قبل إرسالها'), findsOneWidget);
+    });
+  });
+
+  group('status notices', () {
+    testWidgets('pending commands are listed by Arabic label, with a count', (
+      tester,
+    ) async {
+      await pumpPage(
+        tester,
+        SyncSnapshot(
+          status: status(pending: 2),
+          pending: [q('a', 'student.patch'), q('b', 'payment.record')],
+        ),
+      );
+      expect(find.text('تعديل بيانات طالب'), findsOneWidget);
+      expect(find.text('تسجيل دفعة'), findsOneWidget);
+      expect(find.textContaining('بانتظار الإرسال: 2'), findsOneWidget);
+    });
+
+    testWidgets('a very old queued payment is flagged', (tester) async {
+      await pumpPage(
+        tester,
+        SyncSnapshot(
+          status: status(pending: 1),
+          pending: [
+            q(
+              'a',
+              'payment.record',
+              at: DateTime.now().subtract(const Duration(days: 100)),
+            ),
+          ],
+        ),
+      );
+      expect(find.text('قديمة'), findsOneWidget);
+    });
+
+    testWidgets('pullError is shown in Arabic, never raw', (tester) async {
+      await pumpPage(
+        tester,
+        SyncSnapshot(status: status(pullError: 'SocketException: boom')),
+      );
+      expect(
+        find.text('تعذّر تحديث البيانات من الخادم. سنحاول مرة أخرى تلقائيًا.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('SocketException'), findsNothing);
+    });
+
+    testWidgets('updateRequired shows the update banner', (tester) async {
+      await pumpPage(
+        tester,
+        SyncSnapshot(status: status(updateRequired: true)),
+      );
+      expect(
+        find.text('يلزم تحديث التطبيق لمتابعة المزامنة. حدّث مدرّس من المتجر.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('blockedPermanent shows the notice with the code', (
+      tester,
+    ) async {
+      await pumpPage(
+        tester,
+        SyncSnapshot(status: status(blockedPermanent: true, blockedCode: 403)),
+      );
+      expect(find.textContaining('رمز 403'), findsOneWidget);
+    });
+
+    testWidgets('stuck photos are counted', (tester) async {
+      await pumpPage(tester, SyncSnapshot(status: status(stuckPhotos: 3)));
+      expect(find.textContaining('عمليات بانتظار رفع الصور: 3'), findsOneWidget);
+    });
+
+    testWidgets('quiet when everything is fine', (tester) async {
+      await pumpPage(tester, SyncSnapshot(status: status()));
+      expect(find.text('كل شيء مُرسل ومحدّث'), findsOneWidget);
+    });
+
+    testWidgets('sync now calls the controls', (tester) async {
+      final c = await pumpPage(tester, SyncSnapshot(status: status()));
+      await tester.tap(find.text('مزامنة الآن'));
+      await tester.pumpAndSettle();
+      expect(c.calls, ['syncNow']);
+    });
+
+    testWidgets('shows the last pull time', (tester) async {
+      await pumpPage(
+        tester,
+        SyncSnapshot(
+          status: status(),
+          lastPullAt: DateTime.now().subtract(const Duration(minutes: 5)),
+        ),
+      );
+      expect(find.textContaining('آخر تحديث: منذ 5 دقائق'), findsOneWidget);
+    });
+  });
+
+  group('quarantine', () {
+    testWidgets('payment.record is first and highlighted', (tester) async {
+      await pumpPage(
+        tester,
+        SyncSnapshot(
+          // The snapshot is already ordered by the controls; the page must keep
+          // that order, not re-sort alphabetically.
+          status: status(
+            quarantinedByType: {'payment.record': 1, 'student.patch': 2},
+          ),
+          quarantined: [
+            q('p1', 'payment.record'),
+            q('s1', 'student.patch'),
+            q('s2', 'student.patch'),
+          ],
+        ),
+      );
+      final pay = tester.getTopLeft(find.byKey(const Key('quarantine-p1')));
+      final s1 = tester.getTopLeft(find.byKey(const Key('quarantine-s1')));
+      final s2 = tester.getTopLeft(find.byKey(const Key('quarantine-s2')));
+      expect(pay.dy, lessThan(s1.dy));
+      expect(s1.dy, lessThan(s2.dy));
+      expect(find.byKey(const Key('quarantine-highlight-p1')), findsOneWidget);
+      expect(find.byKey(const Key('quarantine-highlight-s1')), findsNothing);
+      expect(find.text('إعادة المحاولة'), findsNWidgets(3));
+    });
+
+    testWidgets('the page orders a payment first even if handed it last', (
+      tester,
+    ) async {
+      await pumpPage(
+        tester,
+        SyncSnapshot(
+          status: status(),
+          quarantined: [q('s1', 'student.patch'), q('p1', 'payment.record')],
+        ),
+      );
+      expect(
+        tester.getTopLeft(find.byKey(const Key('quarantine-p1'))).dy,
+        lessThan(tester.getTopLeft(find.byKey(const Key('quarantine-s1'))).dy),
+      );
+    });
+
+    testWidgets('retry releases the command and leaves quarantine', (
+      tester,
+    ) async {
+      final c = await pumpPage(
+        tester,
+        SyncSnapshot(
+          status: status(),
+          quarantined: [q('p1', 'payment.record')],
+        ),
+      );
+      await tester.tap(find.text('إعادة المحاولة'));
+      await tester.pumpAndSettle();
+      expect(c.calls, ['retry:p1']);
+      expect(find.byKey(const Key('quarantine-p1')), findsNothing);
+    });
+  });
+
+  group('SyncBadge', () {
+    Future<void> pumpBadge(WidgetTester tester, SyncStatus s) async {
+      await tester.pumpWidget(
+        wrapApp(
+          FakeAuthCubit(readyAs('owner')),
+          SyncBadge(status: Stream.value(s)),
+        ),
+      );
+      await tester.pump();
+    }
+
+    testWidgets('gold dot while sending', (tester) async {
+      await pumpBadge(tester, status(sending: true));
+      expect(find.byKey(const Key('sync-dot-gold')), findsOneWidget);
+      expect(find.byKey(const Key('sync-dot-brick')), findsNothing);
+    });
+
+    testWidgets('brick dot for unacknowledged rejections', (tester) async {
+      await pumpBadge(tester, status(rejectedUnacknowledged: 1));
+      expect(find.byKey(const Key('sync-dot-brick')), findsOneWidget);
+    });
+
+    testWidgets('a quarantined payment also asks for attention', (
+      tester,
+    ) async {
+      await pumpBadge(tester, status(quarantinedByType: {'payment.record': 1}));
+      expect(find.byKey(const Key('sync-dot-brick')), findsOneWidget);
+    });
+
+    testWidgets('the pending count is a number', (tester) async {
+      await pumpBadge(tester, status(pending: 7));
+      expect(find.text('7'), findsOneWidget);
+    });
+
+    testWidgets('nothing to say: no dot, no number', (tester) async {
+      await pumpBadge(tester, status());
+      expect(find.byKey(const Key('sync-dot-gold')), findsNothing);
+      expect(find.byKey(const Key('sync-dot-brick')), findsNothing);
+      expect(find.text('0'), findsNothing);
+    });
+  });
+}

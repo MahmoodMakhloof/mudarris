@@ -1,0 +1,180 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:mudarris_design/mudarris_design.dart';
+import 'package:mudarris_teacher/app/app.dart';
+import 'package:mudarris_teacher/app/router.dart';
+import 'package:mudarris_teacher/features/auth/auth_cubit.dart';
+import 'package:mudarris_teacher/features/auth/change_password_page.dart';
+import 'package:mudarris_teacher/features/auth/login_page.dart';
+import 'package:mudarris_teacher/features/auth/pin_lock_page.dart';
+
+import '../support/fake_auth_cubit.dart';
+import '../support/fake_sync.dart';
+
+void main() {
+  late FakeAuthCubit auth;
+  late GoRouter router;
+
+  Future<void> pump(
+    WidgetTester tester,
+    AuthState s, {
+    bool settle = true,
+  }) async {
+    auth = FakeAuthCubit(s);
+    router = buildRouter(auth: auth);
+    await tester.pumpWidget(
+      TeacherApp(router: router, auth: auth, sync: FakeSyncAccess()),
+    );
+    // A spinner never settles.
+    settle ? await tester.pumpAndSettle() : await tester.pump(const Duration(milliseconds: 50));
+  }
+
+  String location() =>
+      router.routerDelegate.currentConfiguration.uri.toString();
+
+  testWidgets('boots in Arabic, RTL, on the brand theme', (tester) async {
+    await pump(tester, readyAs('owner'));
+    final context = tester.element(find.byType(Scaffold).first);
+    expect(Localizations.localeOf(context), const Locale('ar'));
+    expect(Directionality.of(context), TextDirection.rtl);
+    final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+    expect(app.themeMode, ThemeMode.system);
+    expect(app.darkTheme!.brightness, Brightness.dark);
+  });
+
+  group('signed out', () {
+    testWidgets('lands on login', (tester) async {
+      await pump(tester, const AuthSignedOut());
+      expect(find.byType(LoginPage), findsOneWidget);
+      expect(location(), '/login');
+    });
+
+    testWidgets('an expired session also goes to login', (tester) async {
+      await pump(tester, const AuthExpired('token_reused'));
+      expect(find.byType(LoginPage), findsOneWidget);
+    });
+
+    testWidgets('app routes are unreachable', (tester) async {
+      await pump(tester, const AuthSignedOut());
+      router.go('/students');
+      await tester.pumpAndSettle();
+      expect(find.byType(MdBottomNav), findsNothing);
+      expect(location(), '/login');
+    });
+
+    testWidgets('login links to signup and forgot-password', (tester) async {
+      await pump(tester, const AuthSignedOut());
+      await tester.tap(find.text('إنشاء حساب جديد'));
+      await tester.pumpAndSettle();
+      expect(location(), '/signup');
+      router.go('/forgot-password');
+      await tester.pumpAndSettle();
+      expect(location(), '/forgot-password');
+    });
+  });
+
+  testWidgets('must-change-password goes to change-password', (tester) async {
+    await pump(tester, const AuthMustChangePassword(fakeUser, fakeTenant));
+    expect(find.byType(ChangePasswordPage), findsOneWidget);
+    router.go('/home');
+    await tester.pumpAndSettle();
+    expect(location(), '/change-password');
+  });
+
+  group('AuthLocked redirects every route to the lock page', () {
+    testWidgets('a cold start while locked', (tester) async {
+      await pump(tester, lockedAs('owner'));
+      expect(find.byType(PinLockPage), findsOneWidget);
+      expect(find.byType(MdBottomNav), findsNothing);
+      expect(location(), '/lock');
+    });
+
+    for (final path in [
+      '/home',
+      '/students',
+      '/groups',
+      '/accounts',
+      '/more',
+      '/sync',
+      '/nowhere',
+    ]) {
+      testWidgets('going to $path', (tester) async {
+        await pump(tester, lockedAs('owner'));
+        router.go(path);
+        await tester.pumpAndSettle();
+        expect(find.byType(PinLockPage), findsOneWidget);
+        expect(location(), '/lock');
+      });
+    }
+
+    testWidgets('a push is redirected too', (tester) async {
+      await pump(tester, lockedAs('owner'));
+      router.push('/sync');
+      await tester.pumpAndSettle();
+      expect(find.byType(PinLockPage), findsOneWidget);
+      expect(location(), '/lock');
+    });
+
+    testWidgets(
+      'locking while on a deep page replaces the shell; Back cannot reveal it',
+      (tester) async {
+        await pump(tester, readyAs('owner'));
+        router.go('/students');
+        await tester.pumpAndSettle();
+        expect(find.byType(MdBottomNav), findsOneWidget);
+
+        auth.set(lockedAs('owner'));
+        await tester.pumpAndSettle();
+        expect(find.byType(PinLockPage), findsOneWidget);
+        // The shell is gone from the tree, not merely covered.
+        expect(find.byType(MdBottomNav), findsNothing);
+        expect(find.byType(Scaffold, skipOffstage: false), findsWidgets);
+        expect(router.canPop(), isFalse);
+
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byType(PinLockPage), findsOneWidget);
+        expect(find.byType(MdBottomNav), findsNothing);
+        expect(location(), '/lock');
+      },
+    );
+
+    testWidgets('unlocking returns to the app', (tester) async {
+      await pump(tester, lockedAs('owner'));
+      auth.set(readyAs('owner'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MdBottomNav), findsOneWidget);
+      expect(find.byType(PinLockPage), findsNothing);
+      expect(location(), '/home');
+    });
+  });
+
+  group('AuthStartFailed', () {
+    testWidgets('shows an error screen with a retry that calls start()', (
+      tester,
+    ) async {
+      await pump(tester, const AuthStartFailed());
+      expect(find.text('تعذّر فتح الجلسة'), findsOneWidget);
+      expect(find.text('إعادة المحاولة'), findsOneWidget);
+      expect(auth.starts, 0);
+      await tester.tap(find.text('إعادة المحاولة'));
+      await tester.pumpAndSettle();
+      expect(auth.starts, 1);
+    });
+
+    testWidgets('no other route gets past it', (tester) async {
+      await pump(tester, const AuthStartFailed());
+      router.go('/home');
+      await tester.pumpAndSettle();
+      expect(find.text('إعادة المحاولة'), findsOneWidget);
+      expect(location(), '/start-failed');
+    });
+  });
+
+  testWidgets('starting shows a splash', (tester) async {
+    await pump(tester, const AuthStarting(), settle: false);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(location(), '/splash');
+  });
+}

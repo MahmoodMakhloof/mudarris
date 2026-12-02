@@ -1,0 +1,114 @@
+import 'dart:async';
+
+import 'package:sqflite_sqlcipher/sqflite.dart';
+
+import '../data/sync/outbox.dart';
+import '../data/sync/sync_coordinator.dart';
+import '../features/auth/auth_cubit.dart';
+import '../features/sync/sync_controls.dart';
+
+/// What the UI layer sees of the sync layer: the controls of the current session
+/// (null before one exists) and the lifecycle hooks.
+abstract class SyncAccess {
+  SyncControls? get controls;
+  void onPaused();
+  void onResumed();
+}
+
+/// Everything sync owns for one tenant database.
+class SyncSession {
+  SyncSession({
+    required this.db,
+    required this.coordinator,
+    required this.controls,
+    this.outbox,
+    this.onDispose,
+  });
+
+  final Database db;
+  final SyncCoordinator coordinator;
+  final SyncControls controls;
+  final Outbox? outbox;
+
+  /// Extra teardown after the coordinator (the engine's status stream).
+  final Future<void> Function()? onDispose;
+
+  Future<void> dispose() async {
+    await coordinator.dispose();
+    await onDispose?.call();
+  }
+}
+
+/// Ties the sync session to the auth state: sync runs only while the state is
+/// [AuthReady] (docs: not while locked, signed out or expired), restarts on every
+/// new [AuthReady], and a different tenant database gets a session of its own.
+class SyncHost implements SyncAccess {
+  SyncHost({
+    required AuthCubit auth,
+    required SyncSession Function(Database db) build,
+  }) : _auth = auth,
+       _build = build {
+    _sub = auth.stream.listen(_onAuth);
+    _onAuth(auth.state);
+  }
+
+  final AuthCubit _auth;
+  final SyncSession Function(Database db) _build;
+  late final StreamSubscription<AuthState> _sub;
+
+  // `bindReady` listens to this; one feed per session.
+  StreamController<bool>? _ready;
+  SyncSession? _session;
+
+  @override
+  SyncControls? get controls => _session?.controls;
+
+  void _onAuth(AuthState s) {
+    if (s is AuthReady) {
+      final db = _auth.database;
+      if (db == null || !db.isOpen) return;
+      var session = _session;
+      if (session == null || !identical(session.db, db)) {
+        _drop();
+        session = _session = _build(db);
+        final ready = _ready = StreamController<bool>.broadcast();
+        session.coordinator.bindReady(ready.stream);
+      }
+      _ready!.add(true);
+    } else {
+      _ready?.add(false);
+    }
+  }
+
+  void _drop() {
+    final old = _session;
+    final ready = _ready;
+    _session = null;
+    _ready = null;
+    if (old == null) return;
+    // Stop first (the feed is still open), then release.
+    ready?.add(false);
+    unawaited(
+      old.dispose().whenComplete(() => ready?.close()).catchError((Object _) {}),
+    );
+  }
+
+  @override
+  void onPaused() => _session?.coordinator.onPaused();
+
+  @override
+  void onResumed() {
+    final c = _session?.coordinator;
+    if (c != null) unawaited(c.onResumed());
+  }
+
+  Future<void> dispose() async {
+    await _sub.cancel();
+    final old = _session;
+    final ready = _ready;
+    _session = null;
+    _ready = null;
+    await old?.dispose();
+    await ready?.close();
+  }
+}

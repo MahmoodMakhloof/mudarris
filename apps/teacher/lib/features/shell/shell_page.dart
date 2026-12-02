@@ -1,0 +1,131 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:mudarris_design/mudarris_design.dart';
+
+import '../../app/sync_host.dart';
+import '../sync/sync_badge.dart';
+import 'recovery_notice.dart';
+
+const _tabs = [
+  MdNavItem(icon: Icons.home_outlined, label: 'الرئيسية'),
+  MdNavItem(icon: Icons.school_outlined, label: 'الطلاب'),
+  MdNavItem(icon: Icons.groups_outlined, label: 'المجموعات'),
+  MdNavItem(icon: Icons.payments_outlined, label: 'الحسابات'),
+  MdNavItem(icon: Icons.more_horiz, label: 'المزيد'),
+];
+
+/// The signed-in frame: sync indicator in the app bar, the one-time database
+/// recovery notice, the current tab and the bottom navigation.
+class ShellPage extends StatelessWidget {
+  const ShellPage({
+    super.key,
+    required this.navigationShell,
+    this.sync,
+    this.recovery,
+  });
+
+  final StatefulNavigationShell navigationShell;
+  final SyncAccess? sync;
+  final RecoveryNoticeSource? recovery;
+
+  @override
+  Widget build(BuildContext context) {
+    final controls = sync?.controls;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_tabs[navigationShell.currentIndex].label),
+        actions: [
+          if (controls != null)
+            SyncBadge(
+              status: controls.watch(),
+              onTap: () => context.push('/sync'),
+            ),
+        ],
+      ),
+      body: Column(
+        children: [
+          if (recovery != null) RecoveryBanner(source: recovery!),
+          Expanded(child: navigationShell),
+        ],
+      ),
+      bottomNavigationBar: MdBottomNav(
+        items: _tabs,
+        index: navigationShell.currentIndex,
+        onChanged: (i) => navigationShell.goBranch(
+          i,
+          initialLocation: i == navigationShell.currentIndex,
+        ),
+      ),
+    );
+  }
+}
+
+/// Shows the recovery notice while the flag is set; dismissing deletes the flag.
+class RecoveryBanner extends StatefulWidget {
+  const RecoveryBanner({super.key, required this.source});
+
+  final RecoveryNoticeSource source;
+
+  @override
+  State<RecoveryBanner> createState() => _RecoveryBannerState();
+}
+
+class _RecoveryBannerState extends State<RecoveryBanner> {
+  RecoveryNotice? _notice;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.source.read().then((n) {
+      if (mounted) setState(() => _notice = n);
+    }, onError: (Object _) {});
+  }
+
+  Future<void> _dismiss() async {
+    setState(() => _notice = null);
+    await widget.source.dismiss();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final n = _notice;
+    if (n == null) return const SizedBox.shrink();
+    final c = MdColors.of(context);
+    final count = n.lost == null ? 'غير معروف' : '${n.lost}';
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        MdSpace.s4,
+        MdSpace.s3,
+        MdSpace.s4,
+        0,
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: c.warnSoft,
+          borderRadius: BorderRadius.circular(MdRadius.md),
+          border: Border.all(color: c.warn),
+        ),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.all(MdSpace.s3),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'تعذّر فتح البيانات المحفوظة على هذا الجهاز، فبدأنا بنسخة جديدة '
+                'وسنعيد تنزيل بياناتك من الخادم. العمليات التي لم تُرسل من '
+                'النسخة القديمة لم يمكن استرجاعها (عددها $count).',
+                style: MdType.bodyS.copyWith(color: c.text),
+              ),
+              const SizedBox(height: MdSpace.s2),
+              MdButton(
+                label: 'حسنًا',
+                kind: MdButtonKind.secondary,
+                onPressed: _dismiss,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

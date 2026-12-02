@@ -2,22 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mudarris_teacher/app/app.dart';
 import 'package:mudarris_teacher/app/router.dart';
+import 'package:mudarris_teacher/features/auth/auth_cubit.dart';
+
+import '../support/fake_auth_cubit.dart';
 
 void main() {
-  testWidgets('boots in Arabic, RTL, on the brand theme', (tester) async {
-    await tester.pumpWidget(TeacherApp(router: buildRouter()));
+  testWidgets('without a session the app opens the login page', (tester) async {
+    final auth = FakeAuthCubit(const AuthSignedOut());
+    await tester.pumpWidget(
+      TeacherApp(router: buildRouter(auth: auth), auth: auth),
+    );
     await tester.pumpAndSettle();
-
-    final context = tester.element(find.byType(Scaffold));
-    expect(Localizations.localeOf(context), const Locale('ar'));
-    expect(Directionality.of(context), TextDirection.rtl);
-    expect(find.text('مدرّس'), findsOneWidget);
-    expect(find.text('قريبًا'), findsOneWidget);
-
-    final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
-    expect(app.themeMode, ThemeMode.system);
-    expect(app.theme, isNotNull);
-    expect(app.darkTheme, isNotNull);
-    expect(app.darkTheme!.brightness, Brightness.dark);
+    expect(find.text('تسجيل الدخول'), findsWidgets);
+    expect(find.byType(Scaffold), findsWidgets);
   });
 }

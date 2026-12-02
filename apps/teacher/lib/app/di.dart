@@ -1,15 +1,117 @@
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
+import 'package:mudarris_api/mudarris_api.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart';
 
+import '../data/db/db_opener.dart';
+import '../data/secure/secure_key_store.dart';
+import '../data/secure/secure_kv.dart';
+import '../data/session/pin_lock.dart';
+import '../data/session/session_store.dart';
+import '../data/session/token_manager.dart';
+import '../data/sync/command_specs.dart';
+import '../data/sync/feed_applier.dart';
+import '../data/sync/outbox.dart';
+import '../data/sync/photo_upload_queue.dart';
+import '../data/sync/sync_coordinator.dart';
+import '../data/sync/sync_engine.dart';
+import '../features/auth/auth_cubit.dart';
+import '../features/shell/recovery_notice.dart';
+import '../features/sync/sync_controls.dart';
+import '../platform/device_name.dart';
+import 'env.dart';
 import 'router.dart';
+import 'sync_host.dart';
 
 /// Service locator, wired by hand (no codegen).
 final GetIt getIt = GetIt.instance;
 
-/// Minimal wiring (ruling P3-19): only the stub router. Task 15 replaces this
-/// with the real graph (API client, session, database, sync).
+/// Everything sync needs for one tenant database: the [Outbox], engine, feed
+/// applier, [SyncCoordinator] and the [SyncControls] the shell and the status
+/// page use. The coordinator is not started here: [SyncHost] binds it to the auth
+/// state (`bindReady`).
+///
+/// [socket] is null in tests that have no network; photos are uploaded only when
+/// both [examFiles] and [putClient] are given.
+SyncSession buildSyncSession(
+  Database db, {
+  required SyncApi api,
+  ExamFilesApi? examFiles,
+  http.Client? putClient,
+  SyncSocket? socket,
+  Map<String, CommandSpec>? specs,
+  Duration pollInterval = const Duration(seconds: 60),
+}) {
+  final outbox = Outbox(db, specs: specs);
+  final photos = examFiles != null && putClient != null
+      ? PhotoUploadQueue(db: db, api: examFiles, putClient: putClient)
+      : null;
+  final engine = SyncEngine(outbox: outbox, db: db, api: api, photos: photos);
+  final applier = FeedApplier(db: db, api: api, outbox: outbox);
+  final coordinator = SyncCoordinator.forSession(
+    engine: engine,
+    applier: applier,
+    socket: socket,
+    pollInterval: pollInterval,
+  );
+  return SyncSession(
+    db: db,
+    outbox: outbox,
+    coordinator: coordinator,
+    controls: DbSyncControls(
+      db: db,
+      outbox: outbox,
+      readStatus: engine.currentStatus,
+      statuses: coordinator.status,
+      syncNow: coordinator.syncNow,
+      refreshStatus: engine.refreshStatus,
+    ),
+    onDispose: engine.dispose,
+  );
+}
+
+/// The production graph. Idempotent.
 void configureDependencies() {
-  if (!getIt.isRegistered<GoRouter>()) {
-    getIt.registerSingleton<GoRouter>(buildRouter());
-  }
+  if (getIt.isRegistered<GoRouter>()) return;
+
+  final base = Uri.parse(Env.apiBaseUrl);
+  final httpClient = http.Client();
+  final kv = FlutterSecureKv();
+  final session = SessionStore(kv);
+  final clients = StaffClients.build(
+    baseUrl: base,
+    http: httpClient,
+    store: session,
+  );
+  final opener = SqlCipherDbOpener(FlutterSecureKeyStore(kv));
+
+  final auth = AuthCubit(
+    clients: clients,
+    session: session,
+    pin: PinLock(kv),
+    openDb: (tenantId) => openTenantDb(opener, tenantId),
+    deviceName: androidDeviceName,
+    // The outbox the session layer counts and force-drops (P3-6, P3-22).
+    outboxFor: (db) => Outbox(db),
+  );
+
+  final sync = SyncHost(
+    auth: auth,
+    build: (db) => buildSyncSession(
+      db,
+      api: SyncApi(clients.api),
+      examFiles: ExamFilesApi(clients.api),
+      putClient: httpClient,
+      socket: SyncSocket.forStaff(apiBaseUrl: base, tokens: clients.tokens),
+    ),
+  );
+
+  getIt
+    ..registerSingleton<AuthCubit>(auth)
+    ..registerSingleton<SyncHost>(sync)
+    ..registerSingleton<RecoveryNoticeSource>(
+      DbRecoveryNoticeStore(() => auth.database),
+    )
+    ..registerSingleton<GoRouter>(buildRouter(auth: auth));
 }

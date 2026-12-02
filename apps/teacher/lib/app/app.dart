@@ -1,18 +1,68 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
+import '../features/auth/auth_cubit.dart';
+import '../features/shell/recovery_notice.dart';
+import '../features/sync/sync_controls.dart';
 import '../l10n/gen/app_localizations.dart';
+import 'lifecycle_host.dart';
+import 'sync_host.dart';
+
+/// What pages need besides the [AuthCubit]: the sync layer and the recovery
+/// notice source. Both are optional so a page can be shown without them.
+class AppServices extends InheritedWidget {
+  const AppServices({
+    super.key,
+    required this.sync,
+    required this.recovery,
+    required super.child,
+  });
+
+  final SyncAccess? sync;
+  final RecoveryNoticeSource? recovery;
+
+  static AppServices of(BuildContext context) {
+    final s = context.dependOnInheritedWidgetOfExactType<AppServices>();
+    return s ??
+        const AppServices(sync: null, recovery: null, child: SizedBox.shrink());
+  }
+
+  @override
+  bool updateShouldNotify(AppServices old) =>
+      sync != old.sync || recovery != old.recovery;
+}
+
+class _NoSync implements SyncAccess {
+  const _NoSync();
+
+  @override
+  SyncControls? get controls => null;
+  @override
+  void onPaused() {}
+  @override
+  void onResumed() {}
+}
 
 /// Root widget: Arabic first (RTL comes from the `ar` locale), brand theme in
 /// light and dark following the system setting.
 ///
 /// Numbers use Western digits: the locale is `ar`, never `ar_EG` (P0-DIGITS).
 class TeacherApp extends StatelessWidget {
-  const TeacherApp({super.key, required this.router});
+  const TeacherApp({
+    super.key,
+    required this.router,
+    this.auth,
+    this.sync,
+    this.recovery,
+  });
 
   final GoRouter router;
+  final AuthCubit? auth;
+  final SyncAccess? sync;
+  final RecoveryNoticeSource? recovery;
 
   @override
   Widget build(BuildContext context) {
@@ -31,6 +81,21 @@ class TeacherApp extends StatelessWidget {
       theme: MdTheme.light(),
       darkTheme: MdTheme.dark(),
       themeMode: ThemeMode.system,
+      builder: (context, child) {
+        var w = child ?? const SizedBox.shrink();
+        final a = auth;
+        if (a != null) {
+          w = BlocProvider<AuthCubit>.value(
+            value: a,
+            child: LifecycleHost(
+              auth: a,
+              sync: sync ?? const _NoSync(),
+              child: w,
+            ),
+          );
+        }
+        return AppServices(sync: sync, recovery: recovery, child: w);
+      },
     );
   }
 }

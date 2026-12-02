@@ -1,0 +1,68 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:mudarris_design/mudarris_design.dart';
+
+import '../../app/permission_gate.dart';
+
+/// One entry under المزيد. [perm] null means everyone sees it.
+class MoreEntry {
+  const MoreEntry(this.title, this.icon, this.route, {this.perm});
+
+  final String title;
+  final IconData icon;
+  final String route;
+  final String? perm;
+}
+
+/// The entries of المزيد. Destinations other than the sync status page are
+/// filled in by later tasks; until then their route shows «قريبًا».
+const List<MoreEntry> kMoreEntries = [
+  MoreEntry('الامتحانات', Icons.quiz_outlined, '/more/exams', perm: 'view_exams'),
+  MoreEntry(
+    'التقارير',
+    Icons.bar_chart_outlined,
+    '/more/reports',
+    perm: 'view_reports',
+  ),
+  MoreEntry(
+    'الموظفون',
+    Icons.badge_outlined,
+    '/more/employees',
+    perm: 'manage_employees',
+  ),
+  MoreEntry(
+    'الإعدادات',
+    Icons.settings_outlined,
+    '/more/settings',
+    perm: 'manage_settings',
+  ),
+  MoreEntry('حالة المزامنة', Icons.sync, '/sync'),
+];
+
+class MorePage extends StatelessWidget {
+  const MorePage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+      children: [
+        for (final e in kMoreEntries)
+          _gate(
+            e.perm,
+            Padding(
+              padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+              child: MdListRow(
+                title: e.title,
+                leading: Icon(e.icon, color: MdColors.of(context).textMuted),
+                onTap: () => context.push(e.route),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _gate(String? perm, Widget child) =>
+      perm == null ? child : PermissionGate(perm: perm, child: child);
+}
