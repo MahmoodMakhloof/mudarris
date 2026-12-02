@@ -93,3 +93,62 @@ body {
 }
 .md-card-inverse .md-card__caption,
 .md-card-inverse .md-card__note { color: color-mix(in srgb, var(--md-brand-ivory) 66%, transparent); }
+
+/* ---- Public teacher page /<slug> (src/components/teacher-page; docs/brand/screens/teacher-page.html) ----
+   The teacher accent (data-accent on <main>) is a fill only (P0-ACCENT): cover band, monogram, CTA, tinted pills. */
+.md-tp-cover { display: block; inline-size: 100%; aspect-ratio: 3 / 1; max-block-size: 260px; }
+.md-tp-cover--fill { position: relative; background: var(--md-accent); overflow: hidden; }
+.md-tp-cover--fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 80% 0%, color-mix(in srgb, var(--md-on-accent) 22%, transparent) 0%, transparent 60%),
+    linear-gradient(180deg, transparent 40%, color-mix(in srgb, var(--md-brand-onyx) 35%, transparent) 100%);
+}
+.md-tp-hero { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--md-space-2); margin-block-start: -48px; }
+.md-tp-logo {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  inline-size: 96px; block-size: 96px; border-radius: 28px;
+  background: var(--md-surface); border: 4px solid var(--md-bg); box-shadow: var(--md-shadow-raised);
+}
+.md-tp-logo--mono { background: var(--md-accent); color: var(--md-on-accent); font-size: 44px; font-weight: 700; line-height: 1; }
+.md-tp-slogan { max-inline-size: 40ch; }
+.md-tp-pills { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--md-space-2); margin-block-start: var(--md-space-2); }
+.md-tp-pill-accent {
+  display: inline-block; padding: 3px 12px; border-radius: var(--md-radius-pill);
+  background: color-mix(in srgb, var(--md-accent) 16%, var(--md-surface)); color: var(--md-text);
+  font-size: 12px; font-weight: 600; line-height: 1.4;
+}
+.md-tp-grid { display: grid; gap: var(--md-space-4); margin-block: var(--md-space-6); }
+.md-tp-card { background: var(--md-surface); border: 1px solid var(--md-hairline); border-radius: var(--md-radius-lg); padding: var(--md-space-5); box-shadow: var(--md-shadow-card); }
+.md-tp-h { font-family: var(--md-font-display); font-size: 18px; line-height: 1.4; font-weight: 700; margin-block-end: var(--md-space-3); }
+.md-tp-sched { inline-size: 100%; border-collapse: collapse; font-size: 13px; }
+.md-tp-sched th { text-align: start; color: var(--md-text-muted); font-weight: 500; font-size: 12px; padding-block-end: var(--md-space-2); }
+.md-tp-sched td { padding-block: 10px; padding-inline-end: var(--md-space-3); border-block-start: 1px solid var(--md-hairline); vertical-align: top; }
+.md-tp-sched td:first-child { font-weight: 600; }
+.md-tp-sub { color: var(--md-text-muted); font-size: 12px; }
+.md-tp-contacts { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: var(--md-space-2); }
+.md-tp-contact { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--md-text); text-decoration: none; font-size: 11px; font-weight: 500; min-block-size: 44px; }
+.md-tp-contact__ico {
+  display: inline-flex; align-items: center; justify-content: center; inline-size: 48px; block-size: 48px; border-radius: 50%;
+  border: 1px solid var(--md-hairline); background: color-mix(in srgb, var(--md-accent) 10%, var(--md-surface)); color: var(--md-text);
+}
+a.md-tp-contact:focus-visible { outline: 2px solid var(--md-focus); outline-offset: 2px; border-radius: var(--md-radius-sm); }
+.md-tp-foot {
+  margin-block-start: auto; padding: var(--md-space-6) var(--md-space-4) var(--md-space-8);
+  display: flex; flex-direction: column; align-items: center; gap: var(--md-space-2);
+  border-block-start: 1px solid var(--md-hairline); color: var(--md-text-muted); font-size: 12px;
+}
+.md-tp-sticky {
+  position: sticky; inset-block-end: 0; padding: var(--md-space-3) var(--md-space-4);
+  background: color-mix(in srgb, var(--md-bg) 88%, transparent); backdrop-filter: blur(8px);
+  border-block-start: 1px solid var(--md-hairline);
+}
+@media (min-width: 48rem) {
+  .md-tp-hero { flex-direction: row; align-items: flex-start; text-align: start; gap: var(--md-space-6); margin-block-start: -56px; }
+  .md-tp-hero-text { flex: 1; padding-block-start: 64px; }
+  .md-tp-slogan { max-inline-size: none; }
+  .md-tp-pills { justify-content: flex-start; }
+  .md-tp-grid { grid-template-columns: 1.6fr 1fr; gap: var(--md-space-6); align-items: start; margin-block: var(--md-space-10); }
+}

@@ -17,6 +17,12 @@ export default tseslint.config(
       ...nextPlugin.configs['core-web-vitals'].rules,
       ...reactHooks.configs.recommended.rules,
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+      // HarfBuzz WASM (top-level await) + node:fs: server-only, imported by the OG renderer alone (Phase 0 note).
+      'no-restricted-imports': [
+        'error',
+        { paths: [{ name: '@mudarris/brand/shape', message: 'Server-only (HarfBuzz WASM, node:fs): import it only from src/lib/og.ts.' }] },
+      ],
     },
   },
+  { files: ['src/lib/og.ts'], rules: { 'no-restricted-imports': 'off' } },
 );

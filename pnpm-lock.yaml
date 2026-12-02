@@ -134,6 +134,9 @@ importers:
       '@mudarris/tokens':
         specifier: workspace:*
         version: link:../../packages/tokens
+      '@resvg/resvg-js':
+        specifier: 2.6.2
+        version: 2.6.2
       next:
         specifier: 16.4.6
         version: 16.4.6(@babel/core@7.29.16)(@playwright/test@1.61.1)(@types/node@22.20.7)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
