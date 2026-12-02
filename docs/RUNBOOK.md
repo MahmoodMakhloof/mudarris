@@ -162,6 +162,10 @@ template and any `mudarris_test_%` database a crashed run left behind, so do not
 the same Postgres at once. Test pools are capped at 4 connections (the API's pool via `DATABASE_POOL_MAX`;
 unset in production = pg default 10).
 
+## Android signing
+
+Filled in Phase 3 Task 35. Release builds of `apps/teacher` read `apps/teacher/android/key.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`); without it a release build fails on purpose and never falls back to debug signing. Never commit the file or the keystore.
+
 ## Known hardening items (later)
 - Migrations currently run as the postgres container superuser, which creates `mudarris_app`. Later: a dedicated non-superuser owner role
   owns the schema and the SECURITY DEFINER functions. Under FORCE ROW LEVEL SECURITY a non-superuser owner cannot read tenant-less
