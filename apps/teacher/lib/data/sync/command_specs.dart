@@ -1,6 +1,8 @@
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
+import '../repos/profile_specs.dart';
+
 /// Applies a command's effect to the local tables inside the enqueue transaction.
 /// Must be idempotent (a re-projection after a reset runs it again).
 typedef ApplyLocal =
@@ -42,7 +44,7 @@ class CommandSpec {
 }
 
 /// Every command type the app sends. Feature tasks add entries here.
-final Map<String, CommandSpec> kCommandSpecs = {};
+final Map<String, CommandSpec> kCommandSpecs = {...profileSpecs};
 
 /// The Arabic label of [type]; `إجراء (<type>)` when it is not registered.
 String commandLabelAr(
