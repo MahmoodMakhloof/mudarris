@@ -1,9 +1,10 @@
 import { buildIcons } from '../src/svg';
+import { buildWordmarks } from '../src/wordmark';
 
 /** Every generated file, path relative to packages/brand -> content. */
 export function outputs(): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const [name, svg] of Object.entries(buildIcons())) out[`assets/svg/${name}`] = svg;
+  for (const [name, svg] of Object.entries({ ...buildIcons(), ...buildWordmarks() })) out[`assets/svg/${name}`] = svg;
   return out;
 }
 

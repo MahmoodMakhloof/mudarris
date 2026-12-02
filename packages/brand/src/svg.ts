@@ -33,7 +33,7 @@ if (ADAPTIVE_MARK_WIDTH > ADAPTIVE_CANVAS * SAFE_ZONE) throw new Error('svg: ada
 
 export const FAVICON = { size: 32, r: 7, markWidth: 0.7 } as const;
 
-const fmt = (n: number): string => {
+export const fmt = (n: number): string => {
   const r = Math.round(n * 100) / 100;
   return Object.is(r, -0) ? '0' : String(r);
 };
@@ -74,19 +74,19 @@ export function fitPath(d: string, width: number, cx: number, cy: number): strin
   return mapPoints(d, (x, y) => [(x - bx) * s + cx, (y - by) * s + cy]);
 }
 
-const champGradient = (): string =>
+export const champGradient = (): string =>
   `<linearGradient id="mdr-champ" x1="0" y1="0" x2="1" y2="1">${ICON_COLORS.champagneStops
     .map(([c, o]) => `<stop offset="${o}" stop-color="${c}"/>`)
     .join('')}</linearGradient>`;
 
-const onyxGradient = (): string => {
+export const onyxGradient = (): string => {
   const g = ICON_COLORS.onyxRadial;
   return `<radialGradient id="mdr-onyx" cx="${g.cx}" cy="${g.cy}" r="${g.r}">${g.stops
     .map(([c, o]) => `<stop offset="${o}" stop-color="${c}"/>`)
     .join('')}</radialGradient>`;
 };
 
-function svgDoc(viewBox: string, body: string[], defs: string[] = []): string {
+export function svgDoc(viewBox: string, body: string[], defs: string[] = []): string {
   const lines = [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" role="img" aria-label="${ARIA_LABEL}">`,
     DESIGNER_NOTE,

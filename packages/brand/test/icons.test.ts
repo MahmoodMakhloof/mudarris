@@ -4,6 +4,7 @@ import { Resvg } from '@resvg/resvg-js';
 import { buildIcons, ICON_COLORS } from '../src/svg';
 import { pathBBox } from '../src/outline';
 import { SAFE_ZONE } from '../src/geometry';
+import { FORBIDDEN } from './forbidden';
 
 const dir = new URL('../assets/svg/', import.meta.url);
 const read = (f: string) => readFileSync(new URL(f, dir), 'utf8');
@@ -18,8 +19,6 @@ const EXPECTED = [
   'icon.svg',
   'shadda-gold.svg',
 ];
-
-const FORBIDDEN = /<text|<style|@import|<image|<filter|font-family|stroke=|href="http/;
 
 const files = (): string[] =>
   existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.svg')).sort() : [];
@@ -38,8 +37,8 @@ function pointsBBox(d: string) {
 }
 
 describe('icon SVG set', () => {
-  it('assets/svg holds exactly the expected files', () => {
-    expect(files()).toEqual(EXPECTED);
+  it('assets/svg holds exactly the expected icon files (wordmark-*/lockup-* are covered by wordmark.test)', () => {
+    expect(files().filter((f) => !/^(wordmark|lockup)-/.test(f))).toEqual(EXPECTED);
   });
 
   it('every committed file is byte-identical to buildIcons()', () => {
@@ -69,7 +68,7 @@ describe('icon SVG set', () => {
 
   it('every file renders with resvg (parse check)', () => {
     for (const f of files()) {
-      const png = new Resvg(read(f), { fitTo: { mode: 'width', value: 64 } }).render();
+      const png = new Resvg(read(f), { fitTo: { mode: 'width', value: 64 }, font: { loadSystemFonts: false } }).render();
       expect(png.width, f).toBe(64);
     }
   });
@@ -182,7 +181,7 @@ describe('icon SVG set', () => {
       '<rect x="2" y="2" width="96" height="96" rx="24" fill="url(#bgOnyx)"/>' +
       '<rect x="2.5" y="2.5" width="95" height="95" rx="23.5" fill="none" stroke="url(#champ)" stroke-opacity=".35"/>' +
       '<path d="M27 58 C33 43,40 43,42 56 C44 43,52 43,54 56 C56 43,64 41,73 49" fill="none" stroke="url(#champ)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    const px = (svg: string) => new Resvg(svg, { fitTo: { mode: 'width', value: 200 } }).render().pixels;
+    const px = (svg: string) => new Resvg(svg, { fitTo: { mode: 'width', value: 200 }, font: { loadSystemFonts: false } }).render().pixels;
     const a = px(read('icon.svg'));
     const b = px(mock);
     expect(a.length).toBe(b.length);
