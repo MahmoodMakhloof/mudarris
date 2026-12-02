@@ -84,6 +84,7 @@ class FamilyReadRepository {
   final _dropping = <String, Future<void>>{};
   final _droppedCtl = StreamController<KeyDropped>.broadcast(sync: true);
   final _changes = StreamController<String>.broadcast();
+  final _watchers = <StreamController<dynamic>>{};
 
   Stream<KeyDropped> get dropped => _droppedCtl.stream;
 
@@ -137,8 +138,12 @@ class FamilyReadRepository {
           refresh(entryId, path, query: query).catchError((Object _) {}),
         );
       },
-      onCancel: () => sub?.cancel(),
+      onCancel: () {
+        _watchers.remove(ctl);
+        return sub?.cancel();
+      },
     );
+    _watchers.add(ctl);
     return ctl.stream;
   }
 
@@ -156,7 +161,6 @@ class FamilyReadRepository {
     if (!force && last != null && _clock().difference(last) < minInterval) {
       return Future.value();
     }
-    _last[id] = _clock();
     final f = _run(entryId, path, query, key, id).whenComplete(() {
       _inFlight.remove(id);
     });
@@ -206,7 +210,9 @@ class FamilyReadRepository {
         );
       } on ApiException catch (e) {
         if (e.status == 401) {
-          await _drop(entry);
+          // A 401 belongs to the token that was sent. If a re-redeem replaced
+          // it meanwhile, the key is valid: leave it alone.
+          if (await _keyring.token(entryId) == token) await _drop(entry);
           return;
         }
         st.error = FamilyReadError(
@@ -248,6 +254,7 @@ class FamilyReadRepository {
         }
         await _cache.write(entryId, key, body, r.etag, now);
       }
+      _last[id] = now;
       st.error = null;
     } catch (_) {
       st.error = const FamilyReadError(FamilyReadErrorKind.other);
@@ -281,11 +288,16 @@ class FamilyReadRepository {
     }();
     _dropping[entry.entryId] = f;
     return f.whenComplete(() {
-      // Kept until completion only: a later key never reuses this id.
+      // Success or failure: a later 401 starts a fresh drop (a failed one is retried).
+      _dropping.remove(entry.entryId);
     });
   }
 
   Future<void> dispose() async {
+    for (final w in _watchers.toList()) {
+      unawaited(w.close());
+    }
+    _watchers.clear();
     // Not awaited: a broadcast close completes only when listeners cancel.
     unawaited(_droppedCtl.close());
     unawaited(_changes.close());

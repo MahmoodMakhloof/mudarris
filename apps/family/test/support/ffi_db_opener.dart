@@ -38,6 +38,9 @@ class FfiDbOpener implements DbOpener {
 class FakeSecureKv implements SecureKv {
   final map = <String, String>{};
   Object? readError;
+
+  /// The next [delete] throws this once (then works again).
+  Object? deleteErrorOnce;
   @override
   Future<String?> read(String key) async {
     final e = readError;
@@ -48,5 +51,12 @@ class FakeSecureKv implements SecureKv {
   @override
   Future<void> write(String key, String value) async => map[key] = value;
   @override
-  Future<void> delete(String key) async => map.remove(key);
+  Future<void> delete(String key) async {
+    final e = deleteErrorOnce;
+    if (e != null) {
+      deleteErrorOnce = null;
+      throw e;
+    }
+    map.remove(key);
+  }
 }

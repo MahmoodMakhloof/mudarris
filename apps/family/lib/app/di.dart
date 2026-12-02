@@ -30,7 +30,8 @@ Future<void> configureDependencies({
   if (getIt.isRegistered<GoRouter>()) return;
   final kv = secureKv ?? FlutterSecureKv();
   final dbOpener = opener ?? SqlCipherDbOpener(FlutterSecureKeyStore(kv));
-  final db = (await openFamilyDb(dbOpener)).db;
+  final opened = await openFamilyDb(dbOpener);
+  final db = opened.db;
   final api = FamilyApi(
     ApiClient(
       baseUrl: Uri.parse(apiBaseUrl ?? Env.apiBaseUrl),
@@ -48,6 +49,8 @@ Future<void> configureDependencies({
   final visible = VisibleRoutes();
 
   getIt
+    // `opened.recoveredFromUnreadable` drives the one-time re-scan notice.
+    ..registerSingleton<FamilyDbResult>(opened)
     ..registerSingleton<Database>(db)
     ..registerSingleton<FamilyApi>(api)
     ..registerSingleton<KeyringStore>(keyring)

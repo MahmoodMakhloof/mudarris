@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_api/testing.dart';
 import 'package:mudarris_family/data/app_lifecycle_refresher.dart';
@@ -115,6 +119,89 @@ void main() {
       }
     },
   );
+
+  test('I1: a stale 401 never deletes a key re-redeemed mid-flight', () async {
+    final started = Completer<void>();
+    final gate = Completer<void>();
+    var gated = false;
+    final gatedApi = FamilyApi(
+      ApiClient(
+        baseUrl: fake.baseUrl,
+        http: MockClient((req) async {
+          if (req.method == 'GET' && gated) {
+            gated = false;
+            started.complete();
+            await gate.future;
+          }
+          final copy = http.Request(req.method, req.url)
+            ..headers.addAll(req.headers)
+            ..bodyBytes = req.bodyBytes;
+          return http.Response.fromStream(await fake.client.send(copy));
+        }),
+      ),
+      isRelease: false,
+    );
+    final gatedRepo = FamilyReadRepository(
+      api: gatedApi,
+      keyring: keyring,
+      cache: EtagCache(db),
+      clock: () => now,
+    );
+    addTearDown(gatedRepo.dispose);
+    final dropsSeen = <KeyDropped>[];
+    gatedRepo.dropped.listen(dropsSeen.add);
+
+    final code = fake.issueCode(FamilyScope.parent, studentName: 'A');
+    final first = await api.redeem(code);
+    final entry = await keyring.add(first, code);
+    gated = true;
+    final inFlight = gatedRepo.refresh(entry.entryId, '/family/home');
+    await started.future;
+    // The user scans the replacement card meanwhile: same entry, new token.
+    final second = await api.redeem(code);
+    await keyring.add(second, code);
+    fake.revokeDevice(first.deviceToken);
+    gate.complete();
+    await inFlight;
+
+    expect(dropsSeen, isEmpty);
+    expect(await keyring.byId(entry.entryId), isNotNull);
+    expect(await keyring.token(entry.entryId), second.deviceToken);
+  });
+
+  test('I2: a failed drop is retried by the next 401', () async {
+    final (codeA, a) = await addKey(FamilyScope.parent, 'A');
+    fake.rotate(codeA);
+    kv.deleteErrorOnce = StateError('secure storage down');
+    await repo.refresh(a.entryId, '/family/home');
+    expect(dropped, isEmpty);
+    expect(await keyring.byId(a.entryId), isNotNull);
+    await repo.refresh(a.entryId, '/family/home', force: true);
+    expect(dropped.map((d) => d.entryId), [a.entryId]);
+    expect(await keyring.byId(a.entryId), isNull);
+  });
+
+  test('M1: a failed refresh does not arm the 10 s skip', () async {
+    final (_, a) = await addKey(FamilyScope.parent, 'A');
+    fake.force('/family/home', 500);
+    await repo.refresh(a.entryId, '/family/home');
+    fake.clearForce();
+    final n = fake.requests.length;
+    await repo.refresh(a.entryId, '/family/home');
+    expect(fake.requests.length - n, 1);
+    expect(await row(a.entryId, '/family/home'), isNotNull);
+  });
+
+  test('M6: dispose closes watch streams', () async {
+    final (_, a) = await addKey(FamilyScope.parent, 'A');
+    final done = Completer<void>();
+    repo
+        .watch(a.entryId, '/family/home', (j) => j)
+        .listen((_) {}, onDone: done.complete);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    await repo.dispose();
+    await done.future.timeout(const Duration(seconds: 2));
+  });
 
   test(
     'a 429 keeps the cached body, sets error, keeps the key and ETag',
