@@ -65,6 +65,7 @@ export const AUDIT_ACTIONS = [
   // Phase 2d (notifications / password reset)
   'auth.password_reset_requested',
   'auth.password_reset',
+  'retention.pruned',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

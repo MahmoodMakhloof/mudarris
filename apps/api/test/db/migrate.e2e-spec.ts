@@ -190,7 +190,7 @@ describe('migrations', () => {
        where n.nspname = 'public' and p.prosecdef
        order by p.proname`,
     );
-    expect(rows.map((r) => r.proname)).toEqual(expect.arrayContaining(['claim_notification_deliveries', 'prune_push_token', 'redeem_lookup']));
+    expect(rows.map((r) => r.proname)).toEqual(expect.arrayContaining(['claim_notification_deliveries', 'prune_notifications', 'prune_push_token', 'prune_sync_commands', 'redeem_lookup']));
     for (const r of rows) {
       expect({ fn: r.proname, config: r.config, app: r.app_exec, pub: r.public_exec }).toEqual({
         fn: r.proname,
@@ -199,6 +199,21 @@ describe('migrations', () => {
         pub: false,
       });
     }
+  });
+
+  it('retention: owner-only policies exist, the app role has no DELETE policy path, and the prune functions are owner-owned definers', async () => {
+    const { rows } = await db.owner.query(
+      `select tablename, policyname, cmd, roles::text as roles from pg_policies
+       where policyname in ('retention_owner_select', 'retention_owner_delete') order by tablename, policyname`,
+    );
+    expect(rows.map((r) => `${r.tablename}.${r.policyname}.${r.cmd}`)).toEqual([
+      'notifications.retention_owner_delete.DELETE',
+      'sync_commands.retention_owner_delete.DELETE',
+      'sync_commands.retention_owner_select.SELECT',
+    ]);
+    for (const r of rows) expect(r.roles).not.toContain('mudarris_app');
+    const fns = await db.owner.query("select proname from pg_proc where prosecdef and proname in ('prune_sync_commands', 'prune_notifications') order by proname");
+    expect(fns.rows.map((r) => r.proname)).toEqual(['prune_notifications', 'prune_sync_commands']);
   });
 
   it('notifications is append-only for the app role: UPDATE and DELETE fail with 42501', async () => {
