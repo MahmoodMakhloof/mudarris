@@ -49,7 +49,8 @@ class ChildGroups {
       where: 'entry_id = ?',
       whereArgs: [e.entryId],
     );
-    final have = cur.isEmpty ? null : cur.single['group_id'] as String?;
+    if (cur.isEmpty) throw StateError('no such entry');
+    final have = cur.single['group_id'] as String?;
     if (have != null) return have;
 
     final name = normalizeArabicName(e.studentName);
@@ -105,6 +106,13 @@ class ChildGroups {
   Future<void> merge(String a, String b) async {
     if (a == b) return;
     await _db.transaction((txn) async {
+      final exists = await txn.query(
+        'child_groups',
+        columns: ['group_id'],
+        where: 'group_id = ?',
+        whereArgs: [a],
+      );
+      if (exists.isEmpty) throw StateError('no such group');
       await txn.update(
         'keys',
         {'group_id': a},

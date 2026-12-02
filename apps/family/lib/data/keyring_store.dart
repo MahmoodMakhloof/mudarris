@@ -67,7 +67,17 @@ class KeyringStore {
   /// Upsert on (tenant_id, student_id, scope): a re-scan replaces the token and
   /// the display fields and keeps `entry_id` and `group_id`. [code] is accepted
   /// for the call site but never stored.
-  Future<KeyEntry> add(RedeemResult r, String code) async {
+  Future<KeyEntry> add(RedeemResult r, String code) {
+    // Serialised: two concurrent adds for one identity must not both insert;
+    // the second then takes the upsert path.
+    final run = _addChain.then((_) => _add(r));
+    _addChain = run.then<void>((_) {}, onError: (_) {});
+    return run;
+  }
+
+  Future<void> _addChain = Future.value();
+
+  Future<KeyEntry> _add(RedeemResult r) async {
     final existing = await _db.query(
       'keys',
       where: 'tenant_id = ? AND student_id = ? AND scope = ?',
@@ -89,20 +99,24 @@ class KeyringStore {
       return (await byId(id))!;
     }
     final id = _newId();
-    await _db.insert('keys', {
-      'entry_id': id,
-      'scope': r.scope.wire,
-      'student_id': r.student.id,
-      'student_name': r.student.name,
-      'tenant_id': r.tenant.id,
-      'tenant_name': r.tenant.displayName,
-      'added_at': _clock().millisecondsSinceEpoch,
-      'push_registered': 0,
-    });
+    // Token first: a failed write leaves nothing behind; a failed insert rolls
+    // the token back.
+    await _kv.write(tokenKey(id), r.deviceToken);
     try {
-      await _kv.write(tokenKey(id), r.deviceToken);
+      await _db.insert('keys', {
+        'entry_id': id,
+        'scope': r.scope.wire,
+        'student_id': r.student.id,
+        'student_name': r.student.name,
+        'tenant_id': r.tenant.id,
+        'tenant_name': r.tenant.displayName,
+        'added_at': _clock().millisecondsSinceEpoch,
+        'push_registered': 0,
+      });
     } catch (_) {
-      await _db.delete('keys', where: 'entry_id = ?', whereArgs: [id]);
+      try {
+        await _kv.delete(tokenKey(id));
+      } catch (_) {}
       rethrow;
     }
     return (await byId(id))!;

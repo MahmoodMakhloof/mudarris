@@ -124,6 +124,39 @@ void main() {
     },
   );
 
+  test('two concurrent adds for one identity make one entry', () async {
+    final rs = await Future.wait([
+      store.add(redeem(token: 'tok-a'), 'c'),
+      store.add(redeem(token: 'tok-b'), 'c'),
+    ]);
+    expect(rs[0].entryId, rs[1].entryId);
+    expect(await store.entries(), hasLength(1));
+    expect(await store.token(rs[0].entryId), 'tok-b');
+  });
+
+  test('a failed insert rolls the token back', () async {
+    await db.execute(
+      "CREATE TRIGGER no_keys BEFORE INSERT ON keys "
+      "BEGIN SELECT RAISE(ABORT, 'x'); END",
+    );
+    await expectLater(store.add(redeem(), 'c'), throwsA(anything));
+    expect(kv.map, isEmpty);
+    expect(await store.entries(), isEmpty);
+  });
+
+  test('remove retried after a failed transaction succeeds', () async {
+    final a = await store.add(redeem(), 'c');
+    await db.execute('ALTER TABLE lan_credentials RENAME TO lan_tmp');
+    await expectLater(store.remove(a.entryId), throwsA(anything));
+    // Token already deleted, entry still listed (Task 7 cleans it up).
+    expect(await store.entries(), hasLength(1));
+    expect(await store.token(a.entryId), isNull);
+    await db.execute('ALTER TABLE lan_tmp RENAME TO lan_credentials');
+    await store.remove(a.entryId);
+    expect(await store.entries(), isEmpty);
+    await store.remove(a.entryId); // idempotent
+  });
+
   test('a secure-storage failure on remove leaves the DB untouched', () async {
     final a = await store.add(redeem(), 'c');
     final failing = KeyringStore(db, _ThrowingDelete(kv));

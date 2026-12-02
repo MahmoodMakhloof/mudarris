@@ -107,6 +107,20 @@ void main() {
     expect(all.single.groupId, isNot(g));
   });
 
+  test('assign throws for an unknown entry and leaves no group', () async {
+    final e = await store.add(redeem('t1', 's1', 'عمر أحمد'), 'c');
+    await store.remove(e.entryId);
+    await expectLater(groups.assign(e), throwsStateError);
+    expect(await db.query('child_groups'), isEmpty);
+  });
+
+  test('merge throws when group a does not exist', () async {
+    final e = await store.add(redeem('t1', 's1', 'عمر أحمد'), 'c');
+    final b = await groups.assign(e);
+    await expectLater(groups.merge('missing', b), throwsStateError);
+    expect((await groups.groups()).single.groupId, b);
+  });
+
   test('merge moves entries into a and deletes b', () async {
     final (_, a) = await add('t1', 's1', 'عمر احمد');
     final (_, b) = await add('t1', 's2', 'سلمى');
