@@ -35,8 +35,16 @@ String? normalizeAccessCode(String input) {
 }
 
 /// `XXXX-XXXX-XXXX` (`formatCode`).
-String formatAccessCode(String c) =>
-    '${c.substring(0, 4)}-${c.substring(4, 8)}-${c.substring(8, 12)}';
+///
+/// Expects a normalised 12-char code (the output of [normalizeAccessCode]); anything else is a
+/// programming error (asserted in debug and tests).
+String formatAccessCode(String c) {
+  assert(
+    normalizeAccessCode(c) == c,
+    'formatAccessCode expects a normalised 12-char code',
+  );
+  return '${c.substring(0, 4)}-${c.substring(4, 8)}-${c.substring(8, 12)}';
+}
 
 /// The access code in a scanned QR: `https://mudarris.online/k/<code>` (any case, with or without
 /// dashes, ignoring a trailing slash, query or fragment), or a bare formatted or raw code. Null if
@@ -44,7 +52,13 @@ String formatAccessCode(String c) =>
 String? accessCodeFromQr(String payload) {
   final p = payload.trim();
   final m = _qrRe.firstMatch(p);
-  if (m != null) return normalizeAccessCode(Uri.decodeComponent(m.group(1)!));
+  if (m != null) {
+    try {
+      return normalizeAccessCode(Uri.decodeComponent(m.group(1)!));
+    } on ArgumentError {
+      return null; // malformed percent-encoding, e.g. `/k/%ZZ`
+    }
+  }
   if (p.contains('/')) return null;
   return normalizeAccessCode(p);
 }

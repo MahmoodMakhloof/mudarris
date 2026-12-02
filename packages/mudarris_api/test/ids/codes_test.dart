@@ -31,6 +31,14 @@ void main() {
 
   test('formatAccessCode', () {
     expect(formatAccessCode('K7M2QX9PABCD'), 'K7M2-QX9P-ABCD');
+    expect(
+      () => formatAccessCode('k7m2qx9pabcd'),
+      throwsA(isA<AssertionError>()),
+    );
+    expect(
+      () => formatAccessCode('K7M2-QX9P-ABCD'),
+      throwsA(isA<AssertionError>()),
+    );
   });
 
   group('accessCodeFromQr', () {
@@ -74,6 +82,8 @@ void main() {
       );
       expect(accessCodeFromQr('https://mudarris.online/k/'), isNull);
       expect(accessCodeFromQr('hello'), isNull);
+      expect(accessCodeFromQr('https://mudarris.online/k/%ZZ'), isNull);
+      expect(accessCodeFromQr('https://mudarris.online/k/%'), isNull);
       expect(accessCodeFromQr(''), isNull);
     });
   });

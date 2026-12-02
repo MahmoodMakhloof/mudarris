@@ -9,6 +9,10 @@
 //
 // The namespaces are read from the API sources (not retyped) and each id below mirrors its API
 // function exactly: src/sessions/session-ids.ts, src/money/money-ids.ts, src/exams/exam-ids.ts.
+//
+// The name-string templates in `fns` below are COPIES: whenever this generator is re-run, diff them
+// against apps/api/src/sessions/session-ids.ts, src/money/money-ids.ts and src/exams/exam-ids.ts
+// first, or the fixture will silently pin a drifted id.
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
