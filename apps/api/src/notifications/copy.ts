@@ -53,7 +53,7 @@ export function arabicMonth(month: string): string {
 }
 
 const ATTENDANCE_LABEL = { present: 'حاضر', late: 'متأخر', absent: 'غائب' } as const;
-const HOMEWORK_LABEL = { done: 'تم التسليم', not_submitted: 'لم يُسلّم', not_done: 'غير مكتمل', late: 'تم التسليم متأخرًا' } as const;
+export const HOMEWORK_LABEL = { done: 'تم التسليم', not_submitted: 'لم يُسلّم', not_done: 'غير مكتمل', late: 'تم التسليم متأخرًا' } as const;
 
 /** Keep whole lines while they fit, then end with an ellipsis line. */
 function truncateLines(lines: string[]): string {

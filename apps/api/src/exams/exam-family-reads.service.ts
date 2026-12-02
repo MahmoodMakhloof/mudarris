@@ -98,11 +98,48 @@ export class ExamFamilyReads {
     return { row, answers, photoUrls: urls.map((u) => u.url) };
   }
 
-  /** The gate itself: family-visible results of the student, joined with their exam (family columns only). */
-  private visible(trx: Transaction<DB>, tenantId: string, studentId: string) {
+  /**
+   * Phase 2d daily summary: family-visible results of `studentIds` whose first-visible time
+   * (`family_visible_at`) falls on the local calendar `date` in IANA zone `tz`, grouped by student,
+   * oldest first. Same gate as the family routes (a result hidden again is never returned, even if
+   * its first-visible time is on `date`). One query; the trx's RLS context is the tenant.
+   */
+  async visibleOnDay(
+    trx: Transaction<DB>,
+    studentIds: string[],
+    date: string,
+    tz: string,
+  ): Promise<Map<string, { examTitle: string; score: string; total: string }[]>> {
+    const out = new Map<string, { examTitle: string; score: string; total: string }[]>();
+    if (studentIds.length === 0) return out;
+    const rows = await this.gate(trx)
+      .select(['r.student_id as studentId', 'e.title as examTitle', 'r.effective_score as score', 'r.total_marks as total'])
+      .where(sql<boolean>`r.student_id = any(${studentIds}::uuid[])`)
+      // Local midnight to local midnight in `tz` (sargable on family_visible_at, DST-correct).
+      .where(sql<boolean>`r.family_visible_at >= (${date}::date)::timestamp at time zone ${tz}`)
+      .where(sql<boolean>`r.family_visible_at < (${date}::date + 1)::timestamp at time zone ${tz}`)
+      .orderBy('r.family_visible_at')
+      .orderBy('r.exam_id')
+      .execute();
+    for (const { studentId, ...line } of rows) {
+      const list = out.get(studentId) ?? [];
+      list.push(line);
+      out.set(studentId, list);
+    }
+    return out;
+  }
+
+  /** The gate: family-visible results joined with their exam. Every family read starts here. */
+  private gate(trx: Transaction<DB>) {
     return trx
       .selectFrom('exam_results as r')
       .innerJoin('exams as e', (j) => j.onRef('e.id', '=', 'r.exam_id').onRef('e.tenant_id', '=', 'r.tenant_id'))
+      .where('r.family_visible', '=', true);
+  }
+
+  /** Family-visible results of the student, joined with their exam (family columns only). */
+  private visible(trx: Transaction<DB>, tenantId: string, studentId: string) {
+    return this.gate(trx)
       .select([
         'r.exam_id as examId',
         'e.title',
@@ -116,8 +153,7 @@ export class ExamFamilyReads {
         SHOWN_AT.as('shownAt'),
       ])
       .where('r.tenant_id', '=', tenantId)
-      .where('r.student_id', '=', studentId)
-      .where('r.family_visible', '=', true);
+      .where('r.student_id', '=', studentId);
   }
 
   /** Stable (hour-bucketed) signed GETs, in the given order. */

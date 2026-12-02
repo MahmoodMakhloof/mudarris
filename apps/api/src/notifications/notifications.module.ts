@@ -4,8 +4,11 @@ import { ENV, type Env } from '../config/env.module';
 import { ExamsModule } from '../exams/exams.module';
 import { MoneyModule } from '../money/money.module';
 import { SyncModule } from '../sync/sync.module';
+import { DailySummaryJob } from './daily-summary.job';
+import { DailySummaryScheduler } from './daily-summary.scheduler';
 import { DevicesController } from './devices.controller';
 import { ExamResultNotifier } from './exam-result-notifier';
+import { EXAM_RESULTS_SOURCE, ExamFamilyResultsSource } from './exam-results.source';
 import { InboxService } from './inbox.service';
 import { NotificationHooks } from './notification.hooks';
 import { NotificationService } from './notification.service';
@@ -41,9 +44,12 @@ function pushSenderFactory(env: Env): PushSender {
     ExamResultNotifier,
     PushWorker,
     PushScheduler,
+    DailySummaryJob,
+    DailySummaryScheduler,
+    { provide: EXAM_RESULTS_SOURCE, useClass: ExamFamilyResultsSource },
     { provide: PUSH_SENDER, inject: [ENV], useFactory: pushSenderFactory },
     { provide: CLOCK, useValue: () => Date.now() },
   ],
-  exports: [NotificationService, ExamResultNotifier, PushWorker, PUSH_SENDER, InboxService],
+  exports: [NotificationService, ExamResultNotifier, PushWorker, PUSH_SENDER, InboxService, DailySummaryJob],
 })
 export class NotificationsModule {}
