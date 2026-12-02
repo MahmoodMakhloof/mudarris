@@ -31,16 +31,28 @@ export type Shaped = {
   missing: number;
 };
 
-type Loaded = { font: hb.Font; upem: number };
-const cache = new Map<string, Loaded>();
+/** A font file: a filesystem path, a file: URL, or the font bytes themselves. */
+export type FontSource = string | URL | Uint8Array;
 
-function load(fontPath: string): Loaded {
-  let f = cache.get(fontPath);
-  if (!f) {
-    const face = new hb.Face(new hb.Blob(readFileSync(fontPath)));
-    f = { font: new hb.Font(face), upem: face.upem };
-    cache.set(fontPath, f);
+type Loaded = { font: hb.Font; upem: number };
+const byPath = new Map<string, Loaded>();
+const byBytes = new WeakMap<Uint8Array, Loaded>();
+
+function open(bytes: Uint8Array): Loaded {
+  const face = new hb.Face(new hb.Blob(bytes));
+  return { font: new hb.Font(face), upem: face.upem };
+}
+
+/** Loads (once) the font; the file is read on first use, never at import time. */
+function load(src: FontSource): Loaded {
+  if (src instanceof Uint8Array) {
+    let f = byBytes.get(src);
+    if (!f) byBytes.set(src, (f = open(src)));
+    return f;
   }
+  const key = typeof src === 'string' ? src : src.href;
+  let f = byPath.get(key);
+  if (!f) byPath.set(key, (f = open(readFileSync(src))));
   return f;
 }
 
@@ -54,14 +66,23 @@ export const round2 = (n: number): number => {
 export function mapPairs(d: string, f: (x: number, y: number) => [number, number]): string {
   const out: string[] = [];
   const re = /([MLQCZ])|(-?\d*\.?\d+(?:e[-+]?\d+)?)[ ,](-?\d*\.?\d+(?:e[-+]?\d+)?)/gi;
+  let at = 0;
+  // Loud failure: anything the regex skips (other commands, a lone number) is an error.
+  const gap = (to: number) => {
+    if (!/^[\s,]*$/.test(d.slice(at, to))) throw new Error(`mapPairs: unparsed path data "${d.slice(at, to).trim()}" in "${d.slice(0, 60)}"`);
+  };
   for (const m of d.matchAll(re)) {
+    gap(m.index!);
+    at = m.index! + m[0].length;
     if (m[1]) {
-      out.push(m[1].toUpperCase());
+      if (m[1] !== m[1].toUpperCase()) throw new Error(`mapPairs: relative command "${m[1]}" (absolute paths only)`);
+      out.push(m[1]);
     } else {
       const [x, y] = f(Number(m[2]), Number(m[3]));
       out.push(`${round2(x)} ${round2(y)}`);
     }
   }
+  gap(d.length);
   return out.join(' ').replace(/([MLQCZ]) /g, '$1');
 }
 
@@ -69,7 +90,7 @@ export function mapPairs(d: string, f: (x: number, y: number) => [number, number
 export const translatePath = (d: string, dx: number, dy: number): string => mapPairs(d, (x, y) => [x + dx, y + dy]);
 
 /** Font metrics scaled to `sizeUnits` (Y up, as in the font). */
-export function fontMetrics(fontPath: string, sizeUnits: number): { capHeight: number; ascender: number; descender: number } {
+export function fontMetrics(fontPath: FontSource, sizeUnits: number): { capHeight: number; ascender: number; descender: number } {
   const { font, upem } = load(fontPath);
   const k = sizeUnits / upem;
   return {
@@ -80,10 +101,10 @@ export function fontMetrics(fontPath: string, sizeUnits: number): { capHeight: n
 }
 
 /**
- * Shape `text` with the font at `fontPath` and return each glyph as a filled path in SVG
+ * Shape `text` with the font `fontPath` (path, file URL or bytes) and return each glyph as a filled path in SVG
  * space: font size `sizeUnits`, the run starting at x = 0, baseline at y = 0, Y down.
  */
-export function shapeToPaths(fontPath: string, text: string, sizeUnits: number): Shaped {
+export function shapeToPaths(fontPath: FontSource, text: string, sizeUnits: number): Shaped {
   const { font, upem } = load(fontPath);
   const k = sizeUnits / upem;
   const buf = new hb.Buffer();

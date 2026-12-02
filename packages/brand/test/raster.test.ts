@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { renderPng, writeIco } from '../src/raster';
+import { encodePngRgb, renderPng, writeIco } from '../src/raster';
 
 const dir = new URL('../assets/', import.meta.url);
 const read = (f: string) => readFileSync(new URL(f, dir));
@@ -37,6 +37,22 @@ function decode(buf: Buffer) {
   }
   return { width, height, px };
 }
+
+function chunks(buf: Buffer, type: string): Buffer[] {
+  const out: Buffer[] = [];
+  for (let o = 8; o < buf.length; ) {
+    const len = buf.readUInt32BE(o);
+    if (buf.toString('latin1', o + 4, o + 8) === type) out.push(buf.subarray(o + 8, o + 8 + len));
+    o += 12 + len;
+  }
+  return out;
+}
+/** Pixel (x, y) of an unfiltered (filter 0) RGB scanline buffer. */
+const rgbAt = (raw: Buffer, stride: number, x: number, y: number) => {
+  const o = y * stride + 1 + x * 3;
+  expect(raw[y * stride]).toBe(0);
+  return [raw[o]!, raw[o + 1]!, raw[o + 2]!];
+};
 
 const SIZES = [1024, 512, 192, 180, 48, 32, 16];
 
@@ -92,6 +108,59 @@ describe('png exports', () => {
   it('icon-512.png keeps transparent squircle corners', () => {
     const { px } = decode(read('png/icon-512.png'));
     expect(px[3]).toBe(0);
+  });
+});
+
+// Final review I3: App Store icons must be opaque (no alpha channel at all).
+describe('ios-1024.png', () => {
+  const buf = () => read('png/ios-1024.png');
+  it('is 1024x1024, 8-bit truecolour RGB (colour type 2), no tRNS chunk', () => {
+    const b = buf();
+    expect([b.readUInt32BE(16), b.readUInt32BE(20)]).toEqual([1024, 1024]);
+    expect([b[24], b[25]]).toEqual([8, 2]);
+    expect(b.includes(Buffer.from('tRNS'))).toBe(false);
+  });
+  it('is full-bleed onyx with the gold shadda in the middle', () => {
+    const b = buf();
+    const raw = inflateSync(Buffer.concat(chunks(b, 'IDAT')));
+    const stride = 1024 * 3 + 1;
+    expect(raw.length).toBe(stride * 1024);
+    const corner = rgbAt(raw, stride, 0, 0);
+    expect(Math.max(...corner)).toBeLessThan(0x30); // onyx
+    let gold = 0;
+    for (let x = 0; x < 1024; x += 4) {
+      const [r, g, bl] = rgbAt(raw, stride, x, 512);
+      if (r > 150 && g > 100 && bl < r - 40) gold++;
+    }
+    expect(gold).toBeGreaterThan(20);
+  });
+  it('encodePngRgb flattens onto the given colour', () => {
+    const rgba = Buffer.from([255, 0, 0, 255, 0, 0, 255, 0]); // red opaque, transparent blue
+    const png = encodePngRgb(rgba, 2, 1, [10, 20, 30]);
+    expect(png[25]).toBe(2);
+    expect([...inflateSync(Buffer.concat(chunks(png, 'IDAT')))]).toEqual([0, 255, 0, 0, 10, 20, 30]);
+  });
+});
+
+// Final review I4: Android notification small icon, white shadda on transparent, 24 dp.
+describe('notification small icon', () => {
+  const DENSITIES = [['mdpi', 24], ['hdpi', 36], ['xhdpi', 48], ['xxhdpi', 72], ['xxxhdpi', 96]] as const;
+  it.each(DENSITIES)('ic_stat_mudarris-%s.png is %i px, white on transparent', (d, s) => {
+    const { width, height, px } = decode(read(`png/ic_stat_mudarris-${d}.png`));
+    expect([width, height]).toEqual([s, s]);
+    expect(px[3]).toBe(0); // transparent corner
+    let ink = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      if (px[i + 3]! === 0) continue;
+      ink++;
+      expect([px[i], px[i + 1], px[i + 2]]).toEqual([255, 255, 255]);
+    }
+    expect(ink).toBeGreaterThan(s * 2);
+  });
+  it('is listed in the manifest', () => {
+    const paths = (JSON.parse(read('manifest.json').toString('utf8')).assets as { path: string }[]).map((a) => a.path);
+    for (const [d] of DENSITIES) expect(paths).toContain(`png/ic_stat_mudarris-${d}.png`);
+    expect(paths).toContain('png/ios-1024.png');
   });
 });
 

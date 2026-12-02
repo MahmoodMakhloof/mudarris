@@ -107,7 +107,7 @@ describe('wordmark SVG set', () => {
 
   it('the shadda sits centred over the ر, 6% of the font size above its top', () => {
     const size = WORDMARK.size;
-    const r = shapeToPaths(FONTS.elMessiriBold, 'مدرس', size).glyphs.find((g) => g.cluster === 2)!;
+    const r = shapeToPaths(FONTS.elMessiriBold(), 'مدرس', size).glyphs.find((g) => g.cluster === 2)!;
     const rb = inkBBox(r.d);
     const [shadda] = pathsWithFill(built['wordmark-light.svg']!, WORDMARK_COLORS.light.shadda);
     expect(shadda).toBeDefined();

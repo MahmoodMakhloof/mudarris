@@ -4,57 +4,12 @@
 
 import { HAIRLINE, SAFE_ZONE, SHADDA_D, SHADDA_STROKE, SQUIRCLE } from './geometry';
 import { outlineStroke, pathBBox } from './outline';
+import { ADAPTIVE_CANVAS, ADAPTIVE_MARK_WIDTH, FAVICON, ICON_COLORS } from './palette';
+import { champGradient, fmt, onyxGradient, roundedRectPath, svgDoc } from './svgdoc';
 
-/**
- * Brand colours used by the icons. They mirror `packages/tokens/tokens.json`
- * (`brand` and `gradient`), which the Global Constraints fix forever; a test
- * asserts the two stay equal. Kept local so `@mudarris/brand` does not import tokens.
- */
-export const ICON_COLORS = {
-  onyx: '#0A0A0B',
-  ivory: '#FAF7F0',
-  champagne: '#D9B46A',
-  champagneStops: [
-    ['#F6E7C1', 0],
-    ['#D9B46A', 0.45],
-    ['#A67C34', 1],
-  ],
-  onyxRadial: { cx: 0.3, cy: 0.2, r: 1, stops: [['#26262A', 0], ['#0A0A0B', 1]] },
-} as const;
-
-export const DESIGNER_NOTE = '<!-- v0: engineering master, designer may refine -->';
-export const ARIA_LABEL = 'مدرّس';
-
-/** Android adaptive icon canvas (dp). The safe zone is SAFE_ZONE of it. */
-export const ADAPTIVE_CANVAS = 108;
-/** The adaptive foreground shadda spans half the canvas, inside the safe zone. */
-export const ADAPTIVE_MARK_WIDTH = ADAPTIVE_CANVAS / 2;
+export * from './palette';
+export * from './svgdoc';
 if (ADAPTIVE_MARK_WIDTH > ADAPTIVE_CANVAS * SAFE_ZONE) throw new Error('svg: adaptive mark wider than the safe zone');
-
-export const FAVICON = { size: 32, r: 7, markWidth: 0.7 } as const;
-
-export const fmt = (n: number): string => {
-  const r = Math.round(n * 100) / 100;
-  return Object.is(r, -0) ? '0' : String(r);
-};
-
-/** A rounded rectangle as an absolute path (arcs for the corners). */
-export function roundedRectPath(x: number, y: number, w: number, h: number, r: number): string {
-  const [x0, y0, x1, y1] = [x, y, x + w, y + h];
-  const a = `A${fmt(r)} ${fmt(r)} 0 0 1`;
-  return [
-    `M${fmt(x0 + r)} ${fmt(y0)}`,
-    `L${fmt(x1 - r)} ${fmt(y0)}`,
-    `${a} ${fmt(x1)} ${fmt(y0 + r)}`,
-    `L${fmt(x1)} ${fmt(y1 - r)}`,
-    `${a} ${fmt(x1 - r)} ${fmt(y1)}`,
-    `L${fmt(x0 + r)} ${fmt(y1)}`,
-    `${a} ${fmt(x0)} ${fmt(y1 - r)}`,
-    `L${fmt(x0)} ${fmt(y0 + r)}`,
-    `${a} ${fmt(x0 + r)} ${fmt(y0)}`,
-    'Z',
-  ].join(' ');
-}
 
 /** Map every point of an absolute M/L/Z path through `f`, rounding to 2 decimals. */
 function mapPoints(d: string, f: (x: number, y: number) => [number, number]): string {
@@ -72,28 +27,6 @@ export function fitPath(d: string, width: number, cx: number, cy: number): strin
   const bx = b.x + b.w / 2;
   const by = b.y + b.h / 2;
   return mapPoints(d, (x, y) => [(x - bx) * s + cx, (y - by) * s + cy]);
-}
-
-export const champGradient = (): string =>
-  `<linearGradient id="mdr-champ" x1="0" y1="0" x2="1" y2="1">${ICON_COLORS.champagneStops
-    .map(([c, o]) => `<stop offset="${o}" stop-color="${c}"/>`)
-    .join('')}</linearGradient>`;
-
-export const onyxGradient = (): string => {
-  const g = ICON_COLORS.onyxRadial;
-  return `<radialGradient id="mdr-onyx" cx="${g.cx}" cy="${g.cy}" r="${g.r}">${g.stops
-    .map(([c, o]) => `<stop offset="${o}" stop-color="${c}"/>`)
-    .join('')}</radialGradient>`;
-};
-
-export function svgDoc(viewBox: string, body: string[], defs: string[] = []): string {
-  const lines = [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" role="img" aria-label="${ARIA_LABEL}">`,
-    DESIGNER_NOTE,
-  ];
-  if (defs.length) lines.push(`<defs>${defs.join('')}</defs>`);
-  lines.push(...body, '</svg>', '');
-  return lines.join('\n');
 }
 
 /** The shadda outline in the 100×100 icon space. */

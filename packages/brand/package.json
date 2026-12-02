@@ -3,9 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "$comment": "Ships TypeScript source (src/index.ts): consumers must use transpilePackages.",
+  "$comment": "Ships TypeScript source: consumers must list @mudarris/brand in transpilePackages. \".\" is pure (client-safe); \"./shape\" is server-only (HarfBuzz WASM, node:fs) — see README.md for outputFileTracingIncludes.",
   "exports": {
     ".": "./src/index.ts",
+    "./shape": "./src/server.ts",
     "./assets/*": "./assets/*",
     "./fonts/*": "./fonts/*"
   },

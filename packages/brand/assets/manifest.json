@@ -27,6 +27,41 @@
       "height": 432
     },
     {
+      "path": "png/ic_stat_mudarris-hdpi.png",
+      "bytes": 482,
+      "sha256": "467093ae1cf838e2399eb52ae9db5eeae15b0bf60862c86fb47774036cedaeda",
+      "width": 36,
+      "height": 36
+    },
+    {
+      "path": "png/ic_stat_mudarris-mdpi.png",
+      "bytes": 336,
+      "sha256": "165534714b4331d1000bbf97cf69b445d7ebc20a804a0476c4c1d7bdf9e2f64a",
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "png/ic_stat_mudarris-xhdpi.png",
+      "bytes": 625,
+      "sha256": "4be8daacbf42998a601bde5590040de5a94d0a7308928233f2f0636569533a8d",
+      "width": 48,
+      "height": 48
+    },
+    {
+      "path": "png/ic_stat_mudarris-xxhdpi.png",
+      "bytes": 998,
+      "sha256": "26de19802c9c6aea341e23bb1a2804089b7131a651077804ff9c1b250241c961",
+      "width": 72,
+      "height": 72
+    },
+    {
+      "path": "png/ic_stat_mudarris-xxxhdpi.png",
+      "bytes": 1341,
+      "sha256": "f6ecbfc14f511de284e455c482c06c661d3e2a127a4730e57118c978f3e77eb6",
+      "width": 96,
+      "height": 96
+    },
+    {
       "path": "png/icon-1024.png",
       "bytes": 147491,
       "sha256": "6be4efbaacacbd65e39c1bf47bb280bb45a9384413d8e56caf44e1b534d2c7b1",
@@ -74,6 +109,13 @@
       "sha256": "07beddbfade6935aed70a2b8182528b595ab1207335229a03368e485b2ea4bbd",
       "width": 512,
       "height": 512
+    },
+    {
+      "path": "png/ios-1024.png",
+      "bytes": 41168,
+      "sha256": "48100f9088c9b89497189d6a46dc1ca54519aa9c3f82e77327b88d4162fb637e",
+      "width": 1024,
+      "height": 1024
     },
     {
       "path": "png/og-default-1200x630.png",

@@ -3,65 +3,24 @@
 // U+0651, and the tracked Latin tagline MUDARRIS beneath. Variants: light, dark, mono,
 // print, and the horizontal icon + wordmark lockups. All files are transparent (C10b).
 
-import { fileURLToPath } from 'node:url';
 import { HAIRLINE, SQUIRCLE, WORDMARK_SHADDA_D, WORDMARK_SHADDA_STROKE } from './geometry';
 import { outlineStroke, pathBBox } from './outline';
 import { fontMetrics, shapeToPaths, translatePath } from './shape';
+import { WORDMARK, WORDMARK_COLORS, type WordmarkColors as Colors } from './palette';
 import { champGradient, fitPath, fmt, hairlineRing, ICON_COLORS, onyxGradient, roundedRectPath, shaddaOutline, svgDoc } from './svg';
 
-const font = (f: string) => fileURLToPath(new URL(`../fonts/${f}`, import.meta.url));
-
-/** The bundled fonts (copies of packages/mudarris_design/fonts, SIL OFL 1.1). */
-export const FONTS = {
-  elMessiriBold: font('ElMessiri-Bold.ttf'),
-  plexArabicLight: font('IBMPlexSansArabic-Light.ttf'),
-} as const;
+export { WORDMARK, WORDMARK_COLORS };
 
 /**
- * Wordmark layout, in units of the Arabic font size (`size`).
- * v0: engineering master, designer may refine.
+ * The bundled fonts (copies of packages/mudarris_design/fonts, SIL OFL 1.1), resolved
+ * lazily. One static `new URL('<literal>', import.meta.url)` per file, so bundlers
+ * (webpack, Turbopack, Vite) see each font as an asset and nothing runs at import time.
+ * On Vercel/Next add the files to `outputFileTracingIncludes` (see README.md).
  */
-export const WORDMARK = {
-  /** Arabic font size in SVG user units. */
-  size: 100,
-  /** Shaped text: the shadda (U+0651) is NOT shaped; our golden mark replaces it. */
-  text: 'مدرس',
-  /** The cluster of the ر, which carries the shadda. */
-  shaddaCluster: 2,
-  /**
-   * The shadda's 60-unit design box spans this fraction of the font size: 30 px at a
-   * 62 px font in logo-c-colors.html (0.48).
-   */
-  shaddaBox: 0.48,
-  /** WORDMARK_SHADDA_D is drawn in a 60×30 box. */
-  shaddaBoxUnits: 60,
-  /** Gap between the shadda's bottom edge and the ر's top, as a fraction of the font size. */
-  shaddaLift: 0.06,
-  tagline: 'MUDARRIS',
-  /** Tagline font size as a fraction of the Arabic size. */
-  taglineSize: 0.18,
-  /** Tagline tracking, in em of the tagline size (CSS letter-spacing .32em). */
-  taglineTracking: 0.32,
-  /** Arabic ink bottom to tagline cap top, as a fraction of the Arabic size (mockup: 8 px gap). */
-  taglineGap: 0.25,
-  /** Padding around the ink bbox, per axis, as a fraction of that axis. */
-  padding: 0.08,
-  /** Lockup: icon height and icon-to-wordmark gap, as fractions of the font size (100 px icon at 62 px). */
-  lockupIcon: 1.6,
-  lockupGap: 0.4,
+export const FONTS = {
+  elMessiriBold: (): URL => new URL('../fonts/ElMessiri-Bold.ttf', import.meta.url),
+  plexArabicLight: (): URL => new URL('../fonts/IBMPlexSansArabic-Light.ttf', import.meta.url),
 } as const;
-
-type Fill = string;
-type Colors = { letters: Fill; shadda: Fill; tagline: Fill };
-
-/** Wordmark colours; a test pins them to tokens.json. */
-export const WORDMARK_COLORS = {
-  dark: { letters: '#F3E9D2', shadda: 'url(#mdr-champ)', tagline: '#D9B46A' },
-  light: { letters: '#0A0A0B', shadda: '#A67C34', tagline: '#8A6A2C' },
-  mono: { letters: '#0A0A0B', shadda: '#0A0A0B', tagline: '#0A0A0B' },
-  // Two spot colours only: the tagline takes the gold spot.
-  print: { letters: '#0A0A0B', shadda: '#A67C34', tagline: '#A67C34' },
-} as const satisfies Record<string, Colors>;
 
 type Box = { x0: number; y0: number; x1: number; y1: number };
 const union = (a: Box, b: Box): Box => ({
@@ -86,7 +45,7 @@ type Layout = { letters: string; shadda: string; tagline: string; ink: Box; lett
 /** The wordmark geometry in one coordinate space: baseline at y = 0, the word starting at x = 0. */
 export function wordmarkLayout(): Layout {
   const S = WORDMARK.size;
-  const word = shapeToPaths(FONTS.elMessiriBold, WORDMARK.text, S);
+  const word = shapeToPaths(FONTS.elMessiriBold(), WORDMARK.text, S);
   if (word.missing) throw new Error('wordmark: El Messiri lacks a glyph');
   const letters = word.glyphs.map((g) => g.d).join(' ');
   const lettersInk = word.glyphs.map((g) => box(g.bbox)).reduce(union);
@@ -103,11 +62,11 @@ export function wordmarkLayout(): Layout {
   // The tagline: tracked manually from the HarfBuzz advances, centred under the letters.
   const T = WORDMARK.taglineSize * S;
   const track = WORDMARK.taglineTracking * T;
-  const tag = shapeToPaths(FONTS.plexArabicLight, WORDMARK.tagline, T);
+  const tag = shapeToPaths(FONTS.plexArabicLight(), WORDMARK.tagline, T);
   if (tag.missing) throw new Error('wordmark: Plex lacks a tagline glyph');
   const tagWidth = tag.advance + track * (tag.glyphs.length - 1); // no trailing tracking
   const tx = (lettersInk.x0 + lettersInk.x1) / 2 - tagWidth / 2;
-  const ty = lettersInk.y1 + WORDMARK.taglineGap * S + fontMetrics(FONTS.plexArabicLight, T).capHeight;
+  const ty = lettersInk.y1 + WORDMARK.taglineGap * S + fontMetrics(FONTS.plexArabicLight(), T).capHeight;
   const tagParts: string[] = [];
   let tagInk: Box | null = null;
   tag.glyphs.forEach((g, i) => {

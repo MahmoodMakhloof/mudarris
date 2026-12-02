@@ -2,8 +2,9 @@
 // so output depends only on the input and the pinned resvg version).
 
 import { createHash } from 'node:crypto';
+import { deflateSync } from 'node:zlib';
 import { Resvg } from '@resvg/resvg-js';
-import { champGradient, ICON_COLORS, onyxGradient, shaddaOutline, svgDoc } from './svg';
+import { champGradient, fitPath, ICON_COLORS, onyxGradient, shaddaOutline, svgDoc } from './svg';
 
 export type Size = { width: number; height?: number };
 
@@ -42,6 +43,71 @@ export function playStoreSvg(): string {
   );
 }
 
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+function crc32(b: Buffer): number {
+  let c = 0xffffffff;
+  for (const x of b) c = CRC_TABLE[(c ^ x) & 255]! ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+function chunk(type: string, data: Buffer): Buffer {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length);
+  const td = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(td));
+  return Buffer.concat([len, td, crc]);
+}
+
+/**
+ * Encode straight RGBA pixels as an 8-bit truecolour PNG with NO alpha channel (colour
+ * type 2), compositing every pixel over `bg`. App Store Connect rejects icons with alpha.
+ */
+export function encodePngRgb(rgba: Uint8Array, width: number, height: number, bg: [number, number, number]): Buffer {
+  const stride = width * 3 + 1;
+  const raw = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      const a = rgba[i + 3]! / 255;
+      for (let c = 0; c < 3; c++) raw[y * stride + 1 + x * 3 + c] = Math.round(rgba[i + c]! * a + bg[c]! * (1 - a));
+    }
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 2; // colour type: truecolour, no alpha
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', deflateSync(raw, { level: 9 })),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+const hexRgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+
+/** iOS App Store / launcher icon: the Play Store art (full-bleed onyx, gold shadda), opaque RGB. */
+export function renderIos1024(): Buffer {
+  const r = new Resvg(playStoreSvg(), { fitTo: { mode: 'width', value: 1024 }, font: { loadSystemFonts: false } }).render();
+  return encodePngRgb(r.pixels, r.width, r.height, hexRgb(ICON_COLORS.onyx));
+}
+
+/** Android notification small icon sizes (24 dp) per density bucket. */
+export const NOTIFICATION_SIZES = { mdpi: 24, hdpi: 36, xhdpi: 48, xxhdpi: 72, xxxhdpi: 96 } as const;
+
+/**
+ * Notification small icon: the shadda alone, solid white on transparent (Android tints it and
+ * uses only the alpha). 24-unit canvas with the 2-unit keyline padding: the mark is 20 wide.
+ */
+export function notificationSvg(): string {
+  return svgDoc('0 0 24 24', [`<path d="${fitPath(shaddaOutline(), 20, 12, 12)}" fill="#FFFFFF"/>`]);
+}
+
 /** Default Open Graph card: onyx with the centred dark wordmark. */
 export function ogSvg(wordmarkDark: string): string {
   const vb = /viewBox="([^"]+)"/.exec(wordmarkDark)![1]!;
@@ -67,6 +133,9 @@ export function rasterOutputs(svgs: Record<string, string>): Record<string, Buff
   for (const s of [1024, 512, 192, 180, 48, 32, 16])
     out[`assets/png/icon-${s}.png`] = renderPng(s <= 32 ? fav : icon, { width: s });
   out['assets/png/play-store-512.png'] = renderPng(playStoreSvg(), { width: 512 });
+  out['assets/png/ios-1024.png'] = renderIos1024();
+  const note = notificationSvg();
+  for (const [d, s] of Object.entries(NOTIFICATION_SIZES)) out[`assets/png/ic_stat_mudarris-${d}.png`] = renderPng(note, { width: s });
   for (const k of ['foreground', 'background', 'monochrome'])
     out[`assets/png/adaptive-${k}-432.png`] = renderPng(svgs[`assets/svg/adaptive-${k}.svg`]!, { width: 432 });
   out['assets/png/og-default-1200x630.png'] = renderPng(ogSvg(svgs['assets/svg/wordmark-dark.svg']!), { width: 1200 });
