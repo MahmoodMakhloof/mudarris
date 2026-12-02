@@ -11,6 +11,7 @@ import {
   type FamilyExamsSource,
 } from '../../src/family/exams.source';
 import { FamilyController } from '../../src/family/family.controller';
+import { FamilyExamLanController } from '../../src/family/family-exam-lan.controller';
 import { FamilyNotificationsController } from '../../src/family/family-notifications.controller';
 import { AMOUNT_KEYS } from '../../src/family/views/money.student';
 import { copy } from '../../src/notifications/copy';
@@ -231,8 +232,8 @@ describe('docs/FAMILY_API.md matches the live family responses', () => {
 
   const livePath = (heading: string) => heading.replace(/^GET /, '').replace(':examId', EXAM_ID);
 
-  it('headings equal every routed method of FamilyController and FamilyNotificationsController plus POST /family/redeem', () => {
-    const routed = [FamilyController, FamilyNotificationsController].flatMap((ctrl) => {
+  it('headings equal every routed method of FamilyController, FamilyNotificationsController and FamilyExamLanController plus POST /family/redeem', () => {
+    const routed = [FamilyController, FamilyNotificationsController, FamilyExamLanController].flatMap((ctrl) => {
       const proto = ctrl.prototype as unknown as Record<string, unknown>;
       return Object.getOwnPropertyNames(proto)
         .filter((n) => n !== 'constructor' && Reflect.getMetadata(METHOD_METADATA, proto[n] as object) !== undefined)

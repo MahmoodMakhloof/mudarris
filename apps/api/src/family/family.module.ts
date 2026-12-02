@@ -9,6 +9,7 @@ import { FamilyEtagInterceptor } from './family-etag.interceptor';
 import { FamilyReadService } from './family-read.service';
 import { FamilyReadThrottleGuard } from './family-read.throttle';
 import { FamilyController } from './family.controller';
+import { FamilyExamLanController } from './family-exam-lan.controller';
 import { FamilyNotificationsController } from './family-notifications.controller';
 import { FamilyWriteThrottleGuard } from './family-write.throttle';
 import { FamilyRedeemController } from './family-redeem.controller';
@@ -19,7 +20,7 @@ import { RedeemThrottleGuard } from './redeem-throttle.guard';
   // R1: exams come from Phase 2c's adapter over ExamFamilyReads (the single visibility gate).
   // NotificationsModule: InboxService for the notification routes (it never imports FamilyModule).
   imports: [ExamsModule, NotificationsModule],
-  controllers: [FamilyRedeemController, FamilyController, FamilyNotificationsController],
+  controllers: [FamilyRedeemController, FamilyController, FamilyNotificationsController, FamilyExamLanController],
   providers: [FamilyService, FamilyReadService, FamilyAuthGuard, FamilyReadThrottleGuard, FamilyWriteThrottleGuard, FamilyEtagInterceptor, RedeemThrottleGuard, { provide: FAMILY_READS_ALLOWED, useValue: familyReadsAllowed }, { provide: FAMILY_EXAMS_SOURCE, useExisting: FamilyExamsAdapter }, { provide: CLOCK, useValue: () => Date.now() }],
 })
 export class FamilyModule {}

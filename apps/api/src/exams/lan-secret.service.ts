@@ -46,6 +46,17 @@ export class LanSecretService {
   }
 
   /**
+   * Live secrets for a family device, newest first: the current version (created if missing) plus the previous one
+   * while `now < validUntil`. Raw secrets: callers must derive from them and never return them (family credentials).
+   */
+  async liveSecrets(tenantId: string): Promise<Array<{ version: number; secretB64url: string }>> {
+    const v = await this.forTenant(tenantId);
+    const out = [{ version: v.current.version, secretB64url: v.current.secret }];
+    if (v.previous) out.push({ version: v.previous.version, secretB64url: v.previous.secret });
+    return out;
+  }
+
+  /**
    * Retires the current version and inserts version + 1 in one transaction (current row locked FOR
    * UPDATE). A caller who may not read the secret (manage_settings without run_exams) gets versions
    * and validUntil only (R10); the teacher app re-reads with GET.

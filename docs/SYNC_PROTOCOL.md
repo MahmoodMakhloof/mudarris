@@ -1399,6 +1399,7 @@ it belongs to the tenant. It is not in the change feed (table `exam_lan_secrets`
 | `POST /exams/lan-secret/rotate` | `manage_settings` | `200`, same shape (after rotation); without `run_exams` (and not the owner) the `secret` keys are omitted: `{ "current": { "version" }, "previous": { "version", "validUntil" } \| null }` |
 
 - `secret` is 32 random bytes as base64url (43 chars, no padding). Version 1 is created on the first `GET`.
+- Student devices never see the secret: `GET /family/exam-lan/credentials` (`docs/FAMILY_API.md`) returns per-student tickets derived from it (`mudarris-exam-login|v<version>|<studentId>`) and pre-signed challenges.
 - Rotation retires the current version and creates `version + 1` atomically; concurrent rotations serialise
   (2, then 3). It writes an `exam_lan_secret.rotated` audit `{fromVersion, toVersion}` (never the secret).
 - `previous` is the latest rotated-out version while `now < validUntil` (rotation time + **24 h**), else `null`. During
