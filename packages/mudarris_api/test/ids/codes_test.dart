@@ -84,6 +84,9 @@ void main() {
       expect(accessCodeFromQr('hello'), isNull);
       expect(accessCodeFromQr('https://mudarris.online/k/%ZZ'), isNull);
       expect(accessCodeFromQr('https://mudarris.online/k/%'), isNull);
+      expect(accessCodeFromQr('https://mudarris.online/k/%FF'), isNull);
+      expect(accessCodeFromQr('https://mudarris.online/k/%C3'), isNull);
+      expect(accessCodeFromQr('https://mudarris.online/k/%E0%A4'), isNull);
       expect(accessCodeFromQr(''), isNull);
     });
   });

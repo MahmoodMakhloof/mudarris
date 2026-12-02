@@ -55,8 +55,9 @@ String? accessCodeFromQr(String payload) {
   if (m != null) {
     try {
       return normalizeAccessCode(Uri.decodeComponent(m.group(1)!));
-    } on ArgumentError {
-      return null; // malformed percent-encoding, e.g. `/k/%ZZ`
+    } catch (_) {
+      // Malformed escapes (`/k/%ZZ`: ArgumentError) or invalid UTF-8 (`/k/%FF`: FormatException).
+      return null;
     }
   }
   if (p.contains('/')) return null;
@@ -64,6 +65,7 @@ String? accessCodeFromQr(String payload) {
 }
 
 /// The QR payload for an access code: `https://mudarris.online/k/XXXX-XXXX-XXXX`.
+/// Expects a normalised 12-char code (see [formatAccessCode]).
 String accessCodeQrPayload(String code) =>
     '$accessCodeQrBase${formatAccessCode(code)}';
 
