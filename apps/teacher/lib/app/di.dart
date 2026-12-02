@@ -5,6 +5,7 @@ import 'package:mudarris_api/mudarris_api.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../data/db/db_opener.dart';
+import '../data/repos/groups_repository.dart';
 import '../data/repos/profile_repository.dart';
 import '../data/secure/secure_key_store.dart';
 import '../data/secure/secure_kv.dart';
@@ -66,6 +67,11 @@ SyncSession buildSyncSession(
       db: db,
       outbox: outbox,
       api: profileApi,
+      changes: coordinator.status.map((_) {}),
+    ),
+    groups: GroupsRepository(
+      db: db,
+      outbox: outbox,
       changes: coordinator.status.map((_) {}),
     ),
     coordinator: coordinator,

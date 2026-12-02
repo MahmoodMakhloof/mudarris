@@ -258,6 +258,17 @@ void main() {
       });
     });
 
+    test('nested /groups routes need edit_groups (section prefix)', () {
+      final viewer = readyAs('assistant', ['view_groups']);
+      final owner = readyAs('owner');
+      for (final loc in ['/groups/new', '/groups/abc', '/groups/abc/x']) {
+        expect(authRedirect(viewer, loc), '/groups', reason: loc);
+        expect(authRedirect(owner, loc), isNull, reason: loc);
+      }
+      expect(authRedirect(viewer, '/groups'), isNull);
+      expect(authRedirect(readyAs('cashier'), '/groups/new'), '/groups');
+    });
+
     test('no claims fails closed', () {
       expect(authRedirect(const AuthSignedOut(), '/more/exams'), '/login');
     });

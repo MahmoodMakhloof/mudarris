@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
+import '../data/repos/groups_repository.dart';
 import '../data/repos/profile_repository.dart';
 import '../data/sync/outbox.dart';
 import '../data/sync/sync_coordinator.dart';
@@ -15,6 +16,9 @@ abstract class SyncAccess {
 
   /// The profile of the current session (null before one exists).
   ProfileAccess? get profile;
+
+  /// The groups of the current session (null before one exists).
+  GroupsAccess? get groups;
   void onPaused();
   void onResumed();
 }
@@ -27,6 +31,7 @@ class SyncSession {
     required this.controls,
     this.outbox,
     this.profile,
+    this.groups,
     this.onDispose,
   });
 
@@ -38,6 +43,9 @@ class SyncSession {
   /// Reads the feed tables and writes through [outbox]; wired to the coordinator's
   /// status stream so it sees feed pulls.
   final ProfileAccess? profile;
+
+  /// The groups repository of the same database and outbox.
+  final GroupsAccess? groups;
 
   /// Extra teardown after the coordinator (the engine's status stream).
   final Future<void> Function()? onDispose;
@@ -74,6 +82,9 @@ class SyncHost implements SyncAccess {
 
   @override
   ProfileAccess? get profile => _session?.profile;
+
+  @override
+  GroupsAccess? get groups => _session?.groups;
 
   void _onAuth(AuthState s) {
     if (s is AuthReady) {

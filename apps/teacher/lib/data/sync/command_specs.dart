@@ -1,6 +1,7 @@
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
+import '../repos/groups_specs.dart';
 import '../repos/profile_specs.dart';
 
 /// Applies a command's effect to the local tables inside the enqueue transaction.
@@ -44,7 +45,7 @@ class CommandSpec {
 }
 
 /// Every command type the app sends. Feature tasks add entries here.
-final Map<String, CommandSpec> kCommandSpecs = {...profileSpecs};
+final Map<String, CommandSpec> kCommandSpecs = {...profileSpecs, ...groupSpecs};
 
 /// The Arabic label of [type]; `إجراء (<type>)` when it is not registered.
 String commandLabelAr(

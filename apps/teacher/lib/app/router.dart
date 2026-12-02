@@ -13,6 +13,8 @@ import '../features/auth/forgot_password_page.dart';
 import '../features/auth/login_page.dart';
 import '../features/auth/pin_lock_page.dart';
 import '../features/auth/signup_page.dart';
+import '../features/groups/group_form_page.dart';
+import '../features/groups/groups_list_page.dart';
 import '../features/onboarding/onboarding_flow.dart';
 import '../features/settings/billing_rules_page.dart';
 import '../features/settings/exemption_reasons_page.dart';
@@ -57,7 +59,9 @@ String? authRedirect(AuthState state, String location) {
     AuthReady(:final claims) =>
       _preReadyRoutes.contains(location)
           ? '/home'
-          : _moreRedirect(claims, location) ?? location,
+          : _moreRedirect(claims, location) ??
+                _groupsRedirect(claims, location) ??
+                location,
   };
   return target == location ? null : target;
 }
@@ -82,6 +86,13 @@ String? _moreRedirect(Claims claims, String location) {
     return section.route;
   }
   return null;
+}
+
+/// `/groups/new` and `/groups/<id>` (the form) need `edit_groups`; without it the
+/// user goes back to the list (fails closed). Null for any other location.
+String? _groupsRedirect(Claims claims, String location) {
+  if (!location.startsWith('/groups/')) return null;
+  return PermissionSet.fromClaims(claims).has('edit_groups') ? null : '/groups';
 }
 
 /// Re-runs the router's redirect on every auth state change.
@@ -159,7 +170,30 @@ GoRouter buildRouter({required AuthCubit auth}) {
         branches: [
           _tab('/home'),
           _tab('/students'),
-          _tab('/groups'),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/groups',
+                builder: (context, state) {
+                  final groups = AppServices.of(context).sync?.groups;
+                  return groups == null
+                      ? const _ComingSoon()
+                      : GroupsListPage(groups: groups);
+                },
+                routes: [
+                  GoRoute(
+                    path: 'new',
+                    builder: (context, state) => _groupForm(context, null),
+                  ),
+                  GoRoute(
+                    path: ':id',
+                    builder: (context, state) =>
+                        _groupForm(context, state.pathParameters['id']),
+                  ),
+                ],
+              ),
+            ],
+          ),
           _tab('/accounts'),
           StatefulShellBranch(
             routes: [
@@ -232,6 +266,14 @@ GoRoute _settingsRoute(
     return profile == null ? const _SyncUnavailable() : page(profile);
   },
 );
+
+Widget _groupForm(BuildContext context, String? id) {
+  final sync = AppServices.of(context).sync;
+  final groups = sync?.groups;
+  return groups == null
+      ? const _SyncUnavailable()
+      : GroupFormPage(groups: groups, profile: sync?.profile, groupId: id);
+}
 
 StatefulShellBranch _tab(String path) => StatefulShellBranch(
   routes: [

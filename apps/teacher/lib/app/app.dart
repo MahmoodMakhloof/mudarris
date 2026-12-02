@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
+import '../data/repos/groups_repository.dart';
 import '../data/repos/profile_repository.dart';
 import '../features/auth/auth_cubit.dart';
 import '../features/shell/recovery_notice.dart';
@@ -50,6 +51,8 @@ class _NoSync implements SyncAccess {
   SyncControls? get controls => null;
   @override
   ProfileAccess? get profile => null;
+  @override
+  GroupsAccess? get groups => null;
   @override
   void onPaused() {}
   @override
