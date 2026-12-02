@@ -30,7 +30,7 @@ if a required one is missing or invalid):
 | `SUMMARY_JOB_INTERVAL_MS` | no, default `300000`, at least `60000` | How often the summary job runs. |
 | `RETENTION_JOB_ENABLED` | no, default `true` | Runs the retention prune job. |
 | `RETENTION_JOB_INTERVAL_MS` | no, default `21600000`, at least `60000` | How often the retention job runs. |
-| `EMAIL_PROVIDER` | no, default `log` | `resend` sends through Resend; `log` only logs (never prints a reset token in production). |
+| `EMAIL_PROVIDER` | no, default `log` | `resend` sends through Resend; `log` only logs the masked recipient and subject (never the body, link or token, in any environment; a warning at boot in production). |
 | `RESEND_API_KEY` | only when `EMAIL_PROVIDER=resend` | Resend API key. |
 | `EMAIL_FROM` | no, default `مدرّس <no-reply@mudarris.online>` | From header of outgoing email. |
 | `APP_WEB_URL` | no, default `https://mudarris.online` | Base of the password-reset link; https, no trailing slash. |

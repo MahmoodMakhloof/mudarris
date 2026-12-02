@@ -9,6 +9,7 @@ import { AllExceptionsFilter } from './common/all-exceptions.filter';
 import { ENV, Env } from './config/env.module';
 import { EnvModule } from './config/env.module';
 import { DbModule } from './db/db.module';
+import { EmailModule } from './email/email.module';
 import { HealthController } from './health/health.controller';
 import { PermissionGuard } from './permissions/permission.guard';
 import { AccessCodesModule } from './access-codes/access-codes.module';
@@ -45,6 +46,7 @@ import { RateLimitModule } from './rate-limit/rate-limit.module';
     RateLimitModule,
     StorageModule,
     AuditModule,
+    EmailModule,
     AuthModule,
     StaffModule,
     AccessCodesModule,

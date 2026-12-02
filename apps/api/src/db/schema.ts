@@ -50,6 +50,16 @@ export interface RefreshTokensTable {
   device_name: string | null;
 }
 
+/** Global (no tenant): staff password-reset tokens, stored only as sha256. Phase 2d. */
+export interface PasswordResetTokensTable {
+  id: Uuid;
+  user_id: Uuid;
+  token_hash: Buffer;
+  created_at: Timestamp;
+  expires_at: RequiredTimestamp;
+  used_at: NullableTimestamp;
+}
+
 export interface StudentsTable {
   id: Uuid;
   tenant_id: Uuid;
@@ -646,6 +656,7 @@ export interface DB {
   staff_users: StaffUsersTable;
   memberships: MembershipsTable;
   refresh_tokens: RefreshTokensTable;
+  password_reset_tokens: PasswordResetTokensTable;
   students: StudentsTable;
   teacher_profiles: TeacherProfilesTable;
   teacher_links: TeacherLinksTable;

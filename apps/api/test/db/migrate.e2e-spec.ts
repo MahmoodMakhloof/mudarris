@@ -45,6 +45,8 @@ const APP_GRANTS: Record<string, string[]> = {
   notifications: ['SELECT', 'INSERT'],
   notification_deliveries: ['SELECT', 'INSERT', 'UPDATE'],
   staff_devices: CRUD,
+  // Global like refresh_tokens (staff_users has no tenant), so not in NOT_SYNCED. Rows are voided via used_at.
+  password_reset_tokens: CRUD,
 };
 /** Tenant tables deliberately outside the change feed. Every other tenant table must be synced. */
 const NOT_SYNCED = ['memberships', 'access_codes', 'family_devices', 'audit_log', 'tenant_sync_state', 'sync_changes', 'sync_commands', 'lesson_aliases',

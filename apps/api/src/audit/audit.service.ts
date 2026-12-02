@@ -62,6 +62,9 @@ export const AUDIT_ACTIONS = [
   'exam_result.divergent_submission',
   'essay.graded',
   'exam_lan_secret.rotated',
+  // Phase 2d (notifications / password reset)
+  'auth.password_reset_requested',
+  'auth.password_reset',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

@@ -258,6 +258,13 @@ export class AuthService {
         .execute();
       // Push devices re-register after a password change (same rule as password reset and disable).
       await trx.deleteFrom('staff_devices').where('user_id', '=', userId).execute();
+      // A password change voids every outstanding reset link.
+      await trx
+        .updateTable('password_reset_tokens')
+        .set({ used_at: new Date() })
+        .where('user_id', '=', userId)
+        .where('used_at', 'is', null)
+        .execute();
       await this.audit.record(trx, {
         tenantId,
         actorType: 'staff',

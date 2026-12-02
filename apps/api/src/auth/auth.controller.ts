@@ -13,6 +13,8 @@ import type { AccessClaims } from './tokens';
 const email = z.string().trim().toLowerCase().pipe(z.email());
 const name = z.string().trim().min(1).max(200);
 const deviceName = z.string().trim().max(200).optional();
+/** The rule for every new password (change-password and password reset). */
+export const newPasswordRule = z.string().min(8).max(200);
 
 const signupSchema = z.object({
   email,
@@ -26,7 +28,7 @@ const tokenSchema = z.object({ refreshToken: z.string().min(1).max(200) });
 const logoutSchema = tokenSchema.extend({ pushToken: z.string().min(1).max(4096).optional() });
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1).max(200),
-  newPassword: z.string().min(8).max(200),
+  newPassword: newPasswordRule,
   refreshToken: z.string().min(1).max(200),
 });
 
