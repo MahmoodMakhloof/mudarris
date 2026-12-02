@@ -173,6 +173,12 @@ describe('loadPublicPage', () => {
     await expect(loadPublicPage('old-sami')).rejects.toEqual(new Redirect('/mr-sami'));
   });
 
+  it('the /register sub-page keeps its suffix on both redirects', async () => {
+    await expect(loadPublicPage('Mr-Sami', '/register')).rejects.toEqual(new Redirect('/mr-sami/register'));
+    serverGet.mockResolvedValue({ kind: 'moved', slug: 'mr-sami' });
+    await expect(loadPublicPage('old-sami', '/register')).rejects.toEqual(new Redirect('/mr-sami/register'));
+  });
+
   it('moved to a slug failing the format -> 404 (never an open redirect)', async () => {
     serverGet.mockResolvedValue({ kind: 'moved', slug: '/evil.example' });
     await expect(loadPublicPage('old-sami')).rejects.toBeInstanceOf(NotFound);

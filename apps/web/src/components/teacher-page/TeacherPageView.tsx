@@ -147,9 +147,9 @@ const ICONS: Record<string, ReactNode> = {
   ),
 };
 
-type Contact = { key: string; href: string; label: string; icon: ReactNode; external: boolean };
+export type Contact = { key: string; href: string; label: string; icon: ReactNode; external: boolean };
 
-function contacts(p: PublicPage): Contact[] {
+export function contacts(p: PublicPage): Contact[] {
   const out: Contact[] = [];
   const wa = p.contactPhone ? waNumber(p.contactPhone) : null;
   if (wa) out.push({ key: 'wa', href: `https://wa.me/${wa}`, label: 'واتساب', icon: ICONS.whatsapp, external: true });

@@ -1,0 +1,257 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useImperativeHandle } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Stand-in widget: records reset() calls (the real one needs Cloudflare).
+const resets = vi.fn();
+vi.mock('@/lib/turnstile', () => ({
+  Turnstile: ({ siteKey, onToken, ref }: { siteKey: string; onToken: (t: string) => void; ref?: React.Ref<{ reset: () => void }> }) => {
+    useImperativeHandle(ref, () => ({ reset: resets }), []);
+    if (!siteKey) return null;
+    return (
+      <button type="button" onClick={() => onToken('cf-token')}>
+        solve
+      </button>
+    );
+  },
+}));
+
+const { RegisterForm } = await import('@/app/[slug]/register/register-form');
+
+const FORM = {
+  formToken: 'tok-1',
+  gradeYears: ['1st_secondary', '3rd_secondary'],
+  exemptionReasons: [{ key: 'orphan', label: 'يتيم' }],
+  turnstileSiteKeyRequired: false,
+};
+
+type Reply = { status: number; body?: unknown };
+type Call = { url: string; method: string; at: number; body: Record<string, unknown> | null };
+
+/** Mocked fetch: GETs of the form answer `forms` in order (last one repeats), POSTs answer `posts` in order. */
+function api(posts: Reply[], forms: Reply[] = [{ status: 200, body: FORM }]) {
+  const calls: Call[] = [];
+  let g = 0;
+  let p = 0;
+  const json = (r: Reply) =>
+    new Response(r.body === undefined ? null : JSON.stringify(r.body), {
+      status: r.status,
+      headers: r.body === undefined ? {} : { 'content-type': 'application/json' },
+    });
+  const f = vi.fn(async (url: string, init?: RequestInit) => {
+    const method = (init?.method ?? 'GET').toUpperCase();
+    calls.push({ url, method, at: Date.now(), body: init?.body ? JSON.parse(init.body as string) : null });
+    if (method === 'GET') {
+      const r = forms[Math.min(g, forms.length - 1)]!;
+      g++;
+      return json(r.status === 200 && r.body === FORM ? { status: 200, body: { ...FORM, formToken: `tok-${g}` } } : r);
+    }
+    const r = posts[Math.min(p, posts.length - 1)]!;
+    p++;
+    return json(r);
+  });
+  vi.stubGlobal('fetch', f);
+  return {
+    calls,
+    gets: () => calls.filter((c) => c.method === 'GET'),
+    posts: () => calls.filter((c) => c.method === 'POST'),
+  };
+}
+
+const tick = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+const teacher = { name: 'مستر سامي', gender: 'male' as const };
+const closed = <p>closed-view</p>;
+
+async function mount(siteKey = '') {
+  render(<RegisterForm slug="mr-sami" siteKey={siteKey} teacher={teacher} closed={closed} />);
+  await tick(0);
+}
+
+function fill(over: Partial<Record<'name' | 'grade' | 'phone' | 'parentPhone' | 'area', string>> = {}) {
+  const v = { name: 'يوسف أحمد محمد علي', grade: '3rd_secondary', phone: '', parentPhone: '01012345678', area: 'مدينة نصر', ...over };
+  fireEvent.change(screen.getByLabelText('اسم الطالب رباعي'), { target: { value: v.name } });
+  fireEvent.change(screen.getByLabelText('السنة الدراسية'), { target: { value: v.grade } });
+  fireEvent.change(screen.getByLabelText('موبايل الطالب (اختياري)'), { target: { value: v.phone } });
+  fireEvent.change(screen.getByLabelText('موبايل ولي الأمر'), { target: { value: v.parentPhone } });
+  fireEvent.change(screen.getByLabelText('المنطقة'), { target: { value: v.area } });
+}
+const submit = () => fireEvent.click(screen.getByRole('button', { name: 'ابعت الطلب' }));
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  resets.mockClear();
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('RegisterForm', () => {
+  it('fetches the form on mount and lists the offered grades and exemption reasons', async () => {
+    const m = api([{ status: 202, body: { status: 'received' } }]);
+    await mount();
+    expect(m.gets().map((c) => c.url)).toEqual(['/api/public/t/mr-sami/registration-form']);
+    const grade = screen.getByLabelText('السنة الدراسية') as HTMLSelectElement;
+    expect([...grade.options].map((o) => o.textContent)).toEqual(['اختار السنة', 'أولى ثانوي', 'تالتة ثانوي']);
+    const ex = screen.getByLabelText('سبب إعفاء') as HTMLSelectElement;
+    expect([...ex.options].map((o) => o.textContent)).toEqual(['لا يوجد', 'يتيم']);
+  });
+
+  it('no exemption select when the teacher has no reasons', async () => {
+    api([], [{ status: 200, body: { ...FORM, exemptionReasons: [] } }]);
+    await mount();
+    expect(screen.queryByLabelText('سبب إعفاء')).toBeNull();
+  });
+
+  it('submit at t=1 s waits: the POST goes out at t >= 4.5 s after the token was issued, not before', async () => {
+    const m = api([{ status: 202, body: { status: 'received' } }]);
+    await mount();
+    const issued = m.gets()[0]!.at;
+    await tick(1000);
+    fill();
+    submit();
+    await tick(3000);
+    expect(m.posts()).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'ابعت الطلب' }).getAttribute('aria-busy')).toBe('true');
+    await tick(600);
+    expect(m.posts()).toHaveLength(1);
+    expect(m.posts()[0]!.at - issued).toBeGreaterThanOrEqual(4500);
+    expect(m.posts()[0]!.url).toBe('/api/public/t/mr-sami/registrations');
+    expect(screen.getByText('وصلنا طلبك ✓ — مستر سامي هيتواصل معاك')).toBeTruthy();
+  });
+
+  it('a formToken 400 refetches the form and resubmits once, >= 4.5 s after the new token; a second failure stops', async () => {
+    const bad = { status: 400, body: { error: { code: 'validation_failed', message: 'formToken: invalid or expired' } } };
+    const m = api([bad, bad, bad]);
+    await mount();
+    await tick(5000);
+    fill();
+    submit();
+    await tick(0);
+    expect(m.posts()).toHaveLength(1);
+    await tick(10_000);
+    expect(m.gets()).toHaveLength(2);
+    expect(m.posts()).toHaveLength(2);
+    expect(m.posts()[1]!.at - m.gets()[1]!.at).toBeGreaterThanOrEqual(4500);
+    expect(m.posts()[1]!.body).toMatchObject({ formToken: 'tok-2' });
+    await tick(20_000);
+    expect(m.posts()).toHaveLength(2);
+    expect(screen.getByText('حصلت مشكلة، جرّب تاني كمان شوية')).toBeTruthy();
+  });
+
+  it('sends the canonical parent phone for "+20 101 234 5678"', async () => {
+    const m = api([{ status: 202, body: { status: 'received' } }]);
+    await mount();
+    fill({ parentPhone: '+20 101 234 5678' });
+    submit();
+    await tick(5000);
+    expect(m.posts()[0]!.body).toMatchObject({ parentPhone: '01012345678' });
+  });
+
+  it('Arabic-Indic digits become Western canonical digits', async () => {
+    const m = api([{ status: 202, body: { status: 'received' } }]);
+    await mount();
+    fill({ parentPhone: '٠١٠١٢٣٤٥٦٧٨', phone: '٠١١٢٣٤٥٦٧٨٩' });
+    submit();
+    await tick(5000);
+    expect(m.posts()[0]!.body).toMatchObject({ parentPhone: '01012345678', phone: '01123456789' });
+  });
+
+  it('an empty optional phone is sent as null; the body carries only the API fields', async () => {
+    const m = api([{ status: 202, body: { status: 'received' } }]);
+    await mount();
+    fill();
+    submit();
+    await tick(5000);
+    expect(m.posts()[0]!.body).toEqual({
+      name: 'يوسف أحمد محمد علي',
+      gradeYear: '3rd_secondary',
+      phone: null,
+      parentPhone: '01012345678',
+      areaName: 'مدينة نصر',
+      exemptionReason: null,
+      formToken: 'tok-1',
+      website: '',
+    });
+  });
+
+  it('client checks: a bad parent phone and a short name send nothing', async () => {
+    const m = api([{ status: 202, body: { status: 'received' } }]);
+    await mount();
+    fill({ name: 'يوسف', parentPhone: '0101' });
+    submit();
+    await tick(5000);
+    expect(m.posts()).toHaveLength(0);
+    expect(screen.getByLabelText('موبايل ولي الأمر').getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByLabelText('اسم الطالب رباعي').getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('validation_failed "parentPhone: …" puts the error on that field', async () => {
+    api([{ status: 400, body: { error: { code: 'validation_failed', message: 'parentPhone: must be an Egyptian mobile number' } } }]);
+    await mount();
+    fill();
+    submit();
+    await tick(5000);
+    const input = screen.getByLabelText('موبايل ولي الأمر');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(input.getAttribute('aria-describedby')!.split(' ')[0]!)?.textContent).toBe('القيمة دي مش صحيحة');
+    expect(resets).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [403, 'captcha_failed', 'اتأكد إنك مش روبوت وجرب تاني'],
+    [422, 'too_many_pending', 'فيه طلبات كتير مستنية لنفس رقم ولي الأمر'],
+    [429, 'rate_limited', 'محاولات كتير، جرّب بعد شوية'],
+  ])('%i %s resets Turnstile and shows its message', async (status, code, text) => {
+    const m = api([{ status, body: { error: { code, message: code } } }]);
+    await mount('site-key');
+    fill();
+    fireEvent.click(screen.getByRole('button', { name: 'solve' }));
+    submit();
+    await tick(5000);
+    expect(m.posts()[0]!.body).toMatchObject({ turnstileToken: 'cf-token' });
+    expect(resets).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(text)).toBeTruthy();
+  });
+
+  it('a 404 on submit shows the closed view', async () => {
+    api([{ status: 404, body: { error: { code: 'not_found', message: 'x' } } }]);
+    await mount();
+    fill();
+    submit();
+    await tick(5000);
+    expect(screen.getByText('closed-view')).toBeTruthy();
+  });
+
+  it('a 404 on the form GET shows the closed view', async () => {
+    api([], [{ status: 404, body: { error: { code: 'not_found', message: 'x' } } }]);
+    await mount();
+    expect(screen.getByText('closed-view')).toBeTruthy();
+    expect(screen.queryByLabelText('اسم الطالب رباعي')).toBeNull();
+  });
+
+  it('«تسجيل طالب تاني» fetches a new token', async () => {
+    const m = api([{ status: 202, body: { status: 'received' } }]);
+    await mount();
+    fill();
+    submit();
+    await tick(5000);
+    fireEvent.click(screen.getByRole('button', { name: 'تسجيل طالب تاني' }));
+    await tick(0);
+    expect(m.gets()).toHaveLength(2);
+    expect((screen.getByLabelText('اسم الطالب رباعي') as HTMLInputElement).value).toBe('');
+  });
+
+  it('the honeypot is not focusable and is hidden from the accessible tree', async () => {
+    api([]);
+    await mount();
+    const hp = document.querySelector('input[name="website"]') as HTMLInputElement;
+    expect(hp.tabIndex).toBe(-1);
+    expect(hp.getAttribute('aria-hidden')).toBe('true');
+    expect(hp.getAttribute('autocomplete')).toBe('off');
+    expect(hp.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(screen.queryByRole('textbox', { name: /website/i })).toBeNull();
+  });
+});

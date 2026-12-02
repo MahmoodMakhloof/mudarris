@@ -55,16 +55,17 @@ export async function fetchPublicPage(slug: string): Promise<PublicResult | null
  * - not matching the slug rule (Arabic, percent-encoded, too long…) -> 404, never a 500;
  * - an old slug (`moved`) -> 308 to the new one, built only from the API's slug after re-validating it;
  * - API 404 -> 404. Other API failures propagate (ISR keeps serving the last good copy).
+ * `suffix` keeps the sub-page on redirects (`/Mr-Sami/register` -> `/mr-sami/register`).
  */
-export const loadPublicPage = cache(async (slug: string): Promise<PublicPage> => {
+export const loadPublicPage = cache(async (slug: string, suffix: '' | '/register' = ''): Promise<PublicPage> => {
   const lower = slug.toLowerCase();
   if (!SLUG_RE.test(lower)) notFound();
-  if (slug !== lower) permanentRedirect('/' + lower);
+  if (slug !== lower) permanentRedirect('/' + lower + suffix);
   const res = await fetchPublicPage(lower);
   if (!res) notFound();
   if (res.kind === 'moved') {
     if (typeof res.slug !== 'string' || !SLUG_RE.test(res.slug) || res.slug === lower) notFound();
-    permanentRedirect('/' + res.slug);
+    permanentRedirect('/' + res.slug + suffix);
   }
   if (res.kind !== 'page') notFound();
   return res;
