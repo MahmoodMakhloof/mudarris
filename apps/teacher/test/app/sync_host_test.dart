@@ -95,6 +95,64 @@ void main() {
     await host.dispose();
   });
 
+  test('sign-out, expiry and must-change-password drop the session', () async {
+    for (final gone in <AuthState>[
+      const AuthSignedOut(),
+      const AuthExpired('token_reused'),
+      const AuthMustChangePassword(fakeUser, fakeTenant),
+    ]) {
+      final auth = FakeAuthCubit(const AuthSignedOut())..db = dbA;
+      final s = ScriptedSession(dbA);
+      final host = SyncHost(auth: auth, build: (_) => mk(s));
+      auth.set(readyAs('owner'));
+      await settle();
+      expect(host.controls, isNotNull);
+      expect(s.flushes, 1);
+
+      auth.set(gone);
+      await settle();
+      expect(host.controls, isNull, reason: '$gone');
+      await s.coordinator.syncNow();
+      expect(s.flushes, 1, reason: 'coordinator disposed');
+      await host.dispose();
+    }
+  });
+
+  test('lock then unlock keeps the same session', () async {
+    final auth = FakeAuthCubit(const AuthSignedOut())..db = dbA;
+    final s = ScriptedSession(dbA);
+    var builds = 0;
+    final host = SyncHost(
+      auth: auth,
+      build: (_) {
+        builds++;
+        return mk(s);
+      },
+    );
+    auth.set(readyAs('owner'));
+    await settle();
+    auth.set(lockedAs('owner'));
+    await settle();
+    expect(host.controls, isNotNull);
+    auth.set(readyAs('owner'));
+    await settle();
+    expect(builds, 1);
+    await host.dispose();
+  });
+
+  test('a closed database drops the session instead of keeping it', () async {
+    final auth = FakeAuthCubit(const AuthSignedOut())..db = dbA;
+    final s = ScriptedSession(dbA);
+    final host = SyncHost(auth: auth, build: (_) => mk(s));
+    auth.set(readyAs('owner'));
+    await settle();
+    await dbA.close();
+    auth.set(readyAs('owner'));
+    await settle();
+    expect(host.controls, isNull);
+    await host.dispose();
+  });
+
   test('a different tenant database gets a new session; the old one is disposed',
       () async {
     final auth = FakeAuthCubit(const AuthSignedOut())..db = dbA;

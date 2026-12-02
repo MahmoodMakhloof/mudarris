@@ -11,6 +11,9 @@ import 'sync_controls.dart';
 
 /// The Arabic message of a rejection [code]. Unknown codes (the set is open) fall
 /// back to a generic line that still carries the code, so support can read it.
+/// Whether [code] has its own message in the fixed table.
+bool isKnownRejectionCode(String? code) => _messages.containsKey(code);
+
 String rejectionMessageAr(String? code) {
   if (code == null || code.isEmpty) return 'تعذّر تنفيذ العملية';
   return _messages[code] ?? 'تعذّر تنفيذ العملية ($code)';
@@ -63,8 +66,12 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
   }
 
   Future<void> _reload() async {
-    final s = await widget.controls.snapshot();
-    if (mounted) setState(() => _snap = s);
+    try {
+      final s = await widget.controls.snapshot();
+      if (mounted) setState(() => _snap = s);
+    } on Object {
+      // The database may be closing (sign-out); keep what is on screen.
+    }
   }
 
   Future<void> _syncNow() async {
@@ -208,7 +215,11 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
                 if (q.lastError != null) ...[
                   const SizedBox(height: MdSpace.s1),
                   Text(
-                    rejectionMessageAr(q.lastError),
+                    // The stored error may be a transport message: only known
+                    // codes are translated, never raw text.
+                    isKnownRejectionCode(q.lastError)
+                        ? rejectionMessageAr(q.lastError)
+                        : 'تعذّر إرسال هذه العملية. حاول مرة أخرى.',
                     style: MdType.caption.copyWith(color: c.textMuted),
                   ),
                 ],

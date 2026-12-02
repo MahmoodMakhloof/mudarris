@@ -271,6 +271,47 @@ void main() {
       );
     });
 
+    testWidgets('a raw last error is never shown; a known code is translated', (
+      tester,
+    ) async {
+      await pumpPage(
+        tester,
+        SyncSnapshot(
+          status: status(),
+          quarantined: [
+            QueuedCommand(
+              commandId: 'a',
+              type: 'student.patch',
+              createdAt: _t0,
+              lastError: 'SocketException: boom',
+            ),
+            QueuedCommand(
+              commandId: 'b',
+              type: 'student.patch',
+              createdAt: _t0,
+              lastError: 'forbidden',
+            ),
+          ],
+        ),
+      );
+      expect(find.textContaining('SocketException'), findsNothing);
+      expect(find.text('تعذّر إرسال هذه العملية. حاول مرة أخرى.'), findsOneWidget);
+      expect(find.text('ليس لديك صلاحية لهذه العملية'), findsOneWidget);
+    });
+
+    testWidgets('a snapshot that throws (closed DB) does not crash the page', (
+      tester,
+    ) async {
+      final c = FakeSyncControls(SyncSnapshot(status: status()))
+        ..failSnapshot = true;
+      await tester.pumpWidget(
+        wrapApp(FakeAuthCubit(readyAs('owner')), SyncStatusPage(controls: c)),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('retry releases the command and leaves quarantine', (
       tester,
     ) async {

@@ -42,8 +42,13 @@ class FakeSyncControls implements SyncControls {
     yield* changes.stream;
   }
 
+  bool failSnapshot = false;
+
   @override
-  Future<SyncSnapshot> snapshot() async => snap;
+  Future<SyncSnapshot> snapshot() async {
+    if (failSnapshot) throw StateError('database_closed');
+    return snap;
+  }
 
   @override
   Future<void> retryQuarantined(String commandId) async {

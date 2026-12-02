@@ -66,7 +66,10 @@ class SyncHost implements SyncAccess {
   void _onAuth(AuthState s) {
     if (s is AuthReady) {
       final db = _auth.database;
-      if (db == null || !db.isOpen) return;
+      if (db == null || !db.isOpen) {
+        _drop();
+        return;
+      }
       var session = _session;
       if (session == null || !identical(session.db, db)) {
         _drop();
@@ -75,7 +78,13 @@ class SyncHost implements SyncAccess {
         session.coordinator.bindReady(ready.stream);
       }
       _ready!.add(true);
+    } else if (s is AuthSignedOut ||
+        s is AuthExpired ||
+        s is AuthMustChangePassword) {
+      // No session: release the coordinator, engine and database handle.
+      _drop();
     } else {
+      // Locked (same database on unlock), starting, start failed: only pause.
       _ready?.add(false);
     }
   }

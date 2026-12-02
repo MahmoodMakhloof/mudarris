@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../features/auth/auth_cubit.dart';
@@ -43,9 +44,23 @@ String? authRedirect(AuthState state, String location) {
     AuthMustChangePassword() => '/change-password',
     AuthSignedOut() || AuthExpired() =>
       _guestRoutes.contains(location) ? location : '/login',
-    AuthReady() => _preReadyRoutes.contains(location) ? '/home' : location,
+    AuthReady(:final claims) =>
+      _preReadyRoutes.contains(location)
+          ? '/home'
+          : _moreRedirect(claims, location) ?? location,
   };
   return target == location ? null : target;
+}
+
+/// `/more/<section>` needs its entry's permission; an unknown section or a missing
+/// permission goes back to `/more` (fails closed). Null for any other location.
+String? _moreRedirect(Claims claims, String location) {
+  if (!location.startsWith('/more/')) return null;
+  final entry = kMoreEntries.where((e) => e.route == location);
+  if (entry.isEmpty) return '/more';
+  final perm = entry.first.perm;
+  if (perm == null || PermissionSet.fromClaims(claims).has(perm)) return null;
+  return '/more';
 }
 
 /// Re-runs the router's redirect on every auth state change.
@@ -104,7 +119,7 @@ GoRouter buildRouter({required AuthCubit auth}) {
         builder: (context, state) {
           final controls = AppServices.of(context).sync?.controls;
           return controls == null
-              ? const _Splash()
+              ? const _SyncUnavailable()
               : SyncStatusPage(controls: controls);
         },
       ),
@@ -154,6 +169,26 @@ class _Splash extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       const Scaffold(body: Center(child: CircularProgressIndicator()));
+}
+
+/// `/sync` while no sync session exists (never an endless spinner).
+class _SyncUnavailable extends StatelessWidget {
+  const _SyncUnavailable();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('حالة المزامنة')),
+    body: Center(
+      child: MdEmptyState(
+        title: 'المزامنة غير متاحة الآن',
+        body: 'ستعمل المزامنة بعد تسجيل الدخول.',
+        action: MdButton(
+          label: 'رجوع',
+          onPressed: () => context.go('/home'),
+        ),
+      ),
+    ),
+  );
 }
 
 class _ComingSoon extends StatelessWidget {

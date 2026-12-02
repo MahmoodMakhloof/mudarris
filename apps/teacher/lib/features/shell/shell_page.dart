@@ -113,7 +113,7 @@ class _RecoveryBannerState extends State<RecoveryBanner> {
               Text(
                 'تعذّر فتح البيانات المحفوظة على هذا الجهاز، فبدأنا بنسخة جديدة '
                 'وسنعيد تنزيل بياناتك من الخادم. العمليات التي لم تُرسل من '
-                'النسخة القديمة لم يمكن استرجاعها (عددها $count).',
+                'النسخة القديمة لم نتمكن من استرجاعها (عددها $count).',
                 style: MdType.bodyS.copyWith(color: c.text),
               ),
               const SizedBox(height: MdSpace.s2),

@@ -177,4 +177,48 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(location(), '/splash');
   });
+
+  group('permission-gated /more routes', () {
+    testWidgets('a cashier on /more/exams is sent to /more', (tester) async {
+      await pump(tester, readyAs('cashier', ['collect_payments']));
+      router.go('/more/exams');
+      await tester.pumpAndSettle();
+      expect(location(), '/more');
+    });
+
+    testWidgets('an unknown section is sent to /more', (tester) async {
+      await pump(tester, readyAs('owner'));
+      router.go('/more/nonsense');
+      await tester.pumpAndSettle();
+      expect(location(), '/more');
+    });
+
+    testWidgets('the owner may open exams', (tester) async {
+      await pump(tester, readyAs('owner'));
+      router.go('/more/exams');
+      await tester.pumpAndSettle();
+      expect(location(), '/more/exams');
+    });
+
+    testWidgets('a holder of view_exams may open exams', (tester) async {
+      await pump(tester, readyAs('assistant', ['view_exams']));
+      router.go('/more/exams');
+      await tester.pumpAndSettle();
+      expect(location(), '/more/exams');
+    });
+
+    test('no claims fails closed', () {
+      expect(authRedirect(const AuthSignedOut(), '/more/exams'), '/login');
+    });
+  });
+
+  testWidgets('/sync without controls shows an Arabic unavailable state', (
+    tester,
+  ) async {
+    await pump(tester, readyAs('owner'));
+    router.push('/sync');
+    await tester.pumpAndSettle();
+    expect(find.text('المزامنة غير متاحة الآن'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
 }

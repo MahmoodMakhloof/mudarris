@@ -117,11 +117,11 @@ void main() {
         RecoveryNotice(at: DateTime(2026, 12, 1), lost: 3),
       );
       await pump(tester, FakeAuthCubit(readyAs('owner')), recovery: store);
-      expect(find.textContaining('لم يمكن استرجاعها'), findsOneWidget);
+      expect(find.textContaining('لم نتمكن من استرجاعها'), findsOneWidget);
       expect(find.textContaining('عددها 3'), findsOneWidget);
       await tester.tap(find.text('حسنًا'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('لم يمكن استرجاعها'), findsNothing);
+      expect(find.textContaining('لم نتمكن من استرجاعها'), findsNothing);
       expect(store.dismissed, 1);
     });
 
@@ -141,7 +141,7 @@ void main() {
         FakeAuthCubit(readyAs('owner')),
         recovery: FakeRecoveryStore(null),
       );
-      expect(find.textContaining('لم يمكن استرجاعها'), findsNothing);
+      expect(find.textContaining('لم نتمكن من استرجاعها'), findsNothing);
     });
   });
 }
