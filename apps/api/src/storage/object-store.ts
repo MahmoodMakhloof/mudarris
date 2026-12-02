@@ -3,6 +3,10 @@ export const OBJECT_STORE = Symbol('OBJECT_STORE');
 export interface ObjectStore {
   put(key: string, body: Buffer, contentType: string): Promise<void>;
   head(key: string): Promise<{ bytes: number; contentType: string } | null>;
+  /** The object's bytes and stored Content-Type, or null when it does not exist. */
+  get(key: string): Promise<{ body: Buffer; contentType: string } | null>;
+  /** Removes the object; a missing key is not an error. */
+  delete(key: string): Promise<void>;
   /**
    * `signedAt` fixes the signing time (S3: X-Amz-Date) so repeated calls give the identical URL;
    * it then expires at `signedAt + ttlSeconds`. Default: now.

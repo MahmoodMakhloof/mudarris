@@ -27,6 +27,15 @@ d('S3ObjectStore contract (MinIO)', () => {
     expect(Buffer.from(await res.arrayBuffer()).toString()).toBe('hello');
   });
 
+  it('get returns bytes and type; delete removes; missing keys are null / no error', async () => {
+    const k = `t/11111111-1111-4111-8111-111111111111/brand/logo-${'a'.repeat(64)}`;
+    await store.put(k, Buffer.from('png-bytes'), 'image/png');
+    expect(await store.get(k)).toEqual({ body: Buffer.from('png-bytes'), contentType: 'image/png' });
+    await store.delete(k);
+    expect(await store.get(k)).toBeNull();
+    await store.delete(k);
+  });
+
   it('presigned PUT with a wrong Content-Length fails; the right one succeeds', async () => {
     const k = `t/11111111-1111-4111-8111-111111111111/qbank/${crypto.randomUUID()}`;
     const { url, headers } = await store.presignPut(k, 60, 'image/jpeg', 10);

@@ -72,6 +72,11 @@ export function profileView(r: ProfileRow) {
     slogan: r.slogan,
     bio: r.bio,
     registrationOpen: r.registration_open,
+    accent: r.accent,
+    pageShowSchedule: r.page_show_schedule,
+    /** First 16 hex of the object's sha256 (the public media URL's `v`), or null when none is set. */
+    logoVersion: r.logo_sha256?.slice(0, 16) ?? null,
+    coverVersion: r.cover_sha256?.slice(0, 16) ?? null,
     dailySummaryEnabled: r.daily_summary_enabled,
     dailySummaryHour: r.daily_summary_hour,
     quietHoursStart: r.quiet_hours_start,
@@ -107,7 +112,7 @@ const SELECT_PROFILE = [
   'tenant_id', 'display_name', 'honorific', 'gender', 'subjects', 'grades_taught', 'timezone', 'currency', 'contact_phone',
   'slogan', 'bio', 'registration_open', 'billing_mode', 'bill_day', 'half_month_threshold', 'grace_days',
   'sibling_discount_percent', 'exemption_reasons', 'daily_summary_enabled', 'daily_summary_hour', 'quiet_hours_start',
-  'quiet_hours_end', 'updated_at',
+  'quiet_hours_end', 'accent', 'page_show_schedule', 'logo_sha256', 'cover_sha256', 'updated_at',
 ] as const;
 
 @Injectable()

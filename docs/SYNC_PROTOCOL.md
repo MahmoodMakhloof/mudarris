@@ -599,6 +599,8 @@ The teacher profile is one row per tenant; its id is the **tenant id**. Payload:
 | `slogan` | string or null, max 200 |
 | `bio` | string or null, max 2000 |
 | `registrationOpen` | boolean |
+| `accent` | teacher page accent: `champagne` (default), `sapphire`, `emerald`, `ruby`, `amethyst`, `teal`, `copper` or `graphite` (the `teacherAccents` of `packages/tokens/tokens.json`); anything else is `validation_failed` |
+| `pageShowSchedule` | boolean (default `true`): show group times on the public teacher page |
 | `dailySummaryEnabled` | boolean (default `true`): send the daily family summary |
 | `dailySummaryHour` | integer 0 to 23 (default `21`), tenant-local hour from which the daily summary is sent |
 | `quietHoursStart` | integer 0 to 23 or null; push quiet hours start (tenant-local hour) |
@@ -616,7 +618,10 @@ nested under `billing` (`billing.mode`, ...). Changing a billing field writes an
 Side effect: `siblingDiscountPercent`/`halfMonthThreshold` reprice the tenant's invoices (see Repricing).
 
 Result: `applied`, `entityId = tenantId`.
-Rejections: `validation_failed` (including honorific/gender mismatch and an incomplete or empty quiet-hours pair), `forbidden`, `not_found` (no profile row; should not happen).
+Rejections: `validation_failed` (including honorific/gender mismatch, an incomplete or empty quiet-hours pair, and an unknown `accent`), `forbidden`, `not_found` (no profile row; should not happen).
+
+The logo and cover are not command fields: they are uploaded over REST (see "Teacher page media"), and the
+feed carries only their versions (`logoVersion`, `coverVersion`).
 
 ### `teacher_link.set`
 
@@ -1456,7 +1461,7 @@ Entity names are table names. "View permission": the permission the user needs t
 | `question_bank` | `create_exams` | `id` | `id`, `subject`, `stage`, `gradeYear`, `term`, `lessonId`, `type`, `text`, `textAr`, `imageId`, `optionCount`, `options`, `optionsAr`, `optionsInImage`, `correctOptions`, `acceptedAnswers` (the answer key: only `create_exams` holders receive this entity), `explanation`, `explanationImageId`, `difficulty`, `tags`, `defaultMarks` (marks string), `timesUsed`, `deletedAt` (ISO or null), `updatedAt` |
 | `exams` | `view_exams` | `id` | `id`, `groupId`, `kind`, `title`, `subject`, `term`, `examDate`, `durationMinutes`, `shuffleQuestions`, `shuffleOptions`, `allowBack`, `questionsPerStudent`, `essaysPerStudent`, `participantStudentIds`, `smartStudents`, `bonusStudentIds`, `showWrongAnswersStudentIds`, `essayGraders`, `status` (`draft`/`ready`/`running`/`paused`/`finished`/`deleted`), `questionsHash`, `essaysHash` (sha256 hex or null; see "Exam question files"), `questionCount`, `essayCount`, `bonusCount`, `marksPool` (marks string), `createdAt`, `updatedAt`. Never question content or answer keys |
 | `exam_results` | `view_results` | natural-key id (`examResultId`) | `id`, `examId`, `studentId`, the winning submission's `source` (`online`/`paper`), `attempt`, `revision`, `status` (`in_progress`/`submitted`/`timed_out`/`blocked`), `answers` (in `questionId` order, each answer as sent plus `isCorrect`, `awardedMarks` (marks string), `feedback`, `gradedBy`, `gradedAt`; null for an answer outside the student's set; for a non-essay answer `isCorrect`, `awardedMarks` and `numericMarkedCorrect` are null until the exam is `finished`), `unknownAnswerIds`, `startedAt`, `submittedAt`, `timeTakenSeconds`, `blockedReason`, `tabSwitches`, `tabSwitchCount`, `offRoster`, `totalMarks`, `autoScore`, `essayScore`, `score`, `bonusEarned`, `manualBonus`, `bonus`, `effectiveScore` (marks strings; `effectiveScore` = score + bonus capped to 0..totalMarks), `percentage` (string `0.00`..`100.00`), `rank` (int or null), `essayState` (`none`/`pending`/`approved`), `essaysTotal`, `essaysGraded`, `approvedBy`, `approvedAt`, `familyVisible`, `familyVisibleAt` (first time visible), `updatedAt`. Never answer keys |
-| `teacher_profiles` | any staff | tenant id | `id`, `displayName`, `honorific`, `gender`, `subjects`, `gradesTaught`, `timezone`, `currency`, `contactPhone`, `slogan`, `bio`, `registrationOpen`, `dailySummaryEnabled`, `dailySummaryHour`, `quietHoursStart`, `quietHoursEnd` (int or null), `billing` { `mode`, `billDay`, `halfMonthThreshold`, `graceDays`, `siblingDiscountPercent` (decimal string, 2 places), `exemptionReasons` }, plus `id` (= the tenant id, same as the entry's `id`) |
+| `teacher_profiles` | any staff | tenant id | `id`, `displayName`, `honorific`, `gender`, `subjects`, `gradesTaught`, `timezone`, `currency`, `contactPhone`, `slogan`, `bio`, `registrationOpen`, `accent`, `pageShowSchedule`, `logoVersion`, `coverVersion` (16 lowercase hex, the `v` of the public media URL, or null when unset), `dailySummaryEnabled`, `dailySummaryHour`, `quietHoursStart`, `quietHoursEnd` (int or null), `billing` { `mode`, `billDay`, `halfMonthThreshold`, `graceDays`, `siblingDiscountPercent` (decimal string, 2 places), `exemptionReasons` }, plus `id` (= the tenant id, same as the entry's `id`) |
 | `teacher_links` | any staff | `id` | `id`, `platform`, `url`, `sortOrder` |
 | `attendance` | `view_attendance` | natural-key id | `id`, `studentId`, `groupId`, `date`, `status`, `notes`, `markedBy` |
 | `homework` | `view_homework` | natural-key id | `id`, `studentId`, `groupId`, `date`, `status`, `notes`, `markedBy` |
@@ -1537,6 +1542,37 @@ Anti-abuse:
 
 Env (server side): `FORM_TOKEN_SECRET` (at least 32 chars, required), `TURNSTILE_ENABLED` (default `false`),
 `TURNSTILE_SECRET` (required when enabled). See `docs/RUNBOOK.md`.
+
+## Teacher page media (logo and cover)
+
+REST, not commands: the bytes go over HTTP and the feed carries only a version. `kind` is `logo` or `cover`
+(anything else is `404 not_found`).
+
+`POST /profile/media/:kind` (`manage_settings`): the body is the raw image with `Content-Type` `image/png`,
+`image/jpeg` or `image/webp` (a body over 1536 KB is `413 payload_too_large`). Checks, in order:
+
+1. The magic bytes must be PNG, JPEG or WebP **and** equal the declared `Content-Type`, else
+   `415 unsupported_media` (SVG, HTML, GIF and mislabelled files never get in).
+2. Size and pixel dimensions, else `400 validation_failed`:
+
+| Kind | Max bytes | Dimensions |
+|---|---|---|
+| `logo` | 524288 (512 KB) | each side 128 to 4096 px |
+| `cover` | 1572864 (1.5 MB) | width at least 960, height at least 320, each side at most 6000 px |
+
+On success the object is stored under the tenant's prefix by its sha256, the profile row is updated through
+the change feed (`teacher_profiles` gets a new `logoVersion`/`coverVersion`), the change is audited
+(`settings.media_changed {kind, before, after}` with sha256 values) and the replaced object is deleted.
+Response `200 { "kind": "logo", "version": "<16 hex>" }`. The same bytes again change nothing.
+
+`DELETE /profile/media/:kind` (`manage_settings`): clears it (feed bump, audit, object deleted), `204`;
+`404 not_found` when none is set.
+
+`GET /public/t/:slug/media/:kind?v=<version>` (public): the image of the tenant whose **current** slug is
+`slug` (an old slug is not followed; `404` for an unknown slug or no media). Headers: the stored
+`Content-Type`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`,
+`Cross-Origin-Resource-Policy: cross-origin`, and `Cache-Control: public, max-age=31536000, immutable` when `v`
+equals the current version, else `public, max-age=60`. Build the URL from the feed's `logoVersion`/`coverVersion`.
 
 ## Quick reference for implementers
 

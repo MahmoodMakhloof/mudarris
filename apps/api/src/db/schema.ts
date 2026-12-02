@@ -121,6 +121,14 @@ export interface TeacherProfilesTable {
   /** Phase 2d: push quiet hours, tenant-local 0-23; both null or both set, start <> end; may wrap midnight. */
   quiet_hours_start: number | null;
   quiet_hours_end: number | null;
+  /** Phase 5: teacher page accent (one of ACCENTS) and whether the public page shows group times. */
+  accent: Generated<'champagne' | 'sapphire' | 'emerald' | 'ruby' | 'amethyst' | 'teal' | 'copper' | 'graphite'>;
+  page_show_schedule: Generated<boolean>;
+  /** Phase 5: logo/cover objects (TenantStorage.brandKey); sha256 hex and sniffed type, both set or both null. */
+  logo_sha256: string | null;
+  logo_type: 'image/png' | 'image/jpeg' | 'image/webp' | null;
+  cover_sha256: string | null;
+  cover_type: 'image/png' | 'image/jpeg' | 'image/webp' | null;
   /** Server time; stamped by the sync_touch_updated_at trigger. */
   updated_at: Timestamp;
 }

@@ -1,7 +1,10 @@
-import { Controller, Get, Query, Req } from '@nestjs/common';
+import { Controller, Get, Param, Query, Req, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { Public } from '../auth/public.decorator';
 import { RateLimiter, rateLimited } from '../rate-limit/rate-limiter';
 import { ipBucket } from '../registrations/ip-bucket';
+import { apiError } from '../common/api-error';
+import { isMediaKind, ProfileMediaService } from '../settings/profile-media.service';
 import { ProfileService } from '../settings/profile.service';
 
 /** Unauthenticated routes of the public web (mudarris.online). */
@@ -9,6 +12,7 @@ import { ProfileService } from '../settings/profile.service';
 export class PublicPageController {
   constructor(
     private readonly profile: ProfileService,
+    private readonly media: ProfileMediaService,
     private readonly limiter: RateLimiter,
   ) {}
 
@@ -19,5 +23,26 @@ export class PublicPageController {
     if (await this.limiter.hit(`slugcheck:ip:${ipBucket(req.ip ?? 'unknown')}`, 30, 60_000))
       throw rateLimited('Too many address checks from this address');
     return this.profile.slugAvailability(slug);
+  }
+
+  /**
+   * The teacher's logo or cover by current slug (an old slug is not followed). Served with nosniff
+   * and a sandboxing CSP so stored bytes can never run as a document. `?v=` equal to the current
+   * version (logoVersion/coverVersion) makes the response immutable; anything else caches 60 s.
+   */
+  @Public()
+  @Get('t/:slug/media/:kind')
+  async mediaFile(@Param('slug') slug: string, @Param('kind') kind: string, @Query('v') v: unknown, @Res() res: Response) {
+    const m = isMediaKind(kind) ? await this.media.readPublic(slug, kind) : null;
+    if (!m) throw apiError(404, 'not_found', 'Not found');
+    res.set({
+      'Content-Type': m.contentType,
+      'Content-Length': String(m.body.length),
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Cross-Origin-Resource-Policy': 'cross-origin',
+      'Cache-Control': v === m.version ? 'public, max-age=31536000, immutable' : 'public, max-age=60',
+    });
+    res.status(200).end(m.body);
   }
 }

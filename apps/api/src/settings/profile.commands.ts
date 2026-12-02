@@ -5,7 +5,10 @@ import { Permission } from '../permissions/permission.enum';
 import { CommandRegistry } from '../sync/commands/command.registry';
 import { CommandRejection } from '../sync/commands/command.types';
 import { FeedRegistry } from '../sync/feed.registry';
+import { ACCENTS } from './accents';
 import { BILLING_FIELDS, ProfileService } from './profile.service';
+
+export { ACCENTS };
 
 const TIMEZONES = new Set<string>(Intl.supportedValuesOf('timeZone'));
 
@@ -32,6 +35,8 @@ const fieldsSchema = z
     slogan: text(200).nullable(),
     bio: text(2000).nullable(),
     registrationOpen: z.boolean(),
+    accent: z.enum(ACCENTS),
+    pageShowSchedule: z.boolean(),
     dailySummaryEnabled: z.boolean(),
     dailySummaryHour: z.number().int().min(0).max(23),
     quietHoursStart: z.number().int().min(0).max(23).nullable(),
@@ -69,6 +74,8 @@ const COLUMNS = {
   slogan: 'slogan',
   bio: 'bio',
   registrationOpen: 'registration_open',
+  accent: 'accent',
+  pageShowSchedule: 'page_show_schedule',
   dailySummaryEnabled: 'daily_summary_enabled',
   dailySummaryHour: 'daily_summary_hour',
   quietHoursStart: 'quiet_hours_start',

@@ -20,6 +20,21 @@ describe('TenantStorage', () => {
     expect(ts.examFileKey(A, E, 'essays', SHA)).toBe(`t/${A}/exams/${E}/essays-${SHA}.json`);
   });
 
+  it('builds brand media keys and reads, writes and deletes them', async () => {
+    const key = ts.brandKey(A, 'logo', SHA);
+    expect(key).toBe(`t/${A}/brand/logo-${SHA}`);
+    expect(ts.brandKey(A, 'cover', SHA)).toBe(`t/${A}/brand/cover-${SHA}`);
+    expect(() => ts.brandKey(A, 'logo', 'ABC')).toThrow('storage key outside tenant prefix');
+    expect(() => ts.brandKey(A, 'avatar' as 'logo', SHA)).toThrow('storage key outside tenant prefix');
+    await ts.put(A, key, Buffer.from('png'), 'image/png');
+    expect(await ts.get(A, key)).toEqual({ body: Buffer.from('png'), contentType: 'image/png' });
+    await expect(ts.get(B, key)).rejects.toThrow('storage key outside tenant prefix');
+    await expect(ts.delete(B, key)).rejects.toThrow('storage key outside tenant prefix');
+    await ts.delete(A, key);
+    expect(await ts.get(A, key)).toBeNull();
+    await ts.delete(A, key); // missing key: no error
+  });
+
   it('rejects keys outside the tenant prefix', async () => {
     await expect(ts.getUrl(A, ts.bankImageKey(B, P))).rejects.toThrow('storage key outside tenant prefix');
   });
