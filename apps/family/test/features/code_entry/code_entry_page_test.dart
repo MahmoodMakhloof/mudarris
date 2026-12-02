@@ -35,6 +35,12 @@ void main() {
     test('accepts Arabic-Indic digits', () {
       expect(_fmt('٠١٢٣٤').text, '0123-4');
     });
+    test('a pasted QR link is reduced to its code', () {
+      expect(
+        _fmt('https://mudarris.online/k/k7m2-qx9p-abcd').text,
+        'K7M2-QX9P-ABCD',
+      );
+    });
     test('cursor sits after the last typed character', () {
       expect(_fmt('k7m2q').selection.baseOffset, 6);
     });

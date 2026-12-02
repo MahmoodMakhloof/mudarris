@@ -17,12 +17,16 @@ class _Fake {
   final log = <http.Request>[];
   var tokenN = 0;
   http.Response Function(http.Request)? override;
+  void Function(http.Request)? onDelete;
 
   http.Response handle(http.Request r) {
     log.add(r);
     final o = override;
     if (o != null) return o(r);
-    if (r.method == 'DELETE') return http.Response('', 204);
+    if (r.method == 'DELETE') {
+      onDelete?.call(r);
+      return http.Response('', 204);
+    }
     final code = (jsonDecode(r.body) as Map)['code'] as String;
     if (code == 'K7M2QX9PABCD') {
       return http.Response(
@@ -63,13 +67,8 @@ void main() {
   late _Push push;
   late RedeemCubit cubit;
 
-  setUp(() async {
-    db = await FfiDbOpener().open();
-    kv = FakeSecureKv();
-    store = KeyringStore(db, kv);
-    fake = _Fake();
-    push = _Push();
-    cubit = RedeemCubit(
+  RedeemCubit makeCubit() {
+    return RedeemCubit(
       api: FamilyApi(
         ApiClient(
           baseUrl: Uri.parse('https://mudarris.online/api'),
@@ -81,6 +80,15 @@ void main() {
       deviceName: () async => 'samsung SM-A515F',
       push: push,
     );
+  }
+
+  setUp(() async {
+    db = await FfiDbOpener().open();
+    kv = FakeSecureKv();
+    store = KeyringStore(db, kv);
+    fake = _Fake();
+    push = _Push();
+    cubit = makeCubit();
   });
   tearDown(() async {
     await cubit.close();
@@ -146,7 +154,9 @@ void main() {
       await cubit.submit('K7M2-QX9P-ABCD');
       final first = (await store.entries()).single;
       expect(await store.token(first.entryId), 'tok-1');
-      await cubit.submit('K7M2-QX9P-ABCD');
+      final second = makeCubit();
+      addTearDown(second.close);
+      await second.submit('K7M2-QX9P-ABCD');
       final all = await store.entries();
       expect(all, hasLength(1));
       expect(all.single.entryId, first.entryId);
@@ -172,9 +182,33 @@ void main() {
           )
         : (fake..override = null).handle(r);
     expect(inner, isNotNull);
-    await cubit.submit('K7M2-QX9P-ABCD');
-    expect(cubit.state.status, RedeemStatus.success);
+    final second = makeCubit();
+    addTearDown(second.close);
+    await second.submit('K7M2-QX9P-ABCD');
+    expect(second.state.status, RedeemStatus.success);
   });
+
+  test('after success a second submit is refused (no double redeem)', () async {
+    await cubit.submit('K7M2-QX9P-ABCD');
+    expect(cubit.state.canSubmit, isFalse);
+    await cubit.submit('K7M2-QX9P-ABCD');
+    expect(fake.redeems, hasLength(1));
+  });
+
+  test(
+    'the old push token is deleted only after the new key is stored',
+    () async {
+      await cubit.submit('K7M2-QX9P-ABCD');
+      final first = (await store.entries()).single;
+      String? tokenWhenDeleted;
+      fake.onDelete = (_) =>
+          tokenWhenDeleted = kv.map[KeyringStore.tokenKey(first.entryId)];
+      final second = makeCubit();
+      addTearDown(second.close);
+      await second.submit('K7M2-QX9P-ABCD');
+      expect(tokenWhenDeleted, 'tok-2');
+    },
+  );
 
   test('server errors map to messages', () async {
     http.Response err(int s, String c) => http.Response(

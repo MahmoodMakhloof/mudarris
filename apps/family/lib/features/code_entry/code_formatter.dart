@@ -20,7 +20,12 @@ class AccessCodeFormatter extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    final raw = newValue.text;
+    var raw = newValue.text;
+    // A pasted QR link (`https://mudarris.online/k/...`) is reduced to its code.
+    if (raw.contains('/')) {
+      final fromUrl = accessCodeFromQr(normalizeDigits(raw));
+      if (fromUrl != null) raw = fromUrl;
+    }
     final sel = newValue.selection.baseOffset.clamp(0, raw.length);
     final chars = _clean(raw).length > 12
         ? _clean(raw).substring(0, 12)

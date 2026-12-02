@@ -44,6 +44,7 @@ class _CodeEntryPageState extends State<CodeEntryPage> {
         builder: widget.scannerBuilder ?? (_) => const ScanPage(),
       ),
     );
+    if (!mounted) return;
     if (payload != null) await cubit.submit(payload);
   }
 

@@ -39,7 +39,7 @@ class RedeemState {
   final String? groupId;
 
   bool get busy => status == RedeemStatus.submitting;
-  bool get canSubmit => !busy && !coolingDown;
+  bool get canSubmit => !busy && !coolingDown && status != RedeemStatus.success;
 
   RedeemState copyWith({
     RedeemStatus? status,
@@ -110,8 +110,9 @@ class RedeemCubit extends Cubit<RedeemState> {
     emit(const RedeemState(status: RedeemStatus.submitting));
     try {
       final r = await _api.redeem(code, deviceName: await _deviceName());
-      await _dropOldRegistration(r);
+      final oldToken = await _oldToken(r);
       final entry = await _keyring.add(r, code);
+      await _dropOldRegistration(oldToken, r);
       final gid = await _groups.assign(entry);
       try {
         await _push.register(entry);
@@ -142,9 +143,8 @@ class RedeemCubit extends Cubit<RedeemState> {
     }
   }
 
-  /// P4-11: a re-redeem replaces the token in place, so the old token's push
-  /// registration is removed first, best effort (it may already be dead).
-  Future<void> _dropOldRegistration(RedeemResult r) async {
+  /// The token a re-redeem is about to replace (read before `add`), or null.
+  Future<String?> _oldToken(RedeemResult r) async {
     try {
       final old = (await _keyring.entries())
           .where(
@@ -154,10 +154,18 @@ class RedeemCubit extends Cubit<RedeemState> {
                 e.scope == r.scope,
           )
           .firstOrNull;
-      if (old == null) return;
-      final token = await _keyring.token(old.entryId);
-      if (token == null || token == r.deviceToken) return;
-      await _api.deletePushToken(token);
+      return old == null ? null : await _keyring.token(old.entryId);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// P4-11: after the replacement is stored, the old token's push registration
+  /// is removed, best effort (it may already be dead).
+  Future<void> _dropOldRegistration(String? oldToken, RedeemResult r) async {
+    if (oldToken == null || oldToken == r.deviceToken) return;
+    try {
+      await _api.deletePushToken(oldToken);
     } catch (_) {}
   }
 
