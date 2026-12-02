@@ -10,6 +10,8 @@ const schema = z
     DATABASE_POOL_MAX: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().positive().max(100).optional()),
     REDIS_URL: z.string().min(1),
     JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 chars'),
+    /** HS256 key of platform admin access tokens; must differ from JWT_SECRET (no token confusion). */
+    ADMIN_JWT_SECRET: z.string().min(32, 'ADMIN_JWT_SECRET must be at least 32 chars'),
     CODE_PEPPER: z.string().min(16, 'CODE_PEPPER must be at least 16 chars'),
     CODE_ENC_KEY: z
       .string()
@@ -91,6 +93,9 @@ const schema = z
     path: ['TURNSTILE_SECRET'],
   })
   .superRefine((e, ctx) => {
+    if (e.ADMIN_JWT_SECRET === e.JWT_SECRET) {
+      ctx.addIssue({ code: 'custom', path: ['ADMIN_JWT_SECRET'], message: 'ADMIN_JWT_SECRET must differ from JWT_SECRET' });
+    }
     if (e.PUSH_PROVIDER === 'fcm') {
       const issue = (message: string) => ctx.addIssue({ code: 'custom', path: ['FCM_SERVICE_ACCOUNT_B64'], message });
       if (!e.FCM_SERVICE_ACCOUNT_B64) issue('FCM_SERVICE_ACCOUNT_B64 is required when PUSH_PROVIDER=fcm');

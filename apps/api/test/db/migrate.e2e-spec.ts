@@ -50,6 +50,9 @@ const APP_GRANTS: Record<string, string[]> = {
   // Phase 5: global like tenants (owner_tenant_id, not tenant_id: the old-slug lookup is cross-tenant
   // and unauthenticated, so no RLS and not in NOT_SYNCED). A re-hold is DELETE + INSERT, so no UPDATE.
   tenant_slug_history: ['SELECT', 'INSERT', 'DELETE'],
+  // Phase 5: platform admins and their sessions, global (no tenant). Disabled/revoked, never deleted by the app.
+  platform_admins: ['SELECT', 'INSERT', 'UPDATE'],
+  platform_admin_sessions: ['SELECT', 'INSERT', 'UPDATE'],
 };
 /** Tenant tables deliberately outside the change feed. Every other tenant table must be synced. */
 const NOT_SYNCED = ['memberships', 'access_codes', 'family_devices', 'audit_log', 'tenant_sync_state', 'sync_changes', 'sync_commands', 'lesson_aliases',

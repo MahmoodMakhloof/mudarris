@@ -43,8 +43,11 @@ export class TokensService {
     this.secret = env.JWT_SECRET;
   }
 
+  /** Throws on a bad signature/expiry and on any token carrying `typ` (staff tokens never do; admin tokens always do). */
   verifyAccess(token: string): AccessClaims {
-    return verify(token, this.secret, { algorithms: ['HS256'] }) as AccessClaims;
+    const claims = verify(token, this.secret, { algorithms: ['HS256'] });
+    if (typeof claims !== 'object' || claims === null || 'typ' in claims) throw new Error('not a staff access token');
+    return claims as AccessClaims;
   }
 
   /**

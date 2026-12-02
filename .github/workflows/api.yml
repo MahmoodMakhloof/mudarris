@@ -29,6 +29,7 @@ jobs:
       DATABASE_OWNER_URL: postgres://postgres:postgres@localhost:5432/mudarris
       REDIS_URL: redis://localhost:6379
       JWT_SECRET: ci-only-jwt-secret-0123456789abcdef0123456789
+      ADMIN_JWT_SECRET: ci-only-admin-jwt-secret-0123456789abcdef
       CODE_PEPPER: ci-only-code-pepper-0123456789abcdef
       CODE_ENC_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
       FORM_TOKEN_SECRET: ci-only-form-token-secret-0123456789abcdef

@@ -32,6 +32,10 @@ export class JwtGuard implements CanActivate {
     } catch {
       throw apiError(401, 'unauthorized', 'Invalid or expired access token');
     }
+    // Staff tokens never carry `typ`; any token that does (e.g. a platform admin token) is not a staff token.
+    if (typeof claims !== 'object' || claims === null || 'typ' in claims) {
+      throw apiError(401, 'unauthorized', 'Invalid or expired access token');
+    }
     const user = await loadAccessUser(this.db, claims.sub);
     if (!user) throw apiError(401, 'unauthorized', 'Unknown user');
     if (user.status !== 'active') throw apiError(401, 'unauthorized', 'Account is not active');

@@ -18,6 +18,7 @@ if a required one is missing or invalid):
 
 | Variable | Required | Meaning |
 |---|---|---|
+| `ADMIN_JWT_SECRET` | yes, at least 32 chars (`openssl rand -hex 32`), different from `JWT_SECRET` | HS256 key of platform admin access tokens (see "Platform admin"). Never reuse `JWT_SECRET`: the API refuses to boot if they are equal. Compose fails fast (`:?`) if unset. |
 | `FORM_TOKEN_SECRET` | yes, at least 32 chars (`openssl rand -hex 32`) | HMAC key for the public registration form tokens (`GET /public/t/:slug/registration-form`). Compose fails fast (`:?`) if unset. |
 | `TURNSTILE_ENABLED` | no, default `false` | `true` makes `POST /public/t/:slug/registrations` and `POST /auth/signup` require a Cloudflare Turnstile token (`403 captcha_failed` when missing or rejected). |
 | `TURNSTILE_SECRET` | only when `TURNSTILE_ENABLED=true` | Turnstile secret key (from the Cloudflare dashboard) used to verify that token server-side. |
@@ -90,6 +91,47 @@ Both share `AuthService` (same rotation, reuse detection, revocation, login thro
   `WEB_COOKIE_PATH_PREFIX` or the Caddy route. `403 csrf_failed` on every web login: `APP_WEB_URL` differs from the
   site origin (scheme, host and port must match exactly).
 - Tokens are never logged; audit rows (`auth.login`, `auth.token_reused`, `auth.logout`) carry no tokens.
+
+## Platform admin
+
+Platform admins run the whole platform (Phase 5 admin pages). They are not staff and not members of any tenant: own
+tables (`platform_admins`, `platform_admin_sessions`, global, no RLS), own token secret (`ADMIN_JWT_SECRET`), own cookie.
+
+### Create the first admin
+There is no sign-up for admins; create each one with the CLI inside the api image (it reads `DATABASE_URL` and
+`CODE_ENC_KEY` from the api environment and the password from `ADMIN_PASSWORD`, at least 14 chars):
+
+    docker compose -f deploy/docker-compose.yml run --rm -e ADMIN_PASSWORD=… api node dist/admin/create-admin.js you@example.com
+
+It prints exactly two lines, `created you@example.com` and an `otpauth://totp/Mudarris:you@example.com?secret=…&issuer=Mudarris&algorithm=SHA1&digits=6&period=30`
+URI. Scan that URI (or type the `secret`) into an authenticator app now: it is shown once and cannot be read back (the secret
+is stored encrypted, AES-256-GCM under a key derived from `CODE_ENC_KEY`). Do not paste the URI into chat, tickets or logs.
+The password is never printed. Exit code 1 if the email already exists (case-insensitive) or the input is invalid.
+Prefer a leading space or `read -s ADMIN_PASSWORD; export ADMIN_PASSWORD` + `-e ADMIN_PASSWORD` so the password stays out of shell history.
+Local dev: `ADMIN_PASSWORD=… pnpm -C apps/api exec ts-node src/admin/create-admin.ts you@example.com`.
+
+### Routes
+All are `@Public()` for the staff guard and go through the CSRF guard (`x-mudarris-csrf: 1`, `Origin` as for web sessions).
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /admin/auth/login` | `{email, password, totp}` | `200 {accessToken, admin:{id,email}}` + cookie; any failure `401 invalid_credentials` (one message for unknown email, wrong password, wrong/replayed code, disabled admin); 5 attempts / 10 min per IP and per email: `429 rate_limited` |
+| `POST /admin/auth/refresh` | none; reads the cookie | `200 {accessToken}` + rotated cookie, only before the session's absolute expiry (login + 12 h) and while it is not revoked and the admin is active; otherwise `401 unauthorized` + cleared cookie |
+| `POST /admin/auth/logout` | none; reads the cookie | `204` + cleared cookie; revokes the session; idempotent |
+
+- **Cookie:** `mdr_admin_rt=<token>; Max-Age=43200; Path=/api/admin/auth; HttpOnly; Secure; SameSite=Strict` (path from
+  `WEB_COOKIE_PATH_PREFIX`; on refresh Max-Age counts down to the absolute expiry). The session never outlives 12 h: log in again.
+- **Access token:** HS256 under `ADMIN_JWT_SECRET`, claims `{sub, typ:"admin"}`, 10 minutes. Admin routes use
+  `@AdminAuthenticated()` (AdminJwtGuard: `typ === "admin"` and an active admin, re-read per request). The staff guard rejects
+  any token carrying `typ`, and the secrets differ, so neither token works on the other side.
+- **TOTP:** RFC 6238 (SHA-1, 6 digits, 30 s), one step of clock drift either way. A code (and any older step) is accepted
+  once: `totp_last_step` is advanced atomically at login. If an admin's codes are always rejected, check the phone's clock.
+- **Audit:** `admin.login` (actor `admin`, tenant null) on success, `admin.login_failed` (email only) on failure. No
+  password, code, secret or token is ever logged or audited.
+- **Disable an admin** (lost phone, leaver): `update platform_admins set status = 'disabled' where email = '…';` as the
+  owner (`docker compose -f deploy/docker-compose.yml exec postgres psql -U postgres mudarris`). Access tokens stop working
+  at once and refresh fails. To re-enrol a lost authenticator, delete the row as the owner
+  (`delete from platform_admins where email = '…';`, sessions cascade; audit rows keep the id) and run the CLI again.
 
 ## Push and email setup (Phase 2d)
 
@@ -177,6 +219,8 @@ Migrations are forward-only. Roll the code back by checking out the previous tag
 
 ## Rotate secrets
 - `JWT_SECRET`: edit `deploy/.env`, `up -d api`. All access tokens become invalid (users re-login via refresh/login).
+- `ADMIN_JWT_SECRET`: edit `deploy/.env`, `up -d api`. Admin access tokens become invalid; the admin pages refresh with the cookie (sessions survive).
+- `CODE_ENC_KEY` also encrypts the admin TOTP secrets: rotating it breaks every admin's second factor (re-create the admins).
 - `CODE_PEPPER` / `CODE_ENC_KEY`: changing them invalidates existing access codes (hashes/ciphertext); do not rotate without a re-issue plan.
 - `MUDARRIS_APP_PASSWORD` (+ the matching part of `DATABASE_URL`): edit both, run `run --rm migrate` (alters the role), then `up -d api`.
 - Postgres superuser password: `ALTER ROLE` inside psql, then update `POSTGRES_PASSWORD` and `DATABASE_OWNER_URL`.

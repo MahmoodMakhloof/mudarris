@@ -5,6 +5,7 @@ const valid = () => ({
   DATABASE_URL: 'postgres://u:p@localhost:5432/db',
   REDIS_URL: 'redis://localhost:6379',
   JWT_SECRET: 'x'.repeat(32),
+  ADMIN_JWT_SECRET: 'a'.repeat(32),
   CODE_PEPPER: 'p'.repeat(16),
   CODE_ENC_KEY: randomBytes(32).toString('base64'),
   FORM_TOKEN_SECRET: 'f'.repeat(32),
@@ -87,6 +88,13 @@ describe('loadEnv', () => {
 
   it('requires a 32+ char FORM_TOKEN_SECRET', () => {
     expect(() => loadEnv({ ...valid(), FORM_TOKEN_SECRET: 'short' })).toThrow(/FORM_TOKEN_SECRET/);
+  });
+
+  it('requires a 32+ char ADMIN_JWT_SECRET that differs from JWT_SECRET', () => {
+    const rest: Record<string, string | undefined> = { ...valid(), ADMIN_JWT_SECRET: undefined };
+    expect(() => loadEnv(rest)).toThrow(/ADMIN_JWT_SECRET/);
+    expect(() => loadEnv({ ...valid(), ADMIN_JWT_SECRET: 'short' })).toThrow(/ADMIN_JWT_SECRET/);
+    expect(() => loadEnv({ ...valid(), ADMIN_JWT_SECRET: 'x'.repeat(32) })).toThrow(/ADMIN_JWT_SECRET must differ/);
   });
 
   it('API env needs no owner credentials and does not expose them', () => {

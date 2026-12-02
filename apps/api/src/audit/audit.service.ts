@@ -67,6 +67,9 @@ export const AUDIT_ACTIONS = [
   'auth.password_reset_requested',
   'auth.password_reset',
   'retention.pruned',
+  // Phase 5 (platform admin; tenant null, actorType 'admin')
+  'admin.login',
+  'admin.login_failed',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

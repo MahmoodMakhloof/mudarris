@@ -26,6 +26,29 @@ export interface TenantSlugHistoryTable {
   changed_at: Timestamp;
 }
 
+/** Global (no RLS): platform admins, above every tenant (0033). Created by the create-admin CLI. */
+export interface PlatformAdminsTable {
+  id: Uuid;
+  email: string;
+  password_hash: string;
+  /** AES-256-GCM iv(12)|tag(16)|ct under HKDF(CODE_ENC_KEY, 'mudarris-admin-totp'). */
+  totp_secret_enc: Buffer;
+  /** Last TOTP step that logged in (bigint: pg returns a string). */
+  totp_last_step: ColumnType<string, string | number | undefined, string | number>;
+  status: Generated<'active' | 'disabled'>;
+  created_at: Timestamp;
+}
+
+/** Global (no RLS): one row per admin login; only sha256 of the refresh token (0033). */
+export interface PlatformAdminSessionsTable {
+  id: Uuid;
+  admin_id: Uuid;
+  token_hash: Buffer;
+  created_at: Timestamp;
+  absolute_expires_at: RequiredTimestamp;
+  revoked_at: NullableTimestamp;
+}
+
 export interface StaffUsersTable {
   id: Uuid;
   email: string;
@@ -669,6 +692,8 @@ export interface InvoiceAdjustmentsTable {
 export interface DB {
   tenants: TenantsTable;
   tenant_slug_history: TenantSlugHistoryTable;
+  platform_admins: PlatformAdminsTable;
+  platform_admin_sessions: PlatformAdminSessionsTable;
   staff_users: StaffUsersTable;
   memberships: MembershipsTable;
   refresh_tokens: RefreshTokensTable;
