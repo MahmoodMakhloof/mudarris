@@ -9,15 +9,29 @@ const { resetBuckets } = await import('@/lib/revalidate-limit');
 
 const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const jwt = (sub: string) => `${b64({ alg: 'HS256' })}.${b64({ sub, exp: 9999999999 })}.sig`;
-const req = (token: string | null, body?: unknown) =>
+const req = (token: string | null, body?: unknown, ip?: string) =>
   new Request('http://web/web-api/revalidate', {
     method: 'POST',
-    headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), 'content-type': 'application/json' },
+    headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(ip ? { 'x-forwarded-for': ip } : {}), 'content-type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 
 function api(status: number, body: unknown = { slug: 'mr-sami' }) {
   const f = vi.fn(async (_u: string, _i?: RequestInit) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
+  vi.stubGlobal('fetch', f);
+  return f;
+}
+
+/** /profile answers `profile`; /public/t/<slug> answers `pub[slug]` (or fails with 503 when `pub` is a string 'fail'). */
+function apiFull(profile: { slug: string }, pub: Record<string, unknown> | 'fail' = {}) {
+  const f = vi.fn(async (u: string, _i?: RequestInit) => {
+    const url = String(u);
+    if (url.endsWith('/profile')) return new Response(JSON.stringify(profile), { status: 200 });
+    if (pub === 'fail') throw new Error('down');
+    const m = /\/public\/t\/([^/?]+)$/.exec(url);
+    const body = m ? pub[m[1]!] : undefined;
+    return body ? new Response(JSON.stringify(body), { status: 200 }) : new Response('{}', { status: 404 });
+  });
   vi.stubGlobal('fetch', f);
   return f;
 }
@@ -40,13 +54,42 @@ describe('POST /web-api/revalidate', () => {
     expect(revalidatePath).toHaveBeenCalledWith('/mr-sami');
   });
 
-  it('also revalidates a valid previous slug after a rename, and ignores an invalid one', async () => {
-    api(200, { slug: 'new-name' });
+  it('revalidates previous only when the API says it now redirects to the caller slug', async () => {
+    const f = apiFull({ slug: 'new-name' }, { 'old-name': { kind: 'moved', slug: 'new-name' } });
     await route.POST(req(jwt('u1'), { previous: 'old-name' }));
     expect(revalidateTag.mock.calls.map((c) => c[0])).toEqual(['teacher:new-name', 'teacher:old-name']);
+    expect(f.mock.calls.some((c) => /\/public\/t\/old-name$/.test(String(c[0])))).toBe(true);
     revalidateTag.mockReset();
+    f.mockClear();
     await route.POST(req(jwt('u1'), { previous: '../x' }));
     expect(revalidateTag.mock.calls.map((c) => c[0])).toEqual(['teacher:new-name']);
+    expect(f.mock.calls).toHaveLength(1);
+  });
+
+  it("ignores a previous that is another teacher's live page or redirects elsewhere", async () => {
+    apiFull({ slug: 'mine' }, { victim: { kind: 'page', slug: 'victim' }, other: { kind: 'moved', slug: 'someone-else' } });
+    for (const previous of ['victim', 'other', 'unknown']) {
+      revalidateTag.mockReset();
+      const res = await route.POST(req(jwt('u1'), { previous }, `9.9.9.${previous.length}`));
+      expect(res.status).toBe(200);
+      expect(revalidateTag.mock.calls.map((c) => c[0])).toEqual(['teacher:mine']);
+    }
+  });
+
+  it('ignores previous when the check fails upstream, still revalidating the own slug', async () => {
+    apiFull({ slug: 'mine' }, 'fail');
+    const res = await route.POST(req(jwt('u1'), { previous: 'old-name' }));
+    expect(res.status).toBe(200);
+    expect(revalidateTag.mock.calls.map((c) => c[0])).toEqual(['teacher:mine']);
+  });
+
+  it('limits per client IP before any upstream call: forged tokens get 429 after 30, with no extra fetches', async () => {
+    const f = api(401, { error: { code: 'unauthorized' } });
+    for (let i = 0; i < 30; i++) expect((await route.POST(req(jwt('forged' + i), undefined, '1.2.3.4, 10.0.0.1'))).status).toBe(401);
+    const calls = f.mock.calls.length;
+    expect((await route.POST(req(jwt('forged-x'), undefined, '1.2.3.4'))).status).toBe(429);
+    expect(f.mock.calls.length).toBe(calls);
+    expect((await route.POST(req(jwt('forged-y'), undefined, '5.6.7.8'))).status).toBe(401);
   });
 
   it('401 without a token, and 401 when the API says 401 (nothing revalidated)', async () => {
@@ -57,10 +100,11 @@ describe('POST /web-api/revalidate', () => {
     expect(revalidateTag).not.toHaveBeenCalled();
   });
 
-  it('allows 10 calls a minute per sub, the 11th is 429; another sub is unaffected', async () => {
+  it('allows 10 calls a minute per verified teacher, the 11th is 429; another teacher is unaffected', async () => {
     api(200);
     for (let i = 0; i < 10; i++) expect((await route.POST(req(jwt('u1')))).status).toBe(200);
     expect((await route.POST(req(jwt('u1')))).status).toBe(429);
+    api(200, { slug: 'other-teacher' });
     expect((await route.POST(req(jwt('u2')))).status).toBe(200);
   });
 
