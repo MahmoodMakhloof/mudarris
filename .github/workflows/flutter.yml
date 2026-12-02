@@ -1,0 +1,67 @@
+name: flutter
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  api-dart:
+    runs-on: ubuntu-latest
+    if: hashFiles('packages/mudarris_api/pubspec.yaml') != ''
+    defaults:
+      run:
+        working-directory: packages/mudarris_api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.38.9
+          cache: true
+      - run: dart pub get
+      - run: dart analyze
+      - run: dart test
+  kit:
+    runs-on: ubuntu-latest
+    if: hashFiles('packages/mudarris_kit/pubspec.yaml') != ''
+    defaults:
+      run:
+        working-directory: packages/mudarris_kit
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.38.9
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+  teacher:
+    runs-on: ubuntu-latest
+    if: hashFiles('apps/teacher/pubspec.yaml') != ''
+    defaults:
+      run:
+        working-directory: apps/teacher
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.38.9
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+  family:
+    runs-on: ubuntu-latest
+    if: hashFiles('apps/family/pubspec.yaml') != ''
+    defaults:
+      run:
+        working-directory: apps/family
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.38.9
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test

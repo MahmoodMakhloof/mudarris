@@ -1,0 +1,14 @@
+/// Masks secrets before anything is logged or shown.
+String redact(String s) {
+  return s
+      .replaceAllMapped(RegExp(r'(Bearer\s+)\S+', caseSensitive: false),
+          (m) => '${m[1]}***')
+      .replaceAllMapped(
+          RegExp(r'(Family\s+)\S+', caseSensitive: false), (m) => '${m[1]}***')
+      .replaceAllMapped(
+          RegExp(r'''("?refreshToken"?\s*[:=]\s*"?)[^"\s,}&]+''',
+              caseSensitive: false),
+          (m) => '${m[1]}***')
+      .replaceAll(RegExp(r'(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])'), '***')
+      .replaceAll(RegExp(r'(?<![A-Za-z0-9])[A-Za-z0-9]{12}(?![A-Za-z0-9])'), '***');
+}

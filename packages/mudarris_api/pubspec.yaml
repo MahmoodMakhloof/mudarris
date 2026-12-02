@@ -1,0 +1,11 @@
+name: mudarris_api
+description: Pure-Dart client types and helpers for the Mudarris NestJS API (shared by the Teacher and Family apps).
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.10.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0

@@ -11,3 +11,10 @@ deploy/backup/.tmp.*
 
 # generated token outputs are committed (pnpm -r check diffs them)
 !packages/tokens/dist/
+**/.dart_tool/
+**/build/
+*.jks
+*.keystore
+**/android/key.properties
+**/google-services.json
+**/android/local.properties
