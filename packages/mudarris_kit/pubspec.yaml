@@ -1,0 +1,26 @@
+name: mudarris_kit
+description: App-level Mudarris widgets built on mudarris_design that need mudarris_api types (amounts, digit-normalising fields, status pills, branding accents).
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.10.0
+  flutter: ">=3.38.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  mudarris_api:
+    path: ../mudarris_api
+  mudarris_design:
+    path: ../mudarris_design
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
