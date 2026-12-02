@@ -30,7 +30,7 @@ describe('students', () => {
   const http = () => request(app.getHttpServer());
   const bearer = (t: string) => ({ Authorization: `Bearer ${t}` });
   async function signup(email: string) {
-    const r = await http().post('/auth/signup').send({ email, password: 'secret123', displayName: 'Owner', teacherName: 'T' });
+    const r = await http().post('/auth/signup').send({ email, password: 'secret123', displayName: 'Owner', teacherName: 'T' , acceptTerms: true });
     return r.body as { accessToken: string; tenant: { id: string } };
   }
 

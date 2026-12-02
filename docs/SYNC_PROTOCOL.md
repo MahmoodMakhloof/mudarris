@@ -1513,7 +1513,8 @@ the teacher through the `pending_registrations` feed entity.
 
 `GET /public/t/:slug/registration-form` returns
 `{ "formToken": "...", "gradeYears": [grade keys offered], "exemptionReasons": [{key,label}], "turnstileSiteKeyRequired": bool }`.
-`404 not_found` if the slug is unknown or `registrationOpen` is false.
+`404 not_found` if the slug is unknown, `registrationOpen` is false or the tenant is suspended (both routes; the
+answer is the same, so a suspension is not visible from outside).
 
 `POST /public/t/:slug/registrations` (HTTP **202**, `{ "status": "received" }`) with body:
 

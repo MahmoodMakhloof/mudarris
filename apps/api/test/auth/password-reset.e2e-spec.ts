@@ -48,7 +48,7 @@ describe('staff password reset', () => {
   const confirm = (token: string, newPassword: string, ip = `10.1.${Math.floor(++ipSeq / 250)}.${ipSeq % 250}`) =>
     http().post('/auth/password-reset/confirm').set('X-Forwarded-For', ip).send({ token, newPassword });
   const signup = async (mail = 'ahmed@mail.com', password = 'secret123') => {
-    const res = await http().post('/auth/signup').send({ email: mail, password, displayName: 'Ahmed', teacherName: 'Mr Ahmed' });
+    const res = await http().post('/auth/signup').send({ email: mail, password, displayName: 'Ahmed', teacherName: 'Mr Ahmed' , acceptTerms: true });
     expect(res.status).toBe(201);
     return res.body as { accessToken: string; refreshToken: string; user: { id: string }; tenant: { id: string } };
   };

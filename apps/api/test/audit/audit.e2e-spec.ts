@@ -40,7 +40,7 @@ describe('audit log', () => {
   it('records signup, failed login, login in order with actor ids', async () => {
     const su = await http()
       .post('/auth/signup')
-      .send({ email: 'ahmed@mail.com', password: 'secret123', displayName: 'Ahmed', teacherName: 'Mr Ahmed' })
+      .send({ email: 'ahmed@mail.com', password: 'secret123', displayName: 'Ahmed', teacherName: 'Mr Ahmed' , acceptTerms: true })
       .expect(201);
     await http().post('/auth/login').send({ email: ' Ahmed@Mail.com', password: 'wrongpass1' }).expect(401);
     await http().post('/auth/login').send({ email: 'ahmed@mail.com', password: 'secret123' }).expect(200);
@@ -60,7 +60,7 @@ describe('audit log', () => {
   it('records password_changed (only on success) and logout with tenant and actor', async () => {
     const su = await http()
       .post('/auth/signup')
-      .send({ email: 'a@mail.com', password: 'secret123', displayName: 'A', teacherName: 'T' })
+      .send({ email: 'a@mail.com', password: 'secret123', displayName: 'A', teacherName: 'T' , acceptTerms: true })
       .expect(201);
     const auth = { Authorization: `Bearer ${su.body.accessToken}` };
     const body = { newPassword: 'brandnew123', refreshToken: su.body.refreshToken };
@@ -82,7 +82,7 @@ describe('audit log', () => {
   it('records token_reused for the owner tenant even though the request 401s', async () => {
     const su = await http()
       .post('/auth/signup')
-      .send({ email: 'a@mail.com', password: 'secret123', displayName: 'A', teacherName: 'T' })
+      .send({ email: 'a@mail.com', password: 'secret123', displayName: 'A', teacherName: 'T' , acceptTerms: true })
       .expect(201);
     const old = su.body.refreshToken;
     await http().post('/auth/refresh').send({ refreshToken: old }).expect(200);

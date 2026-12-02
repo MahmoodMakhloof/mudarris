@@ -40,7 +40,7 @@ describe('staff auth', () => {
 
   const http = () => request(app.getHttpServer());
   const signup = (email = 'ahmed@mail.com', password = 'secret123') =>
-    http().post('/auth/signup').send({ email, password, displayName: 'Ahmed', teacherName: 'Mr Ahmed' });
+    http().post('/auth/signup').send({ email, password, displayName: 'Ahmed', teacherName: 'Mr Ahmed' , acceptTerms: true });
   const login = (email: string, password: string) =>
     http().post('/auth/login').send({ email, password, deviceName: 'test' });
 

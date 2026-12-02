@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Kysely, Selectable, sql, Transaction } from 'kysely';
+import { z } from 'zod';
 import { AuditService } from '../audit/audit.service';
 import { apiError } from '../common/api-error';
 import { KYSELY } from '../db/kysely';
@@ -11,6 +12,11 @@ import RESERVED from './reserved-slugs.json';
 export const RESERVED_SLUGS: readonly string[] = RESERVED;
 /** 3-32 lowercase letters, digits or hyphens, not starting or ending with a hyphen. */
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/;
+/** The slug field rule shared by PUT /profile/slug and POST /auth/signup: format, then the reserved list. */
+export const slugRule = z
+  .string()
+  .regex(SLUG_RE, 'must be 3-32 lowercase letters, digits or hyphens, not starting or ending with a hyphen')
+  .refine((s) => !RESERVED_SLUGS.includes(s), 'this address is reserved');
 /** Days an old slug stays reserved for its previous owner after a rename. */
 export const SLUG_HOLD_DAYS = 90;
 
@@ -26,6 +32,13 @@ export type SlugUnavailableReason = 'invalid' | 'reserved' | 'taken';
  *
  * The tenants update runs first: a concurrent rename away from `slug` holds the unique index
  * until it commits, so the history check below (a fresh READ COMMITTED snapshot) sees its row.
+ *
+ * Caller contract:
+ * - trx must run at READ COMMITTED (the default; never REPEATABLE READ or SERIALIZABLE), or the
+ *   history check reads a stale snapshot and a concurrent rename's hold can be missed.
+ * - On throw, let the error propagate out of the transaction callback so the whole trx aborts.
+ *   Never catch-and-continue: the throw can follow a unique violation (the trx is already
+ *   aborted) or a history DELETE that must be rolled back so another tenant's hold survives.
  */
 export async function claimSlug(trx: Transaction<DB>, tenantId: string, slug: string): Promise<{ before: string | null }> {
   const { slug: before } = await trx.selectFrom('tenants').select('slug').where('id', '=', tenantId).forUpdate().executeTakeFirstOrThrow();

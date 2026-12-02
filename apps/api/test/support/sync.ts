@@ -14,7 +14,7 @@ export async function signupTeacher(
   const r = await request(app.getHttpServer())
     .post('/auth/signup')
     .set(headers)
-    .send({ email, password: 'secret123', displayName: 'Owner', teacherName: 'Teacher' });
+    .send({ email, password: 'secret123', displayName: 'Owner', teacherName: 'Teacher' , acceptTerms: true });
   if (r.status !== 201) throw new Error(`signupTeacher failed: ${r.status} ${JSON.stringify(r.body)}`);
   return { accessToken: r.body.accessToken, tenantId: r.body.tenant.id, userId: r.body.user.id };
 }

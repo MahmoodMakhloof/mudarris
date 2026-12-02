@@ -68,7 +68,7 @@ describe('staff & permissions', () => {
   const bearer = (t: string) => ({ Authorization: `Bearer ${t}` });
 
   async function signup(email: string) {
-    const r = await http().post('/auth/signup').send({ email, password: 'secret123', displayName: 'Owner', teacherName: 'T' });
+    const r = await http().post('/auth/signup').send({ email, password: 'secret123', displayName: 'Owner', teacherName: 'T' , acceptTerms: true });
     expect(r.status).toBe(201);
     return r.body as { accessToken: string; refreshToken: string; user: { id: string }; tenant: { id: string } };
   }

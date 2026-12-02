@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Smoke test: ./deploy/smoke.sh <base-url>   e.g. http://localhost or https://api.mudarris.online
+# With SMOKE_EMAIL and SMOKE_PASSWORD set, the signup step is skipped and the run logs in as that pre-created
+# smoke tenant's owner (needed in production: Turnstile blocks scripted signup). See docs/RUNBOOK.md.
 set -uo pipefail
 BASE="${1:?usage: smoke.sh <base-url>}"
 BASE="${BASE%/}"
@@ -19,16 +21,21 @@ call() {
 }
 
 RUN="$(date +%s)-$RANDOM"
-EMAIL="smoke+$RUN@example.com"
-PASS="Smoke-pass-$RUN"
 J=(-H 'content-type: application/json')
 
 call "health" 200 "$BASE/health" || exit 1
 
-call "signup" 201 "${J[@]}" -X POST "$BASE/auth/signup" \
-  -d "$(jq -nc --arg e "$EMAIL" --arg p "$PASS" '{email:$e,password:$p,displayName:"Smoke Owner",teacherName:"Smoke Teacher"}')" || exit 1
-SIGNUP_TOKEN=$(jq -r .accessToken <<<"$BODY")
-[ -n "$SIGNUP_TOKEN" ] && [ "$SIGNUP_TOKEN" != null ] || { bad "signup token" "missing accessToken"; exit 1; }
+if [ -n "${SMOKE_EMAIL:-}" ] && [ -n "${SMOKE_PASSWORD:-}" ]; then
+  EMAIL="$SMOKE_EMAIL"; PASS="$SMOKE_PASSWORD"
+  echo "SKIP signup (SMOKE_EMAIL set: using the pre-created smoke tenant)"
+else
+  EMAIL="smoke+$RUN@example.com"
+  PASS="Smoke-pass-$RUN"
+  call "signup" 201 "${J[@]}" -X POST "$BASE/auth/signup" \
+    -d "$(jq -nc --arg e "$EMAIL" --arg p "$PASS" '{email:$e,password:$p,displayName:"Smoke Owner",teacherName:"Smoke Teacher",acceptTerms:true}')" || exit 1
+  SIGNUP_TOKEN=$(jq -r .accessToken <<<"$BODY")
+  [ -n "$SIGNUP_TOKEN" ] && [ "$SIGNUP_TOKEN" != null ] || { bad "signup token" "missing accessToken"; exit 1; }
+fi
 
 call "login" 200 "${J[@]}" -X POST "$BASE/auth/login" \
   -d "$(jq -nc --arg e "$EMAIL" --arg p "$PASS" '{email:$e,password:$p,deviceName:"smoke"}')" || exit 1
@@ -54,6 +61,9 @@ call "family me" 200 -H "authorization: Family $DEV" "$BASE/family/me" || exit 1
 # The smoke student has no group (unbillable month): the payment is never refused, it lands on a 0.00 invoice
 # and becomes student credit.
 MONTH=$(date -u +%Y-%m)
+# A reused smoke tenant already has this month's money: compare against the report taken before the payment.
+call "reports/money (before)" 200 "${AUTH[@]}" "$BASE/reports/money?month=$MONTH" || exit 1
+CREDIT0=$(jq -r '.creditTotal' <<<"$BODY"); INV0=$(jq -r '.counts.invoices' <<<"$BODY")
 CMD_ID=$(uuidgen 2>/dev/null | tr 'A-Z' 'a-z' || cat /proc/sys/kernel/random/uuid)
 NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 call "payment.record" 200 "${J[@]}" "${AUTH[@]}" -X POST "$BASE/sync/commands" \
@@ -62,8 +72,9 @@ call "payment.record" 200 "${J[@]}" "${AUTH[@]}" -X POST "$BASE/sync/commands" \
 [ "$(jq -r '.results[0].status' <<<"$BODY")" = applied ] || bad "payment.record applied" "$BODY"
 
 call "reports/money" 200 "${AUTH[@]}" "$BASE/reports/money?month=$MONTH" || exit 1
-[ "$(jq -r '.creditTotal' <<<"$BODY")" = "100.00" ] && [ "$(jq -r '.counts.invoices' <<<"$BODY")" = 1 ] \
-  || bad "reports/money values" "want creditTotal 100.00 and 1 invoice: $BODY"
+jq -e --arg c "$CREDIT0" --arg i "$INV0" \
+  '((.creditTotal | tonumber) - ($c | tonumber) - 100 | fabs) < 0.001 and .counts.invoices == (($i | tonumber) + 1)' \
+  <<<"$BODY" >/dev/null || bad "reports/money values" "want creditTotal +100.00 and +1 invoice over ($CREDIT0, $INV0): $BODY"
 
 # Exams (Phase 2c): a group and an exam through sync commands; an exam with no questions has no questions file (404),
 # its results summary is empty, and the family exams list answers.

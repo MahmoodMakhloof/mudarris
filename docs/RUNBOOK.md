@@ -8,7 +8,8 @@ Stack (`deploy/docker-compose.yml`): postgres:17, redis:7, a one-shot `migrate` 
 2. `cp deploy/.env.example deploy/.env`, fill every `change-me` value (`openssl rand -hex 32`; `CODE_ENC_KEY` = `openssl rand -base64 32`).
    `MUDARRIS_APP_PASSWORD` must equal the password inside `DATABASE_URL`. Keep `TRUST_PROXY=1`.
 3. `docker compose -f deploy/docker-compose.yml up -d --build` (postgres -> migrate -> api -> caddy; api starts only if migrate succeeded).
-4. `deploy/smoke.sh https://api.mudarris.online` must end with `SMOKE PASSED`.
+4. `deploy/smoke.sh https://api.mudarris.online` must end with `SMOKE PASSED`. With `TURNSTILE_ENABLED=true` run it as the
+   pre-created smoke tenant (see "Production smoke tenant" below), since Turnstile blocks a scripted signup.
 5. Add the nightly backup (below).
 
 ### API environment (public registration)
@@ -18,7 +19,7 @@ if a required one is missing or invalid):
 | Variable | Required | Meaning |
 |---|---|---|
 | `FORM_TOKEN_SECRET` | yes, at least 32 chars (`openssl rand -hex 32`) | HMAC key for the public registration form tokens (`GET /public/t/:slug/registration-form`). Compose fails fast (`:?`) if unset. |
-| `TURNSTILE_ENABLED` | no, default `false` | `true` makes `POST /public/t/:slug/registrations` require a Cloudflare Turnstile token. |
+| `TURNSTILE_ENABLED` | no, default `false` | `true` makes `POST /public/t/:slug/registrations` and `POST /auth/signup` require a Cloudflare Turnstile token (`403 captcha_failed` when missing or rejected). |
 | `TURNSTILE_SECRET` | only when `TURNSTILE_ENABLED=true` | Turnstile secret key (from the Cloudflare dashboard) used to verify that token server-side. |
 | `INVOICE_JOB_ENABLED` | no, default `true` | Runs the monthly invoice job inside the API process (first run 30 s after boot, then every interval). |
 | `INVOICE_JOB_INTERVAL_MS` | no, default `3600000` (hourly), at least `60000` | How often the invoice job runs. |
@@ -44,6 +45,21 @@ NOTHING`), only redundant; one process never overlaps itself. A failing tenant i
 retries it. To stop it, set `INVOICE_JOB_ENABLED=false` and restart the api.
 
 Local run without TLS: set `API_DOMAIN=http://localhost`, `HTTP_PORT=8080` in `deploy/.env`, then `deploy/smoke.sh http://localhost:8080`.
+
+### Production smoke tenant
+`POST /auth/signup` requires `acceptTerms: true` and, when `TURNSTILE_ENABLED=true`, a Turnstile token that a script
+cannot obtain. So the production smoke logs in as a dedicated, pre-created smoke tenant instead of signing up:
+
+1. Once, sign up through the web sign-up page (it solves Turnstile) with a dedicated address, e.g.
+   `smoke@mudarris.online`, a long random password (`openssl rand -base64 24`) and teacher name `Smoke Test`.
+   Leave its slug empty, so it has no public page. Keep the credentials in the password manager.
+2. Each run: `SMOKE_EMAIL=smoke@mudarris.online SMOKE_PASSWORD='...' deploy/smoke.sh https://api.mudarris.online`.
+   The script prints `SKIP signup`, logs in with those credentials and runs every other check; it must end with
+   `SMOKE PASSED`. Money checks compare against the report read before the payment, so the tenant can be reused.
+3. The smoke tenant collects a student, a group and an exam per run. That is expected; it is never a real teacher.
+
+Without `SMOKE_EMAIL`/`SMOKE_PASSWORD` the script signs up a fresh tenant (`acceptTerms:true`, no Turnstile token),
+which only works where `TURNSTILE_ENABLED=false` (local compose, staging).
 
 ## Push and email setup (Phase 2d)
 
@@ -101,7 +117,9 @@ As the database owner (the app role is subject to RLS and sees one tenant at mos
 - [ ] `PUSH_PROVIDER=fcm` and `FCM_SERVICE_ACCOUNT_B64` set; one manual push to a test Android device recorded below.
 - [ ] `EMAIL_PROVIDER=resend`, domain `mudarris.online` verified (SPF, DKIM), **Resend click tracking OFF**.
 - [ ] `APP_WEB_URL` is the https web origin; the `/reset-password` page meets the requirements above.
-- [ ] `smoke.sh` ends with `SMOKE PASSED` (includes the password-reset request check).
+- [ ] `smoke.sh` ends with `SMOKE PASSED` (includes the password-reset request check). In production run it as the
+      smoke tenant (`SMOKE_EMAIL`/`SMOKE_PASSWORD`); the Phase 5 signup changes to the script were only checked
+      statically (`bash -n`), so the first VPS run is their real test.
 - [ ] No `*_ENABLED=false` left over from debugging (`PUSH_WORKER_ENABLED`, `SUMMARY_JOB_ENABLED`, `RETENTION_JOB_ENABLED`).
 
 ## Deploy an update / migrate

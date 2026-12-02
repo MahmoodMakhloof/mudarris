@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { parseBody } from '../common/validate';
+import { slugRule } from '../settings/profile.service';
 import { AuthService } from './auth.service';
 import { AuthenticatedOnly } from '../permissions/require-permission.decorator';
 import { AllowMustChangePassword } from './jwt.guard';
@@ -21,6 +22,12 @@ const signupSchema = z.object({
   password: z.string().min(8).max(200),
   displayName: name,
   teacherName: name,
+  /** Terms acceptance is a sign-up rule: only the literal true passes. */
+  acceptTerms: z.literal(true),
+  /** Optional page address, same rule as PUT /profile/slug. */
+  slug: slugRule.optional(),
+  /** Required (and verified) only when TURNSTILE_ENABLED. */
+  turnstileToken: z.string().max(4096).optional(),
 });
 const loginSchema = z.object({ email, password: z.string().min(1).max(200), deviceName });
 const tokenSchema = z.object({ refreshToken: z.string().min(1).max(200) });
@@ -39,8 +46,12 @@ export class AuthController {
   @Public()
   @Post('signup')
   @UseGuards(SignupThrottleGuard)
-  signup(@Body() body: unknown) {
-    return this.auth.signup(parseBody(signupSchema, body));
+  signup(@Body() body: unknown, @Req() req: { ip?: string }) {
+    const b = parseBody(signupSchema, body);
+    return this.auth.signup(
+      { email: b.email, password: b.password, displayName: b.displayName, teacherName: b.teacherName, slug: b.slug },
+      { turnstileToken: b.turnstileToken, ip: req.ip ?? 'unknown' },
+    );
   }
 
   @Public()

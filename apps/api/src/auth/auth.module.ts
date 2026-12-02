@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { CLOCK } from '../common/clock';
 import { EmailModule } from '../email/email.module';
+import { CloudflareTurnstileVerifier, TURNSTILE_VERIFIER } from '../registrations/turnstile';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { ChangePasswordThrottleGuard } from './change-password-throttle.guard';
@@ -24,6 +25,7 @@ import { TokensService } from './tokens';
     PasswordResetRequestThrottleGuard,
     PasswordResetConfirmThrottleGuard,
     { provide: CLOCK, useValue: () => Date.now() },
+    { provide: TURNSTILE_VERIFIER, useClass: CloudflareTurnstileVerifier },
   ],
   exports: [TokensService],
 })

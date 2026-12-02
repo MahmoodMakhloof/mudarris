@@ -48,7 +48,7 @@ describe('access codes & family devices', () => {
   const family = (t: string) => ({ Authorization: `Family ${t}` });
 
   async function signup(email: string) {
-    const r = await http().post('/auth/signup').send({ email, password: 'secret123', displayName: 'Owner', teacherName: 'Mr T' });
+    const r = await http().post('/auth/signup').send({ email, password: 'secret123', displayName: 'Owner', teacherName: 'Mr T' , acceptTerms: true });
     return r.body as { accessToken: string; tenant: { id: string } };
   }
   async function student(token: string, name = 'Omar') {
