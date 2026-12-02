@@ -10,6 +10,7 @@ import 'package:mudarris_teacher/features/auth/login_page.dart';
 import 'package:mudarris_teacher/features/auth/pin_lock_page.dart';
 
 import '../support/fake_auth_cubit.dart';
+import '../support/fake_profile.dart';
 import '../support/fake_sync.dart';
 
 void main() {
@@ -207,8 +208,82 @@ void main() {
       expect(location(), '/more/exams');
     });
 
+    group('nested /more/settings/* match by section prefix', () {
+      const nested = [
+        'profile',
+        'teaching',
+        'billing',
+        'exemptions',
+        'notifications',
+        'links',
+        'lan',
+      ];
+
+      testWidgets('a cashier is sent to /more from every nested page', (
+        tester,
+      ) async {
+        await pump(tester, readyAs('cashier', ['collect_payments']));
+        for (final n in nested) {
+          router.go('/more/settings/$n');
+          await tester.pumpAndSettle();
+          expect(location(), '/more', reason: n);
+        }
+      });
+
+      testWidgets('a holder of manage_settings may open each nested page', (
+        tester,
+      ) async {
+        await pump(tester, readyAs('assistant', ['manage_settings']));
+        for (final n in nested) {
+          router.go('/more/settings/$n');
+          await tester.pumpAndSettle();
+          expect(location(), '/more/settings/$n', reason: n);
+        }
+      });
+
+      testWidgets('an unknown nested page goes to its section', (tester) async {
+        await pump(tester, readyAs('owner'));
+        router.go('/more/settings/nonsense');
+        await tester.pumpAndSettle();
+        expect(location(), '/more/settings');
+      });
+
+      testWidgets('a prefix lookalike is not the settings section', (
+        tester,
+      ) async {
+        await pump(tester, readyAs('owner'));
+        router.go('/more/settingsX');
+        await tester.pumpAndSettle();
+        expect(location(), '/more');
+      });
+    });
+
     test('no claims fails closed', () {
       expect(authRedirect(const AuthSignedOut(), '/more/exams'), '/login');
+    });
+  });
+
+  group('first-run onboarding in the shell', () {
+    testWidgets('an owner with no subjects is shown onboarding on /home', (
+      tester,
+    ) async {
+      auth = FakeAuthCubit(readyAs('owner'));
+      router = buildRouter(auth: auth);
+      final sync = FakeSyncAccess()
+        ..profile = FakeProfileAccess(profileJson(subjects: const []));
+      await tester.pumpWidget(TeacherApp(router: router, auth: auth, sync: sync));
+      await tester.pumpAndSettle();
+      expect(find.text('الخطوة 1 من 3'), findsOneWidget);
+    });
+
+    testWidgets('with subjects the shell shows', (tester) async {
+      auth = FakeAuthCubit(readyAs('owner'));
+      router = buildRouter(auth: auth);
+      final sync = FakeSyncAccess()..profile = FakeProfileAccess(profileJson());
+      await tester.pumpWidget(TeacherApp(router: router, auth: auth, sync: sync));
+      await tester.pumpAndSettle();
+      expect(find.text('الخطوة 1 من 3'), findsNothing);
+      expect(find.byType(MdBottomNav), findsOneWidget);
     });
   });
 

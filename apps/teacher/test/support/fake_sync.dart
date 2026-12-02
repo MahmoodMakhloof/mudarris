@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:mudarris_teacher/app/sync_host.dart';
+import 'package:mudarris_teacher/data/repos/profile_repository.dart';
 import 'package:mudarris_teacher/data/sync/sync_engine.dart';
 import 'package:mudarris_teacher/features/shell/recovery_notice.dart';
 import 'package:mudarris_teacher/features/sync/sync_controls.dart';
@@ -92,6 +93,8 @@ class FakeSyncAccess implements SyncAccess {
 
   @override
   SyncControls? controls;
+  @override
+  ProfileAccess? profile;
   int paused = 0;
   int resumed = 0;
 

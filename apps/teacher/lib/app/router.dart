@@ -6,12 +6,22 @@ import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
+import '../data/repos/profile_repository.dart';
 import '../features/auth/auth_cubit.dart';
 import '../features/auth/change_password_page.dart';
 import '../features/auth/forgot_password_page.dart';
 import '../features/auth/login_page.dart';
 import '../features/auth/pin_lock_page.dart';
 import '../features/auth/signup_page.dart';
+import '../features/onboarding/onboarding_flow.dart';
+import '../features/settings/billing_rules_page.dart';
+import '../features/settings/exemption_reasons_page.dart';
+import '../features/settings/lan_exam_settings_page.dart';
+import '../features/settings/links_page.dart';
+import '../features/settings/notifications_settings_page.dart';
+import '../features/settings/profile_settings_page.dart';
+import '../features/settings/settings_page.dart';
+import '../features/settings/teaching_settings_page.dart';
 import '../features/shell/more_page.dart';
 import '../features/shell/shell_page.dart';
 import '../features/sync/sync_status_page.dart';
@@ -52,15 +62,26 @@ String? authRedirect(AuthState state, String location) {
   return target == location ? null : target;
 }
 
-/// `/more/<section>` needs its entry's permission; an unknown section or a missing
-/// permission goes back to `/more` (fails closed). Null for any other location.
+/// `/more/<section>` and every page nested under it need the section entry's
+/// permission (matched by section prefix, so `/more/settings/billing` is held to
+/// `manage_settings`); an unknown section or a missing permission goes back to
+/// `/more` (fails closed). An unknown page nested in a known section goes to the
+/// section's own page. Null for any other location.
 String? _moreRedirect(Claims claims, String location) {
   if (!location.startsWith('/more/')) return null;
-  final entry = kMoreEntries.where((e) => e.route == location);
+  final entry = kMoreEntries.where(
+    (e) => location == e.route || location.startsWith('${e.route}/'),
+  );
   if (entry.isEmpty) return '/more';
-  final perm = entry.first.perm;
-  if (perm == null || PermissionSet.fromClaims(claims).has(perm)) return null;
-  return '/more';
+  final section = entry.first;
+  final perm = section.perm;
+  if (perm != null && !PermissionSet.fromClaims(claims).has(perm)) {
+    return '/more';
+  }
+  if (location != section.route && !kSettingsRoutes.contains(location)) {
+    return section.route;
+  }
+  return null;
 }
 
 /// Re-runs the router's redirect on every auth state change.
@@ -126,10 +147,13 @@ GoRouter buildRouter({required AuthCubit auth}) {
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) {
           final services = AppServices.of(context);
-          return ShellPage(
-            navigationShell: shell,
-            sync: services.sync,
-            recovery: services.recovery,
+          return OnboardingGate(
+            profile: services.sync?.profile,
+            child: ShellPage(
+              navigationShell: shell,
+              sync: services.sync,
+              recovery: services.recovery,
+            ),
           );
         },
         branches: [
@@ -144,6 +168,46 @@ GoRouter buildRouter({required AuthCubit auth}) {
                 builder: (context, state) => const MorePage(),
                 routes: [
                   GoRoute(
+                    path: 'settings',
+                    builder: (context, state) => SettingsPage(
+                      onOpen: (route) => context.push(route),
+                    ),
+                    routes: [
+                      _settingsRoute(
+                        'profile',
+                        (p) => ProfileSettingsPage(profile: p),
+                      ),
+                      _settingsRoute(
+                        'teaching',
+                        (p) => TeachingSettingsPage(profile: p),
+                      ),
+                      _settingsRoute(
+                        'billing',
+                        (p) => BillingRulesPage(profile: p),
+                      ),
+                      _settingsRoute(
+                        'exemptions',
+                        (p) => ExemptionReasonsPage(profile: p),
+                      ),
+                      _settingsRoute(
+                        'notifications',
+                        (p) => NotificationsSettingsPage(profile: p),
+                      ),
+                      _settingsRoute('links', (p) => LinksPage(profile: p)),
+                      GoRoute(
+                        path: 'lan',
+                        builder: (context, state) {
+                          final api = AppServices.of(context).examFiles;
+                          return LanExamSettingsPage(
+                            source: api == null
+                                ? null
+                                : ExamFilesLanSecretSource(api),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                  GoRoute(
                     path: ':section',
                     builder: (context, state) => const _ComingSoon(),
                   ),
@@ -156,6 +220,18 @@ GoRouter buildRouter({required AuthCubit auth}) {
     ],
   );
 }
+
+/// A settings page that needs the profile of the current session.
+GoRoute _settingsRoute(
+  String path,
+  Widget Function(ProfileAccess profile) page,
+) => GoRoute(
+  path: path,
+  builder: (context, state) {
+    final profile = AppServices.of(context).sync?.profile;
+    return profile == null ? const _SyncUnavailable() : page(profile);
+  },
+);
 
 StatefulShellBranch _tab(String path) => StatefulShellBranch(
   routes: [

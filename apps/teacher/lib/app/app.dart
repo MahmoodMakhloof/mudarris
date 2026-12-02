@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
+import '../data/repos/profile_repository.dart';
 import '../features/auth/auth_cubit.dart';
 import '../features/shell/recovery_notice.dart';
 import '../features/sync/sync_controls.dart';
@@ -18,11 +20,15 @@ class AppServices extends InheritedWidget {
     super.key,
     required this.sync,
     required this.recovery,
+    this.examFiles,
     required super.child,
   });
 
   final SyncAccess? sync;
   final RecoveryNoticeSource? recovery;
+
+  /// The exam-files API (LAN secret page); null in tests without a network.
+  final ExamFilesApi? examFiles;
 
   static AppServices of(BuildContext context) {
     final s = context.dependOnInheritedWidgetOfExactType<AppServices>();
@@ -32,7 +38,9 @@ class AppServices extends InheritedWidget {
 
   @override
   bool updateShouldNotify(AppServices old) =>
-      sync != old.sync || recovery != old.recovery;
+      sync != old.sync ||
+      recovery != old.recovery ||
+      examFiles != old.examFiles;
 }
 
 class _NoSync implements SyncAccess {
@@ -40,6 +48,8 @@ class _NoSync implements SyncAccess {
 
   @override
   SyncControls? get controls => null;
+  @override
+  ProfileAccess? get profile => null;
   @override
   void onPaused() {}
   @override
@@ -57,12 +67,14 @@ class TeacherApp extends StatelessWidget {
     this.auth,
     this.sync,
     this.recovery,
+    this.examFiles,
   });
 
   final GoRouter router;
   final AuthCubit? auth;
   final SyncAccess? sync;
   final RecoveryNoticeSource? recovery;
+  final ExamFilesApi? examFiles;
 
   @override
   Widget build(BuildContext context) {
@@ -94,7 +106,12 @@ class TeacherApp extends StatelessWidget {
             ),
           );
         }
-        return AppServices(sync: sync, recovery: recovery, child: w);
+        return AppServices(
+          sync: sync,
+          recovery: recovery,
+          examFiles: examFiles,
+          child: w,
+        );
       },
     );
   }

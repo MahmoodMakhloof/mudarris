@@ -287,4 +287,29 @@ void main() {
     await sub.cancel();
     await ext.close();
   });
+
+  test('watchLinks emits the links, follows own set/delete', () async {
+    final seen = <List<String>>[];
+    final sub = repo.watchLinks().listen(
+      (l) => seen.add([for (final x in l) '${x.platform.wire}=${x.url}']),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(seen, [<String>[]]);
+    await repo.setLink('youtube', 'https://youtube.com/@x');
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await repo.deleteLink('youtube');
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(seen, [
+      <String>[],
+      ['youtube=https://youtube.com/@x'],
+      <String>[],
+    ]);
+    await sub.cancel();
+  });
+
+  test('currentSlug reads GET /profile (online)', () async {
+    expect(await repo.currentSlug(), isNull);
+    await repo.setSlug('my-slug');
+    expect(await repo.currentSlug(), 'my-slug');
+  });
 }

@@ -9,9 +9,23 @@ import 'profile_specs.dart';
 
 export 'profile_specs.dart' show profileSpecs;
 
+/// What the settings and onboarding screens need from the profile layer; widget
+/// tests fake it (a database-backed widget test would hang on sqflite_ffi).
+abstract interface class ProfileAccess {
+  Stream<TeacherProfileRow?> watch();
+  Stream<List<TeacherLinkRow>> watchLinks();
+  Future<void> patch(Map<String, dynamic> fields);
+  Future<void> setLink(String platform, String url, {int? sortOrder});
+  Future<void> deleteLink(String platform);
+
+  /// The public slug, from `GET /profile` (online only); null when unset.
+  Future<String?> currentSlug();
+  Future<String> setSlug(String slug);
+}
+
 /// The teacher's profile and links: reads the local feed tables, writes through the
 /// outbox (`profile.patch`, `teacher_link.*`), and sets the public slug over REST.
-class ProfileRepository {
+class ProfileRepository implements ProfileAccess {
   /// [changes] fires after a feed page was applied (so [watch] re-reads); the
   /// repository's own writes notify by themselves. [api] is needed only by [setSlug].
   ProfileRepository({
@@ -38,7 +52,58 @@ class ProfileRepository {
     return TeacherProfileRow.fromJson({'id': rows.first['id'], ...data});
   }
 
+  Future<List<TeacherLinkRow>> _readLinks() async {
+    final rows = await _db.query('teacher_links', orderBy: 'id');
+    final links = [
+      for (final r in rows)
+        TeacherLinkRow.fromJson({
+          'id': r['id'],
+          ...(jsonDecode(r['data']! as String) as Map).cast<String, dynamic>(),
+        }),
+    ];
+    links.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+    return links;
+  }
+
+  /// The links, then again after every change (own writes or a feed page).
+  @override
+  Stream<List<TeacherLinkRow>> watchLinks() {
+    late StreamController<List<TeacherLinkRow>> out;
+    StreamSubscription<void>? own;
+    StreamSubscription<void>? ext;
+    String? last;
+    Future<void> emit() async {
+      final l = await _readLinks();
+      if (out.isClosed) return;
+      final key = jsonEncode([for (final x in l) x.raw]);
+      if (key == last) return;
+      last = key;
+      out.add(l);
+    }
+
+    out = StreamController<List<TeacherLinkRow>>(
+      onListen: () {
+        own = _ticks.stream.listen((_) => emit());
+        ext = _external?.listen((_) => emit());
+        emit();
+      },
+      onCancel: () async {
+        await own?.cancel();
+        await ext?.cancel();
+      },
+    );
+    return out.stream;
+  }
+
+  @override
+  Future<String?> currentSlug() async {
+    final api = _api;
+    if (api == null) throw StateError('ProfileRepository has no ProfileApi');
+    return (await api.get()).slug;
+  }
+
   /// The current profile (null before the first pull), then every change.
+  @override
   Stream<TeacherProfileRow?> watch() {
     late StreamController<TeacherProfileRow?> out;
     StreamSubscription<void>? own;
@@ -71,6 +136,7 @@ class ProfileRepository {
 
   /// Enqueues `profile.patch` with [fields] flat (`billingMode`, `billDay`, ... as the
   /// contract asks). Throws [ArgumentError] for a field the strict schema refuses.
+  @override
   Future<void> patch(Map<String, dynamic> fields) async {
     if (fields.isEmpty) {
       throw ArgumentError.value(fields, 'fields', 'at least one field');
@@ -90,6 +156,7 @@ class ProfileRepository {
     _ticks.add(null);
   }
 
+  @override
   Future<void> setLink(String platform, String url, {int? sortOrder}) async {
     _checkPlatform(platform);
     final u = url.trim();
@@ -108,6 +175,7 @@ class ProfileRepository {
     _ticks.add(null);
   }
 
+  @override
   Future<void> deleteLink(String platform) async {
     _checkPlatform(platform);
     await _outbox.enqueue('teacher_link.delete', {'platform': platform});
@@ -116,6 +184,7 @@ class ProfileRepository {
 
   /// `PUT /profile/slug` (online only). Throws [ApiException] `slug_taken` (409) or
   /// `validation_failed` (400, reserved or malformed).
+  @override
   Future<String> setSlug(String slug) {
     final api = _api;
     if (api == null) throw StateError('ProfileRepository has no ProfileApi');

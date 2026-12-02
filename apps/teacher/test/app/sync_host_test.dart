@@ -242,5 +242,27 @@ void main() {
         await session.dispose();
       },
     );
+
+    test(
+      'the session profile sees feed pulls through the coordinator (changes '
+      'stream is wired)',
+      () async {
+        final session = buildSyncSession(
+          h.db,
+          api: h.api,
+          specs: testSpecs(),
+        );
+        final profile = session.profile!;
+        final seen = <String?>[];
+        final sub = profile.watch().listen((p) => seen.add(p?.displayName));
+        await settle(50);
+        expect(seen, [null], reason: 'nothing pulled yet');
+        await session.coordinator.start();
+        await settle(300);
+        expect(seen.last, isNotNull, reason: 'the pulled profile row arrived');
+        await sub.cancel();
+        await session.dispose();
+      },
+    );
   });
 }

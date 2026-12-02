@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:mudarris_api/mudarris_api.dart';
 
 import 'app/app.dart';
 import 'app/di.dart';
@@ -25,6 +26,7 @@ void main() {
       auth: auth,
       sync: getIt<SyncHost>(),
       recovery: getIt<RecoveryNoticeSource>(),
+      examFiles: getIt<ExamFilesApi>(),
     ),
   );
 }

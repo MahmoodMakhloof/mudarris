@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
+import '../data/repos/profile_repository.dart';
 import '../data/sync/outbox.dart';
 import '../data/sync/sync_coordinator.dart';
 import '../features/auth/auth_cubit.dart';
@@ -11,6 +12,9 @@ import '../features/sync/sync_controls.dart';
 /// (null before one exists) and the lifecycle hooks.
 abstract class SyncAccess {
   SyncControls? get controls;
+
+  /// The profile of the current session (null before one exists).
+  ProfileAccess? get profile;
   void onPaused();
   void onResumed();
 }
@@ -22,6 +26,7 @@ class SyncSession {
     required this.coordinator,
     required this.controls,
     this.outbox,
+    this.profile,
     this.onDispose,
   });
 
@@ -29,6 +34,10 @@ class SyncSession {
   final SyncCoordinator coordinator;
   final SyncControls controls;
   final Outbox? outbox;
+
+  /// Reads the feed tables and writes through [outbox]; wired to the coordinator's
+  /// status stream so it sees feed pulls.
+  final ProfileAccess? profile;
 
   /// Extra teardown after the coordinator (the engine's status stream).
   final Future<void> Function()? onDispose;
@@ -62,6 +71,9 @@ class SyncHost implements SyncAccess {
 
   @override
   SyncControls? get controls => _session?.controls;
+
+  @override
+  ProfileAccess? get profile => _session?.profile;
 
   void _onAuth(AuthState s) {
     if (s is AuthReady) {

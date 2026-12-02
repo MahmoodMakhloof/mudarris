@@ -5,6 +5,7 @@ import 'package:mudarris_api/mudarris_api.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../data/db/db_opener.dart';
+import '../data/repos/profile_repository.dart';
 import '../data/secure/secure_key_store.dart';
 import '../data/secure/secure_kv.dart';
 import '../data/session/pin_lock.dart';
@@ -38,6 +39,7 @@ SyncSession buildSyncSession(
   Database db, {
   required SyncApi api,
   ExamFilesApi? examFiles,
+  ProfileApi? profileApi,
   http.Client? putClient,
   SyncSocket? socket,
   Map<String, CommandSpec>? specs,
@@ -58,6 +60,14 @@ SyncSession buildSyncSession(
   return SyncSession(
     db: db,
     outbox: outbox,
+    // `changes` = every coordinator status publish (after a pull or a flush), so
+    // watch() sees feed pulls; watch() de-duplicates unchanged rows.
+    profile: ProfileRepository(
+      db: db,
+      outbox: outbox,
+      api: profileApi,
+      changes: coordinator.status.map((_) {}),
+    ),
     coordinator: coordinator,
     controls: DbSyncControls(
       db: db,
@@ -102,6 +112,7 @@ void configureDependencies() {
       db,
       api: SyncApi(clients.api),
       examFiles: ExamFilesApi(clients.api),
+      profileApi: ProfileApi(clients.api),
       putClient: httpClient,
       socket: SyncSocket.forStaff(apiBaseUrl: base, tokens: clients.tokens),
     ),
@@ -110,6 +121,7 @@ void configureDependencies() {
   getIt
     ..registerSingleton<AuthCubit>(auth)
     ..registerSingleton<SyncHost>(sync)
+    ..registerSingleton<ExamFilesApi>(ExamFilesApi(clients.api))
     ..registerSingleton<RecoveryNoticeSource>(
       DbRecoveryNoticeStore(() => auth.database),
     )
