@@ -120,7 +120,11 @@ Future<void> _applyLinkSet(
       if (sortOrder != null) data['sortOrder'] = sortOrder;
       await tx.update(
         'teacher_links',
-        {'data': jsonEncode(data)},
+        {
+          'data': jsonEncode(data),
+          // A still-pending projection follows the latest command.
+          if (r[kPendingColumn] == 1) kPendingCommandColumn: commandId,
+        },
         where: 'id = ?',
         whereArgs: [r['id']],
       );

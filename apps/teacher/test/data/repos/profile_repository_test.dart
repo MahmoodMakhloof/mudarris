@@ -216,6 +216,27 @@ void main() {
       expect(d['sortOrder'], 2);
     });
 
+    test('two queued sets keep the latest pending command id on the one row', () async {
+      await repo.setLink('youtube', 'https://a.com');
+      await repo.setLink('youtube', 'https://b.com');
+      final pending = await outbox.pending();
+      final rows = await db.query('teacher_links');
+      expect(rows.length, 1);
+      expect(rows.single[kPendingColumn], 1);
+      expect(rows.single[kPendingCommandColumn], pending.last.commandId);
+      expect((jsonDecode(rows.single['data']! as String) as Map)['url'], 'https://b.com');
+    });
+
+    test('a pending local row is never added next to an authoritative one', () async {
+      final spec = feedTableFor('teacher_links')!;
+      await db.insert(spec.table, spec.toRow('L1', {'id': 'L1', 'platform': 'x', 'url': 'https://a.com', 'sortOrder': 0}));
+      await repo.setLink('x', 'https://b.com');
+      await repo.setLink('x', 'https://c.com');
+      final rows = await db.query('teacher_links');
+      expect(rows.length, 1);
+      expect(rows.single['id'], 'L1');
+      expect(rows.single[kPendingColumn], 0);
+    });
     test('setLink refuses a non-https url and an unknown platform', () async {
       expect(() => repo.setLink('youtube', 'http://x.com'), throwsArgumentError);
       expect(() => repo.setLink('myspace', 'https://x.com'), throwsArgumentError);
