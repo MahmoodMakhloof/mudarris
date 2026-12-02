@@ -107,6 +107,35 @@ describe('family exam LAN credentials', () => {
     expect(a.tickets[0].ticket).not.toBe(signLanTicket(sec.current.secret, 1, w.s2));
   }, 90_000);
 
+  it('a second tenant gets its own tenantId, tickets and challenges; none verify under tenant 1', async () => {
+    const w = await world();
+    const t2 = await signupTeacher(app, 'lan2@mail.com');
+    const sid2 = randomUUID();
+    expect((await postCommands(app, t2.accessToken, [cmd('student.create', { id: sid2, cardCode: code8(), name: 'S' })])).body.results[0].status).toBe('applied');
+    const a = (await familyGet(app, await familyToken(app, w.accessToken, w.s1, 'parent'), '/family/exam-lan/credentials')).body;
+    const b = (await familyGet(app, await familyToken(app, t2.accessToken, sid2, 'parent'), '/family/exam-lan/credentials')).body;
+    const sec1 = await secrets(w.accessToken);
+    const sec2 = await secrets(t2.accessToken);
+    expect(a.tickets[0].ticket).toBe(signLanTicket(sec1.current.secret, 1, w.s1));
+    expect(b.tenantId).toBe(t2.tenantId);
+    expect(b.tenantId).not.toBe(a.tenantId);
+    expect(b.tickets[0].ticket).toBe(signLanTicket(sec2.current.secret, 1, sid2));
+    expect(b.tickets[0].ticket).not.toBe(signLanTicket(sec1.current.secret, 1, sid2));
+    for (const c of b.challenges) {
+      expect(c.proof).toBe(signLanProof(sec2.current.secret, 1, c.nonce));
+      expect(c.proof).not.toBe(signLanProof(sec1.current.secret, 1, c.nonce));
+    }
+  }, 90_000);
+
+  it('is limited to 10 requests/min per device (429 envelope)', async () => {
+    const w = await world();
+    const tok = await familyToken(app, w.accessToken, w.s1, 'parent');
+    for (let i = 0; i < 10; i++) expect((await familyGet(app, tok, '/family/exam-lan/credentials')).status).toBe(200);
+    const r = await familyGet(app, tok, '/family/exam-lan/credentials');
+    expect(r.status).toBe(429);
+    expect(r.body.error.code).toBe('rate_limited');
+  }, 90_000);
+
   it('a query key is 400 validation_failed', async () => {
     const w = await world();
     const tok = await familyToken(app, w.accessToken, w.s1, 'parent');

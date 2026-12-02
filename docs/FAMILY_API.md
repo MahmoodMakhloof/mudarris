@@ -920,7 +920,7 @@ Scope: both
 
 Credentials for the kiosk LAN exam login, for this device's own student only. No query keys (any key is
 `400 validation_failed`). Sent with `Cache-Control: no-store` and **no `ETag`**: the nonces are fresh on every call, so
-never cache or revalidate it. Call it over HTTPS while online, before the exam, and store the result in the app's
+never cache or revalidate it. Limit: 10 per minute per device, on top of the shared 120/min read budget (`429 rate_limited`). Call it over HTTPS while online, before the exam, and store the result in the app's
 encrypted database. Nothing here is stored server-side except the tenant's LAN secret, which is never returned.
 
 - `tickets`: one per live secret version, newest first (the current version, plus the previous one for 24 h after a
@@ -928,7 +928,7 @@ encrypted database. Nothing here is stored server-side except the tenant's LAN s
   keyed with the 32 bytes the base64url tenant secret decodes to. **A ticket is a per-student derived key, not a bearer
   token. It travels only on this HTTPS response and must never be sent to the LAN server, which is plain HTTP on a hotspot.**
 - LAN login is challenge-response: the phone answers the LAN server's nonce with
-  `HMAC-SHA256(hex-decode(ticket), "mudarris-exam-auth|<examId>|<serverNonce>|<deviceId>")` (see the LAN exam protocol).
+  `HMAC-SHA256(hex-decode(ticket), "mudarris-exam-auth|<examId>|<serverNonce>|<deviceId>")` (see `docs/LAN_EXAM_PROTOCOL.md`, created by Phase 3 Task 29).
 - `challenges`: 10 per live version, each `nonce` 16 random bytes as base64url (22 chars) and
   `proof = hex(HMAC-SHA256(secret_v, "mudarris-exam|v<version>|<nonce>"))`. The phone uses one to check that the LAN
   server really belongs to this teacher (the server must reproduce the proof for a nonce it is shown); use each once.
@@ -941,17 +941,17 @@ Response (parent):
 
 ```json
 {
-  "tenantId": "0d2c6c1e-5b0a-4a53-9a43-0f6f1f0e9a11",
-  "studentId": "35fb7514-0876-43c2-b873-091ac91b1a3a",
+  "tenantId": "<uuid>",
+  "studentId": "<uuid>",
   "tickets": [
-    { "version": 2, "ticket": "4ed4fc2a5fe52b58230ae1fd196392ba390d72b04a4d75c30e9d9a0bc2cceecd" },
-    { "version": 1, "ticket": "9f1d8a0b3c7e4d2a6b5c1e0f8a7d3b2c4e6f90a1b2c3d4e5f60718293a4b5c6d" }
+    { "version": 2, "ticket": "<64 hex chars>" },
+    { "version": 1, "ticket": "<64 hex chars>" }
   ],
   "challenges": [
     {
       "version": 2,
-      "nonce": "q83vEjRWeJq83vEjRWeJqg",
-      "proof": "4b6d19136e131003c9548a6864acdf20594e4f60d2e541e8cc2960adecc4986e"
+      "nonce": "<22 base64url chars>",
+      "proof": "<64 hex chars>"
     }
   ]
 }

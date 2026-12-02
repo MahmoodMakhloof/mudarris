@@ -6,6 +6,7 @@ import { FAMILY_EXAMS_SOURCE } from './exams.source';
 import { FAMILY_READS_ALLOWED, FamilyAuthGuard, familyReadsAllowed } from './family-auth.guard';
 import { CLOCK } from '../common/clock';
 import { FamilyEtagInterceptor } from './family-etag.interceptor';
+import { FamilyLanCredentialsThrottleGuard } from './family-lan-credentials.throttle';
 import { FamilyReadService } from './family-read.service';
 import { FamilyReadThrottleGuard } from './family-read.throttle';
 import { FamilyController } from './family.controller';
@@ -21,6 +22,6 @@ import { RedeemThrottleGuard } from './redeem-throttle.guard';
   // NotificationsModule: InboxService for the notification routes (it never imports FamilyModule).
   imports: [ExamsModule, NotificationsModule],
   controllers: [FamilyRedeemController, FamilyController, FamilyNotificationsController, FamilyExamLanController],
-  providers: [FamilyService, FamilyReadService, FamilyAuthGuard, FamilyReadThrottleGuard, FamilyWriteThrottleGuard, FamilyEtagInterceptor, RedeemThrottleGuard, { provide: FAMILY_READS_ALLOWED, useValue: familyReadsAllowed }, { provide: FAMILY_EXAMS_SOURCE, useExisting: FamilyExamsAdapter }, { provide: CLOCK, useValue: () => Date.now() }],
+  providers: [FamilyService, FamilyReadService, FamilyAuthGuard, FamilyReadThrottleGuard, FamilyWriteThrottleGuard, FamilyLanCredentialsThrottleGuard, FamilyEtagInterceptor, RedeemThrottleGuard, { provide: FAMILY_READS_ALLOWED, useValue: familyReadsAllowed }, { provide: FAMILY_EXAMS_SOURCE, useExisting: FamilyExamsAdapter }, { provide: CLOCK, useValue: () => Date.now() }],
 })
 export class FamilyModule {}

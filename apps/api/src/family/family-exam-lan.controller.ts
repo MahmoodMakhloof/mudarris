@@ -7,6 +7,7 @@ import { signLanProof, signLanTicket } from '../exams/lan-proof';
 import { LanSecretService } from '../exams/lan-secret.service';
 import { FamilyAuthenticated } from './family-auth.decorator';
 import type { FamilyContext } from './family-auth.guard';
+import { FamilyLanCredentialsThrottleGuard } from './family-lan-credentials.throttle';
 import { FamilyReadThrottleGuard } from './family-read.throttle';
 
 /** Pre-signed challenges handed out per live secret version. */
@@ -19,7 +20,7 @@ export const LAN_CHALLENGES_PER_VERSION = 10;
  */
 // Decorators apply bottom-up: @FamilyAuthenticated (auth guard) is registered before the throttle guard.
 @Controller('family')
-@UseGuards(FamilyReadThrottleGuard)
+@UseGuards(FamilyReadThrottleGuard, FamilyLanCredentialsThrottleGuard)
 @SkipThrottle()
 @FamilyAuthenticated()
 export class FamilyExamLanController {
