@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>مدرّس – الشاشات الأساسية</title>
+<link rel="icon" href="../assets/svg/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="kit.css">
+<script src="screen.js"></script>
+<style>
+:root { --phone-w: 360px; --phone-h: 780px; --desk-w: 1280px; }
+.gallery { max-inline-size: 1440px; margin-inline: auto; padding: var(--md-space-6) var(--md-space-4) var(--md-space-16); }
+.gallery__bar { display: flex; align-items: center; justify-content: space-between; gap: var(--md-space-4); flex-wrap: wrap; padding-block-end: var(--md-space-4); border-block-end: 1px solid var(--md-hairline); }
+.gallery__brand { display: flex; align-items: center; gap: var(--md-space-4); flex-wrap: wrap; }
+.gallery__brand img { block-size: 40px; inline-size: auto; }
+.gallery__intro { color: var(--md-text-muted); font-size: 14px; max-inline-size: 70ch; margin-block-start: var(--md-space-4); }
+.gallery__toc { display: flex; flex-wrap: wrap; gap: var(--md-space-2); margin-block-start: var(--md-space-4); }
+.gallery__toc a { color: var(--md-text); text-decoration: none; }
+.gallery__section { margin-block-start: var(--md-space-12); }
+.gallery__head h2 { font-family: var(--md-font-display); font-size: 22px; line-height: 1.3; font-weight: 700; }
+.gallery__head h2 a { color: inherit; text-decoration: none; }
+.gallery__head h2 a:hover { text-decoration: underline; text-decoration-color: var(--md-gold); }
+.gallery__head p { color: var(--md-text-muted); font-size: 13px; margin-block: var(--md-space-1) var(--md-space-4); }
+.gallery__sub { font-family: var(--md-font-display); font-size: 16px; font-weight: 700; margin-block: var(--md-space-8) var(--md-space-3); }
+.gallery__row { display: flex; flex-wrap: wrap; gap: var(--md-space-6); }
+.frame { margin: 0; display: flex; flex-direction: column; align-items: center; gap: var(--md-space-2); }
+.frame figcaption { color: var(--md-text-muted); font-size: 12px; }
+.frame--phone { padding: 10px; border-radius: 38px; background: var(--md-brand-onyx2); border: 1px solid var(--md-hairline); box-shadow: var(--md-shadow-raised); }
+.frame--phone iframe { display: block; inline-size: var(--phone-w); block-size: var(--phone-h); border: 0; border-radius: 28px; background: var(--md-brand-ivory); }
+.desk-scroll { overflow-x: auto; padding-block-end: var(--md-space-4); }
+.desk-scroll + .desk-scroll { margin-block-start: var(--md-space-4); }
+.frame--desktop { inline-size: calc(var(--desk-w) + 2px); border-radius: var(--md-radius-lg); border: 1px solid var(--md-hairline); overflow: hidden; box-shadow: var(--md-shadow-raised); }
+.frame--desktop iframe { display: block; inline-size: var(--desk-w); block-size: 820px; border: 0; }
+</style>
+</head>
+<body>
+<main class="gallery">
+  <header class="gallery__bar">
+    <div class="gallery__brand">
+      <img class="logo--on-light" src="../assets/svg/wordmark-light.svg" alt="مدرّس">
+      <img class="logo--on-dark" src="../assets/svg/wordmark-dark.svg" alt="مدرّس">
+      <h1 class="md-type-title-l">الشاشات الأساسية</h1>
+    </div>
+    <div class="cluster">
+      <a class="md-btn md-btn--ghost" href="../components.html">لوحة المكوّنات</a>
+      <button type="button" class="md-btn md-btn--ghost" data-theme-toggle aria-pressed="false">الوضع الداكن</button>
+    </div>
+  </header>
+  <p class="gallery__intro">٨ شاشات للمراجعة، كل شاشة بالوضع الفاتح والداكن جنب بعض في إطار موبايل ٣٦٠ × ٧٨٠. كل الألوان والخطوط جاية من ملف الرموز ولوحة المكوّنات، مفيش لون مكتوب بإيده. الزرار فوق بيغيّر خلفية الصفحة دي بس؛ الإطارات ثابتة على وضعها.</p>
+  <nav class="gallery__toc" aria-label="الشاشات"><a class="md-pill" href="#s-teacher-home">الرئيسية · تطبيق المدرّس</a> <a class="md-pill" href="#s-student-list">قائمة الطلاب</a> <a class="md-pill" href="#s-student-detail">ملف الطالب</a> <a class="md-pill" href="#s-collect-payment">تحصيل دفعة</a> <a class="md-pill" href="#s-attendance-scan">مسح الحضور</a> <a class="md-pill" href="#s-exam-control">إدارة الامتحان</a> <a class="md-pill" href="#s-family-home">الرئيسية · تطبيق الأسرة</a> <a class="md-pill" href="#s-teacher-page">صفحة المدرّس /&lt;slug&gt;</a></nav>
+  <section class="gallery__section" id="s-teacher-home" aria-labelledby="h-teacher-home">
+    <div class="gallery__head"><h2 id="h-teacher-home"><a href="teacher-home.html">الرئيسية · تطبيق المدرّس</a></h2><p>تحصيل الشهر، مجموعات النهارده، اختصارات، والتنقل السفلي.</p></div>
+    <div class="gallery__row">
+      <figure class="frame"><div class="frame--phone"><iframe src="teacher-home.html?theme=light&frame=1" title="الرئيسية · تطبيق المدرّس · فاتح" width="360" height="780"></iframe></div><figcaption>فاتح</figcaption></figure>
+      <figure class="frame"><div class="frame--phone"><iframe src="teacher-home.html?theme=dark&frame=1" title="الرئيسية · تطبيق المدرّس · داكن" width="360" height="780"></iframe></div><figcaption>داكن</figcaption></figure>
+    </div>
+  </section>
+  <section class="gallery__section" id="s-student-list" aria-labelledby="h-student-list">
+    <div class="gallery__head"><h2 id="h-student-list"><a href="student-list.html">قائمة الطلاب</a></h2><p>بحث، فلترة بالمجموعة، وحالة فاتورة الشهر لكل طالب.</p></div>
+    <div class="gallery__row">
+      <figure class="frame"><div class="frame--phone"><iframe src="student-list.html?theme=light&frame=1" title="قائمة الطلاب · فاتح" width="360" height="780"></iframe></div><figcaption>فاتح</figcaption></figure>
+      <figure class="frame"><div class="frame--phone"><iframe src="student-list.html?theme=dark&frame=1" title="قائمة الطلاب · داكن" width="360" height="780"></iframe></div><figcaption>داكن</figcaption></figure>
+      <figure class="frame"><div class="frame--phone"><iframe src="student-list.html?theme=light&frame=1&state=empty" title="قائمة الطلاب · الحالة الفاضية · فاتح" width="360" height="780"></iframe></div><figcaption>الحالة الفاضية · فاتح</figcaption></figure>
+      <figure class="frame"><div class="frame--phone"><iframe src="student-list.html?theme=dark&frame=1&state=empty" title="قائمة الطلاب · الحالة الفاضية · داكن" width="360" height="780"></iframe></div><figcaption>الحالة الفاضية · داكن</figcaption></figure>
+    </div>
+  </section>
+  <section class="gallery__section" id="s-student-detail" aria-labelledby="h-student-detail">
+    <div class="gallery__head"><h2 id="h-student-detail"><a href="student-detail.html">ملف الطالب</a></h2><p>الفواتير والدفع الجزئي، وكود ولي الأمر مع التدوير.</p></div>
+    <div class="gallery__row">
+      <figure class="frame"><div class="frame--phone"><iframe src="student-detail.html?theme=light&frame=1" title="ملف الطالب · فاتح" width="360" height="780"></iframe></div><figcaption>فاتح</figcaption></figure>
+      <figure class="frame"><div class="frame--phone"><iframe src="student-detail.html?theme=dark&frame=1" title="ملف الطالب · داكن" width="360" height="780"></iframe></div><figcaption>داكن</figcaption></figure>
+    </div>
+  </section>
+  <section class="gallery__section" id="s-collect-payment" aria-labelledby="h-collect-payment">
+    <div class="gallery__head"><h2 id="h-collect-payment"><a href="collect-payment.html">تحصيل دفعة</a></h2><p>لوحة الأرقام، اختيار الفاتورة، وملاحظة الأوفلاين.</p></div>
+    <div class="gallery__row">
+      <figure class="frame"><div class="frame--phone"><iframe src="collect-payment.html?theme=light&frame=1" title="تحصيل دفعة · فاتح" width="360" height="780"></iframe></div><figcaption>فاتح</figcaption></figure>
+      <figure class="frame"><div class="frame--phone"><iframe src="collect-payment.html?theme=dark&frame=1" title="تحصيل دفعة · داكن" width="360" height="780"></iframe></div><figcaption>داكن</figcaption></figure>
+      <figure class="frame"><div class="frame--phone"><iframe src="collect-payment.html?theme=light&frame=1&state=confirm" title="تحصيل دفعة · تأكيد الدفع · فاتح" width="360" height="780"></iframe></div><figcaption>تأكيد الدفع · فاتح</figcaption></figure>
+      <figure class="frame"><div class="frame--phone"><iframe src="collect-payment.html?theme=dark&frame=1&state=confirm" title="تحصيل دفعة · تأكيد الدفع · داكن" width="360" height="780"></iframe></div><figcaption>تأكيد الدفع · داكن</figcaption></figure>
+    </div>
+  </section>
+  <section class="gallery__section" id="s-attendance-scan" aria-labelledby="h-attendance-scan">
+    <div class="gallery__head"><h2 id="h-attendance-scan"><a href="attendance-scan.html">مسح الحضور</a></h2><p>الكاميرا بإطار ذهبي، آخر طالب اتسجل، وعدّاد الحاضر والغايب.</p></div>
+    <div class="gallery__row">
+      <figure class="frame"><div class="frame--phone"><iframe src="attendance-scan.html?theme=light&frame=1" title="مسح الحضور · فاتح" width="360" height="780"></iframe></div><figcaption>فاتح</figcaption></figure>
+      <figure class="frame"><div class="frame--phone"><iframe src="attendance-scan.html?theme=dark&frame=1" title="مسح الحضور · داكن" width="360" height="780"></iframe></div><figcaption>داكن</figcaption></figure>
+    </div>
+  </section>
+  <section class="gallery__section" id="s-exam-control" aria-labelledby="h-exam-control">
+    <div class="gallery__head"><h2 id="h-exam-control"><a href="exam-control.html">إدارة الامتحان</a></h2><p>حالة سيرفر الشبكة، عدد اللي دخلوا، وحالة كل طالب.</p></div>
+    <div class="gallery__row">
+      <figure class="frame"><div class="frame--phone"><iframe src="exam-control.html?theme=light&frame=1" title="إدارة الامتحان · فاتح" width="360" height="780"></iframe></div><figcaption>فاتح</figcaption></figure>
+      <figure class="frame"><div class="frame--phone"><iframe src="exam-control.html?theme=dark&frame=1" title="إدارة الامتحان · داكن" width="360" height="780"></iframe></div><figcaption>داكن</figcaption></figure>
+    </div>
+  </section>
+  <section class="gallery__section" id="s-family-home" aria-labelledby="h-family-home">
+    <div class="gallery__head"><h2 id="h-family-home"><a href="family-home.html">الرئيسية · تطبيق الأسرة</a></h2><p>الغامق هو الأساس. لون المدرّس على زرار المدرّس بس، والإطار أسود وشامبانيا.</p></div>
+    <div class="gallery__row">
+      <figure class="frame"><div class="frame--phone"><iframe src="family-home.html?theme=dark&frame=1" title="الرئيسية · تطبيق الأسرة · داكن" width="360" height="780"></iframe></div><figcaption>داكن</figcaption></figure>
+      <figure class="frame"><div class="frame--phone"><iframe src="family-home.html?theme=light&frame=1" title="الرئيسية · تطبيق الأسرة · فاتح" width="360" height="780"></iframe></div><figcaption>فاتح</figcaption></figure>
+    </div>
+  </section>
+  <section class="gallery__section" id="s-teacher-page" aria-labelledby="h-teacher-page">
+    <div class="gallery__head"><h2 id="h-teacher-page"><a href="teacher-page.html">صفحة المدرّس /&lt;slug&gt;</a></h2><p>الصفحة العامة بلون المدرّس، وفي آخرها «صفحة على مدرّس».</p></div>
+    <div class="gallery__row">
+      <figure class="frame"><div class="frame--phone"><iframe src="teacher-page.html?theme=light&frame=1" title="صفحة المدرّس /&lt;slug&gt; · فاتح" width="360" height="780"></iframe></div><figcaption>فاتح</figcaption></figure>
+      <figure class="frame"><div class="frame--phone"><iframe src="teacher-page.html?theme=dark&frame=1" title="صفحة المدرّس /&lt;slug&gt; · داكن" width="360" height="780"></iframe></div><figcaption>داكن</figcaption></figure>
+    </div>
+    <h3 class="gallery__sub">على الكمبيوتر · عرض ١٢٨٠</h3>
+    <div class="desk-scroll">
+      <div class="frame--desktop"><iframe src="teacher-page.html?theme=light&frame=1" title="صفحة المدرّس /&lt;slug&gt; · كمبيوتر · فاتح" width="1280" height="820"></iframe></div>
+    </div>
+    <div class="desk-scroll">
+      <div class="frame--desktop"><iframe src="teacher-page.html?theme=dark&frame=1" title="صفحة المدرّس /&lt;slug&gt; · كمبيوتر · داكن" width="1280" height="820"></iframe></div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

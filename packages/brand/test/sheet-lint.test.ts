@@ -65,6 +65,102 @@ describe('component sheet lint', () => {
     });
   });
 
+  // Task 11 + preflight C2: the key screens exist and carry the content the brief names.
+  describe('key screens (positive)', () => {
+    const SCREENS = ['teacher-home', 'student-list', 'student-detail', 'collect-payment', 'attendance-scan', 'exam-control', 'family-home', 'teacher-page'];
+    const at = (rel: string) => (existsSync(repo(`${DOCS}/screens/${rel}`)) ? read(`screens/${rel}`) : '');
+    const kitBlock = (() => {
+      const sheet = read('components.html');
+      const start = sheet.indexOf('.md-btn {');
+      const end = sheet.indexOf('</style>', start);
+      return sheet.slice(start, end).trim();
+    })();
+
+    it.each([...SCREENS.map((s) => `${s}.html`), 'index.html', 'kit.css', 'screen.js'])('%s exists and has content', (f) => {
+      expect(existsSync(repo(`${DOCS}/screens/${f}`)), f).toBe(true);
+      expect(at(f).length, f).toBeGreaterThan(1500);
+    });
+
+    for (const s of SCREENS) {
+      describe(`${s}.html`, () => {
+        const html = at(`${s}.html`);
+        it('is Arabic RTL and links tokens.css, the kit and the screen script', () => {
+          expect(html).toContain('<html lang="ar" dir="rtl"');
+          expect(html).toContain('href="../assets/tokens.css"');
+          expect(html).toContain('href="kit.css"');
+          expect(html).toContain('src="screen.js"');
+        });
+        it('has a theme toggle', () => expect(html).toMatch(/data-theme-toggle/));
+        it('references only assets that exist after sync', () => {
+          const assets = docsAssets();
+          for (const m of html.matchAll(/["'(]\.\.\/(assets\/[^"')\s>]+)/g)) expect(assets).toHaveProperty([m[1]]);
+        });
+      });
+    }
+
+    it('kit.css carries the component kit of components.html verbatim', () => {
+      expect(kitBlock.length).toBeGreaterThan(1000);
+      expect(at('kit.css')).toContain(kitBlock);
+    });
+    it.each(['kit.css', 'screen.js'])('%s has no hex, no URL and logical CSS only', (f) => {
+      const src = at(f);
+      expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(src).not.toMatch(/https?:\/\//);
+      expect(src).not.toMatch(PHYSICAL);
+    });
+    it('kit.css loads the bundled fonts and screen.js drives data-theme', () => {
+      expect(at('kit.css')).toMatch(/@font-face/);
+      expect(at('kit.css')).toContain('../assets/fonts/ElMessiri-Bold.ttf');
+      expect(at('screen.js')).toMatch(/setAttribute\('data-theme'/);
+    });
+
+    const CONTENT: Record<string, string[]> = {
+      'teacher-home': ['md-card md-card--inverse', 'تحصيل الشهر', 'md-progress', 'متأخرة', 'متبقي', 'مجموعات النهارده', 'md-pill--ok', 'md-pill--inverse', 'md-pill--gold-outline', 'md-nav', 'الرئيسية', 'الطلاب', 'المجموعات', 'الفواتير', 'المزيد', 'data-quick-action'],
+      'student-list': ['md-input', 'type="search"', 'md-pill', 'مدفوع', 'متأخر', 'جزئي', 'md-pill--ok', 'md-pill--warn', 'md-empty'],
+      'student-detail': ['role="tablist"', 'الفواتير', 'الحضور', 'الامتحانات', 'الأكواد', 'جزئي', 'data-qr', 'تدوير الكود', 'md-btn--ghost'],
+      'collect-payment': ['data-amount-pad', 'md-card__value', 'تسجيل الدفع', 'md-btn--primary', 'data-outbox', 'md-dialog'],
+      'attendance-scan': ['data-camera', 'scan-frame', 'data-last-scan', 'حاضر', 'غايب'],
+      'exam-control': ['md-pill md-pill--ok', 'data-lan-status', 'md-card', 'data-joined', 'إنهاء الامتحان', 'md-btn--danger'],
+      'family-home': ['data-child-switcher', 'data-accent="sapphire"', 'آخر امتحان', 'data-sparkline', 'الحضور', 'الواجب', 'فاتورة', 'data-notification', 'md-nav'],
+      'teacher-page': ['data-teacher-logo', 'data-schedule', 'واتساب', 'فيسبوك', 'يوتيوب', 'تيك توك', 'سجّل الآن', 'صفحة على مدرّس', 'wordmark-'],
+    };
+    it.each(Object.entries(CONTENT))('%s shows the content the brief names', (s, needles) => {
+      const html = at(`${s}.html`);
+      for (const n of needles) expect(html, `${s}: ${n}`).toContain(n);
+    });
+    it('family-home applies the teacher accent on the teacher pill only', () => {
+      const html = at('family-home.html');
+      expect(html.match(/data-accent=/g)?.length).toBe(1);
+      expect(html).toMatch(/<[^>]*data-accent="sapphire"[^>]*class="[^"]*teacher-pill|<[^>]*class="[^"]*teacher-pill[^"]*"[^>]*data-accent="sapphire"/);
+    });
+    it('teacher-page puts «سجّل الآن» in the teacher accent', () => {
+      const html = at('teacher-page.html');
+      expect(html).toMatch(/data-accent="[a-z]+"/);
+      expect(html).toMatch(/class="[^"]*md-btn--accent[^"]*"[^>]*>[^<]*سجّل الآن/);
+      expect(at('kit.css')).toMatch(/\.md-btn--accent\s*\{[^}]*var\(--md-accent\)/);
+    });
+
+    describe('index.html gallery', () => {
+      const html = at('index.html');
+      it('frames every screen in light and dark at 360×780', () => {
+        for (const s of SCREENS) {
+          expect(html, s).toContain(`src="${s}.html?theme=light`);
+          expect(html, s).toContain(`src="${s}.html?theme=dark`);
+        }
+        expect(html).toMatch(/--phone-w:\s*360px/);
+        expect(html).toMatch(/--phone-h:\s*780px/);
+      });
+      it('also frames teacher-page at 1280 wide', () => {
+        expect(html).toMatch(/--desk-w:\s*1280px/);
+        expect(html).toMatch(/class="[^"]*frame--desktop[^"]*"[^>]*>\s*<iframe[^>]*src="teacher-page\.html/);
+      });
+      it('links every screen and the component sheet', () => {
+        for (const s of SCREENS) expect(html, s).toContain(`href="${s}.html"`);
+        expect(html).toContain('href="../components.html"');
+      });
+    });
+  });
+
   describe('docs/brand/assets is in sync', () => {
     it('matches the generated copies byte for byte', () => {
       for (const [rel, buf] of Object.entries(docsAssets())) {
