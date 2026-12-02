@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import type { ReactNode } from 'react';
+import { siteUrl } from '@/lib/site';
 import './globals.css';
 
 // Self-hosted from packages/mudarris_design/fonts (no third-party font requests).
@@ -26,10 +27,8 @@ const plexArabic = localFont({
   display: 'swap',
 });
 
-const SITE_URL = process.env.SITE_URL || 'https://mudarris.online';
-
 export const metadata: Metadata = {
-  metadataBase: new URL(SITE_URL),
+  metadataBase: new URL(siteUrl()),
   title: { default: 'مدرّس', template: '%s · مدرّس' },
   applicationName: 'مدرّس',
   icons: {

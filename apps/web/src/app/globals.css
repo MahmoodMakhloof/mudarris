@@ -43,3 +43,45 @@ body {
 @supports not ((-webkit-background-clip: text) or (background-clip: text)) {
   .md-gold-number { color: var(--md-gold); }
 }
+
+/* ---- Marketing (src/components/marketing) ---- */
+
+/* Onyx band: the hero, the family-app card and the closing CTA. It stays onyx in both themes, so it re-points the
+   theme tokens locally (brand constants only) and every primitive inside reads correctly on the dark surface. */
+.md-band-onyx {
+  --md-text: var(--md-brand-ivory);
+  --md-text-muted: color-mix(in srgb, var(--md-brand-ivory) 66%, transparent);
+  --md-hairline: color-mix(in srgb, var(--md-brand-ivory) 13%, transparent);
+  --md-surface: color-mix(in srgb, var(--md-brand-ivory) 5%, transparent);
+  --md-surface-inverse: var(--md-brand-ivory);
+  --md-on-surface-inverse: var(--md-brand-onyx);
+  --md-gold-text: var(--md-brand-champagne-light);
+  --md-focus: var(--md-brand-champagne-light);
+  --md-ok: color-mix(in srgb, var(--md-brand-ok) 45%, var(--md-brand-ivory));
+  --md-ok-soft: color-mix(in srgb, var(--md-brand-ok) 24%, transparent);
+  color-scheme: dark;
+  background: var(--md-gradient-onyx-radial);
+  color: var(--md-text);
+}
+.md-band-onyx .md-logo__art--light { display: none; }
+.md-band-onyx .md-logo__art--dark { display: inline-flex; }
+
+/* A faint champagne glow behind the hero copy (no image request). */
+.md-hero-glow { position: relative; isolation: isolate; overflow: hidden; }
+.md-hero-glow::before {
+  content: "";
+  position: absolute;
+  inset-block-start: -40%;
+  inset-inline-start: -10%;
+  inline-size: 70%;
+  block-size: 120%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--md-brand-champagne) 16%, transparent), transparent);
+  z-index: -1;
+  pointer-events: none;
+}
+
+.md-progress { block-size: 6px; border-radius: var(--md-radius-pill); background: var(--md-hairline); overflow: hidden; }
+.md-progress > span { display: block; block-size: 100%; border-radius: inherit; background: var(--md-gradient-progress); }
+
+.md-faq summary { list-style: none; }
+.md-faq summary::-webkit-details-marker { display: none; }
