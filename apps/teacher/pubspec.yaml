@@ -67,3 +67,4 @@ flutter_launcher_icons:
   adaptive_icon_foreground: assets/icon/adaptive-foreground-432.png
   adaptive_icon_background: assets/icon/adaptive-background-432.png
   adaptive_icon_monochrome: assets/icon/adaptive-monochrome-432.png
+  adaptive_icon_foreground_inset: 0
