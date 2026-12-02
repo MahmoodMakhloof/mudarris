@@ -5,7 +5,8 @@ export interface IntervalRunnerOptions {
   enabled: boolean;
   intervalMs: number;
   bootDelayMs: number;
-  run: () => Promise<void>;
+  /** `signal` aborts when stopAndDrain() starts: a looping run should end after its current step. */
+  run: (signal: AbortSignal) => Promise<void>;
   logger: Logger;
 }
 
@@ -13,7 +14,8 @@ export interface IntervalRunnerOptions {
  * setTimeout(min(bootDelayMs, intervalMs)) + setInterval, both unref'd. A tick that finds the
  * previous run still going is skipped (the in-flight promise is the `running` flag), so one
  * process never overlaps itself. A failing run is logged and never stops the timers.
- * stopAndDrain() stops the timers and awaits the in-flight run (call it from OnModuleDestroy,
+ * stopAndDrain() stops the timers, aborts `signal` (so a looping run stops after its current step)
+ * and awaits the in-flight run (call it from OnModuleDestroy,
  * before the database pool closes). Safe to call more than once.
  */
 export class IntervalRunner {
@@ -21,6 +23,7 @@ export class IntervalRunner {
   private intervalTimer: NodeJS.Timeout | undefined;
   private inFlight: Promise<void> | undefined;
   private stopped = false;
+  private readonly abort = new AbortController();
 
   constructor(private readonly opts: IntervalRunnerOptions) {}
 
@@ -40,14 +43,20 @@ export class IntervalRunner {
 
   private async runSafely(): Promise<void> {
     try {
-      await this.opts.run();
+      await this.opts.run(this.abort.signal);
     } catch (err) {
       this.opts.logger.error(`${this.opts.name} run failed: ${(err as Error).message}`, (err as Error).stack);
     }
   }
 
+  /** True once stopAndDrain() has started. */
+  get stopping(): boolean {
+    return this.stopped;
+  }
+
   async stopAndDrain(): Promise<void> {
     this.stopped = true;
+    this.abort.abort();
     clearTimeout(this.bootTimer);
     clearInterval(this.intervalTimer);
     await this.inFlight;

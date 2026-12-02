@@ -56,8 +56,14 @@ Contract: `docs/NOTIFICATIONS.md`. Tests never touch the network; the providers 
    and `up -d api`. Delete `sa.json` afterwards.
 3. **Until a Firebase project exists keep `PUSH_PROVIDER=log`**: deliveries are only logged (the API warns at boot in production)
    and nothing leaves the server. In-app notifications work either way.
-4. **Dead tokens** are pruned automatically: FCM `UNREGISTERED`/404 marks the delivery `dead` and removes that token from every
-   device row. Nothing to do by hand; an app registers a new token on its next launch.
+4. **Dead tokens** are pruned automatically: only FCM errorCode `UNREGISTERED` (or an `INVALID_ARGUMENT` naming the
+   registration token) marks the delivery `dead` and removes that token from every device row. Nothing to do by hand; an
+   app registers a new token on its next launch. A `SENDER_ID_MISMATCH` or a bare 404 is a **config error**, not a dead
+   token: it is logged (`FCM auth/config error`, at most once a minute) and the delivery retries. Check that
+   `FCM_SERVICE_ACCOUNT_B64` belongs to the same Firebase project the apps are built with. **Breaker:** if one worker run
+   sees at least 10 outcomes and more than half are dead, it stops pruning for the rest of that run (the remaining rows
+   retry) and logs `push breaker tripped: ...` (no tokens). Treat that line as a misconfigured deploy until proven
+   otherwise; if tokens really are dead, later runs prune them normally.
 5. **Quiet hours** are per tenant (`profile.patch` `quietHoursStart`/`quietHoursEnd`, tenant-local). A push created inside the
    window waits in `notification_deliveries` (`pending`, future `next_attempt_at`) until the window ends. That is expected,
    not stuck.

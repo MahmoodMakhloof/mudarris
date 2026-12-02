@@ -1,7 +1,8 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, Logger } from '@nestjs/common';
 import Redis from 'ioredis';
 import { loadEnv } from '../../src/config/env';
+import type { Env } from '../../src/config/env.module';
 import { PUSH_SENDER } from '../../src/notifications/push/push-sender';
 import { PushScheduler } from '../../src/notifications/push-scheduler';
 import { PushWorker } from '../../src/notifications/push-worker';
@@ -114,6 +115,20 @@ describe('PushWorker', () => {
     const n = await notification(a.tenantId, { studentId: s, ...o });
     const id = await delivery(a.tenantId, n, d);
     return { a, t: a.tenantId, s, c, d, n, id };
+  }
+
+  /** One tenant, one notification, one parent device + due delivery per token. */
+  async function many(tokens: string[]) {
+    const a = await tenant();
+    const s = await student(a.tenantId);
+    const c = await code(a.tenantId, s);
+    const n = await notification(a.tenantId, { studentId: s });
+    const out: Array<{ token: string; d: string; id: string }> = [];
+    for (const token of tokens) {
+      const d = await familyDevice(a.tenantId, c, token);
+      out.push({ token, d, id: await delivery(a.tenantId, n, d) });
+    }
+    return out;
   }
 
   it('sends with the payload contract: data strings, channel by kind, collapseKey = notificationId', async () => {
@@ -313,6 +328,57 @@ describe('PushWorker', () => {
     expect(d.last_error.startsWith('rejected ')).toBe(true);
   });
 
+  describe('C16 breaker: a run where most outcomes are dead stops pruning', () => {
+    let logError: jest.SpyInstance;
+    beforeEach(() => {
+      logError = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    });
+    afterEach(() => logError.mockRestore());
+
+    it('12 dead of 12 -> the breaker trips at the 10th outcome: the rest retry, their tokens are kept, one error line without tokens', async () => {
+      const fx = await many(Array.from({ length: 12 }, (_, i) => `tok-mass-${i}`));
+      for (const f of fx) fake.setResult(f.token, { ok: false, kind: 'dead', error: `UNREGISTERED ${f.token}` });
+      const r = await worker.runOnce(NOW);
+      expect(r).toMatchObject({ claimed: 12, dead: 9, retried: 3 });
+      const left = await tdb.owner.query('select push_token from family_devices where push_token is not null');
+      expect(left.rows).toHaveLength(3);
+      const rows = await Promise.all(fx.map((f) => row(f.id)));
+      expect(rows.filter((d) => d.status === 'dead')).toHaveLength(9);
+      const pending = rows.filter((d) => d.status === 'pending');
+      expect(pending).toHaveLength(3);
+      for (const d of pending) {
+        expect(d.claimed_until).toBeNull();
+        expect(d.next_attempt_at.getTime()).toBeGreaterThan(NOW.getTime());
+        expect(d.last_error).not.toContain('tok-mass');
+      }
+      const lines = logError.mock.calls.map((c) => c.map(String).join(' '));
+      expect(lines.filter((l) => /breaker/i.test(l))).toHaveLength(1);
+      expect(lines.join('\n')).not.toContain('tok-mass');
+    });
+
+    it('fewer than 10 outcomes never trip it; a minority of dead never trips it', async () => {
+      const fx = await many([...Array.from({ length: 4 }, (_, i) => `tok-few-${i}`), ...Array.from({ length: 8 }, (_, i) => `tok-fine-${i}`)]);
+      for (const f of fx.slice(0, 4)) fake.setResult(f.token, { ok: false, kind: 'dead', error: 'UNREGISTERED' });
+      expect(await worker.runOnce(NOW)).toMatchObject({ claimed: 12, dead: 4, sent: 8, retried: 0 });
+      expect(logError.mock.calls.filter((c) => /breaker/i.test(String(c[0])))).toHaveLength(0);
+    });
+  });
+
+  it('M7: an unexpected error during delivery is logged without the push token', async () => {
+    const logError = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    try {
+      const token = 'tok-crash-secret-42';
+      await one(token);
+      jest.spyOn(fake, 'send').mockRejectedValueOnce(new Error(`socket broke while sending to ${token}`));
+      await worker.runOnce(NOW);
+      const out = logError.mock.calls.map((c) => c.map(String).join(' ')).join('\n');
+      expect(out).toContain('failed unexpectedly');
+      expect(out).not.toContain(token);
+    } finally {
+      logError.mockRestore();
+    }
+  });
+
   it('the lease passed to the claim function is clamped to 1..3600 s', async () => {
     const f = await one('tok-lease');
     fake.setResult('tok-lease', { ok: true }, { throwAfterRecord: true });
@@ -359,6 +425,26 @@ describe('PushScheduler', () => {
     await new Promise((r) => setTimeout(r, 700));
     expect(calls).toBeGreaterThanOrEqual(2);
     expect(maxActive).toBe(1);
+  });
+
+  it('I3: stopAndDrain during a backlog ends the tick loop after the current batch', async () => {
+    let n = 0;
+    const slow = {
+      runOnce: async (_now: Date, opts?: { limit?: number }) => {
+        n++;
+        await new Promise((r) => setTimeout(r, 150));
+        return { claimed: opts?.limit ?? 50, sent: 0, retried: 0, dead: 0, failed: 0, expired: 0, skipped: 0 };
+      },
+    };
+    const env = { PUSH_WORKER_ENABLED: true, PUSH_WORKER_INTERVAL_MS: 10 } as Env;
+    const s = new PushScheduler(env, () => Date.now(), slow as unknown as PushWorker);
+    s.onApplicationBootstrap();
+    await new Promise((r) => setTimeout(r, 60)); // the first batch is in flight
+    expect(n).toBe(1);
+    const t0 = Date.now();
+    await s.onModuleDestroy();
+    expect(n).toBe(1);
+    expect(Date.now() - t0).toBeLessThan(1000);
   });
 
   it('a tick loops while claimed === limit, at most 10 times', async () => {

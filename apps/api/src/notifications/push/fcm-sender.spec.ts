@@ -148,16 +148,33 @@ describe('FcmHttpV1Sender', () => {
     it('200 -> ok', async () => {
       expect(await run(json(200, { name: 'x' }))).toEqual({ ok: true });
     });
-    it('404 -> dead', async () => {
-      expect(await run(fcmError(404, 'NOT_FOUND', 'Requested entity was not found.'))).toMatchObject({ ok: false, kind: 'dead' });
+    it('M6: a 200 body is cancelled (the connection is released)', async () => {
+      const ok = json(200, { name: 'x' });
+      expect(await run(ok)).toEqual({ ok: true });
+      expect(ok.bodyUsed).toBe(true);
     });
-    it('a body with UNREGISTERED -> dead', async () => {
+    it('C16: a bare 404 (no UNREGISTERED errorCode) -> retry, logged as a config error', async () => {
+      expect(await run(fcmError(404, 'NOT_FOUND', 'Requested entity was not found.'))).toMatchObject({ ok: false, kind: 'retry' });
+      expect(logError).toHaveBeenCalledTimes(1);
+    });
+    it('C16: 404 with errorCode UNREGISTERED -> dead', async () => {
+      const r = fcmError(404, 'NOT_FOUND', 'Requested entity was not found.', [
+        { '@type': 'type.googleapis.com/google.firebase.fcm.v1.FcmError', errorCode: 'UNREGISTERED' },
+      ]);
+      expect(await run(r)).toMatchObject({ ok: false, kind: 'dead' });
+      expect(logError).not.toHaveBeenCalled();
+    });
+    it('a body with errorCode UNREGISTERED -> dead', async () => {
       const r = fcmError(400, 'FAILED_PRECONDITION', 'gone', [{ '@type': 'type.googleapis.com/google.firebase.fcm.v1.FcmError', errorCode: 'UNREGISTERED' }]);
       expect(await run(r)).toMatchObject({ ok: false, kind: 'dead' });
     });
-    it('403 SENDER_ID_MISMATCH -> dead', async () => {
+    it('C16: the word UNREGISTERED only in the message (not the errorCode) is not dead', async () => {
+      expect(await run(fcmError(500, 'INTERNAL', 'not UNREGISTERED, just broken'))).toMatchObject({ ok: false, kind: 'retry' });
+    });
+    it('C16: 403 SENDER_ID_MISMATCH -> retry (a config error, never dead), logged', async () => {
       const r = fcmError(403, 'PERMISSION_DENIED', 'SenderId mismatch', [{ errorCode: 'SENDER_ID_MISMATCH' }]);
-      expect(await run(r)).toMatchObject({ ok: false, kind: 'dead' });
+      expect(await run(r)).toMatchObject({ ok: false, kind: 'retry' });
+      expect(logError).toHaveBeenCalledTimes(1);
     });
     it('400 INVALID_ARGUMENT about the registration token -> dead (and the token is not echoed)', async () => {
       const r = fcmError(400, 'INVALID_ARGUMENT', `The registration token is not a valid FCM registration token: ${TOKEN}`);

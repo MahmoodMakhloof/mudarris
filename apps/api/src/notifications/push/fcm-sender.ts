@@ -14,7 +14,7 @@ const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 const TIMEOUT_MS = 10_000;
 /** Refresh the access token this long before Google says it expires. */
 const REFRESH_MARGIN_MS = 5 * 60_000;
-/** A 401/403 config error is logged at most once per this window. */
+/** A 401/403/404/SENDER_ID_MISMATCH config error is logged at most once per this window. */
 const CONFIG_LOG_EVERY_MS = 60_000;
 
 type Attempt = { kind: 'result'; result: PushResult } | { kind: 'unauthorized'; error: string };
@@ -77,15 +77,23 @@ export class FcmHttpV1Sender implements PushSender {
       }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    if (res.status === 200) return { kind: 'result', result: { ok: true } };
+    if (res.status === 200) {
+      await res.body?.cancel().catch(() => undefined); // M6: release the connection
+      return { kind: 'result', result: { ok: true } };
+    }
 
     const text = await res.text().catch(() => '');
-    const { status: code, message } = parseError(text);
+    const { status: code, message, errorCodes } = parseError(text);
     const error = scrub(`fcm ${res.status}${code ? ` ${code}` : ''}${message ? `: ${message}` : ''}`);
     const result = (r: PushResult): Attempt => ({ kind: 'result', result: r });
 
-    if (res.status === 404 || text.includes('UNREGISTERED') || (res.status === 403 && text.includes('SENDER_ID_MISMATCH'))) {
-      return result({ ok: false, kind: 'dead', error });
+    // C16: dead ONLY on errorCode UNREGISTERED (or an INVALID_ARGUMENT naming the registration
+    // token, below). A SENDER_ID_MISMATCH or a bare 404 means this deploy is misconfigured (wrong
+    // project / service account), not that the token is gone: log and retry, never prune.
+    if (errorCodes.includes('UNREGISTERED')) return result({ ok: false, kind: 'dead', error });
+    if (res.status === 404 || errorCodes.includes('SENDER_ID_MISMATCH')) {
+      this.logConfig(error);
+      return result({ ok: false, kind: 'retry', error });
     }
     if (res.status === 400 && code === 'INVALID_ARGUMENT') {
       return result({ ok: false, kind: /registration token/i.test(message) ? 'dead' : 'fatal', error });
@@ -143,12 +151,21 @@ export class FcmHttpV1Sender implements PushSender {
   }
 }
 
-function parseError(text: string): { status: string; message: string } {
+/** The google.rpc error: status, message and every `details[].errorCode` (FcmError). */
+function parseError(text: string): { status: string; message: string; errorCodes: string[] } {
   try {
-    const e = (JSON.parse(text) as { error?: { status?: unknown; message?: unknown } }).error;
-    return { status: typeof e?.status === 'string' ? e.status : '', message: typeof e?.message === 'string' ? e.message : '' };
+    const e = (JSON.parse(text) as { error?: { status?: unknown; message?: unknown; details?: unknown } }).error;
+    const details = Array.isArray(e?.details) ? (e.details as unknown[]) : [];
+    const errorCodes = details
+      .map((d) => (d && typeof d === 'object' ? (d as { errorCode?: unknown }).errorCode : undefined))
+      .filter((c): c is string => typeof c === 'string');
+    return {
+      status: typeof e?.status === 'string' ? e.status : '',
+      message: typeof e?.message === 'string' ? e.message : '',
+      errorCodes,
+    };
   } catch {
-    return { status: '', message: '' };
+    return { status: '', message: '', errorCodes: [] };
   }
 }
 

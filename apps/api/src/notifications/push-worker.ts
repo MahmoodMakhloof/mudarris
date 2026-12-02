@@ -16,6 +16,10 @@ const EXPIRE_AFTER_MS = 24 * 3_600_000;
 const BACKOFF_BASE_MS = 30_000;
 const BACKOFF_CAP_MS = 3_600_000;
 const LAST_ERROR_MAX = 500;
+/** C16 breaker: once a run has this many sender outcomes ... */
+export const PUSH_BREAKER_MIN_OUTCOMES = 10;
+/** ... and more than this share of them are dead, it stops pruning for the rest of the run. */
+export const PUSH_BREAKER_DEAD_RATIO = 0.5;
 
 export interface PushRunResult {
   claimed: number;
@@ -44,6 +48,14 @@ interface Claimed {
 
 type Outcome = Exclude<keyof PushRunResult, 'claimed'>;
 
+/** Per-run state: tokens pruned so far, and the C16 dead-ratio breaker. */
+interface RunState {
+  deadTokens: Set<string>;
+  outcomes: number;
+  deads: number;
+  tripped: boolean;
+}
+
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.trunc(v)));
 
 /**
@@ -56,6 +68,8 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, M
  * Dead tokens are pruned everywhere (prune_push_token) and remembered for the rest of this run;
  * later runs resolve the pruned token as NULL at claim and skip (ruling C1). A row already in
  * flight in another pool slot may still send once (C11: harmless, FCM answers dead again).
+ * C16 breaker: once a run has >= 10 sender outcomes and more than half are dead, it stops pruning
+ * and leaves later dead-classified rows pending (retry with backoff); one error line, no tokens.
  */
 @Injectable()
 export class PushWorker {
@@ -76,17 +90,22 @@ export class PushWorker {
     `.execute(this.db);
 
     const result: PushRunResult = { claimed: rows.length, sent: 0, retried: 0, dead: 0, failed: 0, expired: 0, skipped: 0 };
-    const deadTokens = new Set<string>();
+    const state: RunState = { deadTokens: new Set<string>(), outcomes: 0, deads: 0, tripped: false };
     let next = 0;
     const lane = async () => {
       while (next < rows.length) {
         const row = rows[next++];
         try {
-          const outcome = await this.process(row, now, claim, deadTokens);
+          const outcome = await this.process(row, now, claim, state);
           if (outcome) result[outcome]++;
         } catch (err) {
           // A bug (or a crash mid-delivery): leave the row claimed; the lease expiry retries it.
-          this.logger.error(`push delivery ${row.delivery_id} (tenant ${row.tenant_id}) failed unexpectedly: ${(err as Error).message}`, (err as Error).stack);
+          // M7: the error may echo the push token; never log it.
+          const scrub = (v: string | undefined) => (v === undefined ? undefined : scrubToken(v, row.push_token ?? ''));
+          this.logger.error(
+            `push delivery ${row.delivery_id} (tenant ${row.tenant_id}) failed unexpectedly: ${scrub((err as Error)?.message ?? String(err))}`,
+            scrub((err as Error)?.stack),
+          );
         }
       }
     };
@@ -95,7 +114,8 @@ export class PushWorker {
   }
 
   /** Returns the outcome counted for this row, or null when the fenced ack matched nothing (stale claim). */
-  private async process(row: Claimed, now: Date, claim: string, deadTokens: Set<string>): Promise<Outcome | null> {
+  private async process(row: Claimed, now: Date, claim: string, state: RunState): Promise<Outcome | null> {
+    const { deadTokens } = state;
     const finish = (status: DeliveryStatus, set: Fields, outcome: Outcome) =>
       this.finish(row, claim, status, set).then((ok) => (ok ? outcome : null));
 
@@ -117,25 +137,56 @@ export class PushWorker {
       channelId: CHANNEL[kind] ?? 'school',
       collapseKey: row.notification_id,
     });
-    if (r.ok) return finish('sent', { sent_at: now, last_error: null }, 'sent');
+    if (r.ok) {
+      this.breakerTrips(state, false);
+      return finish('sent', { sent_at: now, last_error: null }, 'sent');
+    }
 
     const lastError = scrubToken(r.error, token).slice(0, LAST_ERROR_MAX);
+    const retry = (retryAfterMs?: number) => {
+      if (row.attempts >= PUSH_MAX_ATTEMPTS) return finish('failed', { last_error: lastError }, 'failed');
+      const backoff = Math.min(BACKOFF_BASE_MS * 2 ** (row.attempts - 1), BACKOFF_CAP_MS);
+      const delay = Math.max(backoff, retryAfterMs ?? 0);
+      return finish('pending', { next_attempt_at: new Date(now.getTime() + delay), claimed_until: null, last_error: lastError }, 'retried');
+    };
     switch (r.kind) {
       case 'dead': {
+        if (this.breakerTrips(state, true)) return retry();
         deadTokens.add(token);
         const outcome = await finish('dead', { last_error: lastError }, 'dead');
         await sql`select prune_push_token(${token})`.execute(this.db);
         return outcome;
       }
       case 'fatal':
+        this.breakerTrips(state, false);
         return finish('failed', { last_error: lastError }, 'failed');
       case 'retry': {
-        if (row.attempts >= PUSH_MAX_ATTEMPTS) return finish('failed', { last_error: lastError }, 'failed');
-        const backoff = Math.min(BACKOFF_BASE_MS * 2 ** (row.attempts - 1), BACKOFF_CAP_MS);
-        const delay = Math.max(backoff, r.retryAfterMs ?? 0);
-        return finish('pending', { next_attempt_at: new Date(now.getTime() + delay), claimed_until: null, last_error: lastError }, 'retried');
+        this.breakerTrips(state, false);
+        return retry(r.retryAfterMs);
       }
     }
+  }
+
+  /**
+   * C16 breaker: counts one sender outcome and returns whether this run has stopped pruning. It
+   * trips once at least 10 outcomes are in and more than half are dead: a misconfigured deploy
+   * (wrong project, revoked sender) must never wipe every token. A tripped run leaves the remaining
+   * dead-classified rows pending for a later retry, and logs one error line (no tokens).
+   */
+  private breakerTrips(state: RunState, dead: boolean): boolean {
+    state.outcomes++;
+    if (dead) state.deads++;
+    if (
+      !state.tripped &&
+      state.outcomes >= PUSH_BREAKER_MIN_OUTCOMES &&
+      state.deads > state.outcomes * PUSH_BREAKER_DEAD_RATIO
+    ) {
+      state.tripped = true;
+      this.logger.error(
+        `push breaker tripped: ${state.deads} of ${state.outcomes} outcomes in this run were dead; no more tokens are pruned this run (check the FCM project / service account)`,
+      );
+    }
+    return state.tripped;
   }
 
   /** The fenced ack: only this claim's still-pending row. Returns whether a row was updated. */

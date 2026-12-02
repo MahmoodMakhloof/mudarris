@@ -28,8 +28,8 @@ export class PushScheduler implements OnApplicationBootstrap, OnModuleDestroy, O
       enabled: env.PUSH_WORKER_ENABLED,
       intervalMs: env.PUSH_WORKER_INTERVAL_MS,
       bootDelayMs: BOOT_DELAY_MS,
-      run: async () => {
-        await this.tick();
+      run: async (signal) => {
+        await this.tick(signal);
       },
       logger: this.logger,
     });
@@ -39,16 +39,20 @@ export class PushScheduler implements OnApplicationBootstrap, OnModuleDestroy, O
     this.runner.start();
   }
 
-  /** One tick: runOnce while a full batch was claimed, at most 10 times. Returns the number of runs. */
-  async tick(): Promise<number> {
+  /**
+   * One tick: runOnce while a full batch was claimed, at most 10 times. Returns the number of runs.
+   * I3: stops after the current batch once `signal` aborts (shutdown started), so a backlog never
+   * keeps the process (and the DB pool) alive through up to 10 more batches.
+   */
+  async tick(signal?: AbortSignal): Promise<number> {
     let loops = 0;
-    while (loops < MAX_LOOPS) {
+    while (loops < MAX_LOOPS && !signal?.aborted) {
       loops++;
       const r = await this.worker.runOnce(new Date(this.clock()), { limit: PUSH_BATCH });
       if (r.dead > 0 || r.failed > 0) {
         this.logger.log(`push: ${r.claimed} claimed, ${r.sent} sent, ${r.retried} retried, ${r.dead} dead, ${r.failed} failed, ${r.expired} expired, ${r.skipped} skipped`);
       }
-      if (r.claimed < PUSH_BATCH) break;
+      if (r.claimed < PUSH_BATCH || signal?.aborted) break;
     }
     return loops;
   }

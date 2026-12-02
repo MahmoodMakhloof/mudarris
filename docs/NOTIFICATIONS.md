@@ -24,7 +24,8 @@ Notifications are **not** feed entities (`docs/SYNC_PROTOCOL.md`): they are read
   and at read. **The CHECK does not cover staff rows** (their audience is NULL): the refusal in the enqueue code is the
   only money guard for staff alerts, so a staff alert must never carry money.
 - No notification is written for backfills older than 2 days (attendance, homework), for clears, for soft-deleted
-  students or for uncounted payments. Attendance and homework notify once per (row, status): a re-mark with the same
+  students, for uncounted payments or for a payment on a cancelled invoice (the money is taken; staff resolve it, and
+  the copy would otherwise wrongly say "paid in full"). Attendance and homework notify once per (row, status): a re-mark with the same
   status is silent, and a flip back to an earlier status is not re-sent.
 
 ### Exam results
@@ -127,7 +128,9 @@ Documented in `docs/FAMILY_API.md` (authoritative for request and response shape
   of that notification, an older `upTo` never un-sees, and `unseen` counts visible rows newer than the mark. A row
   committed after a later-stamped row may appear already seen (rare, accepted).
 - **Mute** is per family device, push only. The in-app list is unaffected. A student cannot mute (or see) money kinds.
-  Staff have no mute.
+  Staff have no mute. Mute applies at **fan-out time** (when the delivery row is written) and is not re-checked when the
+  push is sent: a push already queued when the user mutes (for example deferred by quiet hours, or retrying) may still
+  arrive once.
 - **Quiet hours** (`quietHoursStart`/`quietHoursEnd`, tenant-local hours, may wrap midnight, set by `profile.patch`)
   defer the **push** to the next local `quietHoursEnd:00`. The in-app row is immediate. Nothing is lost.
 - **Retry.** A failed send retries with exponential backoff from 30 s, capped at 1 h (a provider `Retry-After` is
@@ -141,6 +144,11 @@ Documented in `docs/FAMILY_API.md` (authoritative for request and response shape
 1. Register after login or redeem (`PUT /devices/push-token` or `PUT /family/push-token`) and again on **every FCM token
    refresh**.
 2. Delete on logout (staff: pass `pushToken` to `POST /auth/logout`; family: `DELETE /family/push-token`).
-3. The server prunes dead tokens itself: FCM `UNREGISTERED`/404 marks the delivery `dead` and removes that token
-   everywhere. The app only has to register again when it gets a new token.
-4. After `POST /auth/change-password`, register again (the current phone's token was dropped).
+3. The server prunes dead tokens itself: FCM errorCode `UNREGISTERED`, or an `INVALID_ARGUMENT` whose message names the
+   registration token, marks the delivery `dead` and removes that token everywhere. The app only has to register again
+   when it gets a new token. A `SENDER_ID_MISMATCH` or a bare 404 is treated as a server config error (logged, retried),
+   never as a dead token. A breaker protects against a misconfigured deploy: once a worker run has at least 10 outcomes
+   and more than half are dead, it stops pruning for the rest of that run and leaves the remaining rows to retry.
+4. A staff token re-registered by a different staff user (a shared phone) becomes a new device row: the previous user's
+   queued pushes to it are skipped, never delivered to the new user. Re-registering by the same user is idempotent.
+5. After `POST /auth/change-password`, register again (the current phone's token was dropped).

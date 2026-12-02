@@ -29,7 +29,10 @@ export class ResendEmailSender implements EmailSender {
       // eslint-disable-next-line preserve-caught-error
       throw new Error(`resend send failed: ${name}`);
     }
-    if (res.ok) return;
+    if (res.ok) {
+      await res.body?.cancel().catch(() => undefined); // M6: release the connection
+      return;
+    }
     let errName = '';
     try {
       const body = (await res.json()) as { name?: unknown };

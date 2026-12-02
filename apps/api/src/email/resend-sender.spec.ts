@@ -37,6 +37,12 @@ describe('ResendEmailSender', () => {
     expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 
+  it('M6: a 2xx body is cancelled (the connection is released)', async () => {
+    const ok = new Response(JSON.stringify({ id: 'em_1' }), { status: 200 });
+    await new ResendEmailSender(KEY, FROM, fakeFetch(() => ok).fn).send(MSG);
+    expect(ok.bodyUsed).toBe(true);
+  });
+
   it('a non-2xx throws without echoing the API key (even when the response does)', async () => {
     const f = fakeFetch(
       () => new Response(JSON.stringify({ name: 'validation_error', message: `bad key ${KEY}` }), { status: 422 }),
