@@ -53,3 +53,4 @@ export 'src/sync/command.dart';
 export 'src/sync/command_result.dart';
 export 'src/sync/rejection_messages.dart';
 export 'src/sync/sync_api.dart';
+export 'src/sync/sync_socket.dart';
