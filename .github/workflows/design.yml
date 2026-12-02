@@ -1,0 +1,39 @@
+name: design
+
+on:
+  push:
+    paths: ["packages/**", "docs/brand/**", ".github/workflows/design.yml"]
+  pull_request:
+    paths: ["packages/**", "docs/brand/**", ".github/workflows/design.yml"]
+
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -C packages/tokens test
+      - run: pnpm -C packages/tokens check
+      - run: pnpm -C packages/brand test
+      - run: pnpm -C packages/brand check
+
+  flutter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.38.9
+          cache: true
+      - name: pub get
+        working-directory: packages/mudarris_design
+        run: flutter pub get
+      # Golden tests are tagged `golden` (macOS-rendered) and excluded here (preflight C3).
+      - name: test
+        working-directory: packages/mudarris_design
+        run: flutter test --exclude-tags golden
