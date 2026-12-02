@@ -3,13 +3,21 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "$comment": "Ships TypeScript source (dist/tokens.ts): consumers must use transpilePackages.",
+  "exports": {
+    ".": "./dist/tokens.ts",
+    "./tokens.css": "./dist/tokens.css"
+  },
   "scripts": {
+    "build": "tsx scripts/build.ts",
+    "check": "tsx scripts/build.ts --check",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
     "ajv": "^8.17.1",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vitest": "^4.0.0"
   }

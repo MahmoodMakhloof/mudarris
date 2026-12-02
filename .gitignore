@@ -8,3 +8,6 @@ coverage/
 .DS_Store
 *.tsbuildinfo
 deploy/backup/.tmp.*
+
+# generated token outputs are committed (pnpm -r check diffs them)
+!packages/tokens/dist/
