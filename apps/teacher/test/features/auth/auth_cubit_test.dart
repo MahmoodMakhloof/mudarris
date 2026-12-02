@@ -593,8 +593,8 @@ void main() {
       await c.close();
     });
 
-    test('M3: the background lock ignores wall-clock jumps', () async {
-      final watch = <Duration>[Duration.zero];
+    // Background lock: locks when EITHER clock says >= 5 min (fail closed).
+    Future<AuthCubit> bgCubit(_Harness h, List<Duration> watch) async {
       final c = AuthCubit(
         clients: h.clients(),
         session: h.store,
@@ -606,18 +606,39 @@ void main() {
       );
       await c.login(FakeApi.ownerEmail, FakeApi.ownerPassword);
       await h.pin.set('1234');
+      return c;
+    }
+
+    test('M3: device sleep (monotonic +5 s, wall +1 h) locks', () async {
+      final watch = <Duration>[Duration.zero];
+      final c = await bgCubit(h, watch);
       c.appPaused();
-      // Wall clock jumps an hour ahead, only 1 min really passed.
       h.clockBox.add(h.clockBox.last.add(const Duration(hours: 1)));
+      watch.add(const Duration(seconds: 5));
+      await c.appResumed();
+      expect(c.state, isA<AuthLocked>());
+      await c.close();
+    });
+
+    test('M3: clock set back (wall -1 h, monotonic +6 min) locks', () async {
+      final watch = <Duration>[Duration.zero];
+      final c = await bgCubit(h, watch);
+      c.appPaused();
+      h.clockBox.add(h.clockBox.last.subtract(const Duration(hours: 1)));
+      watch.add(const Duration(minutes: 6));
+      await c.appResumed();
+      expect(c.state, isA<AuthLocked>());
+      await c.close();
+    });
+
+    test('M3: both clocks small (+1 min) does not lock', () async {
+      final watch = <Duration>[Duration.zero];
+      final c = await bgCubit(h, watch);
+      c.appPaused();
+      h.clockBox.add(h.clockBox.last.add(const Duration(minutes: 1)));
       watch.add(const Duration(minutes: 1));
       await c.appResumed();
       expect(c.state, isA<AuthReady>());
-      c.appPaused();
-      // Wall clock set back; 6 min really passed.
-      h.clockBox.add(h.clockBox.first);
-      watch.add(watch.last + const Duration(minutes: 6));
-      await c.appResumed();
-      expect(c.state, isA<AuthLocked>());
       await c.close();
     });
 

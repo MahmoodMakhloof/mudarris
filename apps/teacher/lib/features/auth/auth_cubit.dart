@@ -197,7 +197,8 @@ class AuthCubit extends Cubit<AuthState> {
   final SessionOutbox Function(Database db) _outboxFor;
   final DateTime Function() _clock;
 
-  /// Monotonic time for the background lock (never the wall clock).
+  /// Monotonic time for the background lock; combined with the wall clock
+  /// because monotonic time stops while the device sleeps.
   final Duration Function() _monotonic;
   static final Stopwatch _stopwatch = Stopwatch()..start();
   static Duration _defaultMonotonic() => _stopwatch.elapsed;
@@ -207,6 +208,7 @@ class AuthCubit extends Cubit<AuthState> {
   Database? _db;
   String? _dbTenant;
   Duration? _pausedAt;
+  DateTime? _pausedAtWall;
 
   /// Bumped on every [SessionExpired], so a flow that awaited the network can tell
   /// whether the session ended meanwhile.
@@ -514,16 +516,24 @@ class AuthCubit extends Cubit<AuthState> {
 
   /// Call from the app lifecycle (Task 15 wires `AppLifecycleListener`).
   void appPaused() {
-    if (state is AuthReady) _pausedAt = _monotonic();
+    if (state is AuthReady) {
+      _pausedAt = _monotonic();
+      _pausedAtWall = _clock();
+    }
   }
 
   Future<void> appResumed() async {
     final pausedAt = _pausedAt;
+    final pausedAtWall = _pausedAtWall;
     _pausedAt = null;
+    _pausedAtWall = null;
     final s = state;
     if (s is! AuthReady) return;
     if (!PinLock.shouldLockAfter(
       pausedAt == null ? null : _monotonic() - pausedAt,
+      wallElapsed: pausedAtWall == null
+          ? null
+          : _clock().difference(pausedAtWall),
     )) {
       return;
     }

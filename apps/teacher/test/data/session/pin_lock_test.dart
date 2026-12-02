@@ -218,4 +218,28 @@ void main() {
     expect(PinLock.shouldLockAfter(const Duration(minutes: 4)), isFalse);
     expect(PinLock.shouldLockAfter(const Duration(minutes: 5)), isTrue);
   });
+
+  test('shouldLockAfter locks on either clock; negative wall counts as 0', () {
+    const s = Duration(seconds: 5);
+    expect(
+      PinLock.shouldLockAfter(s, wallElapsed: const Duration(hours: 1)),
+      isTrue,
+    );
+    expect(
+      PinLock.shouldLockAfter(s, wallElapsed: const Duration(minutes: 1)),
+      isFalse,
+    );
+    expect(
+      PinLock.shouldLockAfter(s, wallElapsed: const Duration(hours: -1)),
+      isFalse,
+    );
+    expect(
+      PinLock.shouldLockAfter(
+        const Duration(minutes: 6),
+        wallElapsed: const Duration(hours: -1),
+      ),
+      isTrue,
+    );
+    expect(PinLock.shouldLockAfter(null, wallElapsed: null), isFalse);
+  });
 }

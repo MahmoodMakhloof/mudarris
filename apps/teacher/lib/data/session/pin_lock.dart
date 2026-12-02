@@ -193,10 +193,14 @@ class PinLock {
     await _kv.delete(failuresKey);
   }
 
-  /// Monotonic form for the app lifecycle: [inBackground] comes from a
-  /// `Stopwatch`, so a wall-clock change cannot skip or force the lock.
-  static bool shouldLockAfter(Duration? inBackground) =>
-      inBackground != null && inBackground >= lockAfter;
+  /// Form for the app lifecycle. [inBackground] is monotonic (a `Stopwatch`),
+  /// which stops while the device sleeps; [wallElapsed] covers that. Locks when
+  /// either reaches [lockAfter]. A negative wall delta (clock set back) counts
+  /// as zero; the monotonic side still covers that case.
+  static bool shouldLockAfter(Duration? inBackground, {Duration? wallElapsed}) {
+    if (inBackground != null && inBackground >= lockAfter) return true;
+    return wallElapsed != null && wallElapsed >= lockAfter;
+  }
 
   static bool shouldLockOnResume({
     required DateTime? pausedAt,
