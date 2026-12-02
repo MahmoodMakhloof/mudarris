@@ -91,6 +91,22 @@ describe('staff password reset', () => {
     expect(rows[0].n).toBe(1);
   });
 
+  it('M2: a sender that throws synchronously never changes the 202', async () => {
+    await signup();
+    const spy = jest.spyOn(email(), 'send').mockImplementationOnce(() => {
+      throw new Error('sync boom');
+    });
+    try {
+      const r = await requestReset({ email: 'ahmed@mail.com' });
+      expect(r.status).toBe(202);
+      expect(r.body).toEqual({ status: 'sent' });
+      await new Promise((res) => setImmediate(res));
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('the email is Arabic, valid 30 minutes, and links to APP_WEB_URL/reset-password#token=...', async () => {
     await signup();
     await requestReset({ email: 'ahmed@mail.com' });

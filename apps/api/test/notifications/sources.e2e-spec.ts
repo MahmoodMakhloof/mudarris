@@ -175,6 +175,16 @@ describe('notification sources', () => {
       expect((await notifications('payment_recorded')).map((n) => n.dedupe_key)).toEqual([`payment|${P0.commandId}`]);
     });
 
+    it('M8: a payment on a cancelled invoice → no notification (never "paid in full"); the payment is still taken', async () => {
+      const w = await world();
+      await applied(w.a.accessToken, 'invoice.create', { studentId: w.studentId, month });
+      await applied(w.a.accessToken, 'invoice.cancel', { studentId: w.studentId, month });
+      expect(await one(w.a.accessToken, pay(w.studentId, '100.00'))).toMatchObject({ status: 'applied' });
+      expect((await tdb.owner.query('select count(*)::int n from payment_events')).rows[0].n).toBe(1);
+      expect(await notifications()).toEqual([]);
+      expect(await deliveries()).toEqual([]);
+    });
+
     it('a soft-deleted student → no notification (the payment is still taken)', async () => {
       const w = await world();
       await applied(w.a.accessToken, 'entity.delete', { entity: 'student', id: w.studentId });

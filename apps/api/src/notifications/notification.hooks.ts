@@ -78,6 +78,9 @@ export class NotificationHooks implements OnModuleInit {
     if (!invoiceId) return;
     // Only a counted payment is announced: one older than the latest reopen is for staff to resolve first.
     const inv = await trx.selectFrom('invoices').select(['net', 'cancelled_at']).where('id', '=', invoiceId).executeTakeFirstOrThrow();
+    // M8: a cancelled invoice reports remaining 0.00, which the copy would render as "paid in full".
+    // The money is still taken; staff resolve it, the family is not told.
+    if (inv.cancelled_at != null) return;
     const state = deriveInvoiceState(parseMoney(inv.net), inv.cancelled_at != null, await this.ledger.ledgerEvents(trx, invoiceId));
     if (!state.countedIds.includes(ctx.commandId)) return;
     const student = await this.liveStudentName(trx, p.studentId);

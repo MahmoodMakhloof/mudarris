@@ -173,11 +173,17 @@ export class InboxService {
     });
   }
 
-  /** Upsert on (tenant, token): a token moving to another staff user (shared phone) is re-pointed to the caller. */
+  /**
+   * Upsert on (tenant, token). The caller re-registering its own token is idempotent (same row).
+   * I2: a token moving to another staff user (shared phone) is a fresh row with a new id: the old
+   * row is deleted first, so the previous user's pending deliveries (keyed by device id) resolve to a
+   * NULL token at claim and end as `skipped`, never reaching the new user.
+   */
   setStaffPushToken(user: AccessClaims, body: unknown): Promise<void> {
     const b = parseBody(staffPushTokenBody, body);
     const deviceName = b.deviceName ? b.deviceName : null;
     return withTenant(this.db, user.tid, async (trx) => {
+      await trx.deleteFrom('staff_devices').where('push_token', '=', b.token).where('user_id', '<>', user.sub).execute();
       await trx
         .insertInto('staff_devices')
         .values({
@@ -191,7 +197,11 @@ export class InboxService {
           updated_at: sql<Date>`now()`,
         })
         .onConflict((oc) =>
-          oc.columns(['tenant_id', 'push_token']).doUpdateSet({ user_id: user.sub, platform: b.platform, device_name: deviceName, updated_at: sql<Date>`now()` }),
+          oc
+            .columns(['tenant_id', 'push_token'])
+            .doUpdateSet({ platform: b.platform, device_name: deviceName, updated_at: sql<Date>`now()` })
+            // A concurrent register by another user that won the insert keeps its row (never re-pointed).
+            .where('staff_devices.user_id', '=', user.sub),
         )
         .execute();
     });

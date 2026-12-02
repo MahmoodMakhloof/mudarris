@@ -4,8 +4,11 @@ import Redis from 'ioredis';
 import request from 'supertest';
 import { loadEnv } from '../../src/config/env';
 import { FAMILY_KINDS } from '../../src/notifications/kinds';
+import { PUSH_SENDER } from '../../src/notifications/push/push-sender';
+import { PushWorker } from '../../src/notifications/push-worker';
 import { createTestApp } from '../support/app';
 import { createTestDb, TestDb } from '../support/db';
+import type { FakePushSender } from '../support/fakes';
 import { familyGet, familyToken } from '../support/family';
 import { currentCairoMonth, seedBillableStudent } from '../support/money';
 import { cmd, postCommands, signupTeacher, staffSession } from '../support/sync';
@@ -355,6 +358,36 @@ describe('notification inboxes, devices and preferences', () => {
       for (const body of [{ token: 'x' }, { token: 'x', platform: 'ios' }, { token: '', platform: 'android' }, { token: 'x', platform: 'android', deviceName: 'd'.repeat(101) }, { token: 'x', platform: 'android', y: 1 }]) {
         expect([JSON.stringify(body), (await put(t.accessToken, body)).status]).toEqual([JSON.stringify(body), 400]);
       }
+    });
+
+    it("I2: a token moving to another user is a fresh row: the old user's pending delivery is skipped, never sent to the new user", async () => {
+      const t = await signupTeacher(app, 'owner@mail.com');
+      const asst = await staffSession(app, t.accessToken, { email: 'asst@mail.com', role: 'assistant' });
+      const put = (tok: string) => http().put('/devices/push-token').set(bearer(tok)).send({ token: 'fcm-shared', platform: 'android' });
+      expect((await put(t.accessToken)).status).toBe(204);
+      const ownerDev = (await tdb.owner.query("select id from staff_devices where push_token = 'fcm-shared'")).rows[0].id;
+      // Same-user re-register is idempotent: same row.
+      expect((await put(t.accessToken)).status).toBe(204);
+      expect((await tdb.owner.query("select id from staff_devices where push_token = 'fcm-shared'")).rows).toEqual([{ id: ownerDev }]);
+
+      const n = await rawStaff(t.tenantId);
+      const delivery = randomUUID();
+      await tdb.owner.query(
+        "insert into notification_deliveries(id, tenant_id, notification_id, target, device_id, next_attempt_at) values ($1, $2, $3, 'staff_device', $4, now() - interval '1 second')",
+        [delivery, t.tenantId, n, ownerDev],
+      );
+
+      expect((await put(asst)).status).toBe(204);
+      const rows = (await tdb.owner.query("select id, user_id from staff_devices where push_token = 'fcm-shared'")).rows;
+      expect(rows).toEqual([{ id: expect.any(String), user_id: await userIdOf('asst@mail.com') }]);
+      expect(rows[0].id).not.toBe(ownerDev);
+
+      const fake = app.get<FakePushSender>(PUSH_SENDER);
+      fake.reset();
+      const r = await app.get(PushWorker).runOnce(new Date());
+      expect(r).toMatchObject({ claimed: 1, skipped: 1, sent: 0 });
+      expect(fake.countFor('fcm-shared')).toBe(0);
+      expect((await tdb.owner.query('select status from notification_deliveries where id = $1', [delivery])).rows[0].status).toBe('skipped');
     });
 
     it('the 31st staff write in a minute → 429 rate_limited', async () => {

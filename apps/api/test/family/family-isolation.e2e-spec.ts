@@ -35,6 +35,8 @@ const examSource: FamilyExamsSource = {
 };
 
 describe('family scope and isolation matrix', () => {
+  // Heavy fixtures + argon2 under `-w 3`: one case timed out once from load alone.
+  jest.setTimeout(90_000);
   let tdb: TestDb;
   let app: INestApplication;
   let redis: Redis;

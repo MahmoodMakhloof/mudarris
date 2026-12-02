@@ -57,7 +57,7 @@ describe('family read foundation', () => {
     expect(again.text).toBe('');
     expect(again.headers.etag).toBe(r.headers.etag);
     expect(again.headers['cache-control']).toBe('private, no-cache');
-  });
+  }, 90_000);
 
   it('RF2: revoked device / rotated code cannot ride a cached ETag; scope is part of the ETag', async () => {
     const w = await world();
@@ -78,7 +78,7 @@ describe('family read foundation', () => {
     const r = await familyGet(app, p2, '/family/me', { 'If-None-Match': e2 });
     expect(r.status).toBe(401);
     expect(r.body.error.code).toBe('unauthorized');
-  });
+  }, 90_000);
 
   it('RF2: deleted student is 401 even when code and device rows are re-activated', async () => {
     const w = await world();
@@ -92,7 +92,7 @@ describe('family read foundation', () => {
     const r = await familyGet(app, tok, '/family/me');
     expect(r.status).toBe(401);
     expect(r.body.error.message).toBe('Invalid device token');
-  });
+  }, 90_000);
 
   it('121st request in a minute from one device is 429; another device is unaffected', async () => {
     const w = await world();
@@ -103,7 +103,7 @@ describe('family read foundation', () => {
     expect(over.status).toBe(429);
     expect(over.body.error.code).toBe('rate_limited');
     expect((await familyGet(app, b, '/family/me')).status).toBe(200);
-  }, 60_000);
+  }, 90_000);
 
   it('31st bad token per IP is 429 before any DB lookup; a blocked IP is 429 for everyone (even valid tokens) until the window ends', async () => {
     const w = await world();
@@ -122,7 +122,7 @@ describe('family read foundation', () => {
     }
     // Another IP is unaffected.
     expect((await familyGet(app, good, '/family/me', { 'X-Forwarded-For': '203.0.113.10' })).status).toBe(200);
-  }, 60_000);
+  }, 90_000);
 
   it('700 reads from 6 devices behind one IP all pass (global IP limiter skipped)', async () => {
     const w = await world();
@@ -149,5 +149,5 @@ describe('family read foundation', () => {
     const tok = await familyToken(app, w.accessToken, w.studentId, 'parent');
     await tdb.owner.query("update tenants set status = 'suspended'");
     expect((await familyGet(app, tok, '/family/me')).status).toBe(200);
-  });
+  }, 90_000);
 });

@@ -105,11 +105,14 @@ export class PasswordResetService {
     });
 
     // Off the request path (C12): the 202 never depends on the provider. Never awaited, never logs the token.
+    // M2: started in a microtask, so even a sender that throws synchronously lands in the catch.
     const link = `${this.env.APP_WEB_URL}/reset-password#token=${token}`;
-    void this.email.send(resetEmail(user.email, user.display_name, link)).catch((err: unknown) => {
-      const msg = (err instanceof Error ? err.message : 'unknown error').split(token).join('[redacted]');
-      this.logger.warn(`password reset email failed: ${msg}`);
-    });
+    void Promise.resolve()
+      .then(() => this.email.send(resetEmail(user.email, user.display_name, link)))
+      .catch((err: unknown) => {
+        const msg = (err instanceof Error ? err.message : 'unknown error').split(token).join('[redacted]');
+        this.logger.warn(`password reset email failed: ${msg}`);
+      });
   }
 
   /**
