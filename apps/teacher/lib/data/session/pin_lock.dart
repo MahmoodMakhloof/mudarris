@@ -125,9 +125,19 @@ class PinLock {
     await _kv.delete(failuresKey);
   }
 
+  /// Tail of the verify queue: checks run one at a time, so concurrent submits
+  /// can never read the same failure count and exceed [maxTries].
+  Future<void> _tail = Future<void>.value();
+
   /// Fails closed: a secure-storage read error is [PinLockedOut] (password
-  /// login), never "no PIN" and never a reset failure counter.
-  Future<PinResult> verify(String pin) async {
+  /// login), never "no PIN" and never a reset failure counter. Serialised.
+  Future<PinResult> verify(String pin) {
+    final result = _tail.then((_) => _verify(pin));
+    _tail = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
+  Future<PinResult> _verify(String pin) async {
     final int failures;
     final String? stored;
     final String? legacySalt;
@@ -182,6 +192,11 @@ class PinLock {
     await _kv.delete(legacySaltKey);
     await _kv.delete(failuresKey);
   }
+
+  /// Monotonic form for the app lifecycle: [inBackground] comes from a
+  /// `Stopwatch`, so a wall-clock change cannot skip or force the lock.
+  static bool shouldLockAfter(Duration? inBackground) =>
+      inBackground != null && inBackground >= lockAfter;
 
   static bool shouldLockOnResume({
     required DateTime? pausedAt,

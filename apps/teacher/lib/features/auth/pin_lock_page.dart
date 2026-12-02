@@ -31,13 +31,21 @@ class _PinLockPageState extends State<PinLockPage> {
   }
 
   Future<void> _submit() async {
+    if (_busy) return;
     final l10n = AppLocalizations.of(context);
     if (_pin.text.isEmpty) {
       setState(() => _error = l10n.authFieldRequired);
       return;
     }
     setState(() => _busy = true);
-    final r = await context.read<AuthCubit>().unlock(_pin.text);
+    final PinResult r;
+    try {
+      r = await context.read<AuthCubit>().unlock(_pin.text);
+    } catch (_) {
+      // No longer locked (state moved on): nothing to report.
+      if (mounted) setState(() => _busy = false);
+      return;
+    }
     if (!mounted) return;
     setState(() {
       _busy = false;

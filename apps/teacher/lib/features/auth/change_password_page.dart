@@ -36,6 +36,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
   }
 
   Future<void> _submit() async {
+    if (_busy) return;
     final l10n = AppLocalizations.of(context);
     setState(() {
       _errors

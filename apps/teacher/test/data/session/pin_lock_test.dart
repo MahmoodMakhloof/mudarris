@@ -196,4 +196,26 @@ void main() {
       }
     });
   });
+
+  test('concurrent wrong tries are serialised and never exceed 5', () async {
+    await pin.set('1234');
+    final results = await Future.wait([
+      for (var i = 0; i < 8; i++) pin.verify('0000'),
+    ]);
+    expect(results.take(5), [
+      const PinResult.wrong(4),
+      const PinResult.wrong(3),
+      const PinResult.wrong(2),
+      const PinResult.wrong(1),
+      const PinResult.lockedOut(),
+    ]);
+    expect(results.skip(5), everyElement(const PinResult.lockedOut()));
+    expect(kv.values[PinLock.failuresKey], '5');
+  });
+
+  test('shouldLockAfter uses the monotonic background time', () {
+    expect(PinLock.shouldLockAfter(null), isFalse);
+    expect(PinLock.shouldLockAfter(const Duration(minutes: 4)), isFalse);
+    expect(PinLock.shouldLockAfter(const Duration(minutes: 5)), isTrue);
+  });
 }

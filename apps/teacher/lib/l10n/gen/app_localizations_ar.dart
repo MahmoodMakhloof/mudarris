@@ -147,4 +147,14 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get pinUsePassword => 'الدخول بكلمة المرور';
+
+  @override
+  String get authOtherUserPendingUnknown =>
+      'يوجد عمليات لم تُرسل بعد لحساب مستخدم آخر. سجّل الدخول بنفس الحساب أولاً.';
+
+  @override
+  String get authStartFailed => 'تعذّر فتح الجلسة المحفوظة.';
+
+  @override
+  String get authRetry => 'إعادة المحاولة';
 }

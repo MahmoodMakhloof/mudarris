@@ -149,9 +149,10 @@ class _PasswordFieldState extends State<PasswordField> {
 String authFailureText(AppLocalizations l10n, AuthFailure f) => switch (f) {
   AuthApiFailure(:final code) => errorMessageAr(code),
   AuthNetworkFailure() => l10n.authNetworkError,
-  AuthOtherUserPending(:final displayName) => l10n.authOtherUserPending(
-    displayName,
-  ),
+  AuthOtherUserPending(:final displayName) =>
+    displayName.trim().isEmpty
+        ? l10n.authOtherUserPendingUnknown
+        : l10n.authOtherUserPending(displayName.trim()),
 };
 
 final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');

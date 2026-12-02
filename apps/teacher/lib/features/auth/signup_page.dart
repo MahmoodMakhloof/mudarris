@@ -34,6 +34,7 @@ class _SignupPageState extends State<SignupPage> {
   }
 
   Future<void> _submit() async {
+    if (_busy) return;
     final l10n = AppLocalizations.of(context);
     String? required(TextEditingController c) =>
         c.text.trim().isEmpty ? l10n.authFieldRequired : null;

@@ -189,5 +189,17 @@
   "pinUsePassword": "الدخول بكلمة المرور",
   "@pinUsePassword": {
     "description": "Leave the lock screen for a password login."
+  },
+  "authOtherUserPendingUnknown": "يوجد عمليات لم تُرسل بعد لحساب مستخدم آخر. سجّل الدخول بنفس الحساب أولاً.",
+  "@authOtherUserPendingUnknown": {
+    "description": "Login refused: another user's unsent work, when that user's name is unknown."
+  },
+  "authStartFailed": "تعذّر فتح الجلسة المحفوظة.",
+  "@authStartFailed": {
+    "description": "Startup could not read the stored session (retryable)."
+  },
+  "authRetry": "إعادة المحاولة",
+  "@authRetry": {
+    "description": "Retry button."
   }
 }

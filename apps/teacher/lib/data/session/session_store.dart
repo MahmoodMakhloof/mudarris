@@ -64,6 +64,8 @@ class SessionStore implements RefreshTokenStore {
     }),
   );
 
+  Future<void> clearClaims() => _kv.delete(claimsKey);
+
   Future<Claims?> claims() async => _decode(claimsKey, Claims.fromJson);
 
   Future<void> setMustChangePassword(bool value) =>

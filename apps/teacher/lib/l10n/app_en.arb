@@ -42,5 +42,8 @@
   "pinLabel": "PIN",
   "pinUnlock": "Unlock",
   "pinWrong": "Wrong PIN. Tries left: {remaining}",
-  "pinUsePassword": "Sign in with password"
+  "pinUsePassword": "Sign in with password",
+  "authOtherUserPendingUnknown": "Another user still has unsent operations on this phone. Sign in with that account first.",
+  "authStartFailed": "Could not open the saved session.",
+  "authRetry": "Retry"
 }

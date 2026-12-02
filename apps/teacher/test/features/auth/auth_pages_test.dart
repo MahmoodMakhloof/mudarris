@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -163,5 +165,37 @@ void main() {
     await tester.pumpAndSettle();
     verify(() => cubit.unlock('1234')).called(1);
     expect(find.text('رمز غير صحيح. المحاولات المتبقية: 4'), findsOneWidget);
+  });
+
+  testWidgets('an unknown pending user falls back to a generic phrase', (
+    tester,
+  ) async {
+    when(
+      () => cubit.login(any(), any()),
+    ).thenAnswer((_) async => const AuthFailure.otherUserPending(' '));
+    await tester.pumpWidget(_app(cubit, const LoginPage()));
+    await fillLogin(tester);
+    expect(
+      find.text(
+        'يوجد عمليات لم تُرسل بعد لحساب مستخدم آخر. سجّل الدخول بنفس الحساب أولاً.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a second tap while unlocking is ignored', (tester) async {
+    when(
+      () => cubit.state,
+    ).thenReturn(const AuthLocked(_claims, _user, _tenant));
+    final gate = Completer<PinResult>();
+    when(() => cubit.unlock(any())).thenAnswer((_) => gate.future);
+    await tester.pumpWidget(_app(cubit, const PinLockPage()));
+    await tester.enterText(find.byType(TextField), '1111');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    verify(() => cubit.unlock('1111')).called(1);
+    gate.complete(const PinResult.wrong(4));
+    await tester.pumpAndSettle();
   });
 }

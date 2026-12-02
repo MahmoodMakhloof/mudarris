@@ -355,6 +355,24 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'الدخول بكلمة المرور'**
   String get pinUsePassword;
+
+  /// Login refused: another user's unsent work, when that user's name is unknown.
+  ///
+  /// In ar, this message translates to:
+  /// **'يوجد عمليات لم تُرسل بعد لحساب مستخدم آخر. سجّل الدخول بنفس الحساب أولاً.'**
+  String get authOtherUserPendingUnknown;
+
+  /// Startup could not read the stored session (retryable).
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر فتح الجلسة المحفوظة.'**
+  String get authStartFailed;
+
+  /// Retry button.
+  ///
+  /// In ar, this message translates to:
+  /// **'إعادة المحاولة'**
+  String get authRetry;
 }
 
 class _AppLocalizationsDelegate

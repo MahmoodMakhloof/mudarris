@@ -8,6 +8,7 @@ import 'package:mudarris_api/testing.dart';
 import 'package:mudarris_teacher/data/db/db_opener.dart';
 import 'package:mudarris_teacher/data/db/tables.dart';
 import 'package:mudarris_teacher/data/session/pin_lock.dart';
+import 'package:mudarris_teacher/data/session/session_outbox.dart';
 import 'package:mudarris_teacher/data/session/session_store.dart';
 import 'package:mudarris_teacher/data/session/token_manager.dart';
 import 'package:mudarris_teacher/features/auth/auth_cubit.dart';
@@ -70,18 +71,25 @@ class _Harness {
 
   late final opener = FfiDbOpener(directory: dir.path);
   late final store = SessionStore(kv);
-  late final pin = PinLock(kv);
+  // Low PBKDF2 cost for speed (production stays at 210000).
+  late final pin = PinLock(kv, iterations: 1000);
 
   StaffClients clients() =>
       StaffClients.build(baseUrl: fake.baseUrl, http: http, store: store);
 
-  AuthCubit cubit({StaffClients? c}) => AuthCubit(
+  AuthCubit cubit({
+    StaffClients? c,
+    SessionOutbox Function(Database db)? outboxFor,
+  }) => AuthCubit(
     clients: c ?? clients(),
     session: store,
     pin: pin,
     openDb: (t) => openTenantDb(opener, t),
     deviceName: () async => 'samsung SM-A515F',
+    outboxFor: outboxFor,
     clock: () => clockBox.last,
+    // Monotonic time follows the test clock's advance.
+    monotonic: () => clockBox.last.difference(clockBox.first),
   );
 
   Future<void> dispose() async {
@@ -479,4 +487,188 @@ void main() {
     expect(rows, hasLength(1));
     await c2.close();
   });
+
+  group('fix round 1', () {
+    test(
+      'I2: a new user never inherits the previous user\'s cached claims',
+      () async {
+        h.fake.addStaff(
+          email: 'cashier@mudarris.test',
+          password: 'cashier-pass-1',
+          displayName: 'كاشير',
+          role: 'cashier',
+        );
+        final clients = h.clients();
+        final c = h.cubit(c: clients);
+        await c.login(FakeApi.ownerEmail, FakeApi.ownerPassword);
+        expect((await h.store.claims())!.role, 'owner');
+        await _staleSession(h);
+        await expectLater(clients.auth.me(), throwsA(isA<ApiException>()));
+        await pumpEventQueue();
+        expect(c.state, isA<AuthExpired>());
+
+        h.fake.failNext(route: 'GET /auth/me', status: 500);
+        expect(
+          await c.login('cashier@mudarris.test', 'cashier-pass-1'),
+          isNull,
+        );
+        final s = c.state as AuthReady;
+        expect(s.user.email, 'cashier@mudarris.test');
+        expect(s.claims.role, isNot('owner'));
+        expect(s.claims.perms, isEmpty);
+        expect(s.claims.userId, s.user.id);
+        final stored = await h.store.claims();
+        expect(stored?.userId, isNot(FakeApi.ownerId));
+        await c.close();
+      },
+    );
+
+    test('I3: a different user (empty outbox) wipes the previous user\'s '
+        'synced view', () async {
+      final bId = h.fake.addStaff(
+        email: 'b@mudarris.test',
+        password: 'b-pass-1234',
+      );
+      final c = h.cubit();
+      await c.login(FakeApi.ownerEmail, FakeApi.ownerPassword);
+      final db = c.database!;
+      for (final spec in kFeedTables) {
+        await db.insert(spec.table, spec.toRow('row-1', {'id': 'row-1'}));
+      }
+      await db.insert(LocalTables.commandLog, {
+        'command_id': 'old-1',
+        'type': 'student.patch',
+        'status': 'rejected',
+      });
+      await db.insert(LocalTables.ackedCommands, {
+        'command_id': 'old-2',
+        'type': 'student.patch',
+        'ack_seq': 7,
+        'acked_at': 1,
+      });
+      for (final k in [
+        SyncStateKeys.cursor,
+        SyncStateKeys.permsKey,
+        SyncStateKeys.lastPullAt,
+      ]) {
+        await db.insert(LocalTables.syncState, {'key': k, 'value': '42'});
+      }
+      await c.logout();
+
+      h.fake.failNext(route: 'GET /auth/me', status: 500);
+      expect(await c.login('b@mudarris.test', 'b-pass-1234'), isNull);
+      final db2 = c.database!;
+      for (final spec in kFeedTables) {
+        expect(await db2.query(spec.table), isEmpty, reason: spec.table);
+      }
+      expect(await db2.query(LocalTables.commandLog), isEmpty);
+      expect(await db2.query(LocalTables.ackedCommands), isEmpty);
+      final state = {
+        for (final r in await db2.query(LocalTables.syncState))
+          r['key']: r['value'],
+      };
+      expect(state.containsKey(SyncStateKeys.cursor), isFalse);
+      expect(state.containsKey(SyncStateKeys.permsKey), isFalse);
+      expect(state.containsKey(SyncStateKeys.lastPullAt), isFalse);
+      expect(state[SyncStateKeys.userId], bId);
+      expect((await h.store.claims())?.userId, isNot(FakeApi.ownerId));
+      await c.close();
+    });
+
+    test('M2: the PIN lockout revoke sends the push token', () async {
+      await h.store.setPushToken('fcm-9');
+      final c = h.cubit();
+      await c.login(FakeApi.ownerEmail, FakeApi.ownerPassword);
+      expect(h.fake.pushTokensOf(FakeApi.ownerId), {'fcm-9'});
+      await h.pin.set('1234');
+      c.appPaused();
+      h.clockBox.add(h.clockBox.last.add(const Duration(minutes: 6)));
+      await c.appResumed();
+      await c.usePassword();
+      final logout = h.http.bodies.lastWhere(
+        (b) => b.$1.endsWith('/auth/logout'),
+      );
+      expect((logout.$2 as Map)['pushToken'], 'fcm-9');
+      expect(h.fake.pushTokensOf(FakeApi.ownerId), isEmpty);
+      await c.close();
+    });
+
+    test('M3: the background lock ignores wall-clock jumps', () async {
+      final watch = <Duration>[Duration.zero];
+      final c = AuthCubit(
+        clients: h.clients(),
+        session: h.store,
+        pin: h.pin,
+        openDb: (t) => openTenantDb(h.opener, t),
+        deviceName: () async => null,
+        clock: () => h.clockBox.last,
+        monotonic: () => watch.last,
+      );
+      await c.login(FakeApi.ownerEmail, FakeApi.ownerPassword);
+      await h.pin.set('1234');
+      c.appPaused();
+      // Wall clock jumps an hour ahead, only 1 min really passed.
+      h.clockBox.add(h.clockBox.last.add(const Duration(hours: 1)));
+      watch.add(const Duration(minutes: 1));
+      await c.appResumed();
+      expect(c.state, isA<AuthReady>());
+      c.appPaused();
+      // Wall clock set back; 6 min really passed.
+      h.clockBox.add(h.clockBox.first);
+      watch.add(watch.last + const Duration(minutes: 6));
+      await c.appResumed();
+      expect(c.state, isA<AuthLocked>());
+      await c.close();
+    });
+
+    test(
+      'M4: a start-up read error is a retryable state, not a hang',
+      () async {
+        final first = h.cubit();
+        await first.login(FakeApi.ownerEmail, FakeApi.ownerPassword);
+        await first.close();
+        h.kv.failReads.add(SessionStore.refreshTokenKey);
+        final c = h.cubit();
+        await c.start();
+        expect(c.state, isA<AuthStartFailed>());
+        h.kv.failReads.clear();
+        await c.start();
+        expect(c.state, isA<AuthReady>());
+        await c.close();
+      },
+    );
+
+    test('M4: a failure after tokens were issued revokes and reports '
+        'internal_error', () async {
+      final c = h.cubit(outboxFor: (_) => _ThrowingOutbox());
+      h.fake.addStaff(email: 'b@mudarris.test', password: 'b-pass-1234');
+      // Make the DB belong to someone else so the outbox is consulted.
+      final first = h.cubit();
+      await first.login(FakeApi.ownerEmail, FakeApi.ownerPassword);
+      await first.close();
+      final f = await c.login('b@mudarris.test', 'b-pass-1234');
+      expect(f, const AuthFailure.api('internal_error'));
+      expect(c.state, isNot(isA<AuthReady>()));
+      expect(
+        await h.store.read(),
+        isNot(startsWith('ref-')),
+        reason: 'B\'s token was never kept',
+      );
+      expect(
+        h.http.bodies.where((b) => b.$1.endsWith('/auth/logout')),
+        isNotEmpty,
+        reason: 'the issued session is revoked',
+      );
+      await c.close();
+    });
+  });
+}
+
+class _ThrowingOutbox implements SessionOutbox {
+  @override
+  Future<int> count() => throw StateError('outbox unreadable');
+  @override
+  Future<List<PendingCommand>> pending() => throw StateError('x');
+  @override
+  Future<int> dropAllForLogout(DateTime at) => throw StateError('x');
 }

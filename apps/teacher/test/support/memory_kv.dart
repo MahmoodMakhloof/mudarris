@@ -14,8 +14,14 @@ class MemoryKv implements SecureKv {
   /// When set, every write waits for this before it lands.
   Completer<void>? writeGate;
 
+  /// Reads of these keys throw (a transient secure-storage error).
+  final Set<String> failReads = {};
+
   @override
-  Future<String?> read(String key) async => values[key];
+  Future<String?> read(String key) async {
+    if (failReads.contains(key)) throw StateError('read failed: $key');
+    return values[key];
+  }
 
   @override
   Future<void> write(String key, String value) async {

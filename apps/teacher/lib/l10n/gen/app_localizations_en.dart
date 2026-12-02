@@ -147,4 +147,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pinUsePassword => 'Sign in with password';
+
+  @override
+  String get authOtherUserPendingUnknown =>
+      'Another user still has unsent operations on this phone. Sign in with that account first.';
+
+  @override
+  String get authStartFailed => 'Could not open the saved session.';
+
+  @override
+  String get authRetry => 'Retry';
 }

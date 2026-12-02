@@ -45,6 +45,12 @@ final class AuthLocked extends AuthState {
   final TenantRef tenant;
 }
 
+/// [AuthCubit.start] could not read the stored session (for example a transient
+/// secure-storage error). Nothing was cleared; call [AuthCubit.start] again.
+final class AuthStartFailed extends AuthState {
+  const AuthStartFailed();
+}
+
 /// Signed in. Every transition into this state is a new instance (sync starts on
 /// each one, Task 14).
 final class AuthReady extends AuthState {
@@ -170,6 +176,7 @@ class AuthCubit extends Cubit<AuthState> {
     required Future<String?> Function() deviceName,
     SessionOutbox Function(Database db)? outboxFor,
     DateTime Function()? clock,
+    Duration Function()? monotonic,
   }) : _clients = clients,
        _session = session,
        _pin = pin,
@@ -177,6 +184,7 @@ class AuthCubit extends Cubit<AuthState> {
        _deviceName = deviceName,
        _outboxFor = outboxFor ?? SqlSessionOutbox.new,
        _clock = clock ?? DateTime.now,
+       _monotonic = monotonic ?? _defaultMonotonic,
        super(const AuthStarting()) {
     _events = clients.tokens.events.listen(_onAuthEvent);
   }
@@ -189,11 +197,16 @@ class AuthCubit extends Cubit<AuthState> {
   final SessionOutbox Function(Database db) _outboxFor;
   final DateTime Function() _clock;
 
+  /// Monotonic time for the background lock (never the wall clock).
+  final Duration Function() _monotonic;
+  static final Stopwatch _stopwatch = Stopwatch()..start();
+  static Duration _defaultMonotonic() => _stopwatch.elapsed;
+
   late final StreamSubscription<AuthEvent> _events;
 
   Database? _db;
   String? _dbTenant;
-  DateTime? _pausedAt;
+  Duration? _pausedAt;
 
   /// Bumped on every [SessionExpired], so a flow that awaited the network can tell
   /// whether the session ended meanwhile.
@@ -224,8 +237,18 @@ class AuthCubit extends Cubit<AuthState> {
 
   /// Restores the stored session. Refreshes proactively (the access token is
   /// memory-only), falls back to the cached claims when offline, and starts
-  /// locked when a PIN is set.
+  /// locked when a PIN is set. Any unexpected error (a secure-storage read, the
+  /// DB open) ends in [AuthStartFailed], never a hang in [AuthStarting].
   Future<void> start() async {
+    if (state is! AuthStarting) emit(const AuthStarting());
+    try {
+      await _start();
+    } catch (_) {
+      if (!isClosed && state is AuthStarting) emit(const AuthStartFailed());
+    }
+  }
+
+  Future<void> _start() async {
     final rt = await _session.read();
     final user = await _session.user();
     final tenant = await _session.tenant();
@@ -268,33 +291,41 @@ class AuthCubit extends Cubit<AuthState> {
       return _failureOf(e);
     }
 
-    final Database db;
     try {
-      db = await _useTenantDb(s.tenant.id);
-    } catch (e) {
-      await _revoke(s.tokens.refreshToken);
-      return const AuthFailure.api('internal_error');
-    }
+      final db = await _useTenantDb(s.tenant.id);
 
-    // Review Focus 1: another user's unsent work blocks this login, before any
-    // token or identity is stored.
-    final owner = await _readKv(
-      db,
-      LocalTables.syncState,
-      SyncStateKeys.userId,
-    );
-    final otherUser = owner != null && owner != s.user.id;
-    if (otherUser && await _outboxFor(db).count() > 0) {
-      await _revoke(s.tokens.refreshToken);
-      final name = await _readKv(
+      // Review Focus 1: another user's unsent work blocks this login, before any
+      // token or identity is stored.
+      final owner = await _readKv(
         db,
-        LocalTables.localPrefs,
-        SessionPrefKeys.userDisplayName,
+        LocalTables.syncState,
+        SyncStateKeys.userId,
       );
-      return AuthFailure.otherUserPending(name ?? '');
+      final otherUser = owner != null && owner != s.user.id;
+      if (otherUser && await _outboxFor(db).count() > 0) {
+        await _revoke(s.tokens.refreshToken);
+        final name = await _readKv(
+          db,
+          LocalTables.localPrefs,
+          SessionPrefKeys.userDisplayName,
+        );
+        return AuthFailure.otherUserPending(name ?? '');
+      }
+      await _establish(s, db, userChanged: otherUser);
+      return null;
+    } catch (_) {
+      return _abandon(s);
     }
-    await _establish(s, db, userChanged: otherUser);
-    return null;
+  }
+
+  /// A step after the server issued tokens failed: revoke them, drop anything
+  /// stored locally, report `internal_error`.
+  Future<AuthFailure> _abandon(StaffSession s) async {
+    await _revoke(s.tokens.refreshToken);
+    try {
+      await _tokens.clear();
+    } catch (_) {}
+    return const AuthFailure.api('internal_error');
   }
 
   Future<AuthFailure?> signup({
@@ -322,9 +353,8 @@ class AuthCubit extends Cubit<AuthState> {
         SyncStateKeys.userId,
       );
       await _establish(s, db, userChanged: owner != null && owner != s.user.id);
-    } catch (e) {
-      await _revoke(s.tokens.refreshToken);
-      return const AuthFailure.api('internal_error');
+    } catch (_) {
+      return _abandon(s);
     }
     return null;
   }
@@ -339,6 +369,13 @@ class AuthCubit extends Cubit<AuthState> {
       // feed is re-pulled with this user's permissions.
       await _resetForNewUser(db);
       await _pin.clear();
+    }
+    // Never carry one user's cached permissions over to another (or another
+    // tenant): drop cached claims that are not this user's.
+    final cached = await _session.claims();
+    if (cached != null &&
+        (cached.userId != s.user.id || cached.tenantId != s.tenant.id)) {
+      await _session.clearClaims();
     }
     await _tokens.setSession(s.tokens);
     await _session.saveIdentity(s.user, s.tenant);
@@ -464,15 +501,20 @@ class AuthCubit extends Cubit<AuthState> {
   Future<void> usePassword() => _requirePassword();
 
   Future<void> _requirePassword() async {
-    final rt = await _tokens.refreshToken();
-    if (rt != null) await _revoke(rt);
-    await _tokens.clear();
+    String? rt;
+    try {
+      rt = await _tokens.refreshToken();
+    } catch (_) {}
+    if (rt != null) await _revoke(rt, withPushToken: true);
+    try {
+      await _tokens.clear();
+    } catch (_) {}
     emit(const AuthExpired(AuthExpired.pinLockedOut));
   }
 
   /// Call from the app lifecycle (Task 15 wires `AppLifecycleListener`).
   void appPaused() {
-    if (state is AuthReady) _pausedAt = _clock();
+    if (state is AuthReady) _pausedAt = _monotonic();
   }
 
   Future<void> appResumed() async {
@@ -480,7 +522,11 @@ class AuthCubit extends Cubit<AuthState> {
     _pausedAt = null;
     final s = state;
     if (s is! AuthReady) return;
-    if (!PinLock.shouldLockOnResume(pausedAt: pausedAt, now: _clock())) return;
+    if (!PinLock.shouldLockAfter(
+      pausedAt == null ? null : _monotonic() - pausedAt,
+    )) {
+      return;
+    }
     if (!await _pin.isSet()) return;
     if (state == s) emit(AuthLocked(s.claims, s.user, s.tenant));
   }
@@ -511,13 +557,22 @@ class AuthCubit extends Cubit<AuthState> {
       await _session.saveClaims(c);
       return c;
     } catch (_) {
-      return await _session.claims() ??
-          Claims(
-            userId: user.id,
-            tenantId: tenant.id,
-            role: '',
-            perms: const [],
-          );
+      Claims? cached;
+      try {
+        cached = await _session.claims();
+      } catch (_) {}
+      // Only this user's own cached claims; never another user's or tenant's.
+      if (cached != null &&
+          cached.userId == user.id &&
+          cached.tenantId == tenant.id) {
+        return cached;
+      }
+      return Claims(
+        userId: user.id,
+        tenantId: tenant.id,
+        role: '',
+        perms: const [],
+      );
     }
   }
 
@@ -534,11 +589,17 @@ class AuthCubit extends Cubit<AuthState> {
     }
   }
 
-  /// Revokes a refresh token on the server, best-effort (no push token: the
-  /// device keeps its registration for the user who stays signed in).
-  Future<void> _revoke(String refreshToken) async {
+  /// Revokes a refresh token on the server, best-effort. [withPushToken] also
+  /// unregisters this device's pushes (PIN lockout: the user is signed out here);
+  /// a refused login never sends it (the device stays registered for the user
+  /// whose session it keeps).
+  Future<void> _revoke(
+    String refreshToken, {
+    bool withPushToken = false,
+  }) async {
     try {
-      await _auth.logout(refreshToken);
+      final push = withPushToken ? await _session.pushToken() : null;
+      await _auth.logout(refreshToken, pushToken: push);
     } catch (_) {}
   }
 
