@@ -140,9 +140,9 @@ void main() {
       await s.start();
       await eventually(() => heads.isNotEmpty);
       server.closeWith(1011);
-      await eventually(() => server.connections == 2 && heads.length >= 3);
+      await eventually(() => server.authFrames == 2 && heads.length >= 3);
       server.closeWith(1011);
-      await eventually(() => server.connections == 3 && heads.length >= 5);
+      await eventually(() => server.authFrames == 3 && heads.length >= 5);
       expect(attempts, [1, 1]);
     });
   });
@@ -174,8 +174,8 @@ void main() {
     final s = make();
     await s.start();
     await eventually(() => server.authFrames == 1);
-    // Give the server a moment to mark the socket authenticated.
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    // authFrames and the authenticated mark are set in the same synchronous
+    // frame handler, so the socket is already authenticated here.
     server.pushChanges(6);
     await eventually(() => heads.length == 1);
     server.releaseHello();
@@ -331,7 +331,7 @@ void main() {
       server.holdHello = true;
       final s = make(authTimeout: const Duration(milliseconds: 150));
       await s.start();
-      await eventually(() => server.connections >= 2);
+      await eventually(() => server.authFrames >= 2);
       expect(refreshCalls, 0);
       expect(server.tokens.take(2), ['t1', 't1']);
     },
@@ -402,6 +402,42 @@ void main() {
     await eventually(() => heads.isNotEmpty);
     expect(tokens.refreshes, 1);
     expect(server.tokens, ['a', 'b']);
+  });
+
+  test('a failed refresh emits on ended; stop() does not', () async {
+    refreshResult = false;
+    server.acceptToken = (_) => false;
+    final s = make();
+    final ended = <void>[];
+    final endedSub = s.ended.listen(ended.add);
+    await s.start();
+    await eventually(() => ended.length == 1);
+    expect(s.isRunning, isFalse);
+    // A new login: start() runs again; an explicit stop() is not an "ended".
+    refreshResult = true;
+    server.acceptToken = (_) => true;
+    await s.start();
+    await eventually(() => heads.isNotEmpty);
+    await s.stop();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(ended, hasLength(1));
+    await endedSub.cancel();
+  });
+
+  test('dispose() stops and closes heads and ended', () async {
+    final s = make();
+    var headsDone = false;
+    var endedDone = false;
+    s.heads.listen(null, onDone: () => headsDone = true);
+    s.ended.listen(null, onDone: () => endedDone = true);
+    await s.start();
+    await eventually(() => heads.length == 1);
+    await s.dispose();
+    await eventually(() => headsDone && endedDone);
+    expect(s.isRunning, isFalse);
+    await eventually(() => server.closeCodes.first != null);
+    expect(server.closeCodes.first, 1000);
+    socket = null; // already disposed
   });
 }
 

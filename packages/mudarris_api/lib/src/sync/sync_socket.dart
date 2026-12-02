@@ -31,6 +31,9 @@ import '../http/token_provider.dart';
 /// - Backoff: attempt `n` (consecutive failures, reset by a `hello`) waits
 ///   [exponentialBackoff] `(n)`: 1, 2, 4, 8, 16, 32, 60, 60 ... s, with +-20% jitter.
 ///
+/// IO-only: built on `dart:io` (`package:web_socket_channel/io.dart`), so it runs on
+/// Android, iOS and the host VM, not on the web.
+///
 /// Tokens are never logged.
 class SyncSocket {
   SyncSocket({
@@ -113,6 +116,7 @@ class SyncSocket {
   final Duration Function(int attempt) _backoff;
 
   final _heads = StreamController<int>.broadcast();
+  final _ended = StreamController<void>.broadcast();
 
   /// Bumped by [start] and [stop]; a loop whose generation is stale does nothing.
   int _gen = 0;
@@ -125,7 +129,18 @@ class SyncSocket {
   Uri get wsUrl => _wsUrl;
 
   /// `seq` of every `hello`/`changes` frame; `-1` after a reconnect ("pull now").
+  ///
+  /// `-1` is emitted on every connection after this instance's first attempt
+  /// (including a [start] after [stop]). Consumers must treat it as an
+  /// **unconditional pull**, never compare it with a cursor; any other value means
+  /// "pull if greater than the cursor".
   Stream<int> get heads => _heads.stream;
+
+  /// Emits once each time the socket gives up on its own because [refresh] returned
+  /// `false` (the session is gone; [isRunning] is then `false`). Not emitted by
+  /// [stop] or [dispose]. Restart with [start] after the next login (the
+  /// coordinator does this on its next `AuthState.ready` transition).
+  Stream<void> get ended => _ended.stream;
 
   /// Whether the socket is connected or trying to connect.
   bool get isRunning => _running;
@@ -133,6 +148,7 @@ class SyncSocket {
   /// Starts connecting in the background; does nothing if already running.
   /// Never throws for network or auth failures (they are retried).
   Future<void> start() async {
+    if (_heads.isClosed) throw StateError('SyncSocket was disposed');
     if (_running) return;
     _running = true;
     final gen = ++_gen;
@@ -153,6 +169,13 @@ class SyncSocket {
         // Already closed or the peer is gone: nothing left to do.
       }
     }
+  }
+
+  /// [stop], then closes [heads] and [ended]. The socket cannot be restarted.
+  Future<void> dispose() async {
+    await stop();
+    await _heads.close();
+    await _ended.close();
   }
 
   bool _live(int gen) => gen == _gen;
@@ -226,7 +249,9 @@ class SyncSocket {
   }
 
   void _end(int gen) {
-    if (_live(gen)) _running = false;
+    if (!_live(gen)) return;
+    _running = false;
+    if (!_ended.isClosed) _ended.add(null);
   }
 
   /// One connection: connect, authenticate, relay frames until it closes.
