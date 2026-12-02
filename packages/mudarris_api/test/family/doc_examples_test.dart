@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:convert';
 
 import 'package:mudarris_api/mudarris_api.dart';
@@ -72,8 +73,74 @@ Object? mapOptional(Object? v, {required bool drop}) {
   return v;
 }
 
+/// A map that records every key path a decoder reads (`[]` marks list elements).
+class Tracking extends MapBase<String, dynamic> {
+  Tracking(this._m, this.path, this.read);
+  final Map<String, dynamic> _m;
+  final String path;
+  final Set<String> read;
+
+  static Object? wrap(Object? v, String path, Set<String> read) {
+    if (v is Map) {
+      return Tracking(v.cast<String, dynamic>(), path, read);
+    }
+    if (v is List) return [for (final x in v) wrap(x, '$path[]', read)];
+    return v;
+  }
+
+  @override
+  dynamic operator [](Object? key) {
+    if (key is! String || !_m.containsKey(key)) return null;
+    read.add('$path.$key');
+    return wrap(_m[key], '$path.$key', read);
+  }
+
+  @override
+  void operator []=(String key, dynamic value) => _m[key] = value;
+  @override
+  void clear() => _m.clear();
+  @override
+  Iterable<String> get keys => _m.keys;
+  @override
+  dynamic remove(Object? key) => _m.remove(key);
+}
+
+Set<String> allPaths(Object? v, String path) => {
+  if (v is Map)
+    for (final e in v.entries) ...{
+      '$path.${e.key}',
+      ...allPaths(e.value, '$path.${e.key}'),
+    },
+  if (v is List)
+    for (final x in v) ...allPaths(x, '$path[]'),
+};
+
+/// Keys a model intentionally does not read, per route. Each needs a reason.
+const ignoredKeys = <String, Set<String>>{
+  // (none today: every documented key is modelled)
+};
+
 void main() {
   final all = examples();
+
+  test('every documented key is read by its model', () {
+    for (final e in all) {
+      final json = (mapOptional(e.json, drop: false) as Map)
+          .cast<String, dynamic>();
+      final read = <String>{};
+      decoders[e.route]!(e.scope, Tracking(json, '', read));
+      final missed = allPaths(json, '')
+          .difference(read)
+          .difference(ignoredKeys['${e.route} ${e.scope}'] ?? const {})
+          .toList();
+      // A key under an object that was null in the example cannot be reached.
+      expect(
+        missed,
+        isEmpty,
+        reason: '${e.route} (${e.scope}) ignores $missed',
+      );
+    }
+  });
 
   test('the doc yields examples for every response route', () {
     expect(all.map((e) => e.route).toSet().length, greaterThanOrEqualTo(14));

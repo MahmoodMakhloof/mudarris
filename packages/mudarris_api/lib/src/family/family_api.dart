@@ -59,6 +59,9 @@ class FamilyApi {
     Map<String, String>? query,
     String? ifNoneMatch,
   }) async {
+    if (!path.startsWith('/family/')) {
+      throw ArgumentError.value(path, 'path', 'must start with /family/');
+    }
     final r = await _api.send(
       'GET',
       path,

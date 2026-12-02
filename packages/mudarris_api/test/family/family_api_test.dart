@@ -62,6 +62,13 @@ void main() {
     },
   );
 
+  test('get refuses a path outside /family/', () async {
+    final (api, seen) = make((_) => json({}));
+    await expectLater(api.get('tok', '/students'), throwsArgumentError);
+    await expectLater(api.get('tok', 'family/home'), throwsArgumentError);
+    expect(seen, isEmpty);
+  });
+
   test('query is passed through', () async {
     final (api, seen) = make((_) => json({}));
     await api.get('tok', '/family/attendance', query: {'month': '2026-12'});
@@ -139,13 +146,21 @@ void main() {
   );
 
   test('lanCredentials hits the new route', () async {
-    final doc = docJsonMap('FAMILY_API.md', '## GET /family/exam-lan/credentials');
+    final doc = docJsonMap(
+      'FAMILY_API.md',
+      '## GET /family/exam-lan/credentials',
+    );
     final (api, seen) = make((_) => json(doc));
     final c = await api.lanCredentials('tok');
     expect(seen.single.url.path, '/api/family/exam-lan/credentials');
     expect(c.tickets, hasLength(2));
     expect(c.tickets.first.version, 2);
     expect(c.toString(), isNot(contains('ticket')));
+    final hex = 'a1' * 32;
+    final t = LanTicket.fromJson({'version': 1, 'ticket': hex});
+    expect(t.toString(), isNot(matches(RegExp(r'[0-9a-f]{64}'))));
+    expect('${[t]}', isNot(contains(hex)));
+    expect('${c.tickets}', isNot(contains(c.tickets.first.ticket)));
   });
 
   test('release refuses a non-https base; debug and https are fine', () {
