@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -309,14 +310,19 @@ void main() {
         final h = await Harness.start();
         final r = await h.send([
           cmd('student.teleport', {'id': studentA}),
-          cmd('credit.refund', {'studentId': studentA, 'amount': '5.00'}),
+          cmd('essay.grade', {
+            'examId': examA,
+            'studentId': studentA,
+            'questionId': groupA,
+            'marks': '2.00',
+          }),
         ]);
         expect(r.results[0].status, CommandStatus.rejected);
         expect(r.results[0].code, 'unknown_command');
         expect(r.results[1].status, CommandStatus.applied);
         expect(
           h.fake.sync.recorded.map((c) => c.type),
-          contains('credit.refund'),
+          contains('essay.grade'),
         );
         // Stored: a resend replays the rejection.
         final again = await h.one(
@@ -1396,6 +1402,814 @@ void main() {
       );
       expect(h.fake.requests.last, 'GET /nope');
     });
+  });
+
+  group('fix round 1: invoice seeding', () {
+    test(
+      'a partly-paid seeded invoice, then more collected: totals stay right',
+      () async {
+        final h = await Harness.start();
+        h.fake.seedEntity('students', {'id': studentA, 'name': 'يوسف'});
+        final inv = h.fake.seedEntity('invoices', {
+          'id': invoiceId(studentA, '2026-12'),
+          'studentId': studentA,
+          'month': '2026-12',
+          'net': '300.00',
+        });
+        final eventId = h.fake.seedPayment(studentA, '2026-12', '100.00');
+        expect(h.fake.sync.row('payment_events', eventId)!['amount'], '100.00');
+        var row = h.fake.sync.row('invoices', inv)!;
+        expect(
+          [row['collected'], row['remaining'], row['status']],
+          ['100.00', '200.00', 'partial'],
+        );
+        final r = await h.one(
+          cmd('payment.record', {
+            'studentId': studentA,
+            'month': '2026-12',
+            'amount': '250.00',
+          }),
+        );
+        expect(r.data, {
+          'status': 'paid',
+          'collected': '350.00',
+          'remaining': '0.00',
+          'overpaid': '50.00',
+        });
+        expect(
+          h.fake.sync.row('student_credits', studentA)!['balance'],
+          '50.00',
+        );
+        // The seeded payment is in the feed like any other event.
+        final feed = await h.pullAll();
+        expect(
+          feed.where((c) => c.entity == 'payment_events').map((c) => c.id),
+          contains(eventId),
+        );
+      },
+    );
+
+    test('derived money cannot be seeded directly', () {
+      final fake = FakeApi();
+      fake.seedEntity('students', {'id': studentA, 'name': 'x'});
+      final base = {
+        'id': invoiceId(studentA, '2026-12'),
+        'studentId': studentA,
+        'month': '2026-12',
+        'net': '300.00',
+      };
+      expect(
+        () => fake.seedEntity('invoices', {...base, 'collected': '100.00'}),
+        throwsArgumentError,
+      );
+      expect(
+        () => fake.seedEntity('invoices', {...base, 'status': 'paid'}),
+        throwsArgumentError,
+      );
+      for (final e in [
+        'payment_events',
+        'student_credits',
+        'money_conflicts',
+      ]) {
+        expect(() => fake.seedEntity(e, {'id': newId()}), throwsArgumentError);
+      }
+      // Values consistent with an empty event set are fine (cancelled included).
+      fake.seedEntity('invoices', {
+        ...base,
+        'collected': '0',
+        'status': 'pending',
+      });
+      fake.seedEntity('invoices', {
+        ...base,
+        'id': invoiceId(studentA, '2026-11'),
+        'month': '2026-11',
+        'status': 'cancelled',
+      });
+      expect(
+        fake.sync.row('invoices', invoiceId(studentA, '2026-11'))!['remaining'],
+        '0.00',
+      );
+      expect(
+        () => fake.seedPayment(studentB, '2026-12', '10.00'),
+        throwsStateError,
+      );
+    });
+  });
+
+  group('fix round 1: money ledger', () {
+    late Harness h;
+    const nov = '2026-11';
+    const dec = '2026-12';
+
+    Command pay(String month, String amount, {String clientTs = ts}) => cmd(
+      'payment.record',
+      {'studentId': studentA, 'month': month, 'amount': amount},
+      clientTs: clientTs,
+    );
+
+    setUp(() async {
+      h = await Harness.start();
+      h.fake.seedEntity('students', {'id': studentA, 'name': 'يوسف'});
+      for (final (m, net) in [(nov, '100.00'), (dec, '30.00')]) {
+        h.fake.seedEntity('invoices', {
+          'id': invoiceId(studentA, m),
+          'studentId': studentA,
+          'month': m,
+          'net': net,
+        });
+      }
+    });
+
+    test(
+      'credit.apply: insufficient_credit, exceeds_remaining, then a counted credit event',
+      () async {
+        await h.one(pay(nov, '150.00')); // 50.00 credit
+        final tooMuch = await h.one(
+          cmd('credit.apply', {
+            'studentId': studentA,
+            'month': dec,
+            'amount': '60.00',
+          }),
+        );
+        expect(tooMuch.code, 'insufficient_credit');
+        final over = await h.one(
+          cmd('credit.apply', {
+            'studentId': studentA,
+            'month': dec,
+            'amount': '40.00',
+          }),
+        );
+        expect(over.code, 'exceeds_remaining');
+        final ok = await h.one(
+          cmd('credit.apply', {
+            'studentId': studentA,
+            'month': dec,
+            'amount': '30.00',
+          }),
+        );
+        expect(ok.entityId, invoiceId(studentA, dec));
+        expect(ok.data, {
+          'status': 'paid',
+          'collected': '30.00',
+          'remaining': '0.00',
+          'overpaid': '0.00',
+          'counted': true,
+        });
+        final event = h.fake.sync.row('payment_events', ok.commandId)!;
+        expect(
+          [event['kind'], event['amount'], event['invoiceId']],
+          ['credit', '30.00', invoiceId(studentA, dec)],
+        );
+        expect(
+          h.fake.sync.row('student_credits', studentA)!['balance'],
+          '20.00',
+        );
+      },
+    );
+
+    test(
+      'credit.refund: insufficient_credit, then a student-level refund event',
+      () async {
+        await h.one(pay(nov, '120.00')); // 20.00 credit
+        final no = await h.one(
+          cmd('credit.refund', {'studentId': studentA, 'amount': '25.00'}),
+        );
+        expect(no.code, 'insufficient_credit');
+        final ok = await h.one(
+          cmd('credit.refund', {
+            'studentId': studentA,
+            'amount': '20.00',
+            'note': 'نقدي',
+          }),
+        );
+        expect(ok.entityId, studentA);
+        expect(ok.data, {'balance': '0.00'});
+        final e = h.fake.sync.row('payment_events', ok.commandId)!;
+        expect(
+          [e['kind'], e['invoiceId'], e['month'], e['note']],
+          ['refund', null, null, 'نقدي'],
+        );
+      },
+    );
+
+    test(
+      'a reopen under spent credit opens credit_overdrawn for the deficit',
+      () async {
+        final p = pay(nov, '150.00', clientTs: '2026-12-01T08:00:00+02:00');
+        await h.send([p]);
+        await h.one(
+          cmd('credit.apply', {
+            'studentId': studentA,
+            'month': dec,
+            'amount': '30.00',
+          }),
+        );
+        await h.one(
+          cmd('payment.reopen', {
+            'studentId': studentA,
+            'month': nov,
+            'seenCollected': '150.00',
+            'seenEventIds': [p.commandId],
+          }, clientTs: '2026-12-01T08:30:00+02:00'),
+        );
+        expect(
+          h.fake.sync.row('student_credits', studentA)!['balance'],
+          '-30.00',
+        );
+        final c = h.fake.sync
+            .rows('money_conflicts')
+            .singleWhere((x) => x['kind'] == 'credit_overdrawn');
+        expect(
+          [c['amount'], c['invoiceId'], c['status']],
+          ['30.00', null, 'open'],
+        );
+        final ack = await h.one(
+          cmd('money_conflict.resolve', {
+            'id': c['id'],
+            'action': 'acknowledge',
+          }),
+        );
+        expect(ack.data!['resolution'], 'acknowledged');
+        expect(
+          h.fake.sync.row(
+            'money_conflicts',
+            c['id'] as String,
+          )!['acknowledgedAmount'],
+          '30.00',
+        );
+      },
+    );
+
+    test(
+      'invoice.adjust: net_would_be_negative, then adjustmentsTotal, net and a manual row',
+      () async {
+        final neg = await h.one(
+          cmd('invoice.adjust', {
+            'studentId': studentA,
+            'month': nov,
+            'delta': '-200.00',
+            'reason': 'خصم',
+          }),
+        );
+        expect(neg.code, 'net_would_be_negative');
+        final zero = await h.one(
+          cmd('invoice.adjust', {
+            'studentId': studentA,
+            'month': nov,
+            'delta': '0.00',
+            'reason': 'x',
+          }),
+        );
+        expect(zero.code, 'validation_failed');
+        await h.one(pay(nov, '60.00'));
+        final ok = await h.one(
+          cmd('invoice.adjust', {
+            'studentId': studentA,
+            'month': nov,
+            'delta': '-40.00',
+            'reason': 'خصم أخوة',
+          }),
+        );
+        expect(ok.data, {
+          'status': 'paid',
+          'collected': '60.00',
+          'remaining': '0.00',
+          'overpaid': '0.00',
+        });
+        final inv = h.fake.sync.row('invoices', invoiceId(studentA, nov))!;
+        expect([inv['adjustmentsTotal'], inv['net']], ['-40.00', '60.00']);
+        final adj = h.fake.sync.rows('invoice_adjustments').single;
+        expect(
+          [
+            adj['kind'],
+            adj['delta'],
+            adj['note'],
+            adj['status'],
+            adj['reason'],
+          ],
+          ['manual', '-40.00', 'خصم أخوة', 'confirmed', 'manual'],
+        );
+        final missing = await h.one(
+          cmd('invoice.adjust', {
+            'studentId': studentA,
+            'month': '2026-10',
+            'delta': '5.00',
+            'reason': 'x',
+          }),
+        );
+        expect(missing.code, 'not_found');
+      },
+    );
+
+    test(
+      'invoice_adjustment.confirm/dismiss decide only open proposals',
+      () async {
+        final inv = invoiceId(studentA, nov);
+        String proposal(String gross) =>
+            h.fake.seedEntity('invoice_adjustments', {
+              'id': newId(),
+              'invoiceId': inv,
+              'studentId': studentA,
+              'month': nov,
+              'proposedGross': gross,
+              'proposedDiscount': '0.00',
+              'delta': '50.00',
+            });
+        final a = proposal('150.00');
+        final ok = await h.one(cmd('invoice_adjustment.confirm', {'id': a}));
+        expect(ok.entityId, a);
+        expect(ok.data!['invoiceId'], inv);
+        expect(ok.data!['remaining'], '150.00');
+        expect(h.fake.sync.row('invoices', inv)!['net'], '150.00');
+        expect(
+          h.fake.sync.row('invoice_adjustments', a)!['status'],
+          'confirmed',
+        );
+        expect(
+          (await h.one(cmd('invoice_adjustment.dismiss', {'id': a}))).code,
+          'adjustment_not_open',
+        );
+        final b = proposal('500.00');
+        await h.one(cmd('invoice_adjustment.dismiss', {'id': b}));
+        expect(
+          h.fake.sync.row('invoice_adjustments', b)!['status'],
+          'dismissed',
+        );
+        expect(h.fake.sync.row('invoices', inv)!['net'], '150.00');
+        await h.one(
+          cmd('invoice.adjust', {
+            'studentId': studentA,
+            'month': nov,
+            'delta': '-100.00',
+            'reason': 'x',
+          }),
+        );
+        final c = proposal('20.00');
+        expect(
+          (await h.one(cmd('invoice_adjustment.confirm', {'id': c}))).code,
+          'net_would_be_negative',
+        );
+        expect(
+          (await h.one(
+            cmd('invoice_adjustment.confirm', {'id': newId()}),
+          )).code,
+          'not_found',
+        );
+      },
+    );
+
+    test(
+      'billing_calendar.set: a row, used for new invoices; 100 deletes it',
+      () async {
+        h.fake.seedEntity('groups', {
+          'id': groupA,
+          'name': 'g',
+          'pricePerMonth': '250.00',
+        });
+        h.fake.seedEntity('students', {
+          'id': studentB,
+          'name': 'b',
+          'groupId': groupA,
+        });
+        final r = await h.one(
+          cmd('billing_calendar.set', {'month': '2027-01', 'percent': 50}),
+        );
+        expect(r.entityId, calendarRowId('2027-01'));
+        expect(r.data!['percent'], 50);
+        expect(h.fake.sync.row('billing_calendar', calendarRowId('2027-01')), {
+          'id': calendarRowId('2027-01'),
+          'month': '2027-01',
+          'percent': 50,
+        });
+        final created = await h.one(
+          cmd('invoice.create', {'studentId': studentB, 'month': '2027-01'}),
+        );
+        expect(
+          h.fake.sync.row('invoices', created.entityId!)!['net'],
+          '125.00',
+        );
+        expect(
+          (await h.one(
+            cmd('billing_calendar.set', {'month': '2027-02', 'percent': 50.5}),
+          )).code,
+          'validation_failed',
+        );
+        await h.one(
+          cmd('billing_calendar.set', {'month': '2027-01', 'percent': 100}),
+        );
+        final feed = await h.pullAll();
+        expect(
+          feed.singleWhere((c) => c.entity == 'billing_calendar').op,
+          ChangeOp.delete,
+        );
+        for (final c in feed.where((c) => c.op == ChangeOp.upsert)) {
+          expect(
+            () => decodeFeedRow(c.entity, c.data!),
+            returnsNormally,
+            reason: c.entity,
+          );
+        }
+      },
+    );
+  });
+
+  group('fix round 1: payload schemas', () {
+    test(
+      'unmodelled commands are validated against their strict schema',
+      () async {
+        final h = await Harness.start();
+        final grade = {
+          'examId': examA,
+          'studentId': studentA,
+          'questionId': groupA,
+          'marks': '4.50',
+        };
+        final r = await h.send([
+          cmd('essay.grade', {...grade, 'extra': true}),
+          cmd('essay.grade', {...grade, 'marks': 4.5}),
+          cmd('exam.regrade', {
+            'examId': examA,
+            'questionId': groupA,
+            'action': 'set_key',
+          }),
+          cmd('exam.regrade', {
+            'examId': examA,
+            'questionId': groupA,
+            'action': 'cancel',
+            'correctOptions': [1],
+          }),
+          cmd('exam_result.approve', {'examId': examA, 'studentIds': []}),
+          cmd('exam.set_questions', {
+            'examId': examA,
+            'questions': [
+              {'bankQuestionId': groupA},
+              {'bankQuestionId': groupA},
+            ],
+          }),
+          cmd('exam_result.record_paper', {
+            'examId': examA,
+            'studentId': studentA,
+            'answers': [
+              {'questionId': groupA, 'textAnswer': 'x'},
+            ],
+          }),
+          cmd('essay.grade', grade),
+          cmd('exam.regrade', {
+            'examId': examA,
+            'questionId': groupA,
+            'action': 'set_key',
+            'acceptedAnswers': ['1/2'],
+          }),
+        ]);
+        expect(r.results.map((x) => x.code), [
+          ...List.filled(7, 'validation_failed'),
+          null,
+          null,
+        ]);
+      },
+    );
+
+    test(
+      'nested shapes are strict; validation runs before the permission check',
+      () async {
+        final fake = FakeApi();
+        fake.addStaff(
+          email: 'c@mudarris.test',
+          password: 'cashier-pass',
+          role: 'cashier',
+        );
+        final owner = await Harness.start(fake: fake);
+        final cashier = await Harness.start(
+          fake: fake,
+          email: 'c@mudarris.test',
+          password: 'cashier-pass',
+        );
+        final r = await owner.send([
+          cmd('group.create', {
+            'id': groupA,
+            'name': 'g',
+            'subject': 's',
+            'stage': 'primary',
+            'gradeYear': '1st_primary',
+            'schedule': [
+              {'day': 'saturday', 'time': '25:00', 'durationMinutes': 60},
+            ],
+          }),
+          cmd('exam.create', {
+            'id': examA,
+            'kind': 'online',
+            'groupId': groupA,
+            'title': 't',
+            'subject': 's',
+            'examDate': '2026-12-05',
+            'durationMinutes': 30,
+            'settings': {'shuffle': true},
+          }),
+          cmd('profile.patch', {'fields': {}}),
+          cmd('student.patch', {
+            'id': studentA,
+            'fields': {'name': 'x', 'cardCode': 'AB12CD34'},
+          }),
+        ]);
+        expect(r.results.map((x) => x.code), everyElement('validation_failed'));
+        final bad = await cashier.one(cmd('essay.grade', {'examId': examA}));
+        expect(bad.code, 'validation_failed');
+        final forbidden = await cashier.one(
+          cmd('essay.grade', {
+            'examId': examA,
+            'studentId': studentA,
+            'questionId': groupA,
+            'marks': '1.00',
+          }),
+        );
+        expect(forbidden.code, 'forbidden');
+      },
+    );
+  });
+
+  group('fix round 1: transport failure knobs', () {
+    test('status failures use the API codes and apply nothing', () async {
+      final h = await Harness.start();
+      final c = cmd('student.create', studentCreate(studentA));
+      h.fake.failNext(route: 'POST /sync/commands', status: 429);
+      await expectLater(
+        h.send([c]),
+        throwsA(
+          isA<ApiException>()
+              .having((e) => e.status, 'status', 429)
+              .having((e) => e.code, 'code', 'rate_limited'),
+        ),
+      );
+      expect(h.fake.sync.row('students', studentA), isNull);
+      expect((await h.send([c])).results.single.status, CommandStatus.applied);
+
+      h.fake.failNext(route: '/sync/changes', status: 500);
+      await expectLater(
+        h.sync.changes(after: 0),
+        throwsA(
+          isA<ApiException>().having((e) => e.code, 'code', 'internal_error'),
+        ),
+      );
+      h.fake.failNext(route: '/sync/changes', status: 503);
+      await expectLater(
+        h.sync.changes(after: 0),
+        throwsA(isA<ApiException>().having((e) => e.status, 'status', 503)),
+      );
+      expect((await h.sync.changes(after: 0)).changes, isNotEmpty);
+
+      h.fake.failNext(route: '/staff', status: 400, times: 2);
+      for (var i = 0; i < 2; i++) {
+        await expectLater(
+          StaffApi(h.api).list(),
+          throwsA(
+            isA<ApiException>().having(
+              (e) => e.code,
+              'code',
+              'validation_failed',
+            ),
+          ),
+        );
+      }
+      expect(await StaffApi(h.api).list(), isNotEmpty);
+      expect(fakeErrorCode(401), 'unauthorized');
+    });
+
+    test(
+      'a refresh that fails on the wire keeps the session; thrown errors reach the client',
+      () async {
+        final h = await Harness.start();
+        final before = await h.session.tokens.refreshToken();
+        h.fake.expireAccess();
+        h.fake.failNext(
+          route: 'POST /auth/refresh',
+          throwError: http.ClientException('reset'),
+        );
+        await expectLater(h.auth.me(), throwsA(isA<NetworkException>()));
+        expect(await h.session.tokens.refreshToken(), before);
+        expect((await h.auth.me()).role, 'owner');
+
+        h.fake.failNext(
+          route: '/exams/*',
+          throwError: TimeoutException('slow'),
+        );
+        await expectLater(
+          ExamFilesApi(h.api).lanSecret(),
+          throwsA(
+            isA<NetworkException>().having(
+              (e) => e.isTimeout,
+              'isTimeout',
+              isTrue,
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'delay only slows the request; setOffline throws ClientException',
+      () async {
+        final h = await Harness.start();
+        h.fake.failNext(
+          route: '/auth/me',
+          delay: const Duration(milliseconds: 60),
+        );
+        final sw = Stopwatch()..start();
+        await h.auth.me();
+        expect(sw.elapsedMilliseconds, greaterThanOrEqualTo(60));
+
+        h.fake.setOffline(true);
+        await expectLater(
+          h.fake.client.get(h.fake.baseUrl),
+          throwsA(isA<http.ClientException>()),
+        );
+        await expectLater(
+          h.sync.changes(after: 0),
+          throwsA(isA<NetworkException>()),
+        );
+        h.fake.setOffline(false);
+        await h.sync.changes(after: 0);
+      },
+    );
+  });
+
+  group('fix round 1: staff presets', () {
+    test(
+      'POST without permissions uses the preset; a role change resets to it',
+      () async {
+        final h = await Harness.start();
+        final api = StaffApi(h.api);
+        final created = await api.create(
+          email: 'Cash@Mudarris.test',
+          displayName: 'C',
+          role: 'cashier',
+        );
+        expect(created.email, 'cash@mudarris.test');
+        var member = (await api.list()).singleWhere((m) => m.id == created.id);
+        expect(member.permissions, kFakeRolePresets['cashier']);
+        member = await api.update(
+          created.id,
+          permissions: const ['view_students'],
+        );
+        expect(member.permissions, ['view_students']);
+        member = await api.update(created.id, role: 'cashier');
+        expect(member.permissions, [
+          'view_students',
+        ], reason: 'same role keeps custom');
+        member = await api.update(created.id, role: 'assistant');
+        expect(member.permissions, kFakeRolePresets['assistant']);
+        await expectLater(
+          api.create(email: 'x@mudarris.test', displayName: 'x', role: 'owner'),
+          throwsA(isA<ApiException>().having((e) => e.status, 'status', 400)),
+        );
+        await expectLater(
+          api.create(
+            email: 'x@mudarris.test',
+            displayName: 'x',
+            role: 'cashier',
+            permissions: const ['fly'],
+          ),
+          throwsA(
+            isA<ApiException>().having(
+              (e) => e.code,
+              'code',
+              'validation_failed',
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'assertWithinCaller: a non-owner cannot grant beyond their own permissions',
+      () async {
+        final h = await Harness.start();
+        final hrPerms = ['manage_employees', ...kFakeRolePresets['cashier']!];
+        h.fake.addStaff(
+          email: 'hr@mudarris.test',
+          password: 'hr-password',
+          role: 'assistant',
+          perms: hrPerms,
+        );
+        final supervisor = h.fake.addStaff(
+          email: 'sup@mudarris.test',
+          password: 'sup-password',
+          role: 'supervisor',
+        );
+        final hr = await h.fake.signIn(
+          email: 'hr@mudarris.test',
+          password: 'hr-password',
+        );
+        final api = StaffApi(hr.api);
+        await expectLater(
+          api.create(
+            email: 'a@mudarris.test',
+            displayName: 'a',
+            role: 'supervisor',
+          ),
+          throwsA(
+            isA<ApiException>().having((e) => e.code, 'code', 'forbidden'),
+          ),
+        );
+        final ok = await api.create(
+          email: 'b@mudarris.test',
+          displayName: 'b',
+          role: 'cashier',
+        );
+        await expectLater(
+          api.update(
+            ok.id,
+            role: 'assistant',
+          ), // assistant preset has view_exams
+          throwsA(isA<ApiException>().having((e) => e.status, 'status', 403)),
+        );
+        await expectLater(
+          api.update(supervisor, status: 'disabled'),
+          throwsA(
+            isA<ApiException>().having((e) => e.code, 'code', 'forbidden'),
+          ),
+        );
+        expect(
+          (await api.update(ok.id, status: 'disabled')).status,
+          'disabled',
+        );
+      },
+    );
+  });
+
+  group('fix round 1: clock and time zone', () {
+    test('the default clock is fixed and only moves when told', () async {
+      final fake = FakeApi();
+      expect(fake.now, FakeApi.defaultNow);
+      fake.advance(const Duration(minutes: 5));
+      expect(fake.now, FakeApi.defaultNow.add(const Duration(minutes: 5)));
+      expect(
+        () => FakeApi(clock: fixedNow).advance(Duration.zero),
+        throwsStateError,
+      );
+
+      final h = await Harness.start(fake: fake);
+      fake.setExamFile(examA, 'questions', [
+        {'id': 'q1'},
+      ]);
+      final url = Uri.parse(
+        (await ExamFilesApi(h.api).questionsUrl(examA)).url,
+      );
+      expect((await fake.client.get(url)).statusCode, 200);
+      fake.advance(const Duration(seconds: 301));
+      expect(
+        (await fake.client.get(url)).statusCode,
+        403,
+        reason: 'signed GET TTL 300 s',
+      );
+    });
+
+    test(
+      'Cairo offset follows Egypt DST (last Fri of Apr .. last Thu of Oct)',
+      () {
+        Duration at(String iso) => fakeCairoOffset(DateTime.parse(iso));
+        const two = Duration(hours: 2);
+        const three = Duration(hours: 3);
+        expect(at('2024-04-25T21:59:59Z'), two);
+        expect(at('2024-04-25T22:00:00Z'), three);
+        expect(at('2024-10-31T20:59:59Z'), three);
+        expect(at('2024-10-31T21:00:00Z'), two);
+        expect(at('2026-04-23T22:00:00Z'), three);
+        expect(at('2026-10-29T21:00:00Z'), two);
+        expect(at('2026-12-01T10:00:00Z'), two);
+        expect(
+          at('2022-07-01T12:00:00Z'),
+          two,
+          reason: 'documented: no DST before 2023',
+        );
+        expect(
+          fakeCairoToday(DateTime.parse('2026-07-01T21:30:00Z')),
+          DateTime.utc(2026, 7, 2),
+        );
+      },
+    );
+
+    test(
+      'the attendance "at most tomorrow" rule uses Cairo summer time',
+      () async {
+        final fake = FakeApi()..setNow(DateTime.parse('2026-07-01T21:30:00Z'));
+        final h = await Harness.start(fake: fake);
+        fake.seedEntity('students', {'id': studentA, 'name': 's'});
+        fake.seedEntity('groups', {'id': groupA, 'name': 'g'});
+        final r = await h.one(
+          cmd('attendance.mark', {
+            'studentId': studentA,
+            'groupId': groupA,
+            'date': '2026-07-03',
+            'status': 'present',
+          }, clientTs: '2026-07-02T00:30:00+03:00'),
+        );
+        expect(
+          r.status,
+          CommandStatus.applied,
+          reason: 'local today is 2026-07-02 (UTC+3)',
+        );
+      },
+    );
   });
 
   test('MemoryRefreshTokenStore round-trips', () async {

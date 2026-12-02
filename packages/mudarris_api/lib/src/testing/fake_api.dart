@@ -132,6 +132,104 @@ class _Device {
   String? revokedAt;
 }
 
+class _Failure {
+  _Failure(
+    this.route,
+    this.remaining,
+    this.status,
+    this.throwError,
+    this.delay,
+  );
+  final String? route;
+  int remaining;
+  final int? status;
+  final Object? throwError;
+  final Duration? delay;
+
+  bool matches(String method, String path) {
+    final r = route;
+    if (r == null) return true;
+    final target = r.startsWith('/') ? path : '$method $path';
+    if (r.endsWith('*')) return target.startsWith(r.substring(0, r.length - 1));
+    return target == r;
+  }
+}
+
+/// `apps/api/src/permissions/permission.enum.ts` `ALL_PERMISSIONS`, in enum order.
+const List<String> kFakeAllPermissions = [
+  'view_students',
+  'edit_students',
+  'delete_students',
+  'view_groups',
+  'edit_groups',
+  'view_invoices',
+  'edit_invoices',
+  'collect_payments',
+  'view_payments',
+  'view_exams',
+  'create_exams',
+  'run_exams',
+  'view_results',
+  'grade_exams',
+  'mark_attendance',
+  'view_attendance',
+  'mark_homework',
+  'view_homework',
+  'send_whatsapp',
+  'view_reports',
+  'manage_employees',
+  'manage_settings',
+  'manage_backup',
+  'manage_access_codes',
+];
+
+/// `apps/api/src/permissions/role-presets.ts` `ROLE_PRESETS` (the owner has everything and
+/// is not a staff role).
+const Map<String, List<String>> kFakeRolePresets = {
+  'supervisor': kFakeAllPermissions,
+  'cashier': [
+    'view_students',
+    'view_groups',
+    'view_invoices',
+    'view_payments',
+    'edit_invoices',
+    'collect_payments',
+    'mark_attendance',
+    'view_attendance',
+    'mark_homework',
+    'view_homework',
+  ],
+  'assistant': [
+    'view_students',
+    'view_groups',
+    'view_invoices',
+    'view_payments',
+    'edit_invoices',
+    'view_exams',
+    'view_results',
+    'mark_attendance',
+    'view_attendance',
+    'mark_homework',
+    'view_homework',
+  ],
+};
+
+/// The error `code` the API sends for a bare HTTP [status] (`all-exceptions.filter.ts`
+/// `STATUS_CODES`; 400 is `validation_failed` as `parseBody` sends it; any 5xx is the
+/// filter's `internal_error`).
+String fakeErrorCode(int status) => switch (status) {
+  400 => 'validation_failed',
+  401 => 'unauthorized',
+  403 => 'forbidden',
+  404 => 'not_found',
+  405 => 'method_not_allowed',
+  409 => 'conflict',
+  413 => 'payload_too_large',
+  429 => 'rate_limited',
+  >= 500 => 'internal_error',
+  _ => 'error',
+};
+
 /// The in-memory staff API the Teacher app's widget and integration tests run against.
 ///
 /// [client] is a `MockClient` that answers every route under [baseUrl] (default
@@ -150,7 +248,7 @@ class _Device {
 class FakeApi {
   FakeApi({Uri? baseUrl, DateTime Function()? clock, this.socket})
     : baseUrl = baseUrl ?? Uri.parse('https://mudarris.online/api'),
-      _clock = clock ?? DateTime.now {
+      _clockArg = clock {
     sync = FakeSyncServer(tenantId: tenantId, clock: () => _clock());
     _users[ownerId] = FakeStaffUser(
       id: ownerId,
@@ -191,7 +289,29 @@ class FakeApi {
   final Uri baseUrl;
   final FakeSocketServer? socket;
   late final FakeSyncServer sync;
-  final DateTime Function() _clock;
+
+  /// The fixed instant the fake starts at when no `clock` is given; tests move it with
+  /// [setNow] / [advance]. The fake never reads the wall clock.
+  static final DateTime defaultNow = DateTime.utc(2026, 12, 1, 10);
+
+  final DateTime Function()? _clockArg;
+  DateTime _fixedNow = defaultNow;
+  late final DateTime Function() _clock = _clockArg ?? () => _fixedNow;
+
+  /// The fake's current time.
+  DateTime get now => _clock();
+
+  /// Sets the fixed clock (only without an injected `clock`).
+  void setNow(DateTime t) {
+    if (_clockArg != null) throw StateError('FakeApi uses an injected clock');
+    _fixedNow = t.toUtc();
+  }
+
+  /// Moves the fixed clock forward (only without an injected `clock`).
+  void advance(Duration d) => setNow(_fixedNow.add(d));
+
+  final List<_Failure> _failures = [];
+  bool _offline = false;
 
   late final http.Client client = MockClient(_handle);
 
@@ -236,13 +356,14 @@ class FakeApi {
 
   // ------------------------------------------------------------------ test controls
 
-  /// Adds a staff user of this tenant. Returns the user id.
+  /// Adds a staff user of this tenant (permissions default to the role's preset). Returns
+  /// the user id.
   String addStaff({
     required String email,
     required String password,
     String displayName = 'موظف',
     String role = 'assistant',
-    List<String> perms = const [],
+    List<String>? perms,
     bool mustChangePassword = false,
   }) {
     final id = newId();
@@ -252,7 +373,7 @@ class FakeApi {
       password: password,
       displayName: displayName,
       role: role,
-      perms: List.of(perms),
+      perms: List.of(perms ?? kFakeRolePresets[role] ?? const []),
       mustChangePassword: mustChangePassword,
     );
     return id;
@@ -277,6 +398,45 @@ class FakeApi {
   void resetServer() => sync.resetServer();
   String seedEntity(String entity, Map<String, dynamic> data) =>
       sync.seedEntity(entity, data);
+
+  /// Records a payment through the real `payment.record` path (see
+  /// `FakeSyncServer.seedPayment`). Returns the event id.
+  String seedPayment(
+    String studentId,
+    String month,
+    String amount, {
+    DateTime? clientTs,
+    String method = 'cash',
+  }) => sync.seedPayment(
+    studentId,
+    month,
+    amount,
+    clientTs: clientTs,
+    method: method,
+  );
+
+  /// While [offline], every request (signed URLs included) throws
+  /// `http.ClientException`, as a dead connection does.
+  void setOffline(bool offline) => _offline = offline;
+
+  /// The next [times] requests matching [route] fail before anything is applied:
+  /// - [route]: `null` = any request; `"POST /sync/commands"` (method and path below the base
+  ///   URL), `"/sync/changes"` (any method), or a prefix ending in `*` (`"/exams/*"`);
+  ///   signed URLs match `"/o/*"`;
+  /// - [delay]: wait first (with neither [status] nor [throwError], the request then succeeds);
+  /// - [throwError]: thrown from the client (`http.ClientException`, `TimeoutException`, ...);
+  /// - [status]: answered with the API's error envelope and code for that status
+  ///   ([fakeErrorCode]); 502/503/504 answer an empty body, as the reverse proxy does.
+  void failNext({
+    String? route,
+    int times = 1,
+    int? status,
+    Object? throwError,
+    Duration? delay,
+  }) {
+    if (times < 1) throw ArgumentError.value(times, 'times');
+    _failures.add(_Failure(route, times, status, throwError, delay));
+  }
 
   /// Logs in with the real client stack. Throws `ApiException` like the app would see.
   Future<FakeSession> signIn({
@@ -376,30 +536,56 @@ class FakeApi {
 
   static http.Response _empty([int status = 204]) => http.Response('', status);
 
+  /// The API's error envelope; 502/503/504 come from the reverse proxy with no body.
   static http.Response _error(int status, String code, String message) =>
-      _json({
-        'error': {'code': code, 'message': message},
-      }, status);
+      const {502, 503, 504}.contains(status)
+      ? http.Response('', status)
+      : _json({
+          'error': {'code': code, 'message': message},
+        }, status);
 
   Future<http.Response> _handle(http.Request req) async {
-    if (req.url.host == signedHost) {
-      requests.add('${req.method} ${req.url.path}');
-      return _signedRequest(req);
-    }
+    final signed = req.url.host == signedHost;
     final base = baseUrl.pathSegments.where((s) => s.isNotEmpty).toList();
     final segs = req.url.pathSegments.where((s) => s.isNotEmpty).toList();
     final under =
+        !signed &&
         req.url.host == baseUrl.host &&
         segs.length >= base.length &&
         List.generate(base.length, (i) => segs[i] == base[i]).every((x) => x);
     final path = under ? segs.sublist(base.length) : segs;
-    requests.add('${req.method} /${path.join('/')}');
+    final relative = '/${path.join('/')}';
+    requests.add('${req.method} ${signed ? req.url.path : relative}');
+    if (_offline) {
+      throw http.ClientException('FakeApi is offline', req.url);
+    }
+    final failure = _takeFailure(req.method, relative);
+    if (failure != null) {
+      final delay = failure.delay;
+      if (delay != null) await Future<void>.delayed(delay);
+      final error = failure.throwError;
+      if (error != null) throw error;
+      final status = failure.status;
+      if (status != null) {
+        return _error(status, fakeErrorCode(status), 'Injected failure');
+      }
+    }
+    if (signed) return _signedRequest(req);
     if (!under) return _error(404, 'not_found', 'Not found');
     try {
       return await _route(req, path);
     } on FakeHttpError catch (e) {
       return _error(e.status, e.code, e.message);
     }
+  }
+
+  _Failure? _takeFailure(String method, String path) {
+    for (final f in _failures) {
+      if (!f.matches(method, path)) continue;
+      if (--f.remaining == 0) _failures.remove(f);
+      return f;
+    }
+    return null;
   }
 
   Object? _body(http.Request req) {
@@ -556,7 +742,7 @@ class FakeApi {
         return _json([for (final x in _users.values) x.toJson()]);
       case ('POST', ['staff']):
         _need(u, ['manage_employees']);
-        return _createStaff(_obj(req));
+        return _createStaff(u, _obj(req));
       case ('PATCH', ['staff', final id]):
         _need(u, ['manage_employees']);
         return _updateStaff(u, id, _obj(req));
@@ -793,57 +979,120 @@ class FakeApi {
     );
   }
 
-  http.Response _createStaff(Map<String, dynamic> b) {
-    final email = b['email'];
-    if (email is! String ||
-        b['displayName'] is! String ||
-        b['role'] is! String) {
+  static final _emailRe = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
+  /// staff.service.ts `assertWithinCaller`: a non-owner may only grant or touch access that
+  /// is a subset of their own permissions.
+  static void _assertWithinCaller(FakeStaffUser actor, List<String> perms) {
+    if (actor.role == 'owner') return;
+    if (!perms.every(actor.perms.contains)) {
+      throw FakeHttpError(
+        403,
+        'forbidden',
+        'You cannot grant or change access beyond your own',
+      );
+    }
+  }
+
+  /// staff.controller.ts `permissions`: an array (max 100) of known permission names.
+  static List<String>? _permsArg(Object? v) {
+    if (v == null) return null;
+    if (v is! List ||
+        v.length > 100 ||
+        v.any((p) => p is! String || !kFakeAllPermissions.contains(p))) {
+      throw FakeHttpError(400, 'validation_failed', 'Unknown permission');
+    }
+    return v.cast<String>().toList();
+  }
+
+  static String? _roleArg(Object? v) {
+    if (v == null) return null;
+    if (v is! String || !kFakeRolePresets.containsKey(v)) {
+      throw FakeHttpError(
+        400,
+        'validation_failed',
+        'role must be one of ${kFakeRolePresets.keys}',
+      );
+    }
+    return v;
+  }
+
+  /// `POST /staff` (staff.service.ts `create`): permissions default to the role's preset.
+  http.Response _createStaff(FakeStaffUser actor, Map<String, dynamic> b) {
+    final rawEmail = b['email'];
+    final email = rawEmail is String ? rawEmail.trim().toLowerCase() : null;
+    final name = b['displayName'] is String
+        ? (b['displayName'] as String).trim()
+        : null;
+    if (email == null ||
+        !_emailRe.hasMatch(email) ||
+        name == null ||
+        name.isEmpty ||
+        name.length > 200 ||
+        b['role'] == null) {
       throw FakeHttpError(400, 'validation_failed', 'email, displayName, role');
     }
+    final role = _roleArg(b['role'])!;
+    final perms = _permsArg(b['permissions']) ?? kFakeRolePresets[role]!;
+    _assertWithinCaller(actor, perms);
     if (_users.values.any((x) => x.email == email)) {
-      throw FakeHttpError(409, 'email_taken', 'Email taken');
+      throw FakeHttpError(409, 'email_taken', 'Email is already registered');
     }
     final password = 'init-${_random.nextInt(1 << 30)}';
     final id = addStaff(
       email: email,
       password: password,
-      displayName: b['displayName'] as String,
-      role: b['role'] as String,
-      perms: [...?(b['permissions'] as List?)?.cast<String>()],
+      displayName: name,
+      role: role,
+      perms: perms,
       mustChangePassword: true,
     );
     return _json({'id': id, 'email': email, 'initialPassword': password}, 201);
   }
 
+  /// `PATCH /staff/:id` (staff.service.ts `update`): the owner and yourself are `403`; the
+  /// caller must already cover the member's current permissions and the new ones; a real
+  /// role change without `permissions` resets them to the new role's preset.
   http.Response _updateStaff(
     FakeStaffUser me,
     String id,
     Map<String, dynamic> b,
   ) {
-    final target = _users[id];
-    if (target == null) throw FakeHttpError(404, 'not_found', 'Unknown staff');
-    if (target.role == 'owner' || target.id == me.id) {
-      throw FakeHttpError(
-        403,
-        'forbidden',
-        'Cannot edit the owner or yourself',
-      );
+    final role = _roleArg(b['role']);
+    final perms = _permsArg(b['permissions']);
+    final status = b['status'];
+    if (status != null && status != 'active' && status != 'disabled') {
+      throw FakeHttpError(400, 'validation_failed', 'status');
     }
-    if (b.isEmpty) {
-      throw FakeHttpError(400, 'validation_failed', 'Nothing to update');
+    if (role == null && perms == null && status == null) {
+      throw FakeHttpError(400, 'validation_failed', 'nothing to update');
     }
-    if (b['role'] is String) target.role = b['role'] as String;
-    if (b['permissions'] is List) {
-      target.perms = (b['permissions'] as List).cast<String>();
+    final target = _users[id.toLowerCase()];
+    if (target == null) {
+      throw FakeHttpError(404, 'not_found', 'Staff member not found');
     }
-    if (b['status'] is String) {
-      target.status = b['status'] as String;
-      if (target.status != 'active') {
-        _access.removeWhere((_, uid) => uid == id);
+    if (target.role == 'owner') {
+      throw FakeHttpError(403, 'forbidden', 'The owner cannot be edited');
+    }
+    if (target.id == me.id) {
+      throw FakeHttpError(403, 'forbidden', 'You cannot edit your own access');
+    }
+    _assertWithinCaller(me, target.perms);
+    final nextRole = role ?? target.role;
+    final roleChanged = role != null && role != target.role;
+    final nextPerms =
+        perms ?? (roleChanged ? kFakeRolePresets[nextRole]! : target.perms);
+    _assertWithinCaller(me, nextPerms);
+    target
+      ..role = nextRole
+      ..perms = List.of(nextPerms);
+    if (status is String) {
+      target.status = status;
+      if (status != 'active') {
         for (final r in _refresh.values) {
-          if (r.userId == id) r.revoked = true;
+          if (r.userId == target.id) r.revoked = true;
         }
-        _pushTokens.remove(id);
+        _pushTokens.remove(target.id);
       }
     }
     return _json(target.toJson());
@@ -1134,8 +1383,7 @@ class FakeApi {
                 as Map)['graceDays']
             as int?) ??
         0;
-    final local = _clock().toUtc().add(const Duration(hours: 2));
-    final today = DateTime.utc(local.year, local.month, local.day);
+    final today = fakeCairoToday(_clock());
     var expected = 0, collected = 0, outstanding = 0, overdueOut = 0;
     final counts = {
       'invoices': 0,

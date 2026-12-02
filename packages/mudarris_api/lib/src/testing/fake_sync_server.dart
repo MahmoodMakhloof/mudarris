@@ -8,6 +8,8 @@ import '../core/phone.dart';
 import '../ids/codes.dart';
 import '../ids/ids.dart';
 import '../sync/command.dart';
+import 'fake_api.dart' show fakeErrorCode;
+import 'fake_schemas.dart';
 
 /// An HTTP-level failure the fake answers with `{error: {code, message}}`.
 class FakeHttpError implements Exception {
@@ -193,6 +195,42 @@ Map<String, dynamic> _copy(Map<dynamic, dynamic> data) =>
 
 String _iso(DateTime t) => t.toUtc().toIso8601String();
 
+DateTime _lastWeekday(int year, int month, int weekday) {
+  var d = DateTime.utc(year, month + 1, 0);
+  while (d.weekday != weekday) {
+    d = d.subtract(const Duration(days: 1));
+  }
+  return d;
+}
+
+/// The UTC offset of Africa/Cairo at [instant]: +2, or +3 during Egypt's DST, which since
+/// 2023 runs from the last Friday of April 00:00 local (Thursday 22:00 UTC) to the end of the
+/// last Thursday of October (24:00 local DST = 21:00 UTC). The fake's tenant time zone is
+/// always Africa/Cairo (`profile.timezone` is stored but not applied). Limitation: years
+/// before 2023 are treated as +2 all year (Egypt's 2014 and pre-2011 DST is not modelled).
+Duration fakeCairoOffset(DateTime instant) {
+  final t = instant.toUtc();
+  if (t.year < 2023) return const Duration(hours: 2);
+  final start = _lastWeekday(
+    t.year,
+    4,
+    DateTime.friday,
+  ).subtract(const Duration(hours: 2));
+  final end = _lastWeekday(
+    t.year,
+    10,
+    DateTime.thursday,
+  ).add(const Duration(hours: 21));
+  final dst = !t.isBefore(start) && t.isBefore(end);
+  return Duration(hours: dst ? 3 : 2);
+}
+
+/// The Cairo calendar day of [instant], as a UTC midnight.
+DateTime fakeCairoToday(DateTime instant) {
+  final l = instant.toUtc().add(fakeCairoOffset(instant));
+  return DateTime.utc(l.year, l.month, l.day);
+}
+
 /// The in-memory sync engine behind `FakeApi`: command store, entity tables and the
 /// compacted change feed. Pure Dart, no HTTP.
 ///
@@ -213,13 +251,23 @@ String _iso(DateTime t) => t.toUtc().toIso8601String();
 ///   a reopen's time is raised past the newest seen event; overpayment and `voided_payment`
 ///   conflicts are derived.
 ///
-/// Deliberately not modelled (recorded and `applied` with no feed effect): repricing,
-/// per-session invoices, credit spending/refunds, adjustments, the billing calendar, exam
-/// question sets and grading. Payload validation is the subset the app's tests rely on,
-/// plus strict keys for the modelled commands.
+/// - **Payload validation**: every documented command is checked against a port of its
+///   strict zod schema (`fake_schemas.dart`) before the permission check.
+/// - **Money ledger** (`apps/api/src/money/**`): `payment.record`, `payment.reopen`,
+///   `credit.apply`, `credit.refund`, `invoice.create/cancel/uncancel/adjust`,
+///   `invoice_adjustment.confirm/dismiss`, `money_conflict.resolve`, `billing_calendar.set`.
+///   `balance = Σ overpaid − Σ counted credit − Σ refunds`; a negative balance is a
+///   `credit_overdrawn` conflict (R9 watermark like overpayment).
+///
+/// Deliberately not modelled (validated, then `applied` with no feed effect): repricing
+/// (billing edits and the calendar never touch invoices here), per-session invoices,
+/// discounts on new invoices, exam question sets (`exam.set_questions`, `exam.regrade`) and
+/// grading (`essay.grade`, `exam_result.record_paper/approve/set_bonus`).
+///
+/// Time: the clock is injected (no wall clock); the tenant-local day uses
+/// [fakeCairoOffset] (Africa/Cairo with Egypt's DST rule since 2023).
 class FakeSyncServer {
-  FakeSyncServer({required this.tenantId, DateTime Function()? clock})
-    : clock = clock ?? DateTime.now {
+  FakeSyncServer({required this.tenantId, required this.clock}) {
     _tables['teacher_profiles'] = {};
     _put('teacher_profiles', tenantId, _defaultProfile());
   }
@@ -276,14 +324,100 @@ class FakeSyncServer {
 
   /// Writes [data] as the current row of [entity] (missing keys get defaults for the
   /// modelled entities) and adds a feed entry. Returns the row id.
+  ///
+  /// Derived money cannot be seeded: `payment_events`, `student_credits` and
+  /// `money_conflicts` throw [ArgumentError] (use [seedPayment] or commands), and an invoice
+  /// whose `collected`/`overpaid`/`remaining`/`status`/`lastReopenTs` disagree with an empty
+  /// event set throws too. A seeded invoice is re-derived from its events at once.
   String seedEntity(String entity, Map<String, dynamic> data) {
+    if (const {
+      'payment_events',
+      'student_credits',
+      'money_conflicts',
+    }.contains(entity)) {
+      throw ArgumentError(
+        'seedEntity($entity): derived money state; use seedPayment() or commands',
+      );
+    }
     final row = _withDefaults(entity, _copy(data));
     final id = _rowId(entity, row);
+    if (entity == 'invoices') _checkSeededInvoice(row, data);
     final before = _head;
     _put(entity, id, row);
     if (entity == 'students') _ensureAccessCodes(id);
+    if (entity == 'invoices') _recompute(id);
     if (_head != before) onHead?.call(_head);
     return id;
+  }
+
+  /// Records a payment exactly like a `payment.record` from the owner (event id = a new
+  /// command id, stored like any command result). Returns the event id. Throws
+  /// [StateError] if the command would be rejected.
+  String seedPayment(
+    String studentId,
+    String month,
+    String amount, {
+    DateTime? clientTs,
+    String method = 'cash',
+  }) {
+    final id = newId();
+    final ts = (clientTs ?? clock()).toUtc().toIso8601String();
+    final before = _head;
+    final r = _one(
+      {
+        'commandId': id,
+        'type': 'payment.record',
+        'payload': {
+          'studentId': studentId,
+          'month': month,
+          'amount': amount,
+          'method': method,
+        },
+        'clientTs': ts,
+      },
+      id,
+      const FakeActor(userId: _systemActor, role: 'owner', perms: {}),
+    );
+    if (r['status'] != 'applied') {
+      throw StateError('seedPayment rejected: ${r['code']} ${r['message']}');
+    }
+    if (_head != before) onHead?.call(_head);
+    return id;
+  }
+
+  static const _systemActor = '00000000-0000-4000-8000-000000000000';
+
+  void _checkSeededInvoice(
+    Map<String, dynamic> row,
+    Map<String, dynamic> sent,
+  ) {
+    final net = Money.parse(row['net'] as String).piastres;
+    final cancelled = row['status'] == 'cancelled';
+    final expected = <String, Object?>{
+      'collected': '0.00',
+      'overpaid': '0.00',
+      'remaining': Money(cancelled ? 0 : net).toWire(),
+      'status': cancelled ? 'cancelled' : (net == 0 ? 'paid' : 'pending'),
+      'lastReopenTs': null,
+    };
+    final hasEvents = (_tables['payment_events'] ?? const {}).values.any(
+      (e) => e['invoiceId'] == row['id'],
+    );
+    for (final e in expected.entries) {
+      if (!sent.containsKey(e.key) || hasEvents) continue;
+      final v = sent[e.key];
+      final isMoney = e.key != 'status' && e.value is String;
+      final same = isMoney && v is String
+          ? Money.tryParseInput(v) != null &&
+                Money.tryParseInput(v) == Money.tryParseInput(e.value as String)
+          : v == e.value;
+      if (!same) {
+        throw ArgumentError(
+          'seedEntity(invoices): ${e.key}=$v disagrees with an invoice without events '
+          '(expected ${e.value}); seed the invoice, then seedPayment()',
+        );
+      }
+    }
   }
 
   // ---------------------------------------------------------------- reads
@@ -390,7 +524,7 @@ class FakeSyncServer {
     final failAfter = _failAfterApplying;
     _failStatus = null;
     if (fail != null && !failAfter) {
-      throw FakeHttpError(fail, fail >= 500 ? 'internal' : 'http_$fail');
+      throw FakeHttpError(fail, fakeErrorCode(fail));
     }
     final retryFrom = _retryFrom;
     _retryFrom = null;
@@ -407,7 +541,7 @@ class FakeSyncServer {
     }
     if (_head != before) onHead?.call(_head);
     if (fail != null) {
-      throw FakeHttpError(fail, fail >= 500 ? 'internal' : 'http_$fail');
+      throw FakeHttpError(fail, fakeErrorCode(fail));
     }
     return {'results': results, 'seq': _head};
   }
@@ -452,6 +586,11 @@ class FakeSyncServer {
       return store(
         _rejected(id, 'validation_failed', 'payload must be an object'),
       );
+    }
+    try {
+      kFakeCommandSchemas[type]!(payload, 'payload');
+    } on FakeSchemaError catch (e) {
+      return store(_rejected(id, 'validation_failed', e.message));
     }
     final perm = kFakeCommandPermissions[type];
     if (perm != null && !actor.has(perm)) {
@@ -520,6 +659,12 @@ class FakeSyncServer {
     'invoice.cancel': _invoiceCancel,
     'invoice.uncancel': _invoiceUncancel,
     'money_conflict.resolve': _conflictResolve,
+    'invoice.adjust': _invoiceAdjust,
+    'invoice_adjustment.confirm': (c) => _adjustmentDecide(c, confirm: true),
+    'invoice_adjustment.dismiss': (c) => _adjustmentDecide(c, confirm: false),
+    'credit.apply': _creditApply,
+    'credit.refund': _creditRefund,
+    'billing_calendar.set': _calendarSet,
   };
 
   /// Documented but not modelled: applied, no feed effect, entity id best effort.
@@ -663,11 +808,8 @@ class FakeSyncServer {
   static String ymd(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-  /// Tenant-local today. The fake's tenant time zone is Africa/Cairo, approximated as UTC+2.
-  DateTime get _localToday {
-    final l = clock().toUtc().add(const Duration(hours: 2));
-    return DateTime.utc(l.year, l.month, l.day);
-  }
+  /// Tenant-local today (Africa/Cairo, see [fakeCairoOffset]).
+  DateTime get _localToday => fakeCairoToday(clock());
 
   String _monthArg(Object? v) {
     final m = v is String ? _monthRe.firstMatch(v) : null;
@@ -775,6 +917,19 @@ class FakeSyncServer {
         'submittedAt': now,
       },
       'exams' => _examDefaults(),
+      'invoice_adjustments' => {
+        'kind': 'rules',
+        'delta': '0.00',
+        'proposedGross': null,
+        'proposedDiscount': null,
+        'reason': 'rules_changed',
+        'note': null,
+        'status': 'proposed',
+        'createdBy': null,
+        'decidedBy': null,
+        'decidedAt': null,
+        'createdAt': now,
+      },
       'teacher_profiles' => _defaultProfile(),
       _ => const {},
     };
@@ -1724,39 +1879,60 @@ class FakeSyncServer {
   }
 
   // ---------------------------------------------------------------- money
+  //
+  // Ported from apps/api/src/money/** (payment.commands.ts, credit.commands.ts,
+  // invoice.commands.ts, adjustment.commands.ts, calendar.commands.ts, ledger.ts and
+  // invoice-ledger.service.ts). Rejection order follows each handler.
 
-  /// Creates `(studentId, month)` from the student's group monthly price (no discounts,
-  /// no per-session counting: not modelled).
-  Map<String, dynamic> _ensureInvoice(
+  /// The calendar percent of [month] (100 when it has no row).
+  int _calendarPercent(String month) =>
+      (_get('billing_calendar', calendarRowId(month))?['percent'] as int?) ??
+      100;
+
+  /// Creates `(studentId, month)` from the student's group price: monthly at the calendar
+  /// percent (rounded half-up to a whole pound; 0 % is unbillable), per-session at 0
+  /// sessions. A student without a group, or an unbillable month, gets a `0.00` invoice when
+  /// [allowUnbillable] (payments are never refused), else null (`not_billable`).
+  /// Not modelled: discounts, private fees, half months.
+  Map<String, dynamic>? _ensureInvoice(
     String studentId,
     String month,
-    String origin,
-  ) {
+    String origin, {
+    bool allowUnbillable = true,
+  }) {
     final id = invoiceId(studentId, month);
     final cur = _get('invoices', id);
     if (cur != null) return cur;
     final s = _get('students', studentId)!;
     final g = _get('groups', s['groupId'] as String?);
-    final monthly = g == null || g['billingMode'] != 'per_session';
-    final gross = g == null
-        ? '0.00'
-        : (monthly ? g['pricePerMonth'] as String : '0.00');
+    final live = g != null && g['status'] != 'deleted';
+    final monthly = !live || g['billingMode'] != 'per_session';
+    final percent = _calendarPercent(month);
+    var gross = 0;
+    if (live && monthly) {
+      final price = Money.parse(g['pricePerMonth'] as String).piastres;
+      // Half-up to a whole pound (100 piastres).
+      gross = ((price * percent + 5000) ~/ 10000) * 100;
+    }
+    final billable = live && !(monthly && percent == 0);
+    if (!billable && !allowUnbillable) return null;
     final row = _withDefaults('invoices', {
       'id': id,
       'studentId': studentId,
       'month': month,
-      'groupId': g?['id'],
+      'groupId': live ? g['id'] : null,
       'mode': monthly ? 'monthly' : 'per_session',
       'sessionCount': monthly ? null : 0,
       'pricing': {
         'mode': monthly ? 'monthly' : 'per_session',
-        'groupId': g?['id'],
-        'unitPrice': g == null
+        'groupId': live ? g['id'] : null,
+        'unitPrice': !live
             ? '0.00'
             : (monthly ? g['pricePerMonth'] : g['pricePerSession']),
+        'calendarPercent': percent,
       },
-      'gross': gross,
-      'net': gross,
+      'gross': Money(gross).toWire(),
+      'net': Money(gross).toWire(),
       'origin': origin,
     });
     _put('invoices', id, row);
@@ -1784,13 +1960,14 @@ class FakeSyncServer {
   Map<String, dynamic> _event(
     _Ctx c,
     String id,
-    Map<String, dynamic> inv,
+    Map<String, dynamic>? inv,
+    String studentId,
     String kind,
   ) => {
     'id': id,
-    'studentId': inv['studentId'],
-    'invoiceId': inv['id'],
-    'month': inv['month'],
+    'studentId': studentId,
+    'invoiceId': inv?['id'],
+    'month': inv?['month'],
     'kind': kind,
     'amount': null,
     'method': null,
@@ -1804,92 +1981,100 @@ class FakeSyncServer {
     'actorId': c.actor.userId,
   };
 
+  void _eventIdFree(String id) {
+    if (_get('payment_events', id) != null) {
+      throw _Reject('already_exists', 'a payment event with this id exists');
+    }
+  }
+
   _Applied _paymentRecord(_Ctx c) {
     final p = c.payload;
-    _strict(p, {'studentId', 'month', 'amount', 'method', 'note'});
-    final studentId = _uuid(p['studentId'], 'studentId');
+    final studentId = _requireStudent(p['studentId']);
     final month = _monthArg(p['month']);
     final amount = _money(p['amount'], 'amount');
-    final cents = Money.parse(amount).piastres;
-    if (cents <= 0 || cents > 100000000) {
-      _invalid('amount must be > 0 and <= 1000000.00');
-    }
     final method = p['method'] == null
         ? 'cash'
         : _enum(p['method'], _methods, 'method');
     final note = _strOrNull(p['note'], 'note', max: 500);
-    _requireStudent(studentId);
-    if (_get('payment_events', c.commandId) != null) {
-      throw _Reject('already_exists');
-    }
-    final inv = _ensureInvoice(studentId, month, 'payment');
+    _eventIdFree(c.commandId);
+    final inv = _ensureInvoice(studentId, month, 'payment')!;
     _put('payment_events', c.commandId, {
-      ..._event(c, c.commandId, inv, 'payment'),
+      ..._event(c, c.commandId, inv, studentId, 'payment'),
       'amount': amount,
       'method': method,
       'note': note,
     });
-    _recompute(inv['id'] as String);
-    return _Applied(inv['id'] as String, _invoiceData(inv['id'] as String));
+    final id = inv['id'] as String;
+    _recompute(id);
+    return _Applied(id, _invoiceData(id));
   }
 
   _Applied _paymentReopen(_Ctx c) {
     final p = c.payload;
-    _strict(p, {
-      'studentId',
-      'month',
-      'seenCollected',
-      'seenEventIds',
-      'reason',
-    });
-    final studentId = _uuid(p['studentId'], 'studentId');
+    final studentId = _requireStudent(p['studentId']);
     final month = _monthArg(p['month']);
-    final seenCollected = _money(p['seenCollected'], 'seenCollected');
-    final seen = p['seenEventIds'];
-    if (seen is! List || seen.length > 200) _invalid('seenEventIds');
     final ids = <String>{
-      for (final s in seen) _uuid(s, 'seenEventIds'),
+      for (final s in p['seenEventIds'] as List) (s as String).toLowerCase(),
     }.toList();
-    _strOrNull(p['reason'], 'reason', max: 500);
-    _requireStudent(studentId);
-    if (_get('payment_events', c.commandId) != null) {
-      throw _Reject('already_exists');
-    }
-    final inv = _ensureInvoice(studentId, month, 'payment');
+    _eventIdFree(c.commandId);
+    final inv = _ensureInvoice(studentId, month, 'payment')!;
     _put('payment_events', c.commandId, {
-      ..._event(c, c.commandId, inv, 'reopen'),
-      'seenCollected': seenCollected,
+      ..._event(c, c.commandId, inv, studentId, 'reopen'),
+      'seenCollected': _money(p['seenCollected'], 'seenCollected'),
       'seenEventIds': ids,
     });
-    _recompute(inv['id'] as String);
-    return _Applied(inv['id'] as String, _invoiceData(inv['id'] as String));
+    final id = inv['id'] as String;
+    _recompute(id);
+    return _Applied(id, _invoiceData(id));
   }
 
   _Applied _invoiceCreate(_Ctx c) {
-    _strict(c.payload, {'studentId', 'month'});
-    final studentId = _uuid(c.payload['studentId'], 'studentId');
+    final studentId = _requireStudent(c.payload['studentId']);
     final month = _monthArg(c.payload['month']);
-    _requireStudent(studentId);
-    final inv = _ensureInvoice(studentId, month, 'manual');
+    final inv = _ensureInvoice(
+      studentId,
+      month,
+      'manual',
+      allowUnbillable: false,
+    );
+    if (inv == null) {
+      throw _Reject(
+        'not_billable',
+        'This student is not billable for this month',
+      );
+    }
     return _Applied(inv['id'] as String, _invoiceData(inv['id'] as String));
   }
 
+  /// invoice.commands.ts `existing`: student, month range, then the invoice (not_found).
   Map<String, dynamic> _existingInvoice(Map<String, dynamic> p) {
-    final studentId = _uuid(p['studentId'], 'studentId');
+    final studentId = _requireStudent(p['studentId']);
     final month = _monthArg(p['month']);
-    _requireStudent(studentId);
     return _get('invoices', invoiceId(studentId, month)) ??
-        (throw _Reject('not_found', 'invoice not found'));
+        (throw _Reject('not_found', 'Invoice not found'));
+  }
+
+  /// Supersedes the invoice's open proposal (invoice.cancel does).
+  void _supersedeProposals(String invoiceId) {
+    for (final a in rows('invoice_adjustments')) {
+      if (a['invoiceId'] == invoiceId && a['status'] == 'proposed') {
+        _put('invoice_adjustments', a['id'] as String, {
+          ...a,
+          'status': 'superseded',
+        });
+      }
+    }
   }
 
   _Applied _invoiceCancel(_Ctx c) {
-    _strict(c.payload, {'studentId', 'month', 'reason'});
-    _strOrNull(c.payload['reason'], 'reason');
     final inv = _existingInvoice(c.payload);
     final id = inv['id'] as String;
     if (inv['status'] != 'cancelled') {
       if (Money.parse(inv['collected'] as String).piastres > 0) {
-        throw _Reject('invoice_has_payments', 'reopen the payments first');
+        throw _Reject(
+          'invoice_has_payments',
+          'This invoice has collected money: reopen it first',
+        );
       }
       _put('invoices', id, {
         ...inv,
@@ -1899,13 +2084,13 @@ class FakeSyncServer {
         'remaining': '0.00',
         'updatedAt': _now,
       });
+      _supersedeProposals(id);
       _recompute(id);
     }
     return _Applied(id, _invoiceData(id));
   }
 
   _Applied _invoiceUncancel(_Ctx c) {
-    _strict(c.payload, {'studentId', 'month'});
     final inv = _existingInvoice(c.payload);
     final id = inv['id'] as String;
     if (inv['status'] == 'cancelled') {
@@ -1921,77 +2106,269 @@ class FakeSyncServer {
     return _Applied(id, _invoiceData(id));
   }
 
-  _Applied _conflictResolve(_Ctx c) {
-    _strict(c.payload, {'id', 'action'});
+  /// `net = gross − discount + adjustmentsTotal` (a generated column in the API).
+  static String _net(Map<String, dynamic> inv) => Money(
+    Money.parse(inv['gross'] as String).piastres -
+        Money.parse(inv['discount'] as String).piastres +
+        Money.parse(inv['adjustmentsTotal'] as String).piastres,
+  ).toWire();
+
+  /// invoice.adjust: `net + delta < 0` is `net_would_be_negative`; adds to
+  /// `adjustmentsTotal`, records a confirmed manual `invoice_adjustments` row, recomputes.
+  _Applied _invoiceAdjust(_Ctx c) {
+    final p = c.payload;
+    final inv = _existingInvoice(p);
+    final id = inv['id'] as String;
+    final delta = Money.parse(p['delta'] as String).piastres;
+    if (Money.parse(inv['net'] as String).piastres + delta < 0) {
+      throw _Reject(
+        'net_would_be_negative',
+        'The adjustment would make the invoice net negative',
+      );
+    }
+    final next = {
+      ...inv,
+      'adjustmentsTotal': Money(
+        Money.parse(inv['adjustmentsTotal'] as String).piastres + delta,
+      ).toWire(),
+      'updatedAt': _now,
+    };
+    next['net'] = _net(next);
+    _put('invoices', id, next);
+    final adjId = newId();
+    _put('invoice_adjustments', adjId, {
+      'id': adjId,
+      'invoiceId': id,
+      'studentId': inv['studentId'],
+      'month': inv['month'],
+      'kind': 'manual',
+      'delta': Money(delta).toWire(),
+      'proposedGross': null,
+      'proposedDiscount': null,
+      'reason': 'manual',
+      'note': (p['reason'] as String).trim(),
+      'status': 'confirmed',
+      'createdBy': c.actor.userId,
+      'decidedBy': c.actor.userId,
+      'decidedAt': _now,
+      'createdAt': _now,
+    });
+    _recompute(id);
+    return _Applied(id, _invoiceData(id));
+  }
+
+  /// adjustment.commands.ts: only a `proposed` row (else `adjustment_not_open`); confirm
+  /// copies the proposed gross/discount (`net_would_be_negative` with the invoice's manual
+  /// adjustments; a cancelled invoice is `adjustment_not_open`) and recomputes; dismiss only
+  /// marks it. Per-session confirm-time pricing is not modelled.
+  _Applied _adjustmentDecide(_Ctx c, {required bool confirm}) {
     final id = _uuid(c.payload['id'], 'id');
-    final action = _enum(c.payload['action'], {
-      'acknowledge',
-      'restore_payment',
-    }, 'action');
+    final adj =
+        _get('invoice_adjustments', id) ??
+        (throw _Reject('not_found', 'Adjustment not found'));
+    if (adj['status'] != 'proposed') {
+      throw _Reject('adjustment_not_open', 'This adjustment is no longer open');
+    }
+    final invId = adj['invoiceId'] as String;
+    if (confirm) {
+      final inv = _get('invoices', invId)!;
+      if (inv['status'] == 'cancelled') {
+        throw _Reject('adjustment_not_open', 'The invoice is cancelled');
+      }
+      final next = {
+        ...inv,
+        'gross': adj['proposedGross'],
+        'discount': adj['proposedDiscount'],
+        'updatedAt': _now,
+      };
+      next['net'] = _net(next);
+      if (Money.parse(next['net'] as String).isNegative) {
+        throw _Reject(
+          'net_would_be_negative',
+          'Confirming would make the invoice net negative with its manual adjustments',
+        );
+      }
+      _put('invoices', invId, next);
+    }
+    _put('invoice_adjustments', id, {
+      ...adj,
+      'status': confirm ? 'confirmed' : 'dismissed',
+      'decidedBy': c.actor.userId,
+      'decidedAt': _now,
+    });
+    if (confirm) _recompute(invId);
+    return _Applied(id, {'invoiceId': invId, ..._invoiceData(invId)});
+  }
+
+  int _balance(String studentId) => Money.parse(
+    (_get('student_credits', studentId)?['balance'] as String?) ?? '0.00',
+  ).piastres;
+
+  /// credit.apply: student, month, invoice (`not_billable`), then `insufficient_credit`
+  /// (amount above the balance), then `exceeds_remaining`; appends a `credit` event
+  /// (id = commandId) and recomputes. `counted: false` when it landed before a reopen.
+  _Applied _creditApply(_Ctx c) {
+    final p = c.payload;
+    final studentId = _requireStudent(p['studentId']);
+    final month = _monthArg(p['month']);
+    final inv = _ensureInvoice(
+      studentId,
+      month,
+      'manual',
+      allowUnbillable: false,
+    );
+    if (inv == null) {
+      throw _Reject(
+        'not_billable',
+        'This student is not billable for this month',
+      );
+    }
+    final id = inv['id'] as String;
+    final amount = Money.parse(p['amount'] as String).piastres;
+    final balance = _balance(studentId);
+    if (amount > balance) {
+      throw _Reject(
+        'insufficient_credit',
+        "The student's credit is ${Money(balance).toWire()}",
+      );
+    }
+    final remaining = Money.parse(_get('invoices', id)!['remaining'] as String);
+    if (amount > remaining.piastres) {
+      throw _Reject(
+        'exceeds_remaining',
+        'The invoice has ${remaining.toWire()} remaining',
+      );
+    }
+    _eventIdFree(c.commandId);
+    final event = {
+      ..._event(c, c.commandId, inv, studentId, 'credit'),
+      'amount': Money(amount).toWire(),
+    };
+    _put('payment_events', c.commandId, event);
+    _recompute(id);
+    final last = _get('invoices', id)!['lastReopenTs'];
+    final counted =
+        last == null || !_ts(event['effectiveTs']).isBefore(_ts(last));
+    return _Applied(id, {..._invoiceData(id), 'counted': counted});
+  }
+
+  /// credit.refund: `insufficient_credit` above the balance; a student-level `refund` event
+  /// (no invoice, no month); the balance is re-derived.
+  _Applied _creditRefund(_Ctx c) {
+    final p = c.payload;
+    final studentId = _requireStudent(p['studentId']);
+    final amount = Money.parse(p['amount'] as String).piastres;
+    final balance = _balance(studentId);
+    if (amount > balance) {
+      throw _Reject(
+        'insufficient_credit',
+        "The student's credit is ${Money(balance).toWire()}",
+      );
+    }
+    _eventIdFree(c.commandId);
+    _put('payment_events', c.commandId, {
+      ..._event(c, c.commandId, null, studentId, 'refund'),
+      'amount': Money(amount).toWire(),
+      'note': _strOrNull(p['note'], 'note', max: 500),
+    });
+    final after = _syncCredit(studentId);
+    return _Applied(studentId, {'balance': after});
+  }
+
+  /// billing_calendar.set: 100 deletes the month's row (feed tombstone); anything else upserts
+  /// `{id: calendarRowId(month), month, percent}`. Repricing is not modelled (counts are 0).
+  _Applied _calendarSet(_Ctx c) {
+    final month = _monthArg(c.payload['month']);
+    final percent = (c.payload['percent'] as num).toInt();
+    final id = calendarRowId(month);
+    if (percent == 100) {
+      _delete('billing_calendar', id);
+    } else {
+      _put('billing_calendar', id, {
+        'id': id,
+        'month': month,
+        'percent': percent,
+      });
+    }
+    return _Applied(id, {
+      'percent': percent,
+      'repriced': 0,
+      'proposed': 0,
+      'cancelled': 0,
+      'restored': 0,
+      'refreshSkipped': false,
+    });
+  }
+
+  _Applied _conflictResolve(_Ctx c) {
+    final id = _uuid(c.payload['id'], 'id');
+    final action = c.payload['action'] as String;
     final conflict =
-        _get('money_conflicts', id) ?? (throw _Reject('not_found'));
-    if (conflict['status'] != 'open') throw _Reject('conflict_not_open');
+        _get('money_conflicts', id) ??
+        (throw _Reject('not_found', 'Conflict not found'));
+    if (conflict['status'] != 'open') {
+      throw _Reject('conflict_not_open', 'This conflict is already resolved');
+    }
     final kind = conflict['kind'] as String;
     if (action == 'restore_payment' && kind != 'voided_payment') {
-      _invalid('restore_payment needs a voided_payment conflict');
+      _invalid('restore_payment applies to voided_payment conflicts only');
     }
     final invId = conflict['invoiceId'] as String?;
-    final base = {
-      ...conflict,
-      'status': 'resolved',
-      'resolvedBy': c.actor.userId,
-      'resolvedAt': _now,
-    };
     var resolution = 'acknowledged';
     final restored = <String>[];
-    if (kind != 'voided_payment') {
-      _put('money_conflicts', id, {
-        ...base,
-        'resolution': 'acknowledged',
-        'acknowledgedAmount': conflict['amount'],
-      });
-    } else {
-      final pending = _voidedSet(invId!).map((e) => e['id'] as String).toList();
-      if (pending.isEmpty) {
+    var targets = <String>[];
+    if (kind == 'voided_payment') {
+      final shown = (conflict['eventIds'] as List?)?.cast<String>();
+      targets = [
+        for (final e in _voidedSet(invId!))
+          if (shown == null || shown.contains(e['id'])) e['id'] as String,
+      ];
+      if (targets.isEmpty) {
         resolution = 'cleared';
-        _put('money_conflicts', id, {...base, 'resolution': 'cleared'});
-      } else if (action == 'acknowledge') {
-        _put('money_conflicts', id, {
-          ...base,
-          'resolution': 'acknowledged',
-          'acknowledgedEventIds': pending,
-        });
-      } else {
+      } else if (action == 'restore_payment') {
         resolution = 'payment_restored';
-        final inv = _get('invoices', invId)!;
-        final last = inv['lastReopenTs'] == null
-            ? null
-            : DateTime.parse(inv['lastReopenTs'] as String);
-        var stamp = clock().toUtc();
-        if (last != null && last.isAfter(stamp)) stamp = last;
-        for (final eid in pending) {
-          final e = _get('payment_events', eid)!;
-          final rid = restoreEventId(c.commandId, eid);
-          restored.add(rid);
-          _put('payment_events', rid, {
-            ...e,
-            'id': rid,
-            'method': 'restore',
-            'restoresEventId': eid,
-            'note': 'restored $id',
-            'clientTs': _iso(stamp),
-            'effectiveTs': _iso(stamp),
-            'receivedAt': _now,
-            'actorId': c.actor.userId,
-          });
-        }
-        _put('money_conflicts', id, {
-          ...base,
-          'resolution': 'payment_restored',
+      }
+    }
+    if (resolution == 'payment_restored') {
+      final inv = _get('invoices', invId!)!;
+      final last = inv['lastReopenTs'] == null
+          ? null
+          : _ts(inv['lastReopenTs']);
+      var stamp = clock().toUtc();
+      if (last != null && last.isAfter(stamp)) stamp = last;
+      for (final eid in targets) {
+        final e = _get('payment_events', eid)!;
+        final rid = restoreEventId(c.commandId, eid);
+        restored.add(rid);
+        _put('payment_events', rid, {
+          ...e,
+          'id': rid,
+          'method': 'restore',
+          'restoresEventId': eid,
+          'note': 'restored $id',
+          'seenCollected': null,
+          'seenEventIds': null,
+          'clientTs': _iso(stamp),
+          'effectiveTs': _iso(stamp),
+          'receivedAt': _now,
+          'actorId': c.actor.userId,
         });
       }
     }
-    if (invId != null) _recompute(invId);
+    // Resolve before recomputing: the recompute then sees the acknowledgement (R9 / R13).
+    _put('money_conflicts', id, {
+      ...conflict,
+      'status': 'resolved',
+      'resolution': resolution,
+      'resolvedBy': c.actor.userId,
+      'resolvedAt': _now,
+      if (kind == 'voided_payment') ...{
+        'acknowledgedEventIds': resolution == 'acknowledged' ? targets : null,
+        if (targets.isNotEmpty) 'eventIds': targets,
+      } else
+        'acknowledgedAmount': conflict['amount'],
+    });
+    if (invId != null && kind == 'voided_payment') _recompute(invId);
     return _Applied(id, {
       'status': 'resolved',
       'resolution': resolution,
@@ -2075,8 +2452,8 @@ class FakeSyncServer {
     ]..sort((a, b) => (a['id'] as String).compareTo(b['id'] as String));
   }
 
-  /// Re-derives an invoice from its event set (a pure function of the set), then its
-  /// conflicts and the student's credit.
+  /// invoice-ledger.service.ts `recompute`: re-derives the invoice from its event set (a pure
+  /// function of the set), then its conflicts and the student's credit.
   void _recompute(String id) {
     final inv = _get('invoices', id)!;
     final events = _eventsOf(id);
@@ -2110,24 +2487,25 @@ class FakeSyncServer {
       'lastReopenTs': last == null ? null : _iso(last),
       'updatedAt': _now,
     });
-    _syncOverpayment(inv, overpaid);
+    _syncAmountConflict(
+      'overpayment',
+      inv['studentId'] as String,
+      id,
+      overpaid,
+    );
     _syncVoided(inv);
     _syncCredit(inv['studentId'] as String);
   }
 
-  Iterable<Map<String, dynamic>> _conflicts(String invoiceId, String kind) =>
-      (_tables['money_conflicts'] ?? const {}).values.where(
-        (c) => c['invoiceId'] == invoiceId && c['kind'] == kind,
-      );
-
   Map<String, dynamic> _newConflict(
-    Map<String, dynamic> inv,
+    String studentId,
+    String? invoiceId,
     String kind,
     int amount,
   ) => {
     'id': newId(),
-    'studentId': inv['studentId'],
-    'invoiceId': inv['id'],
+    'studentId': studentId,
+    'invoiceId': invoiceId,
     'kind': kind,
     'amount': Money(amount).toWire(),
     'paymentEventId': null,
@@ -2141,61 +2519,82 @@ class FakeSyncServer {
     'createdAt': _now,
   };
 
-  /// Overpayment (R9): open while overpaid > 0; an acknowledged amount covers the amount up
-  /// to `acknowledgedAmount`; growth beyond it zeroes the old row and opens a new conflict.
-  void _syncOverpayment(Map<String, dynamic> inv, int overpaid) {
-    final id = inv['id'] as String;
-    final all = _conflicts(id, 'overpayment').toList();
+  /// invoice-ledger.service.ts `syncConflict` (R9), for `overpayment` (per invoice) and
+  /// `credit_overdrawn` (per student): at most one open; a staff-acknowledged amount
+  /// (`acknowledgedAmount > 0`) covers the derived amount up to it while nothing is open (a
+  /// smaller amount lowers it); growth beyond zeroes it and opens a new conflict; an open
+  /// one follows the amount and is resolved `cleared` at 0.
+  void _syncAmountConflict(
+    String kind,
+    String studentId,
+    String? invoiceId,
+    int amount,
+  ) {
+    bool mine(Map<String, dynamic> c) =>
+        c['kind'] == kind &&
+        (kind == 'credit_overdrawn'
+            ? c['studentId'] == studentId
+            : c['invoiceId'] == invoiceId);
+    final all = rows('money_conflicts').where(mine).toList();
     final open = all.where((c) => c['status'] == 'open').firstOrNull;
-    if (open != null) {
-      if (overpaid == 0) {
-        _put('money_conflicts', open['id'] as String, {
-          ...open,
-          'status': 'resolved',
-          'resolution': 'cleared',
-          'resolvedAt': _now,
+    if (open == null) {
+      final ack = all
+          .where(
+            (c) =>
+                c['acknowledgedAmount'] != null &&
+                Money.parse(c['acknowledgedAmount'] as String).piastres > 0,
+          )
+          .firstOrNull;
+      if (ack != null) {
+        final watermark = Money.parse(
+          ack['acknowledgedAmount'] as String,
+        ).piastres;
+        if (amount <= watermark) {
+          if (amount < watermark) {
+            _put('money_conflicts', ack['id'] as String, {
+              ...ack,
+              'acknowledgedAmount': Money(amount).toWire(),
+            });
+          }
+          return;
+        }
+        _put('money_conflicts', ack['id'] as String, {
+          ...ack,
+          'acknowledgedAmount': '0.00',
         });
+      }
+    }
+    if (amount > 0) {
+      if (open == null) {
+        final c = _newConflict(studentId, invoiceId, kind, amount);
+        _put('money_conflicts', c['id'] as String, c);
       } else {
         _put('money_conflicts', open['id'] as String, {
           ...open,
-          'amount': Money(overpaid).toWire(),
+          'amount': Money(amount).toWire(),
         });
       }
-      return;
-    }
-    if (overpaid == 0) return;
-    final acked = all.where(
-      (c) =>
-          c['resolution'] == 'acknowledged' && c['acknowledgedAmount'] != null,
-    );
-    for (final a in acked) {
-      final ackAmount = Money.parse(a['acknowledgedAmount'] as String).piastres;
-      if (ackAmount == 0) continue;
-      if (overpaid <= ackAmount) {
-        if (overpaid < ackAmount) {
-          _put('money_conflicts', a['id'] as String, {
-            ...a,
-            'acknowledgedAmount': Money(overpaid).toWire(),
-          });
-        }
-        return;
-      }
-      _put('money_conflicts', a['id'] as String, {
-        ...a,
-        'acknowledgedAmount': '0.00',
+    } else if (open != null) {
+      _put('money_conflicts', open['id'] as String, {
+        ...open,
+        'status': 'resolved',
+        'resolution': 'cleared',
+        'resolvedAt': _now,
       });
     }
-    final c = _newConflict(inv, 'overpayment', overpaid);
-    _put('money_conflicts', c['id'] as String, c);
   }
 
   void _syncVoided(Map<String, dynamic> inv) {
     final id = inv['id'] as String;
     final set = _voidedSet(id);
-    final open = _conflicts(
-      id,
-      'voided_payment',
-    ).where((c) => c['status'] == 'open').firstOrNull;
+    final open = rows('money_conflicts')
+        .where(
+          (c) =>
+              c['invoiceId'] == id &&
+              c['kind'] == 'voided_payment' &&
+              c['status'] == 'open',
+        )
+        .firstOrNull;
     if (set.isEmpty) {
       if (open != null) {
         _put('money_conflicts', open['id'] as String, {
@@ -2212,7 +2611,9 @@ class FakeSyncServer {
       (s, e) => s + Money.parse(e['amount'] as String).piastres,
     );
     final ids = [for (final e in set) e['id'] as String];
-    final base = open ?? _newConflict(inv, 'voided_payment', amount);
+    final base =
+        open ??
+        _newConflict(inv['studentId'] as String, id, 'voided_payment', amount);
     _put('money_conflicts', base['id'] as String, {
       ...base,
       'amount': Money(amount).toWire(),
@@ -2220,19 +2621,42 @@ class FakeSyncServer {
     });
   }
 
-  /// `balance = Σ overpaid − Σ counted credit − Σ refunds` (credit spending and refunds are
-  /// not modelled, so this is Σ overpaid).
-  void _syncCredit(String studentId) {
+  /// invoice-ledger.service.ts `recomputeCredit`:
+  /// `balance = Σ invoices.overpaid − Σ counted credit events − Σ refunds` (signed); the row
+  /// is written once non-zero; a negative balance is the student's `credit_overdrawn`.
+  String _syncCredit(String studentId) {
     var balance = 0;
-    for (final i in (_tables['invoices'] ?? const {}).values) {
-      if (i['studentId'] == studentId) {
-        balance += Money.parse(i['overpaid'] as String).piastres;
+    final invoices = {
+      for (final i in (_tables['invoices'] ?? const {}).values)
+        if (i['studentId'] == studentId) i['id']: i,
+    };
+    for (final i in invoices.values) {
+      balance += Money.parse(i['overpaid'] as String).piastres;
+    }
+    for (final e in (_tables['payment_events'] ?? const {}).values) {
+      if (e['studentId'] != studentId) continue;
+      if (e['kind'] == 'refund') {
+        balance -= Money.parse(e['amount'] as String).piastres;
+      } else if (e['kind'] == 'credit') {
+        final last = invoices[e['invoiceId']]?['lastReopenTs'];
+        if (last == null || !_ts(e['effectiveTs']).isBefore(_ts(last))) {
+          balance -= Money.parse(e['amount'] as String).piastres;
+        }
       }
     }
-    if (balance == 0 && _get('student_credits', studentId) == null) return;
-    _put('student_credits', studentId, {
-      'studentId': studentId,
-      'balance': Money(balance).toWire(),
-    });
+    final formatted = Money(balance).toWire();
+    if (balance != 0 || _get('student_credits', studentId) != null) {
+      _put('student_credits', studentId, {
+        'studentId': studentId,
+        'balance': formatted,
+      });
+    }
+    _syncAmountConflict(
+      'credit_overdrawn',
+      studentId,
+      null,
+      balance < 0 ? -balance : 0,
+    );
+    return formatted;
   }
 }
