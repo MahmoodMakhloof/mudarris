@@ -1,0 +1,4090 @@
+{
+  "description": "Portable test vectors for studentQuestionSet (apps/api/src/exams/question-set.ts). The Dart client must reproduce every expected value exactly. optionOrder key order is not significant.",
+  "algorithmVersion": 1,
+  "notesForDartPort": [
+    "R3: lowercase every uuid input first (examId, studentId, question ids, smartStudents[].studentId, bonusStudentIds). All hashing, sorting, smart/bonus matching and the returned ids use the lowercased values. Upper- and lowercase inputs give identical output.",
+    "H(parts...) = lowercase hex SHA-256 of the UTF-8 bytes of parts joined by '|'. Option index i is hashed as its decimal string. All sorts compare strings by code unit (no locale collation).",
+    "optionOrder has an entry only for questions shown to this student (questionIds plus the visible bonusIds) whose type is mcq, when shuffleOptions is on and optionsInImage is false. Unselected questions get no entry.",
+    "A smart student with hardCount null or 0 wants floor(n / 5) hard questions (the rule is hardCount > 0 ? hardCount : floor(n / 5)), capped at n.",
+    "modelNumber = 100 + parseInt(H('model', examId, studentId)[0:8], 16) % 900; it uses studentId, not the attempt seed key."
+  ],
+  "cases": [
+    {
+      "name": "defaults: all questions by position, no shuffling",
+      "settings": {
+        "examId": "6b1f0c2e-4d3a-4e5f-9a7b-0c1d2e3f4a5b",
+        "questionsPerStudent": null,
+        "essaysPerStudent": null,
+        "shuffleQuestions": false,
+        "shuffleOptions": false,
+        "smartStudents": [],
+        "bonusStudentIds": []
+      },
+      "questions": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "position": 1,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "position": 2,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "position": 3,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "position": 4,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "position": 5,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "position": 6,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "position": 7,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": true
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "position": 8,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "position": 9,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "position": 10,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "position": 11,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "position": 12,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000013",
+          "position": 13,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000014",
+          "position": 14,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000015",
+          "position": 15,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000016",
+          "position": 16,
+          "type": "mcq",
+          "isBonus": true,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000017",
+          "position": 17,
+          "type": "numeric",
+          "isBonus": true,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        }
+      ],
+      "studentId": "11111111-2222-4333-8444-555555555555",
+      "attempt": 0,
+      "expected": {
+        "questionIds": [
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000015"
+        ],
+        "bonusIds": ["00000000-0000-4000-8000-000000000016", "00000000-0000-4000-8000-000000000017"],
+        "optionOrder": {},
+        "modelNumber": 163
+      }
+    },
+    {
+      "name": "position ties broken by id; essays by position",
+      "settings": {
+        "examId": "6b1f0c2e-4d3a-4e5f-9a7b-0c1d2e3f4a5b",
+        "questionsPerStudent": null,
+        "essaysPerStudent": null,
+        "shuffleQuestions": false,
+        "shuffleOptions": false,
+        "smartStudents": [],
+        "bonusStudentIds": []
+      },
+      "questions": [
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "position": 1,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "position": 1,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "position": 0,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "position": 2,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "position": 1,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "position": 0,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        }
+      ],
+      "studentId": "11111111-2222-4333-8444-555555555555",
+      "attempt": 0,
+      "expected": {
+        "questionIds": [
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000002"
+        ],
+        "bonusIds": [],
+        "optionOrder": {},
+        "modelNumber": 163
+      }
+    },
+    {
+      "name": "shuffle questions only (all questions, essays reordered by key)",
+      "settings": {
+        "examId": "6b1f0c2e-4d3a-4e5f-9a7b-0c1d2e3f4a5b",
+        "questionsPerStudent": null,
+        "essaysPerStudent": null,
+        "shuffleQuestions": true,
+        "shuffleOptions": false,
+        "smartStudents": [],
+        "bonusStudentIds": []
+      },
+      "questions": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "position": 1,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "position": 2,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "position": 3,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "position": 4,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "position": 5,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "position": 6,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "position": 7,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": true
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "position": 8,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "position": 9,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "position": 10,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "position": 11,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "position": 12,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000013",
+          "position": 13,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000014",
+          "position": 14,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000015",
+          "position": 15,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000016",
+          "position": 16,
+          "type": "mcq",
+          "isBonus": true,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000017",
+          "position": 17,
+          "type": "numeric",
+          "isBonus": true,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        }
+      ],
+      "studentId": "11111111-2222-4333-8444-555555555555",
+      "attempt": 0,
+      "expected": {
+        "questionIds": [
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000013"
+        ],
+        "bonusIds": ["00000000-0000-4000-8000-000000000016", "00000000-0000-4000-8000-000000000017"],
+        "optionOrder": {},
+        "modelNumber": 163
+      }
+    },
+    {
+      "name": "shuffle options only (mcq without image options; bonus mcq included)",
+      "settings": {
+        "examId": "6b1f0c2e-4d3a-4e5f-9a7b-0c1d2e3f4a5b",
+        "questionsPerStudent": null,
+        "essaysPerStudent": null,
+        "shuffleQuestions": false,
+        "shuffleOptions": true,
+        "smartStudents": [],
+        "bonusStudentIds": []
+      },
+      "questions": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "position": 1,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "position": 2,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "position": 3,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "position": 4,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "position": 5,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "position": 6,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "position": 7,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": true
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "position": 8,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "position": 9,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "position": 10,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "position": 11,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "position": 12,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000013",
+          "position": 13,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000014",
+          "position": 14,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000015",
+          "position": 15,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000016",
+          "position": 16,
+          "type": "mcq",
+          "isBonus": true,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000017",
+          "position": 17,
+          "type": "numeric",
+          "isBonus": true,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        }
+      ],
+      "studentId": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
+      "attempt": 0,
+      "expected": {
+        "questionIds": [
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000015"
+        ],
+        "bonusIds": ["00000000-0000-4000-8000-000000000016", "00000000-0000-4000-8000-000000000017"],
+        "optionOrder": {
+          "00000000-0000-4000-8000-000000000001": [2, 1, 0],
+          "00000000-0000-4000-8000-000000000002": [1, 3, 2, 0],
+          "00000000-0000-4000-8000-000000000003": [0, 3, 4, 2, 1],
+          "00000000-0000-4000-8000-000000000005": [1, 0],
+          "00000000-0000-4000-8000-000000000006": [0, 1, 2],
+          "00000000-0000-4000-8000-000000000009": [3, 1, 4, 0, 5, 2],
+          "00000000-0000-4000-8000-000000000010": [0, 1],
+          "00000000-0000-4000-8000-000000000011": [0, 2, 1],
+          "00000000-0000-4000-8000-000000000016": [2, 1, 3, 0]
+        },
+        "modelNumber": 993
+      }
+    },
+    {
+      "name": "full shuffle",
+      "settings": {
+        "examId": "6b1f0c2e-4d3a-4e5f-9a7b-0c1d2e3f4a5b",
+        "questionsPerStudent": null,
+        "essaysPerStudent": null,
+        "shuffleQuestions": true,
+        "shuffleOptions": true,
+        "smartStudents": [],
+        "bonusStudentIds": []
+      },
+      "questions": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "position": 1,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "position": 2,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "position": 3,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "position": 4,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "position": 5,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "position": 6,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "position": 7,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": true
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "position": 8,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "position": 9,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "position": 10,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "position": 11,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "position": 12,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000013",
+          "position": 13,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000014",
+          "position": 14,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000015",
+          "position": 15,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000016",
+          "position": 16,
+          "type": "mcq",
+          "isBonus": true,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000017",
+          "position": 17,
+          "type": "numeric",
+          "isBonus": true,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        }
+      ],
+      "studentId": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
+      "attempt": 0,
+      "expected": {
+        "questionIds": [
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000013"
+        ],
+        "bonusIds": ["00000000-0000-4000-8000-000000000016", "00000000-0000-4000-8000-000000000017"],
+        "optionOrder": {
+          "00000000-0000-4000-8000-000000000005": [1, 0],
+          "00000000-0000-4000-8000-000000000001": [2, 1, 0],
+          "00000000-0000-4000-8000-000000000011": [0, 2, 1],
+          "00000000-0000-4000-8000-000000000003": [0, 3, 4, 2, 1],
+          "00000000-0000-4000-8000-000000000006": [0, 1, 2],
+          "00000000-0000-4000-8000-000000000009": [3, 1, 4, 0, 5, 2],
+          "00000000-0000-4000-8000-000000000002": [1, 3, 2, 0],
+          "00000000-0000-4000-8000-000000000010": [0, 1],
+          "00000000-0000-4000-8000-000000000016": [2, 1, 3, 0]
+        },
+        "modelNumber": 993
+      }
+    },
+    {
+      "name": "subset n=5 of 20, not shuffled, attempt 0",
+      "settings": {
+        "examId": "6b1f0c2e-4d3a-4e5f-9a7b-0c1d2e3f4a5b",
+        "questionsPerStudent": 5,
+        "essaysPerStudent": null,
+        "shuffleQuestions": false,
+        "shuffleOptions": false,
+        "smartStudents": [],
+        "bonusStudentIds": []
+      },
+      "questions": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "position": 1,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "position": 2,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "position": 3,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "position": 4,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "position": 5,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "position": 6,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "position": 7,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "position": 8,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "position": 9,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "position": 10,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "position": 11,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "position": 12,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000013",
+          "position": 13,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000014",
+          "position": 14,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000015",
+          "position": 15,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000016",
+          "position": 16,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000017",
+          "position": 17,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000018",
+          "position": 18,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000019",
+          "position": 19,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000020",
+          "position": 20,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        }
+      ],
+      "studentId": "11111111-2222-4333-8444-555555555555",
+      "attempt": 0,
+      "expected": {
+        "questionIds": [
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000013"
+        ],
+        "bonusIds": [],
+        "optionOrder": {},
+        "modelNumber": 163
+      }
+    },
+    {
+      "name": "subset n=5 of 20, not shuffled, attempt 1",
+      "settings": {
+        "examId": "6b1f0c2e-4d3a-4e5f-9a7b-0c1d2e3f4a5b",
+        "questionsPerStudent": 5,
+        "essaysPerStudent": null,
+        "shuffleQuestions": false,
+        "shuffleOptions": false,
+        "smartStudents": [],
+        "bonusStudentIds": []
+      },
+      "questions": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "position": 1,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "position": 2,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "position": 3,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "position": 4,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "position": 5,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "position": 6,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "position": 7,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "position": 8,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "position": 9,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "position": 10,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "position": 11,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "position": 12,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000013",
+          "position": 13,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000014",
+          "position": 14,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000015",
+          "position": 15,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000016",
+          "position": 16,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000017",
+          "position": 17,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000018",
+          "position": 18,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000019",
+          "position": 19,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000020",
+          "position": 20,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        }
+      ],
+      "studentId": "11111111-2222-4333-8444-555555555555",
+      "attempt": 1,
+      "expected": {
+        "questionIds": [
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000019"
+        ],
+        "bonusIds": [],
+        "optionOrder": {},
+        "modelNumber": 163
+      }
+    },
+    {
+      "name": "subset n=7 of 20, shuffled, attempt 2",
+      "settings": {
+        "examId": "6b1f0c2e-4d3a-4e5f-9a7b-0c1d2e3f4a5b",
+        "questionsPerStudent": 7,
+        "essaysPerStudent": null,
+        "shuffleQuestions": true,
+        "shuffleOptions": true,
+        "smartStudents": [],
+        "bonusStudentIds": []
+      },
+      "questions": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "position": 1,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "position": 2,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "position": 3,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "position": 4,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "position": 5,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "position": 6,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "position": 7,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "position": 8,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "position": 9,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "position": 10,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "position": 11,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "position": 12,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000013",
+          "position": 13,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000014",
+          "position": 14,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000015",
+          "position": 15,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000016",
+          "position": 16,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000017",
+          "position": 17,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000018",
+          "position": 18,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000019",
+          "position": 19,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000020",
+          "position": 20,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        }
+      ],
+      "studentId": "c0ffee00-0000-4000-8000-00000000babe",
+      "attempt": 2,
+      "expected": {
+        "questionIds": [
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000019",
+          "00000000-0000-4000-8000-000000000010"
+        ],
+        "bonusIds": [],
+        "optionOrder": {
+          "00000000-0000-4000-8000-000000000007": [1, 3, 0, 2],
+          "00000000-0000-4000-8000-000000000005": [0, 1],
+          "00000000-0000-4000-8000-000000000002": [2, 0, 3, 1],
+          "00000000-0000-4000-8000-000000000020": [0, 1],
+          "00000000-0000-4000-8000-000000000014": [3, 0, 1, 4, 2, 5],
+          "00000000-0000-4000-8000-000000000019": [2, 0, 1, 5, 4, 3],
+          "00000000-0000-4000-8000-000000000010": [0, 1]
+        },
+        "modelNumber": 946
+      }
+    },
+    {
+      "name": "smart student hardCount 4 (n=10 of 20)",
+      "settings": {
+        "examId": "6b1f0c2e-4d3a-4e5f-9a7b-0c1d2e3f4a5b",
+        "questionsPerStudent": 10,
+        "essaysPerStudent": null,
+        "shuffleQuestions": false,
+        "shuffleOptions": false,
+        "smartStudents": [
+          {
+            "studentId": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
+            "hardCount": 4
+          }
+        ],
+        "bonusStudentIds": []
+      },
+      "questions": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "position": 1,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "position": 2,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "position": 3,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "position": 4,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "position": 5,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "position": 6,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "position": 7,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "position": 8,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "position": 9,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "position": 10,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "position": 11,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "position": 12,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000013",
+          "position": 13,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000014",
+          "position": 14,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000015",
+          "position": 15,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000016",
+          "position": 16,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000017",
+          "position": 17,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000018",
+          "position": 18,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000019",
+          "position": 19,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000020",
+          "position": 20,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        }
+      ],
+      "studentId": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
+      "attempt": 0,
+      "expected": {
+        "questionIds": [
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000017"
+        ],
+        "bonusIds": [],
+        "optionOrder": {},
+        "modelNumber": 993
+      }
+    },
+    {
+      "name": "smart student hardCount null → floor(n/5) (n=10 of 20)",
+      "settings": {
+        "examId": "6b1f0c2e-4d3a-4e5f-9a7b-0c1d2e3f4a5b",
+        "questionsPerStudent": 10,
+        "essaysPerStudent": null,
+        "shuffleQuestions": false,
+        "shuffleOptions": false,
+        "smartStudents": [
+          {
+            "studentId": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
+            "hardCount": null
+          }
+        ],
+        "bonusStudentIds": []
+      },
+      "questions": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "position": 1,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "position": 2,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "position": 3,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "position": 4,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "position": 5,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "position": 6,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "position": 7,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "position": 8,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "position": 9,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "position": 10,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "position": 11,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "position": 12,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000013",
+          "position": 13,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000014",
+          "position": 14,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000015",
+          "position": 15,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000016",
+          "position": 16,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000017",
+          "position": 17,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000018",
+          "position": 18,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000019",
+          "position": 19,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000020",
+          "position": 20,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        }
+      ],
+      "studentId": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
+      "attempt": 0,
+      "expected": {
+        "questionIds": [
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000020"
+        ],
+        "bonusIds": [],
+        "optionOrder": {},
+        "modelNumber": 993
+      }
+    },
+    {
+      "name": "smart student hardCount 0 → floor(n/5) (n=10 of 20)",
+      "settings": {
+        "examId": "6b1f0c2e-4d3a-4e5f-9a7b-0c1d2e3f4a5b",
+        "questionsPerStudent": 10,
+        "essaysPerStudent": null,
+        "shuffleQuestions": false,
+        "shuffleOptions": false,
+        "smartStudents": [
+          {
+            "studentId": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
+            "hardCount": 0
+          }
+        ],
+        "bonusStudentIds": []
+      },
+      "questions": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "position": 1,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "position": 2,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "position": 3,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "position": 4,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "position": 5,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "position": 6,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "position": 7,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "position": 8,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "position": 9,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "position": 10,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "position": 11,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "position": 12,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000013",
+          "position": 13,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000014",
+          "position": 14,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000015",
+          "position": 15,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000016",
+          "position": 16,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000017",
+          "position": 17,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000018",
+          "position": 18,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000019",
+          "position": 19,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000020",
+          "position": 20,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        }
+      ],
+      "studentId": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
+      "attempt": 0,
+      "expected": {
+        "questionIds": [
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000020"
+        ],
+        "bonusIds": [],
+        "optionOrder": {},
+        "modelNumber": 993
+      }
+    },
+    {
+      "name": "smart student hardCount above n is capped (n=6 of 20, 6 hard available)",
+      "settings": {
+        "examId": "6b1f0c2e-4d3a-4e5f-9a7b-0c1d2e3f4a5b",
+        "questionsPerStudent": 6,
+        "essaysPerStudent": null,
+        "shuffleQuestions": false,
+        "shuffleOptions": false,
+        "smartStudents": [
+          {
+            "studentId": "11111111-2222-4333-8444-555555555555",
+            "hardCount": 300
+          }
+        ],
+        "bonusStudentIds": []
+      },
+      "questions": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "position": 1,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "position": 2,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "position": 3,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "position": 4,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "position": 5,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "position": 6,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "position": 7,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "position": 8,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "position": 9,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "position": 10,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "position": 11,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "position": 12,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000013",
+          "position": 13,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000014",
+          "position": 14,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000015",
+          "position": 15,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000016",
+          "position": 16,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000017",
+          "position": 17,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000018",
+          "position": 18,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000019",
+          "position": 19,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000020",
+          "position": 20,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        }
+      ],
+      "studentId": "11111111-2222-4333-8444-555555555555",
+      "attempt": 0,
+      "expected": {
+        "questionIds": [
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000018"
+        ],
+        "bonusIds": [],
+        "optionOrder": {},
+        "modelNumber": 163
+      }
+    },
+    {
+      "name": "non-smart student gets no hard questions while non-hard remain",
+      "settings": {
+        "examId": "6b1f0c2e-4d3a-4e5f-9a7b-0c1d2e3f4a5b",
+        "questionsPerStudent": 10,
+        "essaysPerStudent": null,
+        "shuffleQuestions": false,
+        "shuffleOptions": false,
+        "smartStudents": [
+          {
+            "studentId": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
+            "hardCount": 4
+          }
+        ],
+        "bonusStudentIds": []
+      },
+      "questions": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "position": 1,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "position": 2,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "position": 3,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "position": 4,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "position": 5,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "position": 6,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "position": 7,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "position": 8,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "position": 9,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "position": 10,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "position": 11,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "position": 12,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000013",
+          "position": 13,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000014",
+          "position": 14,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000015",
+          "position": 15,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000016",
+          "position": 16,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000017",
+          "position": 17,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000018",
+          "position": 18,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000019",
+          "position": 19,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000020",
+          "position": 20,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        }
+      ],
+      "studentId": "11111111-2222-4333-8444-555555555555",
+      "attempt": 0,
+      "expected": {
+        "questionIds": [
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000019",
+          "00000000-0000-4000-8000-000000000020"
+        ],
+        "bonusIds": [],
+        "optionOrder": {},
+        "modelNumber": 163
+      }
+    },
+    {
+      "name": "top-up with hard questions when non-hard run out (n=5 of 10, 2 non-hard)",
+      "settings": {
+        "examId": "6b1f0c2e-4d3a-4e5f-9a7b-0c1d2e3f4a5b",
+        "questionsPerStudent": 5,
+        "essaysPerStudent": null,
+        "shuffleQuestions": false,
+        "shuffleOptions": false,
+        "smartStudents": [],
+        "bonusStudentIds": []
+      },
+      "questions": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "position": 1,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "position": 2,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "position": 3,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "position": 4,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "position": 5,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "position": 6,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "position": 7,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "position": 8,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "position": 9,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "position": 10,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 3,
+          "optionsInImage": false
+        }
+      ],
+      "studentId": "c0ffee00-0000-4000-8000-00000000babe",
+      "attempt": 0,
+      "expected": {
+        "questionIds": [
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000010"
+        ],
+        "bonusIds": [],
+        "optionOrder": {},
+        "modelNumber": 946
+      }
+    },
+    {
+      "name": "questionsPerStudent ≥ pool → everything, smart ignored",
+      "settings": {
+        "examId": "6b1f0c2e-4d3a-4e5f-9a7b-0c1d2e3f4a5b",
+        "questionsPerStudent": 12,
+        "essaysPerStudent": null,
+        "shuffleQuestions": false,
+        "shuffleOptions": false,
+        "smartStudents": [
+          {
+            "studentId": "11111111-2222-4333-8444-555555555555",
+            "hardCount": 3
+          }
+        ],
+        "bonusStudentIds": []
+      },
+      "questions": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "position": 1,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "position": 2,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "position": 3,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "position": 4,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "position": 5,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "position": 6,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "position": 7,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": true
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "position": 8,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "position": 9,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "position": 10,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "position": 11,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "position": 12,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000013",
+          "position": 13,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000014",
+          "position": 14,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000015",
+          "position": 15,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000016",
+          "position": 16,
+          "type": "mcq",
+          "isBonus": true,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000017",
+          "position": 17,
+          "type": "numeric",
+          "isBonus": true,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        }
+      ],
+      "studentId": "11111111-2222-4333-8444-555555555555",
+      "attempt": 0,
+      "expected": {
+        "questionIds": [
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000015"
+        ],
+        "bonusIds": ["00000000-0000-4000-8000-000000000016", "00000000-0000-4000-8000-000000000017"],
+        "optionOrder": {},
+        "modelNumber": 163
+      }
+    },
+    {
+      "name": "essaysPerStudent 1 of 3, not shuffled (essays still keyed)",
+      "settings": {
+        "examId": "6b1f0c2e-4d3a-4e5f-9a7b-0c1d2e3f4a5b",
+        "questionsPerStudent": null,
+        "essaysPerStudent": 1,
+        "shuffleQuestions": false,
+        "shuffleOptions": false,
+        "smartStudents": [],
+        "bonusStudentIds": []
+      },
+      "questions": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "position": 1,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "position": 2,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "position": 3,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "position": 4,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "position": 5,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "position": 6,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "position": 7,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": true
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "position": 8,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "position": 9,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "position": 10,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "position": 11,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "position": 12,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000013",
+          "position": 13,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000014",
+          "position": 14,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000015",
+          "position": 15,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000016",
+          "position": 16,
+          "type": "mcq",
+          "isBonus": true,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000017",
+          "position": 17,
+          "type": "numeric",
+          "isBonus": true,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        }
+      ],
+      "studentId": "11111111-2222-4333-8444-555555555555",
+      "attempt": 0,
+      "expected": {
+        "questionIds": [
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000014"
+        ],
+        "bonusIds": ["00000000-0000-4000-8000-000000000016", "00000000-0000-4000-8000-000000000017"],
+        "optionOrder": {},
+        "modelNumber": 163
+      }
+    },
+    {
+      "name": "essaysPerStudent 0",
+      "settings": {
+        "examId": "6b1f0c2e-4d3a-4e5f-9a7b-0c1d2e3f4a5b",
+        "questionsPerStudent": 4,
+        "essaysPerStudent": 0,
+        "shuffleQuestions": false,
+        "shuffleOptions": false,
+        "smartStudents": [],
+        "bonusStudentIds": []
+      },
+      "questions": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "position": 1,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "position": 2,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "position": 3,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "position": 4,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "position": 5,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "position": 6,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "position": 7,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": true
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "position": 8,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "position": 9,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "position": 10,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "position": 11,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "position": 12,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000013",
+          "position": 13,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000014",
+          "position": 14,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000015",
+          "position": 15,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000016",
+          "position": 16,
+          "type": "mcq",
+          "isBonus": true,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000017",
+          "position": 17,
+          "type": "numeric",
+          "isBonus": true,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        }
+      ],
+      "studentId": "c0ffee00-0000-4000-8000-00000000babe",
+      "attempt": 1,
+      "expected": {
+        "questionIds": [
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000010"
+        ],
+        "bonusIds": ["00000000-0000-4000-8000-000000000016", "00000000-0000-4000-8000-000000000017"],
+        "optionOrder": {},
+        "modelNumber": 946
+      }
+    },
+    {
+      "name": "bonus restricted to another student",
+      "settings": {
+        "examId": "6b1f0c2e-4d3a-4e5f-9a7b-0c1d2e3f4a5b",
+        "questionsPerStudent": null,
+        "essaysPerStudent": null,
+        "shuffleQuestions": false,
+        "shuffleOptions": true,
+        "smartStudents": [],
+        "bonusStudentIds": ["9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d"]
+      },
+      "questions": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "position": 1,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "position": 2,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "position": 3,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "position": 4,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "position": 5,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "position": 6,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "position": 7,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": true
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "position": 8,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "position": 9,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "position": 10,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "position": 11,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "position": 12,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000013",
+          "position": 13,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000014",
+          "position": 14,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000015",
+          "position": 15,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000016",
+          "position": 16,
+          "type": "mcq",
+          "isBonus": true,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000017",
+          "position": 17,
+          "type": "numeric",
+          "isBonus": true,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        }
+      ],
+      "studentId": "11111111-2222-4333-8444-555555555555",
+      "attempt": 0,
+      "expected": {
+        "questionIds": [
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000015"
+        ],
+        "bonusIds": [],
+        "optionOrder": {
+          "00000000-0000-4000-8000-000000000001": [2, 0, 1],
+          "00000000-0000-4000-8000-000000000002": [0, 1, 3, 2],
+          "00000000-0000-4000-8000-000000000003": [1, 2, 4, 0, 3],
+          "00000000-0000-4000-8000-000000000005": [1, 0],
+          "00000000-0000-4000-8000-000000000006": [0, 2, 1],
+          "00000000-0000-4000-8000-000000000009": [5, 3, 4, 1, 2, 0],
+          "00000000-0000-4000-8000-000000000010": [1, 0],
+          "00000000-0000-4000-8000-000000000011": [1, 2, 0]
+        },
+        "modelNumber": 163
+      }
+    },
+    {
+      "name": "bonus restricted to this student",
+      "settings": {
+        "examId": "6b1f0c2e-4d3a-4e5f-9a7b-0c1d2e3f4a5b",
+        "questionsPerStudent": null,
+        "essaysPerStudent": null,
+        "shuffleQuestions": false,
+        "shuffleOptions": true,
+        "smartStudents": [],
+        "bonusStudentIds": ["9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d", "c0ffee00-0000-4000-8000-00000000babe"]
+      },
+      "questions": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "position": 1,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "position": 2,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "position": 3,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "position": 4,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "position": 5,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "position": 6,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "position": 7,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": true
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "position": 8,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "position": 9,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "position": 10,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "position": 11,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "position": 12,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000013",
+          "position": 13,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000014",
+          "position": 14,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000015",
+          "position": 15,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000016",
+          "position": 16,
+          "type": "mcq",
+          "isBonus": true,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000017",
+          "position": 17,
+          "type": "numeric",
+          "isBonus": true,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        }
+      ],
+      "studentId": "c0ffee00-0000-4000-8000-00000000babe",
+      "attempt": 0,
+      "expected": {
+        "questionIds": [
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000015"
+        ],
+        "bonusIds": ["00000000-0000-4000-8000-000000000016", "00000000-0000-4000-8000-000000000017"],
+        "optionOrder": {
+          "00000000-0000-4000-8000-000000000001": [0, 2, 1],
+          "00000000-0000-4000-8000-000000000002": [1, 3, 0, 2],
+          "00000000-0000-4000-8000-000000000003": [0, 2, 1, 3, 4],
+          "00000000-0000-4000-8000-000000000005": [1, 0],
+          "00000000-0000-4000-8000-000000000006": [0, 1, 2],
+          "00000000-0000-4000-8000-000000000009": [4, 5, 0, 3, 2, 1],
+          "00000000-0000-4000-8000-000000000010": [0, 1],
+          "00000000-0000-4000-8000-000000000011": [0, 2, 1],
+          "00000000-0000-4000-8000-000000000016": [0, 1, 3, 2]
+        },
+        "modelNumber": 946
+      }
+    },
+    {
+      "name": "different exam id changes keys",
+      "settings": {
+        "examId": "0f9e8d7c-6b5a-4c3d-8e2f-1a0b9c8d7e6f",
+        "questionsPerStudent": 5,
+        "essaysPerStudent": null,
+        "shuffleQuestions": true,
+        "shuffleOptions": true,
+        "smartStudents": [],
+        "bonusStudentIds": []
+      },
+      "questions": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "position": 1,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "position": 2,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "position": 3,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "position": 4,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "position": 5,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "position": 6,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "position": 7,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "position": 8,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "position": 9,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "position": 10,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "position": 11,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "position": 12,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000013",
+          "position": 13,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000014",
+          "position": 14,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000015",
+          "position": 15,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000016",
+          "position": 16,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000017",
+          "position": 17,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000018",
+          "position": 18,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000019",
+          "position": 19,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000020",
+          "position": 20,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        }
+      ],
+      "studentId": "11111111-2222-4333-8444-555555555555",
+      "attempt": 0,
+      "expected": {
+        "questionIds": [
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000019",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000007"
+        ],
+        "bonusIds": [],
+        "optionOrder": {
+          "00000000-0000-4000-8000-000000000010": [0, 1],
+          "00000000-0000-4000-8000-000000000008": [3, 0, 2, 1, 4],
+          "00000000-0000-4000-8000-000000000019": [3, 2, 4, 1, 5, 0],
+          "00000000-0000-4000-8000-000000000011": [0, 2, 1],
+          "00000000-0000-4000-8000-000000000007": [1, 0, 2, 3]
+        },
+        "modelNumber": 488
+      }
+    },
+    {
+      "name": "uppercase uuid inputs are lowercased (R3); expected ids are lowercase",
+      "settings": {
+        "examId": "6B1F0C2E-4D3A-4E5F-9A7B-0C1D2E3F4A5B",
+        "questionsPerStudent": 5,
+        "essaysPerStudent": 1,
+        "shuffleQuestions": true,
+        "shuffleOptions": true,
+        "smartStudents": [
+          {
+            "studentId": "9A8B7C6D-5E4F-4A3B-9C2D-1E0F9A8B7C6D",
+            "hardCount": 2
+          }
+        ],
+        "bonusStudentIds": ["9A8B7C6D-5E4F-4A3B-9C2D-1E0F9A8B7C6D"]
+      },
+      "questions": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "position": 1,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "position": 2,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "position": 3,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 5,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "position": 4,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "position": 5,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "position": 6,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "position": 7,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": true
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "position": 8,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "position": 9,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 6,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "position": 10,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 2,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "position": 11,
+          "type": "mcq",
+          "isBonus": false,
+          "difficulty": "medium",
+          "optionCount": 3,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "position": 12,
+          "type": "numeric",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000013",
+          "position": 13,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000014",
+          "position": 14,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "hard",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000015",
+          "position": 15,
+          "type": "essay",
+          "isBonus": false,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000016",
+          "position": 16,
+          "type": "mcq",
+          "isBonus": true,
+          "difficulty": "easy",
+          "optionCount": 4,
+          "optionsInImage": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000017",
+          "position": 17,
+          "type": "numeric",
+          "isBonus": true,
+          "difficulty": "easy",
+          "optionCount": 0,
+          "optionsInImage": false
+        }
+      ],
+      "studentId": "9A8B7C6D-5E4F-4A3B-9C2D-1E0F9A8B7C6D",
+      "attempt": 1,
+      "expected": {
+        "questionIds": [
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000013"
+        ],
+        "bonusIds": ["00000000-0000-4000-8000-000000000016", "00000000-0000-4000-8000-000000000017"],
+        "optionOrder": {
+          "00000000-0000-4000-8000-000000000010": [1, 0],
+          "00000000-0000-4000-8000-000000000009": [1, 2, 5, 4, 0, 3],
+          "00000000-0000-4000-8000-000000000002": [3, 1, 2, 0],
+          "00000000-0000-4000-8000-000000000016": [1, 0, 3, 2]
+        },
+        "modelNumber": 993
+      }
+    }
+  ]
+}
