@@ -1,0 +1,282 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:sqflite_sqlcipher/sqflite.dart';
+
+import '../../data/db/tables.dart';
+
+enum TemplateKind {
+  paymentReminder('payment_reminder'),
+  absence('absence'),
+  examResult('exam_result'),
+  custom('custom');
+
+  const TemplateKind(this.wire);
+  final String wire;
+
+  static TemplateKind decode(Object? v) =>
+      values.firstWhere((k) => k.wire == v, orElse: () => TemplateKind.custom);
+}
+
+class WhatsAppTemplate {
+  const WhatsAppTemplate({
+    required this.id,
+    required this.kind,
+    required this.title,
+    required this.body,
+  });
+
+  final String id;
+  final TemplateKind kind;
+  final String title;
+  final String body;
+
+  /// A seeded default: it can be edited and reset, never deleted.
+  bool get builtin => kind != TemplateKind.custom;
+
+  WhatsAppTemplate copyWith({String? title, String? body}) => WhatsAppTemplate(
+    id: id,
+    kind: kind,
+    title: title ?? this.title,
+    body: body ?? this.body,
+  );
+}
+
+class TemplateInputError implements Exception {
+  const TemplateInputError(this.messageAr);
+  final String messageAr;
+}
+
+/// The built-in texts (Egyptian Arabic, no teacher or centre names). An optional
+/// fact sits on its own line under a label so it disappears when unknown.
+const kDefaultTemplates = <TemplateKind, ({String title, String body})>{
+  TemplateKind.paymentReminder: (
+    title: 'تذكير بالمصروفات',
+    body:
+        'ولي أمر الطالب/ـة {اسم_الطالب}،\n'
+        'نذكّركم بمصروفات الشهر.\n'
+        'الشهر:\n{الشهر}\n'
+        'المجموعة:\n{المجموعة}\n'
+        'المبلغ المتبقي:\n{المتبقي}\n'
+        'شكرًا لتعاونكم.\n'
+        '{المدرس}',
+  ),
+  TemplateKind.absence: (
+    title: 'إشعار غياب',
+    body:
+        'ولي أمر الطالب/ـة {اسم_الطالب}،\n'
+        'نفيدكم بأن الطالب/ـة تغيّب عن الحصة.\n'
+        'المجموعة:\n{المجموعة}\n'
+        'برجاء الاطمئنان على الطالب/ـة.\n'
+        '{المدرس}',
+  ),
+  TemplateKind.examResult: (
+    title: 'نتيجة امتحان',
+    body:
+        'ولي أمر الطالب/ـة {اسم_الطالب}،\n'
+        'نتيجة الطالب/ـة في الامتحان:\n{الامتحان}\n'
+        'الدرجة:\n{الدرجة}\n'
+        '{المدرس}',
+  ),
+};
+
+const _seededKey = 'whatsapp_templates_seeded';
+const _maxBody = 1000;
+
+/// What the templates page and the send sheet need; widget tests fake it.
+abstract interface class TemplatesAccess {
+  Stream<List<WhatsAppTemplate>> watch();
+  Future<List<WhatsAppTemplate>> list();
+  Future<WhatsAppTemplate> create({
+    required String title,
+    required String body,
+  });
+  Future<void> save(WhatsAppTemplate template);
+  Future<void> delete(String id);
+
+  /// Restores a built-in template's original text.
+  Future<void> reset(String id);
+}
+
+/// Device-local templates in `whatsapp_templates(id, data)`; never synced in v1
+/// (Later L6). The three defaults are seeded once per database.
+class TemplatesRepository implements TemplatesAccess {
+  TemplatesRepository({required Database db, String Function()? newId})
+    : _db = db,
+      _newId = newId ?? _timeId;
+
+  final Database _db;
+  final String Function() _newId;
+  final _ticks = StreamController<void>.broadcast(sync: true);
+  Future<void>? _seeding;
+
+  static String _timeId() =>
+      'custom-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
+
+  static String _defaultId(TemplateKind k) => 'default-${k.wire}';
+
+  /// Idempotent: guarded by a `local_prefs` flag (so a deliberately removed row
+  /// never returns) and `INSERT OR IGNORE` on the fixed default ids.
+  Future<void> _ensureSeeded() => _seeding ??= _db.transaction((tx) async {
+    final flag = await tx.query(
+      LocalTables.localPrefs,
+      where: 'key = ?',
+      whereArgs: [_seededKey],
+    );
+    if (flag.isNotEmpty) return;
+    for (final e in kDefaultTemplates.entries) {
+      await tx.insert(LocalTables.whatsappTemplates, {
+        'id': _defaultId(e.key),
+        'data': jsonEncode({
+          'kind': e.key.wire,
+          'title': e.value.title,
+          'body': e.value.body,
+          'order': e.key.index,
+        }),
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    }
+    await tx.insert(LocalTables.localPrefs, {
+      'key': _seededKey,
+      'value': '1',
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+  });
+
+  WhatsAppTemplate _decode(Map<String, Object?> r) {
+    final d = (jsonDecode(r['data']! as String) as Map).cast<String, dynamic>();
+    return WhatsAppTemplate(
+      id: r['id']! as String,
+      kind: TemplateKind.decode(d['kind']),
+      title: (d['title'] as String?) ?? '',
+      body: (d['body'] as String?) ?? '',
+    );
+  }
+
+  @override
+  Future<List<WhatsAppTemplate>> list() async {
+    await _ensureSeeded();
+    final rows = await _db.query(LocalTables.whatsappTemplates);
+    final list = [for (final r in rows) _decode(r)];
+    // Built-ins first in their fixed order, then custom ones by id (creation).
+    list.sort((a, b) {
+      if (a.builtin != b.builtin) return a.builtin ? -1 : 1;
+      return a.builtin
+          ? a.kind.index.compareTo(b.kind.index)
+          : a.id.compareTo(b.id);
+    });
+    return list;
+  }
+
+  @override
+  Stream<List<WhatsAppTemplate>> watch() {
+    late StreamController<List<WhatsAppTemplate>> out;
+    StreamSubscription<void>? sub;
+    Future<void> emit() async {
+      try {
+        final v = await list();
+        if (!out.isClosed) out.add(v);
+      } on Object catch (e) {
+        if (!out.isClosed) out.addError(e);
+      }
+    }
+
+    out = StreamController<List<WhatsAppTemplate>>(
+      onListen: () {
+        sub = _ticks.stream.listen((_) => emit());
+        emit();
+      },
+      onCancel: () async {
+        await sub?.cancel();
+      },
+    );
+    return out.stream;
+  }
+
+  String _checkBody(String body) {
+    final b = body.trim();
+    if (b.isEmpty) throw const TemplateInputError('اكتب نص الرسالة.');
+    if (b.length > _maxBody) {
+      throw const TemplateInputError('نص الرسالة طويل. اختصره.');
+    }
+    return b;
+  }
+
+  @override
+  Future<WhatsAppTemplate> create({
+    required String title,
+    required String body,
+  }) async {
+    await _ensureSeeded();
+    final t = title.trim();
+    if (t.isEmpty) throw const TemplateInputError('اكتب اسم القالب.');
+    final template = WhatsAppTemplate(
+      id: _newId(),
+      kind: TemplateKind.custom,
+      title: t,
+      body: _checkBody(body),
+    );
+    await _write(template);
+    return template;
+  }
+
+  Future<void> _write(WhatsAppTemplate t) async {
+    await _db.insert(LocalTables.whatsappTemplates, {
+      'id': t.id,
+      'data': jsonEncode({
+        'kind': t.kind.wire,
+        'title': t.title,
+        'body': t.body,
+        'order': t.kind.index,
+      }),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    _ticks.add(null);
+  }
+
+  @override
+  Future<void> save(WhatsAppTemplate template) async {
+    await _ensureSeeded();
+    final title = template.title.trim();
+    if (template.kind == TemplateKind.custom && title.isEmpty) {
+      throw const TemplateInputError('اكتب اسم القالب.');
+    }
+    await _write(
+      WhatsAppTemplate(
+        id: template.id,
+        kind: template.kind,
+        title: title.isEmpty ? template.title : title,
+        body: _checkBody(template.body),
+      ),
+    );
+  }
+
+  @override
+  Future<void> delete(String id) async {
+    await _ensureSeeded();
+    final rows = await _db.query(
+      LocalTables.whatsappTemplates,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    if (rows.isEmpty || _decode(rows.first).builtin) return;
+    await _db.delete(
+      LocalTables.whatsappTemplates,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    _ticks.add(null);
+  }
+
+  @override
+  Future<void> reset(String id) async {
+    await _ensureSeeded();
+    final rows = await _db.query(
+      LocalTables.whatsappTemplates,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    if (rows.isEmpty) return;
+    final t = _decode(rows.first);
+    final d = kDefaultTemplates[t.kind];
+    if (d == null) return;
+    await _write(t.copyWith(title: d.title, body: d.body));
+  }
+}

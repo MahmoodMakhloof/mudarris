@@ -20,6 +20,7 @@ import '../features/exam_server/data/exam_prep_service.dart';
 import '../features/exam_server/data/exam_server.dart';
 import '../features/exam_server/presentation/exam_server_bloc.dart';
 import '../features/sync/sync_controls.dart';
+import '../features/whatsapp/templates_repository.dart';
 
 /// What the UI layer sees of the sync layer: the controls of the current session
 /// (null before one exists) and the lifecycle hooks.
@@ -46,6 +47,9 @@ abstract class SyncAccess {
 
   /// Public sign-ups waiting for the teacher (null before a session exists).
   RegistrationsAccess? get registrations;
+
+  /// Device-local WhatsApp templates (null before a session exists).
+  TemplatesAccess? get templates;
 
   /// Lessons and the question bank of the current session.
   QuestionBankAccess? get questionBank;
@@ -82,6 +86,7 @@ class SyncSession {
     this.homework,
     this.money,
     this.registrations,
+    this.templates,
     this.questionBank,
     this.exams,
     this.examResults,
@@ -118,6 +123,9 @@ class SyncSession {
 
   /// The registrations repository of the same database and outbox.
   final RegistrationsAccess? registrations;
+
+  /// The local WhatsApp templates of the same database.
+  final TemplatesAccess? templates;
 
   /// The lessons and question bank repository of the same database and outbox.
   final QuestionBankAccess? questionBank;
@@ -188,6 +196,8 @@ class SyncHost implements SyncAccess {
   MoneyAccess? get money => _session?.money;
   @override
   RegistrationsAccess? get registrations => _session?.registrations;
+  @override
+  TemplatesAccess? get templates => _session?.templates;
   @override
   QuestionBankAccess? get questionBank => _session?.questionBank;
   @override

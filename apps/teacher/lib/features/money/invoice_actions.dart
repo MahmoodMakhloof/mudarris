@@ -4,6 +4,8 @@ import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
 import '../../data/repos/money_repository.dart';
+import '../whatsapp/send_sheet.dart';
+import '../whatsapp/templates_repository.dart';
 import 'credit_sheet.dart';
 import 'invoice_card.dart';
 import 'money_labels.dart';
@@ -487,6 +489,23 @@ class ActionableInvoiceCard extends StatelessWidget {
       studentName: studentName,
       showStudent: showStudent,
       onCollect: onCollect,
+      onRemind:
+          context.can(kSendWhatsapp) &&
+              !view.isPlaceholder &&
+              view.row.status != InvoiceStatus.cancelled &&
+              view.displayRemaining.piastres > 0
+          ? () => showSendSheet(
+              context,
+              canSend: true,
+              studentId: view.row.studentId,
+              send: SendContext(
+                kind: TemplateKind.paymentReminder,
+                month: view.row.month,
+                amount: view.row.net,
+                remaining: view.displayRemaining,
+              ),
+            )
+          : null,
       menu: InvoiceActionsMenu(
         view: view,
         actions: actions,

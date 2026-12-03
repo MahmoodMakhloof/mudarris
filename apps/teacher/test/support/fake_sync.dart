@@ -17,6 +17,7 @@ import 'package:mudarris_teacher/features/exam_server/data/exam_prep_service.dar
 import 'package:mudarris_teacher/features/exam_server/presentation/exam_server_bloc.dart';
 import 'package:mudarris_teacher/features/shell/recovery_notice.dart';
 import 'package:mudarris_teacher/features/sync/sync_controls.dart';
+import 'package:mudarris_teacher/features/whatsapp/templates_repository.dart';
 
 SyncStatus status({
   int pending = 0,
@@ -119,6 +120,8 @@ class FakeSyncAccess implements SyncAccess {
   MoneyAccess? money;
   @override
   RegistrationsAccess? registrations;
+  @override
+  TemplatesAccess? templates;
   @override
   QuestionBankAccess? questionBank;
   @override

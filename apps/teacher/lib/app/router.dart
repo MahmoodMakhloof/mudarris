@@ -66,6 +66,7 @@ import '../features/students/student_form_page.dart';
 import '../features/students/student_tabs.dart';
 import '../features/students/students_list_page.dart';
 import '../features/sync/sync_status_page.dart';
+import '../features/whatsapp/templates_page.dart';
 import '../l10n/gen/app_localizations.dart';
 import 'app.dart';
 
@@ -417,6 +418,10 @@ GoRouter buildRouter({required AuthCubit auth}) {
                     ],
                   ),
                   GoRoute(
+                    path: 'whatsapp',
+                    builder: (context, state) => _whatsappTemplates(context),
+                  ),
+                  GoRoute(
                     path: 'employees',
                     builder: (context, state) => _staffList(context),
                     routes: [
@@ -676,6 +681,16 @@ Widget _registrations(BuildContext context) {
             registrations: registrations,
             onConvert: (id) => context.push(registrationConvertRoute(id)),
           ),
+        );
+}
+
+Widget _whatsappTemplates(BuildContext context) {
+  final templates = AppServices.of(context).sync?.templates;
+  return templates == null
+      ? const _SyncUnavailable()
+      : Scaffold(
+          appBar: AppBar(title: const Text('قوالب واتساب')),
+          body: TemplatesPage(templates: templates),
         );
 }
 

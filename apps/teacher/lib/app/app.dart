@@ -25,6 +25,7 @@ import '../features/exam_server/data/exam_prep_service.dart';
 import '../features/exam_server/presentation/exam_server_bloc.dart';
 import '../features/shell/recovery_notice.dart';
 import '../features/sync/sync_controls.dart';
+import '../features/whatsapp/templates_repository.dart';
 import '../l10n/gen/app_localizations.dart';
 import 'lifecycle_host.dart';
 import 'sync_host.dart';
@@ -98,6 +99,8 @@ class _NoSync implements SyncAccess {
   MoneyAccess? get money => null;
   @override
   RegistrationsAccess? get registrations => null;
+  @override
+  TemplatesAccess? get templates => null;
   @override
   QuestionBankAccess? get questionBank => null;
   @override

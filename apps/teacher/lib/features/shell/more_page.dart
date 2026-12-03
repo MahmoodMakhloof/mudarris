@@ -6,6 +6,7 @@ import '../../app/permission_gate.dart';
 import '../question_bank/question_bank_routes.dart';
 import '../registrations/registrations_routes.dart';
 import '../settings/logout_flow.dart';
+import '../whatsapp/whatsapp_routes.dart';
 
 /// One entry under المزيد. [perm] null means everyone sees it.
 class MoreEntry {
@@ -55,6 +56,12 @@ const List<MoreEntry> kMoreEntries = [
     Icons.library_books_outlined,
     kQuestionBankRoute,
     perm: 'create_exams',
+  ),
+  MoreEntry(
+    'قوالب واتساب',
+    Icons.chat_outlined,
+    kWhatsAppRoute,
+    perm: kWhatsAppPermission,
   ),
   MoreEntry(
     'التقارير',

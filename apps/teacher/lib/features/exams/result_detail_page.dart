@@ -9,6 +9,8 @@ import '../../data/repos/exam_results_repository.dart';
 import '../../data/repos/exams_repository.dart';
 import '../../data/repos/marks_input.dart';
 import '../../data/repos/students_repository.dart';
+import '../whatsapp/send_sheet.dart';
+import '../whatsapp/templates_repository.dart';
 import 'exam_routes.dart';
 import 'result_labels.dart';
 
@@ -82,6 +84,26 @@ class _ResultDetailPageState extends State<ResultDetailPage> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _sendResult(ExamResultRow r) async {
+    String? title;
+    try {
+      title = (await widget.exams.watchOne(widget.examId).first)?.exam.title;
+    } on Object {
+      // The exam name is optional text; the score still goes.
+    }
+    if (!mounted) return;
+    await showSendSheet(
+      context,
+      canSend: context.can(kSendWhatsapp),
+      studentId: widget.studentId,
+      send: SendContext(
+        kind: TemplateKind.examResult,
+        examName: title,
+        score: resultSummaryLine(r),
+      ),
+    );
   }
 
   Future<void> _approve() async {
@@ -201,6 +223,18 @@ class _ResultDetailPageState extends State<ResultDetailPage> {
               kind: MdButtonKind.secondary,
               expand: true,
               onPressed: _busy ? null : () => _bonus(r),
+            ),
+          ),
+        if (context.can(kSendWhatsapp) && r.status != ResultStatus.inProgress)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+            child: MdButton(
+              key: const Key('sendResult'),
+              label: 'إرسال النتيجة لولي الأمر',
+              icon: Icons.chat_outlined,
+              kind: MdButtonKind.secondary,
+              expand: true,
+              onPressed: () => _sendResult(r),
             ),
           ),
         if (canApprove && readyToApprove(r))

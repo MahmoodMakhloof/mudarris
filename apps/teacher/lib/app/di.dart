@@ -39,6 +39,7 @@ import '../features/exam_server/data/submission_sink.dart';
 import '../features/exam_server/presentation/exam_server_bloc.dart';
 import '../features/shell/recovery_notice.dart';
 import '../features/sync/sync_controls.dart';
+import '../features/whatsapp/templates_repository.dart';
 import '../platform/device_name.dart';
 import '../platform/exam_foreground.dart';
 import 'env.dart';
@@ -169,6 +170,7 @@ SyncSession buildSyncSession(
       outbox: outbox,
       changes: coordinator.status.map((_) {}),
     ),
+    templates: TemplatesRepository(db: db),
     questionBank: QuestionBankRepository(
       db: db,
       outbox: outbox,

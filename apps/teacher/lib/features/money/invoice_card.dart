@@ -15,6 +15,7 @@ class InvoiceCard extends StatelessWidget {
     this.onCollect,
     this.showStudent = true,
     this.menu,
+    this.onRemind,
   });
 
   final InvoiceView view;
@@ -24,6 +25,9 @@ class InvoiceCard extends StatelessWidget {
 
   /// The actions menu (reopen, cancel, ...); null when the user has none.
   final Widget? menu;
+
+  /// Opens the WhatsApp reminder; null without `send_whatsapp` or nothing owed.
+  final VoidCallback? onRemind;
 
   @override
   Widget build(BuildContext context) {
@@ -98,15 +102,30 @@ class InvoiceCard extends StatelessWidget {
               ],
             ),
           ],
-          if (onCollect != null) ...[
+          if (onCollect != null || onRemind != null) ...[
             const SizedBox(height: MdSpace.s3),
             Align(
               alignment: AlignmentDirectional.centerEnd,
-              child: MdButton(
-                key: Key('collect:${row.id}'),
-                label: 'تحصيل',
-                kind: MdButtonKind.secondary,
-                onPressed: onCollect,
+              child: Wrap(
+                spacing: MdSpace.s2,
+                runSpacing: MdSpace.s2,
+                children: [
+                  if (onRemind != null)
+                    MdButton(
+                      key: Key('remind:${row.id}'),
+                      label: 'تذكير واتساب',
+                      icon: Icons.chat_outlined,
+                      kind: MdButtonKind.ghost,
+                      onPressed: onRemind,
+                    ),
+                  if (onCollect != null)
+                    MdButton(
+                      key: Key('collect:${row.id}'),
+                      label: 'تحصيل',
+                      kind: MdButtonKind.secondary,
+                      onPressed: onCollect,
+                    ),
+                ],
               ),
             ),
           ],

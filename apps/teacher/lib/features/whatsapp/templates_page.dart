@@ -1,0 +1,243 @@
+import 'package:flutter/material.dart';
+import 'package:mudarris_design/mudarris_design.dart';
+
+import '../../app/permission_gate.dart';
+import 'template_vars.dart';
+import 'templates_repository.dart';
+
+/// المزيد > قوالب واتساب (`/more/whatsapp`). Needs `send_whatsapp` (the section's
+/// permission, also enforced by the router; fails closed here too). Templates are
+/// kept on this device only.
+class TemplatesPage extends StatelessWidget {
+  const TemplatesPage({super.key, required this.templates});
+
+  final TemplatesAccess templates;
+
+  @override
+  Widget build(BuildContext context) => PermissionGate(
+    perm: kSendWhatsapp,
+    child: StreamBuilder<List<WhatsAppTemplate>>(
+      stream: templates.watch(),
+      builder: (context, snap) {
+        if (snap.hasError) {
+          return const Center(
+            child: MdEmptyState(title: 'تعذّر تحميل القوالب'),
+          );
+        }
+        final list = snap.data;
+        if (list == null) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        return ListView(
+          padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+          children: [
+            Text(
+              'القوالب محفوظة على هذا الجهاز فقط. المتغيّرات بتتملّي لوحدها عند الإرسال.',
+              style: MdType.caption.copyWith(
+                color: MdColors.of(context).textMuted,
+              ),
+            ),
+            const SizedBox(height: MdSpace.s3),
+            MdButton(
+              key: const Key('addTemplate'),
+              label: 'قالب جديد',
+              icon: Icons.add,
+              kind: MdButtonKind.secondary,
+              expand: true,
+              onPressed: () => _edit(context, null),
+            ),
+            const SizedBox(height: MdSpace.s3),
+            for (final t in list)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+                child: MdListRow(
+                  key: Key('tpl:${t.id}'),
+                  title: t.title,
+                  subtitle: t.body.replaceAll('\n', ' '),
+                  trailing: t.builtin
+                      ? const MdPill(
+                          label: 'أساسي',
+                          tone: MdPillTone.goldOutline,
+                        )
+                      : null,
+                  onTap: () => _edit(context, t),
+                ),
+              ),
+          ],
+        );
+      },
+    ),
+  );
+
+  Future<void> _edit(BuildContext context, WhatsAppTemplate? t) =>
+      showDialog<void>(
+        context: context,
+        barrierColor: MdColors.of(context).scrim,
+        builder: (dialogContext) =>
+            _EditDialog(templates: templates, template: t),
+      );
+}
+
+class _EditDialog extends StatefulWidget {
+  const _EditDialog({required this.templates, required this.template});
+
+  final TemplatesAccess templates;
+  final WhatsAppTemplate? template;
+
+  @override
+  State<_EditDialog> createState() => _EditDialogState();
+}
+
+class _EditDialogState extends State<_EditDialog> {
+  late final _title = TextEditingController(text: widget.template?.title);
+  late final _body = TextEditingController(text: widget.template?.body);
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _body.dispose();
+    super.dispose();
+  }
+
+  void _insert(String variable) {
+    final sel = _body.selection;
+    final at = sel.isValid ? sel.start : _body.text.length;
+    final end = sel.isValid ? sel.end : at;
+    _body.value = TextEditingValue(
+      text: _body.text.replaceRange(at, end, variable),
+      selection: TextSelection.collapsed(offset: at + variable.length),
+    );
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await action();
+      if (mounted) Navigator.of(context).pop();
+    } on TemplateInputError catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = e.messageAr;
+        });
+      }
+    } on Object {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = 'تعذّر الحفظ. حاول مرة أخرى.';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MdColors.of(context);
+    final t = widget.template;
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.all(MdSpace.s6),
+      child: MdCard(
+        padding: const EdgeInsetsDirectional.all(MdSpace.s6),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                t == null ? 'قالب جديد' : 'تعديل القالب',
+                style: MdType.titleM.copyWith(color: c.text),
+              ),
+              const SizedBox(height: MdSpace.s3),
+              if (t == null || !t.builtin) ...[
+                MdTextField(
+                  key: const Key('templateTitle'),
+                  label: 'اسم القالب',
+                  controller: _title,
+                ),
+                const SizedBox(height: MdSpace.s3),
+              ],
+              MdTextField(
+                key: const Key('templateBody'),
+                label: 'نص الرسالة',
+                controller: _body,
+                maxLines: 8,
+                error: _error,
+              ),
+              const SizedBox(height: MdSpace.s2),
+              Wrap(
+                spacing: MdSpace.s1,
+                runSpacing: MdSpace.s1,
+                children: [
+                  for (final v in kTemplateVariables)
+                    InkWell(
+                      key: Key('var:$v'),
+                      borderRadius: BorderRadius.circular(MdRadius.pill),
+                      onTap: () => _insert(v),
+                      child: MdPill(label: v, tone: MdPillTone.goldOutline),
+                    ),
+                ],
+              ),
+              const SizedBox(height: MdSpace.s4),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: MdSpace.s2,
+                runSpacing: MdSpace.s2,
+                children: [
+                  if (t != null && t.builtin)
+                    MdButton(
+                      key: const Key('resetTemplate'),
+                      label: 'استرجاع الأصلي',
+                      kind: MdButtonKind.ghost,
+                      onPressed: _busy
+                          ? null
+                          : () => _run(() => widget.templates.reset(t.id)),
+                    ),
+                  if (t != null && !t.builtin)
+                    MdButton(
+                      key: const Key('deleteTemplate'),
+                      label: 'حذف',
+                      kind: MdButtonKind.danger,
+                      onPressed: _busy
+                          ? null
+                          : () => _run(() => widget.templates.delete(t.id)),
+                    ),
+                  MdButton(
+                    label: 'إلغاء',
+                    kind: MdButtonKind.ghost,
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                  MdButton(
+                    key: const Key('saveTemplate'),
+                    label: 'حفظ',
+                    loading: _busy,
+                    onPressed: () => _run(
+                      () => t == null
+                          ? widget.templates.create(
+                              title: _title.text,
+                              body: _body.text,
+                            )
+                          : widget.templates.save(
+                              t.copyWith(
+                                title: t.builtin ? null : _title.text,
+                                body: _body.text,
+                              ),
+                            ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

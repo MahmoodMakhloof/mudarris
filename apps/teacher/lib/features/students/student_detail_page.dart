@@ -14,6 +14,8 @@ import '../../data/repos/homework_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
+import '../whatsapp/send_sheet.dart';
+import '../whatsapp/templates_repository.dart';
 import 'student_tabs.dart';
 
 /// The tab host of one student. It shows the tabs of [tabs] the user may see
@@ -139,6 +141,19 @@ class _StudentDetailPageState extends State<StudentDetailPage> {
           appBar: AppBar(
             title: Text(s?.name ?? 'الطالب'),
             actions: [
+              if (s != null && context.can(kSendWhatsapp))
+                IconButton(
+                  key: const Key('whatsappStudent'),
+                  tooltip: 'رسالة واتساب',
+                  icon: const Icon(Icons.chat_outlined),
+                  onPressed: () => showSendSheet(
+                    context,
+                    canSend: true,
+                    studentId: s.id,
+                    send: const SendContext(kind: TemplateKind.absence),
+                    launch: widget.launch,
+                  ),
+                ),
               if (s != null && canEdit)
                 IconButton(
                   key: const Key('editStudent'),
