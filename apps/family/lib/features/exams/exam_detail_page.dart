@@ -6,6 +6,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/di.dart';
+import '../../core/async_body.dart';
 import '../../core/dates.dart';
 import '../../core/labels.dart';
 import '../../core/marks_text.dart';
@@ -150,39 +151,23 @@ class _ExamDetailPageState extends State<ExamDetailPage> {
       },
       builder: (context, s) {
         final d = s.detail;
-        final Widget body;
-        if (d != null) {
-          body = _Loaded(
-            d,
-            banner: s.error != null
-                ? StaleBanner(s.fetchedAt, error: homeRefreshFailed)
-                : null,
-            cubit: _cubit,
-          );
-        } else if (!s.loaded || s.refreshing || s.rechecking || s.gone) {
-          body = ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsetsDirectional.all(MdSpace.s4),
-            children: const [
-              KitSkeleton.box(height: 120),
-              SizedBox(height: MdSpace.s3),
-              KitSkeleton.box(height: 200),
-            ],
-          );
-        } else {
-          body = ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            children: [
-              MdEmptyState(
-                title: homeLoadFailed,
-                action: MdButton(label: homeRetry, onPressed: _cubit.refresh),
-              ),
-            ],
-          );
-        }
+        final body = AsyncBody(
+          data: d == null
+              ? null
+              : _Loaded(
+                  d,
+                  banner: s.error != null
+                      ? StaleBanner(s.fetchedAt, error: homeRefreshFailed)
+                      : null,
+                  cubit: _cubit,
+                ),
+          loading: !s.loaded || s.refreshing || s.rechecking || s.gone,
+          skeletons: const [120, 200],
+          onRefresh: _cubit.refresh,
+        );
         return Scaffold(
           appBar: AppBar(title: Text(d?.summary.title ?? '')),
-          body: RefreshIndicator(onRefresh: _cubit.refresh, child: body),
+          body: body,
         );
       },
     );

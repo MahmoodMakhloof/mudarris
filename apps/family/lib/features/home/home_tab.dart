@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mudarris_api/mudarris_api.dart';
-import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/di.dart';
+import '../../core/async_body.dart';
 import '../../core/labels.dart';
 import '../../data/family_read_repository.dart';
 import '../../data/keyring_store.dart';
@@ -58,51 +58,21 @@ class _HomeTabState extends State<HomeTab> {
         final banner = s.error != null && s.hasData
             ? StaleBanner(s.fetchedAt, error: homeRefreshFailed)
             : null;
-        final Widget body;
+        final Widget? data;
         if (s.parent != null && widget.entry.scope == FamilyScope.parent) {
-          body = ParentHomeView(s.parent!, banner: banner);
+          data = ParentHomeView(s.parent!, banner: banner);
         } else if (s.student != null) {
-          body = StudentHomeView(s.student!, banner: banner);
-        } else if (!s.loaded || s.refreshing || s.rechecking) {
-          body = const _Loading();
+          data = StudentHomeView(s.student!, banner: banner);
         } else {
-          body = _Failed(onRetry: _cubit.refresh);
+          data = null;
         }
-        return RefreshIndicator(onRefresh: _cubit.refresh, child: body);
+        return AsyncBody(
+          data: data,
+          loading: !s.loaded || s.refreshing || s.rechecking,
+          skeletons: const [96, 120, 120],
+          onRefresh: _cubit.refresh,
+        );
       },
     );
   }
-}
-
-class _Loading extends StatelessWidget {
-  const _Loading();
-
-  @override
-  Widget build(BuildContext context) => ListView(
-    physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsetsDirectional.all(MdSpace.s4),
-    children: const [
-      KitSkeleton.box(height: 96),
-      SizedBox(height: MdSpace.s3),
-      KitSkeleton.box(height: 120),
-      SizedBox(height: MdSpace.s3),
-      KitSkeleton.box(height: 120),
-    ],
-  );
-}
-
-class _Failed extends StatelessWidget {
-  const _Failed({required this.onRetry});
-  final Future<void> Function() onRetry;
-
-  @override
-  Widget build(BuildContext context) => ListView(
-    physics: const AlwaysScrollableScrollPhysics(),
-    children: [
-      MdEmptyState(
-        title: homeLoadFailed,
-        action: MdButton(label: homeRetry, onPressed: onRetry),
-      ),
-    ],
-  );
 }

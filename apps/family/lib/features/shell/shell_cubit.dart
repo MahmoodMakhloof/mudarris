@@ -6,6 +6,7 @@ import 'package:mudarris_api/mudarris_api.dart';
 import '../../data/child_groups.dart';
 import '../../data/family_read_repository.dart';
 import '../../data/keyring_store.dart';
+import '../../data/scope_recheck.dart';
 
 /// Which tab the shell shows. Money exists only in parent mode.
 enum ShellTab { home, attendance, homework, accounts, exams, examNow }
@@ -98,19 +99,22 @@ class ShellCubit extends Cubit<ShellState> {
     required KeyringStore keyring,
     required FamilyReadRepository reads,
     required FamilyApi api,
+    ScopeRechecker? scope,
   }) : _groups = groups,
-       _keyring = keyring,
        _reads = reads,
-       _api = api,
+       _scope = scope ?? ScopeRechecker(keyring: keyring, api: api),
        super(const ShellState()) {
     _droppedSub = _reads.dropped.listen((_) => unawaited(load()));
+    // A scope change anywhere (the inbox and the prefs page share the service)
+    // refreshes this shell too.
+    _scopeSub = _scope.changed.listen((_) => unawaited(load()));
   }
 
   final ChildGroups _groups;
-  final KeyringStore _keyring;
   final FamilyReadRepository _reads;
-  final FamilyApi _api;
+  final ScopeRechecker _scope;
   StreamSubscription<KeyDropped>? _droppedSub;
+  StreamSubscription<String>? _scopeSub;
   StreamSubscription<Cached<TeacherBrand>>? _brandSub;
   String? _brandEntry;
 
@@ -195,25 +199,15 @@ class ShellCubit extends Cubit<ShellState> {
   /// the other scope: ask `/family/me` once and follow it (P4-15d). Never drops
   /// the key. Returns true when the stored scope changed.
   Future<bool> recheckScope(String entryId) async {
-    final entry = await _keyring.byId(entryId);
-    if (entry == null) return false;
-    try {
-      final token = await _keyring.token(entryId);
-      if (token == null) return false;
-      final r = await _api.get(token, '/family/me');
-      final scope = FamilyScope.decode(r.body?['scope']);
-      if (scope == entry.scope || scope == FamilyScope.unknown) return false;
-      final changed = await _keyring.updateScope(entryId, scope);
-      if (changed) await load();
-      return changed;
-    } on Object {
-      return false;
-    }
+    final changed = await _scope.recheck(entryId);
+    if (changed) await load();
+    return changed;
   }
 
   @override
   Future<void> close() async {
     await _droppedSub?.cancel();
+    await _scopeSub?.cancel();
     await _brandSub?.cancel();
     return super.close();
   }

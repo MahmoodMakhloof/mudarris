@@ -7,6 +7,7 @@ import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/di.dart';
 import '../../app/teacher_theme.dart';
+import '../../core/async_body.dart';
 import '../../core/honorific.dart';
 import '../../core/labels.dart';
 import '../../core/url_opener.dart';
@@ -153,36 +154,20 @@ class _TeacherPageState extends State<TeacherPage> {
     bloc: _cubit,
     builder: (context, s) {
       final t = s.teacher;
-      final Widget body;
-      if (t != null) {
-        body = _Loaded(
-          t,
-          banner: s.error != null
-              ? StaleBanner(s.fetchedAt, error: homeRefreshFailed)
-              : null,
-          onOpen: _open,
-        );
-      } else if (!s.loaded || s.refreshing || s.rechecking) {
-        body = ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsetsDirectional.all(MdSpace.s4),
-          children: const [
-            KitSkeleton.box(height: 120),
-            SizedBox(height: MdSpace.s3),
-            KitSkeleton.box(height: 96),
-          ],
-        );
-      } else {
-        body = ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: [
-            MdEmptyState(
-              title: homeLoadFailed,
-              action: MdButton(label: homeRetry, onPressed: _cubit.refresh),
-            ),
-          ],
-        );
-      }
+      final body = AsyncBody(
+        data: t == null
+            ? null
+            : _Loaded(
+                t,
+                banner: s.error != null
+                    ? StaleBanner(s.fetchedAt, error: homeRefreshFailed)
+                    : null,
+                onOpen: _open,
+              ),
+        loading: !s.loaded || s.refreshing || s.rechecking,
+        skeletons: const [120, 96],
+        onRefresh: _cubit.refresh,
+      );
       // The teacher's own accent applies once the profile is known.
       final themed = t == null
           ? body
@@ -200,7 +185,7 @@ class _TeacherPageState extends State<TeacherPage> {
             },
           ),
         ),
-        body: RefreshIndicator(onRefresh: _cubit.refresh, child: themed),
+        body: themed,
       );
     },
   );

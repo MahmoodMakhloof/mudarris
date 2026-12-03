@@ -5,10 +5,11 @@ import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/di.dart';
+import '../../core/async_body.dart';
 import '../../core/labels.dart';
 import '../../data/family_read_repository.dart';
 import '../../data/keyring_store.dart';
-import '../shell/shell_cubit.dart';
+import '../../data/scope_recheck.dart';
 import 'notification_prefs_cubit.dart';
 
 /// `/notifications/prefs/:entryId`: finds the key, then shows its mute list.
@@ -21,18 +22,10 @@ class NotificationPrefsRoute extends StatefulWidget {
 }
 
 class _NotificationPrefsRouteState extends State<NotificationPrefsRoute> {
-  // Only its scope re-check is used (this route sits outside the child shell).
-  late final ShellCubit _shell = getIt<ShellCubit>();
   late final Future<KeyEntry?> _entry = getIt<KeyringStore>()
       .byId(widget.entryId)
       .then<KeyEntry?>((e) => e)
       .catchError((Object _) => null);
-
-  @override
-  void dispose() {
-    _shell.close();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) => FutureBuilder<KeyEntry?>(
@@ -47,7 +40,10 @@ class _NotificationPrefsRouteState extends State<NotificationPrefsRoute> {
               : const Center(child: CircularProgressIndicator()),
         );
       }
-      return NotificationPrefsPage(entry: e, recheckScope: _shell.recheckScope);
+      return NotificationPrefsPage(
+        entry: e,
+        recheckScope: getIt<ScopeRechecker>().recheck,
+      );
     },
   );
 }
@@ -91,77 +87,71 @@ class _NotificationPrefsPageState extends State<NotificationPrefsPage> {
       body: BlocBuilder<NotificationPrefsCubit, NotificationPrefsState>(
         bloc: _cubit,
         builder: (context, s) {
-          if (!s.hasData) {
-            return s.loaded && !s.refreshing && !s.rechecking
-                ? Center(
-                    child: MdEmptyState(
-                      title: homeLoadFailed,
-                      action: MdButton(
-                        label: homeRetry,
-                        onPressed: () => getIt<FamilyReadRepository>()
-                            .refresh(
-                              e.entryId,
-                              notificationPrefsPath,
-                              force: true,
-                            )
-                            .catchError((Object _) {}),
-                      ),
-                    ),
-                  )
-                : ListView(
+          return AsyncBody(
+            data: s.hasData
+                ? ListView(
                     padding: const EdgeInsetsDirectional.all(MdSpace.s4),
-                    children: const [
-                      KitSkeleton.box(height: 56),
-                      SizedBox(height: MdSpace.s3),
-                      KitSkeleton.box(height: 56),
-                    ],
-                  );
-          }
-          return ListView(
-            padding: const EdgeInsetsDirectional.all(MdSpace.s4),
-            children: [
-              if (s.error != null)
-                StaleBanner(s.fetchedAt, error: homeRefreshFailed),
-              Text(
-                '${e.studentName} · ${e.tenantName}',
-                style: MdType.bodyStrong.copyWith(color: c.text),
-              ),
-              const SizedBox(height: MdSpace.s1),
-              Text(prefsHint, style: MdType.body.copyWith(color: c.textMuted)),
-              if (s.saveFailed)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(top: MdSpace.s2),
-                  child: Text(
-                    prefsSaveFailed,
-                    key: const Key('prefs-save-failed'),
-                    style: MdType.body.copyWith(color: c.warn),
-                  ),
-                ),
-              const SizedBox(height: MdSpace.s3),
-              for (final k in s.available)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
-                  child: MdCard(
-                    child: Row(
-                      children: [
-                        Expanded(
+                    children: [
+                      if (s.error != null)
+                        StaleBanner(s.fetchedAt, error: homeRefreshFailed),
+                      Text(
+                        '${e.studentName} · ${e.tenantName}',
+                        style: MdType.bodyStrong.copyWith(color: c.text),
+                      ),
+                      const SizedBox(height: MdSpace.s1),
+                      Text(
+                        prefsHint,
+                        style: MdType.body.copyWith(color: c.textMuted),
+                      ),
+                      if (s.saveFailed)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(
+                            top: MdSpace.s2,
+                          ),
                           child: Text(
-                            notificationKindLabel(k.wire),
-                            style: MdType.bodyStrong.copyWith(color: c.text),
+                            prefsSaveFailed,
+                            key: const Key('prefs-save-failed'),
+                            style: MdType.body.copyWith(color: c.warn),
                           ),
                         ),
-                        Switch(
-                          key: Key('pref-${k.wire}'),
-                          value: !s.muted.contains(k),
-                          onChanged: s.saving
-                              ? null
-                              : (on) => _cubit.toggle(k, muted: !on),
+                      const SizedBox(height: MdSpace.s3),
+                      for (final k in s.available)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(
+                            bottom: MdSpace.s2,
+                          ),
+                          child: MdCard(
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    notificationKindLabel(k.wire),
+                                    style: MdType.bodyStrong.copyWith(
+                                      color: c.text,
+                                    ),
+                                  ),
+                                ),
+                                Switch(
+                                  key: Key('pref-${k.wire}'),
+                                  value: !s.muted.contains(k),
+                                  onChanged: s.saving
+                                      ? null
+                                      : (on) => _cubit.toggle(k, muted: !on),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
+                    ],
+                  )
+                : null,
+            loading: !s.loaded || s.refreshing || s.rechecking,
+            skeletons: const [56, 56],
+            onRefresh: () => getIt<FamilyReadRepository>().refresh(
+              e.entryId,
+              notificationPrefsPath,
+              force: true,
+            ),
           );
         },
       ),

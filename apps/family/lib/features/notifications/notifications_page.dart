@@ -6,10 +6,11 @@ import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/di.dart';
+import '../../core/async_body.dart';
 import '../../core/labels.dart';
 import '../../data/family_read_repository.dart';
 import '../../data/keyring_store.dart';
-import '../shell/shell_cubit.dart';
+import '../../data/scope_recheck.dart';
 import 'notification_links.dart';
 import 'notifications_cubit.dart';
 
@@ -35,28 +36,23 @@ class NotificationsPage extends StatefulWidget {
 }
 
 class _NotificationsPageState extends State<NotificationsPage> {
-  // Only its scope re-check is used (the inbox sits outside the child shell).
-  late final ShellCubit _shell = getIt<ShellCubit>();
+  // The shared scope service: a change reaches every live shell.
+  late final ScopeRechecker _scope = getIt<ScopeRechecker>();
   late final NotificationsCubit _cubit = NotificationsCubit(
     reads: getIt<FamilyReadRepository>(),
     keyring: getIt<KeyringStore>(),
     api: getIt<FamilyApi>(),
-    recheckScope: _shell.recheckScope,
+    recheckScope: _scope.recheck,
   );
 
   @override
   void dispose() {
     _cubit.close();
-    _shell.close();
     super.dispose();
   }
 
   void _open(InboxItem item) {
-    final link = notificationLink(
-      item.n,
-      item.entry,
-      recheck: _shell.recheckScope,
-    );
+    final link = notificationLink(item.n, item.entry, recheck: _scope.recheck);
     // Already here: an unknown kind has nowhere else to go.
     if (link.location == inboxLocation) return;
     context.push(link.location, extra: link.extra);
@@ -119,9 +115,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
       body: BlocBuilder<NotificationsCubit, NotificationsState>(
         bloc: _cubit,
         builder: (context, s) {
-          final Widget body;
+          final Widget? data;
           if (s.items.isNotEmpty) {
-            body = ListView(
+            data = ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsetsDirectional.all(MdSpace.s4),
               children: [
@@ -144,35 +140,24 @@ class _NotificationsPageState extends State<NotificationsPage> {
                   ),
               ],
             );
-          } else if (!s.loaded || s.refreshing || s.rechecking) {
-            body = ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsetsDirectional.all(MdSpace.s4),
-              children: const [
-                KitSkeleton.box(height: 76),
-                SizedBox(height: MdSpace.s3),
-                KitSkeleton.box(height: 76),
-                SizedBox(height: MdSpace.s3),
-                KitSkeleton.box(height: 76),
-              ],
-            );
-          } else if (s.error != null) {
-            body = ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              children: [
-                MdEmptyState(
-                  title: homeLoadFailed,
-                  action: MdButton(label: homeRetry, onPressed: _cubit.refresh),
-                ),
-              ],
-            );
-          } else {
-            body = ListView(
+          } else if (s.loaded &&
+              !s.refreshing &&
+              !s.rechecking &&
+              s.error == null) {
+            // Loaded and genuinely empty (not a failure).
+            data = ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               children: const [MdEmptyState(title: inboxEmpty)],
             );
+          } else {
+            data = null;
           }
-          return RefreshIndicator(onRefresh: _cubit.refresh, child: body);
+          return AsyncBody(
+            data: data,
+            loading: !s.loaded || s.refreshing || s.rechecking,
+            skeletons: const [76, 76, 76],
+            onRefresh: _cubit.refresh,
+          );
         },
       ),
     );

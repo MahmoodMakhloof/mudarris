@@ -5,6 +5,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/di.dart';
+import '../../core/async_body.dart';
 import '../../core/labels.dart';
 import '../../data/family_read_repository.dart';
 import '../../data/keyring_store.dart';
@@ -60,40 +61,21 @@ class _ExamsPageState extends State<ExamsPage> {
     return BlocBuilder<ExamsCubit, ExamsState>(
       bloc: _cubit,
       builder: (context, s) {
-        final Widget body;
-        if (s.hasData) {
-          body = _Loaded(
-            s,
-            onOpen: _open,
-            onMore: _cubit.loadMore,
-            banner: s.error != null
-                ? StaleBanner(s.fetchedAt, error: homeRefreshFailed)
-                : null,
-          );
-        } else if (!s.loaded || s.refreshing || s.rechecking) {
-          body = ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsetsDirectional.all(MdSpace.s4),
-            children: const [
-              KitSkeleton.box(height: 180),
-              SizedBox(height: MdSpace.s3),
-              KitSkeleton.box(height: 88),
-              SizedBox(height: MdSpace.s3),
-              KitSkeleton.box(height: 88),
-            ],
-          );
-        } else {
-          body = ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            children: [
-              MdEmptyState(
-                title: homeLoadFailed,
-                action: MdButton(label: homeRetry, onPressed: _cubit.refresh),
-              ),
-            ],
-          );
-        }
-        return RefreshIndicator(onRefresh: _cubit.refresh, child: body);
+        return AsyncBody(
+          data: s.hasData
+              ? _Loaded(
+                  s,
+                  onOpen: _open,
+                  onMore: _cubit.loadMore,
+                  banner: s.error != null
+                      ? StaleBanner(s.fetchedAt, error: homeRefreshFailed)
+                      : null,
+                )
+              : null,
+          loading: !s.loaded || s.refreshing || s.rechecking,
+          skeletons: const [180, 88, 88],
+          onRefresh: _cubit.refresh,
+        );
       },
     );
   }

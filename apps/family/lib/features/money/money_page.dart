@@ -5,6 +5,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/di.dart';
+import '../../core/async_body.dart';
 import '../../core/labels.dart';
 import '../../core/url_opener.dart';
 import '../../data/family_read_repository.dart';
@@ -87,41 +88,22 @@ class _MoneyPageState extends State<MoneyPage> {
       bloc: _cubit,
       builder: (context, s) {
         final m = s.money;
-        final Widget body;
-        if (m != null) {
-          body = _Loaded(
-            m,
-            banner: s.error != null
-                ? StaleBanner(s.fetchedAt, error: homeRefreshFailed)
-                : null,
-            onContact: phone != null && waMeUrl(phone, '') != null
-                ? () => _contact(m, phone)
-                : null,
-          );
-        } else if (!s.loaded || s.refreshing || s.rechecking) {
-          body = ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsetsDirectional.all(MdSpace.s4),
-            children: const [
-              KitSkeleton.box(height: 120),
-              SizedBox(height: MdSpace.s3),
-              KitSkeleton.box(height: 96),
-              SizedBox(height: MdSpace.s3),
-              KitSkeleton.box(height: 96),
-            ],
-          );
-        } else {
-          body = ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            children: [
-              MdEmptyState(
-                title: homeLoadFailed,
-                action: MdButton(label: homeRetry, onPressed: _cubit.refresh),
-              ),
-            ],
-          );
-        }
-        return RefreshIndicator(onRefresh: _cubit.refresh, child: body);
+        return AsyncBody(
+          data: m == null
+              ? null
+              : _Loaded(
+                  m,
+                  banner: s.error != null
+                      ? StaleBanner(s.fetchedAt, error: homeRefreshFailed)
+                      : null,
+                  onContact: phone != null && waMeUrl(phone, '') != null
+                      ? () => _contact(m, phone)
+                      : null,
+                ),
+          loading: !s.loaded || s.refreshing || s.rechecking,
+          skeletons: const [120, 96, 96],
+          onRefresh: _cubit.refresh,
+        );
       },
     );
   }

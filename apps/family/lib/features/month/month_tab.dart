@@ -5,6 +5,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/di.dart';
+import '../../core/async_body.dart';
 import '../../core/labels.dart';
 import '../../data/family_read_repository.dart';
 import '../../data/keyring_store.dart';
@@ -64,36 +65,28 @@ class _MonthTabState extends State<MonthTab> {
       bloc: _cubit,
       builder: (context, s) {
         final d = s.data;
-        final Widget body;
-        if (d != null) {
-          body = MonthView(
-            data: d,
-            showNotes: _parent,
-            canPrev: _cubit.canPrev,
-            canNext: _cubit.canNext,
-            onPrev: _cubit.prev,
-            onNext: _cubit.next,
-            legend: widget.legend,
-            banner: s.error != null
-                ? StaleBanner(s.fetchedAt, error: homeRefreshFailed)
-                : null,
-          );
-        } else if (!s.loaded || s.refreshing || s.rechecking) {
-          body = ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsetsDirectional.all(MdSpace.s4),
-            children: const [
-              KitSkeleton.box(height: 48),
-              SizedBox(height: MdSpace.s3),
-              KitSkeleton.box(height: 240),
-            ],
-          );
-        } else {
-          body = ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            children: [
-              if (s.serverToday != null)
-                Padding(
+        return AsyncBody(
+          data: d == null
+              ? null
+              : MonthView(
+                  data: d,
+                  showNotes: _parent,
+                  canPrev: _cubit.canPrev,
+                  canNext: _cubit.canNext,
+                  onPrev: _cubit.prev,
+                  onNext: _cubit.next,
+                  legend: widget.legend,
+                  banner: s.error != null
+                      ? StaleBanner(s.fetchedAt, error: homeRefreshFailed)
+                      : null,
+                ),
+          loading: !s.loaded || s.refreshing || s.rechecking,
+          skeletons: const [48, 240],
+          failedTitle: monthLoadFailed,
+          // The month arrows stay, so a failed month can be left.
+          failedLeading: s.serverToday == null
+              ? null
+              : Padding(
                   padding: const EdgeInsetsDirectional.all(MdSpace.s2),
                   child: Row(
                     children: [
@@ -113,14 +106,8 @@ class _MonthTabState extends State<MonthTab> {
                     ],
                   ),
                 ),
-              MdEmptyState(
-                title: monthLoadFailed,
-                action: MdButton(label: homeRetry, onPressed: _cubit.refresh),
-              ),
-            ],
-          );
-        }
-        return RefreshIndicator(onRefresh: _cubit.refresh, child: body);
+          onRefresh: _cubit.refresh,
+        );
       },
     );
   }

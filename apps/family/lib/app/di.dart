@@ -18,6 +18,7 @@ import '../data/keyring_store.dart';
 import '../data/push_registrar.dart';
 import '../data/push_unregister_queue.dart';
 import '../data/recovery_notice.dart';
+import '../data/scope_recheck.dart';
 import '../features/code_entry/redeem_cubit.dart';
 import '../features/lan_exam/lan_client.dart';
 import '../features/lan_exam/lan_credentials_store.dart';
@@ -74,6 +75,7 @@ Future<void> configureDependencies({
     cache: EtagCache(db),
     unregister: unregister,
   );
+  final scopeRecheck = ScopeRechecker(keyring: keyring, api: api);
   final visible = VisibleRoutes();
   final lanStore = LanCredentialsStore(db: db, api: api, keyring: keyring);
   final lanClient = LanClient(
@@ -115,6 +117,10 @@ Future<void> configureDependencies({
     ..registerSingleton<FamilyApi>(api)
     ..registerSingleton<KeyringStore>(keyring)
     ..registerSingleton<ChildGroups>(groups)
+    ..registerSingleton<ScopeRechecker>(
+      scopeRecheck,
+      dispose: (s) => s.dispose(),
+    )
     ..registerSingleton<PushUnregisterQueue>(unregister)
     ..registerSingleton<FamilyPush>(push, dispose: (p) => p.dispose())
     ..registerSingleton<PushRegistrar>(push)
@@ -157,8 +163,13 @@ Future<void> configureDependencies({
       ),
     )
     ..registerFactory<ShellCubit>(
-      () =>
-          ShellCubit(groups: groups, keyring: keyring, reads: reads, api: api),
+      () => ShellCubit(
+        groups: groups,
+        keyring: keyring,
+        reads: reads,
+        api: api,
+        scope: scopeRecheck,
+      ),
     )
     ..registerSingleton<GoRouter>(buildRouter());
   final router = getIt<GoRouter>();
