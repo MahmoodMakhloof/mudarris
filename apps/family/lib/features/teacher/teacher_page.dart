@@ -220,10 +220,14 @@ class _Loaded extends StatelessWidget {
     final phone = t.contactPhone;
     final wa = waMeUrl(phone);
     final digits = phone?.replaceAll(RegExp(r'[^0-9+]'), '') ?? '';
-    final links = [
+    // Parsed once here: a malformed link is hidden, never parsed on tap.
+    final links = <(TeacherLink, Uri)>[
       for (final l in t.links)
-        if (_httpUrl.hasMatch(l.url)) l,
+        if (_httpUrl.hasMatch(l.url))
+          if (Uri.tryParse(l.url) case final uri? when uri.host.isNotEmpty)
+            (l, uri),
     ];
+    final waUri = wa == null ? null : Uri.tryParse(wa);
     Widget heading(String text) => Padding(
       padding: const EdgeInsetsDirectional.only(
         top: MdSpace.s4,
@@ -277,19 +281,19 @@ class _Loaded extends StatelessWidget {
           heading(teacherGrades),
           chips([for (final g in t.gradesTaught) gradeLabel(g)]),
         ],
-        if (wa != null || digits.isNotEmpty) ...[
+        if (waUri != null || digits.isNotEmpty) ...[
           const SizedBox(height: MdSpace.s4),
           Row(
             children: [
-              if (wa != null)
+              if (waUri != null)
                 Expanded(
                   child: MdButton(
                     key: const Key('teacher-whatsapp'),
                     label: teacherContactWhatsapp,
-                    onPressed: () => onOpen(Uri.parse(wa), moneyContactFailed),
+                    onPressed: () => onOpen(waUri, teacherWhatsappFailed),
                   ),
                 ),
-              if (wa != null && digits.isNotEmpty)
+              if (waUri != null && digits.isNotEmpty)
                 const SizedBox(width: MdSpace.s3),
               if (digits.isNotEmpty)
                 Expanded(
@@ -314,11 +318,10 @@ class _Loaded extends StatelessWidget {
             children: [
               for (var i = 0; i < links.length; i++)
                 ActionChip(
-                  key: Key('teacher-link-${links[i].platformRaw}'),
-                  avatar: Icon(linkIcon(links[i].platform), size: 18),
-                  label: Text(linkLabel(links[i].platform)),
-                  onPressed: () =>
-                      onOpen(Uri.parse(links[i].url), teacherLinkFailed),
+                  key: Key('teacher-link-${links[i].$1.platformRaw}'),
+                  avatar: Icon(linkIcon(links[i].$1.platform), size: 18),
+                  label: Text(linkLabel(links[i].$1.platform)),
+                  onPressed: () => onOpen(links[i].$2, teacherLinkFailed),
                 ),
             ],
           ),

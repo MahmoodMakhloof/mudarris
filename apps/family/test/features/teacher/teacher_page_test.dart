@@ -18,10 +18,11 @@ const _path = '/family/teacher';
 
 class FakeUrlOpener implements UrlOpener {
   final opened = <Uri>[];
+  bool result = true;
   @override
   Future<bool> open(Uri uri) async {
     opened.add(uri);
-    return true;
+    return result;
   }
 }
 
@@ -146,6 +147,33 @@ void main() {
     await t.tap(find.byKey(const Key('teacher-link-telegram')));
     await t.pump();
     expect(opener.opened.single.toString(), 'https://t.me/sami');
+  });
+
+  testWidgets('a malformed link is hidden, never parsed on tap', (t) async {
+    await _open(
+      t,
+      teacher: _teacher(
+        links: [
+          {'platform': 'youtube', 'url': 'https://youtube.com/@sami'},
+          {'platform': 'website', 'url': 'https://example.org:port/x'},
+          {'platform': 'telegram', 'url': 'http://[::1'},
+        ],
+      ),
+    );
+    expect(find.byKey(const Key('teacher-link-youtube')), findsOneWidget);
+    expect(find.byKey(const Key('teacher-link-website')), findsNothing);
+    expect(find.byKey(const Key('teacher-link-telegram')), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('a failed WhatsApp open shows the teacher-page string', (
+    t,
+  ) async {
+    final (_, opener) = await _open(t);
+    opener.result = false;
+    await t.tap(find.byKey(const Key('teacher-whatsapp')));
+    await t.pump();
+    expect(find.text(teacherWhatsappFailed), findsOneWidget);
   });
 
   testWidgets('every known platform has its own icon', (t) async {

@@ -136,6 +136,7 @@ const teacherFollow = 'تابع المدرس';
 const teacherContactWhatsapp = 'واتساب';
 const teacherContactCall = 'اتصال';
 const teacherLinkFailed = 'تعذر فتح الرابط';
+const teacherWhatsappFailed = 'تعذر فتح واتساب';
 const teacherOpenTooltip = 'عن المدرس';
 const linkGeneric = 'رابط';
 
