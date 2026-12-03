@@ -10,3 +10,10 @@ String staffErrorAr(Object e) => switch (e) {
   ApiException(:final code) => errorMessageAr(code),
   _ => kGenericErrorAr,
 };
+
+/// Shown under a refused create (409): the email may already belong to an account.
+const kStaffExistsHintAr =
+    'ممكن يكون الحساب موجود بالفعل. دوّر عليه في قائمة الموظفين وغيّر كلمة المرور من هناك.';
+
+/// Whether a failed staff create hints that the account already exists.
+bool staffCreateConflict(Object e) => e is ApiException && e.status == 409;

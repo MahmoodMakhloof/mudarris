@@ -60,6 +60,7 @@ class _FormBodyState extends State<_FormBody> {
   bool _done = false;
   bool _loading = false;
   String? _error;
+  bool _exists = false;
   String? _loadError;
   bool _refused = false;
   StaffMember? _member;
@@ -213,6 +214,7 @@ class _FormBodyState extends State<_FormBody> {
     setState(() {
       _busy = true;
       _error = null;
+      _exists = false;
     });
     try {
       if (_editing) {
@@ -245,7 +247,12 @@ class _FormBodyState extends State<_FormBody> {
       );
       if (mounted) _leave();
     } on Object catch (e) {
-      if (mounted) setState(() => _error = staffErrorAr(e));
+      if (mounted) {
+        setState(() {
+          _error = staffErrorAr(e);
+          _exists = !_editing && staffCreateConflict(e);
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -389,6 +396,14 @@ class _FormBodyState extends State<_FormBody> {
         if (_error != null) ...[
           const SizedBox(height: MdSpace.s3),
           Text(_error!, style: MdType.bodyS.copyWith(color: c.warn)),
+          if (_exists) ...[
+            const SizedBox(height: MdSpace.s2),
+            Text(
+              kStaffExistsHintAr,
+              key: const Key('existsHint'),
+              style: MdType.bodyS.copyWith(color: c.textMuted),
+            ),
+          ],
         ],
         const SizedBox(height: MdSpace.s4),
         MdButton(

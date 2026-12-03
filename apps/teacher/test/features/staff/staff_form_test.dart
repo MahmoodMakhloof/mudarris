@@ -9,6 +9,7 @@ import 'package:mudarris_teacher/app/app.dart';
 import 'package:mudarris_teacher/app/router.dart';
 import 'package:mudarris_teacher/features/auth/auth_cubit.dart';
 import 'package:mudarris_teacher/features/staff/initial_password_sheet.dart';
+import 'package:mudarris_teacher/features/staff/staff_errors.dart';
 import 'package:mudarris_teacher/features/staff/staff_form_page.dart';
 import 'package:mudarris_teacher/features/staff/staff_list_page.dart';
 import 'package:mudarris_teacher/features/staff/staff_presets.dart';
@@ -239,6 +240,7 @@ void main() {
       await tester.tap(find.byKey(const Key('save')));
       await tester.pumpAndSettle();
       expect(find.text(errorMessageAr('email_taken')), findsOneWidget);
+      expect(find.text(kStaffExistsHintAr), findsOneWidget);
     });
 
     testWidgets('offline: the form says it needs internet, no sheet', (
@@ -342,6 +344,83 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(InitialPasswordSheet), findsNothing);
       expectNoPasswordAnywhere(tester, 'Xk7mPq2Rtz');
+    });
+
+    group('clipboard hygiene', () {
+      String? clip;
+      void mockClipboard(WidgetTester tester) {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async {
+            if (call.method == 'Clipboard.setData') {
+              clip = (call.arguments as Map)['text'] as String?;
+              return null;
+            }
+            if (call.method == 'Clipboard.getData') {
+              return clip == null ? null : <String, dynamic>{'text': clip};
+            }
+            return null;
+          },
+        );
+        addTearDown(
+          () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform,
+            null,
+          ),
+        );
+      }
+
+      Future<void> createAndClose(WidgetTester tester) async {
+        final staff = FakeStaffAccess();
+        await pumpForm(tester, staff);
+        await fillNew(tester);
+        await tester.tap(find.byKey(const Key('save')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('copyPassword')));
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets(
+        'closing the sheet clears the clipboard if it holds the password',
+        (tester) async {
+          clip = null;
+          mockClipboard(tester);
+          await createAndClose(tester);
+          expect(clip, 'Xk7mPq2Rtz');
+          await tester.tap(find.byKey(const Key('closeSheet')));
+          await tester.pumpAndSettle();
+          expect(clip, '');
+        },
+      );
+
+      testWidgets('closing the sheet leaves other clipboard text alone', (
+        tester,
+      ) async {
+        clip = null;
+        mockClipboard(tester);
+        await createAndClose(tester);
+        clip = 'something else';
+        await tester.tap(find.byKey(const Key('closeSheet')));
+        await tester.pumpAndSettle();
+        expect(clip, 'something else');
+      });
+    });
+
+    testWidgets('a 409 shows the Arabic hint that the account may exist', (
+      tester,
+    ) async {
+      final staff = FakeStaffAccess()
+        ..createError = const ApiException(
+          status: 409,
+          code: 'conflict',
+          message: 'x',
+        );
+      await pumpForm(tester, staff);
+      await fillNew(tester);
+      await tester.tap(find.byKey(const Key('save')));
+      await tester.pumpAndSettle();
+      expect(find.text(kStaffExistsHintAr), findsOneWidget);
+      expect(find.byType(InitialPasswordSheet), findsNothing);
     });
 
     testWidgets('the password is not reachable after the sheet is closed', (

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mudarris_api/mudarris_api.dart';
@@ -23,6 +25,41 @@ Uri initialPasswordShareUri(String email, String password, String? phone) {
 /// sheet's widget: it is not kept by the form, not stored, not logged. Closing the sheet
 /// destroys it; nothing can reopen it.
 Future<void> showInitialPasswordSheet(
+  BuildContext context, {
+  required String email,
+  required String password,
+  String? phone,
+  LinkLauncher? launch,
+}) async {
+  try {
+    await _show(
+      context,
+      email: email,
+      password: password,
+      phone: phone,
+      launch: launch,
+    );
+  } finally {
+    // Not awaited: the form must not wait on the platform clipboard to move on.
+    unawaited(clearClipboardIfHolds(password));
+  }
+}
+
+/// Empties the clipboard when it still holds [password] (the owner may have copied
+/// something else since; that is left alone). Best effort: a platform that refuses
+/// clipboard access just keeps its clipboard.
+Future<void> clearClipboardIfHolds(String password) async {
+  try {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    if (data?.text == password) {
+      await Clipboard.setData(const ClipboardData(text: ''));
+    }
+  } on Object {
+    // Nothing more can be done.
+  }
+}
+
+Future<void> _show(
   BuildContext context, {
   required String email,
   required String password,
