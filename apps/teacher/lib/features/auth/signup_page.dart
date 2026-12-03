@@ -2,15 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
+import '../../app/env.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../money/receipt_share.dart' show LinkLauncher, launchExternal;
 import 'auth_cubit.dart';
 import 'widgets/auth_scaffold.dart';
 
 /// `POST /auth/signup`: a new tenant with this user as its owner.
 class SignupPage extends StatefulWidget {
-  const SignupPage({super.key, this.onLogin});
+  const SignupPage({super.key, this.onLogin, this.launch});
 
   final VoidCallback? onLogin;
+
+  /// Opens the terms and privacy pages (injected in tests).
+  final LinkLauncher? launch;
 
   @override
   State<SignupPage> createState() => _SignupPageState();
@@ -24,6 +29,7 @@ class _SignupPageState extends State<SignupPage> {
   final Map<String, String?> _errors = {};
   String? _error;
   bool _busy = false;
+  bool _acceptTerms = false;
 
   @override
   void dispose() {
@@ -34,7 +40,7 @@ class _SignupPageState extends State<SignupPage> {
   }
 
   Future<void> _submit() async {
-    if (_busy) return;
+    if (_busy || !_acceptTerms) return;
     final l10n = AppLocalizations.of(context);
     String? required(TextEditingController c) =>
         c.text.trim().isEmpty ? l10n.authFieldRequired : null;
@@ -53,6 +59,7 @@ class _SignupPageState extends State<SignupPage> {
       password: _password.text,
       displayName: _name.text,
       teacherName: _teacher.text,
+      acceptTerms: _acceptTerms,
     );
     if (!mounted) return;
     setState(() {
@@ -60,6 +67,8 @@ class _SignupPageState extends State<SignupPage> {
       _error = f == null ? null : authFailureText(l10n, f);
     });
   }
+
+  Uri _legal(String page) => Uri.parse('${Env.webBaseUrl}/$page');
 
   @override
   Widget build(BuildContext context) {
@@ -106,13 +115,44 @@ class _SignupPageState extends State<SignupPage> {
           textInputAction: TextInputAction.done,
           onSubmitted: (_) => _submit(),
         ),
+        gap,
+        CheckboxListTile(
+          key: const Key('acceptTerms'),
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: _acceptTerms,
+          onChanged: _busy
+              ? null
+              : (v) => setState(() => _acceptTerms = v ?? false),
+          title: Text(l10n.authAcceptTerms),
+        ),
+        Wrap(
+          spacing: MdSpace.s2,
+          children: [
+            MdButton(
+              key: const Key('termsLink'),
+              label: l10n.authTermsLink,
+              kind: MdButtonKind.ghost,
+              onPressed: () =>
+                  (widget.launch ?? launchExternal)(_legal('terms')),
+            ),
+            MdButton(
+              key: const Key('privacyLink'),
+              label: l10n.authPrivacyLink,
+              kind: MdButtonKind.ghost,
+              onPressed: () =>
+                  (widget.launch ?? launchExternal)(_legal('privacy')),
+            ),
+          ],
+        ),
         if (_error != null) ...[gap, AuthMessage(_error!)],
         const SizedBox(height: MdSpace.s5),
         MdButton(
+          key: const Key('signupSubmit'),
           label: l10n.authSignupButton,
           loading: _busy,
           expand: true,
-          onPressed: _submit,
+          onPressed: _acceptTerms ? _submit : null,
         ),
       ],
     );

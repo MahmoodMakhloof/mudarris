@@ -253,7 +253,7 @@ void main() {
         remaining: const Money(4950),
         copy: copy(),
       );
-      expect(uri.scheme, 'https');
+      expect(uri!.scheme, 'https');
       expect(uri.host, 'wa.me');
       expect(uri.path, '/201012345678');
       final text = uri.queryParameters['text']!;
@@ -275,7 +275,7 @@ void main() {
         remaining: Money.zero,
         copy: copy(),
       );
-      expect(uri.path, '/201012345678');
+      expect(uri!.path, '/201012345678');
       expect(uri.queryParameters['text'], contains('تم سداد الشهر بالكامل'));
       expect(uri.queryParameters['text'], isNot(contains('المتبقي')));
     });
@@ -292,22 +292,44 @@ void main() {
       expect(t, isNot(contains('تم سداد')));
     });
 
-    test('falls back to the student phone, then to the contact picker', () {
-      Uri uriOf(Map<String, dynamic> j) => receiptUri(
+    test('C-I1: no student fallback, no contact picker', () {
+      Uri? uriOf(Map<String, dynamic> j) => receiptUri(
         student: StudentRow.fromJson(j),
         month: '2026-12',
         amount: const Money(100),
         remaining: Money.zero,
         copy: copy(),
       );
+      // Student's own number only: not used for a parent-addressed receipt.
+      expect(uriOf(studentJson(_s1, phone: '01199998888')), isNull);
+      // No number at all: no link to the picker.
+      expect(uriOf(studentJson(_s1)), isNull);
+      // A present but invalid guardian number is never rerouted to the student.
       expect(
-        uriOf(studentJson(_s1, phone: '01199998888')).path,
-        '/201199998888',
+        uriOf(studentJson(_s1, parentPhone: '123', phone: '01199998888')),
+        isNull,
       );
-      final none = uriOf(studentJson(_s1));
-      expect(none.host, 'wa.me');
-      expect(none.path, '/');
     });
+
+    test(
+      'shareReceiptWhatsApp without a guardian number opens nothing',
+      () async {
+        final seen = <Uri>[];
+        final ok = await shareReceiptWhatsApp(
+          student: StudentRow.fromJson(studentJson(_s1, phone: '01199998888')),
+          month: '2026-12',
+          amount: const Money(100),
+          remaining: Money.zero,
+          copy: copy(),
+          launch: (u) async {
+            seen.add(u);
+            return true;
+          },
+        );
+        expect(ok, isFalse);
+        expect(seen, isEmpty);
+      },
+    );
 
     test('shareReceiptWhatsApp goes through the injected launcher', () async {
       final seen = <Uri>[];
@@ -412,6 +434,31 @@ void main() {
       // The balance is read back from the invoice, not subtracted twice.
       expect(uri.queryParameters['text'], contains('المتبقي: 100 ج.م'));
     });
+
+    testWidgets(
+      'C-I1: without send_whatsapp the receipt action is not offered',
+      (tester) async {
+        tallScreen(tester);
+        final money = FakeMoneyAccess(
+          initial: [invoiceView(_s1, '2026-12', net: '300.00')],
+        );
+        await tester.pumpWidget(
+          tab(
+            money,
+            role: 'cashier',
+            perms: const ['view_students', 'view_invoices', 'collect_payments'],
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('collectCurrent')));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byKey(const Key('amountField')), '100');
+        await tester.tap(find.byKey(const Key('collectConfirm')));
+        await tester.pumpAndSettle();
+        expect(money.collected, hasLength(1));
+        expect(find.text('إرسال إيصال'), findsNothing);
+      },
+    );
 
     Future<String> receiptAfterCollect(
       WidgetTester tester,

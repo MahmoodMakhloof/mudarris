@@ -501,6 +501,7 @@ void main() {
       password: 'signup-pass-1',
       displayName: 'سارة',
       teacherName: 'أ. سارة',
+      acceptTerms: true,
     );
     expect(f, isNull);
     expect(c.state, isA<AuthReady>());
@@ -510,6 +511,7 @@ void main() {
       'password': 'signup-pass-1',
       'displayName': 'سارة',
       'teacherName': 'أ. سارة',
+      'acceptTerms': true,
     });
     await c.close();
   });
@@ -521,6 +523,7 @@ void main() {
       password: 'short',
       displayName: 'x',
       teacherName: 'y',
+      acceptTerms: true,
     );
     expect(f, const AuthFailure.api('validation_failed'));
     expect(h.fake.requests, isEmpty);

@@ -12,13 +12,14 @@ String initialPasswordShareText(String email, String password) =>
     'تم إضافتك مساعدًا في مدرّس. البريد: $email كلمة المرور المؤقتة: $password '
     'حمّل تطبيق مدرّس وسجّل الدخول، وسيُطلب منك تغيير كلمة المرور.';
 
-/// The wa.me link of the message: to `20` followed by [phone] without its leading 0,
-/// or the contact picker (`https://wa.me/?text=`) when there is no valid phone.
-Uri initialPasswordShareUri(String email, String password, String? phone) {
+/// The wa.me link of the message: to `20` followed by [phone] without its leading 0.
+/// Null without a valid phone: the temporary password is never put in a link that
+/// opens the contact picker (a wrong pick would leak a login).
+Uri? initialPasswordShareUri(String email, String password, String? phone) {
   final canonical = canonicalPhone(phone);
-  final to = canonical == null ? '' : '20${canonical.substring(1)}';
+  if (canonical == null) return null;
   final text = Uri.encodeComponent(initialPasswordShareText(email, password));
-  return Uri.parse('https://wa.me/$to?text=$text');
+  return Uri.parse('https://wa.me/20${canonical.substring(1)}?text=$text');
 }
 
 /// Shows the initial password ONCE, then forgets it. The password exists only in this
@@ -101,6 +102,7 @@ class InitialPasswordSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
+    final shareUri = initialPasswordShareUri(email, password, phone);
     return Material(
       color: c.surfaceRaised,
       borderRadius: const BorderRadius.vertical(
@@ -143,15 +145,20 @@ class InitialPasswordSheet extends StatelessWidget {
                     Clipboard.setData(ClipboardData(text: password)),
               ),
               const SizedBox(height: MdSpace.s2),
-              MdButton(
-                key: const Key('sharePassword'),
-                label: 'مشاركة على واتساب',
-                kind: MdButtonKind.secondary,
-                expand: true,
-                onPressed: () => (launch ?? launchExternal)(
-                  initialPasswordShareUri(email, password, phone),
+              if (shareUri != null)
+                MdButton(
+                  key: const Key('sharePassword'),
+                  label: 'مشاركة على واتساب',
+                  kind: MdButtonKind.secondary,
+                  expand: true,
+                  onPressed: () => (launch ?? launchExternal)(shareUri),
+                )
+              else
+                Text(
+                  'مفيش رقم واتساب صحيح للمساعد. انسخ كلمة المرور وابعتها له بنفسك.',
+                  key: const Key('noSharePhone'),
+                  style: MdType.bodyS.copyWith(color: c.textMuted),
                 ),
-              ),
               const SizedBox(height: MdSpace.s2),
               MdButton(
                 key: const Key('closeSheet'),

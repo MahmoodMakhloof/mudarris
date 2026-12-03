@@ -300,8 +300,8 @@ void main() {
       for (final none in [null, '', '  ', '12']) {
         expect(
           initialPasswordShareUri('sara@example.com', 'Xk7mPq2Rtz', none),
-          Uri.parse('https://wa.me/?text=${Uri.encodeComponent(expectedText)}'),
-          reason: '$none',
+          isNull,
+          reason: '$none: never the contact picker with the password in it',
         );
       }
     });

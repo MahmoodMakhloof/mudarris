@@ -7,7 +7,6 @@ on:
 jobs:
   api-dart:
     runs-on: ubuntu-latest
-    if: hashFiles('packages/mudarris_api/pubspec.yaml') != ''
     defaults:
       run:
         working-directory: packages/mudarris_api
@@ -22,7 +21,6 @@ jobs:
       - run: dart test
   kit:
     runs-on: ubuntu-latest
-    if: hashFiles('packages/mudarris_kit/pubspec.yaml') != ''
     defaults:
       run:
         working-directory: packages/mudarris_kit
@@ -37,7 +35,6 @@ jobs:
       - run: flutter test
   teacher:
     runs-on: ubuntu-latest
-    if: hashFiles('apps/teacher/pubspec.yaml') != ''
     defaults:
       run:
         working-directory: apps/teacher
@@ -51,17 +48,25 @@ jobs:
       - run: flutter analyze
       - run: flutter test
   family:
+    # apps/family does not exist until Phase 4: the job passes without doing anything.
+    # (`hashFiles()` is not available in a job-level `if`, so the check is a step.)
     runs-on: ubuntu-latest
-    if: hashFiles('apps/family/pubspec.yaml') != ''
-    defaults:
-      run:
-        working-directory: apps/family
     steps:
       - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - id: has
+        run: |
+          if [ -f apps/family/pubspec.yaml ]; then echo "found=true" >> "$GITHUB_OUTPUT"; else echo "found=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.has.outputs.found == 'true'
+        uses: subosito/flutter-action@v2
         with:
           flutter-version: 3.38.9
           cache: true
-      - run: flutter pub get
-      - run: flutter analyze
-      - run: flutter test
+      - if: steps.has.outputs.found == 'true'
+        working-directory: apps/family
+        run: flutter pub get
+      - if: steps.has.outputs.found == 'true'
+        working-directory: apps/family
+        run: flutter analyze
+      - if: steps.has.outputs.found == 'true'
+        working-directory: apps/family
+        run: flutter test

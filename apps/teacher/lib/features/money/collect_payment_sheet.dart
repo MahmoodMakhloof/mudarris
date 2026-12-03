@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
+import '../../app/permission_gate.dart';
 import '../../core/teacher_copy.dart';
 import '../../data/repos/money_repository.dart';
+import '../auth/auth_cubit.dart';
 import 'money_labels.dart';
 import 'receipt_share.dart';
 
@@ -306,6 +309,11 @@ Future<void> runCollectFlow(
   TeacherCopy? copy,
   LinkLauncher? launch,
 }) async {
+  // The receipt is a WhatsApp message: only with send_whatsapp. Read before the
+  // awaits (`context.can` watches, which is only allowed while building).
+  final claims = claimsOf(context.read<AuthCubit>().state);
+  final canSend =
+      claims != null && PermissionSet.fromClaims(claims).has(kSendWhatsapp);
   final done = await showCollectPaymentSheet(
     context,
     money: money,
@@ -325,7 +333,7 @@ Future<void> runCollectFlow(
   messenger.showSnackBar(
     SnackBar(
       content: Text('تم تسجيل ${egp(done.amount)}'),
-      action: title == null
+      action: title == null || !canSend
           ? null
           : SnackBarAction(
               label: 'إرسال إيصال',
@@ -343,7 +351,7 @@ Future<void> runCollectFlow(
                 } on Object {
                   // Without the balance the receipt still states what was paid.
                 }
-                await shareReceiptWhatsApp(
+                final opened = await shareReceiptWhatsApp(
                   student: student,
                   month: done.month,
                   amount: done.amount,
@@ -351,6 +359,15 @@ Future<void> runCollectFlow(
                   copy: title,
                   launch: launch,
                 );
+                if (!opened) {
+                  messenger.showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'مفيش رقم ولي أمر صحيح للطالب ده. ضيفه من بيانات الطالب.',
+                      ),
+                    ),
+                  );
+                }
               },
             ),
     ),

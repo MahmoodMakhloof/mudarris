@@ -2,6 +2,7 @@ import 'package:mudarris_api/mudarris_api.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/teacher_copy.dart';
+import '../whatsapp/template_vars.dart';
 import 'money_labels.dart';
 
 /// Opens [uri] outside the app; true when something handled it. Injected so tests
@@ -35,10 +36,10 @@ String receiptText({
       'مع ${copy.titleWithName}';
 }
 
-/// The wa.me link of the receipt: to the parent's number (else the student's),
-/// as `20` followed by the number without its leading 0; without any number the
-/// contact picker (`https://wa.me/?text=`).
-Uri receiptUri({
+/// The wa.me link of the receipt, to the guardian's number only (the receipt states
+/// money paid and owed: a parent-addressed text, never rerouted to the student).
+/// Null without a valid guardian number: there is no contact-picker fallback.
+Uri? receiptUri({
   required StudentRow student,
   required String month,
   required Money amount,
@@ -52,13 +53,11 @@ Uri receiptUri({
     remaining: remaining,
     copy: copy,
   );
-  final phone =
-      canonicalPhone(student.parentPhone) ?? canonicalPhone(student.phone);
-  final to = phone == null ? '' : '20${phone.substring(1)}';
-  return Uri.parse('https://wa.me/$to?text=${Uri.encodeComponent(text)}');
+  return whatsAppUri(whatsAppRecipient(student, parentAddressed: true), text);
 }
 
-/// Opens WhatsApp with the receipt; false when nothing could open it.
+/// Opens WhatsApp with the receipt; false when there is no valid guardian number or
+/// nothing could open it.
 Future<bool> shareReceiptWhatsApp({
   required StudentRow student,
   required String month,
@@ -66,12 +65,14 @@ Future<bool> shareReceiptWhatsApp({
   required Money? remaining,
   required TeacherCopy copy,
   LinkLauncher? launch,
-}) => (launch ?? launchExternal)(
-  receiptUri(
+}) async {
+  final uri = receiptUri(
     student: student,
     month: month,
     amount: amount,
     remaining: remaining,
     copy: copy,
-  ),
-);
+  );
+  if (uri == null) return false;
+  return (launch ?? launchExternal)(uri);
+}

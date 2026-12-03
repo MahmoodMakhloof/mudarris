@@ -64,6 +64,18 @@
   "@authTeacherName": {
     "description": "Signup: the teacher name shown to families."
   },
+  "authAcceptTerms": "موافق على الشروط والأحكام وسياسة الخصوصية",
+  "@authAcceptTerms": {
+    "description": "Signup: the required terms checkbox."
+  },
+  "authTermsLink": "الشروط والأحكام",
+  "@authTermsLink": {
+    "description": "Signup: link to the terms page."
+  },
+  "authPrivacyLink": "سياسة الخصوصية",
+  "@authPrivacyLink": {
+    "description": "Signup: link to the privacy policy page."
+  },
   "authSignupButton": "إنشاء الحساب",
   "@authSignupButton": {
     "description": "Signup button."

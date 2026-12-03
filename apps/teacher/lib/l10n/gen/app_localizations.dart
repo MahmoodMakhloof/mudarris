@@ -194,6 +194,24 @@ abstract class AppLocalizations {
   /// **'اسم المدرّس كما يظهر لأولياء الأمور'**
   String get authTeacherName;
 
+  /// Signup: the required terms checkbox.
+  ///
+  /// In ar, this message translates to:
+  /// **'موافق على الشروط والأحكام وسياسة الخصوصية'**
+  String get authAcceptTerms;
+
+  /// Signup: link to the terms page.
+  ///
+  /// In ar, this message translates to:
+  /// **'الشروط والأحكام'**
+  String get authTermsLink;
+
+  /// Signup: link to the privacy policy page.
+  ///
+  /// In ar, this message translates to:
+  /// **'سياسة الخصوصية'**
+  String get authPrivacyLink;
+
   /// Signup button.
   ///
   /// In ar, this message translates to:

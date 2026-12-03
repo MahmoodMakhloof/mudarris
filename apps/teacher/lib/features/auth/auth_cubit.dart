@@ -344,6 +344,7 @@ class AuthCubit extends Cubit<AuthState> {
     required String password,
     required String displayName,
     required String teacherName,
+    required bool acceptTerms,
   }) async {
     final StaffSession s;
     try {
@@ -352,6 +353,7 @@ class AuthCubit extends Cubit<AuthState> {
         password: password,
         displayName: displayName.trim(),
         teacherName: teacherName.trim(),
+        acceptTerms: acceptTerms,
       );
     } catch (e) {
       return _failureOf(e);
