@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
 import '../../core/egypt_defaults.dart';
+import '../../core/tenant_clock.dart';
+import '../../data/repos/profile_repository.dart' show ProfileAccess;
 import '../../data/repos/registrations_repository.dart';
 import '../../data/repos/students_repository.dart' show normalizeArabic;
 import '../money/money_support.dart' show showMoneyConfirm;
@@ -30,10 +34,15 @@ List<PendingRegistrationRow> visibleRegistrations(
   ];
 }
 
-/// `yyyy/MM/dd HH:mm`, Western digits, device time.
-String submittedAtLabel(String iso) {
-  final t = DateTime.tryParse(iso)?.toLocal();
-  if (t == null) return '';
+/// `yyyy/MM/dd HH:mm`, Western digits, in the tenant's [timezone] (default: Egypt),
+/// never the device's zone.
+String submittedAtLabel(
+  String iso, {
+  String timezone = EgyptDefaults.timezone,
+}) {
+  final instant = DateTime.tryParse(iso);
+  if (instant == null) return '';
+  final t = tenantWallClock(timezone, instant);
   String two(int n) => n.toString().padLeft(2, '0');
   return '${t.year}/${two(t.month)}/${two(t.day)} ${two(t.hour)}:${two(t.minute)}';
 }
@@ -46,7 +55,11 @@ class RegistrationsPage extends StatefulWidget {
     super.key,
     required this.registrations,
     required this.onConvert,
+    this.profile,
   });
+
+  /// The tenant profile, for its timezone (the Egyptian default without it).
+  final ProfileAccess? profile;
 
   final RegistrationsAccess registrations;
 
@@ -63,6 +76,22 @@ class _RegistrationsPageState extends State<RegistrationsPage> {
   final _selected = <String>{};
   late final Stream<List<PendingRegistrationRow>> _stream = widget.registrations
       .watch();
+  String _zone = EgyptDefaults.timezone;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadZone());
+  }
+
+  Future<void> _loadZone() async {
+    try {
+      final row = await widget.profile?.watch().first;
+      if (row != null && mounted) setState(() => _zone = row.timezone);
+    } on Object {
+      // The Egyptian default stays.
+    }
+  }
 
   void _toast(String text) => ScaffoldMessenger.maybeOf(
     context,
@@ -309,7 +338,10 @@ class _RegistrationsPageState extends State<RegistrationsPage> {
               Text('موبايل الطالب: ${r.phone}', style: muted),
             Text('موبايل ولي الأمر: ${r.parentPhone}', style: muted),
             if (r.exemptionReason != null) Text('طلب إعفاء', style: muted),
-            Text('اتبعت ${submittedAtLabel(r.submittedAt)}', style: muted),
+            Text(
+              'اتبعت ${submittedAtLabel(r.submittedAt, timezone: _zone)}',
+              style: muted,
+            ),
             if (canEdit && !_selecting) ...[
               const SizedBox(height: MdSpace.s3),
               Row(

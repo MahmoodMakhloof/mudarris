@@ -328,7 +328,7 @@ extension _StudentRoutes on ExamServer {
 
   // ---- submit ----------------------------------------------------------------
 
-  Map<String, dynamic> _submitBody(LanSession s) => {
+  Future<Map<String, dynamic>> _submitBody(LanSession s) async => {
     'submitted': true,
     // The server works the grade out; the LAN never shows one.
     'received': true,
@@ -336,7 +336,9 @@ extension _StudentRoutes on ExamServer {
     'studentId': s.studentId,
     'examTitle': _content!.exam.title,
     'submittedAt': (s.finishedAt ?? _clock()).toIso8601String(),
-    'answerReview': _showCorrections(s) ? _wrongAnswerItems(s) : const [],
+    'answerReview': await _showCorrections(s)
+        ? _wrongAnswerItems(s)
+        : const <Object>[],
   };
 
   Future<Response> _handleSubmit(Request request) async {
@@ -371,7 +373,7 @@ extension _StudentRoutes on ExamServer {
         _reportError('Saving ${s.studentName}\'s result failed: $e');
         return _json({'error': 'saving_failed', 'retry': true}, status: 503);
       }
-      return _json(_submitBody(s));
+      return _json(await _submitBody(s));
     }
     if (s.pendingApproval) {
       return _json({
@@ -417,16 +419,23 @@ extension _StudentRoutes on ExamServer {
     } on Object catch (e) {
       debugPrint('[ExamServer] onStudentSubmitted failed: $e');
     }
-    return _json(_submitBody(s));
+    return _json(await _submitBody(s));
   }
 
   // ---- corrections -------------------------------------------------------------
 
-  /// The teacher allows this student to see their wrong answers (read from the
-  /// exam row now, so a toggle shows at once).
-  bool _showCorrections(LanSession s) {
+  /// The teacher allows this student to see their wrong answers (the exam row is
+  /// re-read, so a toggle made while the exam runs shows at once; the loaded snapshot
+  /// is the fallback when the read fails).
+  Future<bool> _showCorrections(LanSession s) async {
     if (!(s.isSubmitted || s.isTimedOut)) return false;
-    return _liveExam?.showWrongAnswersStudentIds.contains(s.studentId) ?? false;
+    ExamRow? exam = _liveExam;
+    try {
+      exam = await _readExam(_content!.exam.id) ?? exam;
+    } on Object {
+      // The loaded row stands.
+    }
+    return exam?.showWrongAnswersStudentIds.contains(s.studentId) ?? false;
   }
 
   ExamRow? get _liveExam => _content?.exam;

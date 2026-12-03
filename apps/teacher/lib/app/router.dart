@@ -689,6 +689,7 @@ Widget _registrations(BuildContext context) {
           appBar: AppBar(title: const Text('طلبات التسجيل')),
           body: RegistrationsPage(
             registrations: registrations,
+            profile: AppServices.of(context).sync?.profile,
             onConvert: (id) => context.push(registrationConvertRoute(id)),
           ),
         );

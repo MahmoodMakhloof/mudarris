@@ -39,3 +39,10 @@ int tenantMinutesOfDay(String timezone, {DateTime? now}) {
   final t = tz.TZDateTime.from(now ?? DateTime.now(), _location(timezone));
   return t.hour * 60 + t.minute;
 }
+
+/// The wall-clock time of [instant] in the tenant's [timezone] (never the device's
+/// zone). The result is a plain `DateTime` whose fields are the tenant's local fields.
+DateTime tenantWallClock(String timezone, DateTime instant) {
+  final t = tz.TZDateTime.from(instant, _location(timezone));
+  return DateTime(t.year, t.month, t.day, t.hour, t.minute, t.second);
+}

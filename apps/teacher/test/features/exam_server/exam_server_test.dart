@@ -600,6 +600,29 @@ void main() {
     });
 
     test(
+      'a toggle made while the exam runs shows in the /api/submit body',
+      () async {
+        await setUpEnv();
+        final t = await env.login(s1);
+        await env.post('/api/answer?s=$t', {
+          'questionId': q1,
+          'selectedOption': 0,
+        }); // wrong (key is 1)
+        // The teacher allows this student after the server loaded the exam.
+        final row = (await env.db.query('exams')).single;
+        final data = jsonDecode(row['data']! as String) as Map<String, dynamic>;
+        await env.db.update('exams', {
+          'data': jsonEncode({
+            ...data,
+            'showWrongAnswersStudentIds': [s1],
+          }),
+        });
+        final r = _json(await env.post('/api/submit?s=$t', {}));
+        expect(r['answerReview'], isNotEmpty);
+      },
+    );
+
+    test(
       'the corrections show only the allowed student\'s wrong answers',
       () async {
         await setUpEnv(showWrong: [s1]);
@@ -628,7 +651,7 @@ void main() {
       () async {
         await setUpEnv(essays: true);
         final t = await env.login(s1);
-        final bytes = base64Encode(List.generate(2000, (i) => i % 256));
+        final bytes = base64Encode(_jpeg(2000));
         final r = await env.post('/api/answer-photo?s=$t', {
           'questionId': essay1,
           'data': 'data:image/jpeg;base64,$bytes',
@@ -666,10 +689,46 @@ void main() {
       },
     );
 
+    test(
+      'magic bytes: JPEG, PNG and WebP pass; anything else is refused',
+      () async {
+        await setUpEnv(essays: true);
+        final t = await env.login(s1);
+        Future<int> post(List<int> b, {String mime = 'image/jpeg'}) async =>
+            (await env.post('/api/answer-photo?s=$t', {
+              'questionId': essay1,
+              'data': base64Encode(b),
+              'mime': mime,
+            })).statusCode;
+        final png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
+        final webp = [
+          ...'RIFF'.codeUnits,
+          0,
+          0,
+          0,
+          0,
+          ...'WEBP'.codeUnits,
+          1,
+          2,
+        ];
+        expect(await post(_jpeg(50)), 200);
+        expect(await post(png, mime: 'image/png'), 200);
+        expect(await post(webp, mime: 'image/webp'), 200);
+        // Not an image, however it is labelled.
+        expect(await post(List.generate(100, (i) => 0x41)), 400);
+        expect(await post('<html></html>'.codeUnits, mime: 'image/png'), 400);
+        expect(await post([0xFF, 0xD8]), 400, reason: 'too short');
+        final types = (await env.db.query(
+          LocalTables.answerPhotos,
+        )).map((r) => r['content_type']).toList();
+        expect(types, ['image/jpeg', 'image/png', 'image/webp']);
+      },
+    );
+
     test('at most three photos per question', () async {
       await setUpEnv(essays: true);
       final t = await env.login(s1);
-      final data = base64Encode(List.generate(500, (i) => i % 256));
+      final data = base64Encode(_jpeg(500));
       final codes = <int>[];
       for (var i = 0; i < 4; i++) {
         codes.add(
@@ -1061,3 +1120,11 @@ class GatedSink extends SubmissionSink {
     return r;
   }
 }
+
+List<int> _jpeg(int n) => [
+  0xFF,
+  0xD8,
+  0xFF,
+  0xE0,
+  ...List.generate(n, (i) => i % 256),
+];

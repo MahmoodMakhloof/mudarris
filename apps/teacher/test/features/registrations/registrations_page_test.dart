@@ -39,6 +39,16 @@ FakeRegistrationsAccess three() => FakeRegistrationsAccess([
 ]);
 
 void main() {
+  test('submittedAtLabel uses the tenant timezone, not the device zone', () {
+    // 10:00Z is 12:00 in Cairo (winter, UTC+2), whatever the machine's zone.
+    expect(submittedAtLabel('2026-12-01T10:00:00.000Z'), '2026/12/01 12:00');
+    expect(
+      submittedAtLabel('2026-12-01T10:00:00.000Z', timezone: 'Asia/Riyadh'),
+      '2026/12/01 13:00',
+    );
+    expect(submittedAtLabel('nope'), '');
+  });
+
   group('RegistrationsPage', () {
     late FakeRegistrationsAccess regs;
     final opened = <String>[];

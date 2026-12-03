@@ -80,7 +80,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
         ),
       ),
     );
-    if (ok != true) return;
+    if (ok != true || !mounted) return;
     try {
       await widget.bank.deleteQuestion(q.id);
     } on Object {
