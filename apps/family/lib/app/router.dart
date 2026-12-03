@@ -5,9 +5,9 @@ import 'package:mudarris_design/mudarris_design.dart';
 
 import '../features/code_entry/code_entry_page.dart';
 import '../features/code_entry/redeem_cubit.dart';
-import '../features/home/home_tab.dart';
 import '../features/onboarding/welcome_page.dart';
 import '../features/shell/child_shell.dart';
+import '../features/shell/family_tabs.dart';
 import '../l10n/gen/app_localizations.dart';
 import 'di.dart';
 

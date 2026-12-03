@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 
+import '../../core/decode_recheck.dart';
 import '../../data/family_read_repository.dart';
 
 class HomeState {
@@ -47,7 +48,11 @@ class HomeCubit extends Cubit<HomeState> {
   }) : _reads = reads,
        _entryId = entryId,
        _scope = scope,
-       _recheck = recheckScope,
+       _follow = DecodeRecheck(
+         reads: reads,
+         entryId: entryId,
+         recheck: recheckScope,
+       ),
        super(const HomeState()) {
     _sub = _watch();
   }
@@ -57,10 +62,8 @@ class HomeCubit extends Cubit<HomeState> {
   final FamilyReadRepository _reads;
   final String _entryId;
   final FamilyScope _scope;
-  final Future<bool> Function(String entryId) _recheck;
+  final DecodeRecheck _follow;
   StreamSubscription<Cached<Object>>? _sub;
-  bool _rechecked = false;
-  bool _rechecking = false;
 
   StreamSubscription<Cached<Object>> _watch() {
     // Fail closed: only an explicit parent scope decodes the parent body.
@@ -74,7 +77,7 @@ class HomeCubit extends Cubit<HomeState> {
   void _onCached(Cached<Object> c) {
     if (isClosed) return;
     final d = c.data;
-    if (d != null) _rechecked = false;
+    final follow = _follow.arm(c);
     emit(
       HomeState(
         parent: d is ParentHome ? d : null,
@@ -83,36 +86,15 @@ class HomeCubit extends Cubit<HomeState> {
         refreshing: c.refreshing,
         error: c.error,
         loaded: true,
-        rechecking: _rechecking,
+        rechecking: _follow.rechecking,
       ),
     );
-    if (d == null &&
-        c.error?.kind == FamilyReadErrorKind.decode &&
-        !_rechecked) {
-      _rechecked = true;
-      unawaited(_followScope());
-    }
-  }
-
-  Future<void> _followScope() async {
-    _rechecking = true;
-    if (!isClosed) emit(_copy(rechecking: true));
-    final bool changed;
-    try {
-      changed = await _recheck(_entryId);
-    } finally {
-      _rechecking = false;
-    }
-    if (!changed) {
-      if (!isClosed) emit(_copy(rechecking: false));
-      return;
-    }
-    // The cache of this entry was cleared with the scope; fetch the home for
-    // the new one now (the repository coalesces with a refresh in flight).
-    try {
-      await _reads.refresh(_entryId, path, force: true);
-    } on Object {
-      // Surfaced through the watch.
+    if (follow) {
+      unawaited(
+        _follow.run(path, () {
+          if (!isClosed) emit(_copy(rechecking: false));
+        }),
+      );
     }
   }
 

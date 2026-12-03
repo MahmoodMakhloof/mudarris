@@ -71,3 +71,11 @@ const methodOther = 'أخرى';
 const subOverdue = 'متأخر';
 const subDue = 'مطلوب سداد';
 const subPaid = 'مسدد';
+
+// Month screens (attendance and homework).
+const monthPrev = 'الشهر السابق';
+const monthNext = 'الشهر التالي';
+const monthEmpty = 'لا توجد سجلات في هذا الشهر';
+const monthLoadFailed = 'تعذر تحميل السجل';
+const monthTeacherNote = 'ملاحظة المدرّس';
+const monthWeekdayInitials = ['س', 'ح', 'ن', 'ث', 'ر', 'خ', 'ج'];
