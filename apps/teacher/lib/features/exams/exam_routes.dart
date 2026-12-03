@@ -21,11 +21,13 @@ String examPaperRoute(String id) => '$kExamsRoute/$id/paper';
 String examPaperSheetRoute(String id, String studentId) =>
     '$kExamsRoute/$id/paper/$studentId';
 String examEssaysRoute(String id) => '$kExamsRoute/$id/essays';
+String examLiveRoute(String id) => '$kExamsRoute/$id/live';
 
 const _uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 final _viewPage = RegExp('^$kExamsRoute/$_uuid\$');
 final _authoringPage = RegExp('^$kExamsRoute/$_uuid/(edit|questions)\$');
 final _resultsPage = RegExp('^$kExamsRoute/$_uuid/results(/$_uuid)?\$');
+final _livePage = RegExp('^$kExamsRoute/$_uuid/live\$');
 final _gradingPage = RegExp('^$kExamsRoute/$_uuid/(paper(/$_uuid)?|essays)\$');
 
 /// The permission a nested exam page needs; null for an unknown page (the router
@@ -34,6 +36,7 @@ String? examsNestedPermission(String location) {
   if (location == kNewExamRoute || _authoringPage.hasMatch(location)) {
     return kCreateExamsPerm;
   }
+  if (_livePage.hasMatch(location)) return kRunExams;
   if (_viewPage.hasMatch(location)) return kViewExams;
   if (_resultsPage.hasMatch(location)) return kViewResults;
   if (_gradingPage.hasMatch(location)) return kGradeExams;

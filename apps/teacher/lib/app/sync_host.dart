@@ -18,6 +18,7 @@ import '../data/sync/sync_coordinator.dart';
 import '../features/auth/auth_cubit.dart';
 import '../features/exam_server/data/exam_prep_service.dart';
 import '../features/exam_server/data/exam_server.dart';
+import '../features/exam_server/presentation/exam_server_bloc.dart';
 import '../features/sync/sync_controls.dart';
 
 /// What the UI layer sees of the sync layer: the controls of the current session
@@ -57,6 +58,12 @@ abstract class SyncAccess {
 
   /// Exam question files and images (verified cache); null without a network layer.
   ExamFilesAccess? get examFiles;
+
+  /// The LAN exam control (server + exam status); null without a network layer.
+  ExamServerCubit? get examControl;
+
+  /// Prepares an exam for the LAN; null without a network layer.
+  ExamPrepService? get examPrep;
   void onPaused();
   void onResumed();
 }
@@ -81,6 +88,7 @@ class SyncSession {
     this.examFiles,
     this.examServer,
     this.examPrep,
+    this.examControl,
     this.onDispose,
   });
 
@@ -128,6 +136,9 @@ class SyncSession {
 
   /// Checks and prepares an exam for the LAN (files, images, secret).
   final ExamPrepService? examPrep;
+
+  /// The LAN control cubit (server callbacks + exam status), one per session.
+  final ExamServerCubit? examControl;
 
   /// Extra teardown after the coordinator (the engine's status stream).
   final Future<void> Function()? onDispose;
@@ -186,6 +197,9 @@ class SyncHost implements SyncAccess {
   @override
   ExamFilesAccess? get examFiles => _session?.examFiles;
   ExamServer? get examServer => _session?.examServer;
+  @override
+  ExamServerCubit? get examControl => _session?.examControl;
+  @override
   ExamPrepService? get examPrep => _session?.examPrep;
 
   void _onAuth(AuthState s) {

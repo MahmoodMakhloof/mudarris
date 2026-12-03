@@ -19,6 +19,7 @@ import '../features/auth/forgot_password_page.dart';
 import '../features/auth/login_page.dart';
 import '../features/auth/pin_lock_page.dart';
 import '../features/auth/signup_page.dart';
+import '../features/exam_server/presentation/live_control_page.dart';
 import '../features/exams/essay_grading_page.dart';
 import '../features/exams/exam_control_page.dart';
 import '../features/exams/exam_form_page.dart';
@@ -528,6 +529,11 @@ GoRouter buildRouter({required AuthCubit auth}) {
                               state.pathParameters['id']!,
                             ),
                           ),
+                          GoRoute(
+                            path: 'live',
+                            builder: (context, state) =>
+                                _examLive(context, state.pathParameters['id']!),
+                          ),
                         ],
                       ),
                     ],
@@ -747,7 +753,20 @@ Widget _examControl(BuildContext context, String id) {
   final exams = sync?.exams;
   return exams == null
       ? const _SyncUnavailable()
-      : ExamControlPage(exams: exams, examId: id, groups: sync?.groups);
+      : ExamControlPage(
+          exams: exams,
+          examId: id,
+          groups: sync?.groups,
+          prep: sync?.examPrep,
+          lan: sync?.examControl,
+        );
+}
+
+Widget _examLive(BuildContext context, String id) {
+  final lan = AppServices.of(context).sync?.examControl;
+  return lan == null
+      ? const _SyncUnavailable()
+      : LiveControlPage(cubit: lan, examId: id);
 }
 
 Widget _examForm(BuildContext context, String? id) {

@@ -13,6 +13,7 @@ class PrepStatus {
     this.missingQuestions = false,
     this.missingEssays = false,
     this.missingImages = 0,
+    this.totalImages = 0,
     this.unavailableImages = 0,
     this.missingSecret = false,
     this.staleHash = false,
@@ -26,6 +27,9 @@ class PrepStatus {
 
   /// Referenced images not on this device.
   final int missingImages;
+
+  /// Every image the local files reference (for the card's n/m).
+  final int totalImages;
 
   /// Images the server confirmed it does not have (never uploaded). They cannot
   /// be fetched, so they do not block [ready]; they are reported.
@@ -215,6 +219,7 @@ class ExamPrepService {
       missingQuestions: q == null,
       missingEssays: essayCount > 0 && e == null,
       missingImages: missing.where((id) => !skipped.contains(id)).length,
+      totalImages: ids.length,
       unavailableImages: missing.where(skipped.contains).length,
       missingSecret: secret == null,
       staleHash: stale,

@@ -21,6 +21,8 @@ import '../data/repos/staff_repository.dart';
 import '../data/repos/students_repository.dart';
 import '../features/attendance/qr_scanner.dart';
 import '../features/auth/auth_cubit.dart';
+import '../features/exam_server/data/exam_prep_service.dart';
+import '../features/exam_server/presentation/exam_server_bloc.dart';
 import '../features/shell/recovery_notice.dart';
 import '../features/sync/sync_controls.dart';
 import '../l10n/gen/app_localizations.dart';
@@ -104,6 +106,10 @@ class _NoSync implements SyncAccess {
   ExamResultsAccess? get examResults => null;
   @override
   ExamFilesAccess? get examFiles => null;
+  @override
+  ExamServerCubit? get examControl => null;
+  @override
+  ExamPrepService? get examPrep => null;
   @override
   void onPaused() {}
   @override

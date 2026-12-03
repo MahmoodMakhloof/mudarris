@@ -285,6 +285,8 @@ void main() {
     final status = await svc.status(_exam);
     expect(status.missingImages, 1);
     expect(status.ready, isFalse);
+    // The prep card shows n/m: m is every referenced image.
+    expect(status.totalImages, 2);
   });
 
   test('image ids go in chunks of at most 300 per call', () async {

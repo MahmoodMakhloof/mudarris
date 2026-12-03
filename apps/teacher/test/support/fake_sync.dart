@@ -13,6 +13,8 @@ import 'package:mudarris_teacher/data/repos/question_bank_repository.dart';
 import 'package:mudarris_teacher/data/repos/registrations_repository.dart';
 import 'package:mudarris_teacher/data/repos/students_repository.dart';
 import 'package:mudarris_teacher/data/sync/sync_engine.dart';
+import 'package:mudarris_teacher/features/exam_server/data/exam_prep_service.dart';
+import 'package:mudarris_teacher/features/exam_server/presentation/exam_server_bloc.dart';
 import 'package:mudarris_teacher/features/shell/recovery_notice.dart';
 import 'package:mudarris_teacher/features/sync/sync_controls.dart';
 
@@ -125,6 +127,10 @@ class FakeSyncAccess implements SyncAccess {
   ExamResultsAccess? examResults;
   @override
   ExamFilesAccess? examFiles;
+  @override
+  ExamServerCubit? examControl;
+  @override
+  ExamPrepService? examPrep;
   int paused = 0;
   int resumed = 0;
 

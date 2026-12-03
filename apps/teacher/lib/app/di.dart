@@ -36,9 +36,11 @@ import '../features/exam_server/data/exam_prep_service.dart';
 import '../features/exam_server/data/exam_server.dart';
 import '../features/exam_server/data/lan_secret_store.dart';
 import '../features/exam_server/data/submission_sink.dart';
+import '../features/exam_server/presentation/exam_server_bloc.dart';
 import '../features/shell/recovery_notice.dart';
 import '../features/sync/sync_controls.dart';
 import '../platform/device_name.dart';
+import '../platform/exam_foreground.dart';
 import 'env.dart';
 import 'router.dart';
 import 'sync_host.dart';
@@ -105,6 +107,22 @@ SyncSession buildSyncSession(
     socket: socket,
     pollInterval: pollInterval,
   );
+  final examsRepo = ExamsRepository(
+    db: db,
+    outbox: outbox,
+    changes: coordinator.status.map((_) {}),
+  );
+  // The control cubit owns the server's callbacks for the whole session; the
+  // foreground notification follows it (Android keeps the server alive).
+  final examControl = lan == null
+      ? null
+      : ExamServerCubit(server: lan.server, exams: examsRepo);
+  final foreground = examControl == null
+      ? null
+      : (ExamForegroundCoordinator(
+          cubit: examControl,
+          backend: FlutterForegroundBackend(),
+        )..start());
   final profileRepo = ProfileRepository(
     db: db,
     outbox: outbox,
@@ -158,11 +176,7 @@ SyncSession buildSyncSession(
       imageUrls: examFiles == null ? null : ExamFilesBankUrls(examFiles),
       putClient: putClient,
     ),
-    exams: ExamsRepository(
-      db: db,
-      outbox: outbox,
-      changes: coordinator.status.map((_) {}),
-    ),
+    exams: examsRepo,
     examResults: ExamResultsRepository(
       db: db,
       outbox: outbox,
@@ -172,6 +186,7 @@ SyncSession buildSyncSession(
     examFiles: examFilesRepo,
     examServer: lan?.server,
     examPrep: lan?.prep,
+    examControl: examControl,
     coordinator: coordinator,
     controls: DbSyncControls(
       db: db,
@@ -182,6 +197,8 @@ SyncSession buildSyncSession(
       refreshStatus: engine.refreshStatus,
     ),
     onDispose: () async {
+      await foreground?.dispose();
+      await examControl?.close();
       await lan?.server.stop();
       await engine.dispose();
     },

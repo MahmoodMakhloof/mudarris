@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
@@ -7,6 +8,9 @@ import '../../app/permission_gate.dart';
 import '../../core/egypt_defaults.dart';
 import '../../data/repos/exams_repository.dart';
 import '../../data/repos/groups_repository.dart';
+import '../exam_server/data/exam_prep_service.dart';
+import '../exam_server/presentation/exam_server_bloc.dart';
+import '../exam_server/presentation/prep_card.dart';
 import 'exam_labels.dart';
 import 'exam_routes.dart';
 
@@ -19,11 +23,18 @@ class ExamControlPage extends StatefulWidget {
     required this.exams,
     required this.examId,
     this.groups,
+    this.prep,
+    this.lan,
   });
 
   final ExamsAccess exams;
   final String examId;
   final GroupsAccess? groups;
+
+  /// LAN exam prep and control; without them the LAN card is not shown (no
+  /// network layer).
+  final ExamPrepService? prep;
+  final ExamServerCubit? lan;
 
   @override
   State<ExamControlPage> createState() => _ExamControlPageState();
@@ -144,6 +155,41 @@ class _ExamControlPageState extends State<ExamControlPage> {
     );
   }
 
+  void _openLive(String id) {
+    if (GoRouter.maybeOf(context) == null) return;
+    context.push<void>(examLiveRoute(id));
+  }
+
+  /// The LAN card of an online exam that can run (ready, running or paused), or
+  /// the way back into the live control when its server is already up.
+  Widget _lanSection(ExamRow e, ExamPrepService prep, ExamServerCubit lan) {
+    final canLan =
+        e.kind == ExamKind.online &&
+        (e.status == ExamStatus.ready ||
+            e.status == ExamStatus.running ||
+            e.status == ExamStatus.paused);
+    if (!canLan) return const SizedBox.shrink();
+    return BlocBuilder<ExamServerCubit, ExamServerState>(
+      bloc: lan,
+      builder: (context, state) => Padding(
+        padding: const EdgeInsetsDirectional.only(top: MdSpace.s6),
+        child: state.live && state.examId == e.id
+            ? MdButton(
+                key: const Key('openLive'),
+                label: 'متابعة الامتحان المباشر',
+                expand: true,
+                onPressed: () => _openLive(e.id),
+              )
+            : PrepCard(
+                examId: e.id,
+                prep: prep,
+                lan: lan,
+                onStarted: () => _openLive(e.id),
+              ),
+      ),
+    );
+  }
+
   Widget _body(BuildContext context, ExamEntry entry) {
     final e = entry.exam;
     final c = MdColors.of(context);
@@ -205,6 +251,8 @@ class _ExamControlPageState extends State<ExamControlPage> {
               ),
             ),
         ],
+        if (canRun && widget.prep != null && widget.lan != null)
+          _lanSection(e, widget.prep!, widget.lan!),
         if (context.can(kViewResults)) ...[
           const SizedBox(height: MdSpace.s6),
           MdButton(
