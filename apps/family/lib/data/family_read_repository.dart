@@ -267,6 +267,15 @@ class FamilyReadRepository {
     }
   }
 
+  /// A `401` seen by a caller that sent [sentToken] itself (a write, a direct
+  /// read): drops that key, and only that one, unless a re-redeem replaced the
+  /// token meanwhile (same rule as the cached reads).
+  Future<void> dropIfUnauthorized(String entryId, String sentToken) async {
+    final entry = await _keyring.byId(entryId);
+    if (entry == null) return;
+    if (await _keyring.token(entryId) == sentToken) await _drop(entry);
+  }
+
   /// Removes one key's local state (token, cache rows, LAN credentials) and
   /// announces it, once, however many requests saw the 401. No network call.
   Future<void> _drop(KeyEntry entry) {

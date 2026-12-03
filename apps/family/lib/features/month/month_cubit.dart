@@ -41,7 +41,8 @@ class MonthState {
 }
 
 /// One month of attendance or homework. The first request carries no month
-/// (the server picks its current one); the buttons then ask for explicit ones,
+/// (the server picks its current one) unless a notification deep link asked
+/// for [initialMonth]; the buttons then ask for explicit ones,
 /// bounded by `2020-01` and the server month plus 2. Every month is its own
 /// cache entry. A body that does not decode follows P4-15d ([DecodeRecheck]).
 class MonthCubit extends Cubit<MonthState> {
@@ -51,6 +52,7 @@ class MonthCubit extends Cubit<MonthState> {
     required String path,
     required MonthData Function(Map<String, dynamic>) decode,
     required Future<bool> Function(String entryId) recheckScope,
+    String? initialMonth,
   }) : _reads = reads,
        _entryId = entryId,
        _path = path,
@@ -61,7 +63,7 @@ class MonthCubit extends Cubit<MonthState> {
          recheck: recheckScope,
        ),
        super(const MonthState()) {
-    _watch(null);
+    _watch(initialMonth);
   }
 
   final FamilyReadRepository _reads;

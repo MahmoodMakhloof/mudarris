@@ -11,6 +11,7 @@ import '../../data/keyring_store.dart';
 import '../shell/shell_cubit.dart';
 import 'month_cubit.dart';
 import 'month_data.dart';
+import 'month_deep_link.dart';
 import 'month_view.dart';
 
 /// One month screen (attendance or homework) for one entry. [decode] gets the
@@ -47,6 +48,7 @@ class _MonthTabState extends State<MonthTab> {
       path: widget.path,
       decode: (j) => widget.decode(j, parent: _parent),
       recheckScope: context.read<ShellCubit>().recheckScope,
+      initialMonth: MonthDeepLink.of(context),
     );
   }
 

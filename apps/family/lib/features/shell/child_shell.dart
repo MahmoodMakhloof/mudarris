@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +11,8 @@ import '../../core/labels.dart';
 import '../../data/keyring_store.dart';
 import '../../data/recovery_notice.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../month/month_deep_link.dart';
+import '../notifications/unseen_totals.dart';
 import '../switcher/child_switcher.dart';
 import '../teacher/teacher_page.dart' show TeacherArgs;
 import 'shell_cubit.dart';
@@ -44,6 +48,8 @@ class ChildShell extends StatefulWidget {
     required this.groupId,
     this.tabBuilder,
     this.initialTab = ShellTab.home,
+    this.initialEntryId,
+    this.initialMonth,
   });
 
   final String groupId;
@@ -51,6 +57,13 @@ class ChildShell extends StatefulWidget {
   /// The tab shown first. A tab the selected entry's mode does not offer falls
   /// back to home (fail closed).
   final ShellTab initialTab;
+
+  /// The key a notification came from: selected first when it is in this
+  /// child's group (else the default entry stays).
+  final String? initialEntryId;
+
+  /// The month the first month tab opens on (a notification deep link).
+  final String? initialMonth;
   final ShellTabBuilder? tabBuilder;
 
   @override
@@ -60,12 +73,26 @@ class ChildShell extends StatefulWidget {
 class _ChildShellState extends State<ChildShell> {
   late final ShellCubit _cubit = getIt<ShellCubit>();
   late ShellTab _tab = widget.initialTab;
+  late String? _month = widget.initialMonth;
   String? _entryId;
 
   @override
   void initState() {
     super.initState();
-    _cubit.load(widget.groupId);
+    unawaited(_load());
+  }
+
+  UnseenTotals? get _totals =>
+      getIt.isRegistered<UnseenTotals>() ? getIt<UnseenTotals>() : null;
+
+  Future<void> _load() async {
+    await _cubit.load(widget.groupId);
+    final e = widget.initialEntryId;
+    if (e != null && !_cubit.isClosed) {
+      _cubit.selectEntry(widget.groupId, e);
+    }
+    // After the shell's own reads: the badge follows the keys on the device.
+    await _totals?.reload().catchError((Object _) {});
   }
 
   @override
@@ -98,7 +125,10 @@ class _ChildShellState extends State<ChildShell> {
           if (entry == null) return _Empty(loaded: s.loaded);
           if (entry.entryId != _entryId) {
             // The first entry keeps the requested tab; a switch goes home.
-            if (_entryId != null) _tab = ShellTab.home;
+            if (_entryId != null) {
+              _tab = ShellTab.home;
+              _month = null;
+            }
             _entryId = entry.entryId;
           }
           final tabs = tabsFor(entry.scope);
@@ -137,11 +167,7 @@ class _ChildShellState extends State<ChildShell> {
                               ),
                             ),
                           ),
-                          IconButton(
-                            tooltip: shellNotifications,
-                            icon: const Icon(Icons.notifications_none),
-                            onPressed: () => context.push('/notifications'),
-                          ),
+                          _Bell(totals: _totals),
                           IconButton(
                             tooltip: shellSettings,
                             icon: const Icon(Icons.settings_outlined),
@@ -152,9 +178,18 @@ class _ChildShellState extends State<ChildShell> {
                       Expanded(
                         child: KeyedSubtree(
                           key: ValueKey('${entry.entryId}/${tab.name}'),
-                          child:
-                              widget.tabBuilder?.call(context, tab, entry) ??
-                              _Placeholder(label: tabLabel(tab)),
+                          child: MonthDeepLink(
+                            month: _month,
+                            child: Builder(
+                              builder: (context) =>
+                                  widget.tabBuilder?.call(
+                                    context,
+                                    tab,
+                                    entry,
+                                  ) ??
+                                  _Placeholder(label: tabLabel(tab)),
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -166,13 +201,48 @@ class _ChildShellState extends State<ChildShell> {
                       MdNavItem(icon: tabIcon(t), label: tabLabel(t)),
                   ],
                   index: tabs.indexOf(tab),
-                  onChanged: (i) => setState(() => _tab = tabs[i]),
+                  onChanged: (i) => setState(() {
+                    _tab = tabs[i];
+                    _month = null;
+                  }),
                 ),
               ),
             ),
           );
         },
       ),
+    );
+  }
+}
+
+/// The inbox bell with the unseen sum over every key (the app-icon number).
+class _Bell extends StatelessWidget {
+  const _Bell({required this.totals});
+  final UnseenTotals? totals;
+
+  @override
+  Widget build(BuildContext context) {
+    final button = IconButton(
+      tooltip: shellNotifications,
+      icon: const Icon(Icons.notifications_none),
+      onPressed: () => context.push('/notifications'),
+    );
+    final t = totals;
+    if (t == null) return button;
+    return StreamBuilder<int>(
+      stream: t.stream,
+      initialData: t.value,
+      builder: (context, snap) {
+        final n = snap.data ?? 0;
+        return Badge(
+          key: const Key('bell-badge'),
+          isLabelVisible: n > 0,
+          label: Text(n > 99 ? '99+' : '$n'),
+          alignment: AlignmentDirectional.topStart,
+          offset: const Offset(6, 6),
+          child: button,
+        );
+      },
     );
   }
 }

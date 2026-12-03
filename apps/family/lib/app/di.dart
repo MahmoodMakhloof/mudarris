@@ -14,6 +14,7 @@ import '../data/keyring_store.dart';
 import '../data/push_registrar.dart';
 import '../data/recovery_notice.dart';
 import '../features/code_entry/redeem_cubit.dart';
+import '../features/notifications/unseen_totals.dart';
 import '../features/shell/shell_cubit.dart';
 import '../platform/device_name.dart';
 import 'env.dart';
@@ -69,6 +70,10 @@ Future<void> configureDependencies({
     ..registerSingleton<UrlOpener>(urlOpener ?? const UrlLauncherOpener())
     ..registerSingleton<PaperImageLoader>(
       paperImages ?? HttpPaperImageLoader(null),
+    )
+    ..registerSingleton<UnseenTotals>(
+      UnseenTotals(reads: reads, keyring: keyring),
+      dispose: (u) => u.dispose(),
     )
     ..registerSingleton<VisibleRoutes>(visible)
     ..registerSingleton<AppLifecycleRefresher>(

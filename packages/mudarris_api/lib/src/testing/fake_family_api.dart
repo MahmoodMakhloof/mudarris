@@ -15,6 +15,7 @@ typedef FakeFamilyRequest = ({
   String path,
   String? authToken,
   String? ifNoneMatch,
+  String? body,
 });
 
 class _Code {
@@ -193,6 +194,15 @@ class FakeFamilyApi {
     final key = '${c.scope.wire}|';
     if (_bodies.containsKey('$key$full')) return _bodies['$key$full'];
     if (_bodies.containsKey('$key$path')) return _bodies['$key$path'];
+    if (path == '/family/notification-preferences') {
+      return {
+        'mutedKinds': <String>[],
+        'available': [
+          for (final k in _kinds)
+            if (c.scope == FamilyScope.parent || k != 'payment_recorded') k,
+        ],
+      };
+    }
     if (path == '/family/me') {
       return {
         'scope': c.scope.wire,
@@ -229,6 +239,7 @@ class FakeFamilyApi {
       path: sortedQuery.isEmpty ? path : '$path?${req.url.query}',
       authToken: token,
       ifNoneMatch: inm,
+      body: req.body.isEmpty ? null : req.body,
     ));
     if (!under) return _error(404, 'not_found', 'Not found');
 
@@ -256,6 +267,9 @@ class FakeFamilyApi {
       );
     }
 
+    if (path == '/family/notification-preferences' && req.method == 'PUT') {
+      return _putPrefs(c, req);
+    }
     if (req.method != 'GET') return http.Response('', 204);
     if (path == '/family/exam-lan/credentials') return _lan(c);
 
@@ -278,6 +292,48 @@ class FakeFamilyApi {
       .any(
         (e) => e == '*' || (e.startsWith('W/') ? e.substring(2) : e) == etag,
       );
+
+  static const _kinds = [
+    'attendance_present',
+    'attendance_absent',
+    'homework',
+    'payment_recorded',
+    'exam_result',
+    'daily_summary',
+  ];
+
+  /// Replaces the mute list: the next GET shows it. Strict like the server:
+  /// unknown, duplicate or (student) money kinds are `400`.
+  http.Response _putPrefs(_Code c, http.Request req) {
+    const key = '/family/notification-preferences';
+    final cur = c.bodies[key] ?? _bodies['${c.scope.wire}|$key'];
+    final available = cur is Map && cur['available'] is List
+        ? [for (final k in cur['available'] as List) k as String]
+        : [
+            for (final k in _kinds)
+              if (c.scope == FamilyScope.parent || k != 'payment_recorded') k,
+          ];
+    Object? body;
+    try {
+      body = jsonDecode(req.body);
+    } catch (_) {}
+    final raw = body is Map ? body['mutedKinds'] : null;
+    final muted = raw is List ? [for (final k in raw) k] : null;
+    if (muted == null ||
+        muted.any((k) => k is! String || !available.contains(k)) ||
+        muted.toSet().length != muted.length) {
+      return _error(400, 'validation_failed', 'Bad mutedKinds');
+    }
+    final out = {
+      'mutedKinds': [
+        for (final k in available)
+          if (muted.contains(k)) k,
+      ],
+      'available': available,
+    };
+    c.bodies[key] = out;
+    return _json(out, 200);
+  }
 
   http.Response _redeem(http.Request req) {
     Object? body;

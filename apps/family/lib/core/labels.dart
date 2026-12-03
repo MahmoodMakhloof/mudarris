@@ -155,3 +155,23 @@ String gradeLabel(String key) => switch (key) {
   '3rd_secondary' => 'الصف الثالث الثانوي',
   _ => genericUnknown,
 };
+
+// Notifications inbox, seen marks and per-key mute (Task 14).
+const inboxEmpty = 'لا توجد إشعارات';
+const inboxLoadMore = 'عرض المزيد';
+const inboxPrefsTooltip = 'إعدادات الإشعارات';
+const inboxPickKey = 'اختر الكود';
+const inboxNew = 'جديد';
+const prefsTitle = 'إعدادات الإشعارات';
+const prefsHint = 'اختر الإشعارات اللي توصلك على هذا الكود.';
+const prefsSaveFailed = 'تعذر الحفظ. حاول مرة أخرى.';
+
+String notificationKindLabel(String wire) => switch (wire) {
+  'attendance_present' => 'تسجيل الحضور',
+  'attendance_absent' => 'تسجيل الغياب',
+  'homework' => 'الواجب',
+  'payment_recorded' => 'المدفوعات',
+  'exam_result' => 'نتائج الامتحانات',
+  'daily_summary' => 'الملخص اليومي',
+  _ => genericUnknown,
+};

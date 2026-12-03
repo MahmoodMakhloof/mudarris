@@ -79,4 +79,29 @@ void main() {
       expect(lan.challenges, hasLength(10));
     },
   );
+
+  test('PUT notification-preferences stores the list; GET and the request body show it',
+      () async {
+    final code = fake.issueCode(FamilyScope.student);
+    final t = await redeem(code);
+    final first = await api.prefs(t);
+    expect(first.mutedKinds, isEmpty);
+    expect(
+      first.available,
+      isNot(contains(FamilyNotificationKind.paymentRecorded)),
+    );
+    final put = await api.setPrefs(t, [FamilyNotificationKind.homework]);
+    expect(put.mutedKinds, [FamilyNotificationKind.homework]);
+    expect(fake.requests.last.body, '{"mutedKinds":["homework"]}');
+    final again = await api.get(t, '/family/notification-preferences');
+    expect(again.body!['mutedKinds'], ['homework']);
+  });
+
+  test('POST seen records its body and answers 204', () async {
+    final code = fake.issueCode(FamilyScope.parent);
+    final t = await redeem(code);
+    await api.seen(t, 'n-1');
+    expect(fake.requests.last.method, 'POST');
+    expect(fake.requests.last.body, '{"upTo":"n-1"}');
+  });
 }
