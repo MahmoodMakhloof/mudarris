@@ -10,6 +10,11 @@ import 'money_labels.dart';
 import 'money_support.dart';
 import 'reopen_dialog.dart';
 
+/// Shown when a cancel was queued for an invoice that has collected money: the
+/// server may refuse it, so it must not read as done.
+const kCancelPaidQueuedToast =
+    'اتبعت الطلب، وممكن السيرفر يرفضه لو الفاتورة عليها مدفوعات';
+
 enum InvoiceAction { reopen, applyCredit, adjust, cancel, uncancel }
 
 String invoiceActionLabel(InvoiceAction a) => switch (a) {
@@ -147,7 +152,12 @@ Future<void> runInvoiceAction(
       if (!sure || !context.mounted) return;
       try {
         await money.cancelInvoice(studentId: row.studentId, month: row.month);
-        if (context.mounted) _toast(context, 'تم تسجيل الإلغاء');
+        if (context.mounted) {
+          _toast(
+            context,
+            paid.piastres > 0 ? kCancelPaidQueuedToast : 'تم تسجيل الإلغاء',
+          );
+        }
       } on Object catch (e) {
         if (context.mounted) _toast(context, moneyErrorAr(e));
       }

@@ -279,6 +279,9 @@ void main() {
         await tester.tap(find.byKey(const Key('confirmYes')));
         await tester.pumpAndSettle();
         expect(money.invoiceCalls.single, 'cancel:$_s1:2026-12:');
+        // Queued, not done: the server refuses to cancel a paid invoice.
+        expect(find.text('تم تسجيل الإلغاء'), findsNothing);
+        expect(find.text(kCancelPaidQueuedToast), findsOneWidget);
       },
     );
 
@@ -291,6 +294,7 @@ void main() {
         await tester.tap(find.byKey(const Key('confirmYes')));
         await tester.pumpAndSettle();
         expect(money.invoiceCalls.single, startsWith('cancel:'));
+        expect(find.text('تم تسجيل الإلغاء'), findsOneWidget);
       },
     );
 

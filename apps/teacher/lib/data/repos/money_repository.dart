@@ -36,6 +36,11 @@ class CollectInputError implements Exception {
   String toString() => 'CollectInputError($field: $message)';
 }
 
+/// A credit command for the student is still waiting to be sent: a second one
+/// would race the balance (a double refund).
+const kCreditAlreadyQueuedMessage =
+    'فيه طلب رصيد لنفس الطالب لسه متبعتش. استنى لما يتبعت وبعدين جرّب تاني';
+
 const kAmountInvalidMessage =
     'اكتب مبلغًا صحيحًا (جنيه، رقمين عشريين بحد أقصى)';
 const kAmountZeroMessage = 'المبلغ لازم يكون أكبر من صفر';
@@ -789,6 +794,21 @@ class MoneyRepository implements MoneyAccess {
     };
   });
 
+  /// Whether a [type] (`credit.apply` / `credit.refund`) for [studentId] is still
+  /// in the outbox (not yet acknowledged).
+  Future<bool> hasPendingCredit(String studentId, String type) async {
+    for (final e in await _outbox.pending()) {
+      if (e.type == type && e.payloadMap['studentId'] == studentId) return true;
+    }
+    return false;
+  }
+
+  Future<void> _refuseDoubleCredit(String studentId, String type) async {
+    if (await hasPendingCredit(studentId, type)) {
+      throw const CollectInputError('amount', kCreditAlreadyQueuedMessage);
+    }
+  }
+
   @override
   Future<void> applyCredit({
     required String studentId,
@@ -798,6 +818,7 @@ class MoneyRepository implements MoneyAccess {
     final sid = _studentUuid(studentId);
     final money = parseAmountInput(amount);
     await _checkMonth(month);
+    await _refuseDoubleCredit(sid, 'credit.apply');
     await _outbox.enqueue('credit.apply', {
       'studentId': sid,
       'month': month,
@@ -818,6 +839,7 @@ class MoneyRepository implements MoneyAccess {
     if (n.length > 500) {
       throw const CollectInputError('note', 'الملاحظة أطول من 500 حرف');
     }
+    await _refuseDoubleCredit(sid, 'credit.refund');
     await _outbox.enqueue('credit.refund', {
       'studentId': sid,
       'amount': money.toWire(),

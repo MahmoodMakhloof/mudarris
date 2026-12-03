@@ -434,7 +434,7 @@ void main() {
         'amount': '20.00',
         'note': 'كاش',
       });
-      await repo.refundCredit(studentId: _s1, amount: '20', note: '');
+      await repo.refundCredit(studentId: _s2, amount: '20', note: '');
       expect((await last()).containsKey('note'), isFalse);
       await expectNothingEnqueued(
         () => repo.refundCredit(studentId: _s1, amount: '20', note: 'ا' * 501),
@@ -443,6 +443,40 @@ void main() {
         () => repo.refundCredit(studentId: _s1, amount: '0'),
       );
     });
+
+    test(
+      'a second credit.refund for a student with one queued is refused',
+      () async {
+        await repo.refundCredit(studentId: _s1, amount: '20');
+        await expectNothingEnqueued(
+          () => repo.refundCredit(studentId: _s1, amount: '20'),
+        );
+        await expectNothingEnqueued(
+          () => repo.refundCredit(studentId: _s1, amount: '5'),
+        );
+        expect(await repo.hasPendingCredit(_s1, 'credit.refund'), isTrue);
+        // another student, and the other command type, are unaffected
+        await repo.refundCredit(studentId: _s2, amount: '20');
+        await repo.applyCredit(studentId: _s1, month: '2026-12', amount: '5');
+        // once the queued one is gone (acked), a new refund is allowed again
+        await db.delete(LocalTables.outbox);
+        expect(await repo.hasPendingCredit(_s1, 'credit.refund'), isFalse);
+        await repo.refundCredit(studentId: _s1, amount: '20');
+      },
+    );
+
+    test(
+      'a second credit.apply for a student with one queued is refused',
+      () async {
+        await repo.applyCredit(studentId: _s1, month: '2026-12', amount: '5');
+        await expectNothingEnqueued(
+          () => repo.applyCredit(studentId: _s1, month: '2026-12', amount: '5'),
+        );
+        await expectNothingEnqueued(
+          () => repo.applyCredit(studentId: _s1, month: '2026-11', amount: '5'),
+        );
+      },
+    );
 
     test('watchCredits reads the student_credits feed rows', () async {
       await put('student_credits', _s1, {'studentId': _s1, 'balance': '75.00'});
