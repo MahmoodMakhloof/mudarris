@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
@@ -17,6 +18,8 @@ import '../features/code_entry/redeem_cubit.dart';
 import '../features/notifications/unseen_totals.dart';
 import '../features/shell/shell_cubit.dart';
 import '../platform/device_name.dart';
+import '../platform/push.dart';
+import '../platform/push_platform.dart';
 import 'env.dart';
 import 'router.dart';
 
@@ -33,6 +36,9 @@ Future<void> configureDependencies({
   Future<String?> Function()? deviceName,
   UrlOpener? urlOpener,
   PaperImageLoader? paperImages,
+  FirebaseFacade? firebase,
+  LocalNotifier? localNotifier,
+  FirebaseConfig? pushConfig,
 }) async {
   if (getIt.isRegistered<GoRouter>()) return;
   final kv = secureKv ?? FlutterSecureKv();
@@ -47,13 +53,26 @@ Future<void> configureDependencies({
   );
   final keyring = KeyringStore(db, kv);
   final groups = ChildGroups(db);
-  const push = NoopPushRegistrar();
   final reads = FamilyReadRepository(
     api: api,
     keyring: keyring,
     cache: EtagCache(db),
   );
   final visible = VisibleRoutes();
+  // Optional FCM: with no defines `init()` is a no-op and Firebase never runs.
+  final push = FamilyPush(
+    firebase: firebase ?? PlatformFirebase(),
+    local: localNotifier ?? PlatformLocalNotifier(),
+    keyring: keyring,
+    api: api,
+    reads: reads,
+    visible: visible,
+    db: db,
+    config: pushConfig ?? FirebaseConfig.fromEnv(),
+    isForeground: () =>
+        WidgetsBinding.instance.lifecycleState == null ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+  );
   final notice = RecoveryNotice(opened);
   await notice.init();
 
@@ -65,6 +84,7 @@ Future<void> configureDependencies({
     ..registerSingleton<FamilyApi>(api)
     ..registerSingleton<KeyringStore>(keyring)
     ..registerSingleton<ChildGroups>(groups)
+    ..registerSingleton<FamilyPush>(push, dispose: (p) => p.dispose())
     ..registerSingleton<PushRegistrar>(push)
     ..registerSingleton<FamilyReadRepository>(reads)
     ..registerSingleton<UrlOpener>(urlOpener ?? const UrlLauncherOpener())
@@ -93,6 +113,8 @@ Future<void> configureDependencies({
           ShellCubit(groups: groups, keyring: keyring, reads: reads, api: api),
     )
     ..registerSingleton<GoRouter>(buildRouter());
+  final router = getIt<GoRouter>();
+  push.onLink = (l) => router.push(l.location, extra: l.extra);
 }
 
 /// Test helper: forget every registration.

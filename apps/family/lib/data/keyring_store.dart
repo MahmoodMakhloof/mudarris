@@ -166,6 +166,15 @@ class KeyringStore {
     }
   }
 
+  /// Marks [entryId]'s push registration as done (false: to be redone).
+  Future<void> setPushRegistered(String entryId, {bool value = true}) =>
+      _db.update(
+        'keys',
+        {'push_registered': value ? 1 : 0},
+        where: 'entry_id = ?',
+        whereArgs: [entryId],
+      );
+
   /// Null when there is no token. A storage error propagates.
   Future<String?> token(String entryId) => _kv.read(tokenKey(entryId));
 
