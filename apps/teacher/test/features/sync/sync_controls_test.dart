@@ -19,11 +19,7 @@ void main() {
     db = await FfiDbOpener().open('t1');
     final specs = {
       for (final t in ['payment.record', 'student.patch'])
-        t: CommandSpec(
-          type: t,
-          labelAr: t,
-          applyLocal: (tx, p, id) async {},
-        ),
+        t: CommandSpec(type: t, labelAr: t, applyLocal: (tx, p, id) async {}),
     };
     outbox = Outbox(db, specs: specs);
     calls = [];
@@ -46,13 +42,12 @@ void main() {
 
   tearDown(() => db.close());
 
-  Future<void> quarantine(String id) =>
-      db.update(
-        LocalTables.outbox,
-        {'quarantined': 1, 'last_error': 'validation_failed'},
-        where: 'command_id = ?',
-        whereArgs: [id],
-      );
+  Future<void> quarantine(String id) => db.update(
+    LocalTables.outbox,
+    {'quarantined': 1, 'last_error': 'validation_failed'},
+    where: 'command_id = ?',
+    whereArgs: [id],
+  );
 
   test('retryQuarantined releases the command, then syncs', () async {
     final id = await outbox.enqueue('payment.record', {'amount': '10.00'});
@@ -67,19 +62,22 @@ void main() {
     expect(row['last_error'], isNull);
   });
 
-  test('the snapshot lists a quarantined payment first, keeps send order', () async {
-    final a = await outbox.enqueue('student.patch', {'n': 1});
-    final b = await outbox.enqueue('student.patch', {'n': 2});
-    final p = await outbox.enqueue('payment.record', {'amount': '5.00'});
-    final ok = await outbox.enqueue('student.patch', {'n': 3});
-    await quarantine(a);
-    await quarantine(b);
-    await quarantine(p);
+  test(
+    'the snapshot lists a quarantined payment first, keeps send order',
+    () async {
+      final a = await outbox.enqueue('student.patch', {'n': 1});
+      final b = await outbox.enqueue('student.patch', {'n': 2});
+      final p = await outbox.enqueue('payment.record', {'amount': '5.00'});
+      final ok = await outbox.enqueue('student.patch', {'n': 3});
+      await quarantine(a);
+      await quarantine(b);
+      await quarantine(p);
 
-    final s = await controls.snapshot();
-    expect(s.quarantined.map((c) => c.commandId), [p, a, b]);
-    expect(s.pending.map((c) => c.commandId), [ok]);
-  });
+      final s = await controls.snapshot();
+      expect(s.quarantined.map((c) => c.commandId), [p, a, b]);
+      expect(s.pending.map((c) => c.commandId), [ok]);
+    },
+  );
 
   test('acknowledge hides the log entry and refreshes the status', () async {
     await db.insert(LocalTables.commandLog, {
@@ -101,7 +99,9 @@ void main() {
       'acknowledged': 0,
     });
     var s = await controls.snapshot();
-    expect(s.log.map((l) => l.commandId), ['c1'], reason: 'dropped is audit only');
+    expect(s.log.map((l) => l.commandId), [
+      'c1',
+    ], reason: 'dropped is audit only');
     expect(s.log.single.code, 'forbidden');
 
     await controls.acknowledge('c1');
@@ -109,6 +109,29 @@ void main() {
     expect(s.log, isEmpty);
     expect(calls, ['refresh']);
   });
+
+  test(
+    'A-I3: a rejected payment row carries student, month and amount',
+    () async {
+      await db.insert('students', {
+        'id': 's1',
+        'data': '{"name":"منى أحمد"}',
+        'pending': 0,
+      });
+      await db.insert(LocalTables.commandLog, {
+        'command_id': 'p1',
+        'type': 'payment.record',
+        'payload':
+            '{"studentId":"s1","month":"2026-12","amount":"250.00","method":"cash"}',
+        'status': 'rejected',
+        'code': 'validation_failed',
+        'at': 5,
+        'acknowledged': 0,
+      });
+      final s = await controls.snapshot();
+      expect(s.log.single.detail, 'منى أحمد - ديسمبر 2026 - 250 ج.م');
+    },
+  );
 
   test('the snapshot carries the last pull time', () async {
     final at = DateTime(2026, 12, 2, 10);

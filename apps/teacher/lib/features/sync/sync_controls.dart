@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:mudarris_api/mudarris_api.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../../data/db/tables.dart';
 import '../../data/sync/outbox.dart';
 import '../../data/sync/sync_engine.dart';
+import '../money/money_labels.dart';
 
 /// One command in the outbox, as the sync status page shows it.
 class QueuedCommand {
@@ -14,6 +17,7 @@ class QueuedCommand {
     required this.createdAt,
     this.attempts = 0,
     this.lastError,
+    this.detail,
   });
 
   final String commandId;
@@ -21,6 +25,9 @@ class QueuedCommand {
   final DateTime createdAt;
   final int attempts;
   final String? lastError;
+
+  /// For a `payment.*` command: `student - month - amount` (null when unreadable).
+  final String? detail;
 }
 
 /// A rejected or expired command kept in `command_log` until acknowledged.
@@ -31,10 +38,15 @@ class CommandLogEntry {
     required this.status,
     required this.code,
     required this.at,
+    this.detail,
   });
 
   final String commandId;
   final String type;
+
+  /// For a `payment.*` command: `student - month - amount`, read from the stored
+  /// payload, so a refused payment is never an anonymous line (A-I3).
+  final String? detail;
 
   /// `rejected` or `expired`.
   final String status;
@@ -126,6 +138,7 @@ class DbSyncControls implements SyncControls {
         createdAt: e.createdAt,
         attempts: e.attempts,
         lastError: e.lastError,
+        detail: await _paymentDetail(e.type, e.payload),
       );
       (e.quarantined ? parked : queued).add(c);
     }
@@ -162,10 +175,47 @@ class DbSyncControls implements SyncControls {
             at: r['at'] == null
                 ? null
                 : DateTime.fromMillisecondsSinceEpoch(r['at']! as int),
+            detail: await _paymentDetail(
+              (r['type'] as String?) ?? '',
+              (r['payload'] as String?) ?? '',
+            ),
           ),
       ],
       lastPullAt: ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms),
     );
+  }
+
+  /// `student - month - amount` of a `payment.*` payload (student looked up in the
+  /// local table; falls back to a generic word when it is gone).
+  Future<String?> _paymentDetail(String type, String payload) async {
+    if (!type.startsWith('payment.')) return null;
+    try {
+      final p = (jsonDecode(payload) as Map).cast<String, dynamic>();
+      final parts = <String>[];
+      final sid = p['studentId'];
+      if (sid is String) {
+        final rows = await _db.query(
+          'students',
+          columns: ['data'],
+          where: 'id = ?',
+          whereArgs: [sid],
+          limit: 1,
+        );
+        String? name;
+        if (rows.isNotEmpty) {
+          final d = jsonDecode(rows.first['data']! as String);
+          if (d is Map && d['name'] is String) name = d['name'] as String;
+        }
+        parts.add(name ?? 'طالب غير معروف');
+      }
+      final month = p['month'];
+      if (month is String) parts.add(monthLabelAr(month));
+      final amount = p['amount'];
+      if (amount is String) parts.add(egp(Money.parse(amount)));
+      return parts.isEmpty ? null : parts.join(' - ');
+    } on Object {
+      return null;
+    }
   }
 
   @override

@@ -72,6 +72,22 @@ class SqlSessionOutbox implements SessionOutbox {
       where: 'key LIKE ?',
       whereArgs: ['photo_gate:%'],
     );
+    // The dropped commands' `pending = 1` projections and local rewrites live in the
+    // feed tables: wipe them with the cursor (the `FeedApplier` reset), so a login by
+    // the same user pulls the server's values only (A-I1).
+    for (final t in kFeedTableNames) {
+      await tx.delete(t);
+    }
+    await tx.delete(LocalTables.ackedCommands);
+    await tx.delete(
+      LocalTables.syncState,
+      where: 'key IN (?, ?, ?)',
+      whereArgs: [
+        SyncStateKeys.cursor,
+        SyncStateKeys.permsKey,
+        SyncStateKeys.lastPullAt,
+      ],
+    );
     return tx.delete(LocalTables.outbox);
   });
 }

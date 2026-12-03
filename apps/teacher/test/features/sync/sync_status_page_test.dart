@@ -104,7 +104,7 @@ void main() {
         tester,
         SyncSnapshot(
           status: status(),
-          log: [rejected('c1', 'payment.record', 'forbidden')],
+          log: [rejected('c1', 'student.patch', 'forbidden')],
         ),
       );
       await tester.tap(find.text('تم'));
@@ -112,6 +112,52 @@ void main() {
       expect(c.calls, ['ack:c1']);
       expect(find.text('ليس لديك صلاحية لهذه العملية'), findsNothing);
     });
+
+    testWidgets(
+      'A-I3: a refused payment shows student, month and amount, and "تم" asks first',
+      (tester) async {
+        final c = await pumpPage(
+          tester,
+          SyncSnapshot(
+            status: status(),
+            log: [
+              CommandLogEntry(
+                commandId: 'p1',
+                type: 'payment.record',
+                status: 'rejected',
+                code: 'validation_failed',
+                at: _t0,
+                detail: 'منى أحمد - ديسمبر 2026 - 250 ج.م',
+              ),
+            ],
+          ),
+        );
+        expect(find.byKey(const Key('detail-p1')), findsOneWidget);
+        expect(
+          find.text('منى أحمد - ديسمبر 2026 - 250 ج.م'),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.text('تم'));
+        await tester.pumpAndSettle();
+        expect(c.calls, isEmpty, reason: 'not dismissed before confirming');
+        expect(
+          find.textContaining('منى أحمد - ديسمبر 2026 - 250 ج.م'),
+          findsNWidgets(2),
+          reason: 'the dialog repeats the details',
+        );
+        await tester.tap(find.byKey(const Key('keepRejected')));
+        await tester.pumpAndSettle();
+        expect(c.calls, isEmpty);
+        expect(find.byKey(const Key('detail-p1')), findsOneWidget);
+
+        await tester.tap(find.text('تم'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('dismissRejected')));
+        await tester.pumpAndSettle();
+        expect(c.calls, ['ack:p1']);
+      },
+    );
 
     testWidgets('an expired command says so', (tester) async {
       await pumpPage(
@@ -201,7 +247,10 @@ void main() {
 
     testWidgets('stuck photos are counted', (tester) async {
       await pumpPage(tester, SyncSnapshot(status: status(stuckPhotos: 3)));
-      expect(find.textContaining('عمليات بانتظار رفع الصور: 3'), findsOneWidget);
+      expect(
+        find.textContaining('عمليات بانتظار رفع الصور: 3'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('quiet when everything is fine', (tester) async {
@@ -295,7 +344,10 @@ void main() {
         ),
       );
       expect(find.textContaining('SocketException'), findsNothing);
-      expect(find.text('تعذّر إرسال هذه العملية. حاول مرة أخرى.'), findsOneWidget);
+      expect(
+        find.text('تعذّر إرسال هذه العملية. حاول مرة أخرى.'),
+        findsOneWidget,
+      );
       expect(find.text('ليس لديك صلاحية لهذه العملية'), findsOneWidget);
     });
 

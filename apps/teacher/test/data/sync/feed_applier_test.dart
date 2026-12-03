@@ -429,6 +429,145 @@ void main() {
     );
   });
 
+  test(
+    'A-I2: a failed pull during a reset leaves the local rows in place',
+    () async {
+      final sid = h.fake.seedEntity('students', {'id': newId(), 'name': 'a'});
+      await applier.pullAll();
+      final cursorBefore = await applier.cursor();
+      final scripted = ScriptedApi()..script.add(NetworkException('offline'));
+      final a = FeedApplier(db: h.db, api: scripted, outbox: h.outbox);
+      await expectLater(a.resetAndPull(), throwsA(isA<NetworkException>()));
+      expect(await student(sid), isNotNull, reason: 'still visible offline');
+      expect(await a.cursor(), cursorBefore);
+    },
+  );
+
+  test(
+    'A-I2: a reset is fetched first, then swapped in one go (multi-page)',
+    () async {
+      h.fake.seedEntity('students', {'id': newId(), 'name': 'old'});
+      await applier.pullAll();
+      final b = newId();
+      final c = newId();
+      final scripted = ScriptedApi()
+        ..script.addAll([
+          page(
+            [
+              up(1, 'students', b, {'id': b, 'name': 'b'}),
+            ],
+            next: 1,
+            hasMore: true,
+          ),
+          NetworkException('dropped mid-way'),
+        ]);
+      final a = FeedApplier(db: h.db, api: scripted, outbox: h.outbox);
+      await expectLater(a.resetAndPull(), throwsA(isA<NetworkException>()));
+      expect((await h.db.query('students')), hasLength(1));
+      expect(await student(b), isNull, reason: 'nothing swapped in half way');
+      scripted.script.addAll([
+        page(
+          [
+            up(1, 'students', b, {'id': b, 'name': 'b'}),
+          ],
+          next: 1,
+          hasMore: true,
+        ),
+        page([
+          up(2, 'students', c, {'id': c, 'name': 'c'}),
+        ], next: 2),
+      ]);
+      final r = await a.resetAndPull();
+      expect(r.reset, isTrue);
+      expect(r.pages, 2);
+      expect((await h.db.query('students')).map((e) => e['id']).toSet(), {
+        b,
+        c,
+      });
+      expect(await a.cursor(), 2);
+    },
+  );
+
+  test(
+    'A-I4: a throwing applyLocal on re-projection is isolated and quarantined',
+    () async {
+      var boom = false;
+      final specs = {
+        ...feedSpecs(),
+        'student.patch': CommandSpec(
+          type: 'student.patch',
+          labelAr: 'تعديل طالب',
+          applyLocal: (tx, p, id) async {
+            if (boom) throw StateError('stale payload shape');
+          },
+        ),
+      };
+      final h2 = await Harness.create(specs: specs);
+      addTearDown(h2.db.close);
+      final a = FeedApplier(db: h2.db, api: h2.api, outbox: h2.outbox);
+      final bad = await h2.outbox.enqueue('student.patch', {
+        'id': 'x',
+        'fields': {},
+      });
+      final sid = newId();
+      final good = await h2.outbox.enqueue('student.create', {
+        'id': sid,
+        'cardCode': 'ABCDEFGH',
+        'name': 'ok',
+      });
+      h2.fake.seedEntity('students', {'id': newId(), 'name': 'server'});
+      boom = true;
+      final r = await a.pullAll();
+      expect(r.cursor, h2.fake.sync.head, reason: 'the cursor still advanced');
+      expect(await a.cursor(), h2.fake.sync.head);
+      final rows = await h2.db.query(LocalTables.outbox, orderBy: 'seq');
+      final byId = {for (final e in rows) e['command_id']: e};
+      expect(byId[bad]!['quarantined'], 1, reason: 'surfaced, not silent');
+      expect(byId[good]!['quarantined'], 0);
+      expect(
+        (await h2.db.query(
+          'students',
+          where: 'id = ?',
+          whereArgs: [sid],
+        )).single['pending'],
+        1,
+        reason: 'the other command is still projected',
+      );
+      // The next page no longer trips over it.
+      h2.fake.seedEntity('students', {'id': newId(), 'name': 'later'});
+      await a.pullAll();
+      expect(await a.cursor(), h2.fake.sync.head);
+    },
+  );
+
+  test(
+    'A-I1: a forced logout drop wipes the dropped commands projections and the cursor',
+    () async {
+      h.fake.seedEntity('students', {'id': newId(), 'name': 'server'});
+      await applier.pullAll();
+      final sid = newId();
+      await h.outbox.enqueue('student.create', {
+        'id': sid,
+        'cardCode': 'ABCDEFGH',
+        'name': 'phantom',
+      });
+      final pay = await h.outbox.enqueue('payment.record', {'amount': '5.00'});
+      expect((await h.db.query('payment_events')).single['id'], pay);
+      expect(await applier.cursor(), greaterThan(0));
+
+      expect(await h.outbox.dropAllForLogout(h.fake.now), 2);
+
+      expect(await h.db.query('payment_events'), isEmpty);
+      expect(await student(sid), isNull);
+      expect(await applier.cursor(), 0);
+      // The same user signs back in: only the server's values come back.
+      await applier.pullAll();
+      expect(await h.db.query('payment_events'), isEmpty);
+      expect(await student(sid), isNull);
+      expect(await h.db.query('students'), hasLength(1));
+    },
+  );
+
   test('pullAll calls share one run at a time', () async {
     h.fake.seedEntity('students', {'id': newId(), 'name': 'a'});
     final rs = await Future.wait([applier.pullAll(), applier.pullAll()]);

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
+import '../../core/md_confirm.dart';
 import 'settings_widgets.dart';
 
 /// What the LAN secret page needs; [ExamFilesLanSecretSource] is the real one.
@@ -19,7 +20,8 @@ class ExamFilesLanSecretSource implements LanSecretSource {
   final ExamFilesApi _api;
 
   @override
-  Future<int> currentVersion() async => (await _api.lanSecret()).current.version;
+  Future<int> currentVersion() async =>
+      (await _api.lanSecret()).current.version;
 
   @override
   Future<int> rotate() async => (await _api.rotateLanSecret()).current.version;
@@ -67,21 +69,12 @@ class _LanExamSettingsPageState extends State<LanExamSettingsPage> {
   Future<void> _rotate() async {
     final s = widget.source;
     if (s == null) return;
-    final ok = await showMdDialog<bool>(
+    final ok = await showMdConfirm(
       context,
       title: 'تغيير سر الشبكة',
-      body: 'هيتم إنشاء سر جديد لشبكة الامتحانات المحلية. لو في امتحان شغّال على الشبكة، خلّصه الأول.',
-      actions: [
-        MdButton(
-          label: 'إلغاء',
-          kind: MdButtonKind.ghost,
-          onPressed: () => Navigator.of(context, rootNavigator: true).pop(false),
-        ),
-        MdButton(
-          label: 'تغيير السر',
-          onPressed: () => Navigator.of(context, rootNavigator: true).pop(true),
-        ),
-      ],
+      body:
+          'هيتم إنشاء سر جديد لشبكة الامتحانات المحلية. لو في امتحان شغّال على الشبكة، خلّصه الأول.',
+      confirmLabel: 'تغيير السر',
     );
     if (ok != true || !mounted) return;
     setState(() {

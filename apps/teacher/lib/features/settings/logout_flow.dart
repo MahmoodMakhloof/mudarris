@@ -6,6 +6,7 @@ import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_kit/mudarris_kit.dart';
 
+import '../../core/md_confirm.dart';
 import '../../data/session/session_outbox.dart';
 import '../../data/sync/command_specs.dart';
 import '../auth/auth_cubit.dart';
@@ -15,8 +16,9 @@ const kForceWord = 'حذف';
 
 bool _sameCommands(List<PendingCommand> a, List<PendingCommand> b) =>
     a.length == b.length &&
-    [for (var i = 0; i < a.length; i++) a[i].commandId == b[i].commandId]
-        .every((x) => x);
+    [
+      for (var i = 0; i < a.length; i++) a[i].commandId == b[i].commandId,
+    ].every((x) => x);
 
 /// Logout for every signed-in role (ruling P3-LOGOUT). With unsent commands it
 /// runs the typed-confirmation force logout (P3-6, P3-22): list, typed word,
@@ -39,25 +41,16 @@ Future<void> showLogoutFlow(BuildContext context) async {
       builder: (_) => _DroppedListDialog(entries: entries),
     );
     if (typed != true || !context.mounted) return;
-    final sure = await showMdDialog<bool>(
+    final sure = await showMdConfirm(
       context,
       title: 'تأكيد أخير',
       body:
           'هيتم حذف ${entries.length} عملية نهائيًا وتسجيل الخروج. مفيش رجوع في ده.',
-      actions: [
-        MdButton(
-          key: const Key('forceBack'),
-          label: 'رجوع',
-          kind: MdButtonKind.ghost,
-          onPressed: () => Navigator.of(context, rootNavigator: true).pop(false),
-        ),
-        MdButton(
-          key: const Key('forceFinal'),
-          label: 'احذف وسجّل الخروج',
-          kind: MdButtonKind.danger,
-          onPressed: () => Navigator.of(context, rootNavigator: true).pop(true),
-        ),
-      ],
+      cancelLabel: 'رجوع',
+      cancelKey: const Key('forceBack'),
+      confirmLabel: 'احذف وسجّل الخروج',
+      confirmKind: MdButtonKind.danger,
+      confirmKey: const Key('forceFinal'),
     );
     if (sure != true) return;
     // The outbox may have changed while the dialogs were open.
@@ -143,7 +136,10 @@ class _DroppedListDialogState extends State<_DroppedListDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('عمليات لم تُرسل بعد', style: MdType.titleL.copyWith(color: c.text)),
+          Text(
+            'عمليات لم تُرسل بعد',
+            style: MdType.titleL.copyWith(color: c.text),
+          ),
           const SizedBox(height: MdSpace.s2),
           Text(
             'فيه ${widget.entries.length} عملية لسه ما اتبعتتش للسيرفر. لو سجّلت الخروج دلوقتي هتتحذف ومش هتتسجل.',
@@ -158,7 +154,9 @@ class _DroppedListDialogState extends State<_DroppedListDialog> {
                 children: [
                   for (final e in ordered)
                     Padding(
-                      padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s1),
+                      padding: const EdgeInsetsDirectional.only(
+                        bottom: MdSpace.s1,
+                      ),
                       child: Text(
                         _lineOf(e),
                         style: e.type == 'payment.record'
@@ -190,7 +188,8 @@ class _DroppedListDialogState extends State<_DroppedListDialog> {
                 key: const Key('forceCancel'),
                 label: 'إلغاء',
                 kind: MdButtonKind.ghost,
-                onPressed: () => Navigator.of(context, rootNavigator: true).pop(false),
+                onPressed: () =>
+                    Navigator.of(context, rootNavigator: true).pop(false),
               ),
               MdButton(
                 key: const Key('forceContinue'),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
+import '../../core/md_confirm.dart';
 import '../../data/repos/profile_repository.dart';
 import 'settings_widgets.dart';
 
@@ -110,23 +111,13 @@ class _LinksPageState extends State<LinksPage> {
       return;
     }
     setState(() => _slugError = null);
-    final ok = await showMdDialog<bool>(
+    final ok = await showMdConfirm(
       context,
       title: 'تغيير الرابط العام',
       body:
           'الرابط الجديد: mudarris.online/$slug\n'
           'الرابط القديم هيفضل يحوّل للرابط الجديد لمدة 90 يوم.',
-      actions: [
-        MdButton(
-          label: 'إلغاء',
-          kind: MdButtonKind.ghost,
-          onPressed: () => Navigator.of(context, rootNavigator: true).pop(false),
-        ),
-        MdButton(
-          label: 'تأكيد التغيير',
-          onPressed: () => Navigator.of(context, rootNavigator: true).pop(true),
-        ),
-      ],
+      confirmLabel: 'تأكيد التغيير',
     );
     if (ok != true || !mounted) return;
     setState(() => _slugBusy = true);
