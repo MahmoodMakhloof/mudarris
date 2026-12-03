@@ -77,9 +77,10 @@ class _KeysPageState extends State<KeysPage> {
       }
       return;
     }
-    await _load();
+    // The dropped event reloads the list; only the empty check is needed here.
+    final left = await getIt<KeyringStore>().entries();
     if (!mounted) return;
-    if (_rows!.isEmpty) context.go('/welcome');
+    if (left.isEmpty) context.go('/welcome');
   }
 
   @override

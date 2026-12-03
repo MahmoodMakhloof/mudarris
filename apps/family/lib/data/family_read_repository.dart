@@ -278,7 +278,7 @@ class FamilyReadRepository {
 
   /// The user removes one key (settings). Best effort `DELETE
   /// /family/push-token` with that key's token (P4-3: any failure is ignored,
-  /// never retried), then the same local cleanup as a 401 drop: token, cache
+  /// never retried) fired after the same local cleanup as a 401 drop: token, cache
   /// rows, push registration, LAN credentials and the child group when it
   /// empties. Watchers are not told "expired"; [dropped] still fires so the
   /// shell, inbox and unseen totals refresh.
@@ -289,12 +289,14 @@ class FamilyReadRepository {
     try {
       token = await _keyring.token(entryId);
     } catch (_) {}
-    if (token != null) {
-      try {
-        await _api.deletePushToken(token);
-      } catch (_) {}
-    }
+    // Local first: a slow or hanging network never holds the removal. The
+    // DELETE then goes out with the saved token, once, errors swallowed.
     await _drop(entry, expired: false);
+    if (token != null) {
+      unawaited(
+        _api.deletePushToken(token).then<void>((_) {}, onError: (_) {}),
+      );
+    }
   }
 
   /// Removes one key's local state (token, cache rows, LAN credentials) and

@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_api/testing.dart';
 import 'package:mudarris_family/app/app.dart';
@@ -9,6 +12,7 @@ import 'package:mudarris_family/core/labels.dart';
 import 'package:mudarris_family/data/child_groups.dart';
 import 'package:mudarris_family/data/db.dart';
 import 'package:mudarris_family/data/etag_cache.dart';
+import 'package:mudarris_family/data/family_read_repository.dart';
 import 'package:mudarris_family/data/keyring_store.dart';
 import 'package:mudarris_family/features/notifications/unseen_totals.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -73,6 +77,21 @@ Future<void> _tapKey(WidgetTester t, String key) async {
 
 Iterable<FakeFamilyRequest> _deletes(NotesBoot b) =>
     b.fake.requests.where((r) => r.method == 'DELETE');
+
+class _HangingDelete extends http.BaseClient {
+  _HangingDelete(this.inner);
+  final http.Client inner;
+  final hung = Completer<http.StreamedResponse>();
+  var deletes = 0;
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest r) {
+    if (r.method == 'DELETE') {
+      deletes++;
+      return hung.future;
+    }
+    return inner.send(r);
+  }
+}
 
 void main() {
   setUp(() async => resetDependencies());
@@ -166,6 +185,30 @@ void main() {
     expect(find.byKey(Key('key-remove-${gone.entryId}')), findsNothing);
     expect(find.byKey(Key('key-remove-${kept.entryId}')), findsOneWidget);
     expect(find.textContaining('انتهت صلاحية'), findsNothing);
+  });
+
+  testWidgets('a DELETE that never completes does not hold the removal; a '
+      'second remove sends no second DELETE', (t) async {
+    late _HangingDelete hang;
+    late NotesBoot b;
+    t.view.physicalSize = const Size(800, 3000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.runAsync(
+      () async => b = await bootNotes(
+        twoKeys(),
+        wrapClient: (c) => hang = _HangingDelete(c),
+      ),
+    );
+    final id = b.entries.first.entryId;
+    final reads = getIt<FamilyReadRepository>();
+    await t.runAsync(() async {
+      await reads.removeKey(id).timeout(const Duration(seconds: 2));
+      await reads.removeKey(id).timeout(const Duration(seconds: 2));
+    });
+    expect(await t.runAsync(() => getIt<KeyringStore>().byId(id)), isNull);
+    expect(await t.runAsync(() => getIt<KeyringStore>().token(id)), isNull);
+    expect(hang.deletes, 1);
   });
 
   testWidgets('a failing DELETE is ignored, never retried', (t) async {

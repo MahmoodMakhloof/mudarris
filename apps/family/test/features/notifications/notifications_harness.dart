@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:http/http.dart' as http;
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_api/testing.dart';
 import 'package:mudarris_family/app/di.dart';
@@ -64,8 +65,9 @@ Future<NotesBoot> bootNotes(
       Map<String, Object?> bodies,
     })
   >
-  specs,
-) async {
+  specs, {
+  http.Client Function(http.Client fake)? wrapClient,
+}) async {
   final fake = FakeFamilyApi();
   final codes = [
     for (var i = 0; i < specs.length; i++)
@@ -80,7 +82,7 @@ Future<NotesBoot> bootNotes(
   await configureDependencies(
     opener: FfiDbOpener(),
     secureKv: FakeSecureKv(),
-    httpClient: fake.client,
+    httpClient: wrapClient?.call(fake.client) ?? fake.client,
     apiBaseUrl: 'https://mudarris.online/api',
     deviceName: () async => null,
   );
