@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -5,8 +6,11 @@ import 'package:http/http.dart' as http;
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_api/testing.dart';
 import 'package:mudarris_teacher/data/db/tables.dart';
+import 'package:mudarris_teacher/data/sync/outbox.dart';
 import 'package:mudarris_teacher/features/exam_server/data/exam_beacon.dart';
 import 'package:mudarris_teacher/features/exam_server/data/exam_server.dart';
+import 'package:mudarris_teacher/features/exam_server/data/submission_sink.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import 'lan_env.dart' hide group;
 
@@ -670,6 +674,261 @@ void main() {
       },
     );
   });
+
+  group('review fixes', () {
+    Future<void> setExamStatus(String status) async {
+      final rows = await env.db.query('exams');
+      final data = (jsonDecode(rows.first['data']! as String) as Map)
+          .cast<String, dynamic>();
+      data['status'] = status;
+      await env.db.update('exams', {'data': jsonEncode(data)});
+    }
+
+    test('a repeated submit leaves exactly one final outbox row', () async {
+      await setUpEnv();
+      final t = await env.login(s1);
+      await env.post('/api/answer?s=$t', {
+        'questionId': q1,
+        'selectedOption': 1,
+      });
+      for (var i = 0; i < 3; i++) {
+        expect((await env.post('/api/submit?s=$t', {})).statusCode, 200);
+      }
+      final r = await env.submits();
+      expect(r.where((p) => p['status'] == 'submitted'), hasLength(1));
+    });
+
+    test('two concurrent submits leave one row', () async {
+      await setUpEnv();
+      final t = await env.login(s1);
+      await env.post('/api/answer?s=$t', {
+        'questionId': q1,
+        'selectedOption': 1,
+      });
+      final rs = await Future.wait([
+        env.post('/api/submit?s=$t', {}),
+        env.post('/api/submit?s=$t', {}),
+      ]);
+      expect(rs.map((r) => r.statusCode), [200, 200]);
+      expect(
+        (await env.submits()).where((p) => p['status'] == 'submitted'),
+        hasLength(1),
+      );
+    });
+
+    test('endExam does not resend finals that already went out', () async {
+      await setUpEnv();
+      final t = await env.login(s1);
+      await env.post('/api/submit?s=$t', {});
+      await env.server!.endExam();
+      expect(
+        (await env.submits()).where((p) => p['studentId'] == s1),
+        hasLength(1),
+      );
+    });
+
+    test(
+      'a changed late-grace answer adds a new revision, an identical one does not',
+      () async {
+        await setUpEnv();
+        final t = await env.login(s1);
+        await env.post('/api/answer?s=$t', {
+          'questionId': q1,
+          'selectedOption': 1,
+        });
+        env.clock.advance(const Duration(minutes: 46));
+        await env.server!.runTick();
+        final before = await env.submits();
+        expect(before.last['status'], 'timed_out');
+        // Within the grace: the same answer again changes nothing.
+        await env.post('/api/answer?s=$t', {
+          'questionId': q1,
+          'selectedOption': 1,
+        });
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect(await env.submits(), hasLength(before.length));
+        // A different one goes out as the next revision.
+        env.clock.advance(const Duration(seconds: 5));
+        await env.post('/api/answer?s=$t', {
+          'questionId': q1,
+          'selectedOption': 0,
+        });
+        List<Map<String, dynamic>> now = [];
+        for (var i = 0; i < 200; i++) {
+          now = await env.submits();
+          if (now.length > before.length) break;
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        expect(now, hasLength(before.length + 1));
+        expect(now.last['revision'], (before.last['revision'] as int) + 1);
+        expect(
+          (now.last['answers'] as List)
+              .cast<Map<String, dynamic>>()
+              .single['selectedOption'],
+          0,
+        );
+      },
+    );
+
+    test('the nonce is burnt by a junk response and by a bad body', () async {
+      await setUpEnv();
+      var nonce = await env.challenge();
+      final good = env.kioskBody(s1, nonce);
+      final junk = await env.post('/auth', {...good, 'response': 'zz'});
+      expect(junk.statusCode, 401);
+      expect((await env.post('/auth', good)).statusCode, 401);
+
+      nonce = await env.challenge();
+      final ok = env.kioskBody(s1, nonce);
+      final bad = await env.post('/auth', {...ok}..remove('deviceId'));
+      expect(bad.statusCode, 400);
+      expect((await env.post('/auth', ok)).statusCode, 401);
+    });
+
+    test('a locked-out IP still burns the nonce it sent', () async {
+      await setUpEnv();
+      final nonce = await env.challenge();
+      for (var i = 0; i < 5; i++) {
+        await env.post(
+          '/auth',
+          env.kioskBody(s1, await env.challenge(), response: 'a' * 64),
+        );
+      }
+      final good = env.kioskBody(s1, nonce);
+      expect((await env.post('/auth', good)).statusCode, 429);
+      env.clock.advance(const Duration(minutes: 11));
+      expect((await env.post('/auth', good)).statusCode, 401);
+    });
+
+    test('a flush that overlaps a new answer does not swallow it', () async {
+      env = await LanEnv.create();
+      final gate = GatedSink(env.db, env.outbox, env.clock.call);
+      final s = env.newServer(sink: gate);
+      await s.start(examId);
+      s.beginExam();
+      final t = await env.login(s1);
+      await env.post('/api/answer?s=$t', {
+        'questionId': q1,
+        'selectedOption': 1,
+      });
+      gate.hold = Completer<void>();
+      final flush = s.flushSnapshots();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await env.post('/api/answer?s=$t', {'questionId': q3, 'text': '5'});
+      gate.hold!.complete();
+      gate.hold = null;
+      await flush;
+      env.clock.advance(const Duration(seconds: 61));
+      await s.flushSnapshots();
+      final last = (await env.submits()).last;
+      expect((last['answers'] as List), hasLength(2));
+    });
+
+    test('with under a second left the exam is not timed out yet', () async {
+      await setUpEnv();
+      final t = await env.login(s1);
+      env.clock.advance(
+        const Duration(minutes: 45) - const Duration(milliseconds: 500),
+      );
+      await env.server!.runTick();
+      expect(await env.submits(), isEmpty);
+      expect(
+        (await env.post('/api/answer?s=$t', {
+          'questionId': q1,
+          'selectedOption': 1,
+        })).statusCode,
+        200,
+      );
+      env.clock.advance(const Duration(milliseconds: 600));
+      await env.server!.runTick();
+      expect((await env.submits()).last['status'], 'timed_out');
+    });
+
+    test(
+      'student routes refuse a stopped exam with 403 exam_not_running',
+      () async {
+        await setUpEnv();
+        final t = await env.login(s1);
+        await setExamStatus('ended');
+        for (final r in [
+          await env.get('/api/exam-data?s=$t'),
+          await env.post('/api/answer?s=$t', {
+            'questionId': q1,
+            'selectedOption': 1,
+          }),
+          await env.post('/api/submit?s=$t', {}),
+          await env.post('/api/answer-photo?s=$t', {
+            'questionId': essay1,
+            'data': 'AAAA',
+          }),
+        ]) {
+          expect(r.statusCode, 403, reason: r.body);
+          expect(_json(r)['error'], 'exam_not_running');
+        }
+      },
+    );
+
+    test(
+      'a timed-out student can still resend a submit after the exam is ended',
+      () async {
+        await setUpEnv();
+        final t = await env.login(s1);
+        env.clock.advance(const Duration(minutes: 46));
+        await env.server!.runTick();
+        await setExamStatus('ended');
+        expect((await env.post('/api/submit?s=$t', {})).statusCode, 200);
+      },
+    );
+
+    test('a body over 64 KB is 413 too_large', () async {
+      await setUpEnv();
+      final t = await env.login(s1);
+      final r = await env.post('/api/answer?s=$t', {
+        'questionId': q1,
+        'text': 'x' * 70000,
+      });
+      expect(r.statusCode, 413);
+      expect(_json(r)['error'], 'too_large');
+    });
+
+    test('admin routes work with a valid token', () async {
+      await setUpEnv();
+      final t = await env.login(s1);
+      final h = {'X-Admin-Token': env.server!.adminToken};
+      expect(
+        (await env.post('/admin/broadcast', {
+          'message': 'هدوء',
+        }, headers: h)).statusCode,
+        200,
+      );
+      final hb = _json(await env.post('/api/heartbeat?s=$t', {}));
+      expect((hb['messages'] as List).single['text'], 'هدوء');
+      expect(
+        (await env.post('/admin/extend', {
+          'minutes': 5,
+          'studentId': s1,
+        }, headers: h)).statusCode,
+        200,
+      );
+      expect(
+        (await env.post('/admin/extend', {
+          'minutes': 0,
+        }, headers: h)).statusCode,
+        400,
+      );
+      final viaQuery = await env.get(
+        '/admin/results?admin_token=${env.server!.adminToken}',
+      );
+      expect(viaQuery.statusCode, 200);
+      expect(((_json(viaQuery)['results']) as List), hasLength(1));
+    });
+
+    test('a student session also works through ?t=', () async {
+      await setUpEnv();
+      final t = await env.login(s1);
+      expect((await env.get('/api/exam-data?t=$t')).statusCode, 200);
+    });
+  });
 }
 
 Future<Map<String, dynamic>> _examRow(LanEnv env) async {
@@ -686,4 +945,42 @@ Future<QuestionSet> _setOf(LanEnv env, String student) async {
     studentId: student,
     attempt: 0,
   );
+}
+
+/// A sink that can be held for a moment, to overlap a flush with an answer.
+class GatedSink extends SubmissionSink {
+  GatedSink(Database db, Outbox outbox, DateTime Function() now)
+    : super(db: db, outbox: outbox, now: now);
+
+  Completer<void>? hold;
+
+  @override
+  Future<bool> snapshot(
+    String examId,
+    String studentId,
+    int attempt,
+    SnapshotStatus status,
+    List<Answer> answers, {
+    required DateTime startedAt,
+    DateTime? submittedAt,
+    int? timeTakenSeconds,
+    String? blockedReason,
+    List<TabEvent> tabSwitches = const [],
+  }) async {
+    final h = hold;
+    final r = await super.snapshot(
+      examId,
+      studentId,
+      attempt,
+      status,
+      answers,
+      startedAt: startedAt,
+      submittedAt: submittedAt,
+      timeTakenSeconds: timeTakenSeconds,
+      blockedReason: blockedReason,
+      tabSwitches: tabSwitches,
+    );
+    if (h != null) await h.future;
+    return r;
+  }
 }

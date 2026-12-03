@@ -72,8 +72,13 @@ String _cut(String s, int max) => s.length <= max ? s : s.substring(0, max);
 ///   student and attempt, and only when the answers changed. Each one
 ///   supersedes the older **unsent** `in_progress` row of the same key; a row
 ///   that was already sent is never touched.
-/// - `submitted`, `timed_out` and `blocked` always enqueue (and also replace an
-///   older unsent `in_progress` row, which the final snapshot contains).
+/// - `submitted`, `timed_out` and `blocked` enqueue (and also replace an older
+///   unsent `in_progress` row, which the final snapshot contains), unless they
+///   are identical (same status, same answers) to the last final snapshot that
+///   was enqueued for the key: then they are a no-op. That fingerprint is kept
+///   in `lan_exam_state.data` under `final|<studentId>|<attempt>` and dropped
+///   when a non-final snapshot is enqueued, so a repeated or concurrent submit
+///   cannot flood the outbox.
 /// - Photos live in `answer_photos`; their ids are in `photoIds`, and the
 ///   `PhotoUploadQueue` holds the command until they are uploaded (Task 13).
 class SubmissionSink {
@@ -168,7 +173,13 @@ class SubmissionSink {
       }
     }
 
-    final revision = await _nextRevision(examId, '$studentId|$attempt');
+    final slot = '$studentId|$attempt';
+    final isFinal = status != SnapshotStatus.inProgress;
+    final finalFingerprint = '${status.wire}|${_canonical(payloadAnswers)}';
+    if (isFinal && await _lastFinal(examId, slot) == finalFingerprint) {
+      return false;
+    }
+    final revision = await _nextRevision(examId, slot);
     final payload = <String, dynamic>{
       'examId': examId,
       'studentId': studentId,
@@ -202,6 +213,8 @@ class SubmissionSink {
           p['status'] == SnapshotStatus.inProgress.wire;
     });
     await _outbox.enqueue(submitType, payload, now: now);
+    // Recorded only now, so a failed enqueue leaves the retry free to go out.
+    await _setFinal(examId, slot, isFinal ? finalFingerprint : null);
     if (status == SnapshotStatus.inProgress) {
       _last[key] = (at: now, fingerprint: fingerprint);
     } else {
@@ -210,27 +223,64 @@ class SubmissionSink {
     return true;
   }
 
+  /// The answers in a stable order, for the final-snapshot fingerprint.
+  String _canonical(List<Map<String, dynamic>> answers) {
+    final sorted = [...answers]
+      ..sort(
+        (a, b) =>
+            (a['questionId'] as String).compareTo(b['questionId'] as String),
+      );
+    return jsonEncode(sorted);
+  }
+
+  Future<Map<String, dynamic>> _readState(
+    DatabaseExecutor tx,
+    String examId,
+  ) async {
+    final rows = await tx.query(
+      LocalTables.lanExamState,
+      where: 'exam_id = ?',
+      whereArgs: [examId],
+    );
+    final map = <String, dynamic>{};
+    if (rows.isNotEmpty && rows.first['data'] != null) {
+      try {
+        map.addAll(
+          (jsonDecode(rows.first['data']! as String) as Map)
+              .cast<String, dynamic>(),
+        );
+      } on Object {
+        // Unreadable: counting restarts at 0. The server keeps the highest
+        // revision and treats an identical payload as a duplicate.
+      }
+    }
+    return map;
+  }
+
+  Future<String?> _lastFinal(String examId, String slot) async =>
+      (await _readState(_db, examId))['final|$slot'] as String?;
+
+  /// Sets (or, with null, drops) the final-snapshot fingerprint of [slot], in
+  /// one transaction with the revision map it lives in.
+  Future<void> _setFinal(String examId, String slot, String? fingerprint) =>
+      _db.transaction((tx) async {
+        final map = await _readState(tx, examId);
+        if (fingerprint == null) {
+          if (map.remove('final|$slot') == null) return;
+        } else {
+          map['final|$slot'] = fingerprint;
+        }
+        await tx.insert(LocalTables.lanExamState, {
+          'exam_id': examId,
+          'data': jsonEncode(map),
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      });
+
   /// `revision` for the next snapshot of [slot] (`<studentId>|<attempt>`):
   /// 0 first, then +1 each, persisted in one transaction.
   Future<int> _nextRevision(String examId, String slot) =>
       _db.transaction((tx) async {
-        final rows = await tx.query(
-          LocalTables.lanExamState,
-          where: 'exam_id = ?',
-          whereArgs: [examId],
-        );
-        final map = <String, dynamic>{};
-        if (rows.isNotEmpty && rows.first['data'] != null) {
-          try {
-            map.addAll(
-              (jsonDecode(rows.first['data']! as String) as Map)
-                  .cast<String, dynamic>(),
-            );
-          } on Object {
-            // Unreadable: counting restarts at 0. The server keeps the
-            // highest revision and treats an identical payload as a duplicate.
-          }
-        }
+        final map = await _readState(tx, examId);
         final next = ((map[slot] as num?)?.toInt() ?? -1) + 1;
         map[slot] = next;
         await tx.insert(LocalTables.lanExamState, {

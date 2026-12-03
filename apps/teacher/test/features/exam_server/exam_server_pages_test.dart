@@ -41,4 +41,32 @@ void main() {
       expect(numericMatches('abc', ['5']), isFalse);
     });
   });
+
+  test('script data cannot break out of its tag', () async {
+    const evil = '</script><img src=x onerror=alert(1)> & \u2028 \u2029';
+    final hostile = ExamPages(
+      loadAsset: (p) => File(p).readAsString(),
+      login: const {'x': evil},
+      exam: const {'x': evil},
+    );
+    final clean = ExamPages(
+      loadAsset: (p) => File(p).readAsString(),
+      login: const {'x': 'ok'},
+      exam: const {'x': 'ok'},
+    );
+    for (final pick in [
+      (ExamPages p) => p.loginPage(brand),
+      (ExamPages p) => p.examPage(brand),
+    ]) {
+      final bad = await pick(hostile);
+      final good = await pick(clean);
+      expect(
+        '</script>'.allMatches(bad).length,
+        '</script>'.allMatches(good).length,
+      );
+      expect(bad, isNot(contains('<img src=x')));
+      expect(bad, isNot(contains('\u2028')));
+      expect(bad, contains(r'\u003c/script\u003e'));
+    }
+  });
 }

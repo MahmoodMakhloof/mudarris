@@ -4,7 +4,6 @@ final _uuidRe = RegExp(
   r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
 );
 final _nonceRe = RegExp(r'^[A-Za-z0-9_-]{1,64}$');
-final _hex64 = RegExp(r'^[0-9a-f]{64}$');
 
 /// `7k3m-9pq2`, ` 7K3M 9PQ2 ` and `7K3M9PQ2` are one card code (Crockford: `I`
 /// and `L` are `1`, `O` is `0`).
@@ -72,12 +71,34 @@ extension _AuthRoutes on ExamServer {
     );
   }
 
+  /// Consumes the nonce a request carried, if one can be read: a verification
+  /// that cannot succeed removes it from the store.
+  void _burnNonce(LanAuth? auth, Map<String, dynamic> body) {
+    final nonce = body['nonce'];
+    if (auth == null || nonce is! String) return;
+    auth.verifyLogin(
+      studentId: '',
+      version: -1,
+      nonce: nonce,
+      deviceId: '',
+      examId: '',
+      response: '',
+    );
+  }
+
   Future<Response> _handleAuth(Request request) async {
     final ip = _clientIp(request);
-    final locked = _failures.blockedFor(ip);
-    if (locked != null) return _tooMany(locked);
-    final content = _content;
+    final body = await _readJson(request);
     final auth = _auth;
+    // A nonce is single use whatever happens: every early answer below burns
+    // the one this request carries ([_burnNonce]); [LanAuth.verifyLogin]
+    // consumes it itself on the normal path.
+    final locked = _failures.blockedFor(ip);
+    if (locked != null) {
+      _burnNonce(auth, body);
+      return _tooMany(locked);
+    }
+    final content = _content;
     if (content == null || auth == null) {
       return _json({'error': 'exam_not_running'}, status: 403);
     }
@@ -86,9 +107,9 @@ extension _AuthRoutes on ExamServer {
         _ending ||
         (exam.status != ExamStatus.running &&
             exam.status != ExamStatus.paused)) {
+      _burnNonce(auth, body);
       return _json({'error': 'exam_not_running'}, status: 403);
     }
-    final body = await _readJson(request);
 
     if (body.containsKey('response')) {
       // The Family app (kiosk): the ticket never travels, only the answer to a
@@ -106,18 +127,19 @@ extension _AuthRoutes on ExamServer {
           deviceId.length > 128 ||
           nonce is! String ||
           response is! String) {
+        _burnNonce(auth, body);
         return _json({'error': 'bad_request'}, status: 400);
       }
-      final ok =
-          _hex64.hasMatch(response) &&
-          auth.verifyLogin(
-            studentId: studentId.toLowerCase(),
-            version: version,
-            nonce: nonce,
-            deviceId: deviceId,
-            examId: exam.id,
-            response: response,
-          );
+      // A response that is not 64 hex chars simply fails the comparison, after
+      // the nonce has been consumed.
+      final ok = auth.verifyLogin(
+        studentId: studentId.toLowerCase(),
+        version: version,
+        nonce: nonce,
+        deviceId: deviceId,
+        examId: exam.id,
+        response: response,
+      );
       if (!ok) {
         _failures.add(ip);
         return _json({'error': 'bad_ticket'}, status: 401);

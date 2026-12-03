@@ -69,9 +69,24 @@ extension _StudentRoutes on ExamServer {
 
   // ---- exam data -----------------------------------------------------------
 
+  /// 403 `exam_not_running` unless the exam row says `running` or `paused`
+  /// (read each time, like the login). Null when the student may go on.
+  Future<Response?> _notRunning() async {
+    final exam = _content == null ? null : await _readExam(_content!.exam.id);
+    if (exam == null ||
+        _ending ||
+        (exam.status != ExamStatus.running &&
+            exam.status != ExamStatus.paused)) {
+      return _json({'error': 'exam_not_running'}, status: 403);
+    }
+    return null;
+  }
+
   Future<Response> _handleExamData(Request request) async {
     final s = _sessionOf(request);
     if (s == null) return _unauthorized();
+    final stopped = await _notRunning();
+    if (stopped != null) return stopped;
     final exam = _content!.exam;
     if (s.isBlocked) {
       return _json({
@@ -149,6 +164,8 @@ extension _StudentRoutes on ExamServer {
   Future<Response> _handleQuestionImage(Request request) async {
     final s = _sessionOf(request);
     if (s == null) return _unauthorized();
+    final stopped = await _notRunning();
+    if (stopped != null) return stopped;
     final id = (request.params['questionId'] ?? '').toLowerCase();
     final q = _questionOf(s, id);
     final imageId = q?.imageId;
@@ -210,6 +227,8 @@ extension _StudentRoutes on ExamServer {
         ? 40
         : ExamServer.maxTextAnswerLength;
     final t = value.length > limit ? value.substring(0, limit) : value;
+    // Saving the same answer again changes nothing (not even its time).
+    if ((t.trim().isEmpty ? null : t) == s.text[id]) return;
     if (t.trim().isEmpty) {
       s.text.remove(id);
     } else {
@@ -220,6 +239,7 @@ extension _StudentRoutes on ExamServer {
   }
 
   void _storeOption(LanSession s, String id, int? option) {
+    if (s.answers[id] == option) return;
     s.answers[id] = option;
     s.answeredAt[id] = _clock();
     s.dirty = true;
@@ -251,6 +271,10 @@ extension _StudentRoutes on ExamServer {
     final late = _inLateGrace(s);
     final refused = _writeRefusal(s, late: late);
     if (refused != null) return refused;
+    if (!late) {
+      final stopped = await _notRunning();
+      if (stopped != null) return stopped;
+    }
     final body = await _readJson(request);
     final id = (body['questionId'] as String? ?? '').toLowerCase();
     if (!_mayChangeAnswer(s, id)) {
@@ -310,6 +334,12 @@ extension _StudentRoutes on ExamServer {
         'error': 'blocked',
         'blockedReason': s.blockedReason,
       }, status: 403);
+    }
+    // A student who already finished may resend (a lost reply, the grace after
+    // time-up) whatever the exam's status; anyone else needs a live exam.
+    if (!s.isSubmitted && !s.isTimedOut) {
+      final stopped = await _notRunning();
+      if (stopped != null) return stopped;
     }
     if (s.isSubmitted || s.isTimedOut) {
       // The final submit of a student whose clock just ran out carries answers

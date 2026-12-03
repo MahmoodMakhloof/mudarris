@@ -194,4 +194,64 @@ void main() {
       );
     },
   );
+
+  group('final snapshots are not enqueued twice', () {
+    const a = [Answer(questionId: _q1, selectedOption: 1)];
+
+    test('an identical final snapshot is a no-op', () async {
+      expect(await snap(SnapshotStatus.submitted, a), isTrue);
+      expect(await snap(SnapshotStatus.submitted, a), isFalse);
+      expect(await snap(SnapshotStatus.submitted, a), isFalse);
+      expect([for (final p in await rows()) p['revision']], [0]);
+    });
+
+    test('concurrent identical finals leave one row', () async {
+      final r = await Future.wait([
+        snap(SnapshotStatus.submitted, a),
+        snap(SnapshotStatus.submitted, a),
+        snap(SnapshotStatus.submitted, a),
+      ]);
+      expect(r.where((x) => x), hasLength(1));
+      expect(await rows(), hasLength(1));
+    });
+
+    test('a changed answer or status still enqueues', () async {
+      await snap(SnapshotStatus.timedOut, a);
+      expect(
+        await snap(SnapshotStatus.timedOut, const [
+          Answer(questionId: _q1, selectedOption: 0),
+        ]),
+        isTrue,
+      );
+      expect(await snap(SnapshotStatus.submitted, a), isTrue);
+      expect([for (final p in await rows()) p['revision']], [0, 1, 2]);
+    });
+
+    test('the fingerprint survives a restart (new sink, same db)', () async {
+      await snap(SnapshotStatus.submitted, a);
+      final again = makeSink();
+      expect(await snap(SnapshotStatus.submitted, a, using: again), isFalse);
+      expect(await rows(), hasLength(1));
+    });
+
+    test(
+      'a later non-final snapshot lets the same final go out again',
+      () async {
+        await snap(SnapshotStatus.blocked, a);
+        now = now.add(const Duration(seconds: 61));
+        await snap(SnapshotStatus.inProgress, const [
+          Answer(questionId: _q1, selectedOption: 2),
+        ]);
+        expect(await snap(SnapshotStatus.blocked, a), isTrue);
+      },
+    );
+
+    test('a failed enqueue records nothing, so the retry goes out', () async {
+      // Closing the outbox table makes enqueue fail; restore it afterwards.
+      await db.execute('ALTER TABLE ${LocalTables.outbox} RENAME TO ob_tmp');
+      await expectLater(snap(SnapshotStatus.submitted, a), throwsA(anything));
+      await db.execute('ALTER TABLE ob_tmp RENAME TO ${LocalTables.outbox}');
+      expect(await snap(SnapshotStatus.submitted, a), isTrue);
+    });
+  });
 }

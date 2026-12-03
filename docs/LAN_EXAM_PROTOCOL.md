@@ -93,9 +93,11 @@ Lockout: 5 failures (`401`, unknown card code) per IP per 10 minutes. While lock
 
 ## Routes
 
-Student routes take `?s=<session>` (or `Authorization: Bearer <session>`). An unknown or replaced session is `401 {"error":"unauthorized"}`; `GET /api/status` also answers `{"rejected":true,"error":"rejected"}` to a session the teacher rejected. All bodies are JSON (max 64 KB; photo bodies 5 MB). Question and option ids are matched case-insensitively.
+Student routes take `?s=<session>`, `?t=<session>` (the form the page uses for `<img>` URLs) or `Authorization: Bearer <session>`. An unknown or replaced session is `401 {"error":"unauthorized"}`; `GET /api/status` also answers `{"rejected":true,"error":"rejected"}` to a session the teacher rejected. All bodies are JSON (max 64 KB; photo bodies 5 MB). A larger body is `413 {"error":"too_large"}`. Question and option ids are matched case-insensitively.
 
 Which questions a student gets, and in which option order, comes from the shared algorithm `studentQuestionSet(settings, questions, studentId, attempt)` (`packages/mudarris_api`). Option indexes the student sends are the **displayed** positions; the server maps them back to the original indexes before saving a snapshot, so the API grades by original indexes.
+
+`GET /api/exam-data`, `POST /api/answer`, `POST /api/answer-photo`, `POST /api/submit` and `GET /api/question-image/<id>` answer `403 {"error":"exam_not_running"}` once the exam is not `running` or `paused`. A student who already finished (submitted or timed out) may still resend `POST /api/submit`, and a timed-out student may still save within the 30 s late-answer grace.
 
 ### Pages and data
 
@@ -125,7 +127,7 @@ Which questions a student gets, and in which option order, comes from the shared
 
 `POST /api/submit`: body `{"answers"?:{"<questionId>":<displayed option>|"<text>"},"tabSwitchCount"?:n,"screenshotAttempts"?:n}`.
 
-`200 {"submitted":true,"received":true,"studentName","studentId","examTitle","submittedAt","answerReview":[...]}`. **The LAN never shows a grade**: the server grades after the teacher approves. `answerReview` is empty unless the teacher allowed this student to see wrong answers (`showWrongAnswersStudentIds`); then it lists the student's wrong or unanswered MCQ and numeric questions (`questionId`, `questionText`, `options`, `selectedOption`, `correctOptionIndex`, `extraCorrectOptionIndexes`, `isCorrect:false`, `marks`; numeric: `type:"numeric"`, `textAnswer`). Calling it again re-saves and answers the same. Errors: `403 {"error":"blocked","blockedReason"}`, `409 pending_approval | not_started`, `503 {"error":"saving_failed","retry":true}` (retry the same call).
+`200 {"submitted":true,"received":true,"studentName","studentId","examTitle","submittedAt","answerReview":[...]}`. **The LAN never shows a grade**: the server grades after the teacher approves. `answerReview` is empty unless the teacher allowed this student to see wrong answers (`showWrongAnswersStudentIds`); then it lists the student's wrong or unanswered MCQ and numeric questions (`questionId`, `questionText`, `options`, `selectedOption`, `correctOptionIndex`, `extraCorrectOptionIndexes`, `isCorrect:false`, `marks`; numeric: `type:"numeric"`, `textAnswer`). Calling it again answers the same and enqueues nothing new while the final state is unchanged. Errors: `403 {"error":"blocked","blockedReason"}`, `409 pending_approval | not_started`, `503 {"error":"saving_failed","retry":true}` (retry the same call).
 
 `GET /api/my-corrections` -> `{"showWrongAnswers":bool,"answerReview":[...]}` (same items, re-read from the exam so a teacher's toggle shows at once; only after the student finished).
 
@@ -143,7 +145,7 @@ Need the admin token (`X-Admin-Token` header or `?admin_token=`), which the teac
 
 ### Snapshots and the outbox
 
-The server never talks to the API. Every student state is saved as an `exam_result.submit` command in the teacher's outbox, which syncs when the phone is online. `attempt` is 0 for the first sitting and +1 each time the teacher gives a new attempt (unblock with new questions, allow re-enter); `revision` counts up from 0 within one `(studentId, attempt)`, persisted in `lan_exam_state` so it survives an app restart. `status` is `in_progress`, `submitted`, `timed_out` or `blocked`. In-progress snapshots are throttled to one per 60 s per student and skipped when the answers did not change; a newer snapshot replaces older unsent ones of the same student and attempt. `startedAt` is always set. Photo ids in a snapshot wait in the photo queue until the photos are uploaded.
+The server never talks to the API. Every student state is saved as an `exam_result.submit` command in the teacher's outbox, which syncs when the phone is online. `attempt` is 0 for the first sitting and +1 each time the teacher gives a new attempt (unblock with new questions, allow re-enter); `revision` counts up from 0 within one `(studentId, attempt)`, persisted in `lan_exam_state` so it survives an app restart. `status` is `in_progress`, `submitted`, `timed_out` or `blocked`. A final snapshot (`submitted`, `timed_out`, `blocked`) identical to the last final one of the same student and attempt (same status, same answers) is not enqueued again; a different one (for example a late-grace answer change) is, with the next revision. In-progress snapshots are throttled to one per 60 s per student and skipped when the answers did not change; a newer snapshot replaces older unsent ones of the same student and attempt. `startedAt` is always set. Photo ids in a snapshot wait in the photo queue until the photos are uploaded.
 
 ### Kiosk signals
 

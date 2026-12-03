@@ -25,6 +25,10 @@ extension _PhotoRoutes on ExamServer {
     final late = _inLateGrace(s);
     final refused = _writeRefusal(s, late: late);
     if (refused != null) return refused;
+    if (!late) {
+      final stopped = await _notRunning();
+      if (stopped != null) return stopped;
+    }
     final body = await _readJson(request);
     final qid = (body['questionId'] as String? ?? '').toLowerCase();
     final q = _questionOf(s, qid);

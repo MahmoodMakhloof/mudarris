@@ -37,8 +37,14 @@ String _esc(String s) => s
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
 
-/// JSON for a `<script>`: `<` is escaped so the text can never end the tag.
-String _scriptJson(Object o) => jsonEncode(o).replaceAll('<', r'<');
+/// JSON for a `<script>`: `<`, `>`, `&` and the line separators U+2028/2029 are
+/// written as `\uXXXX` escapes, so the text can never end the tag or the line.
+String _scriptJson(Object o) => jsonEncode(o)
+    .replaceAll('<', r'\u003c')
+    .replaceAll('>', r'\u003e')
+    .replaceAll('&', r'\u0026')
+    .replaceAll('\u2028', r'\u2028')
+    .replaceAll('\u2029', r'\u2029');
 
 /// Builds the two pages from `assets/exam_server/{login,exam}.html`. [loadAsset]
 /// is `rootBundle.loadString` in the app and a file read in tests.

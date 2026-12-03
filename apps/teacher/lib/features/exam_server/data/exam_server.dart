@@ -718,6 +718,8 @@ class ExamServer {
   /// Stops serving. Students' answers are kept on disk so [start] resumes them;
   /// [endExam] clears them.
   Future<void> stop() async {
+    // Late-grace saves started without waiting finish first.
+    await Future.wait(_quietSnapshots.toList());
     final content = _content;
     _tickTimer?.cancel();
     _maintenanceTimer?.cancel();
@@ -918,7 +920,7 @@ class ExamServer {
   Future<void> runTick() async {
     _syncClock();
     if (_clockRunningSince != null) {
-      if (_remainingTime.inSeconds <= 0) await _handleTimeUp();
+      if (_remainingTime.inMilliseconds <= 0) await _handleTimeUp();
     } else if (_globalEndTime != null) {
       await _checkPerSessionTimeUp();
     }
@@ -1066,12 +1068,19 @@ class ExamServer {
     );
   }
 
-  Future<void> _snapshotQuietly(LanSession s) async {
-    try {
-      await _snapshot(s);
-    } on Object catch (e) {
-      _reportError('Saving ${s.studentName}\'s result failed: $e');
-    }
+  final Set<Future<void>> _quietSnapshots = {};
+
+  Future<void> _snapshotQuietly(LanSession s) {
+    late final Future<void> run;
+    run = () async {
+      try {
+        await _snapshot(s);
+      } on Object catch (e) {
+        _reportError('Saving ${s.studentName}\'s result failed: $e');
+      }
+    }().whenComplete(() => _quietSnapshots.remove(run));
+    _quietSnapshots.add(run);
+    return run;
   }
 
   /// Sends an `in_progress` snapshot for every student whose answers changed
@@ -1084,9 +1093,14 @@ class ExamServer {
           s.status != SnapshotStatus.inProgress) {
         continue;
       }
+      // Cleared before the await: an answer saved while the snapshot is being
+      // written sets it again and is not lost. Put back when nothing went out
+      // (throttled, or an error), so the next flush tries again.
+      s.dirty = false;
       try {
-        if (await _snapshot(s)) s.dirty = false;
+        if (!await _snapshot(s)) s.dirty = true;
       } on Object catch (e) {
+        s.dirty = true;
         _reportError('Saving ${s.studentName}\'s answers failed: $e');
       }
     }

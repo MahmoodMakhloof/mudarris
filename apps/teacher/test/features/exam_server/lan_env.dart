@@ -11,6 +11,7 @@ import 'package:mudarris_teacher/data/sync/outbox.dart';
 import 'package:mudarris_teacher/features/exam_server/data/exam_beacon.dart';
 import 'package:mudarris_teacher/features/exam_server/data/exam_server.dart';
 import 'package:mudarris_teacher/features/exam_server/data/lan_secret_store.dart';
+import 'package:mudarris_teacher/features/exam_server/data/submission_sink.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../../support/fake_exams.dart';
@@ -198,10 +199,14 @@ class LanEnv {
     return e;
   }
 
-  ExamServer newServer({Duration endGrace = Duration.zero}) {
+  ExamServer newServer({
+    Duration endGrace = Duration.zero,
+    SubmissionSink? sink,
+  }) {
     final s = ExamServer(
       db: db,
       outbox: outbox,
+      sink: sink,
       files: files,
       secretStore: (t) => LanSecretStore(kv, t),
       loadAsset: (p) => File(p).readAsString(),
