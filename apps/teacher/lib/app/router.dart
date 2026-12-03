@@ -43,6 +43,9 @@ import '../features/settings/settings_page.dart';
 import '../features/settings/teaching_settings_page.dart';
 import '../features/shell/more_page.dart';
 import '../features/shell/shell_page.dart';
+import '../features/staff/staff_form_page.dart';
+import '../features/staff/staff_list_page.dart';
+import '../features/staff/staff_routes.dart';
 import '../features/students/student_detail_page.dart';
 import '../features/students/student_form_page.dart';
 import '../features/students/student_tabs.dart';
@@ -111,7 +114,8 @@ String? _moreRedirect(Claims claims, String location) {
   final nestedPerm =
       kMoreNestedRoutes[location] ??
       kMoneyNestedRoutes[location] ??
-      registrationsNestedPermission(location);
+      registrationsNestedPermission(location) ??
+      staffNestedPermission(location);
   if (nestedPerm != null && PermissionSet.fromClaims(claims).has(nestedPerm)) {
     return null;
   }
@@ -386,6 +390,21 @@ GoRouter buildRouter({required AuthCubit auth}) {
                     ],
                   ),
                   GoRoute(
+                    path: 'employees',
+                    builder: (context, state) => _staffList(context),
+                    routes: [
+                      GoRoute(
+                        path: 'new',
+                        builder: (context, state) => _staffForm(context, null),
+                      ),
+                      GoRoute(
+                        path: ':id',
+                        builder: (context, state) =>
+                            _staffForm(context, state.pathParameters['id']),
+                      ),
+                    ],
+                  ),
+                  GoRoute(
                     path: 'reports',
                     builder: (context, state) => _report(context),
                   ),
@@ -530,6 +549,32 @@ Widget _convertRegistration(BuildContext context, String id) {
           groups: sync?.groups,
           profile: sync?.profile,
           registrationId: id,
+        );
+}
+
+Widget _staffList(BuildContext context) {
+  final staff = AppServices.of(context).staff;
+  return staff == null
+      ? const _SyncUnavailable()
+      : Scaffold(
+          appBar: AppBar(title: const Text('الموظفون')),
+          body: StaffListPage(
+            staff: staff,
+            onAdd: () => context.push<void>(kStaffNewRoute),
+            onEdit: (id) => context.push<void>(staffEditRoute(id)),
+          ),
+        );
+}
+
+Widget _staffForm(BuildContext context, String? id) {
+  final staff = AppServices.of(context).staff;
+  return staff == null
+      ? const _SyncUnavailable()
+      : Scaffold(
+          appBar: AppBar(
+            title: Text(id == null ? 'إضافة مساعد' : 'تعديل الموظف'),
+          ),
+          body: StaffFormPage(staff: staff, memberId: id),
         );
 }
 

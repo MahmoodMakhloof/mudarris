@@ -13,6 +13,7 @@ import '../data/repos/homework_repository.dart';
 import '../data/repos/money_repository.dart';
 import '../data/repos/profile_repository.dart';
 import '../data/repos/registrations_repository.dart';
+import '../data/repos/staff_repository.dart';
 import '../data/repos/students_repository.dart';
 import '../data/secure/secure_key_store.dart';
 import '../data/secure/secure_kv.dart';
@@ -171,6 +172,7 @@ void configureDependencies() {
       AccessCodesRepository(AccessCodesApi(clients.api)),
     )
     ..registerSingleton<AlertsAccess>(AlertsRepository(AlertsApi(clients.api)))
+    ..registerSingleton<StaffAccess>(StaffRepository(StaffApi(clients.api)))
     ..registerSingleton<RecoveryNoticeSource>(
       DbRecoveryNoticeStore(() => auth.database),
     )

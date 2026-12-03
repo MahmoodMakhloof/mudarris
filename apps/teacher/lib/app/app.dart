@@ -13,6 +13,7 @@ import '../data/repos/homework_repository.dart';
 import '../data/repos/money_repository.dart';
 import '../data/repos/profile_repository.dart';
 import '../data/repos/registrations_repository.dart';
+import '../data/repos/staff_repository.dart';
 import '../data/repos/students_repository.dart';
 import '../features/attendance/qr_scanner.dart';
 import '../features/auth/auth_cubit.dart';
@@ -32,6 +33,7 @@ class AppServices extends InheritedWidget {
     this.examFiles,
     this.accessCodes,
     this.alerts,
+    this.staff,
     this.scannerFactory,
     required super.child,
   });
@@ -47,6 +49,9 @@ class AppServices extends InheritedWidget {
 
   /// Staff alerts (online); null in tests without a network.
   final AlertsAccess? alerts;
+
+  /// Staff management (online); null in tests without a network.
+  final StaffAccess? staff;
 
   /// The camera behind the door scanner; the real camera when null.
   final QrScannerFactory? scannerFactory;
@@ -64,6 +69,7 @@ class AppServices extends InheritedWidget {
       examFiles != old.examFiles ||
       accessCodes != old.accessCodes ||
       alerts != old.alerts ||
+      staff != old.staff ||
       scannerFactory != old.scannerFactory;
 }
 
@@ -106,6 +112,7 @@ class TeacherApp extends StatelessWidget {
     this.examFiles,
     this.accessCodes,
     this.alerts,
+    this.staff,
     this.scannerFactory,
   });
 
@@ -116,6 +123,7 @@ class TeacherApp extends StatelessWidget {
   final ExamFilesApi? examFiles;
   final AccessCodesAccess? accessCodes;
   final AlertsAccess? alerts;
+  final StaffAccess? staff;
   final QrScannerFactory? scannerFactory;
 
   @override
@@ -154,6 +162,7 @@ class TeacherApp extends StatelessWidget {
           examFiles: examFiles,
           accessCodes: accessCodes,
           alerts: alerts,
+          staff: staff,
           scannerFactory: scannerFactory,
           child: w,
         );
