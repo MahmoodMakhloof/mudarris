@@ -217,6 +217,120 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'الكاميرا مش متاحة. اكتب الكود بإيدك.'**
   String get scanUnavailable;
+
+  /// No description provided for @lanTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'امتحان على شبكة المدرس'**
+  String get lanTitle;
+
+  /// No description provided for @lanSearching.
+  ///
+  /// In ar, this message translates to:
+  /// **'ابحث عن امتحان المدرس…'**
+  String get lanSearching;
+
+  /// No description provided for @lanTimeoutHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'تأكد أنك متصل بشبكة الـ Hotspot الخاصة بالمدرس'**
+  String get lanTimeoutHint;
+
+  /// No description provided for @lanPickTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'اختار الابن والمدرس'**
+  String get lanPickTitle;
+
+  /// No description provided for @lanVerifying.
+  ///
+  /// In ar, this message translates to:
+  /// **'بنتأكد إن ده سيرفر المدرس الحقيقي…'**
+  String get lanVerifying;
+
+  /// No description provided for @lanLoggingIn.
+  ///
+  /// In ar, this message translates to:
+  /// **'بنفتحلك الامتحان…'**
+  String get lanLoggingIn;
+
+  /// No description provided for @lanAwaiting.
+  ///
+  /// In ar, this message translates to:
+  /// **'مستنيين موافقة المدرس…'**
+  String get lanAwaiting;
+
+  /// No description provided for @lanUnverifiedTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'مقدرناش نتأكد من السيرفر'**
+  String get lanUnverifiedTitle;
+
+  /// No description provided for @lanUnverifiedBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'مفيش بيانات كفاية على الموبايل نتأكد بيها إن ده سيرفر المدرس. كلمة السر الخاصة بيك مش بتتبعت للسيرفر في كل الأحوال، لأن الرد بيتربط بالامتحان والجهاز والرقم المؤقت. تكمّل؟'**
+  String get lanUnverifiedBody;
+
+  /// No description provided for @lanUnverifiedContinue.
+  ///
+  /// In ar, this message translates to:
+  /// **'كمّل'**
+  String get lanUnverifiedContinue;
+
+  /// No description provided for @lanUnverifiedCancel.
+  ///
+  /// In ar, this message translates to:
+  /// **'إلغاء'**
+  String get lanUnverifiedCancel;
+
+  /// No description provided for @lanFakeServer.
+  ///
+  /// In ar, this message translates to:
+  /// **'ده مش سيرفر المدرس. اتأكد إنك على الـ Hotspot الصح وماتدخلش.'**
+  String get lanFakeServer;
+
+  /// No description provided for @lanUnknownVersion.
+  ///
+  /// In ar, this message translates to:
+  /// **'السيرفر شغال بنسخة بيانات قديمة. اتصل بالإنترنت وحدّث التطبيق وجرّب تاني.'**
+  String get lanUnknownVersion;
+
+  /// No description provided for @lanBadTicket.
+  ///
+  /// In ar, this message translates to:
+  /// **'بياناتك مش متطابقة مع السيرفر. افتح التطبيق وانت متصل بالإنترنت عشان تتحدّث وجرّب تاني.'**
+  String get lanBadTicket;
+
+  /// No description provided for @lanExamNotRunning.
+  ///
+  /// In ar, this message translates to:
+  /// **'الامتحان لسه ماابتداش أو خلص.'**
+  String get lanExamNotRunning;
+
+  /// No description provided for @lanRateLimited.
+  ///
+  /// In ar, this message translates to:
+  /// **'محاولات كتير. استنى شوية وجرّب تاني.'**
+  String get lanRateLimited;
+
+  /// No description provided for @lanNetwork.
+  ///
+  /// In ar, this message translates to:
+  /// **'مقدرناش نوصل للسيرفر. اتأكد من الشبكة وجرّب تاني.'**
+  String get lanNetwork;
+
+  /// No description provided for @lanRetry.
+  ///
+  /// In ar, this message translates to:
+  /// **'حاول تاني'**
+  String get lanRetry;
+
+  /// No description provided for @lanReady.
+  ///
+  /// In ar, this message translates to:
+  /// **'تمام، هنفتحلك الامتحان.'**
+  String get lanReady;
 }
 
 class _AppLocalizationsDelegate

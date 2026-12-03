@@ -70,4 +70,65 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get scanUnavailable => 'الكاميرا مش متاحة. اكتب الكود بإيدك.';
+
+  @override
+  String get lanTitle => 'امتحان على شبكة المدرس';
+
+  @override
+  String get lanSearching => 'ابحث عن امتحان المدرس…';
+
+  @override
+  String get lanTimeoutHint => 'تأكد أنك متصل بشبكة الـ Hotspot الخاصة بالمدرس';
+
+  @override
+  String get lanPickTitle => 'اختار الابن والمدرس';
+
+  @override
+  String get lanVerifying => 'بنتأكد إن ده سيرفر المدرس الحقيقي…';
+
+  @override
+  String get lanLoggingIn => 'بنفتحلك الامتحان…';
+
+  @override
+  String get lanAwaiting => 'مستنيين موافقة المدرس…';
+
+  @override
+  String get lanUnverifiedTitle => 'مقدرناش نتأكد من السيرفر';
+
+  @override
+  String get lanUnverifiedBody =>
+      'مفيش بيانات كفاية على الموبايل نتأكد بيها إن ده سيرفر المدرس. كلمة السر الخاصة بيك مش بتتبعت للسيرفر في كل الأحوال، لأن الرد بيتربط بالامتحان والجهاز والرقم المؤقت. تكمّل؟';
+
+  @override
+  String get lanUnverifiedContinue => 'كمّل';
+
+  @override
+  String get lanUnverifiedCancel => 'إلغاء';
+
+  @override
+  String get lanFakeServer =>
+      'ده مش سيرفر المدرس. اتأكد إنك على الـ Hotspot الصح وماتدخلش.';
+
+  @override
+  String get lanUnknownVersion =>
+      'السيرفر شغال بنسخة بيانات قديمة. اتصل بالإنترنت وحدّث التطبيق وجرّب تاني.';
+
+  @override
+  String get lanBadTicket =>
+      'بياناتك مش متطابقة مع السيرفر. افتح التطبيق وانت متصل بالإنترنت عشان تتحدّث وجرّب تاني.';
+
+  @override
+  String get lanExamNotRunning => 'الامتحان لسه ماابتداش أو خلص.';
+
+  @override
+  String get lanRateLimited => 'محاولات كتير. استنى شوية وجرّب تاني.';
+
+  @override
+  String get lanNetwork => 'مقدرناش نوصل للسيرفر. اتأكد من الشبكة وجرّب تاني.';
+
+  @override
+  String get lanRetry => 'حاول تاني';
+
+  @override
+  String get lanReady => 'تمام، هنفتحلك الامتحان.';
 }

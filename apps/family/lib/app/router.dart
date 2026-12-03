@@ -1,13 +1,13 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
-import 'package:mudarris_design/mudarris_design.dart';
 
 import '../data/child_groups.dart';
 import '../features/code_entry/code_entry_page.dart';
 import '../features/code_entry/redeem_cubit.dart';
 import '../features/exams/exam_detail_page.dart';
+import '../features/lan_exam/lan_connect_page.dart';
+import '../features/lan_exam/lan_cubit.dart';
 import '../features/notifications/notification_prefs_page.dart';
 import '../features/notifications/notifications_page.dart';
 import '../features/onboarding/welcome_page.dart';
@@ -18,7 +18,6 @@ import '../features/shell/child_shell.dart';
 import '../features/shell/family_tabs.dart';
 import '../features/shell/shell_cubit.dart' show ShellTab;
 import '../features/teacher/teacher_page.dart';
-import '../l10n/gen/app_localizations.dart';
 import 'di.dart';
 
 /// The Phase 4 route table. Screens replace the placeholders task by task.
@@ -119,23 +118,12 @@ GoRouter buildRouter() => GoRouter(
         GoRoute(path: 'about', builder: (context, state) => const AboutPage()),
       ],
     ),
-    _stub('/lan'),
-  ],
-);
-
-GoRoute _stub(String path) =>
-    GoRoute(path: path, builder: (context, state) => const _ComingSoon());
-
-class _ComingSoon extends StatelessWidget {
-  const _ComingSoon();
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    body: Center(
-      child: MdEmptyState(
-        title: AppLocalizations.of(context).appTitle,
-        body: AppLocalizations.of(context).comingSoon,
+    GoRoute(
+      path: '/lan',
+      builder: (context, state) => BlocProvider(
+        create: (_) => getIt<LanCubit>()..start(),
+        child: const LanConnectPage(),
       ),
     ),
-  );
-}
+  ],
+);

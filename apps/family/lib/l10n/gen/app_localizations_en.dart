@@ -71,4 +71,68 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get scanUnavailable => 'The camera is not available. Type the code.';
+
+  @override
+  String get lanTitle => 'Exam on the teacher\'s network';
+
+  @override
+  String get lanSearching => 'Looking for the teacher\'s exam…';
+
+  @override
+  String get lanTimeoutHint =>
+      'Make sure you are connected to the teacher\'s hotspot';
+
+  @override
+  String get lanPickTitle => 'Choose the child and teacher';
+
+  @override
+  String get lanVerifying => 'Checking this is the teacher\'s real server…';
+
+  @override
+  String get lanLoggingIn => 'Opening your exam…';
+
+  @override
+  String get lanAwaiting => 'Waiting for the teacher\'s approval…';
+
+  @override
+  String get lanUnverifiedTitle => 'Could not verify the server';
+
+  @override
+  String get lanUnverifiedBody =>
+      'This phone has no data to check that this is the teacher\'s server. Your login secret is never sent to the server either way, because the reply is bound to the exam, the device and a one-time number. Continue?';
+
+  @override
+  String get lanUnverifiedContinue => 'Continue';
+
+  @override
+  String get lanUnverifiedCancel => 'Cancel';
+
+  @override
+  String get lanFakeServer =>
+      'This is not the teacher\'s server. Check you are on the right hotspot and do not continue.';
+
+  @override
+  String get lanUnknownVersion =>
+      'The server uses older data. Go online, update the app and try again.';
+
+  @override
+  String get lanBadTicket =>
+      'Your details do not match the server. Open the app online to refresh and try again.';
+
+  @override
+  String get lanExamNotRunning => 'The exam has not started or has ended.';
+
+  @override
+  String get lanRateLimited =>
+      'Too many attempts. Wait a moment and try again.';
+
+  @override
+  String get lanNetwork =>
+      'Could not reach the server. Check the network and try again.';
+
+  @override
+  String get lanRetry => 'Try again';
+
+  @override
+  String get lanReady => 'Done, opening your exam.';
 }

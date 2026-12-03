@@ -15,6 +15,10 @@ import '../data/keyring_store.dart';
 import '../data/push_registrar.dart';
 import '../data/recovery_notice.dart';
 import '../features/code_entry/redeem_cubit.dart';
+import '../features/lan_exam/lan_client.dart';
+import '../features/lan_exam/lan_credentials_store.dart';
+import '../features/lan_exam/lan_cubit.dart';
+import '../features/lan_exam/lan_discovery.dart';
 import '../features/notifications/unseen_totals.dart';
 import '../features/shell/shell_cubit.dart';
 import '../platform/device_name.dart';
@@ -32,6 +36,7 @@ Future<void> configureDependencies({
   DbOpener? opener,
   SecureKv? secureKv,
   http.Client? httpClient,
+  http.Client? lanHttpClient,
   String? apiBaseUrl,
   Future<String?> Function()? deviceName,
   UrlOpener? urlOpener,
@@ -59,6 +64,13 @@ Future<void> configureDependencies({
     cache: EtagCache(db),
   );
   final visible = VisibleRoutes();
+  final lanStore = LanCredentialsStore(db: db, api: api, keyring: keyring);
+  final lanClient = LanClient(
+    http: lanHttpClient ?? http.Client(),
+    store: lanStore,
+    deviceId: LanDeviceId(kv),
+  );
+  final lanDiscovery = LanDiscovery();
   // Optional FCM: with no defines `init()` is a no-op and Firebase never runs.
   final push = FamilyPush(
     firebase: firebase ?? PlatformFirebase(),
@@ -98,6 +110,15 @@ Future<void> configureDependencies({
     ..registerSingleton<VisibleRoutes>(visible)
     ..registerSingleton<AppLifecycleRefresher>(
       AppLifecycleRefresher(reads, keyring, visible),
+    )
+    ..registerSingleton<LanCredentialsStore>(lanStore)
+    ..registerFactory<LanCubit>(
+      () => LanCubit(
+        discovery: lanDiscovery,
+        store: lanStore,
+        client: lanClient,
+        keyring: keyring,
+      ),
     )
     ..registerFactory<RedeemCubit>(
       () => RedeemCubit(
