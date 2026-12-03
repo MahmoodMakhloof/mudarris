@@ -10,7 +10,9 @@ import '../data/etag_cache.dart';
 import '../data/family_read_repository.dart';
 import '../data/keyring_store.dart';
 import '../data/push_registrar.dart';
+import '../data/recovery_notice.dart';
 import '../features/code_entry/redeem_cubit.dart';
+import '../features/shell/shell_cubit.dart';
 import '../platform/device_name.dart';
 import 'env.dart';
 import 'router.dart';
@@ -47,10 +49,13 @@ Future<void> configureDependencies({
     cache: EtagCache(db),
   );
   final visible = VisibleRoutes();
+  final notice = RecoveryNotice(opened);
+  await notice.init();
 
   getIt
     // `opened.recoveredFromUnreadable` drives the one-time re-scan notice.
     ..registerSingleton<FamilyDbResult>(opened)
+    ..registerSingleton<RecoveryNotice>(notice)
     ..registerSingleton<Database>(db)
     ..registerSingleton<FamilyApi>(api)
     ..registerSingleton<KeyringStore>(keyring)
@@ -69,6 +74,10 @@ Future<void> configureDependencies({
         deviceName: deviceName ?? androidDeviceName,
         push: push,
       ),
+    )
+    ..registerFactory<ShellCubit>(
+      () =>
+          ShellCubit(groups: groups, keyring: keyring, reads: reads, api: api),
     )
     ..registerSingleton<GoRouter>(buildRouter());
 }

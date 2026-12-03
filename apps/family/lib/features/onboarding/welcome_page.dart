@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
+import '../../app/di.dart';
+import '../../data/recovery_notice.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../switcher/child_switcher.dart';
 
 /// First screen when no key is stored.
 class WelcomePage extends StatelessWidget {
@@ -19,6 +22,11 @@ class WelcomePage extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (getIt.isRegistered<RecoveryNotice>())
+                RecoveryNoticeBanner(
+                  visible: getIt<RecoveryNotice>().visible,
+                  onDismiss: getIt<RecoveryNotice>().dismiss,
+                ),
               const Spacer(),
               const Center(child: MdShaddaMark(size: 72)),
               const SizedBox(height: MdSpace.s6),

@@ -136,6 +136,24 @@ class KeyringStore {
     return rows.isEmpty ? null : KeyEntry.fromRow(rows.single);
   }
 
+  /// A code re-issued with the other scope: the stored scope follows the
+  /// server's `/family/me` (P4-15d). A clash with an existing entry of that
+  /// scope leaves the row alone and returns false.
+  Future<bool> updateScope(String entryId, FamilyScope scope) async {
+    if (scope == FamilyScope.unknown) return false;
+    try {
+      await _db.update(
+        'keys',
+        {'scope': scope.wire},
+        where: 'entry_id = ?',
+        whereArgs: [entryId],
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Null when there is no token. A storage error propagates.
   Future<String?> token(String entryId) => _kv.read(tokenKey(entryId));
 

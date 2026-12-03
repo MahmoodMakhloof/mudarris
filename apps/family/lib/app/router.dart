@@ -6,6 +6,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 import '../features/code_entry/code_entry_page.dart';
 import '../features/code_entry/redeem_cubit.dart';
 import '../features/onboarding/welcome_page.dart';
+import '../features/shell/child_shell.dart';
 import '../l10n/gen/app_localizations.dart';
 import 'di.dart';
 
@@ -24,7 +25,8 @@ GoRouter buildRouter() => GoRouter(
     ),
     GoRoute(
       path: '/child/:groupId',
-      builder: (context, state) => const _ComingSoon(),
+      builder: (context, state) =>
+          ChildShell(groupId: state.pathParameters['groupId']!),
       routes: [
         GoRoute(
           path: 'exam/:examId',
