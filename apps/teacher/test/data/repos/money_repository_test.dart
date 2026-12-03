@@ -139,6 +139,11 @@ void main() {
       },
     );
 
+    test('the invalid-amount message says max two decimal places', () {
+      expect(kAmountInvalidMessage, contains('رقمين عشريين بحد أقصى'));
+      expect(kAmountInvalidMessage, isNot(contains('قرشين')));
+    });
+
     test('0, over 1000000.00, junk and ambiguous input are refused', () async {
       final repo = build();
       for (final bad in [
@@ -314,6 +319,29 @@ void main() {
   });
 
   group('applyLocal', () {
+    test(
+      'effective_ts is deterministic across re-projections; a missing outbox row throws',
+      () async {
+        await build().collect(studentId: _s1, month: '2026-12', amount: '10');
+        final cmd = (await outbox.pending()).single;
+        final spec = kCommandSpecs['payment.record']!;
+        await db.delete('payment_events');
+        await db.transaction(
+          (tx) => spec.applyLocal(tx, cmd.payloadMap, cmd.commandId),
+        );
+        expect(
+          (await db.query('payment_events')).single['effective_ts'],
+          cmd.clientTs,
+        );
+        await expectLater(
+          db.transaction(
+            (tx) => spec.applyLocal(tx, cmd.payloadMap, 'no-such-command'),
+          ),
+          throwsStateError,
+        );
+      },
+    );
+
     test(
       'inserts a pending payment_events row keyed by the commandId',
       () async {
@@ -632,6 +660,19 @@ void main() {
         isFalse,
       );
     });
+
+    test(
+      'false when the invoice is fully covered by pending payments',
+      () async {
+        await seedInvoice(invoiceJson(_s1, '2026-11', dueOn: '2026-11-10'));
+        final repo = build();
+        expect((await repo.invoices()).single.overdue, isTrue);
+        await repo.collect(studentId: _s1, month: '2026-11', amount: '300');
+        final v = (await repo.invoices()).single;
+        expect(v.displayRemaining, Money.zero);
+        expect(v.overdue, isFalse);
+      },
+    );
 
     test('today is read again on every call (it follows midnight)', () async {
       await seedInvoice(invoiceJson(_s1, '2026-11', dueOn: '2026-11-30'));

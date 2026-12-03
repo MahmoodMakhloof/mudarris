@@ -92,6 +92,7 @@ class FakeMoneyAccess implements MoneyAccess {
       >[];
   Completer<void>? gate;
   Object? collectError;
+  Object? invoicesError;
   final _changes = StreamController<void>.broadcast(sync: true);
 
   @override
@@ -114,7 +115,10 @@ class FakeMoneyAccess implements MoneyAccess {
     String? month,
     String? studentId,
     Set<InvoiceStatus>? statuses,
-  }) async => _filter(month, studentId, statuses);
+  }) async {
+    if (invoicesError != null) throw invoicesError!;
+    return _filter(month, studentId, statuses);
+  }
 
   @override
   Stream<List<InvoiceView>> watchInvoices({
@@ -150,7 +154,16 @@ class FakeMoneyAccess implements MoneyAccess {
     ));
     views = [
       for (final v in views)
-        if (v.row.studentId == studentId && v.row.month == month)
+        if (v.row.studentId == studentId &&
+            v.row.month == month &&
+            v.isPlaceholder)
+          InvoiceView.placeholder(
+            studentId,
+            month,
+            pendingCollected: v.pendingCollected + money,
+            pendingCount: v.pendingCount + 1,
+          )
+        else if (v.row.studentId == studentId && v.row.month == month)
           invoiceView(
             studentId,
             month,

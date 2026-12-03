@@ -12,22 +12,26 @@ Future<bool> launchExternal(Uri uri) =>
     launchUrl(uri, mode: LaunchMode.externalApplication);
 
 /// The receipt text: student, month, the amount just collected, what is still
-/// owed and the teacher's title and name.
+/// owed (when known) and the teacher's title and name.
 String receiptText({
   required StudentRow student,
   required String month,
   required Money amount,
-  required Money remaining,
+  required Money? remaining,
   required TeacherCopy copy,
 }) {
-  final left = remaining.piastres > 0
+  // The balance line is stated only when the balance is known: a null
+  // [remaining] (placeholder invoice, failed read) never claims "paid in full".
+  final left = remaining == null
+      ? null
+      : remaining.piastres > 0
       ? 'المتبقي: ${egp(remaining)}'
       : 'تم سداد الشهر بالكامل';
   return 'إيصال استلام\n'
       'الطالب: ${student.name}\n'
       'الشهر: ${monthLabelAr(month)}\n'
       'المبلغ المدفوع: ${egp(amount)}\n'
-      '$left\n'
+      '${left == null ? '' : '$left\n'}'
       'مع ${copy.titleWithName}';
 }
 
@@ -38,7 +42,7 @@ Uri receiptUri({
   required StudentRow student,
   required String month,
   required Money amount,
-  required Money remaining,
+  required Money? remaining,
   required TeacherCopy copy,
 }) {
   final text = receiptText(
@@ -59,7 +63,7 @@ Future<bool> shareReceiptWhatsApp({
   required StudentRow student,
   required String month,
   required Money amount,
-  required Money remaining,
+  required Money? remaining,
   required TeacherCopy copy,
   LinkLauncher? launch,
 }) => (launch ?? launchExternal)(

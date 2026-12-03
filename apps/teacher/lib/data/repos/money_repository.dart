@@ -27,7 +27,7 @@ class CollectInputError implements Exception {
   String toString() => 'CollectInputError($field: $message)';
 }
 
-const kAmountInvalidMessage = 'اكتب مبلغًا صحيحًا (جنيه، وبحد أقصى قرشين)';
+const kAmountInvalidMessage = 'اكتب مبلغًا صحيحًا (جنيه، رقمين عشريين بحد أقصى)';
 const kAmountZeroMessage = 'المبلغ لازم يكون أكبر من صفر';
 const kAmountTooBigMessage = 'المبلغ أكبر من الحد المسموح (1,000,000)';
 
@@ -295,8 +295,11 @@ class MoneyRepository implements MoneyAccess {
       pendingCollected: pendingSum,
       displayCollected: collected,
       displayRemaining: left.isNegative ? Money.zero : left,
+      // A fully covered invoice (pending payments included) is not overdue.
       overdue:
-          open && tenant.today.compareTo(addDays(row.dueOn, tenant.grace)) > 0,
+          open &&
+          left.piastres > 0 &&
+          tenant.today.compareTo(addDays(row.dueOn, tenant.grace)) > 0,
       pendingCount: p?.count ?? 0,
     );
   }

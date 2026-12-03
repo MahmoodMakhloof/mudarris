@@ -11,6 +11,10 @@ import '../student_tabs.dart';
 
 /// The student's invoices and a collect button. The tab needs `view_invoices`;
 /// the collect actions need `collect_payments` (both fail closed).
+// Fail closed by design: a user with collect_payments but WITHOUT view_invoices
+// gets no money tab, no invoices page and no unpaid page, so no collect surface
+// (collecting blind is poor UX). The server still accepts their commands. Do not
+// loosen this gate to "fix" it; it is a product decision.
 final StudentTab moneyTab = StudentTab(
   id: 'money',
   title: 'الحسابات',

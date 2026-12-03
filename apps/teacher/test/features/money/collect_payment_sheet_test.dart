@@ -280,6 +280,18 @@ void main() {
       expect(uri.queryParameters['text'], isNot(contains('المتبقي')));
     });
 
+    test('a null remaining omits the balance line entirely', () {
+      final t = receiptText(
+        student: student,
+        month: '2026-12',
+        amount: const Money(100),
+        remaining: null,
+        copy: copy(),
+      );
+      expect(t, isNot(contains('المتبقي')));
+      expect(t, isNot(contains('تم سداد')));
+    });
+
     test('falls back to the student phone, then to the contact picker', () {
       Uri uriOf(Map<String, dynamic> j) => receiptUri(
         student: StudentRow.fromJson(j),
@@ -400,6 +412,59 @@ void main() {
       // The balance is read back from the invoice, not subtracted twice.
       expect(uri.queryParameters['text'], contains('المتبقي: 100 ج.م'));
     });
+
+    Future<String> receiptAfterCollect(
+      WidgetTester tester,
+      FakeMoneyAccess money,
+      String amount,
+    ) async {
+      tallScreen(tester);
+      final launched = <Uri>[];
+      await tester.pumpWidget(tab(money, launched: launched));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('collectCurrent')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('amountField')), amount);
+      await tester.tap(find.byKey(const Key('collectConfirm')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('إرسال إيصال'));
+      await tester.pumpAndSettle();
+      return launched.single.queryParameters['text']!;
+    }
+
+    testWidgets('receipt of a placeholder invoice has no balance line', (
+      tester,
+    ) async {
+      final money = FakeMoneyAccess(
+        initial: [InvoiceView.placeholder(_s1, '2026-12')],
+      );
+      final text = await receiptAfterCollect(tester, money, '100');
+      expect(text, contains('100 ج.م'));
+      expect(text, isNot(contains('المتبقي')));
+      expect(text, isNot(contains('تم سداد')));
+    });
+
+    testWidgets('receipt after a failed invoice read has no balance line', (
+      tester,
+    ) async {
+      final money = FakeMoneyAccess(
+        initial: [invoiceView(_s1, '2026-12', net: '300.00')],
+      )..invoicesError = StateError('db');
+      final text = await receiptAfterCollect(tester, money, '100');
+      expect(text, isNot(contains('المتبقي')));
+      expect(text, isNot(contains('تم سداد')));
+    });
+
+    testWidgets(
+      'receipt of a real invoice with nothing left says paid in full',
+      (tester) async {
+        final money = FakeMoneyAccess(
+          initial: [invoiceView(_s1, '2026-12', net: '300.00')],
+        );
+        final text = await receiptAfterCollect(tester, money, '300');
+        expect(text, contains('تم سداد الشهر بالكامل'));
+      },
+    );
 
     testWidgets(
       'without collect_payments there is no collect action (fails closed)',

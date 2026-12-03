@@ -69,7 +69,10 @@ Future<String> _clientTsOf(Transaction tx, String commandId) async {
     limit: 1,
   );
   final ts = rows.isEmpty ? null : rows.first['client_ts'] as String?;
-  return (ts == null || ts.isEmpty)
-      ? DateTime.now().toUtc().toIso8601String()
-      : ts;
+  if (ts == null || ts.isEmpty) {
+    // Never a wall-clock fallback: effective_ts must be identical on every
+    // re-projection. The outbox row is always written first, in this transaction.
+    throw StateError('payment.record $commandId has no outbox client_ts');
+  }
+  return ts;
 }

@@ -316,6 +316,10 @@ Future<void> runCollectFlow(
   );
   if (done == null || !context.mounted) return;
   final messenger = ScaffoldMessenger.maybeOf(context);
+  assert(
+    messenger != null,
+    'runCollectFlow needs a ScaffoldMessenger above it to confirm the payment',
+  );
   if (messenger == null) return;
   final title = copy;
   messenger.showSnackBar(
@@ -326,13 +330,16 @@ Future<void> runCollectFlow(
           : SnackBarAction(
               label: 'إرسال إيصال',
               onPressed: () async {
-                var left = Money.zero;
+                // Known only from a REAL invoice that was read successfully.
+                Money? left;
                 try {
                   final v = await money.invoices(
                     studentId: student.id,
                     month: done.month,
                   );
-                  if (v.isNotEmpty) left = v.first.displayRemaining;
+                  if (v.isNotEmpty && !v.first.isPlaceholder) {
+                    left = v.first.displayRemaining;
+                  }
                 } on Object {
                   // Without the balance the receipt still states what was paid.
                 }
