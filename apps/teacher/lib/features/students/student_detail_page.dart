@@ -6,6 +6,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 import '../../app/permission_gate.dart';
 import '../../core/teacher_copy.dart';
 import '../../data/repos/access_codes_repository.dart';
+import '../../data/repos/attendance_repository.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
@@ -24,6 +25,7 @@ class StudentDetailPage extends StatefulWidget {
     required this.studentId,
     required this.tabs,
     this.groups,
+    this.attendance,
     this.accessCodes,
     this.profile,
     this.launch,
@@ -33,6 +35,7 @@ class StudentDetailPage extends StatefulWidget {
   final String studentId;
   final List<StudentTab> tabs;
   final GroupsAccess? groups;
+  final AttendanceAccess? attendance;
   final AccessCodesAccess? accessCodes;
 
   /// Supplies the teacher's title for the WhatsApp message.
@@ -167,6 +170,7 @@ class _StudentDetailPageState extends State<StudentDetailPage> {
                     student: s,
                     students: widget.students,
                     groups: widget.groups,
+                    attendance: widget.attendance,
                     accessCodes: widget.accessCodes,
                     copy: _copy,
                     launch: widget.launch,

@@ -6,7 +6,12 @@ import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
+import '../data/repos/attendance_repository.dart';
 import '../data/repos/profile_repository.dart';
+import '../features/attendance/attendance_routes.dart';
+import '../features/attendance/qr_scanner.dart';
+import '../features/attendance/roll_call_page.dart';
+import '../features/attendance/scan_page.dart';
 import '../features/auth/auth_cubit.dart';
 import '../features/auth/change_password_page.dart';
 import '../features/auth/forgot_password_page.dart';
@@ -87,10 +92,15 @@ String? _moreRedirect(Claims claims, String location) {
   if (perm != null && !PermissionSet.fromClaims(claims).has(perm)) {
     return '/more';
   }
-  if (location != section.route && !kSettingsRoutes.contains(location)) {
-    return section.route;
+  if (location == section.route || kSettingsRoutes.contains(location)) {
+    return null;
   }
-  return null;
+  // A known nested page is held to its own permission on top of the section's.
+  final nestedPerm = kMoreNestedRoutes[location];
+  if (nestedPerm != null && PermissionSet.fromClaims(claims).has(nestedPerm)) {
+    return null;
+  }
+  return section.route;
 }
 
 /// `/groups/new` and `/groups/<id>` (the form) need `edit_groups`; without it the
@@ -297,6 +307,16 @@ GoRouter buildRouter({required AuthCubit auth}) {
                     ],
                   ),
                   GoRoute(
+                    path: 'attendance',
+                    builder: (context, state) => _rollCall(context),
+                    routes: [
+                      GoRoute(
+                        path: 'scan',
+                        builder: (context, state) => _scan(context),
+                      ),
+                    ],
+                  ),
+                  GoRoute(
                     path: ':section',
                     builder: (context, state) => const _ComingSoon(),
                   ),
@@ -321,6 +341,37 @@ GoRoute _settingsRoute(
     return profile == null ? const _SyncUnavailable() : page(profile);
   },
 );
+
+Widget _rollCall(BuildContext context) {
+  final sync = AppServices.of(context).sync;
+  final attendance = sync?.attendance;
+  final students = sync?.students;
+  final groups = sync?.groups;
+  return attendance == null || students == null || groups == null
+      ? const _SyncUnavailable()
+      : Scaffold(
+          appBar: AppBar(title: const Text('الحضور')),
+          body: RollCallPage(
+            attendance: attendance,
+            students: students,
+            groups: groups,
+          ),
+        );
+}
+
+Widget _scan(BuildContext context) {
+  final services = AppServices.of(context);
+  final sync = services.sync;
+  final attendance = sync?.attendance;
+  final students = sync?.students;
+  return attendance == null || students == null
+      ? const _SyncUnavailable()
+      : ScanPage(
+          attendance: attendance,
+          resolver: ScanResolver(students),
+          scannerFactory: services.scannerFactory ?? MobileQrScanner.new,
+        );
+}
 
 Widget _groupForm(BuildContext context, String? id) {
   final sync = AppServices.of(context).sync;
@@ -349,6 +400,7 @@ Widget _studentDetail(BuildContext context, String id) {
           studentId: id,
           tabs: kStudentTabs,
           groups: sync?.groups,
+          attendance: sync?.attendance,
           accessCodes: services.accessCodes,
           profile: sync?.profile,
         );

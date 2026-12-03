@@ -68,7 +68,9 @@ class FakeStudentsAccess implements StudentsAccess {
         for (final e in entries)
           if ((groupId == null || e.student.groupId == groupId) &&
               (status == null || e.student.status == status) &&
-              (query.isEmpty || normalizeArabic(e.student.name).contains(normalizeArabic(query))))
+              (query.isEmpty ||
+                  normalizeArabic(e.student.name).contains(normalizeArabic(query)) ||
+                  e.student.cardCode.contains(query.trim().toUpperCase())))
             e,
       ]);
 

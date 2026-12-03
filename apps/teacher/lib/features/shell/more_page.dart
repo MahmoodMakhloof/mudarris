@@ -18,6 +18,12 @@ class MoreEntry {
 /// The entries of المزيد. Destinations other than the sync status page are
 /// filled in by later tasks; until then their route shows «قريبًا».
 const List<MoreEntry> kMoreEntries = [
+  MoreEntry(
+    'الحضور',
+    Icons.fact_check_outlined,
+    '/more/attendance',
+    perm: 'view_attendance',
+  ),
   MoreEntry('الامتحانات', Icons.quiz_outlined, '/more/exams', perm: 'view_exams'),
   MoreEntry(
     'التقارير',

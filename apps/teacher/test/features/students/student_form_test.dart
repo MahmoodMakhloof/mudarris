@@ -151,10 +151,10 @@ void main() {
   });
 
   group('tab host', () {
-    test('the registry holds the profile and family tabs, each with a permission', () {
-      expect([for (final t in kStudentTabs) t.id], ['profile', 'family_access']);
+    test('the registry holds the profile, attendance and family tabs, each with a permission', () {
+      expect([for (final t in kStudentTabs) t.id], ['profile', 'attendance', 'family_access']);
       expect([for (final t in kStudentTabs) t.permission],
-          ['view_students', 'manage_access_codes']);
+          ['view_students', 'view_attendance', 'manage_access_codes']);
     });
 
     testWidgets('tabs are filtered by permission', (tester) async {

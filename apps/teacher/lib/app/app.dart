@@ -6,9 +6,11 @@ import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../data/repos/access_codes_repository.dart';
+import '../data/repos/attendance_repository.dart';
 import '../data/repos/groups_repository.dart';
 import '../data/repos/profile_repository.dart';
 import '../data/repos/students_repository.dart';
+import '../features/attendance/qr_scanner.dart';
 import '../features/auth/auth_cubit.dart';
 import '../features/shell/recovery_notice.dart';
 import '../features/sync/sync_controls.dart';
@@ -25,6 +27,7 @@ class AppServices extends InheritedWidget {
     required this.recovery,
     this.examFiles,
     this.accessCodes,
+    this.scannerFactory,
     required super.child,
   });
 
@@ -37,6 +40,9 @@ class AppServices extends InheritedWidget {
   /// Family access codes (online); null in tests without a network.
   final AccessCodesAccess? accessCodes;
 
+  /// The camera behind the door scanner; the real camera when null.
+  final QrScannerFactory? scannerFactory;
+
   static AppServices of(BuildContext context) {
     final s = context.dependOnInheritedWidgetOfExactType<AppServices>();
     return s ??
@@ -48,7 +54,8 @@ class AppServices extends InheritedWidget {
       sync != old.sync ||
       recovery != old.recovery ||
       examFiles != old.examFiles ||
-      accessCodes != old.accessCodes;
+      accessCodes != old.accessCodes ||
+      scannerFactory != old.scannerFactory;
 }
 
 class _NoSync implements SyncAccess {
@@ -62,6 +69,8 @@ class _NoSync implements SyncAccess {
   GroupsAccess? get groups => null;
   @override
   StudentsAccess? get students => null;
+  @override
+  AttendanceAccess? get attendance => null;
   @override
   void onPaused() {}
   @override
@@ -81,6 +90,7 @@ class TeacherApp extends StatelessWidget {
     this.recovery,
     this.examFiles,
     this.accessCodes,
+    this.scannerFactory,
   });
 
   final GoRouter router;
@@ -89,6 +99,7 @@ class TeacherApp extends StatelessWidget {
   final RecoveryNoticeSource? recovery;
   final ExamFilesApi? examFiles;
   final AccessCodesAccess? accessCodes;
+  final QrScannerFactory? scannerFactory;
 
   @override
   Widget build(BuildContext context) {
@@ -125,6 +136,7 @@ class TeacherApp extends StatelessWidget {
           recovery: recovery,
           examFiles: examFiles,
           accessCodes: accessCodes,
+          scannerFactory: scannerFactory,
           child: w,
         );
       },

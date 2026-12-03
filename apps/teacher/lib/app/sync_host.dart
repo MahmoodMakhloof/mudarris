@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
+import '../data/repos/attendance_repository.dart';
 import '../data/repos/groups_repository.dart';
 import '../data/repos/profile_repository.dart';
 import '../data/repos/students_repository.dart';
@@ -23,6 +24,9 @@ abstract class SyncAccess {
 
   /// The students of the current session (null before one exists).
   StudentsAccess? get students;
+
+  /// Attendance of the current session (null before one exists).
+  AttendanceAccess? get attendance;
   void onPaused();
   void onResumed();
 }
@@ -37,6 +41,7 @@ class SyncSession {
     this.profile,
     this.groups,
     this.students,
+    this.attendance,
     this.onDispose,
   });
 
@@ -54,6 +59,9 @@ class SyncSession {
 
   /// The students repository of the same database and outbox.
   final StudentsAccess? students;
+
+  /// The attendance repository of the same database and outbox.
+  final AttendanceAccess? attendance;
 
   /// Extra teardown after the coordinator (the engine's status stream).
   final Future<void> Function()? onDispose;
@@ -95,6 +103,8 @@ class SyncHost implements SyncAccess {
   GroupsAccess? get groups => _session?.groups;
   @override
   StudentsAccess? get students => _session?.students;
+  @override
+  AttendanceAccess? get attendance => _session?.attendance;
 
   void _onAuth(AuthState s) {
     if (s is AuthReady) {

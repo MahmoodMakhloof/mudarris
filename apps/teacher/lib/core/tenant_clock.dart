@@ -1,0 +1,34 @@
+import 'package:mudarris_api/mudarris_api.dart' show ymd;
+import 'package:timezone/data/latest.dart' as tzdata;
+import 'package:timezone/timezone.dart' as tz;
+
+import 'egypt_defaults.dart';
+
+bool _loaded = false;
+
+tz.Location _location(String name) {
+  if (!_loaded) {
+    tzdata.initializeTimeZones();
+    _loaded = true;
+  }
+  try {
+    return tz.getLocation(name);
+  } on tz.LocationNotFoundException {
+    return tz.getLocation(EgyptDefaults.timezone);
+  }
+}
+
+/// The calendar date (`YYYY-MM-DD`) in the tenant's [timezone] at [now] (default:
+/// the real clock). Never the device's own zone; an unknown zone name falls back
+/// to the Egyptian default.
+String tenantToday(String timezone, {DateTime? now}) {
+  final t = tz.TZDateTime.from(now ?? DateTime.now(), _location(timezone));
+  return ymd(DateTime(t.year, t.month, t.day));
+}
+
+/// [date] (`YYYY-MM-DD`) moved by [days] calendar days.
+String addDays(String date, int days) {
+  final p = date.split('-').map(int.parse).toList();
+  final d = DateTime.utc(p[0], p[1], p[2]).add(Duration(days: days));
+  return ymd(d);
+}

@@ -3,8 +3,10 @@ import 'package:mudarris_api/mudarris_api.dart';
 
 import '../../core/teacher_copy.dart';
 import '../../data/repos/access_codes_repository.dart';
+import '../../data/repos/attendance_repository.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/students_repository.dart';
+import 'tabs/attendance_tab.dart';
 import 'tabs/family_access_tab.dart';
 import 'tabs/profile_tab.dart';
 
@@ -14,6 +16,7 @@ class StudentTabContext {
     required this.student,
     required this.students,
     this.groups,
+    this.attendance,
     this.accessCodes,
     this.copy,
     this.launch,
@@ -22,6 +25,7 @@ class StudentTabContext {
   final StudentRow student;
   final StudentsAccess students;
   final GroupsAccess? groups;
+  final AttendanceAccess? attendance;
 
   /// Online access-codes API; null when there is no network layer (tests).
   final AccessCodesAccess? accessCodes;
@@ -53,5 +57,6 @@ class StudentTab {
 /// under `tabs/` and one line here (attendance, homework, money, exams).
 final List<StudentTab> kStudentTabs = [
   profileTab,
+  attendanceTab,
   familyAccessTab,
 ];

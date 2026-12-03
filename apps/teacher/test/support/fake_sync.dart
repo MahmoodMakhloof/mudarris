@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:mudarris_teacher/app/sync_host.dart';
+import 'package:mudarris_teacher/data/repos/attendance_repository.dart';
 import 'package:mudarris_teacher/data/repos/groups_repository.dart';
 import 'package:mudarris_teacher/data/repos/profile_repository.dart';
 import 'package:mudarris_teacher/data/repos/students_repository.dart';
@@ -101,6 +102,8 @@ class FakeSyncAccess implements SyncAccess {
   GroupsAccess? groups;
   @override
   StudentsAccess? students;
+  @override
+  AttendanceAccess? attendance;
   int paused = 0;
   int resumed = 0;
 

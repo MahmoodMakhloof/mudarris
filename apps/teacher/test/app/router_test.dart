@@ -269,6 +269,30 @@ void main() {
       expect(authRedirect(readyAs('cashier'), '/groups/new'), '/groups');
     });
 
+    group('nested /more/attendance/* match by section prefix', () {
+      test('without view_attendance every page goes to /more', () {
+        final cashier = readyAs('cashier', ['collect_payments']);
+        for (final loc in ['/more/attendance', '/more/attendance/scan']) {
+          expect(authRedirect(cashier, loc), '/more', reason: loc);
+        }
+      });
+
+      test('the scan page needs mark_attendance on top of the section', () {
+        final viewer = readyAs('assistant', ['view_attendance']);
+        expect(authRedirect(viewer, '/more/attendance'), isNull);
+        expect(authRedirect(viewer, '/more/attendance/scan'), '/more/attendance');
+        final marker = readyAs('assistant', ['view_attendance', 'mark_attendance']);
+        expect(authRedirect(marker, '/more/attendance/scan'), isNull);
+        expect(authRedirect(readyAs('owner'), '/more/attendance/scan'), isNull);
+      });
+
+      test('an unknown nested page goes to its section, a lookalike to /more', () {
+        final owner = readyAs('owner');
+        expect(authRedirect(owner, '/more/attendance/nonsense'), '/more/attendance');
+        expect(authRedirect(owner, '/more/attendanceX'), '/more');
+      });
+    });
+
     test('no claims fails closed', () {
       expect(authRedirect(const AuthSignedOut(), '/more/exams'), '/login');
     });

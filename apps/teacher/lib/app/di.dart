@@ -6,6 +6,7 @@ import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../data/db/db_opener.dart';
 import '../data/repos/access_codes_repository.dart';
+import '../data/repos/attendance_repository.dart';
 import '../data/repos/groups_repository.dart';
 import '../data/repos/profile_repository.dart';
 import '../data/repos/students_repository.dart';
@@ -60,17 +61,18 @@ SyncSession buildSyncSession(
     socket: socket,
     pollInterval: pollInterval,
   );
+  final profileRepo = ProfileRepository(
+    db: db,
+    outbox: outbox,
+    api: profileApi,
+    changes: coordinator.status.map((_) {}),
+  );
   return SyncSession(
     db: db,
     outbox: outbox,
     // `changes` = every coordinator status publish (after a pull or a flush), so
     // watch() sees feed pulls; watch() de-duplicates unchanged rows.
-    profile: ProfileRepository(
-      db: db,
-      outbox: outbox,
-      api: profileApi,
-      changes: coordinator.status.map((_) {}),
-    ),
+    profile: profileRepo,
     groups: GroupsRepository(
       db: db,
       outbox: outbox,
@@ -79,6 +81,12 @@ SyncSession buildSyncSession(
     students: StudentsRepository(
       db: db,
       outbox: outbox,
+      changes: coordinator.status.map((_) {}),
+    ),
+    attendance: AttendanceRepository(
+      db: db,
+      outbox: outbox,
+      profile: profileRepo,
       changes: coordinator.status.map((_) {}),
     ),
     coordinator: coordinator,
