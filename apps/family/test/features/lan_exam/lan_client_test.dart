@@ -382,7 +382,7 @@ void main() {
           LoginKind.examNotRunning,
         );
         h.lanHttp.intercept = (r, b) => r.url.path == '/auth'
-            ? http.Response('{"error":"locked_out"}', 429)
+            ? http.Response('{"error":"too_many_attempts","retryAfter":60}', 429)
             : null;
         expect(
           (await h.client.login(h.lan, h.entry)).kind,

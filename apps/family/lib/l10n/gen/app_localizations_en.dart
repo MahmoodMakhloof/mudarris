@@ -139,4 +139,18 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get lanUnreachable =>
       'Cannot reach the teacher\'s device. Make sure you are on the teacher\'s hotspot and try again.';
+
+  @override
+  String get kioskOpening => 'Opening the exam…';
+
+  @override
+  String get kioskLost => 'Connection lost · your answers are saved';
+
+  @override
+  String get kioskCannotExit =>
+      'You cannot leave while the exam is running. Submit first.';
+
+  @override
+  String get kioskError =>
+      'Could not open the exam. Check you are on the teacher\'s network and try again.';
 }

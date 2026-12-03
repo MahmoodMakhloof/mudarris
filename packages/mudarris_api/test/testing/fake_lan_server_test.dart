@@ -125,17 +125,114 @@ void main() {
     expect((await card()).statusCode, 200);
   });
 
-  test('records presence events and serves /exam', () async {
-    for (final e in ['hidden', 'visible']) {
-      final r = await http.post(
-        lan.base.resolve('/api/presence'),
-        body: jsonEncode({'event': e}),
+  Future<String> session() async {
+    final n = await challenge();
+    final r = await login(student, n);
+    return (jsonDecode(r.body) as Map)['session'] as String;
+  }
+
+  Future<http.Response> presence(String event, {String? query, String? raw}) =>
+      http.post(
+        lan.base.resolve('/api/presence${query ?? ''}'),
+        body: raw ?? jsonEncode({'event': event}),
       );
+
+  test('records presence events (valid ?s=) and serves /exam', () async {
+    final s = await session();
+    for (final e in ['hidden', 'visible', 'multi_window', 'left_app']) {
+      final r = await presence(e, query: '?s=$s');
       expect(r.statusCode, 200);
+      expect(jsonDecode(r.body), {'ok': true});
     }
-    expect(lan.presenceEvents, ['hidden', 'visible']);
+    expect(lan.presenceEvents, [
+      'hidden',
+      'visible',
+      'multi_window',
+      'left_app',
+    ]);
     final page = await http.get(lan.base.resolve('/exam'));
     expect(page.headers['content-type'], contains('text/html'));
+  });
+
+  test('presence needs a valid session: 401 unauthorized otherwise', () async {
+    final s = await session();
+    for (final q in [null, '?s=nope', '?s=', '?t=nope']) {
+      final r = await presence('hidden', query: q);
+      expect(r.statusCode, 401, reason: '$q');
+      expect(jsonDecode(r.body), {'error': 'unauthorized'});
+    }
+    expect(lan.presenceEvents, isEmpty);
+    // ?t= and a Bearer header are the other accepted forms.
+    expect((await presence('hidden', query: '?t=$s')).statusCode, 200);
+    final bearer = await http.post(
+      lan.base.resolve('/api/presence'),
+      headers: {'authorization': 'Bearer $s'},
+      body: jsonEncode({'event': 'visible'}),
+    );
+    expect(bearer.statusCode, 200);
+    expect(lan.presenceEvents, ['hidden', 'visible']);
+  });
+
+  test('presence: unknown event or bad body is 400, huge body 413', () async {
+    final s = await session();
+    for (final raw in [
+      jsonEncode({'event': 'nope'}),
+      jsonEncode({'away': true}),
+      'not json',
+      '[]',
+    ]) {
+      final r = await presence('', query: '?s=$s', raw: raw);
+      expect(r.statusCode, 400, reason: raw);
+      expect(jsonDecode(r.body), {'error': 'bad_request'});
+    }
+    final big = await presence(
+      '',
+      query: '?s=$s',
+      raw: jsonEncode({'event': 'hidden', 'pad': 'x' * 70000}),
+    );
+    expect(big.statusCode, 413);
+    expect(jsonDecode(big.body), {'error': 'too_large'});
+    expect(lan.presenceEvents, isEmpty);
+  });
+
+  test('challenge: 11th request in 10 s is 429 rate_limited', () async {
+    var t = DateTime.utc(2026, 12, 3, 12);
+    final l2 = await FakeLanServer.start(
+      tenantId: tenant,
+      secrets: {
+        'current': {'version': 1, 'secret': secret},
+      },
+      now: () => t,
+    );
+    addTearDown(l2.close);
+    Future<http.Response> ch() => http.get(l2.base.resolve('/auth/challenge'));
+    for (var i = 0; i < 10; i++) {
+      expect((await ch()).statusCode, 200);
+    }
+    final r = await ch();
+    expect(r.statusCode, 429);
+    final body = jsonDecode(r.body) as Map;
+    expect(body['error'], 'rate_limited');
+    expect(body['retryAfter'], isA<int>());
+    expect(r.headers['retry-after'], '${body['retryAfter']}');
+    expect(body['retryAfter'], inInclusiveRange(1, 10));
+    // A refused request does not issue a nonce; the window moves on.
+    t = t.add(const Duration(seconds: 11));
+    expect((await ch()).statusCode, 200);
+  });
+
+  test('lockout is 429 too_many_attempts with Retry-After', () async {
+    for (var i = 0; i < 5; i++) {
+      final n = await challenge();
+      expect((await login(student, n, device: 'bad')).statusCode, 401);
+    }
+    final n = await challenge();
+    final r = await login(student, n);
+    expect(r.statusCode, 429);
+    final body = jsonDecode(r.body) as Map;
+    expect(body['error'], 'too_many_attempts');
+    expect(body['retryAfter'], inInclusiveRange(1, 600));
+    expect(r.headers['retry-after'], '${body['retryAfter']}');
   });
 
   test('beacon goes to the configured UDP port', () async {

@@ -337,6 +337,30 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'مش قادرين نوصل لجهاز المدرس. اتأكد إنك على شبكة الـ Hotspot وجرّب تاني'**
   String get lanUnreachable;
+
+  /// No description provided for @kioskOpening.
+  ///
+  /// In ar, this message translates to:
+  /// **'بنفتح الامتحان…'**
+  String get kioskOpening;
+
+  /// No description provided for @kioskLost.
+  ///
+  /// In ar, this message translates to:
+  /// **'الاتصال فصل · إجاباتك محفوظة'**
+  String get kioskLost;
+
+  /// No description provided for @kioskCannotExit.
+  ///
+  /// In ar, this message translates to:
+  /// **'مش هينفع تخرج والامتحان شغال. سلّم الأول.'**
+  String get kioskCannotExit;
+
+  /// No description provided for @kioskError.
+  ///
+  /// In ar, this message translates to:
+  /// **'مش قادرين نفتح الامتحان. اتأكد إنك على شبكة المدرس وجرّب تاني.'**
+  String get kioskError;
 }
 
 class _AppLocalizationsDelegate

@@ -34,6 +34,7 @@ class FakeLanServer {
   final Set<String> _approved = {};
   final Set<String> _sessions = {};
   final Map<String, List<DateTime>> _failures = {};
+  final Map<String, List<DateTime>> _challenges = {};
   RawDatagramSocket? _udp;
   final _rng = Random.secure();
 
@@ -132,11 +133,19 @@ class FakeLanServer {
     }
   }
 
-  Future<void> _json(HttpRequest req, int status, Object body) async {
+  Future<void> _json(
+    HttpRequest req,
+    int status,
+    Object body, {
+    int? retryAfter,
+  }) async {
     req.response
       ..statusCode = status
-      ..headers.contentType = ContentType.json
-      ..write(jsonEncode(body));
+      ..headers.contentType = ContentType.json;
+    if (retryAfter != null) {
+      req.response.headers.set('retry-after', '$retryAfter');
+    }
+    req.response.write(jsonEncode(body));
     await req.response.close();
   }
 
@@ -156,6 +165,18 @@ class FakeLanServer {
   }
 
   Future<void> _challenge(HttpRequest req) {
+    // At most 10 per IP per 10 s (docs/LAN_EXAM_PROTOCOL.md).
+    final ip = req.connectionInfo?.remoteAddress.address ?? '';
+    final now = _now();
+    final recent = _challenges.putIfAbsent(ip, () => [])
+      ..removeWhere((t) => now.difference(t) >= const Duration(seconds: 10));
+    if (recent.length >= 10) {
+      return _json(req, 429, {
+        'error': 'rate_limited',
+        'retryAfter': _retryAfter(recent.first, 10),
+      }, retryAfter: _retryAfter(recent.first, 10));
+    }
+    recent.add(now);
     final nonce = base64Url
         .encode(List.generate(16, (_) => _rng.nextInt(256)))
         .replaceAll('=', '');
@@ -164,6 +185,12 @@ class FakeLanServer {
       _nonces.remove(_nonces.keys.first);
     }
     return _json(req, 200, {'nonce': nonce});
+  }
+
+  /// Whole seconds (at least 1) until [first] + [windowSeconds] has passed.
+  int _retryAfter(DateTime first, int windowSeconds) {
+    final left = first.add(Duration(seconds: windowSeconds)).difference(_now());
+    return max(1, (left.inMilliseconds / 1000).ceil());
   }
 
   /// Consumes [nonce]; true only when it was issued, unused and under 60 s old.
@@ -177,7 +204,13 @@ class FakeLanServer {
     final cutoff = _now().subtract(const Duration(minutes: 10));
     final fails = _failures.putIfAbsent(ip, () => [])
       ..removeWhere((t) => t.isBefore(cutoff));
-    if (fails.length >= 5) return _json(req, 429, {'error': 'locked_out'});
+    if (fails.length >= 5) {
+      final wait = _retryAfter(fails.first, 600);
+      return _json(req, 429, {
+        'error': 'too_many_attempts',
+        'retryAfter': wait,
+      }, retryAfter: wait);
+    }
 
     Future<void> bad() {
       fails.add(_now());
@@ -256,8 +289,35 @@ class FakeLanServer {
     await req.response.close();
   }
 
+  /// The session token of a student route: `?s=`, `?t=` or a Bearer header.
+  String? _sessionOf(HttpRequest req) {
+    final q = req.uri.queryParameters;
+    final auth = req.headers.value('authorization') ?? '';
+    final bearer = auth.startsWith('Bearer ') ? auth.substring(7) : null;
+    return q['s'] ?? q['t'] ?? bearer;
+  }
+
+  /// Student routes cap the body at 64 KB (`413 too_large`).
+  static const _maxBody = 64 * 1024;
+
   Future<void> _presence(HttpRequest req) async {
-    final raw = jsonDecode(await utf8.decoder.bind(req).join());
+    final session = _sessionOf(req);
+    if (session == null || !_sessions.contains(session)) {
+      return _json(req, 401, {'error': 'unauthorized'});
+    }
+    final bytes = <int>[];
+    await for (final chunk in req) {
+      bytes.addAll(chunk);
+      if (bytes.length > _maxBody) {
+        return _json(req, 413, {'error': 'too_large'});
+      }
+    }
+    Object? raw;
+    try {
+      raw = jsonDecode(utf8.decode(bytes));
+    } on FormatException {
+      return _json(req, 400, {'error': 'bad_request'});
+    }
     final event = raw is Map ? raw['event'] : null;
     const allowed = {'hidden', 'visible', 'multi_window', 'left_app'};
     if (event is! String || !allowed.contains(event)) {

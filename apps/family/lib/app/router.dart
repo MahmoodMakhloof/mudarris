@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
@@ -6,6 +7,7 @@ import '../data/child_groups.dart';
 import '../features/code_entry/code_entry_page.dart';
 import '../features/code_entry/redeem_cubit.dart';
 import '../features/exams/exam_detail_page.dart';
+import '../features/lan_exam/exam_kiosk_page.dart';
 import '../features/lan_exam/lan_connect_page.dart';
 import '../features/lan_exam/lan_cubit.dart';
 import '../features/notifications/notification_prefs_page.dart';
@@ -122,7 +124,10 @@ GoRouter buildRouter() => GoRouter(
       path: '/lan',
       builder: (context, state) => BlocProvider(
         create: (_) => getIt<LanCubit>()..start(),
-        child: const LanConnectPage(),
+        child: Builder(
+          builder: (context) =>
+              LanConnectPage(onReady: (s) => openExamKiosk(context, s)),
+        ),
       ),
     ),
   ],

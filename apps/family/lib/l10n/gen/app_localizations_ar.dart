@@ -135,4 +135,17 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get lanUnreachable =>
       'مش قادرين نوصل لجهاز المدرس. اتأكد إنك على شبكة الـ Hotspot وجرّب تاني';
+
+  @override
+  String get kioskOpening => 'بنفتح الامتحان…';
+
+  @override
+  String get kioskLost => 'الاتصال فصل · إجاباتك محفوظة';
+
+  @override
+  String get kioskCannotExit => 'مش هينفع تخرج والامتحان شغال. سلّم الأول.';
+
+  @override
+  String get kioskError =>
+      'مش قادرين نفتح الامتحان. اتأكد إنك على شبكة المدرس وجرّب تاني.';
 }

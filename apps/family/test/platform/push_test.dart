@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -11,11 +12,16 @@ import 'package:mudarris_family/data/app_lifecycle_refresher.dart';
 import 'package:mudarris_family/data/child_groups.dart';
 import 'package:mudarris_family/data/family_read_repository.dart';
 import 'package:mudarris_family/data/keyring_store.dart';
+import 'package:mudarris_family/features/lan_exam/exam_kiosk_page.dart';
+import 'package:mudarris_family/features/lan_exam/lan_discovery.dart';
 import 'package:mudarris_family/features/notifications/notification_links.dart';
+import 'package:mudarris_family/l10n/gen/app_localizations.dart';
 import 'package:mudarris_family/platform/exam_open.dart';
 import 'package:mudarris_family/platform/push.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
 
+import '../features/lan_exam/kiosk_harness.dart';
 import '../support/ffi_db_opener.dart';
 
 class FakeFirebase implements FirebaseFacade {
@@ -212,6 +218,7 @@ class Rig {
 Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 50));
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late Rig r;
   setUp(() {
     r = Rig();
@@ -342,6 +349,53 @@ void main() {
     await r.push.onMessage(msg('c', tenant: 't1', student: 's1'));
     expect(r.local.shown, hasLength(1));
     expect(r.local.shown.single.channelId, 'school');
+  });
+
+  testWidgets('no local notification while the real kiosk page is open', (
+    t,
+  ) async {
+    final guard = GuardChannel();
+    final oldWeb = WebViewPlatform.instance;
+    WebViewPlatform.instance = FakeWebPlatform();
+    addTearDown(() {
+      guard.dispose();
+      if (oldWeb != null) WebViewPlatform.instance = oldWeb;
+    });
+    await t.runAsync(() async {
+      await r.boot([spec(FamilyScope.parent, 't1', 's1')]);
+      await r.push.init();
+    });
+    r.foreground = true;
+    await t.pumpWidget(
+      MaterialApp(
+        locale: const Locale('ar'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ExamKioskPage(
+          server: const LanServer(
+            ip: '192.168.43.1',
+            port: 8080,
+            tenantId: 't1',
+            examId: 'e1',
+          ),
+          examUrl: Uri.parse('/exam?s=tok'),
+          client: PresenceClient(),
+        ),
+      ),
+    );
+    await t.pump();
+    expect(ExamKioskPage.isOpen, isTrue);
+    await t.runAsync(
+      () => r.push.onMessage(msg('k1', tenant: 't1', student: 's1')),
+    );
+    expect(r.local.shown, isEmpty);
+    await t.pumpWidget(const SizedBox());
+    await t.pumpAndSettle();
+    expect(ExamKioskPage.isOpen, isFalse);
+    await t.runAsync(
+      () => r.push.onMessage(msg('k2', tenant: 't1', student: 's1')),
+    );
+    expect(r.local.shown, hasLength(1));
   });
 
   test('a matched push force-refreshes the visible routes', () async {
