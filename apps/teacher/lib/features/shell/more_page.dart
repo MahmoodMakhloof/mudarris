@@ -30,6 +30,12 @@ const List<MoreEntry> kMoreEntries = [
     '/more/homework',
     perm: 'view_homework',
   ),
+  MoreEntry(
+    'المتأخرات',
+    Icons.money_off_outlined,
+    '/more/unpaid',
+    perm: 'view_invoices',
+  ),
   MoreEntry('الامتحانات', Icons.quiz_outlined, '/more/exams', perm: 'view_exams'),
   MoreEntry(
     'التقارير',

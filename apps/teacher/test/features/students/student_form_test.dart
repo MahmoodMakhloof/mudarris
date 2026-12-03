@@ -197,11 +197,11 @@ void main() {
 
   group('tab host', () {
     test(
-      'the registry holds the profile, attendance, homework and family tabs, each with a permission',
+      'the registry holds the profile, attendance, homework, money and family tabs, each with a permission',
       () {
         expect(
           [for (final t in kStudentTabs) t.id],
-          ['profile', 'attendance', 'homework', 'family_access'],
+          ['profile', 'attendance', 'homework', 'money', 'family_access'],
         );
         expect(
           [for (final t in kStudentTabs) t.permission],
@@ -209,6 +209,7 @@ void main() {
             'view_students',
             'view_attendance',
             'view_homework',
+            'view_invoices',
             'manage_access_codes',
           ],
         );

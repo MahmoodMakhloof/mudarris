@@ -9,6 +9,7 @@ import '../data/repos/access_codes_repository.dart';
 import '../data/repos/attendance_repository.dart';
 import '../data/repos/groups_repository.dart';
 import '../data/repos/homework_repository.dart';
+import '../data/repos/money_repository.dart';
 import '../data/repos/profile_repository.dart';
 import '../data/repos/students_repository.dart';
 import '../features/attendance/qr_scanner.dart';
@@ -74,6 +75,8 @@ class _NoSync implements SyncAccess {
   AttendanceAccess? get attendance => null;
   @override
   HomeworkAccess? get homework => null;
+  @override
+  MoneyAccess? get money => null;
   @override
   void onPaused() {}
   @override

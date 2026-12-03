@@ -1,0 +1,102 @@
+import 'package:flutter/material.dart';
+import 'package:mudarris_api/mudarris_api.dart';
+import 'package:mudarris_design/mudarris_design.dart';
+
+import '../../../app/permission_gate.dart';
+import '../../../data/repos/money_repository.dart';
+import '../../money/collect_payment_sheet.dart';
+import '../../money/invoice_card.dart';
+import '../../money/money_labels.dart';
+import '../student_tabs.dart';
+
+/// The student's invoices and a collect button. The tab needs `view_invoices`;
+/// the collect actions need `collect_payments` (both fail closed).
+final StudentTab moneyTab = StudentTab(
+  id: 'money',
+  title: 'الحسابات',
+  permission: kViewInvoices,
+  builder: (context, ctx) => MoneyTab(ctx: ctx),
+);
+
+class MoneyTab extends StatelessWidget {
+  const MoneyTab({super.key, required this.ctx});
+
+  final StudentTabContext ctx;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!context.can(kViewInvoices)) return const SizedBox.shrink();
+    final money = ctx.money;
+    if (money == null) {
+      return const Center(child: Text('الخدمة غير متاحة الآن.'));
+    }
+    final canCollect = context.can(kCollectPayments);
+    final student = ctx.student;
+    Future<void> collect(String? month, Money? remaining) async {
+      final m = month ?? (await money.today()).substring(0, 7);
+      if (!context.mounted) return;
+      await runCollectFlow(
+        context,
+        money: money,
+        student: student,
+        month: m,
+        remaining: remaining,
+        copy: ctx.copy,
+        launch: ctx.launch,
+      );
+    }
+
+    return StreamBuilder<List<InvoiceView>>(
+      stream: money.watchInvoices(studentId: student.id),
+      builder: (context, snap) {
+        if (snap.hasError) {
+          return const Center(
+            child: MdEmptyState(title: 'تعذّر تحميل الفواتير'),
+          );
+        }
+        final list = snap.data;
+        if (list == null) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        var owed = Money.zero;
+        for (final v in list) {
+          if (v.row.status == InvoiceStatus.cancelled) continue;
+          owed = owed + v.displayRemaining;
+        }
+        return ListView(
+          padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+          children: [
+            MdStatCard(
+              key: const Key('studentOwed'),
+              caption: 'إجمالي المتبقي على الطالب',
+              value: egp(owed),
+              badge: list.any((v) => v.overdue) ? 'متأخر' : null,
+            ),
+            if (canCollect) ...[
+              const SizedBox(height: MdSpace.s4),
+              MdButton(
+                key: const Key('collectCurrent'),
+                label: 'تحصيل دفعة',
+                onPressed: () => collect(null, null),
+              ),
+            ],
+            const SizedBox(height: MdSpace.s4),
+            if (list.isEmpty) const MdEmptyState(title: 'لا توجد فواتير بعد'),
+            for (final v in list)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+                child: InvoiceCard(
+                  view: v,
+                  studentName: student.name,
+                  showStudent: false,
+                  onCollect: canCollect
+                      ? () => collect(v.row.month, v.displayRemaining)
+                      : null,
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}

@@ -5,6 +5,7 @@ import 'package:sqflite_sqlcipher/sqflite.dart';
 import '../data/repos/attendance_repository.dart';
 import '../data/repos/groups_repository.dart';
 import '../data/repos/homework_repository.dart';
+import '../data/repos/money_repository.dart';
 import '../data/repos/profile_repository.dart';
 import '../data/repos/students_repository.dart';
 import '../data/sync/outbox.dart';
@@ -31,6 +32,9 @@ abstract class SyncAccess {
 
   /// Homework of the current session (null before one exists).
   HomeworkAccess? get homework;
+
+  /// Invoices and payment collection of the current session.
+  MoneyAccess? get money;
   void onPaused();
   void onResumed();
 }
@@ -47,6 +51,7 @@ class SyncSession {
     this.students,
     this.attendance,
     this.homework,
+    this.money,
     this.onDispose,
   });
 
@@ -70,6 +75,9 @@ class SyncSession {
 
   /// The homework repository of the same database and outbox.
   final HomeworkAccess? homework;
+
+  /// The money repository of the same database and outbox.
+  final MoneyAccess? money;
 
   /// Extra teardown after the coordinator (the engine's status stream).
   final Future<void> Function()? onDispose;
@@ -115,6 +123,8 @@ class SyncHost implements SyncAccess {
   AttendanceAccess? get attendance => _session?.attendance;
   @override
   HomeworkAccess? get homework => _session?.homework;
+  @override
+  MoneyAccess? get money => _session?.money;
 
   void _onAuth(AuthState s) {
     if (s is AuthReady) {

@@ -315,6 +315,28 @@ void main() {
       });
     });
 
+    group('nested /more/unpaid/* match by section prefix', () {
+      test('without view_invoices every page goes to /more', () {
+        final cashier = readyAs('cashier', ['collect_payments']);
+        for (final loc in ['/more/unpaid', '/more/unpaid/anything']) {
+          expect(authRedirect(cashier, loc), '/more', reason: loc);
+        }
+      });
+
+      test('a viewer reaches the page, an unknown nested page goes to it', () {
+        final viewer = readyAs('assistant', ['view_invoices']);
+        expect(authRedirect(viewer, '/more/unpaid'), isNull);
+        expect(authRedirect(viewer, '/more/unpaid/nonsense'), '/more/unpaid');
+        expect(authRedirect(readyAs('owner'), '/more/unpaid'), isNull);
+      });
+
+      test('a lookalike goes to /more, other rights do not open it', () {
+        expect(authRedirect(readyAs('owner'), '/more/unpaidX'), '/more');
+        final att = readyAs('assistant', ['view_attendance']);
+        expect(authRedirect(att, '/more/unpaid'), '/more');
+      });
+    });
+
     test('no claims fails closed', () {
       expect(authRedirect(const AuthSignedOut(), '/more/exams'), '/login');
     });

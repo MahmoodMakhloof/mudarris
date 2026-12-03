@@ -21,6 +21,8 @@ import '../features/auth/signup_page.dart';
 import '../features/groups/group_form_page.dart';
 import '../features/groups/groups_list_page.dart';
 import '../features/homework/homework_page.dart';
+import '../features/money/invoices_page.dart';
+import '../features/money/unpaid_page.dart';
 import '../features/onboarding/onboarding_flow.dart';
 import '../features/settings/billing_rules_page.dart';
 import '../features/settings/exemption_reasons_page.dart';
@@ -260,7 +262,14 @@ GoRouter buildRouter({required AuthCubit auth}) {
               ),
             ],
           ),
-          _tab('/accounts'),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/accounts',
+                builder: (context, state) => _invoices(context),
+              ),
+            ],
+          ),
           StatefulShellBranch(
             routes: [
               GoRoute(
@@ -322,6 +331,10 @@ GoRouter buildRouter({required AuthCubit auth}) {
                     builder: (context, state) => _homework(context),
                   ),
                   GoRoute(
+                    path: 'unpaid',
+                    builder: (context, state) => _unpaid(context),
+                  ),
+                  GoRoute(
                     path: ':section',
                     builder: (context, state) => const _ComingSoon(),
                   ),
@@ -381,6 +394,36 @@ Widget _homework(BuildContext context) {
         );
 }
 
+Widget _invoices(BuildContext context) {
+  final sync = AppServices.of(context).sync;
+  final money = sync?.money;
+  final students = sync?.students;
+  return money == null || students == null
+      ? const _SyncUnavailable()
+      : InvoicesPage(
+          money: money,
+          students: students,
+          profile: sync?.profile,
+          onOpenUnpaid: () => context.push('/more/unpaid'),
+        );
+}
+
+Widget _unpaid(BuildContext context) {
+  final sync = AppServices.of(context).sync;
+  final money = sync?.money;
+  final students = sync?.students;
+  return money == null || students == null
+      ? const _SyncUnavailable()
+      : Scaffold(
+          appBar: AppBar(title: const Text('المتأخرات')),
+          body: UnpaidPage(
+            money: money,
+            students: students,
+            profile: sync?.profile,
+          ),
+        );
+}
+
 Widget _scan(BuildContext context) {
   final services = AppServices.of(context);
   final sync = services.sync;
@@ -424,6 +467,7 @@ Widget _studentDetail(BuildContext context, String id) {
           groups: sync?.groups,
           attendance: sync?.attendance,
           homework: sync?.homework,
+          money: sync?.money,
           accessCodes: services.accessCodes,
           profile: sync?.profile,
         );

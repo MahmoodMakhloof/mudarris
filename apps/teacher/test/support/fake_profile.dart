@@ -12,6 +12,7 @@ Map<String, dynamic> profileJson({
   int? quietStart,
   int? quietEnd,
   List<Map<String, String>> reasons = const [],
+  int graceDays = 0,
 }) => {
   'id': 't1',
   'displayName': name,
@@ -33,7 +34,7 @@ Map<String, dynamic> profileJson({
     'mode': 'monthly',
     'billDay': 1,
     'halfMonthThreshold': 15,
-    'graceDays': 0,
+    'graceDays': graceDays,
     'siblingDiscountPercent': '0.00',
     'exemptionReasons': reasons,
   },
