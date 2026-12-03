@@ -164,7 +164,30 @@ unset in production = pg default 10).
 
 ## Android signing
 
-Filled in Phase 3 Task 35. Release builds of `apps/teacher` read `apps/teacher/android/key.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`); without it a release build fails on purpose and never falls back to debug signing. Never commit the file or the keystore.
+Release builds of `apps/teacher` read `apps/teacher/android/key.properties`; without it a release build fails on purpose and never falls back to debug signing (`apps/teacher/android/app/build.gradle.kts`). One upload key signs both apps (teacher now, family in Phase 4).
+
+Run once, on the owner's Mac:
+
+    mkdir -p ~/mudarris-keys
+    keytool -genkeypair -v -keystore ~/mudarris-keys/mudarris-upload.jks -alias mudarris -keyalg RSA -keysize 4096 -validity 10000
+
+Then create `apps/teacher/android/key.properties` (gitignored):
+
+    storeFile=/Users/<you>/mudarris-keys/mudarris-upload.jks
+    storePassword=<store password>
+    keyAlias=mudarris
+    keyPassword=<key password>
+
+Rules:
+- **Back up the `.jks` and both passwords now**, in a password manager plus an offline copy (for example a USB stick). Losing them means the app can never be updated outside Play App Signing.
+- Never commit `key.properties` or any `*.jks` (both are in `.gitignore`; check `git status` after every build).
+- One upload key for both apps; the Family app uses the same upload keystore, through `apps/family/android/key.properties` (same four lines, same `storeFile`), which is gitignored.
+
+Build: `apps/teacher/tool/build_release.sh [--dry-run]` (needs 3 GB free; `--dry-run` prints the commands and runs none). It defaults `API_BASE_URL` to `https://mudarris.online/api` and adds `--dart-define` for `WEB_BASE_URL` and each of `FCM_API_KEY`, `FCM_APP_ID`, `FCM_PROJECT_ID`, `FCM_SENDER_ID` that is set in the environment (all four are needed for push). Output: `dist/mudarris-teacher-<version>-arm64.apk` plus its sha256; the script ends with `flutter clean`. Script tests: `bash apps/teacher/tool/build_release_test.sh`.
+
+Family app: `apps/family/tool/build_release.sh [--dry-run]` works the same way (no `WEB_BASE_URL`), output `dist/mudarris-family-<version>-arm64.apk`; script tests: `bash apps/family/tool/build_release_test.sh`.
+
+Owner steps and the device checklists: [TEACHER_SMOKE.md](TEACHER_SMOKE.md) (teacher, Phase 3), [FAMILY_SMOKE.md](FAMILY_SMOKE.md) (family).
 
 ## Known hardening items (later)
 - Migrations currently run as the postgres container superuser, which creates `mudarris_app`. Later: a dedicated non-superuser owner role
