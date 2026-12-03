@@ -5,8 +5,10 @@ import 'package:mudarris_api/mudarris_api.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../data/db/db_opener.dart';
+import '../data/repos/access_codes_repository.dart';
 import '../data/repos/groups_repository.dart';
 import '../data/repos/profile_repository.dart';
+import '../data/repos/students_repository.dart';
 import '../data/secure/secure_key_store.dart';
 import '../data/secure/secure_kv.dart';
 import '../data/session/pin_lock.dart';
@@ -74,6 +76,11 @@ SyncSession buildSyncSession(
       outbox: outbox,
       changes: coordinator.status.map((_) {}),
     ),
+    students: StudentsRepository(
+      db: db,
+      outbox: outbox,
+      changes: coordinator.status.map((_) {}),
+    ),
     coordinator: coordinator,
     controls: DbSyncControls(
       db: db,
@@ -128,6 +135,9 @@ void configureDependencies() {
     ..registerSingleton<AuthCubit>(auth)
     ..registerSingleton<SyncHost>(sync)
     ..registerSingleton<ExamFilesApi>(ExamFilesApi(clients.api))
+    ..registerSingleton<AccessCodesAccess>(
+      AccessCodesRepository(AccessCodesApi(clients.api)),
+    )
     ..registerSingleton<RecoveryNoticeSource>(
       DbRecoveryNoticeStore(() => auth.database),
     )

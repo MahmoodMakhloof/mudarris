@@ -3,6 +3,7 @@ import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../repos/groups_specs.dart';
 import '../repos/profile_specs.dart';
+import '../repos/students_specs.dart';
 
 /// Applies a command's effect to the local tables inside the enqueue transaction.
 /// Must be idempotent (a re-projection after a reset runs it again).
@@ -45,7 +46,11 @@ class CommandSpec {
 }
 
 /// Every command type the app sends. Feature tasks add entries here.
-final Map<String, CommandSpec> kCommandSpecs = {...profileSpecs, ...groupSpecs};
+final Map<String, CommandSpec> kCommandSpecs = {
+  ...profileSpecs,
+  ...groupSpecs,
+  ...studentSpecs,
+};
 
 /// The Arabic label of [type]; `إجراء (<type>)` when it is not registered.
 String commandLabelAr(

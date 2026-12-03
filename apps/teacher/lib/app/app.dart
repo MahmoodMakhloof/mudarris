@@ -5,8 +5,10 @@ import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
+import '../data/repos/access_codes_repository.dart';
 import '../data/repos/groups_repository.dart';
 import '../data/repos/profile_repository.dart';
+import '../data/repos/students_repository.dart';
 import '../features/auth/auth_cubit.dart';
 import '../features/shell/recovery_notice.dart';
 import '../features/sync/sync_controls.dart';
@@ -22,6 +24,7 @@ class AppServices extends InheritedWidget {
     required this.sync,
     required this.recovery,
     this.examFiles,
+    this.accessCodes,
     required super.child,
   });
 
@@ -30,6 +33,9 @@ class AppServices extends InheritedWidget {
 
   /// The exam-files API (LAN secret page); null in tests without a network.
   final ExamFilesApi? examFiles;
+
+  /// Family access codes (online); null in tests without a network.
+  final AccessCodesAccess? accessCodes;
 
   static AppServices of(BuildContext context) {
     final s = context.dependOnInheritedWidgetOfExactType<AppServices>();
@@ -41,7 +47,8 @@ class AppServices extends InheritedWidget {
   bool updateShouldNotify(AppServices old) =>
       sync != old.sync ||
       recovery != old.recovery ||
-      examFiles != old.examFiles;
+      examFiles != old.examFiles ||
+      accessCodes != old.accessCodes;
 }
 
 class _NoSync implements SyncAccess {
@@ -53,6 +60,8 @@ class _NoSync implements SyncAccess {
   ProfileAccess? get profile => null;
   @override
   GroupsAccess? get groups => null;
+  @override
+  StudentsAccess? get students => null;
   @override
   void onPaused() {}
   @override
@@ -71,6 +80,7 @@ class TeacherApp extends StatelessWidget {
     this.sync,
     this.recovery,
     this.examFiles,
+    this.accessCodes,
   });
 
   final GoRouter router;
@@ -78,6 +88,7 @@ class TeacherApp extends StatelessWidget {
   final SyncAccess? sync;
   final RecoveryNoticeSource? recovery;
   final ExamFilesApi? examFiles;
+  final AccessCodesAccess? accessCodes;
 
   @override
   Widget build(BuildContext context) {
@@ -113,6 +124,7 @@ class TeacherApp extends StatelessWidget {
           sync: sync,
           recovery: recovery,
           examFiles: examFiles,
+          accessCodes: accessCodes,
           child: w,
         );
       },

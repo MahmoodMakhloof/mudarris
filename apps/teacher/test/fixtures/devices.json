@@ -1,0 +1,4 @@
+[
+  {"id": "00000000-0000-4000-8000-0000000000d1", "scope": "parent", "device_name": "Tab", "last_seen_at": "2026-12-01T09:30:00.000Z", "revoked_at": null},
+  {"id": "00000000-0000-4000-8000-0000000000d2", "scope": "student", "device_name": null, "last_seen_at": null, "revoked_at": "2026-12-02T10:00:00.000Z"}
+]

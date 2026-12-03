@@ -26,6 +26,10 @@ import '../features/settings/settings_page.dart';
 import '../features/settings/teaching_settings_page.dart';
 import '../features/shell/more_page.dart';
 import '../features/shell/shell_page.dart';
+import '../features/students/student_detail_page.dart';
+import '../features/students/student_form_page.dart';
+import '../features/students/student_tabs.dart';
+import '../features/students/students_list_page.dart';
 import '../features/sync/sync_status_page.dart';
 import '../l10n/gen/app_localizations.dart';
 import 'app.dart';
@@ -61,6 +65,7 @@ String? authRedirect(AuthState state, String location) {
           ? '/home'
           : _moreRedirect(claims, location) ??
                 _groupsRedirect(claims, location) ??
+                _studentsRedirect(claims, location) ??
                 location,
   };
   return target == location ? null : target;
@@ -93,6 +98,20 @@ String? _moreRedirect(Claims claims, String location) {
 String? _groupsRedirect(Claims claims, String location) {
   if (!location.startsWith('/groups/')) return null;
   return PermissionSet.fromClaims(claims).has('edit_groups') ? null : '/groups';
+}
+
+/// `/students/new` and `/students/<id>/edit` (the form) need `edit_students`;
+/// without it the user goes back to the list (fails closed). Null for any other
+/// location.
+String? _studentsRedirect(Claims claims, String location) {
+  if (!location.startsWith('/students/')) return null;
+  final isForm =
+      location == '/students/new' ||
+      (location.endsWith('/edit') && location.split('/').length == 4);
+  if (!isForm) return null;
+  return PermissionSet.fromClaims(claims).has('edit_students')
+      ? null
+      : '/students';
 }
 
 /// Re-runs the router's redirect on every auth state change.
@@ -169,7 +188,43 @@ GoRouter buildRouter({required AuthCubit auth}) {
         },
         branches: [
           _tab('/home'),
-          _tab('/students'),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/students',
+                builder: (context, state) {
+                  final sync = AppServices.of(context).sync;
+                  final students = sync?.students;
+                  return students == null
+                      ? const _ComingSoon()
+                      : StudentsListPage(
+                          students: students,
+                          groups: sync?.groups,
+                        );
+                },
+                routes: [
+                  GoRoute(
+                    path: 'new',
+                    builder: (context, state) => _studentForm(context, null),
+                  ),
+                  GoRoute(
+                    path: ':id',
+                    builder: (context, state) =>
+                        _studentDetail(context, state.pathParameters['id']!),
+                    routes: [
+                      GoRoute(
+                        path: 'edit',
+                        builder: (context, state) => _studentForm(
+                          context,
+                          state.pathParameters['id'],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
           StatefulShellBranch(
             routes: [
               GoRoute(
@@ -273,6 +328,30 @@ Widget _groupForm(BuildContext context, String? id) {
   return groups == null
       ? const _SyncUnavailable()
       : GroupFormPage(groups: groups, profile: sync?.profile, groupId: id);
+}
+
+Widget _studentForm(BuildContext context, String? id) {
+  final sync = AppServices.of(context).sync;
+  final students = sync?.students;
+  return students == null
+      ? const _SyncUnavailable()
+      : StudentFormPage(students: students, groups: sync?.groups, studentId: id);
+}
+
+Widget _studentDetail(BuildContext context, String id) {
+  final services = AppServices.of(context);
+  final sync = services.sync;
+  final students = sync?.students;
+  return students == null
+      ? const _SyncUnavailable()
+      : StudentDetailPage(
+          students: students,
+          studentId: id,
+          tabs: kStudentTabs,
+          groups: sync?.groups,
+          accessCodes: services.accessCodes,
+          profile: sync?.profile,
+        );
 }
 
 StatefulShellBranch _tab(String path) => StatefulShellBranch(

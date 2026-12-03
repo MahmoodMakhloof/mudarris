@@ -2,6 +2,7 @@ import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../db/tables.dart';
 import '../sync/command_specs.dart';
+import 'students_specs.dart';
 
 const _editGroups = 'edit_groups';
 
@@ -89,19 +90,33 @@ Future<void> _applyPatch(
   });
 }
 
+/// `entity.delete` is registered once (above); each entity adds one handler here.
+/// An entity without a handler is a no-op.
+final Map<String, ApplyLocal> entityDeleteHandlers = {
+  'group': _applyGroupDelete,
+  'student': applyStudentDelete,
+};
+
 Future<void> _applyEntityDelete(
   Transaction tx,
   Map<String, dynamic> payload,
   String commandId,
 ) async {
-  if (payload['entity'] != 'group') return;
-  await _rewrite(
-    tx,
-    payload['id']! as String,
-    commandId,
-    (d) => {...d, 'status': 'deleted'},
-  );
+  final handler = entityDeleteHandlers[payload['entity']];
+  if (handler == null) return;
+  await handler(tx, payload, commandId);
 }
+
+Future<void> _applyGroupDelete(
+  Transaction tx,
+  Map<String, dynamic> payload,
+  String commandId,
+) => _rewrite(
+  tx,
+  payload['id']! as String,
+  commandId,
+  (d) => {...d, 'status': 'deleted'},
+);
 
 /// Rewrites a stored group through [change] (null = leave it), keeping the index
 /// columns in step with the data.
