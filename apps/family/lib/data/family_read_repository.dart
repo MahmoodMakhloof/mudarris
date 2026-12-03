@@ -293,7 +293,7 @@ class FamilyReadRepository {
   /// drop (token, cache rows, push registration, LAN credentials, the child
   /// group when it empties), then `DELETE /family/push-token` with that key's
   /// token. With an unregister queue the token is parked in secure storage
-  /// first, so a failed DELETE is retried on the next app open until the
+  /// once the drop succeeded, so a failed DELETE is retried on the next app open until the
   /// server answers or says `401`; without one it is a single best effort
   /// (P4-3). Watchers are not told "expired"; [dropped] still fires so the
   /// shell, inbox and unseen totals refresh.
@@ -305,6 +305,9 @@ class FamilyReadRepository {
       token = await _keyring.token(entryId);
     } catch (_) {}
     final queue = _unregister;
+    // Local first: a slow or hanging network never holds the removal. If the
+    // drop throws the key is still live, so nothing is queued or sent.
+    await _drop(entry, expired: false);
     var queued = false;
     if (token != null && queue != null) {
       try {
@@ -312,8 +315,6 @@ class FamilyReadRepository {
         queued = true;
       } catch (_) {}
     }
-    // Local first: a slow or hanging network never holds the removal.
-    await _drop(entry, expired: false);
     if (token == null) return;
     if (queued) {
       unawaited(queue!.flushOne(entryId));

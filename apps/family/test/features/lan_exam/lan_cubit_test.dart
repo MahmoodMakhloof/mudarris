@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:mudarris_family/features/lan_exam/lan_client.dart';
 import 'package:mudarris_family/features/lan_exam/lan_credentials_store.dart';
 import 'package:mudarris_family/features/lan_exam/lan_cubit.dart';
 import 'package:mudarris_family/features/lan_exam/lan_discovery.dart';
@@ -54,6 +55,28 @@ Future<Boot> boot({
 Future<void> until(LanCubit c, LanPhase p) => c.stream
     .firstWhere((s) => s.phase == p)
     .timeout(const Duration(seconds: 5));
+
+/// The first verify throws (host not allowed, store error); the rest pass.
+class _ThrowsOnce extends LanClient {
+  _ThrowsOnce(LanClient real, this.calls, LanHarness h)
+    : super(
+        http: h.lanHttp,
+        store: h.store,
+        deviceId: LanDeviceId(h.kv),
+        delay: (_) async {},
+      );
+  final List<String> calls;
+  @override
+  Future<VerifyResult> verify(
+    LanServer s, {
+    required String entryId,
+    int? version,
+  }) {
+    calls.add(s.ip);
+    if (calls.length == 1) throw StateError('store error');
+    return super.verify(s, entryId: entryId, version: version);
+  }
+}
 
 void main() {
   test('beacon -> verified -> session', () async {
@@ -207,6 +230,27 @@ void main() {
       b.hear();
       await until(b.cubit, LanPhase.failed);
       expect(b.cubit.state.problem, LanProblem.unreachable);
+    },
+  );
+
+  test(
+    'a verify that throws skips that server; the next one is tried',
+    () async {
+      final b = await boot();
+      final calls = <String>[];
+      final cubit = LanCubit(
+        discovery: LanDiscovery(source: (_) => b.src.stream),
+        store: b.h.store,
+        client: _ThrowsOnce(b.h.client, calls, b.h),
+        keyring: b.h.keyring,
+        searchTimeout: const Duration(seconds: 30),
+      );
+      addTearDown(cubit.close);
+      await cubit.start();
+      b.hear(ip: '192.168.43.2');
+      b.hear();
+      await until(cubit, LanPhase.ready);
+      expect(calls, ['192.168.43.2', fakeLanIp], reason: 'bad one tried once');
     },
   );
 

@@ -249,7 +249,8 @@ class LanCubit extends Cubit<LanState> {
     try {
       v = await _client.verify(s, entryId: e.entryId);
     } catch (_) {
-      return _stop(LanPhase.failed, LanProblem.unreachable);
+      if (isClosed) return;
+      return _skipServer(LanProblem.unreachable, LanPhase.failed);
     }
     if (isClosed) return;
     switch (v.kind) {

@@ -241,6 +241,26 @@ void main() {
       expect(kv.map.keys.where((k) => k.startsWith('unreg_')), isEmpty);
     });
 
+    test('removeKey queues nothing when the local drop fails', () async {
+      final keyring = KeyringStore(db, kv);
+      final code = fake.issueCode(FamilyScope.parent, tenantId: 'tZ');
+      final entry = await keyring.add(await api.redeem(code), code);
+      await ChildGroups(db).assign(entry);
+      final reads = FamilyReadRepository(
+        api: api,
+        keyring: keyring,
+        cache: EtagCache(db),
+        unregister: queue,
+      );
+      kv.deleteErrorOnce = StateError('keystore down');
+      await expectLater(reads.removeKey(entry.entryId), throwsStateError);
+      await pumpEventQueue();
+      expect(await keyring.byId(entry.entryId), isNotNull);
+      expect(kv.map.keys.where((k) => k.startsWith('unreg_')), isEmpty);
+      await queue.flush();
+      expect(deletes(), 0, reason: 'a live key is never unregistered');
+    });
+
     test('orphaned key_* secrets move to the queue (DB recovery)', () async {
       kv.map.addAll({
         familyDbKeyName: 'AAAA',
