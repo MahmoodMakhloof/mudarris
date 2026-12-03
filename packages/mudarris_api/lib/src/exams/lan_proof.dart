@@ -46,3 +46,26 @@ bool constantTimeEquals(String a, String b) {
   }
   return diff == 0;
 }
+
+/// The kiosk's login answer to the LAN server's nonce (docs/LAN_EXAM_PROTOCOL.md):
+/// `hex(HMAC-SHA256(hex-decode(ticketHex), "mudarris-exam-auth|<examId>|<nonce>|<deviceId>"))`,
+/// lowercase hex. The key is the **32 bytes the 64-char hex ticket decodes to**. The ticket is a
+/// per-student derived key and never travels to the LAN server; only this response does.
+/// Throws [FormatException] when [ticketHex] is not 64 hex characters.
+String lanAuthResponse({
+  required String ticketHex,
+  required String examId,
+  required String nonce,
+  required String deviceId,
+}) {
+  if (!RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(ticketHex)) {
+    throw const FormatException('LAN ticket must be 64 hex characters');
+  }
+  final key = [
+    for (var i = 0; i < 64; i += 2)
+      int.parse(ticketHex.substring(i, i + 2), radix: 16),
+  ];
+  return Hmac(sha256, key)
+      .convert(utf8.encode('mudarris-exam-auth|$examId|$nonce|$deviceId'))
+      .toString();
+}
