@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>{{title_pageTitle}}</title>
+  {{headTags}}
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: linear-gradient(160deg, var(--brand-ink) 0%, var(--brand) 55%, var(--brand-soft) 55%);
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      min-height: 100dvh;
+      user-select: none;
+      padding: 16px;
+    }
+    .card {
+      background: #ffffff;
+      border-radius: 16px;
+      padding: 36px 32px;
+      width: 420px;
+      max-width: 100%;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+      border: 1px solid #e2e8f0;
+    }
+    /* ── Brand header ── */
+    .brand {
+      display: flex;
+      flex-direction: column;
+      text-align: center;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 20px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .brand-logo {
+      width: 96px; height: 96px;
+      border-radius: 50%;
+      object-fit: contain;
+      flex-shrink: 0;
+      border: 3px solid var(--brand-accent);
+      background: #fff;
+    }
+    .brand-initials {
+      width: 96px; height: 96px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--brand), var(--brand-ink));
+      color: #fff;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px; font-weight: 700;
+      flex-shrink: 0;
+    }
+    .brand-text { display: flex; flex-direction: column; gap: 2px; }
+    .brand-name {
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--brand-ink);
+      line-height: 1.2;
+    }
+    .brand-slogan {
+      font-size: 13px;
+      color: #64748b;
+    }
+    /* ── Form ── */
+    .form-title {
+      text-align: center;
+      font-size: 16px;
+      font-weight: 600;
+      color: #374151;
+      margin-bottom: 16px;
+    }
+    .help-text {
+      background: var(--brand-soft);
+      border-inline-start: 3px solid var(--brand);
+      padding: 12px 14px;
+      border-radius: 6px;
+      margin-bottom: 24px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--brand-ink);
+    }
+    .help-text strong { color: var(--brand); }
+    label { display: block; margin-bottom: 6px; font-weight: 600; color: #475569; font-size: 13px; }
+    input {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 8px;
+      border: 2px solid #e2e8f0;
+      background: #f8fafc;
+      color: #0f172a;
+      /* 16px or more stops iPhone Safari from zooming in on focus. */
+      font-size: 16px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    input:focus { border-color: var(--brand); background: #fff; }
+    .form-group { margin-bottom: 20px; }
+    button.primary {
+      width: 100%;
+      padding: 13px;
+      background: var(--brand);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    button.primary:hover { background: var(--brand-ink); }
+    button.primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .error {
+      background: #fef2f2;
+      border: 1px solid #fca5a5;
+      color: #dc2626;
+      padding: 10px 14px;
+      border-radius: 8px;
+      margin-top: 16px;
+      font-size: 13px;
+      display: none;
+    }
+    .or-divider {
+      text-align: center;
+      color: #94a3b8;
+      margin: 20px 0 16px;
+      font-size: 13px;
+      position: relative;
+    }
+    .or-divider::before, .or-divider::after {
+      content: '';
+      position: absolute;
+      top: 50%; width: calc(50% - 28px);
+      height: 1px; background: #e2e8f0;
+    }
+    .or-divider::before { left: 0; }
+    .or-divider::after { right: 0; }
+    .file-input-wrap {
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: 2px solid #e2e8f0;
+      background: #f8fafc;
+      color: #64748b;
+      font-size: 14px;
+    }
+    input[type="file"] {
+      width: 100%;
+      padding: 8px 0;
+      font-size: 13px;
+      color: #374151;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">{{brandHtml}}
+    <p class="form-title">&#128218; {{examPortal}}</p>
+    <div class="help-text">&#128273; {{helpText}}</div>
+    <div class="form-group">
+      <label for="studentId">{{enterCodeLabel}}</label>
+      <input type="text" id="studentId" inputmode="numeric" placeholder="{{placeholder}}" autocomplete="off" autocapitalize="off" autofocus>
+    </div>
+    <div class="or-divider">{{orUploadQr}}</div>
+    <div class="form-group">
+      <label for="qrFile">{{uploadQrLabel}}</label>
+      <div class="file-input-wrap">
+        <input type="file" id="qrFile" accept="image/*" aria-label="{{chooseQrImage}}">
+      </div>
+    </div>
+    <button id="loginBtn" class="primary" onclick="login()">&#128640; {{startExamBtn}}</button>
+    <div class="error" id="errorMsg"></div>
+  </div>
+
+  <script>{{jsqr}}</script>
+  <script>window.LOGIN_L10N = {{loginL10nJson}};</script>
+  <script>
+    const studentIdEl = document.getElementById('studentId');
+    const loginBtn = document.getElementById('loginBtn');
+    const qrFileEl = document.getElementById('qrFile');
+    const L = window.LOGIN_L10N || {};
+    let lastFillSource = 'typed';
+    let lastDecodedQr = '';
+
+    studentIdEl.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') login();
+    });
+    studentIdEl.addEventListener('input', function() {
+      lastFillSource = 'typed';
+      lastDecodedQr = '';
+    });
+
+    qrFileEl.addEventListener('change', function() {
+      const file = qrFileEl.files && qrFileEl.files[0];
+      if (!file) return;
+      document.getElementById('errorMsg').style.display = 'none';
+      loginBtn.disabled = true;
+      loginBtn.textContent = L.processingQr || 'Reading QR code…';
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+          const MAX_DIM = 1500;
+          let w = img.naturalWidth, h = img.naturalHeight;
+          if (w > MAX_DIM || h > MAX_DIM) {
+            const scale = MAX_DIM / Math.max(w, h);
+            w = Math.round(w * scale);
+            h = Math.round(h * scale);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          const imageData = ctx.getImageData(0, 0, w, h);
+          loginBtn.disabled = false;
+          reset();
+          if (typeof jsQR !== 'undefined') {
+            const result = jsQR(imageData.data, imageData.width, imageData.height);
+            if (result && result.data) {
+              lastDecodedQr = result.data.trim();
+              lastFillSource = 'qr';
+              studentIdEl.value = lastDecodedQr;
+              qrFileEl.value = '';
+              login();
+            } else {
+              showError('&#10060; ' + (L.qrNoCodeInImage || 'No QR code found in image. Try a clearer photo.'));
+              qrFileEl.value = '';
+            }
+          } else {
+            showError('&#10060; ' + (L.qrReaderNotLoaded || 'QR reader not loaded. Enter your code above or try again.'));
+            qrFileEl.value = '';
+          }
+        };
+        img.onerror = function() {
+          loginBtn.disabled = false;
+          reset();
+          showError('&#10060; ' + (L.qrNoCodeInImage || 'Could not load image.'));
+          qrFileEl.value = '';
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    var polling = false;
+    function reset() {
+      loginBtn.disabled = false;
+      loginBtn.textContent = '\uD83D\uDE80 ' + (L.startExamBtn || '');
+    }
+
+    // POST /auth {cardCode}. 200 = a session; 202 = wait for the teacher, then
+    // ask again with the same code; anything else is {error: <code>}.
+    async function login() {
+      var code = studentIdEl.value.trim();
+      if (!code) { showError('&#9888; ' + (L.errPleaseEnterId || '')); return; }
+      document.getElementById('errorMsg').style.display = 'none';
+      loginBtn.disabled = true;
+      loginBtn.textContent = L.connecting || '';
+      try {
+        // This phone already holds a session (the page was closed or
+        // reloaded): carry on with it instead of signing in again.
+        var keptToken = localStorage.getItem('examToken');
+        if (keptToken) {
+          try {
+            var st = await fetch('/api/status', {
+              headers: { 'Authorization': 'Bearer ' + keptToken }, cache: 'no-store'
+            });
+            var sd = await st.json();
+            if (sd && sd.validToken) { window.location.href = '/exam'; return; }
+          } catch (e) {}
+        }
+        const res = await fetch('/auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cardCode: code })
+        });
+        const data = await res.json().catch(function() { return {}; });
+        if (res.status === 200 && data.session) {
+          localStorage.setItem('examToken', data.session);
+          localStorage.setItem('studentName', data.studentName || '');
+          window.location.href = '/exam';
+          return;
+        }
+        if (res.status === 202) {
+          showInfo(L.awaitingApproval || '');
+          setTimeout(login, data.pollAfterMs || 2000);
+          return;
+        }
+        var msg = (L['err_' + data.error]) || L.errLoginFailed || '';
+        if (res.status === 404 && lastFillSource === 'qr' && lastDecodedQr) {
+          msg = (L.noStudentForQr || '').replace('{code}', lastDecodedQr);
+        }
+        if (res.status === 429 && data.retryAfter) {
+          msg = (L.err_rate_limited || msg).replace('{s}', data.retryAfter);
+        }
+        showError('&#10060; ' + msg);
+        reset();
+      } catch (e) {
+        showError('&#128293; ' + (L.errCouldNotConnect || ''));
+        reset();
+      }
+    }
+
+    function showInfo(msg) {
+      const el = document.getElementById('errorMsg');
+      el.textContent = msg;
+      el.style.display = 'block';
+    }
+
+    function showError(msg) {
+      const el = document.getElementById('errorMsg');
+      el.innerHTML = msg;
+      el.style.display = 'block';
+    }
+  </script>
+</body>
+</html>

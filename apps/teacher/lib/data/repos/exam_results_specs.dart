@@ -13,6 +13,14 @@ const _createExams = 'create_exams';
 /// row replaces them. Every projection is idempotent (absolute values, no deltas
 /// from a counter) and never creates a row except a paper sheet.
 final Map<String, CommandSpec> examResultSpecs = {
+  // Written by the LAN exam server (SubmissionSink). The server derives the
+  // result; nothing is projected locally, the feed row arrives later.
+  'exam_result.submit': const CommandSpec(
+    type: 'exam_result.submit',
+    permission: 'run_exams',
+    labelAr: 'تسليم طالب في الامتحان',
+    applyLocal: _applySubmit,
+  ),
   'essay.grade': const CommandSpec(
     type: 'essay.grade',
     permission: _gradeExams,
@@ -38,6 +46,12 @@ final Map<String, CommandSpec> examResultSpecs = {
     applyLocal: _applyPaper,
   ),
 };
+
+Future<void> _applySubmit(
+  Transaction tx,
+  Map<String, dynamic> p,
+  String commandId,
+) async {}
 
 int _h(Object? v) => v == null ? 0 : Marks.parse(v as String).hundredths;
 

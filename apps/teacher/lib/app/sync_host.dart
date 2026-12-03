@@ -16,6 +16,8 @@ import '../data/repos/students_repository.dart';
 import '../data/sync/outbox.dart';
 import '../data/sync/sync_coordinator.dart';
 import '../features/auth/auth_cubit.dart';
+import '../features/exam_server/data/exam_prep_service.dart';
+import '../features/exam_server/data/exam_server.dart';
 import '../features/sync/sync_controls.dart';
 
 /// What the UI layer sees of the sync layer: the controls of the current session
@@ -77,6 +79,8 @@ class SyncSession {
     this.exams,
     this.examResults,
     this.examFiles,
+    this.examServer,
+    this.examPrep,
     this.onDispose,
   });
 
@@ -118,6 +122,12 @@ class SyncSession {
 
   /// The exam files repository (verifier and cache) of the same database.
   final ExamFilesAccess? examFiles;
+
+  /// The LAN exam server of this tenant (Task 31 builds the control UI on it).
+  final ExamServer? examServer;
+
+  /// Checks and prepares an exam for the LAN (files, images, secret).
+  final ExamPrepService? examPrep;
 
   /// Extra teardown after the coordinator (the engine's status stream).
   final Future<void> Function()? onDispose;
@@ -175,6 +185,8 @@ class SyncHost implements SyncAccess {
   ExamResultsAccess? get examResults => _session?.examResults;
   @override
   ExamFilesAccess? get examFiles => _session?.examFiles;
+  ExamServer? get examServer => _session?.examServer;
+  ExamPrepService? get examPrep => _session?.examPrep;
 
   void _onAuth(AuthState s) {
     if (s is AuthReady) {
