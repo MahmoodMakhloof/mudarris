@@ -20,6 +20,7 @@ import '../features/auth/pin_lock_page.dart';
 import '../features/auth/signup_page.dart';
 import '../features/groups/group_form_page.dart';
 import '../features/groups/groups_list_page.dart';
+import '../features/homework/homework_page.dart';
 import '../features/onboarding/onboarding_flow.dart';
 import '../features/settings/billing_rules_page.dart';
 import '../features/settings/exemption_reasons_page.dart';
@@ -317,6 +318,10 @@ GoRouter buildRouter({required AuthCubit auth}) {
                     ],
                   ),
                   GoRoute(
+                    path: 'homework',
+                    builder: (context, state) => _homework(context),
+                  ),
+                  GoRoute(
                     path: ':section',
                     builder: (context, state) => const _ComingSoon(),
                   ),
@@ -353,6 +358,23 @@ Widget _rollCall(BuildContext context) {
           appBar: AppBar(title: const Text('الحضور')),
           body: RollCallPage(
             attendance: attendance,
+            students: students,
+            groups: groups,
+          ),
+        );
+}
+
+Widget _homework(BuildContext context) {
+  final sync = AppServices.of(context).sync;
+  final homework = sync?.homework;
+  final students = sync?.students;
+  final groups = sync?.groups;
+  return homework == null || students == null || groups == null
+      ? const _SyncUnavailable()
+      : Scaffold(
+          appBar: AppBar(title: const Text('الواجب')),
+          body: HomeworkPage(
+            homework: homework,
             students: students,
             groups: groups,
           ),
@@ -401,6 +423,7 @@ Widget _studentDetail(BuildContext context, String id) {
           tabs: kStudentTabs,
           groups: sync?.groups,
           attendance: sync?.attendance,
+          homework: sync?.homework,
           accessCodes: services.accessCodes,
           profile: sync?.profile,
         );

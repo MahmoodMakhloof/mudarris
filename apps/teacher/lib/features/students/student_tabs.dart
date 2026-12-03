@@ -5,9 +5,11 @@ import '../../core/teacher_copy.dart';
 import '../../data/repos/access_codes_repository.dart';
 import '../../data/repos/attendance_repository.dart';
 import '../../data/repos/groups_repository.dart';
+import '../../data/repos/homework_repository.dart';
 import '../../data/repos/students_repository.dart';
 import 'tabs/attendance_tab.dart';
 import 'tabs/family_access_tab.dart';
+import 'tabs/homework_tab.dart';
 import 'tabs/profile_tab.dart';
 
 /// What a tab of the student detail page gets.
@@ -17,6 +19,7 @@ class StudentTabContext {
     required this.students,
     this.groups,
     this.attendance,
+    this.homework,
     this.accessCodes,
     this.copy,
     this.launch,
@@ -26,6 +29,7 @@ class StudentTabContext {
   final StudentsAccess students;
   final GroupsAccess? groups;
   final AttendanceAccess? attendance;
+  final HomeworkAccess? homework;
 
   /// Online access-codes API; null when there is no network layer (tests).
   final AccessCodesAccess? accessCodes;
@@ -58,5 +62,6 @@ class StudentTab {
 final List<StudentTab> kStudentTabs = [
   profileTab,
   attendanceTab,
+  homeworkTab,
   familyAccessTab,
 ];

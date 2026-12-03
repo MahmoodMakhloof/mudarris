@@ -1,31 +1,19 @@
-import 'dart:async';
-
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
-import '../../core/egypt_defaults.dart';
-import '../../core/tenant_clock.dart';
-import '../db/tables.dart';
 import '../sync/outbox.dart';
 import 'profile_repository.dart';
+import 'session_support.dart';
 import 'students_repository.dart';
 
 export 'attendance_specs.dart'
     show attendanceSpecs, kMarkAttendance, kViewAttendance;
+export 'session_support.dart' show kDateTooFarMessage, SessionDateTooFar;
 
-const kDateTooFarMessage = 'لا يمكن التسجيل لتاريخ بعد الغد';
 const kNotACardMessage = 'هذا ليس كارت طالب';
 
-/// A mark or clear for a date later than tomorrow (tenant time); the server
-/// would reject it, so it is refused before enqueueing.
-class AttendanceDateTooFar implements Exception {
-  const AttendanceDateTooFar();
-
-  String get message => kDateTooFarMessage;
-
-  @override
-  String toString() => 'AttendanceDateTooFar($message)';
-}
+/// A mark or clear for a date later than tomorrow (tenant time).
+typedef AttendanceDateTooFar = SessionDateTooFar;
 
 /// A scanned QR that is not a student card.
 class ScanRejected implements Exception {
@@ -80,92 +68,32 @@ class AttendanceRepository implements AttendanceAccess {
     ProfileAccess? profile,
     DateTime Function()? now,
     Stream<void>? changes,
-  }) : _db = db,
-       _outbox = outbox,
-       _profile = profile,
-       _now = now ?? DateTime.now,
-       _external = changes;
+  }) : _store = SessionStore(
+         table: 'attendance',
+         db: db,
+         outbox: outbox,
+         profile: profile,
+         now: now,
+         changes: changes,
+       );
 
-  final Database _db;
-  final Outbox _outbox;
-  final ProfileAccess? _profile;
-  final DateTime Function() _now;
-  final Stream<void>? _external;
-  final _ticks = StreamController<void>.broadcast(sync: true);
+  final SessionStore _store;
 
   @override
-  Future<String> today() async {
-    var zone = EgyptDefaults.timezone;
-    try {
-      final row = await _profile?.watch().first;
-      if (row != null) zone = row.timezone;
-    } on Object {
-      // No profile yet: the Egyptian default, never the device's zone.
-    }
-    return tenantToday(zone, now: _now());
-  }
+  Future<String> today() => _store.today();
 
   Future<List<AttendanceEntry>> _read({
     String? groupId,
     String? date,
     String? studentId,
-  }) async {
-    final where = <String>[];
-    final args = <Object?>[];
-    if (groupId != null) {
-      where.add('group_id = ?');
-      args.add(groupId);
-    }
-    if (date != null) {
-      where.add('date = ?');
-      args.add(date);
-    }
-    if (studentId != null) {
-      where.add('student_id = ?');
-      args.add(studentId);
-    }
-    final rows = await _db.query(
-      'attendance',
-      where: where.isEmpty ? null : where.join(' AND '),
-      whereArgs: args,
-      orderBy: 'date DESC, id',
-    );
-    final spec = feedTableFor('attendance')!;
-    return [
-      for (final r in rows)
-        AttendanceEntry(
-          AttendanceRow.fromJson({'id': r['id'], ...spec.decodeData(r)}),
-          pending: r[kPendingColumn] == 1,
-        ),
-    ];
-  }
-
-  Stream<T> _live<T>(Future<T> Function() read) {
-    late StreamController<T> out;
-    StreamSubscription<void>? own;
-    StreamSubscription<void>? ext;
-    Future<void> emit() async {
-      try {
-        final v = await read();
-        if (!out.isClosed) out.add(v);
-      } on Object catch (e) {
-        if (!out.isClosed) out.addError(e);
-      }
-    }
-
-    out = StreamController<T>(
-      onListen: () {
-        own = _ticks.stream.listen((_) => emit());
-        ext = _external?.listen((_) => emit());
-        emit();
-      },
-      onCancel: () async {
-        await own?.cancel();
-        await ext?.cancel();
-      },
-    );
-    return out.stream;
-  }
+  }) async => [
+    for (final r in await _store.read(
+      groupId: groupId,
+      date: date,
+      studentId: studentId,
+    ))
+      AttendanceEntry(AttendanceRow.fromJson(r.json), pending: r.pending),
+  ];
 
   @override
   Future<List<AttendanceEntry>> forSession(String groupId, String date) =>
@@ -173,11 +101,11 @@ class AttendanceRepository implements AttendanceAccess {
 
   @override
   Stream<List<AttendanceEntry>> watchSession(String groupId, String date) =>
-      _live(() => _read(groupId: groupId, date: date));
+      _store.live(() => _read(groupId: groupId, date: date));
 
   @override
   Stream<List<AttendanceEntry>> watchStudent(String studentId) =>
-      _live(() => _read(studentId: studentId));
+      _store.live(() => _read(studentId: studentId));
 
   @override
   Future<void> mark({
@@ -187,20 +115,17 @@ class AttendanceRepository implements AttendanceAccess {
     required AttendanceStatus status,
     String? notes,
   }) async {
-    final key = await _key(studentId, groupId, date);
     if (status == AttendanceStatus.unknown) {
       throw ArgumentError.value(status, 'status', 'present, absent or late');
     }
-    final n = notes?.trim() ?? '';
-    if (n.length > 1000) {
-      throw ArgumentError.value(notes, 'notes', 'at most 1000 characters');
-    }
-    await _outbox.enqueue('attendance.mark', {
-      ...key,
-      'status': status.wire,
-      if (n.isNotEmpty) 'notes': n,
-    });
-    _ticks.add(null);
+    await _store.mark(
+      'attendance.mark',
+      studentId: studentId,
+      groupId: groupId,
+      date: date,
+      status: status.wire,
+      notes: notes,
+    );
   }
 
   @override
@@ -208,51 +133,12 @@ class AttendanceRepository implements AttendanceAccess {
     required String studentId,
     required String groupId,
     required String date,
-  }) async {
-    final key = await _key(studentId, groupId, date);
-    await _outbox.enqueue('attendance.clear', key);
-    _ticks.add(null);
-  }
-
-  /// The validated key payload (mirrors the strict server schema and its
-  /// "at most tomorrow" rule in the tenant's timezone).
-  Future<Map<String, dynamic>> _key(
-    String studentId,
-    String groupId,
-    String date,
-  ) async {
-    final key = {
-      'studentId': _uuid(studentId, 'studentId'),
-      'groupId': _uuid(groupId, 'groupId'),
-      'date': _date(date),
-    };
-    if (date.compareTo(addDays(await today(), 1)) > 0) {
-      throw const AttendanceDateTooFar();
-    }
-    return key;
-  }
-
-  static String _uuid(String v, String name) {
-    final l = v.toLowerCase();
-    if (!RegExp(
-      r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
-    ).hasMatch(l)) {
-      throw ArgumentError.value(v, name, 'a uuid');
-    }
-    return l;
-  }
-
-  static String _date(String v) {
-    if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(v)) {
-      throw ArgumentError.value(v, 'date', 'YYYY-MM-DD');
-    }
-    final p = v.split('-').map(int.parse).toList();
-    final d = DateTime.utc(p[0], p[1], p[2]);
-    if (ymd(d) != v) {
-      throw ArgumentError.value(v, 'date', 'a real date');
-    }
-    return v;
-  }
+  }) => _store.clear(
+    'attendance.clear',
+    studentId: studentId,
+    groupId: groupId,
+    date: date,
+  );
 }
 
 /// Resolves a scanned QR payload to a student by card code.

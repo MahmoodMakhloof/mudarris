@@ -3,6 +3,7 @@ import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../repos/attendance_specs.dart';
 import '../repos/groups_specs.dart';
+import '../repos/homework_specs.dart';
 import '../repos/profile_specs.dart';
 import '../repos/students_specs.dart';
 
@@ -52,6 +53,7 @@ final Map<String, CommandSpec> kCommandSpecs = {
   ...groupSpecs,
   ...studentSpecs,
   ...attendanceSpecs,
+  ...homeworkSpecs,
 };
 
 /// The Arabic label of [type]; `إجراء (<type>)` when it is not registered.

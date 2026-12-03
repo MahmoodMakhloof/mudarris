@@ -8,6 +8,7 @@ import '../data/db/db_opener.dart';
 import '../data/repos/access_codes_repository.dart';
 import '../data/repos/attendance_repository.dart';
 import '../data/repos/groups_repository.dart';
+import '../data/repos/homework_repository.dart';
 import '../data/repos/profile_repository.dart';
 import '../data/repos/students_repository.dart';
 import '../data/secure/secure_key_store.dart';
@@ -84,6 +85,12 @@ SyncSession buildSyncSession(
       changes: coordinator.status.map((_) {}),
     ),
     attendance: AttendanceRepository(
+      db: db,
+      outbox: outbox,
+      profile: profileRepo,
+      changes: coordinator.status.map((_) {}),
+    ),
+    homework: HomeworkRepository(
       db: db,
       outbox: outbox,
       profile: profileRepo,

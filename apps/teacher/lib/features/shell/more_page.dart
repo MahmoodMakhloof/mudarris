@@ -24,6 +24,12 @@ const List<MoreEntry> kMoreEntries = [
     '/more/attendance',
     perm: 'view_attendance',
   ),
+  MoreEntry(
+    'الواجب',
+    Icons.assignment_outlined,
+    '/more/homework',
+    perm: 'view_homework',
+  ),
   MoreEntry('الامتحانات', Icons.quiz_outlined, '/more/exams', perm: 'view_exams'),
   MoreEntry(
     'التقارير',
