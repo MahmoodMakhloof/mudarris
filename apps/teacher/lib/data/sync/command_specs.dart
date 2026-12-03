@@ -6,6 +6,7 @@ import '../repos/groups_specs.dart';
 import '../repos/homework_specs.dart';
 import '../repos/money_specs.dart';
 import '../repos/profile_specs.dart';
+import '../repos/registrations_specs.dart';
 import '../repos/students_specs.dart';
 
 /// Applies a command's effect to the local tables inside the enqueue transaction.
@@ -56,10 +57,9 @@ final Map<String, CommandSpec> kCommandSpecs = {
   ...attendanceSpecs,
   ...homeworkSpecs,
   ...moneySpecs,
+  ...registrationSpecs,
 };
 
 /// The Arabic label of [type]; `إجراء (<type>)` when it is not registered.
-String commandLabelAr(
-  String type, {
-  Map<String, CommandSpec>? specs,
-}) => (specs ?? kCommandSpecs)[type]?.labelAr ?? 'إجراء ($type)';
+String commandLabelAr(String type, {Map<String, CommandSpec>? specs}) =>
+    (specs ?? kCommandSpecs)[type]?.labelAr ?? 'إجراء ($type)';

@@ -21,6 +21,9 @@ class StudentFormPage extends StatefulWidget {
     this.groups,
     this.profile,
     this.studentId,
+    this.prefill,
+    this.onCreate,
+    this.title,
   });
 
   final StudentsAccess students;
@@ -29,6 +32,14 @@ class StudentFormPage extends StatefulWidget {
   /// Where the exemption reasons (for a free student) come from.
   final ProfileAccess? profile;
   final String? studentId;
+
+  /// A new student starts from these values (a registration being converted).
+  final StudentDraft? prefill;
+
+  /// Replaces `students.create` for a new student (the registration convert
+  /// queues its own command); the form is otherwise the same.
+  final Future<void> Function(StudentDraft draft)? onCreate;
+  final String? title;
 
   @override
   State<StudentFormPage> createState() => _StudentFormPageState();
@@ -80,7 +91,9 @@ class _StudentFormPageState extends State<StudentFormPage> {
   Widget build(BuildContext context) {
     final editing = widget.studentId != null;
     return Scaffold(
-      appBar: AppBar(title: Text(editing ? 'تعديل طالب' : 'طالب جديد')),
+      appBar: AppBar(
+        title: Text(widget.title ?? (editing ? 'تعديل طالب' : 'طالب جديد')),
+      ),
       body: PermissionGate(
         perm: kEditStudents,
         child: _missing
@@ -92,6 +105,8 @@ class _StudentFormPageState extends State<StudentFormPage> {
                 student: _student,
                 groups: _groups,
                 reasons: _reasons,
+                prefill: widget.prefill,
+                onCreate: widget.onCreate,
               ),
       ),
     );
@@ -104,35 +119,49 @@ class _StudentForm extends StatefulWidget {
     required this.student,
     required this.groups,
     required this.reasons,
+    this.prefill,
+    this.onCreate,
   });
 
   final StudentsAccess students;
   final StudentRow? student;
   final List<GroupEntry> groups;
   final List<ExemptionReason> reasons;
+  final StudentDraft? prefill;
+  final Future<void> Function(StudentDraft draft)? onCreate;
 
   @override
   State<_StudentForm> createState() => _StudentFormState();
 }
 
 class _StudentFormState extends State<_StudentForm> {
-  late final _name = TextEditingController(text: widget.student?.name);
-  late final _phone = TextEditingController(text: widget.student?.phone);
+  late final _name = TextEditingController(
+    text: widget.student?.name ?? widget.prefill?.name,
+  );
+  late final _phone = TextEditingController(
+    text: widget.student?.phone ?? widget.prefill?.phone,
+  );
   late final _parentName = TextEditingController(
     text: widget.student?.parentName,
   );
   late final _parentPhone = TextEditingController(
-    text: widget.student?.parentPhone,
+    text: widget.student?.parentPhone ?? widget.prefill?.parentPhone,
   );
   late final _notes = TextEditingController(text: widget.student?.notes);
   late String? _groupId = widget.student?.groupId;
   late StudentStatus _status = widget.student?.status ?? StudentStatus.active;
+  // A registration that asked for an exemption starts as a free student with
+  // that reason (when the profile knows it); the teacher can change it.
+  late final String? _prefillReason =
+      widget.reasons.any((r) => r.key == widget.prefill?.exemptionReason)
+      ? widget.prefill?.exemptionReason
+      : null;
   late DiscountType _discount =
       widget.student?.discountType == null ||
           widget.student!.discountType == DiscountType.unknown
-      ? DiscountType.none
+      ? (_prefillReason != null ? DiscountType.free : DiscountType.none)
       : widget.student!.discountType;
-  late String? _reason = widget.student?.exemptionReason;
+  late String? _reason = widget.student?.exemptionReason ?? _prefillReason;
   late bool _isPercent = widget.student?.discountIsPercent ?? true;
   late final _discountValue = TextEditingController(
     text: _feeText(widget.student?.discountValue),
@@ -243,29 +272,31 @@ class _StudentFormState extends State<_StudentForm> {
     try {
       final s = widget.student;
       if (s == null) {
-        await widget.students.create(
-          StudentDraft(
-            name: name,
-            phone: phone,
-            parentName: parentName,
-            parentPhone: parentPhone,
-            groupId: _groupId,
-            notes: notes,
-            discountType: _discount == DiscountType.none
-                ? null
-                : _discount.wire,
-            discountValue: _discountAmount,
-            discountIsPercent: _discount == DiscountType.custom
-                ? _isPercent
-                : null,
-            exemptionReason: _discount == DiscountType.free ? _reason : null,
-            isPrivate: _isPrivate ? true : null,
-            customMonthlyFee: _isPrivate ? _feeAmount : null,
-            privateSchedule: _isPrivate && _privateSchedule.isNotEmpty
-                ? _privateSchedule
-                : null,
-          ),
+        final draft = StudentDraft(
+          name: name,
+          phone: phone,
+          parentName: parentName,
+          parentPhone: parentPhone,
+          groupId: _groupId,
+          notes: notes,
+          discountType: _discount == DiscountType.none ? null : _discount.wire,
+          discountValue: _discountAmount,
+          discountIsPercent: _discount == DiscountType.custom
+              ? _isPercent
+              : null,
+          exemptionReason: _discount == DiscountType.free ? _reason : null,
+          isPrivate: _isPrivate ? true : null,
+          customMonthlyFee: _isPrivate ? _feeAmount : null,
+          privateSchedule: _isPrivate && _privateSchedule.isNotEmpty
+              ? _privateSchedule
+              : null,
         );
+        final onCreate = widget.onCreate;
+        if (onCreate != null) {
+          await onCreate(draft);
+        } else {
+          await widget.students.create(draft);
+        }
         if (mounted) savedFeedback(context);
       } else {
         final fields = <String, dynamic>{

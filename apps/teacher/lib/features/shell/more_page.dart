@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
+import '../registrations/registrations_routes.dart';
 import '../settings/logout_flow.dart';
 
 /// One entry under المزيد. [perm] null means everyone sees it.
@@ -25,6 +26,12 @@ const List<MoreEntry> kMoreEntries = [
     perm: 'view_attendance',
   ),
   MoreEntry(
+    'طلبات التسجيل',
+    Icons.how_to_reg_outlined,
+    kRegistrationsRoute,
+    perm: 'view_students',
+  ),
+  MoreEntry(
     'الواجب',
     Icons.assignment_outlined,
     '/more/homework',
@@ -36,7 +43,12 @@ const List<MoreEntry> kMoreEntries = [
     '/more/unpaid',
     perm: 'view_invoices',
   ),
-  MoreEntry('الامتحانات', Icons.quiz_outlined, '/more/exams', perm: 'view_exams'),
+  MoreEntry(
+    'الامتحانات',
+    Icons.quiz_outlined,
+    '/more/exams',
+    perm: 'view_exams',
+  ),
   MoreEntry(
     'التقارير',
     Icons.bar_chart_outlined,

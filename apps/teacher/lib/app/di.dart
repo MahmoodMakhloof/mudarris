@@ -6,11 +6,13 @@ import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../data/db/db_opener.dart';
 import '../data/repos/access_codes_repository.dart';
+import '../data/repos/alerts_repository.dart';
 import '../data/repos/attendance_repository.dart';
 import '../data/repos/groups_repository.dart';
 import '../data/repos/homework_repository.dart';
 import '../data/repos/money_repository.dart';
 import '../data/repos/profile_repository.dart';
+import '../data/repos/registrations_repository.dart';
 import '../data/repos/students_repository.dart';
 import '../data/secure/secure_key_store.dart';
 import '../data/secure/secure_kv.dart';
@@ -105,6 +107,11 @@ SyncSession buildSyncSession(
       reports: reportsApi,
       changes: coordinator.status.map((_) {}),
     ),
+    registrations: RegistrationsRepository(
+      db: db,
+      outbox: outbox,
+      changes: coordinator.status.map((_) {}),
+    ),
     coordinator: coordinator,
     controls: DbSyncControls(
       db: db,
@@ -163,6 +170,7 @@ void configureDependencies() {
     ..registerSingleton<AccessCodesAccess>(
       AccessCodesRepository(AccessCodesApi(clients.api)),
     )
+    ..registerSingleton<AlertsAccess>(AlertsRepository(AlertsApi(clients.api)))
     ..registerSingleton<RecoveryNoticeSource>(
       DbRecoveryNoticeStore(() => auth.database),
     )

@@ -13,7 +13,7 @@ final Map<String, CommandSpec> studentSpecs = {
     type: 'student.create',
     permission: _editStudents,
     labelAr: 'إضافة طالب',
-    applyLocal: _applyCreate,
+    applyLocal: applyStudentCreate,
   ),
   'student.patch': const CommandSpec(
     type: 'student.patch',
@@ -53,7 +53,7 @@ Map<String, dynamic> studentDataFromCreate(Map<String, dynamic> p) {
 
 /// Idempotent, and never touches an authoritative row: an existing `pending = 0`
 /// row (the server's) wins; an existing pending row follows the latest command.
-Future<void> _applyCreate(
+Future<void> applyStudentCreate(
   Transaction tx,
   Map<String, dynamic> payload,
   String commandId,

@@ -8,6 +8,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 
 import '../data/repos/attendance_repository.dart';
 import '../data/repos/profile_repository.dart';
+import '../features/alerts/alerts_page.dart';
 import '../features/attendance/attendance_routes.dart';
 import '../features/attendance/qr_scanner.dart';
 import '../features/attendance/roll_call_page.dart';
@@ -29,6 +30,9 @@ import '../features/money/money_report_page.dart';
 import '../features/money/money_routes.dart';
 import '../features/money/unpaid_page.dart';
 import '../features/onboarding/onboarding_flow.dart';
+import '../features/registrations/convert_registration_page.dart';
+import '../features/registrations/registrations_page.dart';
+import '../features/registrations/registrations_routes.dart';
 import '../features/settings/billing_rules_page.dart';
 import '../features/settings/exemption_reasons_page.dart';
 import '../features/settings/lan_exam_settings_page.dart';
@@ -105,7 +109,9 @@ String? _moreRedirect(Claims claims, String location) {
   }
   // A known nested page is held to its own permission on top of the section's.
   final nestedPerm =
-      kMoreNestedRoutes[location] ?? kMoneyNestedRoutes[location];
+      kMoreNestedRoutes[location] ??
+      kMoneyNestedRoutes[location] ??
+      registrationsNestedPermission(location);
   if (nestedPerm != null && PermissionSet.fromClaims(claims).has(nestedPerm)) {
     return null;
   }
@@ -192,6 +198,21 @@ GoRouter buildRouter({required AuthCubit auth}) {
               : SyncStatusPage(controls: controls);
         },
       ),
+      GoRoute(
+        path: '/alerts',
+        builder: (context, state) {
+          final alerts = AppServices.of(context).alerts;
+          return alerts == null
+              ? const _SyncUnavailable()
+              : Scaffold(
+                  appBar: AppBar(title: const Text('التنبيهات')),
+                  body: StaffAlertsPage(
+                    alerts: alerts,
+                    onOpenRoute: (route) => context.go(route),
+                  ),
+                );
+        },
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) {
           final services = AppServices.of(context);
@@ -201,6 +222,7 @@ GoRouter buildRouter({required AuthCubit auth}) {
               navigationShell: shell,
               sync: services.sync,
               recovery: services.recovery,
+              alerts: services.alerts,
             ),
           );
         },
@@ -351,6 +373,19 @@ GoRouter buildRouter({required AuthCubit auth}) {
                     ],
                   ),
                   GoRoute(
+                    path: 'registrations',
+                    builder: (context, state) => _registrations(context),
+                    routes: [
+                      GoRoute(
+                        path: ':id/convert',
+                        builder: (context, state) => _convertRegistration(
+                          context,
+                          state.pathParameters['id']!,
+                        ),
+                      ),
+                    ],
+                  ),
+                  GoRoute(
                     path: 'reports',
                     builder: (context, state) => _report(context),
                   ),
@@ -467,6 +502,34 @@ Widget _adjustments(BuildContext context) {
       : Scaffold(
           appBar: AppBar(title: const Text('تعديلات مقترحة')),
           body: AdjustmentsPage(money: money, students: students),
+        );
+}
+
+Widget _registrations(BuildContext context) {
+  final registrations = AppServices.of(context).sync?.registrations;
+  return registrations == null
+      ? const _SyncUnavailable()
+      : Scaffold(
+          appBar: AppBar(title: const Text('طلبات التسجيل')),
+          body: RegistrationsPage(
+            registrations: registrations,
+            onConvert: (id) => context.push(registrationConvertRoute(id)),
+          ),
+        );
+}
+
+Widget _convertRegistration(BuildContext context, String id) {
+  final sync = AppServices.of(context).sync;
+  final registrations = sync?.registrations;
+  final students = sync?.students;
+  return registrations == null || students == null
+      ? const _SyncUnavailable()
+      : ConvertRegistrationPage(
+          registrations: registrations,
+          students: students,
+          groups: sync?.groups,
+          profile: sync?.profile,
+          registrationId: id,
         );
 }
 

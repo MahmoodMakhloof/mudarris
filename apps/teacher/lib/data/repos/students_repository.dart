@@ -188,6 +188,17 @@ class StudentsRepository implements StudentsAccess {
 
   @override
   Future<String> create(StudentDraft d) async {
+    final payload = createPayload(d);
+    await _outbox.enqueue('student.create', payload);
+    _ticks.add(null);
+    return payload['id']! as String;
+  }
+
+  /// The strict `student.create` payload for [d] (also the `student` of a
+  /// `pending_registration.convert`), with a fresh id and card code. Throws
+  /// [ArgumentError] for anything the server's schema or merged-state rules
+  /// would refuse; nothing is queued here.
+  static Map<String, dynamic> createPayload(StudentDraft d) {
     final id = newId();
     final payload = <String, dynamic>{
       'id': id,
@@ -222,9 +233,7 @@ class StudentsRepository implements StudentsAccess {
       reason: payload['exemptionReason'] as String?,
       keys: null,
     );
-    await _outbox.enqueue('student.create', payload);
-    _ticks.add(null);
-    return id;
+    return payload;
   }
 
   /// Enqueues `student.patch`. [fields] takes the contract keys; [Money] values

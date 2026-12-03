@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/sync_host.dart';
+import '../../data/repos/alerts_repository.dart';
+import '../alerts/alerts_bell.dart';
 import '../sync/sync_badge.dart';
 import 'recovery_notice.dart';
 
@@ -22,11 +24,15 @@ class ShellPage extends StatelessWidget {
     required this.navigationShell,
     this.sync,
     this.recovery,
+    this.alerts,
   });
 
   final StatefulNavigationShell navigationShell;
   final SyncAccess? sync;
   final RecoveryNoticeSource? recovery;
+
+  /// The staff alerts (online); no bell without it.
+  final AlertsAccess? alerts;
 
   @override
   Widget build(BuildContext context) {
@@ -35,6 +41,12 @@ class ShellPage extends StatelessWidget {
       appBar: AppBar(
         title: Text(_tabs[navigationShell.currentIndex].label),
         actions: [
+          if (alerts != null)
+            AlertsBell(
+              alerts: alerts!,
+              refreshOn: controls?.watch().map((_) {}),
+              onOpen: () => context.push<void>('/alerts'),
+            ),
           if (controls != null)
             SyncBadge(
               status: controls.watch(),
