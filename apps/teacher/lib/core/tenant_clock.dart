@@ -32,3 +32,10 @@ String addDays(String date, int days) {
   final d = DateTime.utc(p[0], p[1], p[2]).add(Duration(days: days));
   return ymd(d);
 }
+
+/// Minutes since local midnight in the tenant's [timezone] at [now] (default:
+/// the real clock).
+int tenantMinutesOfDay(String timezone, {DateTime? now}) {
+  final t = tz.TZDateTime.from(now ?? DateTime.now(), _location(timezone));
+  return t.hour * 60 + t.minute;
+}

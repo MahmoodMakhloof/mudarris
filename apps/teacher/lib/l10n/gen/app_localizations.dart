@@ -373,6 +373,12 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'إعادة المحاولة'**
   String get authRetry;
+
+  /// Count of today's groups on the home screen (Arabic plural forms).
+  ///
+  /// In ar, this message translates to:
+  /// **'{count, plural, =0{لا مجموعات} =1{مجموعة واحدة} =2{مجموعتان} few{{count} مجموعات} many{{count} مجموعة} other{{count} مجموعة}}'**
+  String homeGroupsCount(int count);
 }
 
 class _AppLocalizationsDelegate

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mudarris_api/mudarris_api.dart';
+import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_teacher/data/repos/groups_repository.dart';
 import 'package:mudarris_teacher/features/home/home_page.dart';
 
@@ -21,6 +22,7 @@ void main() {
   late FakeMoneyAccess money;
   late FakeRegistrationsAccess registrations;
   final opened = <String>[];
+  late FakeAuthCubit auth;
 
   Future<void> pump(
     WidgetTester tester,
@@ -39,9 +41,10 @@ void main() {
       initial: [invoiceView(_s1, '2026-12', collected: '120.00')],
     )..conflicts = [conflictRow(_s1)];
     registrations = FakeRegistrationsAccess([registrationRow(_r1)]);
+    auth = FakeAuthCubit(readyAs(role, perms));
     await tester.pumpWidget(
       wrapApp(
-        FakeAuthCubit(readyAs(role, perms)),
+        auth,
         HomePage(
           groups: groups,
           money: money,
@@ -115,8 +118,9 @@ void main() {
     expect(find.byKey(const Key('hero:collected')), findsNothing);
     expect(find.byKey(const Key('hero:groups')), findsNothing);
     expect(find.byKey(const Key('group:$_g1')), findsNothing);
-    expect(find.textContaining('tile:'), findsNothing);
-    expect(find.byType(ListTile), findsNothing);
+    expect(find.byType(MdListRow), findsNothing);
+    expect(find.byType(MdStatCard), findsNothing);
+    expect(find.byType(MdEmptyState), findsNothing);
   });
 
   testWidgets('updates live when a feed syncs', (tester) async {
@@ -126,5 +130,40 @@ void main() {
     money.notify();
     await tester.pumpAndSettle();
     expect(find.text('420 ج.م'), findsOneWidget);
+  });
+
+  testWidgets('equal claims do not rebuild the cubit (no spinner flash)', (
+    tester,
+  ) async {
+    await pump(tester, 'owner', const []);
+    auth.set(readyAs('owner', const []));
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byKey(const Key('hero:collected')), findsOneWidget);
+  });
+
+  testWidgets('changed permissions rebuild the figures', (tester) async {
+    await pump(tester, 'owner', const []);
+    auth.set(readyAs('assistant', const ['view_groups']));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('hero:collected')), findsNothing);
+    expect(find.byKey(const Key('hero:groups')), findsOneWidget);
+  });
+
+  testWidgets('unpaid is not called overdue unless it truly is', (
+    tester,
+  ) async {
+    await pump(tester, 'owner', const []);
+    expect(find.text('فواتير غير مدفوعة'), findsOneWidget);
+    expect(find.textContaining('متأخرة'), findsNothing);
+    money.views = [invoiceView(_s1, '2026-11', overdue: true)];
+    money.notify();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('1 متأخرة'), findsOneWidget);
+  });
+
+  testWidgets('groups count uses the Arabic plural', (tester) async {
+    await pump(tester, 'owner', const []);
+    expect(find.text('مجموعة واحدة'), findsOneWidget);
   });
 }

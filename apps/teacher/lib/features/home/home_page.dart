@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mudarris_api/mudarris_api.dart';
@@ -9,6 +11,7 @@ import '../../data/repos/groups_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../../data/repos/profile_repository.dart';
 import '../../data/repos/registrations_repository.dart';
+import '../../l10n/gen/app_localizations.dart';
 import '../auth/auth_cubit.dart';
 import '../money/money_labels.dart';
 import '../money/money_routes.dart';
@@ -61,17 +64,24 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   HomeCubit? _cubit;
-  Claims? _claims;
+  String? _claimsKey;
+  StreamSubscription<AuthState>? _authSub;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final auth = context.read<AuthCubit>();
+    _apply(auth.state);
+    _authSub = auth.stream.listen((st) {
+      if (_apply(st)) setState(() {});
+    });
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(_authSub?.cancel());
     _cubit?.close();
     super.dispose();
   }
@@ -81,34 +91,35 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) _cubit?.refresh();
   }
 
-  /// One cubit per set of claims: a role change rebuilds the figures under the
-  /// new permissions.
-  HomeCubit? _cubitFor(Claims? claims) {
-    if (claims == null) {
-      _cubit?.close();
-      _cubit = null;
-      _claims = null;
-      return null;
-    }
-    if (_cubit == null || !identical(claims, _claims)) {
-      _cubit?.close();
-      _claims = claims;
-      _cubit = HomeCubit(
-        permissions: PermissionSet.fromClaims(claims),
-        groups: widget.groups,
-        money: widget.money,
-        attendance: widget.attendance,
-        registrations: widget.registrations,
-        profile: widget.profile,
-        now: widget.now,
-      );
-    }
-    return _cubit;
+  /// One cubit per set of permissions: a role or permission change rebuilds
+  /// the figures, an equal re-issue of the claims (token refresh) does not.
+  /// Returns whether the cubit changed.
+  bool _apply(AuthState state) {
+    final claims = claimsOf(state);
+    final key = claims == null
+        ? null
+        : '${claims.tenantId}|${claims.userId}|${claims.role}|'
+              '${([...claims.perms]..sort()).join(',')}';
+    if (key == _claimsKey) return false;
+    _claimsKey = key;
+    _cubit?.close();
+    _cubit = claims == null
+        ? null
+        : HomeCubit(
+            permissions: PermissionSet.fromClaims(claims),
+            groups: widget.groups,
+            money: widget.money,
+            attendance: widget.attendance,
+            registrations: widget.registrations,
+            profile: widget.profile,
+            now: widget.now,
+          );
+    return true;
   }
 
   @override
   Widget build(BuildContext context) {
-    final cubit = _cubitFor(claimsOf(context.watch<AuthCubit>().state));
+    final cubit = _cubit;
     if (cubit == null) return const SizedBox.shrink();
     return BlocProvider<HomeCubit>.value(
       value: cubit,
@@ -132,39 +143,40 @@ class _HomeBody extends StatelessWidget {
     final s = state;
     final c = MdColors.of(context);
     final collected = s.collectedThisMonth;
+    final l10n = AppLocalizations.of(context);
     final groupRoute = context.can('view_attendance')
         ? kHomeAttendanceRoute
         : kHomeGroupsRoute;
     final tiles = <Widget>[
-      if (s.unpaidCount != null)
+      if (s.showUnpaid)
         _Tile(
           key: const Key('tile:unpaid'),
-          title: 'فواتير متأخرة',
-          count: s.unpaidCount!,
+          title: 'فواتير غير مدفوعة',
+          count: s.unpaidCount,
           icon: Icons.money_off_outlined,
           onTap: () => onOpen(kHomeUnpaidRoute),
         ),
-      if (s.openConflicts != null)
+      if (s.showConflicts)
         _Tile(
           key: const Key('tile:conflicts'),
           title: 'تعارضات الدفع',
-          count: s.openConflicts!,
+          count: s.openConflicts,
           icon: Icons.sync_problem_outlined,
           onTap: () => onOpen(kConflictsRoute),
         ),
-      if (s.pendingRegistrations != null)
+      if (s.showRegistrations)
         _Tile(
           key: const Key('tile:registrations'),
           title: 'طلبات تسجيل جديدة',
-          count: s.pendingRegistrations!,
+          count: s.pendingRegistrations,
           icon: Icons.how_to_reg_outlined,
           onTap: () => onOpen(kRegistrationsRoute),
         ),
-      if (s.missingAttendance != null)
+      if (s.showAttendance)
         _Tile(
           key: const Key('tile:attendance'),
           title: 'حصص لم يُسجَّل حضورها',
-          count: s.missingAttendance!,
+          count: s.missingAttendance,
           icon: Icons.fact_check_outlined,
           onTap: () => onOpen(kHomeAttendanceRoute),
         ),
@@ -172,17 +184,17 @@ class _HomeBody extends StatelessWidget {
     return ListView(
       padding: const EdgeInsetsDirectional.all(MdSpace.s4),
       children: [
-        if (collected != null)
+        if (s.showCollected)
           GestureDetector(
             key: const Key('hero:collected'),
             behavior: HitTestBehavior.opaque,
             onTap: () => onOpen(kHomeInvoicesRoute),
             child: MdStatCard(
               caption: 'تحصيل ${monthLabelAr(s.today!.substring(0, 7))}',
-              value: egp(collected),
+              value: collected == null ? '—' : egp(collected),
               footerStart: s.unpaidCount == null
                   ? null
-                  : '${s.unpaidCount} فاتورة متأخرة',
+                  : _unpaidFooter(s.unpaidCount!, s.overdueCount ?? 0),
             ),
           )
         else if (s.groupsVisible)
@@ -210,7 +222,7 @@ class _HomeBody extends StatelessWidget {
                 ),
               ),
               Text(
-                '${s.todayGroups.length} مجموعات',
+                l10n.homeGroupsCount(s.todayGroups.length),
                 style: MdType.caption.copyWith(color: c.textMuted),
               ),
             ],
@@ -238,6 +250,10 @@ class _HomeBody extends StatelessWidget {
   }
 }
 
+/// `3 غير مدفوعة` or, when some are truly past due, `3 غير مدفوعة · 1 متأخرة`.
+String _unpaidFooter(int unpaid, int overdue) =>
+    overdue > 0 ? '$unpaid غير مدفوعة · $overdue متأخرة' : '$unpaid غير مدفوعة';
+
 class _Tile extends StatelessWidget {
   const _Tile({
     super.key,
@@ -248,7 +264,7 @@ class _Tile extends StatelessWidget {
   });
 
   final String title;
-  final int count;
+  final int? count;
   final IconData icon;
   final VoidCallback onTap;
 
@@ -257,8 +273,8 @@ class _Tile extends StatelessWidget {
     title: title,
     leading: Icon(icon, color: MdColors.of(context).textMuted),
     trailing: MdPill(
-      label: '$count',
-      tone: count == 0 ? MdPillTone.neutral : MdPillTone.warn,
+      label: count == null ? '…' : '$count',
+      tone: (count ?? 0) == 0 ? MdPillTone.neutral : MdPillTone.warn,
     ),
     onTap: onTap,
   );

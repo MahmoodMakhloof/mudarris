@@ -157,4 +157,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authRetry => 'Retry';
+
+  @override
+  String homeGroupsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count groups',
+      one: '1 group',
+      zero: 'No groups',
+    );
+    return '$_temp0';
+  }
 }

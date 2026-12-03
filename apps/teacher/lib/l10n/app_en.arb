@@ -45,5 +45,6 @@
   "pinUsePassword": "Sign in with password",
   "authOtherUserPendingUnknown": "Another user still has unsent operations on this phone. Sign in with that account first.",
   "authStartFailed": "Could not open the saved session.",
-  "authRetry": "Retry"
+  "authRetry": "Retry",
+  "homeGroupsCount": "{count, plural, =0{No groups} =1{1 group} other{{count} groups}}"
 }

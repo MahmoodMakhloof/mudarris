@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -21,6 +22,8 @@ const _r1 = '00000000-0000-4000-8000-0000000000c1';
 
 // 2026-12-04 is a Friday, 2026-12-05 a Saturday.
 final _fri2330Utc = DateTime.utc(2026, 12, 4, 23, 30);
+// Saturday 18:00 in Cairo (UTC+2 in December): the 17:00 slots have started.
+final _sat18Cairo = DateTime.utc(2026, 12, 5, 16);
 
 GroupEntry _group(
   String id,
@@ -72,7 +75,7 @@ class _Rig {
       attendance: attendance,
       registrations: registrations,
       profile: FakeProfileAccess(profileJson()),
-      now: () => now ?? _fri2330Utc,
+      now: () => now ?? _sat18Cairo,
     );
   }
 
@@ -91,7 +94,7 @@ class _Rig {
 void main() {
   group('HomeCubit today in the tenant timezone', () {
     test('23:30 UTC on a Friday is already Saturday in Cairo', () async {
-      final rig = _Rig();
+      final rig = _Rig(now: _fri2330Utc);
       final s = await rig.settled();
       expect(s.today, '2026-12-05');
       expect([for (final g in s.todayGroups) g.id], [_g1]);
@@ -133,7 +136,7 @@ void main() {
 
   group('HomeCubit money gating (P3-26h)', () {
     test(
-      'cashier preset sees collectedThisMonth from invoices.collected',
+      'cashier preset sees collectedThisMonth (confirmed + local pending)',
       () async {
         final rig = _Rig(permissions: _perms('cashier', _preset('cashier')));
         rig.money.views = [
@@ -142,8 +145,9 @@ void main() {
           invoiceView(_s2, '2026-11', collected: '999.00'),
         ];
         final s = await rig.settled();
-        // Confirmed `collected` only, this tenant month only.
-        expect(s.collectedThisMonth, Money.parse('150.50'));
+        // Display basis (P3-HOMEBASIS): confirmed + this device's pending
+        // payments, this tenant month only.
+        expect(s.collectedThisMonth, Money.parse('190.50'));
         await rig.cubit.close();
       },
     );
@@ -309,4 +313,121 @@ void main() {
       await cubit.close();
     });
   });
+
+  group('HomeCubit review fixes', () {
+    test('missingAttendance ignores sessions that start later today', () async {
+      // Saturday 08:00 Cairo: the 17:00 session has not started.
+      final early = _Rig(now: DateTime.utc(2026, 12, 5, 6));
+      expect((await early.settled()).missingAttendance, 0);
+      await early.cubit.close();
+      final late = _Rig(now: _sat18Cairo);
+      expect((await late.settled()).missingAttendance, 1);
+      await late.cubit.close();
+    });
+
+    test('a session counts from its exact start time', () async {
+      final at = _Rig(now: DateTime.utc(2026, 12, 5, 15)); // 17:00 Cairo
+      expect((await at.settled()).missingAttendance, 1);
+      await at.cubit.close();
+      final before = _Rig(now: DateTime.utc(2026, 12, 5, 14, 59));
+      expect((await before.settled()).missingAttendance, 0);
+      await before.cubit.close();
+    });
+
+    test('a group with two started slots counts once', () async {
+      final g = GroupEntry(
+        GroupRow.fromJson({
+          ...groupJson(_g1),
+          'schedule': [
+            {'day': 'saturday', 'time': '09:00', 'durationMinutes': 60},
+            {'day': 'saturday', 'time': '12:00', 'durationMinutes': 60},
+          ],
+        }),
+        pending: false,
+      );
+      final rig = _Rig(groupEntries: [g], now: _sat18Cairo);
+      expect((await rig.settled()).missingAttendance, 1);
+      await rig.cubit.close();
+    });
+
+    test('hero and unpaidCount share the display basis', () async {
+      final rig = _Rig();
+      rig.money.views = [
+        // Fully covered by a local pending payment: not unpaid, counted in hero.
+        invoiceView(_s1, '2026-12', collected: '100.00', pending: '200.00'),
+        invoiceView(_s2, '2026-12', collected: '50.00'),
+      ];
+      final s = await rig.settled();
+      expect(s.collectedThisMonth, Money.parse('350.00'));
+      expect(s.unpaidCount, 1);
+      await rig.cubit.close();
+    });
+
+    test('cancelled invoices are excluded from the month sum', () async {
+      final rig = _Rig();
+      rig.money.views = [
+        invoiceView(_s1, '2026-12', collected: '100.00'),
+        invoiceView(_s2, '2026-12', collected: '70.00', status: 'cancelled'),
+      ];
+      expect((await rig.settled()).collectedThisMonth, Money.parse('100.00'));
+      await rig.cubit.close();
+    });
+
+    test('overdueCount counts only truly overdue unpaid invoices', () async {
+      final rig = _Rig();
+      rig.money.views = [
+        invoiceView(_s1, '2026-11', overdue: true),
+        invoiceView(_s2, '2026-12'),
+      ];
+      final s = await rig.settled();
+      expect(s.unpaidCount, 2);
+      expect(s.overdueCount, 1);
+      await rig.cubit.close();
+    });
+
+    test('loading is distinct from hidden', () async {
+      final owner = _Rig();
+      final first = await owner.cubit.stream.first;
+      expect(first.loaded, isTrue);
+      expect(first.showCollected, isTrue);
+      expect(first.collectedThisMonth, isNull); // still loading
+      expect(first.showUnpaid, isTrue);
+      expect(first.showAttendance, isTrue);
+      await owner.cubit.close();
+
+      final none = _Rig(permissions: _perms('assistant', const []));
+      final h = await none.cubit.stream.first;
+      expect(h.showCollected, isFalse);
+      expect(h.showUnpaid, isFalse);
+      expect(h.showConflicts, isFalse);
+      expect(h.showRegistrations, isFalse);
+      expect(h.showAttendance, isFalse);
+      await none.cubit.close();
+    });
+
+    test('close survives a cancel that throws', () async {
+      final cubit = HomeCubit(
+        permissions: _perms('owner', const []),
+        groups: FakeGroupsAccess([]),
+        money: _ThrowingCancelMoney(),
+        attendance: FakeAttendanceAccess(),
+        registrations: FakeRegistrationsAccess(),
+        profile: FakeProfileAccess(profileJson()),
+        now: () => _sat18Cairo,
+      );
+      await pumpEventQueue();
+      await cubit.close();
+      await pumpEventQueue();
+    });
+  });
+}
+
+class _ThrowingCancelMoney extends FakeMoneyAccess {
+  @override
+  Stream<List<MoneyConflictRow>> watchConflicts() {
+    final c = StreamController<List<MoneyConflictRow>>(
+      onCancel: () => throw StateError('cancel failed'),
+    )..add(const []);
+    return c.stream;
+  }
 }

@@ -27,7 +27,24 @@ class HomeState {
     this.openConflicts,
     this.pendingRegistrations,
     this.missingAttendance,
+    this.overdueCount,
+    this.showCollected = false,
+    this.showUnpaid = false,
+    this.showConflicts = false,
+    this.showRegistrations = false,
+    this.showAttendance = false,
   });
+
+  /// The user may see this figure. With a null value it is still loading (a
+  /// placeholder keeps the layout still); without it the tile is not built.
+  final bool showCollected;
+  final bool showUnpaid;
+  final bool showConflicts;
+  final bool showRegistrations;
+  final bool showAttendance;
+
+  /// Of [unpaidCount], the invoices truly past their due date plus grace.
+  final int? overdueCount;
 
   /// False until the tenant's today is known.
   final bool loaded;
@@ -41,8 +58,10 @@ class HomeState {
   /// Active groups whose schedule has today's weekday (tenant timezone).
   final List<GroupRow> todayGroups;
 
-  /// Confirmed `collected` of this tenant month's invoices. Needs BOTH
-  /// `view_invoices` and `view_payments` (P3-26h); otherwise null.
+  /// Display basis (P3-HOMEBASIS): confirmed plus this device's pending
+  /// payments, of this tenant month's non-cancelled invoices, exactly as the
+  /// money screens add them. Needs BOTH `view_invoices` and `view_payments`
+  /// (P3-26h); null when hidden or still loading.
   final Money? collectedThisMonth;
 
   /// Invoices with something still owed (needs `view_invoices`).
@@ -55,8 +74,8 @@ class HomeState {
   /// Public sign-ups waiting (needs `view_students`).
   final int? pendingRegistrations;
 
-  /// Today's sessions (groups scheduled today) with no attendance row at all
-  /// (needs `view_attendance` and `view_groups`).
+  /// Groups with a session today that has already started (tenant time) and no
+  /// attendance row for today (needs `view_attendance` and `view_groups`).
   final int? missingAttendance;
 }
 
@@ -69,6 +88,12 @@ const _weekdayKeys = {
   DateTime.thursday: 'thursday',
   DateTime.friday: 'friday',
 };
+
+int _minutesOf(String hhmm) {
+  final p = hhmm.split(':');
+  return (int.tryParse(p.first) ?? 0) * 60 +
+      (p.length > 1 ? int.tryParse(p[1]) ?? 0 : 0);
+}
 
 /// The schedule day key (`saturday` ...) of a `YYYY-MM-DD` date.
 String weekdayKeyOf(String date) {
@@ -117,6 +142,9 @@ class HomeCubit extends Cubit<HomeState> {
   final _dayScoped = <StreamSubscription<Object?>>[];
 
   String? _today;
+  String _zone = EgyptDefaults.timezone;
+  bool _groupsLoaded = false;
+  int? _overdue;
   List<GroupRow> _allGroups = const [];
   Money? _collected;
   int? _unpaid;
@@ -124,7 +152,7 @@ class HomeCubit extends Cubit<HomeState> {
   int? _registrationCount;
   final _sessionRows = <String, int>{};
 
-  Future<String> _readToday() async {
+  Future<String> _readZone() async {
     var zone = EgyptDefaults.timezone;
     try {
       final row = await _profile?.watch().first;
@@ -132,14 +160,20 @@ class HomeCubit extends Cubit<HomeState> {
     } on Object {
       // No profile yet: the Egyptian default, never the device's zone.
     }
-    return tenantToday(zone, now: _now());
+    return zone;
+  }
+
+  static void _cancel(StreamSubscription<Object?> s) {
+    unawaited(s.cancel().catchError((Object _) {}));
   }
 
   Future<void> _start() async {
-    _today = await _readToday();
+    _zone = await _readZone();
+    _today = tenantToday(_zone, now: _now());
     if (isClosed) return;
     if (_seeGroups) {
       _listen(_groupsAccess.watchAll(), (list) {
+        _groupsLoaded = true;
         _allGroups = [
           for (final e in list)
             if (e.group.status == GroupStatus.active) e.group,
@@ -154,7 +188,12 @@ class HomeCubit extends Cubit<HomeState> {
           statuses: {InvoiceStatus.pending, InvoiceStatus.partial},
         ),
         (list) {
-          _unpaid = list.where((v) => v.displayRemaining.piastres > 0).length;
+          final owing = [
+            for (final v in list)
+              if (v.displayRemaining.piastres > 0) v,
+          ];
+          _unpaid = owing.length;
+          _overdue = owing.where((v) => v.overdue).length;
           _publish();
         },
       );
@@ -181,9 +220,7 @@ class HomeCubit extends Cubit<HomeState> {
 
   /// The subscriptions that depend on today's date.
   void _watchDay() {
-    for (final s in _dayScoped) {
-      s.cancel();
-    }
+    _dayScoped.forEach(_cancel);
     _dayScoped.clear();
     _collected = null;
     if (_seeMoney) {
@@ -192,7 +229,8 @@ class HomeCubit extends Cubit<HomeState> {
         _money.watchInvoices(month: month).listen((list) {
           var sum = Money.zero;
           for (final v in list) {
-            sum = sum + v.row.collected;
+            if (v.row.status == InvoiceStatus.cancelled) continue;
+            sum = sum + v.displayCollected;
           }
           _collected = sum;
           _publish();
@@ -219,9 +257,7 @@ class HomeCubit extends Cubit<HomeState> {
     final key = '$_today|${[for (final g in groups) g.id].join(',')}';
     if (key == _sessionKey) return;
     _sessionKey = key;
-    for (final s in _sessionSubs) {
-      s.cancel();
-    }
+    _sessionSubs.forEach(_cancel);
     _sessionSubs.clear();
     _sessionRows.clear();
     for (final g in groups) {
@@ -237,35 +273,54 @@ class HomeCubit extends Cubit<HomeState> {
   /// Re-reads the tenant's today (midnight can pass while the app is open) and
   /// moves every day-scoped figure to the new day.
   Future<void> refresh() async {
-    final String t;
+    final String zone;
     try {
-      t = await _readToday();
+      zone = await _readZone();
     } on Object {
       return;
     }
-    if (isClosed || t == _today) return;
-    _today = t;
-    _watchDay();
+    if (isClosed) return;
+    _zone = zone;
+    final t = tenantToday(zone, now: _now());
+    if (t != _today) {
+      _today = t;
+      _watchDay();
+    }
+    // A session may have started since the last emission.
     _publish();
   }
 
   void _publish() {
     if (isClosed || _today == null) return;
     final today = _todayGroups;
+    final key = weekdayKeyOf(_today!);
+    final minutes = tenantMinutesOfDay(_zone, now: _now());
+    // Attendance is one set of rows per group and date, so a group with
+    // several started slots is missing at most once.
+    bool started(GroupRow g) =>
+        g.schedule.any((i) => i.day == key && _minutesOf(i.time) <= minutes);
+    final sessionsKnown =
+        _groupsLoaded && today.every((g) => _sessionRows.containsKey(g.id));
     emit(
       HomeState(
         loaded: true,
         today: _today,
         groupsVisible: _seeGroups,
         todayGroups: today,
+        showCollected: _seeMoney,
+        showUnpaid: _seeInvoices,
+        showConflicts: _seeMoney,
+        showRegistrations: _seeStudents,
+        showAttendance: _seeAttendance,
+        overdueCount: _seeInvoices ? _overdue : null,
         collectedThisMonth: _seeMoney ? _collected : null,
         unpaidCount: _seeInvoices ? _unpaid : null,
         openConflicts: _seeMoney ? _conflicts : null,
         pendingRegistrations: _seeStudents ? _registrationCount : null,
-        missingAttendance: _seeAttendance
+        missingAttendance: _seeAttendance && sessionsKnown
             ? [
                 for (final g in today)
-                  if (_sessionRows[g.id] == 0) g,
+                  if (started(g) && _sessionRows[g.id] == 0) g,
               ].length
             : null,
       ),
@@ -274,9 +329,7 @@ class HomeCubit extends Cubit<HomeState> {
 
   @override
   Future<void> close() async {
-    for (final s in [..._subs, ..._dayScoped, ..._sessionSubs]) {
-      unawaited(s.cancel());
-    }
+    [..._subs, ..._dayScoped, ..._sessionSubs].forEach(_cancel);
     return super.close();
   }
 }
