@@ -1,0 +1,329 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+import 'package:mudarris_api/mudarris_api.dart';
+import 'package:mudarris_design/mudarris_design.dart';
+import 'package:mudarris_kit/mudarris_kit.dart';
+
+import '../../app/di.dart';
+import '../../app/teacher_theme.dart';
+import '../../core/honorific.dart';
+import '../../core/labels.dart';
+import '../../core/url_opener.dart';
+import '../../data/child_groups.dart';
+import '../../data/family_read_repository.dart';
+import '../../data/keyring_store.dart';
+import '../money/contact.dart';
+import 'teacher_cubit.dart';
+
+/// Extra passed by the shell when it pushes the teacher route: which key to
+/// read with and the shell's scope re-check.
+class TeacherArgs {
+  const TeacherArgs(this.entryId, this.recheckScope);
+  final String entryId;
+  final Future<bool> Function(String entryId) recheckScope;
+}
+
+/// The icon of a link platform; an unknown platform gets a generic link icon.
+IconData linkIcon(FamilyLinkPlatform p) => switch (p) {
+  FamilyLinkPlatform.website => Icons.language_rounded,
+  FamilyLinkPlatform.youtube => Icons.smart_display_rounded,
+  FamilyLinkPlatform.facebook => Icons.facebook_rounded,
+  FamilyLinkPlatform.tiktok => Icons.tiktok_rounded,
+  FamilyLinkPlatform.instagram => Icons.camera_alt_rounded,
+  FamilyLinkPlatform.telegram => Icons.telegram_rounded,
+  FamilyLinkPlatform.x => Icons.alternate_email_rounded,
+  FamilyLinkPlatform.whatsapp => Icons.chat_rounded,
+  FamilyLinkPlatform.unknown => Icons.link_rounded,
+};
+
+String linkLabel(FamilyLinkPlatform p) => switch (p) {
+  FamilyLinkPlatform.website => 'الموقع',
+  FamilyLinkPlatform.youtube => 'يوتيوب',
+  FamilyLinkPlatform.facebook => 'فيسبوك',
+  FamilyLinkPlatform.tiktok => 'تيك توك',
+  FamilyLinkPlatform.instagram => 'إنستجرام',
+  FamilyLinkPlatform.telegram => 'تيليجرام',
+  FamilyLinkPlatform.x => 'X',
+  FamilyLinkPlatform.whatsapp => 'واتساب',
+  FamilyLinkPlatform.unknown => linkGeneric,
+};
+
+final _httpUrl = RegExp(r'^https?://', caseSensitive: false);
+
+/// `/child/:groupId/teacher`: finds the entry (the one the shell passed, else
+/// the group's parent entry, else its first), then shows the page.
+class TeacherRoute extends StatefulWidget {
+  const TeacherRoute({super.key, required this.groupId, this.args});
+  final String groupId;
+  final TeacherArgs? args;
+
+  @override
+  State<TeacherRoute> createState() => _TeacherRouteState();
+}
+
+class _TeacherRouteState extends State<TeacherRoute> {
+  late final Future<KeyEntry?> _entryFuture = _entry();
+
+  Future<KeyEntry?> _entry() async {
+    try {
+      final a = widget.args;
+      if (a != null) return await getIt<KeyringStore>().byId(a.entryId);
+      final groups = await getIt<ChildGroups>().groups();
+      final entries = groups
+          .where((g) => g.groupId == widget.groupId)
+          .expand((g) => g.entries)
+          .toList();
+      for (final e in entries) {
+        if (e.scope == FamilyScope.parent) return e;
+      }
+      return entries.isEmpty ? null : entries.first;
+    } on Object {
+      return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<KeyEntry?>(
+    future: _entryFuture,
+    builder: (context, snap) {
+      final e = snap.data;
+      if (e == null) {
+        return Scaffold(
+          appBar: AppBar(title: const Text(teacherPageTitle)),
+          body: snap.connectionState == ConnectionState.done
+              ? const Center(child: Text(homeLoadFailed))
+              : const Center(child: CircularProgressIndicator()),
+        );
+      }
+      return TeacherPage(
+        key: ValueKey('teacher/${e.entryId}/${e.scope.wire}'),
+        entry: e,
+        recheckScope: widget.args?.recheckScope ?? (_) async => false,
+      );
+    },
+  );
+}
+
+/// The teacher's profile: avatar, title and name, slogan, bio, subjects,
+/// grades, contact and links. Both scopes see it.
+class TeacherPage extends StatefulWidget {
+  const TeacherPage({
+    super.key,
+    required this.entry,
+    required this.recheckScope,
+  });
+  final KeyEntry entry;
+  final Future<bool> Function(String entryId) recheckScope;
+
+  @override
+  State<TeacherPage> createState() => _TeacherPageState();
+}
+
+class _TeacherPageState extends State<TeacherPage> {
+  late final TeacherCubit _cubit;
+
+  @override
+  void initState() {
+    super.initState();
+    _cubit = TeacherCubit(
+      reads: getIt<FamilyReadRepository>(),
+      entryId: widget.entry.entryId,
+      recheckScope: widget.recheckScope,
+    );
+  }
+
+  @override
+  void dispose() {
+    _cubit.close();
+    super.dispose();
+  }
+
+  Future<void> _open(Uri uri, String failure) async {
+    final ok = await getIt<UrlOpener>().open(uri);
+    if (!ok && mounted) {
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(failure)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => BlocBuilder<TeacherCubit, TeacherState>(
+    bloc: _cubit,
+    builder: (context, s) {
+      final t = s.teacher;
+      final Widget body;
+      if (t != null) {
+        body = _Loaded(
+          t,
+          banner: s.error != null
+              ? StaleBanner(s.fetchedAt, error: homeRefreshFailed)
+              : null,
+          onOpen: _open,
+        );
+      } else if (!s.loaded || s.refreshing || s.rechecking) {
+        body = ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+          children: const [
+            KitSkeleton.box(height: 120),
+            SizedBox(height: MdSpace.s3),
+            KitSkeleton.box(height: 96),
+          ],
+        );
+      } else {
+        body = ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            MdEmptyState(
+              title: homeLoadFailed,
+              action: MdButton(label: homeRetry, onPressed: _cubit.refresh),
+            ),
+          ],
+        );
+      }
+      // The teacher's own accent applies once the profile is known.
+      final themed = t == null
+          ? body
+          : Theme(
+              data: teacherTheme(Theme.of(context).brightness, t),
+              child: body,
+            );
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text(teacherPageTitle),
+          leading: BackButton(
+            onPressed: () {
+              final r = GoRouter.of(context);
+              if (r.canPop()) r.pop();
+            },
+          ),
+        ),
+        body: RefreshIndicator(onRefresh: _cubit.refresh, child: themed),
+      );
+    },
+  );
+}
+
+class _Loaded extends StatelessWidget {
+  const _Loaded(this.t, {required this.onOpen, this.banner});
+  final TeacherBrand t;
+  final Widget? banner;
+  final Future<void> Function(Uri uri, String failure) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MdColors.of(context);
+    final slogan = t.slogan?.trim();
+    final bio = t.bio?.trim();
+    final phone = t.contactPhone;
+    final wa = waMeUrl(phone);
+    final digits = phone?.replaceAll(RegExp(r'[^0-9+]'), '') ?? '';
+    final links = [
+      for (final l in t.links)
+        if (_httpUrl.hasMatch(l.url)) l,
+    ];
+    Widget heading(String text) => Padding(
+      padding: const EdgeInsetsDirectional.only(
+        top: MdSpace.s4,
+        bottom: MdSpace.s2,
+      ),
+      child: Text(text, style: MdType.bodyStrong.copyWith(color: c.text)),
+    );
+    Widget chips(List<String> items) => Wrap(
+      spacing: MdSpace.s2,
+      runSpacing: MdSpace.s2,
+      children: [for (final i in items) MdPill(label: i)],
+    );
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+      children: [
+        ?banner,
+        Center(child: TeacherAvatar(t, size: 96)),
+        const SizedBox(height: MdSpace.s3),
+        Text(
+          '${honorificTitle(t.honorific, t.gender)} ${t.displayName}',
+          key: const Key('teacher-title'),
+          textAlign: TextAlign.center,
+          style: MdType.titleM.copyWith(color: c.text),
+        ),
+        if (slogan != null && slogan.isNotEmpty)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(top: MdSpace.s2),
+            child: Text(
+              slogan,
+              key: const Key('teacher-slogan'),
+              textAlign: TextAlign.center,
+              style: MdType.body.copyWith(color: c.textMuted),
+            ),
+          ),
+        if (bio != null && bio.isNotEmpty) ...[
+          const SizedBox(height: MdSpace.s3),
+          MdCard(
+            child: Text(
+              bio,
+              key: const Key('teacher-bio'),
+              style: MdType.body.copyWith(color: c.text),
+            ),
+          ),
+        ],
+        if (t.subjects.isNotEmpty) ...[
+          heading(teacherSubjects),
+          chips(t.subjects),
+        ],
+        if (t.gradesTaught.isNotEmpty) ...[
+          heading(teacherGrades),
+          chips([for (final g in t.gradesTaught) gradeLabel(g)]),
+        ],
+        if (wa != null || digits.isNotEmpty) ...[
+          const SizedBox(height: MdSpace.s4),
+          Row(
+            children: [
+              if (wa != null)
+                Expanded(
+                  child: MdButton(
+                    key: const Key('teacher-whatsapp'),
+                    label: teacherContactWhatsapp,
+                    onPressed: () => onOpen(Uri.parse(wa), moneyContactFailed),
+                  ),
+                ),
+              if (wa != null && digits.isNotEmpty)
+                const SizedBox(width: MdSpace.s3),
+              if (digits.isNotEmpty)
+                Expanded(
+                  child: MdButton(
+                    key: const Key('teacher-call'),
+                    label: teacherContactCall,
+                    kind: MdButtonKind.secondary,
+                    onPressed: () => onOpen(
+                      Uri(scheme: 'tel', path: digits),
+                      teacherLinkFailed,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+        if (links.isNotEmpty) ...[
+          heading(teacherFollow),
+          Wrap(
+            spacing: MdSpace.s2,
+            runSpacing: MdSpace.s2,
+            children: [
+              for (var i = 0; i < links.length; i++)
+                ActionChip(
+                  key: Key('teacher-link-${links[i].platformRaw}'),
+                  avatar: Icon(linkIcon(links[i].platform), size: 18),
+                  label: Text(linkLabel(links[i].platform)),
+                  onPressed: () =>
+                      onOpen(Uri.parse(links[i].url), teacherLinkFailed),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}

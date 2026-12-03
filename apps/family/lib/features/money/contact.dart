@@ -4,11 +4,11 @@ import '../../core/dates.dart' show arabicMonths;
 String contactText(String studentName, String month) =>
     'استفسار عن حساب $studentName لشهر $month';
 
-/// `https://wa.me/20…?text=…` for an Egyptian number, or null when [phone] is
+/// `https://wa.me/20…?text=…` (no query when [text] is null) for an Egyptian number, or null when [phone] is
 /// missing or is not a plausible Egyptian number. `01012345678` becomes
 /// `201012345678` (E.164 without the plus); `+20…` / `0020…` / `20…` are
 /// accepted as they are. The text is percent-encoded.
-String? waMeUrl(String? phone, String text) {
+String? waMeUrl(String? phone, [String? text]) {
   if (phone == null) return null;
   var d = phone.replaceAll(RegExp(r'[^0-9]'), '');
   if (d.startsWith('00')) d = d.substring(2);
@@ -21,6 +21,7 @@ String? waMeUrl(String? phone, String text) {
   } else {
     return null;
   }
+  if (text == null) return 'https://wa.me/$d';
   return 'https://wa.me/$d?text=${Uri.encodeComponent(text)}';
 }
 

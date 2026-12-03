@@ -27,6 +27,15 @@ void main() {
     });
   }
 
+  test('المستر is exempt for the honorific file only', () {
+    final re = _patterns['المستر']!;
+    final hit = hits(files, re).map((h) => h.split(':').first).toSet();
+    // The table really lives there, and nowhere else.
+    expect(hit, {_honorific});
+    expect(hits(files, re, allow: {_honorific}), isEmpty);
+    expect(hits(files, re, allow: {'lib/app/app.dart'}), isNotEmpty);
+  });
+
   test('the patterns are case-insensitive and literal', () {
     expect(_patterns['badawy']!.hasMatch('AhmedBadawyLogo'), isTrue);
     expect(_patterns['ahmed-badawy']!.hasMatch('www.Ahmed-Badawy.online'), isTrue);

@@ -12,6 +12,7 @@ import '../features/onboarding/welcome_page.dart';
 import '../features/shell/child_shell.dart';
 import '../features/shell/family_tabs.dart';
 import '../features/shell/shell_cubit.dart' show ShellTab;
+import '../features/teacher/teacher_page.dart';
 import '../l10n/gen/app_localizations.dart';
 import 'di.dart';
 
@@ -52,6 +53,17 @@ GoRouter buildRouter() => GoRouter(
             groupId: state.pathParameters['groupId']!,
             tabBuilder: familyTabBuilder,
             initialTab: ShellTab.accounts,
+          ),
+        ),
+        // The teacher's profile; both scopes read it. Outside the shell like
+        // the exam page, so it themes itself from the profile it loads.
+        GoRoute(
+          path: 'teacher',
+          builder: (context, state) => TeacherRoute(
+            groupId: state.pathParameters['groupId']!,
+            args: state.extra is TeacherArgs
+                ? state.extra! as TeacherArgs
+                : null,
           ),
         ),
         GoRoute(

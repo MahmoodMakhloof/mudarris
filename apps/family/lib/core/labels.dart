@@ -127,3 +127,31 @@ const examPaperRetry = 'إعادة تحميل الصورة';
 
 /// A closed server value this build does not know.
 const genericUnknown = 'غير معروف';
+
+// Teacher page (Task 13).
+const teacherPageTitle = 'عن المدرس';
+const teacherSubjects = 'المواد';
+const teacherGrades = 'الصفوف';
+const teacherFollow = 'تابع المدرس';
+const teacherContactWhatsapp = 'واتساب';
+const teacherContactCall = 'اتصال';
+const teacherLinkFailed = 'تعذر فتح الرابط';
+const teacherOpenTooltip = 'عن المدرس';
+const linkGeneric = 'رابط';
+
+/// The Arabic name of a grade key the server sends (`1st_secondary`).
+String gradeLabel(String key) => switch (key) {
+  '1st_primary' => 'الصف الأول الابتدائي',
+  '2nd_primary' => 'الصف الثاني الابتدائي',
+  '3rd_primary' => 'الصف الثالث الابتدائي',
+  '4th_primary' => 'الصف الرابع الابتدائي',
+  '5th_primary' => 'الصف الخامس الابتدائي',
+  '6th_primary' => 'الصف السادس الابتدائي',
+  '1st_preparatory' => 'الصف الأول الإعدادي',
+  '2nd_preparatory' => 'الصف الثاني الإعدادي',
+  '3rd_preparatory' => 'الصف الثالث الإعدادي',
+  '1st_secondary' => 'الصف الأول الثانوي',
+  '2nd_secondary' => 'الصف الثاني الثانوي',
+  '3rd_secondary' => 'الصف الثالث الثانوي',
+  _ => genericUnknown,
+};

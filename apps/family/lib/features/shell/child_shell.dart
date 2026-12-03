@@ -10,6 +10,7 @@ import '../../data/keyring_store.dart';
 import '../../data/recovery_notice.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../switcher/child_switcher.dart';
+import '../teacher/teacher_page.dart' show TeacherArgs;
 import 'shell_cubit.dart';
 
 /// Builds the body of one tab for the selected entry. Later tasks supply the
@@ -122,6 +123,18 @@ class _ChildShellState extends State<ChildShell> {
                             child: ChildSwitcher(
                               notice: notice?.visible,
                               onDismissNotice: notice?.dismiss,
+                            ),
+                          ),
+                          IconButton(
+                            key: const Key('open-teacher'),
+                            tooltip: teacherOpenTooltip,
+                            icon: TeacherAvatar(brand, size: 32),
+                            onPressed: () => context.push(
+                              '/child/${widget.groupId}/teacher',
+                              extra: TeacherArgs(
+                                entry.entryId,
+                                _cubit.recheckScope,
+                              ),
                             ),
                           ),
                           IconButton(
