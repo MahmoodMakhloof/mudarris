@@ -4,11 +4,14 @@ import 'package:mudarris_api/mudarris_api.dart';
 import '../../core/teacher_copy.dart';
 import '../../data/repos/access_codes_repository.dart';
 import '../../data/repos/attendance_repository.dart';
+import '../../data/repos/exam_results_repository.dart';
+import '../../data/repos/exams_repository.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/homework_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../../data/repos/students_repository.dart';
 import 'tabs/attendance_tab.dart';
+import 'tabs/exams_tab.dart';
 import 'tabs/family_access_tab.dart';
 import 'tabs/homework_tab.dart';
 import 'tabs/money_tab.dart';
@@ -23,6 +26,8 @@ class StudentTabContext {
     this.attendance,
     this.homework,
     this.money,
+    this.examResults,
+    this.exams,
     this.accessCodes,
     this.copy,
     this.launch,
@@ -34,6 +39,8 @@ class StudentTabContext {
   final AttendanceAccess? attendance;
   final HomeworkAccess? homework;
   final MoneyAccess? money;
+  final ExamResultsAccess? examResults;
+  final ExamsAccess? exams;
 
   /// Online access-codes API; null when there is no network layer (tests).
   final AccessCodesAccess? accessCodes;
@@ -68,5 +75,6 @@ final List<StudentTab> kStudentTabs = [
   attendanceTab,
   homeworkTab,
   moneyTab,
+  examsTab,
   familyAccessTab,
 ];

@@ -1,20 +1,32 @@
 /// المزيد > الامتحانات. Every page is nested under `/more/exams`, so `_moreRedirect`
 /// matches them by section prefix: the section needs `view_exams`, the authoring pages
-/// (form, questions) need `create_exams` on top. `/more/exams/bank/...` belongs to the
+/// (form, questions) need `create_exams` on top, results need `view_results` and the
+/// grading pages (paper sheets, essays) need `grade_exams`. `/more/exams/bank/...` belongs to the
 /// question bank (the longest entry route owns it).
 const kExamsRoute = '/more/exams';
 const kNewExamRoute = '$kExamsRoute/new';
 const kViewExams = 'view_exams';
 const kCreateExamsPerm = 'create_exams';
 const kRunExams = 'run_exams';
+const kViewResults = 'view_results';
+const kGradeExams = 'grade_exams';
 
 String examRoute(String id) => '$kExamsRoute/$id';
 String examEditRoute(String id) => '$kExamsRoute/$id/edit';
 String examQuestionsRoute(String id) => '$kExamsRoute/$id/questions';
+String examResultsRoute(String id) => '$kExamsRoute/$id/results';
+String examResultRoute(String id, String studentId) =>
+    '$kExamsRoute/$id/results/$studentId';
+String examPaperRoute(String id) => '$kExamsRoute/$id/paper';
+String examPaperSheetRoute(String id, String studentId) =>
+    '$kExamsRoute/$id/paper/$studentId';
+String examEssaysRoute(String id) => '$kExamsRoute/$id/essays';
 
 const _uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 final _viewPage = RegExp('^$kExamsRoute/$_uuid\$');
 final _authoringPage = RegExp('^$kExamsRoute/$_uuid/(edit|questions)\$');
+final _resultsPage = RegExp('^$kExamsRoute/$_uuid/results(/$_uuid)?\$');
+final _gradingPage = RegExp('^$kExamsRoute/$_uuid/(paper(/$_uuid)?|essays)\$');
 
 /// The permission a nested exam page needs; null for an unknown page (the router
 /// then sends the user to the section page, failing closed).
@@ -23,5 +35,7 @@ String? examsNestedPermission(String location) {
     return kCreateExamsPerm;
   }
   if (_viewPage.hasMatch(location)) return kViewExams;
+  if (_resultsPage.hasMatch(location)) return kViewResults;
+  if (_gradingPage.hasMatch(location)) return kGradeExams;
   return null;
 }

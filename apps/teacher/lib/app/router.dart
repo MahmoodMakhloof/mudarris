@@ -19,11 +19,15 @@ import '../features/auth/forgot_password_page.dart';
 import '../features/auth/login_page.dart';
 import '../features/auth/pin_lock_page.dart';
 import '../features/auth/signup_page.dart';
+import '../features/exams/essay_grading_page.dart';
 import '../features/exams/exam_control_page.dart';
 import '../features/exams/exam_form_page.dart';
 import '../features/exams/exam_questions_picker.dart';
 import '../features/exams/exam_routes.dart';
 import '../features/exams/exams_list_page.dart';
+import '../features/exams/paper_entry_page.dart';
+import '../features/exams/result_detail_page.dart';
+import '../features/exams/results_page.dart';
 import '../features/groups/group_form_page.dart';
 import '../features/groups/groups_list_page.dart';
 import '../features/homework/homework_page.dart';
@@ -473,14 +477,53 @@ GoRouter buildRouter({required AuthCubit auth}) {
                         routes: [
                           GoRoute(
                             path: 'edit',
-                            builder: (context, state) => _examForm(
-                              context,
-                              state.pathParameters['id'],
-                            ),
+                            builder: (context, state) =>
+                                _examForm(context, state.pathParameters['id']),
                           ),
                           GoRoute(
                             path: 'questions',
                             builder: (context, state) => _examQuestions(
+                              context,
+                              state.pathParameters['id']!,
+                            ),
+                          ),
+                          GoRoute(
+                            path: 'results',
+                            builder: (context, state) => _examResults(
+                              context,
+                              state.pathParameters['id']!,
+                            ),
+                            routes: [
+                              GoRoute(
+                                path: ':studentId',
+                                builder: (context, state) => _examResult(
+                                  context,
+                                  state.pathParameters['id']!,
+                                  state.pathParameters['studentId']!,
+                                ),
+                              ),
+                            ],
+                          ),
+                          GoRoute(
+                            path: 'paper',
+                            builder: (context, state) => _examPaper(
+                              context,
+                              state.pathParameters['id']!,
+                            ),
+                            routes: [
+                              GoRoute(
+                                path: ':studentId',
+                                builder: (context, state) => _examPaperSheet(
+                                  context,
+                                  state.pathParameters['id']!,
+                                  state.pathParameters['studentId']!,
+                                ),
+                              ),
+                            ],
+                          ),
+                          GoRoute(
+                            path: 'essays',
+                            builder: (context, state) => _examEssays(
                               context,
                               state.pathParameters['id']!,
                             ),
@@ -734,6 +777,84 @@ Widget _examQuestions(BuildContext context, String id) {
       : ExamQuestionsPicker(exams: exams, bank: bank, examId: id);
 }
 
+Widget _examResults(BuildContext context, String id) {
+  final sync = AppServices.of(context).sync;
+  final exams = sync?.exams;
+  final results = sync?.examResults;
+  return exams == null || results == null
+      ? const _SyncUnavailable()
+      : ResultsPage(
+          exams: exams,
+          results: results,
+          examId: id,
+          students: sync?.students,
+        );
+}
+
+Widget _examResult(BuildContext context, String id, String studentId) {
+  final sync = AppServices.of(context).sync;
+  final exams = sync?.exams;
+  final results = sync?.examResults;
+  return exams == null || results == null
+      ? const _SyncUnavailable()
+      : ResultDetailPage(
+          exams: exams,
+          results: results,
+          examId: id,
+          studentId: studentId,
+          students: sync?.students,
+          files: sync?.examFiles,
+        );
+}
+
+Widget _examPaper(BuildContext context, String id) {
+  final sync = AppServices.of(context).sync;
+  final exams = sync?.exams;
+  final results = sync?.examResults;
+  final students = sync?.students;
+  return exams == null || results == null || students == null
+      ? const _SyncUnavailable()
+      : PaperEntryPage(
+          exams: exams,
+          results: results,
+          students: students,
+          examId: id,
+        );
+}
+
+Widget _examPaperSheet(BuildContext context, String id, String studentId) {
+  final sync = AppServices.of(context).sync;
+  final exams = sync?.exams;
+  final results = sync?.examResults;
+  final files = sync?.examFiles;
+  return exams == null || results == null || files == null
+      ? const _SyncUnavailable()
+      : PaperSheetPage(
+          exams: exams,
+          results: results,
+          files: files,
+          examId: id,
+          studentId: studentId,
+          students: sync?.students,
+        );
+}
+
+Widget _examEssays(BuildContext context, String id) {
+  final sync = AppServices.of(context).sync;
+  final exams = sync?.exams;
+  final results = sync?.examResults;
+  final files = sync?.examFiles;
+  return exams == null || results == null || files == null
+      ? const _SyncUnavailable()
+      : EssayGradingPage(
+          exams: exams,
+          results: results,
+          files: files,
+          examId: id,
+          students: sync?.students,
+        );
+}
+
 Widget _report(BuildContext context) {
   final money = AppServices.of(context).sync?.money;
   return money == null
@@ -799,6 +920,8 @@ Widget _studentDetail(BuildContext context, String id) {
           attendance: sync?.attendance,
           homework: sync?.homework,
           money: sync?.money,
+          examResults: sync?.examResults,
+          exams: sync?.exams,
           accessCodes: services.accessCodes,
           profile: sync?.profile,
         );

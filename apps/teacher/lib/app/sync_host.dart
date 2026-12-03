@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../data/repos/attendance_repository.dart';
+import '../data/repos/exam_files_repository.dart';
+import '../data/repos/exam_results_repository.dart';
 import '../data/repos/exams_repository.dart';
 import '../data/repos/groups_repository.dart';
 import '../data/repos/homework_repository.dart';
@@ -47,6 +49,12 @@ abstract class SyncAccess {
 
   /// Exams of the current session (null before one exists).
   ExamsAccess? get exams;
+
+  /// Exam results and grading of the current session.
+  ExamResultsAccess? get examResults;
+
+  /// Exam question files and images (verified cache); null without a network layer.
+  ExamFilesAccess? get examFiles;
   void onPaused();
   void onResumed();
 }
@@ -67,6 +75,8 @@ class SyncSession {
     this.registrations,
     this.questionBank,
     this.exams,
+    this.examResults,
+    this.examFiles,
     this.onDispose,
   });
 
@@ -102,6 +112,12 @@ class SyncSession {
 
   /// The exams repository of the same database and outbox.
   final ExamsAccess? exams;
+
+  /// The results repository of the same database and outbox.
+  final ExamResultsAccess? examResults;
+
+  /// The exam files repository (verifier and cache) of the same database.
+  final ExamFilesAccess? examFiles;
 
   /// Extra teardown after the coordinator (the engine's status stream).
   final Future<void> Function()? onDispose;
@@ -155,6 +171,10 @@ class SyncHost implements SyncAccess {
   QuestionBankAccess? get questionBank => _session?.questionBank;
   @override
   ExamsAccess? get exams => _session?.exams;
+  @override
+  ExamResultsAccess? get examResults => _session?.examResults;
+  @override
+  ExamFilesAccess? get examFiles => _session?.examFiles;
 
   void _onAuth(AuthState s) {
     if (s is AuthReady) {

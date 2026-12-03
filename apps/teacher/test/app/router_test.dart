@@ -271,6 +271,71 @@ void main() {
       expect(authRedirect(readyAs('cashier'), '/groups/new'), '/groups');
     });
 
+    group('nested /more/exams/* results, paper and essays match by prefix', () {
+      const id = '00000000-0000-4000-8000-0000000000f1';
+      const sid = '00000000-0000-4000-8000-0000000000a1';
+      const results = [
+        '/more/exams/$id/results',
+        '/more/exams/$id/results/$sid',
+      ];
+      const grading = [
+        '/more/exams/$id/paper',
+        '/more/exams/$id/paper/$sid',
+        '/more/exams/$id/essays',
+      ];
+
+      test('without view_exams every page goes to /more', () {
+        final nobody = readyAs('cashier', ['collect_payments']);
+        for (final loc in [...results, ...grading]) {
+          expect(authRedirect(nobody, loc), '/more', reason: loc);
+        }
+      });
+
+      test('results need view_results on top of the section', () {
+        final viewer = readyAs('assistant', ['view_exams']);
+        for (final loc in results) {
+          expect(authRedirect(viewer, loc), '/more/exams', reason: loc);
+        }
+        final reader = readyAs('assistant', ['view_exams', 'view_results']);
+        for (final loc in results) {
+          expect(authRedirect(reader, loc), isNull, reason: loc);
+        }
+        for (final loc in grading) {
+          expect(authRedirect(reader, loc), '/more/exams', reason: loc);
+        }
+      });
+
+      test(
+        'paper sheets and essays need grade_exams on top of the section',
+        () {
+          final grader = readyAs('assistant', ['view_exams', 'grade_exams']);
+          for (final loc in grading) {
+            expect(authRedirect(grader, loc), isNull, reason: loc);
+          }
+          // grade_exams alone does not open results.
+          for (final loc in results) {
+            expect(authRedirect(grader, loc), '/more/exams', reason: loc);
+          }
+          final owner = readyAs('owner');
+          for (final loc in [...results, ...grading]) {
+            expect(authRedirect(owner, loc), isNull, reason: loc);
+          }
+        },
+      );
+
+      test('lookalikes and unknown nested pages go to the section', () {
+        final owner = readyAs('owner');
+        for (final loc in [
+          '/more/exams/$id/results/not-a-uuid',
+          '/more/exams/$id/paper/x/y',
+          '/more/exams/$id/essays/$sid',
+          '/more/exams/not-a-uuid/results',
+        ]) {
+          expect(authRedirect(owner, loc), '/more/exams', reason: loc);
+        }
+      });
+    });
+
     group('nested /more/attendance/* match by section prefix', () {
       test('without view_attendance every page goes to /more', () {
         final cashier = readyAs('cashier', ['collect_payments']);

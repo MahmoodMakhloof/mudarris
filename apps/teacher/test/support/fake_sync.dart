@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:mudarris_teacher/app/sync_host.dart';
 import 'package:mudarris_teacher/data/repos/attendance_repository.dart';
+import 'package:mudarris_teacher/data/repos/exam_files_repository.dart';
+import 'package:mudarris_teacher/data/repos/exam_results_repository.dart';
 import 'package:mudarris_teacher/data/repos/exams_repository.dart';
 import 'package:mudarris_teacher/data/repos/groups_repository.dart';
 import 'package:mudarris_teacher/data/repos/homework_repository.dart';
@@ -119,6 +121,10 @@ class FakeSyncAccess implements SyncAccess {
   QuestionBankAccess? questionBank;
   @override
   ExamsAccess? exams;
+  @override
+  ExamResultsAccess? examResults;
+  @override
+  ExamFilesAccess? examFiles;
   int paused = 0;
   int resumed = 0;
 

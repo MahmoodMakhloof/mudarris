@@ -8,6 +8,8 @@ import 'package:mudarris_design/mudarris_design.dart';
 import '../data/repos/access_codes_repository.dart';
 import '../data/repos/alerts_repository.dart';
 import '../data/repos/attendance_repository.dart';
+import '../data/repos/exam_files_repository.dart';
+import '../data/repos/exam_results_repository.dart';
 import '../data/repos/exams_repository.dart';
 import '../data/repos/groups_repository.dart';
 import '../data/repos/homework_repository.dart';
@@ -98,6 +100,10 @@ class _NoSync implements SyncAccess {
   QuestionBankAccess? get questionBank => null;
   @override
   ExamsAccess? get exams => null;
+  @override
+  ExamResultsAccess? get examResults => null;
+  @override
+  ExamFilesAccess? get examFiles => null;
   @override
   void onPaused() {}
   @override

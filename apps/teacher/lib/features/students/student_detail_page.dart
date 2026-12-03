@@ -7,6 +7,8 @@ import '../../app/permission_gate.dart';
 import '../../core/teacher_copy.dart';
 import '../../data/repos/access_codes_repository.dart';
 import '../../data/repos/attendance_repository.dart';
+import '../../data/repos/exam_results_repository.dart';
+import '../../data/repos/exams_repository.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/homework_repository.dart';
 import '../../data/repos/money_repository.dart';
@@ -26,6 +28,8 @@ class StudentDetailPage extends StatefulWidget {
     this.attendance,
     this.homework,
     this.money,
+    this.examResults,
+    this.exams,
     this.accessCodes,
     this.profile,
     this.launch,
@@ -38,6 +42,8 @@ class StudentDetailPage extends StatefulWidget {
   final AttendanceAccess? attendance;
   final HomeworkAccess? homework;
   final MoneyAccess? money;
+  final ExamResultsAccess? examResults;
+  final ExamsAccess? exams;
   final AccessCodesAccess? accessCodes;
 
   /// Supplies the teacher's title for the WhatsApp message.
@@ -175,6 +181,8 @@ class _StudentDetailPageState extends State<StudentDetailPage> {
                     attendance: widget.attendance,
                     homework: widget.homework,
                     money: widget.money,
+                    examResults: widget.examResults,
+                    exams: widget.exams,
                     accessCodes: widget.accessCodes,
                     copy: _copy,
                     launch: widget.launch,

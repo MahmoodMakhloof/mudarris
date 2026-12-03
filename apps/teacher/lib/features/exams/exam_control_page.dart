@@ -205,6 +205,16 @@ class _ExamControlPageState extends State<ExamControlPage> {
               ),
             ),
         ],
+        if (context.can(kViewResults)) ...[
+          const SizedBox(height: MdSpace.s6),
+          MdButton(
+            key: const Key('openResults'),
+            label: 'النتائج',
+            kind: MdButtonKind.secondary,
+            expand: true,
+            onPressed: () => context.push<void>(examResultsRoute(e.id)),
+          ),
+        ],
         if (canAuthor) ...[
           const SizedBox(height: MdSpace.s6),
           MdButton(

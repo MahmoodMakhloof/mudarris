@@ -8,6 +8,8 @@ import '../data/db/db_opener.dart';
 import '../data/repos/access_codes_repository.dart';
 import '../data/repos/alerts_repository.dart';
 import '../data/repos/attendance_repository.dart';
+import '../data/repos/exam_files_repository.dart';
+import '../data/repos/exam_results_repository.dart';
 import '../data/repos/exams_repository.dart';
 import '../data/repos/groups_repository.dart';
 import '../data/repos/homework_repository.dart';
@@ -127,6 +129,19 @@ SyncSession buildSyncSession(
       outbox: outbox,
       changes: coordinator.status.map((_) {}),
     ),
+    examResults: ExamResultsRepository(
+      db: db,
+      outbox: outbox,
+      remote: examFiles == null ? null : ApiExamFilesRemote(examFiles),
+      changes: coordinator.status.map((_) {}),
+    ),
+    examFiles: examFiles == null || putClient == null
+        ? null
+        : ExamFilesRepository(
+            db: db,
+            remote: ApiExamFilesRemote(examFiles),
+            client: putClient,
+          ),
     coordinator: coordinator,
     controls: DbSyncControls(
       db: db,

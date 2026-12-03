@@ -151,6 +151,9 @@ void main() {
       await tester.pumpAndSettle();
       router.go('/students/$_id');
       await tester.pumpAndSettle();
+      // The tab bar scrolls: the last tab can be off screen with six tabs.
+      await tester.ensureVisible(find.text('كود العائلة'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('كود العائلة'));
       await tester.pumpAndSettle();
     }
