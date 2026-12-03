@@ -2,6 +2,17 @@
 /// fresh one: the stored keys are gone (P4-15e).
 const rescanCodesNotice = 'يرجى إعادة مسح الأكواد';
 
+// Startup failure (a key or the database cannot be opened): recovery screen.
+const startupFailedTitle = 'تعذر فتح بيانات التطبيق';
+const startupFailedBody =
+    'بيانات الأكواد المحفوظة على هذا الهاتف مش بتفتح، وده ممكن يحصل بعد تغيير قفل الشاشة أو تحديث النظام.';
+const startupReset = 'مسح البيانات والبدء من جديد';
+const startupResetConfirmTitle = 'مسح بيانات التطبيق؟';
+const startupResetConfirmBody =
+    'هتتمسح الأكواد المحفوظة على هذا الهاتف فقط، وبعدها تمسح الكروت من جديد. معلومات المدرس مش هتتأثر.';
+const startupResetConfirm = 'مسح';
+const startupResetFailed = 'تعذر المسح. جرّب تاني أو أعد تشغيل الهاتف.';
+
 // Child shell tabs (Task 8). Parent mode: home, attendance, homework, accounts,
 // exams. Student mode swaps accounts for a live-exam tab and never shows money.
 const tabHome = 'الرئيسية';

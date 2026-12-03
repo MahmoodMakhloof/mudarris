@@ -211,16 +211,19 @@ void main() {
     expect(hang.deletes, 1);
   });
 
-  testWidgets('a failing DELETE is ignored, never retried', (t) async {
-    final b = await _boot(t, twoKeys());
-    b.fake.force('/family/push-token', 500);
-    final id = b.entries.first.entryId;
-    await _open(t, '/settings/keys');
-    await _tapKey(t, 'key-remove-$id');
-    await _tapKey(t, 'key-remove-confirm');
-    expect(_deletes(b), hasLength(1));
-    expect(await t.runAsync(() => getIt<KeyringStore>().byId(id)), isNull);
-  });
+  testWidgets(
+    'a failing DELETE does not block the removal (it is queued for the next open)',
+    (t) async {
+      final b = await _boot(t, twoKeys());
+      b.fake.force('/family/push-token', 500);
+      final id = b.entries.first.entryId;
+      await _open(t, '/settings/keys');
+      await _tapKey(t, 'key-remove-$id');
+      await _tapKey(t, 'key-remove-confirm');
+      expect(_deletes(b), hasLength(1));
+      expect(await t.runAsync(() => getIt<KeyringStore>().byId(id)), isNull);
+    },
+  );
 
   testWidgets('removing the last entry of a child removes the group and '
       'returns to the welcome page', (t) async {

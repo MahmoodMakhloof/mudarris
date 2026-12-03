@@ -44,7 +44,7 @@ class LanCredentialsStore {
     final token = await _keyring.token(entryId);
     if (token == null) return;
     final c = await _api.lanCredentials(token);
-    await _locked(() => _save(entryId, _encode(c)));
+    await _locked(() => _saveIfKeyed(entryId, _encode(c)));
   }
 
   /// App open: refetches every key's credentials, in the background. Offline
@@ -150,6 +150,27 @@ class LanCredentialsStore {
       return null;
     }
   }
+
+  /// Saves only while the key still exists, checked inside the same database
+  /// transaction as the write. The key may have been removed (or dropped on a
+  /// 401) while the request was in flight; `KeyringStore.remove` deletes the
+  /// key and this row in one transaction too, so the two orders both end with
+  /// no row: a late refresh can never bring a removed key's tickets back.
+  Future<void> _saveIfKeyed(String entryId, String body) =>
+      _db.transaction((txn) async {
+        final keyed = await txn.query(
+          'keys',
+          columns: ['entry_id'],
+          where: 'entry_id = ?',
+          whereArgs: [entryId],
+        );
+        if (keyed.isEmpty) return;
+        await txn.insert('lan_credentials', {
+          'entry_id': entryId,
+          'body': body,
+          'fetched_at': _clock().millisecondsSinceEpoch,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      });
 
   Future<void> _save(String entryId, String body) =>
       _db.insert('lan_credentials', {

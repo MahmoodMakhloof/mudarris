@@ -6,6 +6,8 @@ import 'package:mudarris_api/mudarris_api.dart';
 import '../../data/child_groups.dart';
 import '../../data/keyring_store.dart';
 import '../../data/push_registrar.dart';
+import '../../data/push_unregister_queue.dart';
+import '../lan_exam/lan_credentials_store.dart';
 
 enum RedeemStatus { idle, submitting, success, failure }
 
@@ -69,8 +71,12 @@ class RedeemCubit extends Cubit<RedeemState> {
     required ChildGroups groups,
     Future<String?> Function()? deviceName,
     PushRegistrar push = const NoopPushRegistrar(),
+    LanCredentialsStore? lan,
+    PushUnregisterQueue? unregister,
     this.cooldown = const Duration(seconds: 6),
-  }) : _api = api,
+  }) : _lan = lan,
+       _unregister = unregister,
+       _api = api,
        _keyring = keyring,
        _groups = groups,
        _deviceName = deviceName ?? (() async => null),
@@ -82,6 +88,8 @@ class RedeemCubit extends Cubit<RedeemState> {
   final ChildGroups _groups;
   final Future<String?> Function() _deviceName;
   final PushRegistrar _push;
+  final LanCredentialsStore? _lan;
+  final PushUnregisterQueue? _unregister;
   final Duration cooldown;
   Timer? _timer;
 
@@ -118,6 +126,13 @@ class RedeemCubit extends Cubit<RedeemState> {
         await _push.register(entry);
       } catch (_) {
         // Push is best effort; the key is already stored.
+      }
+      // The LAN exam needs tickets and challenges, and the phone is online
+      // now (it will not be on the teacher's hotspot). Unawaited, errors
+      // swallowed: it never holds or fails the redeem.
+      final lan = _lan;
+      if (lan != null) {
+        unawaited(lan.refresh(entry.entryId).catchError((Object _) {}));
       }
       if (isClosed) return;
       emit(
@@ -164,6 +179,16 @@ class RedeemCubit extends Cubit<RedeemState> {
   /// is removed, best effort (it may already be dead).
   Future<void> _dropOldRegistration(String? oldToken, RedeemResult r) async {
     if (oldToken == null || oldToken == r.deviceToken) return;
+    // Parked first when there is a queue: a failed DELETE is retried later.
+    final queue = _unregister;
+    if (queue != null) {
+      try {
+        final id = 'old-${DateTime.now().microsecondsSinceEpoch}';
+        await queue.enqueue(id, oldToken);
+        await queue.flushOne(id);
+        return;
+      } catch (_) {}
+    }
     try {
       await _api.deletePushToken(oldToken);
     } catch (_) {}

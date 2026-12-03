@@ -16,6 +16,7 @@ import '../data/expired_keys.dart';
 import '../data/family_read_repository.dart';
 import '../data/keyring_store.dart';
 import '../data/push_registrar.dart';
+import '../data/push_unregister_queue.dart';
 import '../data/recovery_notice.dart';
 import '../features/code_entry/redeem_cubit.dart';
 import '../features/lan_exam/lan_client.dart';
@@ -63,10 +64,15 @@ Future<void> configureDependencies({
   );
   final keyring = KeyringStore(db, kv);
   final groups = ChildGroups(db);
+  // Removed keys whose push DELETE has not been answered yet (and, after a
+  // database recovery, every old token that no row can match any more): sent
+  // again on each app open until the server answers or says 401.
+  final unregister = PushUnregisterQueue(kv: kv, api: api);
   final reads = FamilyReadRepository(
     api: api,
     keyring: keyring,
     cache: EtagCache(db),
+    unregister: unregister,
   );
   final visible = VisibleRoutes();
   final lanStore = LanCredentialsStore(db: db, api: api, keyring: keyring);
@@ -78,6 +84,12 @@ Future<void> configureDependencies({
   final lanDiscovery = LanDiscovery();
   // The phone is online now (it will not be on the teacher's hotspot).
   unawaited(lanStore.refreshAll());
+  unawaited(() async {
+    try {
+      if (opened.recoveredFromUnreadable) await unregister.adoptOrphans();
+    } catch (_) {}
+    await unregister.flush();
+  }());
   // Optional FCM: with no defines `init()` is a no-op and Firebase never runs.
   final push = FamilyPush(
     firebase: firebase ?? PlatformFirebase(),
@@ -103,6 +115,7 @@ Future<void> configureDependencies({
     ..registerSingleton<FamilyApi>(api)
     ..registerSingleton<KeyringStore>(keyring)
     ..registerSingleton<ChildGroups>(groups)
+    ..registerSingleton<PushUnregisterQueue>(unregister)
     ..registerSingleton<FamilyPush>(push, dispose: (p) => p.dispose())
     ..registerSingleton<PushRegistrar>(push)
     ..registerSingleton<FamilyReadRepository>(reads)
@@ -139,6 +152,8 @@ Future<void> configureDependencies({
         groups: groups,
         deviceName: deviceName ?? androidDeviceName,
         push: push,
+        lan: lanStore,
+        unregister: unregister,
       ),
     )
     ..registerFactory<ShellCubit>(

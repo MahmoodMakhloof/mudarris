@@ -20,6 +20,9 @@ abstract class SecureKv {
   Future<String?> read(String key);
   Future<void> write(String key, String value);
   Future<void> delete(String key);
+
+  /// Every key held (not the values). A failure throws.
+  Future<List<String>> keys();
 }
 
 class FlutterSecureKv implements SecureKv {
@@ -34,6 +37,8 @@ class FlutterSecureKv implements SecureKv {
       _s.write(key: key, value: value);
   @override
   Future<void> delete(String key) => _s.delete(key: key);
+  @override
+  Future<List<String>> keys() async => (await _s.readAll()).keys.toList();
 }
 
 /// An entry that is present but not a base64 32-byte key. Never replaced:

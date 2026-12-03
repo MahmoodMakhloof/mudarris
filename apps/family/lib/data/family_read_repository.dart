@@ -4,6 +4,7 @@ import 'package:mudarris_api/mudarris_api.dart';
 
 import 'etag_cache.dart';
 import 'keyring_store.dart';
+import 'push_unregister_queue.dart';
 
 /// A key was removed because the server answered `401` (or its token vanished).
 class KeyDropped {
@@ -76,7 +77,9 @@ class FamilyReadRepository {
     required EtagCache cache,
     DateTime Function()? clock,
     this.minInterval = const Duration(seconds: 10),
-  }) : _api = api,
+    PushUnregisterQueue? unregister,
+  }) : _unregister = unregister,
+       _api = api,
        _keyring = keyring,
        _cache = cache,
        _clock = clock ?? DateTime.now;
@@ -84,6 +87,7 @@ class FamilyReadRepository {
   final FamilyApi _api;
   final KeyringStore _keyring;
   final EtagCache _cache;
+  final PushUnregisterQueue? _unregister;
   final DateTime Function() _clock;
   final Duration minInterval;
 
@@ -285,11 +289,13 @@ class FamilyReadRepository {
     if (await _keyring.token(entryId) == sentToken) await _drop(entry);
   }
 
-  /// The user removes one key (settings). Best effort `DELETE
-  /// /family/push-token` with that key's token (P4-3: any failure is ignored,
-  /// never retried) fired after the same local cleanup as a 401 drop: token, cache
-  /// rows, push registration, LAN credentials and the child group when it
-  /// empties. Watchers are not told "expired"; [dropped] still fires so the
+  /// The user removes one key (settings). The same local cleanup as a 401
+  /// drop (token, cache rows, push registration, LAN credentials, the child
+  /// group when it empties), then `DELETE /family/push-token` with that key's
+  /// token. With an unregister queue the token is parked in secure storage
+  /// first, so a failed DELETE is retried on the next app open until the
+  /// server answers or says `401`; without one it is a single best effort
+  /// (P4-3). Watchers are not told "expired"; [dropped] still fires so the
   /// shell, inbox and unseen totals refresh.
   Future<void> removeKey(String entryId) async {
     final entry = await _keyring.byId(entryId);
@@ -298,10 +304,20 @@ class FamilyReadRepository {
     try {
       token = await _keyring.token(entryId);
     } catch (_) {}
-    // Local first: a slow or hanging network never holds the removal. The
-    // DELETE then goes out with the saved token, once, errors swallowed.
+    final queue = _unregister;
+    var queued = false;
+    if (token != null && queue != null) {
+      try {
+        await queue.enqueue(entryId, token);
+        queued = true;
+      } catch (_) {}
+    }
+    // Local first: a slow or hanging network never holds the removal.
     await _drop(entry, expired: false);
-    if (token != null) {
+    if (token == null) return;
+    if (queued) {
+      unawaited(queue!.flushOne(entryId));
+    } else {
       unawaited(
         _api.deletePushToken(token).then<void>((_) {}, onError: (_) {}),
       );

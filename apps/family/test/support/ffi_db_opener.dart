@@ -49,6 +49,9 @@ class FakeSecureKv implements SecureKv {
   }
 
   @override
+  Future<List<String>> keys() async => map.keys.toList();
+
+  @override
   Future<void> write(String key, String value) async => map[key] = value;
   @override
   Future<void> delete(String key) async {
