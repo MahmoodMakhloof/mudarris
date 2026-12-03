@@ -80,6 +80,8 @@ class _ScanPageState extends State<ScanPage> {
       final student = await widget.resolver.resolve(raw);
       if (student == null) {
         out = const _Outcome.error('لا يوجد طالب بهذا الكارت');
+      } else if (student.status != StudentStatus.active) {
+        out = const _Outcome.error('هذا الطالب غير نشط، ولا يمكن تسجيل حضوره');
       } else if (student.groupId == null) {
         out = const _Outcome.error('هذا الطالب غير مسجّل في مجموعة');
       } else {

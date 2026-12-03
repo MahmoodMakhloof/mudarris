@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mudarris_api/mudarris_api.dart';
@@ -23,6 +25,7 @@ const _s1 = '00000000-0000-4000-8000-0000000000a1';
 const _s2 = '00000000-0000-4000-8000-0000000000a2';
 const _g1 = '00000000-0000-4000-8000-000000000001';
 const _today = '2026-12-04';
+const _g2 = '00000000-0000-4000-8000-000000000002';
 
 Widget app(
   Widget page, {
@@ -114,6 +117,33 @@ void main() {
       scanner.scan('QQQQ2345');
       await tester.pumpAndSettle();
       expect(find.text('لا يوجد طالب بهذا الكارت'), findsOneWidget);
+      expect(attendance.marked, isEmpty);
+    });
+
+    testWidgets('an inactive or suspended student is refused and not marked', (tester) async {
+      scanner = FakeQrScanner();
+      attendance = FakeAttendanceAccess();
+      final students = FakeStudentsAccess([
+        for (final (id, card, st) in [
+          (_s1, 'ABCD2345', 'inactive'),
+          (_s2, 'WXYZ2345', 'suspended'),
+        ])
+          StudentEntry(
+            StudentRow.fromJson(studentJson(id, groupId: _g1, cardCode: card, status: st)),
+            pending: false,
+          ),
+      ]);
+      await tester.pumpWidget(app(ScanPage(
+        attendance: attendance,
+        resolver: ScanResolver(students),
+        scannerFactory: () => scanner,
+      )));
+      await tester.pumpAndSettle();
+      scanner.scan('ABCD2345');
+      await tester.pumpAndSettle();
+      expect(find.text('هذا الطالب غير نشط، ولا يمكن تسجيل حضوره'), findsOneWidget);
+      scanner.scan('WXYZ2345');
+      await tester.pumpAndSettle();
       expect(attendance.marked, isEmpty);
     });
 
@@ -244,6 +274,49 @@ void main() {
       expect(attendance.marked, isEmpty);
     });
 
+    testWidgets('switching groups resets the roster and marks at once', (tester) async {
+      tallScreen(tester);
+      attendance = FakeAttendanceAccess(
+        initial: [attendanceEntry(_s1, _g1, _today, AttendanceStatus.present)],
+      );
+      final gate = Completer<void>();
+      final two = FakeGroupsAccess([
+        GroupEntry(GroupRow.fromJson(groupJson(_g1, name: 'ثالثة ثانوي')), pending: false),
+        GroupEntry(GroupRow.fromJson(groupJson(_g2, name: 'أولى ثانوي')), pending: false),
+      ]);
+      await tester.pumpWidget(app(RollCallPage(
+        attendance: attendance,
+        students: _SlowForGroup(roster(), _g2, gate.future),
+        groups: two,
+      )));
+      await tester.pumpAndSettle();
+      expect(find.text('أحمد'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('group:$_g2')));
+      await tester.pump();
+      // The new group's data has not arrived: nothing of the old group shows.
+      expect(find.text('أحمد'), findsNothing);
+      expect(find.byKey(const Key('missingBanner')), findsNothing);
+      gate.complete();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('today is recomputed before each mark, not captured at open', (tester) async {
+      await open(tester);
+      attendance.todayValue = '2026-12-05';
+      await tester.tap(find.byKey(const Key('mark:$_s1:present')));
+      await tester.pumpAndSettle();
+      expect(attendance.marked.single.$3, '2026-12-05');
+      expect(find.text('2026-12-05'), findsOneWidget);
+    });
+
+    testWidgets('a past midnight makes the old tomorrow+1 refusal move too', (tester) async {
+      await open(tester, initialDate: '2026-12-06');
+      attendance.todayValue = '2026-12-05';
+      await tester.tap(find.byKey(const Key('mark:$_s1:present')));
+      await tester.pumpAndSettle();
+      expect(attendance.marked.single.$3, '2026-12-06');
+    });
+
     testWidgets('a viewer sees the marks but has no buttons (fails closed)', (
       tester,
     ) async {
@@ -366,4 +439,18 @@ void main() {
       expect(find.byType(RollCallPage), findsOneWidget);
     });
   });
+}
+
+/// Students of [slowGroup] arrive only when [gate] completes.
+class _SlowForGroup extends FakeStudentsAccess {
+  _SlowForGroup(FakeStudentsAccess base, this.slowGroup, this.gate) : super(base.entries);
+
+  final String slowGroup;
+  final Future<void> gate;
+
+  @override
+  Stream<List<StudentEntry>> watch({String? groupId, String query = '', StudentStatus? status}) async* {
+    if (groupId == slowGroup) await gate;
+    yield* super.watch(groupId: groupId, query: query, status: status);
+  }
 }

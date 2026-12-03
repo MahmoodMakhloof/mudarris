@@ -35,7 +35,8 @@ class RollCallPage extends StatefulWidget {
   State<RollCallPage> createState() => _RollCallPageState();
 }
 
-class _RollCallPageState extends State<RollCallPage> {
+class _RollCallPageState extends State<RollCallPage>
+    with WidgetsBindingObserver {
   List<GroupRow> _groups = const [];
   String? _groupId;
   String? _today;
@@ -43,6 +44,9 @@ class _RollCallPageState extends State<RollCallPage> {
   List<StudentRow> _roster = const [];
   Map<String, AttendanceEntry> _marks = const {};
   String? _dateError;
+
+  /// The shown day is the tenant's today until the teacher steps to another.
+  bool _followToday = true;
   bool _busy = false;
 
   StreamSubscription<List<GroupEntry>>? _groupsSub;
@@ -52,6 +56,8 @@ class _RollCallPageState extends State<RollCallPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _followToday = widget.initialDate == null;
     _date = widget.initialDate;
     _groupsSub = widget.groups.watchAll().listen((list) {
       final active = [
@@ -76,14 +82,45 @@ class _RollCallPageState extends State<RollCallPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _groupsSub?.cancel();
     _rosterSub?.cancel();
     _marksSub?.cancel();
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshToday();
+  }
+
+  /// Re-reads the tenant's today (midnight can pass while the page is open); a
+  /// page showing "today" moves to the new day.
+  Future<void> _refreshToday() async {
+    final String t;
+    try {
+      t = await widget.attendance.today();
+    } on Object {
+      return;
+    }
+    if (!mounted || t == _today) return;
+    setState(() {
+      _today = t;
+      if (_followToday) {
+        _date = t;
+        _marks = const {};
+        _dateError = null;
+      }
+    });
+    if (_followToday) _watchMarks();
+  }
+
   void _selectGroup(String id) {
-    setState(() => _groupId = id);
+    setState(() {
+      _groupId = id;
+      _roster = const [];
+      _marks = const {};
+    });
     _rosterSub?.cancel();
     _rosterSub = widget.students
         .watch(groupId: id, status: StudentStatus.active)
@@ -124,6 +161,7 @@ class _RollCallPageState extends State<RollCallPage> {
     }
     setState(() {
       _date = next;
+      _followToday = false;
       _dateError = null;
       _marks = const {};
     });
@@ -141,9 +179,11 @@ class _RollCallPageState extends State<RollCallPage> {
   }
 
   Future<void> _run(Future<void> Function() action) async {
-    if (_busy || !_dateOk()) return;
+    if (_busy) return;
     setState(() => _busy = true);
     try {
+      await _refreshToday();
+      if (!_dateOk()) return;
       await action();
     } on AttendanceDateTooFar catch (e) {
       if (mounted) setState(() => _dateError = e.message);
