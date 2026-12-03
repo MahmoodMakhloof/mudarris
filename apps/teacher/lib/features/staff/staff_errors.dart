@@ -11,9 +11,11 @@ String staffErrorAr(Object e) => switch (e) {
   _ => kGenericErrorAr,
 };
 
-/// Shown under a refused create (409): the email may already belong to an account.
+/// Shown under a refused create (409 `email_taken`). The email is unique across all
+/// tenants and the server has no owner-side password reset, so the only ways out are
+/// another email or the account owner's own "forgot password".
 const kStaffExistsHintAr =
-    'ممكن يكون الحساب موجود بالفعل. دوّر عليه في قائمة الموظفين وغيّر كلمة المرور من هناك.';
+    'هذا البريد مسجّل بالفعل. استخدم بريدًا آخر، أو اطلب من صاحب الحساب يضغط «نسيت كلمة المرور» في شاشة الدخول.';
 
 /// Whether a failed staff create hints that the account already exists.
 bool staffCreateConflict(Object e) => e is ApiException && e.status == 409;

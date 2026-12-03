@@ -6,6 +6,8 @@ import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
+import '../../data/repos/exam_files_repository.dart';
+import '../../data/repos/exam_snapshot.dart';
 import '../../data/repos/exams_repository.dart';
 import '../../data/repos/question_bank_repository.dart';
 import '../../data/repos/students_repository.dart' show normalizeArabic;
@@ -28,7 +30,12 @@ class ExamQuestionsPicker extends StatelessWidget {
     required this.bank,
     required this.examId,
     this.random,
+    this.files,
   });
+
+  /// The frozen snapshot's source (`GET /exams/:id/questions-url`); null without a
+  /// network layer, where the device-local prefs are all there is.
+  final ExamFilesAccess? files;
 
   final ExamsAccess exams;
   final QuestionBankAccess bank;
@@ -48,6 +55,7 @@ class ExamQuestionsPicker extends StatelessWidget {
           bank: bank,
           examId: examId,
           random: random ?? Random(),
+          files: files,
         ),
       ),
     );
@@ -60,8 +68,10 @@ class _Picker extends StatefulWidget {
     required this.bank,
     required this.examId,
     required this.random,
+    required this.files,
   });
 
+  final ExamFilesAccess? files;
   final ExamsAccess exams;
   final QuestionBankAccess bank;
   final String examId;
@@ -115,22 +125,58 @@ class _PickerState extends State<_Picker> {
     try {
       final entry = await widget.exams.watchOne(widget.examId).first;
       _exam = entry?.exam;
-      _regraded = await widget.exams.hasRegradeHistory(widget.examId);
-      final picks = await widget.exams.picksOf(widget.examId);
-      if (picks != null) {
-        for (final p in picks) {
+      final snap = await _fromSnapshot();
+      if (snap != null) {
+        // The server's frozen snapshot is the truth (any device, any reinstall).
+        for (final p in snap.picks) {
           _order.add(p.bankQuestionId);
           final m = p.marks;
           if (m != null) _marksOf(p.bankQuestionId).text = m.toWire();
           if (p.bonus) _bonus.add(p.bankQuestionId);
         }
+        // A regrade sent from this device that the snapshot does not show yet
+        // (still queued) must warn too.
+        _regraded =
+            snap.regraded ||
+            await widget.exams.hasRegradeHistory(widget.examId);
+        _unknownPicks = snap.unmapped > 0;
+      } else {
+        // Fallback: the file cannot be fetched (offline) or the exam has no snapshot
+        // yet (a fresh draft), so only the picks and regrade flag this device
+        // recorded in local_prefs are known.
+        _regraded = await widget.exams.hasRegradeHistory(widget.examId);
+        final picks = await widget.exams.picksOf(widget.examId);
+        if (picks != null) {
+          for (final p in picks) {
+            _order.add(p.bankQuestionId);
+            final m = p.marks;
+            if (m != null) _marksOf(p.bankQuestionId).text = m.toWire();
+            if (p.bonus) _bonus.add(p.bankQuestionId);
+          }
+        }
+        _unknownPicks = picks == null && (_exam?.questionCount ?? 0) > 0;
       }
-      _unknownPicks = picks == null && (_exam?.questionCount ?? 0) > 0;
     } on Object {
       if (mounted) setState(() => _loadError = 'تعذّر تحميل الامتحان');
       return;
     }
     if (mounted) setState(() => _loading = false);
+  }
+
+  /// The snapshot rebuilt as picks, or null when it cannot be had (no exam questions
+  /// yet, no file access, or the fetch/verification failed).
+  Future<SnapshotPicks?> _fromSnapshot() async {
+    final files = widget.files;
+    if (files == null || (_exam?.questionCount ?? 0) <= 0) return null;
+    try {
+      final file = await files.questions(widget.examId);
+      final rows = await widget.bank.watchQuestions().first;
+      return picksFromSnapshot(widget.examId, file, [
+        for (final e in rows) e.question,
+      ]);
+    } on Object {
+      return null;
+    }
   }
 
   void _toggle(String id, bool on) {

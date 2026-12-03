@@ -14,6 +14,7 @@ import '../../support/fake_exams.dart';
 import '../../support/fake_groups.dart';
 import '../../support/fake_profile.dart';
 import '../../support/fake_question_bank.dart';
+import '../../support/fake_results.dart';
 import '../../support/fake_staff.dart';
 import '../../support/fake_students.dart';
 import '../../support/fake_sync.dart';
@@ -45,6 +46,7 @@ Future<FakeExamsAccess> pumpPicker(
   String role = 'owner',
   List<String> perms = const [],
   Random? random,
+  FakeExamFilesAccess? files,
 }) async {
   tallScreen(tester);
   final exams = FakeExamsAccess(
@@ -62,6 +64,7 @@ Future<FakeExamsAccess> pumpPicker(
         bank: bank(),
         examId: fakeExamId,
         random: random,
+        files: files,
       ),
     ),
   );
@@ -84,6 +87,137 @@ void main() {
     testWidgets('absent without regrade history', (tester) async {
       await pumpPicker(tester, regraded: false);
       expect(find.text(kWarning), findsNothing);
+    });
+  });
+
+  group('the server snapshot (another device)', () {
+    ExamQuestionFile snap(List<Map<String, dynamic>> qs) =>
+        buildFile('questions', qs, examId: fakeExamId);
+    String qid(int i) => examQuestionId(fakeExamId, _q[i]);
+    // The bank rows of `bank()`: mcq key [3]; numeric accepted ['4'].
+    Map<String, dynamic> fq(
+      int i,
+      int pos, {
+      String type = 'mcq',
+      bool cancelled = false,
+      bool isBonus = false,
+      String marks = '2.00',
+    }) => fileQuestion(
+      qid(i),
+      pos,
+      type: type,
+      cancelled: cancelled,
+      isBonus: isBonus,
+      marks: marks,
+    );
+
+    Map<String, dynamic> sameKey(Map<String, dynamic> q) => {
+      ...q,
+      if (q['type'] == 'mcq') 'correctOptions': [3],
+      if (q['type'] == 'numeric') 'acceptedAnswers': ['4'],
+    };
+
+    testWidgets('a cancelled question made elsewhere shows the warning', (
+      tester,
+    ) async {
+      final files = FakeExamFilesAccess(
+        questionsFile: snap([sameKey(fq(0, 1, cancelled: true))]),
+      );
+      await pumpPicker(
+        tester,
+        questionCount: 1,
+        regraded: false,
+        picks: null,
+        files: files,
+      );
+      expect(find.text(kWarning), findsOneWidget);
+    });
+
+    testWidgets('a changed key made elsewhere shows the warning', (
+      tester,
+    ) async {
+      // The bank key is [3]; the snapshot carries [1] (fileQuestion default).
+      final files = FakeExamFilesAccess(questionsFile: snap([fq(0, 1)]));
+      await pumpPicker(tester, questionCount: 1, files: files);
+      expect(find.text(kWarning), findsOneWidget);
+    });
+
+    testWidgets('an untouched snapshot has no warning', (tester) async {
+      final files = FakeExamFilesAccess(
+        questionsFile: snap([sameKey(fq(0, 1))]),
+      );
+      await pumpPicker(tester, questionCount: 1, files: files);
+      expect(find.text(kWarning), findsNothing);
+    });
+
+    testWidgets('picks, marks, bonus and order come from the snapshot, not '
+        'the stale local prefs', (tester) async {
+      final files = FakeExamFilesAccess(
+        questionsFile: snap([
+          sameKey(fq(2, 1, type: 'essay', marks: '3.00')),
+          sameKey(fq(0, 2, isBonus: true)),
+        ]),
+      );
+      final exams = await pumpPicker(
+        tester,
+        questionCount: 2,
+        picks: [ExamQuestionPick(_q[3])],
+        files: files,
+      );
+      expect(find.byKey(const Key('unknownPicks')), findsNothing);
+      expect(
+        tester.widget<Checkbox>(find.byKey(Key('pick:${_q[3]}'))).value,
+        isFalse,
+      );
+      await tester.tap(find.byKey(const Key('saveQuestions')));
+      await tester.pumpAndSettle();
+      final picks = exams.setQuestionsCalls.single.$2;
+      expect([for (final p in picks) p.bankQuestionId], [_q[2], _q[0]]);
+      expect(picks[0].marks, const Marks(300));
+      expect(picks[1].bonus, isTrue);
+    });
+
+    testWidgets('a snapshot question missing from the bank says so', (
+      tester,
+    ) async {
+      final files = FakeExamFilesAccess(
+        questionsFile: snap([
+          sameKey(fq(0, 1)),
+          fileQuestion(
+            examQuestionId(fakeExamId, '00000000-0000-4000-8000-0000000000b9'),
+            2,
+          ),
+        ]),
+      );
+      await pumpPicker(tester, questionCount: 2, files: files);
+      expect(find.byKey(const Key('unknownPicks')), findsOneWidget);
+    });
+
+    testWidgets('an unfetchable file falls back to the local prefs', (
+      tester,
+    ) async {
+      final files = FakeExamFilesAccess()
+        ..questionsError = NetworkException('down');
+      await pumpPicker(
+        tester,
+        questionCount: 1,
+        regraded: true,
+        picks: [ExamQuestionPick(_q[1], marks: const Marks(300))],
+        files: files,
+      );
+      expect(find.text(kWarning), findsOneWidget);
+      expect(
+        tester.widget<Checkbox>(find.byKey(Key('pick:${_q[1]}'))).value,
+        isTrue,
+      );
+    });
+
+    testWidgets('a draft with no questions never asks the server', (
+      tester,
+    ) async {
+      final files = FakeExamFilesAccess();
+      await pumpPicker(tester, files: files);
+      expect(files.calls, isEmpty);
     });
   });
 

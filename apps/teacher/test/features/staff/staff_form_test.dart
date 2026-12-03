@@ -241,6 +241,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(errorMessageAr('email_taken')), findsOneWidget);
       expect(find.text(kStaffExistsHintAr), findsOneWidget);
+      // The server has no owner-side reset and `email_taken` is global.
+      expect(
+        kStaffExistsHintAr,
+        'هذا البريد مسجّل بالفعل. استخدم بريدًا آخر، أو اطلب من صاحب الحساب يضغط «نسيت كلمة المرور» في شاشة الدخول.',
+      );
     });
 
     testWidgets('offline: the form says it needs internet, no sheet', (

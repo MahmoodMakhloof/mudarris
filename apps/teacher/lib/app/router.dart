@@ -774,7 +774,12 @@ Widget _examQuestions(BuildContext context, String id) {
   final bank = sync?.questionBank;
   return exams == null || bank == null
       ? const _SyncUnavailable()
-      : ExamQuestionsPicker(exams: exams, bank: bank, examId: id);
+      : ExamQuestionsPicker(
+          exams: exams,
+          bank: bank,
+          examId: id,
+          files: sync?.examFiles,
+        );
 }
 
 Widget _examResults(BuildContext context, String id) {
