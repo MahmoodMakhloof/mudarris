@@ -57,9 +57,12 @@ class SyncCoordinator {
     SyncSocketPort? socket,
     Future<SyncStatus> Function()? readStatus,
     Stream<SyncStatus>? engineStatus,
+    Stream<void>? sendable,
     this.pollInterval = const Duration(seconds: 60),
+    this.flushDebounce = const Duration(seconds: 1),
     DateTime Function()? now,
-  }) : _flush = flush,
+  }) : _sendable = sendable,
+       _flush = flush,
        _pull = pull,
        _resetAndPull = resetAndPull,
        _cursor = cursor,
@@ -74,6 +77,7 @@ class SyncCoordinator {
     required FeedApplier applier,
     SyncSocket? socket,
     Duration pollInterval = const Duration(seconds: 60),
+    Duration flushDebounce = const Duration(seconds: 1),
   }) => SyncCoordinator(
     flush: engine.flush,
     pull: applier.pullAll,
@@ -82,7 +86,9 @@ class SyncCoordinator {
     socket: socket == null ? null : SyncSocketAdapter(socket),
     readStatus: engine.currentStatus,
     engineStatus: engine.status,
+    sendable: engine.sendable,
     pollInterval: pollInterval,
+    flushDebounce: flushDebounce,
   );
 
   final Future<SendReport> Function() _flush;
@@ -92,7 +98,11 @@ class SyncCoordinator {
   final SyncSocketPort? _socket;
   final Future<SyncStatus> Function()? _readStatus;
   final Stream<SyncStatus>? _engineStatus;
+  final Stream<void>? _sendable;
   final DateTime Function() _now;
+
+  /// Quiet time after the last local write before it is flushed (A-C1).
+  final Duration flushDebounce;
 
   /// Foreground fallback pull interval (docs: 60 s).
   final Duration pollInterval;
@@ -104,6 +114,8 @@ class SyncCoordinator {
   StreamSubscription<void>? _endedSub;
   StreamSubscription<SyncStatus>? _statusSub;
   StreamSubscription<bool>? _readySub;
+  StreamSubscription<void>? _sendableSub;
+  Timer? _flushTimer;
   Timer? _poll;
   Timer? _retry;
 
@@ -155,6 +167,7 @@ class SyncCoordinator {
         _endedSub = socket.ended.listen((_) => _socketEnded = true);
       }
       _statusSub = _engineStatus?.listen((st) => _status.add(_withPull(st)));
+      _sendableSub = _sendable?.listen((_) => _onSendable());
     }
     if (!_paused) _startPoll();
     await _startSocket();
@@ -178,6 +191,10 @@ class SyncCoordinator {
     _poll = null;
     _retry?.cancel();
     _retry = null;
+    _flushTimer?.cancel();
+    _flushTimer = null;
+    await _sendableSub?.cancel();
+    _sendableSub = null;
     await _headsSub?.cancel();
     await _endedSub?.cancel();
     await _statusSub?.cancel();
@@ -238,6 +255,18 @@ class SyncCoordinator {
     _poll?.cancel();
     _poll = Timer.periodic(pollInterval, (_) {
       _request(flush: _flushStillWanted);
+    });
+  }
+
+  /// A local write added a sendable row: one flush after [flushDebounce] of quiet. The
+  /// flush goes through [_request], so it coalesces with a running cycle and honours
+  /// `retryAfter` (`_backedOff`), an auth block and the engine's photo holds.
+  void _onSendable() {
+    if (_stopped || !_started) return;
+    _flushTimer?.cancel();
+    _flushTimer = Timer(flushDebounce, () {
+      _flushTimer = null;
+      unawaited(_request(flush: true));
     });
   }
 

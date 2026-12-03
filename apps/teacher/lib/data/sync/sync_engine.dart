@@ -174,6 +174,9 @@ class SyncEngine {
        _api = api,
        _photos = photos {
     _outbox.onChanged = _statusSoon;
+    _outbox.onSendable = () {
+      if (!_sendable.isClosed) _sendable.add(null);
+    };
   }
 
   final Outbox _outbox;
@@ -183,6 +186,11 @@ class SyncEngine {
 
   final _status = StreamController<SyncStatus>.broadcast();
   Stream<SyncStatus> get status => _status.stream;
+
+  final _sendable = StreamController<void>.broadcast(sync: true);
+
+  /// Fires when the outbox gained a sendable row (the coordinator flushes on it).
+  Stream<void> get sendable => _sendable.stream;
 
   Future<SendReport>? _inflight;
   bool _sending = false;
@@ -272,7 +280,10 @@ class SyncEngine {
     await refreshStatus();
   }
 
-  Future<void> dispose() => _status.close();
+  Future<void> dispose() async {
+    await _sendable.close();
+    await _status.close();
+  }
 
   Future<SendReport> _run(SendReport report) async {
     _sending = true;
