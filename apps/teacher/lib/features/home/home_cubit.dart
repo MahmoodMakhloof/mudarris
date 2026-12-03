@@ -1,0 +1,282 @@
+import 'dart:async';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:mudarris_api/mudarris_api.dart';
+
+import '../../core/egypt_defaults.dart';
+import '../../core/tenant_clock.dart';
+import '../../data/repos/attendance_repository.dart';
+import '../../data/repos/groups_repository.dart';
+import '../../data/repos/money_repository.dart';
+import '../../data/repos/profile_repository.dart';
+import '../../data/repos/registrations_repository.dart';
+
+const _kViewGroups = 'view_groups';
+const _kViewStudents = 'view_students';
+
+/// The home screen's numbers. A figure the user may not see is `null` (and its
+/// tile is hidden); there is no zero stand-in.
+class HomeState {
+  const HomeState({
+    this.loaded = false,
+    this.today,
+    this.groupsVisible = false,
+    this.todayGroups = const [],
+    this.collectedThisMonth,
+    this.unpaidCount,
+    this.openConflicts,
+    this.pendingRegistrations,
+    this.missingAttendance,
+  });
+
+  /// False until the tenant's today is known.
+  final bool loaded;
+
+  /// `YYYY-MM-DD` in the tenant timezone.
+  final String? today;
+
+  /// The user holds `view_groups` (the groups-today list is shown).
+  final bool groupsVisible;
+
+  /// Active groups whose schedule has today's weekday (tenant timezone).
+  final List<GroupRow> todayGroups;
+
+  /// Confirmed `collected` of this tenant month's invoices. Needs BOTH
+  /// `view_invoices` and `view_payments` (P3-26h); otherwise null.
+  final Money? collectedThisMonth;
+
+  /// Invoices with something still owed (needs `view_invoices`).
+  final int? unpaidCount;
+
+  /// Open money conflicts (needs `view_invoices` and `view_payments`, the pair
+  /// its page is held to).
+  final int? openConflicts;
+
+  /// Public sign-ups waiting (needs `view_students`).
+  final int? pendingRegistrations;
+
+  /// Today's sessions (groups scheduled today) with no attendance row at all
+  /// (needs `view_attendance` and `view_groups`).
+  final int? missingAttendance;
+}
+
+const _weekdayKeys = {
+  DateTime.saturday: 'saturday',
+  DateTime.sunday: 'sunday',
+  DateTime.monday: 'monday',
+  DateTime.tuesday: 'tuesday',
+  DateTime.wednesday: 'wednesday',
+  DateTime.thursday: 'thursday',
+  DateTime.friday: 'friday',
+};
+
+/// The schedule day key (`saturday` ...) of a `YYYY-MM-DD` date.
+String weekdayKeyOf(String date) {
+  final p = date.split('-').map(int.parse).toList();
+  return _weekdayKeys[DateTime.utc(p[0], p[1], p[2]).weekday]!;
+}
+
+/// Computes the home figures from the local feed repositories and keeps them
+/// current: every source is a live stream, so a synced page re-emits the state.
+/// Every figure is gated by its matching view permission (fail closed).
+class HomeCubit extends Cubit<HomeState> {
+  HomeCubit({
+    required PermissionSet permissions,
+    required GroupsAccess groups,
+    required MoneyAccess money,
+    required AttendanceAccess attendance,
+    required RegistrationsAccess registrations,
+    ProfileAccess? profile,
+    DateTime Function()? now,
+  }) : _perms = permissions,
+       _groupsAccess = groups,
+       _money = money,
+       _attendance = attendance,
+       _registrations = registrations,
+       _profile = profile,
+       _now = now ?? DateTime.now,
+       super(const HomeState()) {
+    _start();
+  }
+
+  final PermissionSet _perms;
+  final GroupsAccess _groupsAccess;
+  final MoneyAccess _money;
+  final AttendanceAccess _attendance;
+  final RegistrationsAccess _registrations;
+  final ProfileAccess? _profile;
+  final DateTime Function() _now;
+
+  late final bool _seeGroups = _perms.has(_kViewGroups);
+  late final bool _seeInvoices = _perms.has(kViewInvoices);
+  late final bool _seeMoney = _seeInvoices && _perms.has(kViewPayments);
+  late final bool _seeStudents = _perms.has(_kViewStudents);
+  late final bool _seeAttendance = _seeGroups && _perms.has('view_attendance');
+
+  final _subs = <StreamSubscription<Object?>>[];
+  final _dayScoped = <StreamSubscription<Object?>>[];
+
+  String? _today;
+  List<GroupRow> _allGroups = const [];
+  Money? _collected;
+  int? _unpaid;
+  int? _conflicts;
+  int? _registrationCount;
+  final _sessionRows = <String, int>{};
+
+  Future<String> _readToday() async {
+    var zone = EgyptDefaults.timezone;
+    try {
+      final row = await _profile?.watch().first;
+      if (row != null) zone = row.timezone;
+    } on Object {
+      // No profile yet: the Egyptian default, never the device's zone.
+    }
+    return tenantToday(zone, now: _now());
+  }
+
+  Future<void> _start() async {
+    _today = await _readToday();
+    if (isClosed) return;
+    if (_seeGroups) {
+      _listen(_groupsAccess.watchAll(), (list) {
+        _allGroups = [
+          for (final e in list)
+            if (e.group.status == GroupStatus.active) e.group,
+        ];
+        _watchSessions();
+        _publish();
+      });
+    }
+    if (_seeInvoices) {
+      _listen(
+        _money.watchInvoices(
+          statuses: {InvoiceStatus.pending, InvoiceStatus.partial},
+        ),
+        (list) {
+          _unpaid = list.where((v) => v.displayRemaining.piastres > 0).length;
+          _publish();
+        },
+      );
+    }
+    if (_seeMoney) {
+      _listen(_money.watchConflicts(), (list) {
+        _conflicts = list.length;
+        _publish();
+      });
+    }
+    if (_seeStudents) {
+      _listen(_registrations.watch(), (list) {
+        _registrationCount = list.length;
+        _publish();
+      });
+    }
+    _watchDay();
+    _publish();
+  }
+
+  void _listen<T>(Stream<T> s, void Function(T) onData) {
+    _subs.add(s.listen(onData, onError: (Object _) {}));
+  }
+
+  /// The subscriptions that depend on today's date.
+  void _watchDay() {
+    for (final s in _dayScoped) {
+      s.cancel();
+    }
+    _dayScoped.clear();
+    _collected = null;
+    if (_seeMoney) {
+      final month = _today!.substring(0, 7);
+      _dayScoped.add(
+        _money.watchInvoices(month: month).listen((list) {
+          var sum = Money.zero;
+          for (final v in list) {
+            sum = sum + v.row.collected;
+          }
+          _collected = sum;
+          _publish();
+        }, onError: (Object _) {}),
+      );
+    }
+    _watchSessions();
+  }
+
+  List<GroupRow> get _todayGroups {
+    final key = weekdayKeyOf(_today!);
+    return [
+      for (final g in _allGroups)
+        if (g.schedule.any((s) => s.day == key)) g,
+    ];
+  }
+
+  final _sessionSubs = <StreamSubscription<Object?>>[];
+  String _sessionKey = '';
+
+  void _watchSessions() {
+    if (!_seeAttendance || _today == null) return;
+    final groups = _todayGroups;
+    final key = '$_today|${[for (final g in groups) g.id].join(',')}';
+    if (key == _sessionKey) return;
+    _sessionKey = key;
+    for (final s in _sessionSubs) {
+      s.cancel();
+    }
+    _sessionSubs.clear();
+    _sessionRows.clear();
+    for (final g in groups) {
+      _sessionSubs.add(
+        _attendance.watchSession(g.id, _today!).listen((rows) {
+          _sessionRows[g.id] = rows.length;
+          _publish();
+        }, onError: (Object _) {}),
+      );
+    }
+  }
+
+  /// Re-reads the tenant's today (midnight can pass while the app is open) and
+  /// moves every day-scoped figure to the new day.
+  Future<void> refresh() async {
+    final String t;
+    try {
+      t = await _readToday();
+    } on Object {
+      return;
+    }
+    if (isClosed || t == _today) return;
+    _today = t;
+    _watchDay();
+    _publish();
+  }
+
+  void _publish() {
+    if (isClosed || _today == null) return;
+    final today = _todayGroups;
+    emit(
+      HomeState(
+        loaded: true,
+        today: _today,
+        groupsVisible: _seeGroups,
+        todayGroups: today,
+        collectedThisMonth: _seeMoney ? _collected : null,
+        unpaidCount: _seeInvoices ? _unpaid : null,
+        openConflicts: _seeMoney ? _conflicts : null,
+        pendingRegistrations: _seeStudents ? _registrationCount : null,
+        missingAttendance: _seeAttendance
+            ? [
+                for (final g in today)
+                  if (_sessionRows[g.id] == 0) g,
+              ].length
+            : null,
+      ),
+    );
+  }
+
+  @override
+  Future<void> close() async {
+    for (final s in [..._subs, ..._dayScoped, ..._sessionSubs]) {
+      unawaited(s.cancel());
+    }
+    return super.close();
+  }
+}

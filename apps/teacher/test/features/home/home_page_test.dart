@@ -1,0 +1,130 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mudarris_api/mudarris_api.dart';
+import 'package:mudarris_teacher/data/repos/groups_repository.dart';
+import 'package:mudarris_teacher/features/home/home_page.dart';
+
+import '../../support/fake_attendance.dart';
+import '../../support/fake_auth_cubit.dart';
+import '../../support/fake_groups.dart';
+import '../../support/fake_money.dart';
+import '../../support/fake_profile.dart';
+import '../../support/fake_registrations.dart';
+import '../../support/pump_app.dart';
+
+const _g1 = '00000000-0000-4000-8000-000000000001';
+const _s1 = '00000000-0000-4000-8000-0000000000a1';
+const _r1 = '00000000-0000-4000-8000-0000000000c1';
+
+void main() {
+  late FakeGroupsAccess groups;
+  late FakeMoneyAccess money;
+  late FakeRegistrationsAccess registrations;
+  final opened = <String>[];
+
+  Future<void> pump(
+    WidgetTester tester,
+    String role,
+    List<String> perms,
+  ) async {
+    tallScreen(tester);
+    opened.clear();
+    groups = FakeGroupsAccess([
+      GroupEntry(
+        GroupRow.fromJson(groupJson(_g1, name: 'ثالثة ثانوي')),
+        pending: false,
+      ),
+    ]);
+    money = FakeMoneyAccess(
+      initial: [invoiceView(_s1, '2026-12', collected: '120.00')],
+    )..conflicts = [conflictRow(_s1)];
+    registrations = FakeRegistrationsAccess([registrationRow(_r1)]);
+    await tester.pumpWidget(
+      wrapApp(
+        FakeAuthCubit(readyAs(role, perms)),
+        HomePage(
+          groups: groups,
+          money: money,
+          attendance: FakeAttendanceAccess(),
+          registrations: registrations,
+          profile: FakeProfileAccess(profileJson()),
+          // Saturday 2026-12-05 in Cairo.
+          now: () => DateTime.utc(2026, 12, 4, 23, 30),
+          onOpen: opened.add,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('owner sees the gold number, every tile and the groups', (
+    tester,
+  ) async {
+    await pump(tester, 'owner', const []);
+    expect(find.byKey(const Key('hero:collected')), findsOneWidget);
+    expect(find.text('120 ج.م'), findsOneWidget);
+    for (final k in ['unpaid', 'conflicts', 'registrations', 'attendance']) {
+      expect(find.byKey(Key('tile:$k')), findsOneWidget, reason: k);
+    }
+    expect(find.byKey(const Key('group:$_g1')), findsOneWidget);
+    expect(find.textContaining('5:00 م'), findsOneWidget);
+  });
+
+  testWidgets('each tile opens its feature screen', (tester) async {
+    await pump(tester, 'owner', const []);
+    await tester.tap(find.byKey(const Key('hero:collected')));
+    await tester.tap(find.byKey(const Key('tile:unpaid')));
+    await tester.tap(find.byKey(const Key('tile:conflicts')));
+    await tester.tap(find.byKey(const Key('tile:registrations')));
+    await tester.tap(find.byKey(const Key('tile:attendance')));
+    await tester.tap(find.byKey(const Key('group:$_g1')));
+    expect(opened, [
+      '/accounts',
+      '/more/unpaid',
+      '/more/unpaid/conflicts',
+      '/more/registrations',
+      '/more/attendance',
+      '/more/attendance',
+    ]);
+  });
+
+  testWidgets('a restricted user sees only what the permissions allow', (
+    tester,
+  ) async {
+    await pump(tester, 'assistant', const ['view_groups', 'view_invoices']);
+    // No view_payments: no gold money number, no conflicts tile.
+    expect(find.byKey(const Key('hero:collected')), findsNothing);
+    expect(find.byKey(const Key('tile:conflicts')), findsNothing);
+    expect(find.textContaining('ج.م'), findsNothing);
+    // No view_students / view_attendance: those tiles are gone too.
+    expect(find.byKey(const Key('tile:registrations')), findsNothing);
+    expect(find.byKey(const Key('tile:attendance')), findsNothing);
+    // Still allowed: unpaid tile and the groups list.
+    expect(find.byKey(const Key('tile:unpaid')), findsOneWidget);
+    expect(find.byKey(const Key('hero:groups')), findsOneWidget);
+    expect(find.byKey(const Key('group:$_g1')), findsOneWidget);
+    // Without view_attendance a group opens the groups tab.
+    await tester.tap(find.byKey(const Key('group:$_g1')));
+    expect(opened, ['/groups']);
+  });
+
+  testWidgets('a user with no permissions sees no tiles at all', (
+    tester,
+  ) async {
+    await pump(tester, 'assistant', const []);
+    expect(find.byKey(const Key('hero:collected')), findsNothing);
+    expect(find.byKey(const Key('hero:groups')), findsNothing);
+    expect(find.byKey(const Key('group:$_g1')), findsNothing);
+    expect(find.textContaining('tile:'), findsNothing);
+    expect(find.byType(ListTile), findsNothing);
+  });
+
+  testWidgets('updates live when a feed syncs', (tester) async {
+    await pump(tester, 'owner', const []);
+    expect(find.text('120 ج.م'), findsOneWidget);
+    money.views = [invoiceView(_s1, '2026-12', collected: '420.00')];
+    money.notify();
+    await tester.pumpAndSettle();
+    expect(find.text('420 ج.م'), findsOneWidget);
+  });
+}

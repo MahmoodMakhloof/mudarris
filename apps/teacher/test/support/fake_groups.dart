@@ -36,6 +36,9 @@ class FakeGroupsAccess implements GroupsAccess {
   final deleted = <String>[];
   Object? createError;
 
+  /// Re-emits the lists (after a test changed them directly).
+  void notify() => _changes.add(null);
+
   @override
   Stream<List<GroupEntry>> watchAll() async* {
     yield entries;
@@ -57,7 +60,10 @@ class FakeGroupsAccess implements GroupsAccess {
   @override
   Future<void> delete(String id) async {
     deleted.add(id);
-    entries = [for (final e in entries) if (e.group.id != id) e];
+    entries = [
+      for (final e in entries)
+        if (e.group.id != id) e,
+    ];
     _changes.add(null);
   }
 }

@@ -91,6 +91,9 @@ class FakeMoneyAccess implements MoneyAccess {
         })
       >[];
   Completer<void>? gate;
+
+  /// Re-emits the lists (after a test changed them directly).
+  void notify() => _changes.add(null);
   Object? collectError;
   Object? invoicesError;
   final _changes = StreamController<void>.broadcast(sync: true);

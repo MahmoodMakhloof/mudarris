@@ -31,6 +31,7 @@ import '../features/exams/result_detail_page.dart';
 import '../features/exams/results_page.dart';
 import '../features/groups/group_form_page.dart';
 import '../features/groups/groups_list_page.dart';
+import '../features/home/home_page.dart';
 import '../features/homework/homework_page.dart';
 import '../features/money/adjustments_page.dart';
 import '../features/money/billing_calendar_page.dart';
@@ -250,7 +251,14 @@ GoRouter buildRouter({required AuthCubit auth}) {
           );
         },
         branches: [
-          _tab('/home'),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/home',
+                builder: (context, state) => _home(context),
+              ),
+            ],
+          ),
           StatefulShellBranch(
             routes: [
               GoRoute(
@@ -951,11 +959,30 @@ Widget _studentDetail(BuildContext context, String id) {
         );
 }
 
-StatefulShellBranch _tab(String path) => StatefulShellBranch(
-  routes: [
-    GoRoute(path: path, builder: (context, state) => const _ComingSoon()),
-  ],
-);
+/// The home tab; the shell's first branch. Tabs are switched with `go`, every
+/// /more page is pushed (so Back returns to the home).
+Widget _home(BuildContext context) {
+  final sync = AppServices.of(context).sync;
+  final groups = sync?.groups;
+  final money = sync?.money;
+  final attendance = sync?.attendance;
+  final registrations = sync?.registrations;
+  if (groups == null ||
+      money == null ||
+      attendance == null ||
+      registrations == null) {
+    return const _ComingSoon();
+  }
+  return HomePage(
+    groups: groups,
+    money: money,
+    attendance: attendance,
+    registrations: registrations,
+    profile: sync?.profile,
+    onOpen: (route) =>
+        route.startsWith('/more/') ? context.push(route) : context.go(route),
+  );
+}
 
 class _Splash extends StatelessWidget {
   const _Splash();

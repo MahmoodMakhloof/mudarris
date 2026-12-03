@@ -32,6 +32,9 @@ class FakeRegistrationsAccess implements RegistrationsAccess {
   List<PendingRegistrationRow> rows;
   final converted = <(String, StudentDraft)>[];
   final dismissed = <String>[];
+
+  /// Re-emits the lists (after a test changed them directly).
+  void notify() => _changes.add(null);
   final _changes = StreamController<void>.broadcast(sync: true);
 
   List<PendingRegistrationRow> _sorted() =>

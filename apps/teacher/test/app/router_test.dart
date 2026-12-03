@@ -8,9 +8,15 @@ import 'package:mudarris_teacher/features/auth/auth_cubit.dart';
 import 'package:mudarris_teacher/features/auth/change_password_page.dart';
 import 'package:mudarris_teacher/features/auth/login_page.dart';
 import 'package:mudarris_teacher/features/auth/pin_lock_page.dart';
+import 'package:mudarris_teacher/features/home/home_page.dart';
+import 'package:mudarris_teacher/features/registrations/registrations_page.dart';
 
+import '../support/fake_attendance.dart';
 import '../support/fake_auth_cubit.dart';
+import '../support/fake_groups.dart';
+import '../support/fake_money.dart';
 import '../support/fake_profile.dart';
+import '../support/fake_registrations.dart';
 import '../support/fake_sync.dart';
 
 void main() {
@@ -542,5 +548,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('المزامنة غير متاحة الآن'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
+  group('home tab', () {
+    Future<void> pumpHome(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(800, 3000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      auth = FakeAuthCubit(readyAs('owner'));
+      router = buildRouter(auth: auth);
+      final sync = FakeSyncAccess()
+        ..profile = FakeProfileAccess(profileJson())
+        ..groups = FakeGroupsAccess()
+        ..money = FakeMoneyAccess()
+        ..attendance = FakeAttendanceAccess()
+        ..registrations = FakeRegistrationsAccess();
+      await tester.pumpWidget(
+        TeacherApp(router: router, auth: auth, sync: sync),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('/home, the shell first branch, is the dashboard', (
+      tester,
+    ) async {
+      await pumpHome(tester);
+      expect(location(), '/home');
+      expect(find.byType(HomePage), findsOneWidget);
+    });
+
+    testWidgets('a tile pushes its /more page and Back returns home', (
+      tester,
+    ) async {
+      await pumpHome(tester);
+      await tester.tap(find.byKey(const Key('tile:registrations')));
+      await tester.pumpAndSettle();
+      expect(find.byType(RegistrationsPage), findsOneWidget);
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(RegistrationsPage), findsNothing);
+      expect(find.byType(HomePage), findsOneWidget);
+    });
+
+    testWidgets('the gold number switches to the invoices tab', (tester) async {
+      await pumpHome(tester);
+      await tester.tap(find.byKey(const Key('hero:collected')));
+      await tester.pumpAndSettle();
+      expect(location(), '/accounts');
+    });
   });
 }
