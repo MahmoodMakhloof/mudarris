@@ -1,51 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:mudarris_api/mudarris_api.dart';
-import 'package:mudarris_family/data/db.dart';
 import 'package:mudarris_family/features/lan_exam/lan_client.dart';
 import 'package:mudarris_family/features/lan_exam/lan_discovery.dart';
 
 import 'lan_harness.dart';
-
-List<int> _bytes(int seed) => List.generate(32, (i) => (i * 7 + seed) & 0xff);
-
-Future<void> _putCredentials(
-  Database db,
-  String entryId, {
-  required Map<int, List<int>> secrets, // version -> secret
-  int challengesEach = 3,
-  String tenantId = 'tA',
-}) async {
-  final challenges = <Map<String, Object?>>[];
-  for (final v in secrets.keys.toList()..sort((a, b) => b.compareTo(a))) {
-    for (var i = 0; i < challengesEach; i++) {
-      final nonce = 'n$v-$i';
-      challenges.add({
-        'version': v,
-        'nonce': nonce,
-        'proof': lanProof(
-          secretB64url: b64(secrets[v]!),
-          version: v,
-          nonce: nonce,
-        ),
-      });
-    }
-  }
-  await db.insert('lan_credentials', {
-    'entry_id': entryId,
-    'fetched_at': 0,
-    'body': jsonEncode({
-      'tenantId': tenantId,
-      'studentId': 's',
-      'tickets': [
-        for (final v in secrets.keys) {'version': v, 'ticket': 'ab' * 32},
-      ],
-      'challenges': challenges,
-    }),
-  });
-}
 
 void main() {
   group('verify', () {
@@ -55,14 +17,14 @@ void main() {
       addTearDown(h.tearDown);
       expect(
         await h.client.verify(h.lan, entryId: h.entry.entryId),
-        VerifyResult.verified,
+        isVerified(),
       );
       expect(h.lanHttp.log.single.url.path, '/api/lan-proof');
     });
 
     test('wrong secret: failed', () async {
       final h = LanHarness();
-      await h.setUp(serverSecret: _bytes(3));
+      await h.setUp(serverSecret: testBytes(3));
       addTearDown(h.tearDown);
       expect(
         await h.client.verify(h.lan, entryId: h.entry.entryId),
@@ -85,13 +47,13 @@ void main() {
       'rotation: server holds only v1, credentials v2 and v1 -> v1 works',
       () async {
         final h = LanHarness();
-        final v1 = _bytes(1), v2 = _bytes(2);
+        final v1 = testBytes(1), v2 = testBytes(2);
         await h.setUp(serverSecret: v1, fetch: false);
         addTearDown(h.tearDown);
-        await _putCredentials(h.db, h.entry.entryId, secrets: {2: v2, 1: v1});
+        await h.putCredentials(secrets: {2: v2, 1: v1});
         expect(
           await h.client.verify(h.lan, entryId: h.entry.entryId),
-          VerifyResult.verified,
+          isVerified(),
         );
         final asked = h.lanHttp.log.map(
           (e) => e.url.queryParameters['version'],
@@ -104,11 +66,7 @@ void main() {
       final h = LanHarness();
       await h.setUp(fetch: false); // server has v1 only
       addTearDown(h.tearDown);
-      await _putCredentials(
-        h.db,
-        h.entry.entryId,
-        secrets: {5: _bytes(5), 4: _bytes(4)},
-      );
+      await h.putCredentials(secrets: {5: testBytes(5), 4: testBytes(4)});
       expect(
         await h.client.verify(h.lan, entryId: h.entry.entryId),
         VerifyResult.unknownVersion,
@@ -124,7 +82,7 @@ void main() {
         for (var i = 0; i < 10; i++) {
           expect(
             await h.client.verify(h.lan, entryId: h.entry.entryId),
-            VerifyResult.verified,
+            isVerified(),
           );
         }
         final nonces = h.lanHttp.log
@@ -154,8 +112,17 @@ void main() {
         VerifyResult.failed,
       );
       // The server answering with a different tenantId is failed too.
+      // A correct proof, but the server claims another tenant.
       h.lanHttp.intercept = (r, b) => http.Response(
-        jsonEncode({'tenantId': 'tB', 'version': 1, 'proof': 'x'}),
+        jsonEncode({
+          'tenantId': 'tB',
+          'version': 1,
+          'proof': lanProof(
+            secretB64url: b64(h.fake.lanSecret('tA')),
+            version: 1,
+            nonce: r.url.queryParameters['nonce']!,
+          ),
+        }),
         200,
       );
       expect(
@@ -164,15 +131,74 @@ void main() {
       );
     });
 
-    test('unreachable server: failed; non-private host refused', () async {
+    test('network error, timeout or 5xx is unreachable, not failed', () async {
       final h = LanHarness();
       await h.setUp();
       addTearDown(h.tearDown);
       h.lanHttp.intercept = (r, b) => throw http.ClientException('down');
       expect(
         await h.client.verify(h.lan, entryId: h.entry.entryId),
-        VerifyResult.failed,
+        VerifyResult.unreachable,
       );
+      h.lanHttp.intercept = (r, b) => throw TimeoutException('slow');
+      expect(
+        await h.client.verify(h.lan, entryId: h.entry.entryId),
+        VerifyResult.unreachable,
+      );
+      h.lanHttp.intercept = (r, b) => http.Response('oops', 503);
+      expect(
+        await h.client.verify(h.lan, entryId: h.entry.entryId),
+        VerifyResult.unreachable,
+      );
+      h.lanHttp.intercept = (r, b) => http.Response('{"error":"x"}', 404);
+      expect(
+        await h.client.verify(h.lan, entryId: h.entry.entryId),
+        VerifyResult.unreachable,
+      );
+    });
+
+    test(
+      'rotation then login: exactly one POST /auth, with the verified version',
+      () async {
+        final h = LanHarness();
+        final v1 = testBytes(1), v2 = testBytes(2);
+        await h.setUp(serverSecret: v1, fetch: false);
+        addTearDown(h.tearDown);
+        await h.putCredentials(secrets: {2: v2, 1: v1});
+        final v = await h.client.verify(h.lan, entryId: h.entry.entryId);
+        expect(v, isVerified(1));
+        final r = await h.client.login(h.lan, h.entry, version: v.version);
+        expect(r.kind, LoginKind.session);
+        final posts = h.lanHttp.log
+            .where((e) => e.url.path == '/auth')
+            .toList();
+        expect(posts, hasLength(1));
+        expect((jsonDecode(posts.single.body) as Map)['ticketVersion'], 1);
+      },
+    );
+
+    test('unverified path: falls back one version on 401, no more', () async {
+      final h = LanHarness();
+      final v1 = testBytes(1);
+      await h.setUp(serverSecret: v1, fetch: false);
+      addTearDown(h.tearDown);
+      await h.putCredentials(
+        secrets: {3: testBytes(3), 2: testBytes(2), 1: v1},
+      );
+      final r = await h.client.login(h.lan, h.entry);
+      // v3 and v2 are unknown to the server; the cap of two attempts stops
+      // before v1.
+      expect(r.kind, LoginKind.badTicket);
+      expect(h.lanHttp.log.where((e) => e.url.path == '/auth'), hasLength(2));
+      // With v2 and v1 only, the one fallback reaches v1.
+      await h.putCredentials(secrets: {2: testBytes(2), 1: v1});
+      expect((await h.client.login(h.lan, h.entry)).kind, LoginKind.session);
+    });
+
+    test('non-private host refused', () async {
+      final h = LanHarness();
+      await h.setUp();
+      addTearDown(h.tearDown);
       const s = LanServer(
         ip: '8.8.8.8',
         port: 8080,

@@ -293,7 +293,7 @@ abstract class AppLocalizations {
   /// No description provided for @lanUnknownVersion.
   ///
   /// In ar, this message translates to:
-  /// **'السيرفر شغال بنسخة بيانات قديمة. اتصل بالإنترنت وحدّث التطبيق وجرّب تاني.'**
+  /// **'بيانات الامتحان على موبايلك قديمة. اتصل بالإنترنت وافتح التطبيق، وبعدين جرّب تاني'**
   String get lanUnknownVersion;
 
   /// No description provided for @lanBadTicket.
@@ -331,6 +331,12 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'تمام، هنفتحلك الامتحان.'**
   String get lanReady;
+
+  /// No description provided for @lanUnreachable.
+  ///
+  /// In ar, this message translates to:
+  /// **'مش قادرين نوصل لجهاز المدرس. اتأكد إنك على شبكة الـ Hotspot وجرّب تاني'**
+  String get lanUnreachable;
 }
 
 class _AppLocalizationsDelegate

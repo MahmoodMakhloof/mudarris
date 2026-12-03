@@ -47,6 +47,22 @@ class LanCredentialsStore {
     await _locked(() => _save(entryId, _encode(c)));
   }
 
+  /// App open: refetches every key's credentials, in the background. Offline
+  /// or a dead key is not an error here.
+  Future<void> refreshAll() async {
+    final List<KeyEntry> entries;
+    try {
+      entries = await _keyring.entries();
+    } catch (_) {
+      return;
+    }
+    for (final e in entries) {
+      try {
+        await refresh(e.entryId);
+      } catch (_) {}
+    }
+  }
+
   /// Refreshes only when fewer than [lowWater] challenges are left. Returns
   /// whether it fetched. Errors are swallowed: it is best effort.
   Future<bool> refreshIfLow(String entryId) async {

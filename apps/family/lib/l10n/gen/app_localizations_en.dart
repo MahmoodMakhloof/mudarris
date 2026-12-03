@@ -113,7 +113,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get lanUnknownVersion =>
-      'The server uses older data. Go online, update the app and try again.';
+      'The exam data on your phone is out of date. Go online, open the app, then try again.';
 
   @override
   String get lanBadTicket =>
@@ -135,4 +135,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get lanReady => 'Done, opening your exam.';
+
+  @override
+  String get lanUnreachable =>
+      'Cannot reach the teacher\'s device. Make sure you are on the teacher\'s hotspot and try again.';
 }

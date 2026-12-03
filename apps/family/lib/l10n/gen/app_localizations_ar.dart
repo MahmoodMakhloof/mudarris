@@ -111,7 +111,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get lanUnknownVersion =>
-      'السيرفر شغال بنسخة بيانات قديمة. اتصل بالإنترنت وحدّث التطبيق وجرّب تاني.';
+      'بيانات الامتحان على موبايلك قديمة. اتصل بالإنترنت وافتح التطبيق، وبعدين جرّب تاني';
 
   @override
   String get lanBadTicket =>
@@ -131,4 +131,8 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get lanReady => 'تمام، هنفتحلك الامتحان.';
+
+  @override
+  String get lanUnreachable =>
+      'مش قادرين نوصل لجهاز المدرس. اتأكد إنك على شبكة الـ Hotspot وجرّب تاني';
 }

@@ -1,7 +1,4 @@
-import 'dart:convert';
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mudarris_family/features/lan_exam/lan_credentials_store.dart';
 
 import 'lan_harness.dart';
 
@@ -68,15 +65,22 @@ void main() {
     expect(await h.store.refreshIfLow(h.entry.entryId), isFalse);
   });
 
-  test('toString of nothing leaks: ticket never in challenge text', () async {
+  test(
+    'refreshAll refetches every key and swallows errors (offline)',
+    () async {
+      await h.db.delete('lan_credentials');
+      await h.store.refreshAll();
+      expect(await h.store.challengeCount(h.entry.entryId), 10);
+      h.fake.revokeDevice((await h.keyring.token(h.entry.entryId))!);
+      await h.db.delete('lan_credentials');
+      await h.store.refreshAll(); // must not throw
+      expect(await h.store.challengeCount(h.entry.entryId), 0);
+    },
+  );
+
+  test('a challenge never prints its nonce', () async {
     final c = (await h.store.takeChallenge(h.entry.entryId, 1))!;
     expect(c.toString(), isNot(contains(c.nonce)));
-    expect(
-      jsonDecode(
-        (await h.db.query('lan_credentials')).single['body']! as String,
-      ),
-      isA<Map<String, dynamic>>(),
-    );
-    expect(LanCredentialsStore.lowWater, 5);
+    expect(c.toString(), isNot(contains(c.proof)));
   });
 }

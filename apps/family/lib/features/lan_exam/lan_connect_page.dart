@@ -16,7 +16,8 @@ class LanConnectPage extends StatelessWidget {
 
   String _problem(AppLocalizations l, LanProblem p) => switch (p) {
     LanProblem.fakeServer => l.lanFakeServer,
-    LanProblem.unknownVersion => l.lanUnknownVersion,
+    LanProblem.staleCredentials => l.lanUnknownVersion,
+    LanProblem.unreachable => l.lanUnreachable,
     LanProblem.badTicket => l.lanBadTicket,
     LanProblem.examNotRunning => l.lanExamNotRunning,
     LanProblem.rateLimited => l.lanRateLimited,

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
 import 'package:mudarris_family/app/app.dart';
 import 'package:mudarris_family/features/lan_exam/lan_connect_page.dart';
 import 'package:mudarris_family/features/lan_exam/lan_cubit.dart';
@@ -143,6 +144,41 @@ void main() {
     expect(find.byKey(const Key('lan-retry')), findsNothing);
     expect(find.byKey(const Key('lan-unverified-continue')), findsNothing);
     expect(p.h.lanHttp.log.where((e) => e.url.path == '/auth'), isEmpty);
+    await _done(t, p);
+  });
+
+  testWidgets('unreachable: retry action and the hotspot copy', (t) async {
+    final p = await _open(t);
+    p.h.lanHttp.intercept = (r, b) =>
+        r.url.path == '/api/lan-proof' ? http.Response('x', 503) : null;
+    _hear(p);
+    await settleMonth(t);
+    expect(
+      find.text(
+        'مش قادرين نوصل لجهاز المدرس. اتأكد إنك على شبكة الـ Hotspot وجرّب تاني',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('lan-retry')), findsOneWidget);
+    expect(find.textContaining('ده مش سيرفر المدرس'), findsNothing);
+    await _done(t, p);
+  });
+
+  testWidgets('stale credentials: copy and retry action', (t) async {
+    final p = await _open(t, serverSecret: testBytes(1));
+    await t.runAsync(() async {
+      await p.h.putCredentials(secrets: {5: testBytes(5), 4: testBytes(4)});
+      p.h.fake.revokeDevice((await p.h.keyring.token(p.h.entry.entryId))!);
+    });
+    _hear(p);
+    await settleMonth(t);
+    expect(
+      find.text(
+        'بيانات الامتحان على موبايلك قديمة. اتصل بالإنترنت وافتح التطبيق، وبعدين جرّب تاني',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('lan-retry')), findsOneWidget);
     await _done(t, p);
   });
 }

@@ -22,7 +22,8 @@ enum LanPhase {
 /// Why [LanPhase.failed] / [LanPhase.refused] was reached.
 enum LanProblem {
   fakeServer,
-  unknownVersion,
+  staleCredentials,
+  unreachable,
   badTicket,
   examNotRunning,
   rateLimited,
@@ -108,10 +109,6 @@ class LanCubit extends Cubit<LanState> {
         emit(state.copyWith(timedOut: true));
       }
     });
-    for (final e in await _keyring.entries()) {
-      await _store.refreshIfLow(e.entryId);
-    }
-    if (isClosed) return;
     await _sub?.cancel();
     _sub = _discovery
         .listen(
@@ -120,6 +117,16 @@ class LanCubit extends Cubit<LanState> {
           },
         )
         .listen(_onServer, onError: (_) {});
+    // Online top-up in parallel: on the hotspot it may never answer.
+    unawaited(_topUpAll());
+  }
+
+  Future<void> _topUpAll() async {
+    try {
+      for (final e in await _keyring.entries()) {
+        await _store.refreshIfLow(e.entryId);
+      }
+    } catch (_) {}
   }
 
   Future<void> _onServer(LanServer s) async {
@@ -151,28 +158,39 @@ class LanCubit extends Cubit<LanState> {
     await _verify();
   }
 
-  Future<void> _verify() async {
+  Future<void> _verify({bool refreshed = false}) async {
     final s = state.server!, e = state.entry!;
     emit(state.copyWith(phase: LanPhase.verifying));
     final VerifyResult v;
     try {
       v = await _client.verify(s, entryId: e.entryId);
     } catch (_) {
-      return _stop(LanPhase.failed, LanProblem.network);
+      return _stop(LanPhase.failed, LanProblem.unreachable);
     }
     if (isClosed) return;
-    switch (v) {
-      case VerifyResult.verified:
-        await _login();
-      case VerifyResult.unverified:
+    switch (v.kind) {
+      case VerifyKind.verified:
+        await _login(version: v.version);
+      case VerifyKind.unverified:
         emit(state.copyWith(phase: LanPhase.confirmUnverified));
-      case VerifyResult.failed:
+      case VerifyKind.failed:
         _stop(LanPhase.refused, LanProblem.fakeServer);
-      case VerifyResult.unknownVersion:
-        _stop(LanPhase.refused, LanProblem.unknownVersion);
+      case VerifyKind.unreachable:
+        _stop(LanPhase.failed, LanProblem.unreachable);
+      case VerifyKind.unknownVersion:
+        // The phone's data is likely stale (a rotation): one forced refresh if
+        // the API is reachable, then verify again.
+        if (!refreshed) {
+          try {
+            await _store.refresh(e.entryId);
+            if (isClosed) return;
+            return _verify(refreshed: true);
+          } catch (_) {}
+        }
+        _stop(LanPhase.failed, LanProblem.staleCredentials);
     }
     // Top up in the background so the next attempt has challenges.
-    unawaited(_store.refreshIfLow(e.entryId));
+    unawaited(_store.refreshIfLow(e.entryId).catchError((_) => false));
   }
 
   /// The user accepted an unverified server.
@@ -191,7 +209,7 @@ class LanCubit extends Cubit<LanState> {
     }
   }
 
-  Future<void> _login() async {
+  Future<void> _login({int? version}) async {
     final s = state.server!, e = state.entry!;
     emit(state.copyWith(phase: LanPhase.loggingIn));
     final LoginResult r;
@@ -199,6 +217,7 @@ class LanCubit extends Cubit<LanState> {
       r = await _client.login(
         s,
         e,
+        version: version,
         onAwaitingApproval: () {
           if (!isClosed && state.phase == LanPhase.loggingIn) {
             emit(state.copyWith(phase: LanPhase.awaitingApproval));

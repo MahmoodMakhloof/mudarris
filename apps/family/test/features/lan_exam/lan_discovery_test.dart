@@ -31,6 +31,31 @@ void main() {
     expect(LanDiscovery.parse(beacon(), '172.32.0.1', mine), isNull);
   });
 
+  test('private ranges: boundaries', () {
+    for (final ip in [
+      '10.0.0.1',
+      '10.255.255.254',
+      '172.16.0.1',
+      '172.31.255.1',
+      '192.168.0.1',
+    ]) {
+      expect(isPrivateIpv4(ip), isTrue, reason: ip);
+    }
+    for (final ip in [
+      '169.254.1.1',
+      '172.15.0.1',
+      '172.32.0.1',
+      '192.169.0.1',
+      '11.0.0.1',
+      '1.2.3',
+      '::1',
+      '192.168.0.256',
+      '',
+    ]) {
+      expect(isPrivateIpv4(ip), isFalse, reason: ip);
+    }
+  });
+
   test('a beacon for a tenant not in the keyring is ignored', () {
     expect(
       LanDiscovery.parse(beacon(tenant: 'tZ'), '192.168.1.5', mine),

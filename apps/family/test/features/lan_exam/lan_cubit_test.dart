@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:mudarris_family/features/lan_exam/lan_credentials_store.dart';
 import 'package:mudarris_family/features/lan_exam/lan_cubit.dart';
 import 'package:mudarris_family/features/lan_exam/lan_discovery.dart';
 
@@ -19,9 +20,17 @@ class Boot {
   ));
 }
 
+/// `refreshIfLow` never answers: an offline phone on the hotspot.
+class HangingStore extends LanCredentialsStore {
+  HangingStore(LanHarness h) : super(db: h.db, api: h.api, keyring: h.keyring);
+  @override
+  Future<bool> refreshIfLow(String entryId) => Completer<bool>().future;
+}
+
 Future<Boot> boot({
   List<int>? serverSecret,
   bool fetch = true,
+  bool hangingRefresh = false,
   Duration timeout = const Duration(seconds: 30),
 }) async {
   final h = LanHarness();
@@ -29,7 +38,7 @@ Future<Boot> boot({
   final src = StreamController<LanDatagram>();
   final cubit = LanCubit(
     discovery: LanDiscovery(source: (_) => src.stream),
-    store: h.store,
+    store: hangingRefresh ? HangingStore(h) : h.store,
     client: h.client,
     keyring: h.keyring,
     searchTimeout: timeout,
@@ -100,6 +109,10 @@ void main() {
   test('start refreshes credentials when challenges are low', () async {
     final b = await boot(fetch: false);
     await b.cubit.start();
+    for (var i = 0; i < 100; i++) {
+      if (await b.h.store.challengeCount(b.h.entry.entryId) == 10) break;
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
     expect(await b.h.store.challengeCount(b.h.entry.entryId), 10);
   });
 
@@ -169,5 +182,59 @@ void main() {
     await until(b.cubit, LanPhase.ready);
     await sub.cancel();
     expect(phases, contains(LanPhase.awaitingApproval));
+  });
+
+  test(
+    'start listens at once; a hung online refresh does not block it',
+    () async {
+      final b = await boot(hangingRefresh: true);
+      await b.cubit.start().timeout(const Duration(seconds: 2));
+      b.hear();
+      await until(b.cubit, LanPhase.ready);
+    },
+  );
+
+  test(
+    'unreachable server: failed with the network-of-teacher problem',
+    () async {
+      final b = await boot();
+      b.h.lanHttp.intercept = (r, body) =>
+          r.url.path == '/api/lan-proof' ? http.Response('busy', 503) : null;
+      await b.cubit.start();
+      b.hear();
+      await until(b.cubit, LanPhase.failed);
+      expect(b.cubit.state.problem, LanProblem.unreachable);
+    },
+  );
+
+  Future<Boot> stale() async {
+    final b = await boot(fetch: false);
+    // Phone holds v5 and v4 only (6 challenges: no low-water refresh).
+    await b.h.putCredentials(secrets: {5: testBytes(5), 4: testBytes(4)});
+    return b;
+  }
+
+  test('unknownVersion: one forced refresh online, then verified', () async {
+    final b = await stale();
+    // The fake API serves the right (v1) secret of tenant tA.
+    b.h.server!.examRunning = true;
+    await b.cubit.start();
+    b.hear();
+    await until(b.cubit, LanPhase.ready);
+    final proofs = b.h.lanHttp.log.where((e) => e.url.path == '/api/lan-proof');
+    expect(
+      proofs.map((e) => e.url.queryParameters['version']),
+      ['5', '4', '1'], // v5, v4 unknown, then the refreshed v1
+    );
+  });
+
+  test('unknownVersion offline: stale-data message, retry possible', () async {
+    final b = await stale();
+    b.h.fake.revokeDevice((await b.h.keyring.token(b.h.entry.entryId))!);
+    await b.cubit.start();
+    b.hear();
+    await until(b.cubit, LanPhase.failed);
+    expect(b.cubit.state.problem, LanProblem.staleCredentials);
+    expect(b.h.lanHttp.log.where((e) => e.url.path == '/auth'), isEmpty);
   });
 }

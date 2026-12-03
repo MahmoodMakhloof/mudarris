@@ -42,11 +42,12 @@
   "lanUnverifiedContinue": "Continue",
   "lanUnverifiedCancel": "Cancel",
   "lanFakeServer": "This is not the teacher's server. Check you are on the right hotspot and do not continue.",
-  "lanUnknownVersion": "The server uses older data. Go online, update the app and try again.",
+  "lanUnknownVersion": "The exam data on your phone is out of date. Go online, open the app, then try again.",
   "lanBadTicket": "Your details do not match the server. Open the app online to refresh and try again.",
   "lanExamNotRunning": "The exam has not started or has ended.",
   "lanRateLimited": "Too many attempts. Wait a moment and try again.",
   "lanNetwork": "Could not reach the server. Check the network and try again.",
   "lanRetry": "Try again",
-  "lanReady": "Done, opening your exam."
+  "lanReady": "Done, opening your exam.",
+  "lanUnreachable": "Cannot reach the teacher's device. Make sure you are on the teacher's hotspot and try again."
 }

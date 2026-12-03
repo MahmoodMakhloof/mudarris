@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_api/testing.dart';
@@ -55,6 +56,14 @@ class LoggingClient extends http.BaseClient {
   }
 }
 
+List<int> testBytes(int seed) =>
+    List.generate(32, (i) => (i * 7 + seed) & 0xff);
+
+/// A [VerifyResult] of kind verified (with [version] when given).
+Matcher isVerified([int? version]) => isA<VerifyResult>()
+    .having((r) => r.kind, 'kind', VerifyKind.verified)
+    .having((r) => r.version, 'version', version ?? anything);
+
 class LanHarness {
   late FakeFamilyApi fake;
   late Database db;
@@ -107,6 +116,50 @@ class LanHarness {
       deviceId: LanDeviceId(kv),
       delay: (d) async => delays.add(d),
     );
+  }
+
+  /// Stores credentials with one ticket and [challengesEach] challenges per
+  /// version, each derived from that version's secret (so tickets differ).
+  Future<void> putCredentials({
+    required Map<int, List<int>> secrets, // version -> secret
+    int challengesEach = 3,
+    String tenantId = 'tA',
+  }) async {
+    final challenges = <Map<String, Object?>>[];
+    for (final v in secrets.keys.toList()..sort((a, b) => b.compareTo(a))) {
+      for (var i = 0; i < challengesEach; i++) {
+        final nonce = 'n$v-$i';
+        challenges.add({
+          'version': v,
+          'nonce': nonce,
+          'proof': lanProof(
+            secretB64url: b64(secrets[v]!),
+            version: v,
+            nonce: nonce,
+          ),
+        });
+      }
+    }
+    await db.insert('lan_credentials', {
+      'entry_id': entry.entryId,
+      'fetched_at': 0,
+      'body': jsonEncode({
+        'tenantId': tenantId,
+        'studentId': entry.studentId,
+        'tickets': [
+          for (final v in secrets.keys)
+            {
+              'version': v,
+              'ticket': lanTicket(
+                secretB64url: b64(secrets[v]!),
+                version: v,
+                studentId: entry.studentId,
+              ),
+            },
+        ],
+        'challenges': challenges,
+      }),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   LanServer get lan => LanServer(

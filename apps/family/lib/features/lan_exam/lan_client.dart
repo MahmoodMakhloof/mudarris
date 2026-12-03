@@ -10,7 +10,46 @@ import '../../data/secure.dart';
 import 'lan_credentials_store.dart';
 import 'lan_discovery.dart';
 
-enum VerifyResult { verified, unverified, failed, unknownVersion }
+enum VerifyKind {
+  /// The server proved it holds the tenant secret, with this version.
+  verified,
+
+  /// Nothing to verify with (no credentials or no unused challenge).
+  unverified,
+
+  /// A wrong proof or a wrong tenant: not the teacher's server. Final.
+  failed,
+
+  /// The server knows none of the versions the phone holds.
+  unknownVersion,
+
+  /// A network error, timeout or server error: says nothing about the server.
+  unreachable,
+}
+
+class VerifyResult {
+  const VerifyResult._(this.kind, [this.version]);
+  const VerifyResult.verified(int version)
+    : this._(VerifyKind.verified, version);
+
+  static const unverified = VerifyResult._(VerifyKind.unverified);
+  static const failed = VerifyResult._(VerifyKind.failed);
+  static const unknownVersion = VerifyResult._(VerifyKind.unknownVersion);
+  static const unreachable = VerifyResult._(VerifyKind.unreachable);
+
+  final VerifyKind kind;
+
+  /// The version that verified; set only for [VerifyKind.verified].
+  final int? version;
+
+  @override
+  bool operator ==(Object other) =>
+      other is VerifyResult && other.kind == kind && other.version == version;
+  @override
+  int get hashCode => Object.hash(kind, version);
+  @override
+  String toString() => 'VerifyResult(${kind.name}${version ?? ''})';
+}
 
 enum LoginKind {
   session,
@@ -138,12 +177,13 @@ class LanClient {
             )
             .timeout(timeout);
       } on Exception {
-        return VerifyResult.failed;
+        return VerifyResult.unreachable; // incl. timeouts
       }
       if (r.statusCode == 404 && _errorCode(r) == 'unknown_version') {
         continue;
       }
-      if (r.statusCode != 200) return VerifyResult.failed;
+      // Anything but an answer is no evidence of a fake server.
+      if (r.statusCode != 200) return VerifyResult.unreachable;
       final j = _json(r);
       if (j == null) return VerifyResult.failed;
       final proof = j['proof'];
@@ -152,7 +192,7 @@ class LanClient {
           j['version'] == v &&
           proof is String &&
           constantTimeEquals(proof, ch.proof);
-      return ok ? VerifyResult.verified : VerifyResult.failed;
+      return ok ? VerifyResult.verified(v) : VerifyResult.failed;
     }
     return VerifyResult.unknownVersion;
   }
@@ -160,21 +200,29 @@ class LanClient {
   /// Logs in with `GET /auth/challenge` then `POST /auth`. A `202` waits
   /// `pollAfterMs` and runs both steps again (nonces are single use), until a
   /// terminal answer, [maxWait], or [isCancelled]. Network failures throw.
+  ///
+  /// [version] is the ticket version [verify] succeeded with: exactly that one
+  /// is used, with no fallback. Without it (a confirmed-unverified server) the
+  /// newest version is tried and one older version on a `401`.
   Future<LoginResult> login(
     LanServer s,
     KeyEntry entry, {
+    int? version,
     void Function()? onAwaitingApproval,
     bool Function()? isCancelled,
   }) async {
     _check(s);
-    final versions = await _store.ticketVersions(entry.entryId);
+    final held = await _store.ticketVersions(entry.entryId);
+    final versions = version != null
+        ? (held.contains(version) ? [version] : <int>[])
+        : held.take(2).toList();
     if (versions.isEmpty) return const LoginResult.badTicket();
     final deviceId = await _deviceId.get();
     var waited = Duration.zero;
     var vi = 0; // index into versions; moves on a 401
     while (true) {
-      final version = versions[vi];
-      final ticket = await _store.ticket(entry.entryId, version);
+      final ticketVersion = versions[vi];
+      final ticket = await _store.ticket(entry.entryId, ticketVersion);
       if (ticket == null) return const LoginResult.badTicket();
       final nonce = await _nonce(s);
       final r = await _http
@@ -183,7 +231,7 @@ class LanClient {
             headers: {'content-type': 'application/json'},
             body: jsonEncode({
               'studentId': entry.studentId,
-              'ticketVersion': version,
+              'ticketVersion': ticketVersion,
               'deviceId': deviceId,
               'nonce': nonce,
               'response': lanAuthResponse(

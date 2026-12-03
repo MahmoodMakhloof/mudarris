@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
@@ -71,6 +73,8 @@ Future<void> configureDependencies({
     deviceId: LanDeviceId(kv),
   );
   final lanDiscovery = LanDiscovery();
+  // The phone is online now (it will not be on the teacher's hotspot).
+  unawaited(lanStore.refreshAll());
   // Optional FCM: with no defines `init()` is a no-op and Firebase never runs.
   final push = FamilyPush(
     firebase: firebase ?? PlatformFirebase(),
