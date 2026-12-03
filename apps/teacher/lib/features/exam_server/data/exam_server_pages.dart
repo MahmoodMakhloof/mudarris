@@ -111,6 +111,32 @@ class ExamPages {
         'loginL10nJson': _scriptJson(login),
       });
 
+  /// The kiosk's exit page, `GET /done`. Static: it needs no session and shows
+  /// nothing of the exam, the student or the teacher; [reason] only picks one of
+  /// four fixed lines (anything else gets the plain one).
+  static String donePage(String? reason) {
+    final line = switch (reason) {
+      'submitted' => 'تم تسليم إجاباتك.',
+      'timed_out' => 'الوقت خلص وتم تسليم إجاباتك.',
+      'blocked' => 'تم إيقافك عن الامتحان. كلّم المعلّم.',
+      'ended' => 'المعلّم أنهى الامتحان.',
+      _ => 'الامتحان خلص.',
+    };
+    return '<!DOCTYPE html><html lang="ar" dir="rtl"><head>'
+        '<meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        '<meta name="referrer" content="no-referrer">'
+        '<meta name="robots" content="noindex">'
+        '<title>تم إنهاء الامتحان</title>'
+        '<style>body{margin:0;min-height:100vh;display:flex;align-items:center;'
+        'justify-content:center;background:#14110f;color:#f6efdc;'
+        'font-family:system-ui,sans-serif;text-align:center}'
+        'main{padding:24px}h1{font-size:1.6rem;margin:0 0 12px;color:#c9a24a}'
+        'p{font-size:1.1rem;margin:0}</style></head><body><main>'
+        '<h1>تم إنهاء الامتحان</h1><p id="reason">$line</p>'
+        '</main></body></html>';
+  }
+
   Future<String> examPage(ExamBrand b) async =>
       _fill(await _load(examAsset), exam, b, {
         'headTags': _headTags(b),

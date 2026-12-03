@@ -105,10 +105,28 @@ Which questions a student gets, and in which option order, comes from the shared
 |---|---|
 | `GET /` | the login page (HTML, Arabic) |
 | `GET /api/brand` | `{"displayName","title","subject","logoUrl":null}`: the teacher's name, title word and subject; never a logo |
-| `GET /exam` | the exam page (HTML) |
+| `GET /exam` | the exam page (HTML). Needs no session to load; the page itself checks the token. See "Kiosk entry and exit" for `?s=` |
+| `GET /done` | the kiosk's exit page (HTML, Arabic). See "Kiosk entry and exit" |
 | `GET /api/exam-data` | while waiting: `{"waiting":true,"pendingApproval"?:true,"examTitle","status","examStarted":false}`. When started: `{"examTitle","subject","totalMarks","durationSeconds","allowBack","questions":[{"id","questionText","hasImage","hasExplanationImage":false,"options":[...],"choicesInImage","marks","type":"mcq"|"numeric"|"essay"}],"savedAnswers":{"<questionId>":<displayed option>|"<text>"},"savedPhotos":{"<questionId>":["<photoId>"]},"isPaused","status","examStarted":true,"watermark":{"studentId","studentName","seed","generatedAt"}}`. Never an answer key. Blocked: `403 {"error":"blocked","blocked":true,"blockedReason"}`; finished: `403 {"alreadySubmitted":true}` |
 | `GET /api/question-image/<questionId>` | the question image bytes (`image/*`), `404` if none |
 | `GET /api/status` | `{"status","isPaused","remainingSeconds","studentCount","examStarted","validToken"?,"pendingApproval"?}` |
+
+### Kiosk entry and exit
+
+The Family kiosk logs in itself (`POST /auth`) and then opens the exam page in a webview. Two small additions let it do that without the browser login page and know when to close:
+
+1. **Entry: `GET /exam?s=<token>`.** `<token>` is the `session` of the `200` from `POST /auth`. The page stores it as its own `examToken` (`localStorage`), removes it from the address with `history.replaceState` and goes on without bouncing to the login page. It also remembers, for the tab (`sessionStorage.examKiosk`), that it was opened this way. Without `?s=` the page behaves as before (it reads `examToken`, and goes to `/` when it has none).
+2. **Exit: `GET /done?s=<token>&reason=submitted|timed_out|blocked|ended`.** When the student's attempt becomes final, a page that was opened by the kiosk navigates (`location.replace`) to this address. The kiosk watches the webview's URL and closes on a path of `/done`. Final means:
+
+   | `reason` | When |
+   |---|---|
+   | `submitted` | the submit was accepted (also a teacher force-submit, and a reload of an already submitted exam) |
+   | `timed_out` | the time ran out and the page submitted for the student |
+   | `blocked` | the teacher blocked the student (wins over any other reason) |
+   | `ended` | the teacher ended the exam |
+
+   The first reason set wins, except `blocked`. A page that was **not** opened with `?s=` (a browser student) does not navigate: it keeps the received/corrections screen it always had.
+3. **`/done` page.** `GET /done` answers `200` with a small fixed Arabic page headed «تم إنهاء الامتحان» and one reason line chosen from the four reasons (any other value gets the plain «الامتحان خلص.»). It needs no valid session, never reads or echoes `s` or `reason` except as that choice, contains no script, and shows nothing about the exam, the student or the teacher (`Cache-Control: no-store`, `Referrer-Policy: no-referrer`). When the teacher ends the exam the server stops shortly after, so the kiosk should react to the URL change, not to the page loading.
 
 ### Answers
 

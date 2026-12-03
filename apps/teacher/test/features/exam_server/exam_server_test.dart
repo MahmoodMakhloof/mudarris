@@ -277,6 +277,83 @@ void main() {
     });
   });
 
+  group('kiosk entry and exit (P34-KIOSK)', () {
+    test('/exam?s=<token> serves the exam page without any session', () async {
+      await setUpEnv();
+      final r = await env.get('/exam?s=not-a-session');
+      expect(r.statusCode, 200);
+      expect(r.headers['content-type'], contains('text/html'));
+      final html = r.body;
+      expect(html, isNot(contains('{{')));
+      // The page stores ?s= as its examToken and strips it from the address.
+      expect(html, contains("get('s')"));
+      expect(html, contains("localStorage.setItem('examToken', ENTRY_TOKEN)"));
+      expect(html, contains('history.replaceState'));
+    });
+
+    test('the page leaves for /done with each final reason', () async {
+      await setUpEnv();
+      final html = (await env.get('/exam')).body;
+      expect(html, contains("'/done?s='"));
+      for (final reason in ['submitted', 'timed_out', 'blocked', 'ended']) {
+        expect(html, contains("'$reason'"), reason: reason);
+      }
+      // The three triggers outside the submit: block, time-up, teacher end.
+      expect(html, contains("goDone('blocked', true)"));
+      expect(html, contains("finalReason = 'timed_out'"));
+      expect(html, contains("finalReason = 'ended'"));
+      expect(html, contains("goDone('submitted')"));
+    });
+
+    test('/done is a fixed Arabic page that needs no session', () async {
+      await setUpEnv();
+      final r = await env.get('/done');
+      expect(r.statusCode, 200);
+      expect(r.headers['content-type'], contains('text/html'));
+      expect(r.body, contains('تم إنهاء الامتحان'));
+      expect(r.body, isNot(contains('{{')));
+    });
+
+    test(
+      '/done shows one fixed line per reason and never echoes input',
+      () async {
+        await setUpEnv();
+        final lines = {
+          'submitted': 'تم تسليم إجاباتك.',
+          'timed_out': 'الوقت خلص وتم تسليم إجاباتك.',
+          'blocked': 'تم إيقافك عن الامتحان. كلّم المعلّم.',
+          'ended': 'المعلّم أنهى الامتحان.',
+        };
+        for (final e in lines.entries) {
+          final r = await env.get('/done?s=tok123&reason=${e.key}');
+          expect(r.body, contains(e.value), reason: e.key);
+          expect(r.body, isNot(contains('tok123')));
+        }
+        final odd = await env.get(
+          '/done?s=tok123&reason=%3Cscript%3Ealert(1)%3C/script%3E',
+        );
+        expect(odd.statusCode, 200);
+        expect(odd.body, contains('الامتحان خلص.'));
+        expect(odd.body, isNot(contains('alert(1)')));
+        expect(odd.body, isNot(contains('tok123')));
+      },
+    );
+
+    test('/done leaks nothing of the exam, students or teacher', () async {
+      await setUpEnv();
+      await env.login(s1);
+      final body = (await env.get('/done?reason=submitted')).body;
+      expect(body, isNot(contains('سامي')));
+      expect(body, isNot(contains(examId)));
+      expect(body, isNot(contains(s1)));
+      expect(body, isNot(contains('/api/')));
+      expect(body, isNot(contains('<script')));
+      final r = await env.get('/done');
+      expect(r.headers['cache-control'], contains('no-store'));
+      expect(r.headers['referrer-policy'], 'no-referrer');
+    });
+  });
+
   group('answers and snapshots', () {
     test(
       'answering then submitting enqueues revisions 0, 1 and the final submitted',

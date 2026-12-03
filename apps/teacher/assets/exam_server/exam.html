@@ -539,8 +539,31 @@
 
 <script>window.EXAM_L10N = {{examL10nJson}};</script>
 <script>
-  const TOKEN = localStorage.getItem('examToken');
+  // Kiosk entry: the Family app opens `/exam?s=<token>` with a session it logged
+  // in itself. Store it as the page's own token and drop it from the address.
+  const ENTRY_TOKEN = new URLSearchParams(location.search).get('s') || '';
+  if (ENTRY_TOKEN) {
+    try {
+      localStorage.setItem('examToken', ENTRY_TOKEN);
+      sessionStorage.setItem('examKiosk', '1');
+    } catch (e) { /* storage blocked: ENTRY_TOKEN below still works */ }
+    history.replaceState(null, '', location.pathname);
+  }
+  let KIOSK = !!ENTRY_TOKEN;
+  try { KIOSK = KIOSK || sessionStorage.getItem('examKiosk') === '1'; } catch (e) {}
+  const TOKEN = ENTRY_TOKEN || localStorage.getItem('examToken');
   const E = window.EXAM_L10N || {};
+
+  // The attempt is final (submitted, time up, blocked, or the teacher ended the
+  // exam): a kiosk leaves for /done so the Family app can close the window. The
+  // reason says why; the first reason that is set wins, except a block.
+  let finalReason = null;
+  function goDone(reason, force) {
+    if (!KIOSK || !TOKEN) return false;
+    var r = force ? reason : (finalReason || reason);
+    window.location.replace('/done?s=' + encodeURIComponent(TOKEN) + '&reason=' + r);
+    return true;
+  }
   const STUDENT_NAME = localStorage.getItem('studentName') || 'Student';
 
   if (!TOKEN) { window.location.href = '/'; }
@@ -802,6 +825,7 @@
       if (res.status === 403) {
         const d = await res.json();
         if (d.alreadySubmitted) {
+          if (goDone('submitted')) return;
           // A refresh after submitting: bring the certificate back.
           if (await showStoredResult()) return;
           document.getElementById('mainContent').innerHTML =
@@ -1068,7 +1092,7 @@
         if (Object.keys(pendingAnswers).length) flushAnswers();
 
         if (data.blocked) { showBlocked(data.blockedReason || E.blockedByAdmin || 'You have been blocked.'); return; }
-        if (data.forceSubmitted) { if (!submitted) autoSubmit(true); return; }
+        if (data.forceSubmitted) { if (!finalReason) finalReason = 'submitted'; if (!submitted) autoSubmit(true); return; }
         // Time is up and the teacher has left the server open for review.
         // Force-submit once, which lands the student on the certificate with
         // the wrong-answers button; answering is refused server-side from here.
@@ -1080,6 +1104,7 @@
         if (data.examStatus === 'finished') {
           // The teacher ended the exam: say so, and send the final submit
           // (which shows the result) before the server closes.
+          if (!finalReason) finalReason = 'ended';
           if (!examEnded) {
             examEnded = true;
             showHandNote(E.examEndedSaved || 'The exam has ended.');
@@ -1590,6 +1615,7 @@
 
   async function autoSubmit(timeUp) {
     if (submitted) return;
+    if (timeUp && !finalReason) finalReason = 'timed_out';
     await doSubmit(timeUp);
   }
 
@@ -1790,6 +1816,7 @@
   function showResult(data) {
     clearInterval(timerInterval);
     clearInterval(heartbeatInterval);
+    if (goDone('submitted')) return;
     var reviewHost = document.getElementById('answerReviewHost');
     reviewHost.innerHTML = '';
     delete reviewHost.dataset.correctionsSig;
@@ -1890,6 +1917,7 @@
   function showBlocked(reason) {
     clearInterval(timerInterval);
     clearInterval(heartbeatInterval);
+    if (goDone('blocked', true)) return;
     document.getElementById('blockedReason').textContent = reason || E.blockedByAdmin || 'Blocked by admin.';
     document.getElementById('blockedModal').style.display = 'flex';
     // Poll so when teacher unblocks, student can re-enter (same or new questions)

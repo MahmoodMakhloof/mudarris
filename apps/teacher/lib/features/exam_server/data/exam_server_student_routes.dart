@@ -15,6 +15,7 @@ extension _StudentRoutes on ExamServer {
   void _mountStudentRoutes(Router r) {
     r
       ..get('/exam', _handleExamPage)
+      ..get('/done', _handleDonePage)
       ..get('/api/exam-data', _handleExamData)
       ..get('/api/question-image/<questionId>', _handleQuestionImage)
       ..post('/api/answer', _handleSaveAnswer)
@@ -31,6 +32,18 @@ extension _StudentRoutes on ExamServer {
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-store',
+    },
+  );
+
+  /// The kiosk's exit: a fixed Arabic page, no session needed, nothing from the
+  /// exam in it. The `s` and `reason` of the address are never echoed except as
+  /// one of four fixed lines.
+  Response _handleDonePage(Request request) => Response.ok(
+    ExamPages.donePage(request.url.queryParameters['reason']),
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Referrer-Policy': 'no-referrer',
     },
   );
 
