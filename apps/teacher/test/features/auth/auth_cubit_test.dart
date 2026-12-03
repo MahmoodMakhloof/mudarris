@@ -80,6 +80,7 @@ class _Harness {
   AuthCubit cubit({
     StaffClients? c,
     SessionOutbox Function(Database db)? outboxFor,
+    Future<void> Function(String tenantId)? clearLanSecret,
   }) => AuthCubit(
     clients: c ?? clients(),
     session: store,
@@ -87,6 +88,7 @@ class _Harness {
     openDb: (t) => openTenantDb(opener, t),
     deviceName: () async => 'samsung SM-A515F',
     outboxFor: outboxFor,
+    clearLanSecret: clearLanSecret,
     clock: () => clockBox.last,
     // Monotonic time follows the test clock's advance.
     monotonic: () => clockBox.last.difference(clockBox.first),
@@ -202,6 +204,61 @@ void main() {
     final log = await reopened.query(LocalTables.commandLog);
     expect(log.map((r) => r['status']), ['dropped', 'dropped']);
     await c.close();
+  });
+
+  group('B-I2: the LAN secret is cleared', () {
+    late List<String> cleared;
+    setUp(() => cleared = []);
+    Future<void> clear(String t) async => cleared.add(t);
+
+    test('on logout', () async {
+      final c = h.cubit(clearLanSecret: clear);
+      await c.login(FakeApi.ownerEmail, FakeApi.ownerPassword);
+      await c.logout();
+      expect(cleared, [FakeApi.tenantId]);
+      await c.close();
+    });
+
+    test('on a forced logout', () async {
+      final c = h.cubit(clearLanSecret: clear);
+      await c.login(FakeApi.ownerEmail, FakeApi.ownerPassword);
+      await _queue(c.database!, 1);
+      await c.logout(force: true);
+      expect(cleared, [FakeApi.tenantId]);
+      await c.close();
+    });
+
+    test('on PIN lockout (use password)', () async {
+      final c = h.cubit(clearLanSecret: clear);
+      await c.login(FakeApi.ownerEmail, FakeApi.ownerPassword);
+      await h.pin.set('1234');
+      c.appPaused();
+      h.clockBox.add(h.clockBox.last.add(const Duration(minutes: 6)));
+      await c.appResumed();
+      await c.usePassword();
+      expect(cleared, [FakeApi.tenantId]);
+      await c.close();
+    });
+
+    test('on session expiry', () async {
+      final clients = h.clients();
+      final c = h.cubit(c: clients, clearLanSecret: clear);
+      await c.login(FakeApi.ownerEmail, FakeApi.ownerPassword);
+      await _staleSession(h);
+      await expectLater(clients.auth.me(), throwsA(isA<ApiException>()));
+      await pumpEventQueue();
+      expect(c.state, isA<AuthExpired>());
+      expect(cleared, [FakeApi.tenantId]);
+      await c.close();
+    });
+
+    test('a failing clear never blocks the logout', () async {
+      final c = h.cubit(clearLanSecret: (_) async => throw StateError('kv'));
+      await c.login(FakeApi.ownerEmail, FakeApi.ownerPassword);
+      await c.logout();
+      expect(c.state, isA<AuthSignedOut>());
+      await c.close();
+    });
   });
 
   test('an empty outbox logs out without force', () async {
@@ -444,6 +501,7 @@ void main() {
       password: 'signup-pass-1',
       displayName: 'سارة',
       teacherName: 'أ. سارة',
+      acceptTerms: true,
     );
     expect(f, isNull);
     expect(c.state, isA<AuthReady>());
@@ -453,6 +511,7 @@ void main() {
       'password': 'signup-pass-1',
       'displayName': 'سارة',
       'teacherName': 'أ. سارة',
+      'acceptTerms': true,
     });
     await c.close();
   });
@@ -464,6 +523,7 @@ void main() {
       password: 'short',
       displayName: 'x',
       teacherName: 'y',
+      acceptTerms: true,
     );
     expect(f, const AuthFailure.api('validation_failed'));
     expect(h.fake.requests, isEmpty);

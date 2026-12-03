@@ -66,9 +66,13 @@ class Rig {
         return cursor;
       },
       socket: socket,
+      sendable: sendable.stream,
+      flushDebounce: const Duration(milliseconds: 80),
       pollInterval: poll,
     );
   }
+
+  final sendable = StreamController<void>.broadcast(sync: true);
 
   final socket = FakeSocket();
   late final SyncCoordinator coordinator;
@@ -87,6 +91,73 @@ Future<void> settle([int ms = 30]) =>
     Future<void>.delayed(Duration(milliseconds: ms));
 
 void main() {
+  group('flush after local writes (A-C1)', () {
+    test(
+      'one enqueue while online flushes exactly once after the debounce',
+      () async {
+        final r = Rig();
+        await r.coordinator.start();
+        await settle();
+        final base = r.flushes;
+        r.sendable.add(null);
+        await settle(30);
+        expect(r.flushes, base, reason: 'not before the debounce');
+        await settle(150);
+        expect(r.flushes, base + 1);
+        await r.coordinator.dispose();
+      },
+    );
+
+    test('a burst of 10 enqueues gives one flush', () async {
+      final r = Rig();
+      await r.coordinator.start();
+      await settle();
+      final base = r.flushes;
+      for (var i = 0; i < 10; i++) {
+        r.sendable.add(null);
+        await settle(5);
+      }
+      await settle(250);
+      expect(r.flushes, base + 1);
+      await r.coordinator.dispose();
+    });
+
+    test('an enqueue while stopped (or before ready) does nothing', () async {
+      final r = Rig();
+      r.sendable.add(null);
+      await settle(150);
+      expect(r.flushes, 0);
+      await r.coordinator.start();
+      await settle();
+      final base = r.flushes;
+      r.sendable.add(null);
+      await r.coordinator.stop();
+      await settle(200);
+      expect(r.flushes, base);
+      r.sendable.add(null);
+      await settle(200);
+      expect(r.flushes, base);
+      await r.coordinator.dispose();
+    });
+
+    test('retryAfter is honoured: no flush before it elapses', () async {
+      final r = Rig();
+      r.nextFlush = SendReport()
+        ..error = 'busy'
+        ..retryAfter = const Duration(milliseconds: 600);
+      await r.coordinator.start();
+      await settle();
+      final base = r.flushes;
+      r.nextFlush = null;
+      r.sendable.add(null);
+      await settle(200);
+      expect(r.flushes, base, reason: 'backed off');
+      await settle(600);
+      expect(r.flushes, base + 1, reason: 'the retry timer flushes');
+      await r.coordinator.dispose();
+    });
+  });
+
   test(
     'socket head 12 with cursor 10 triggers exactly one pull, even for 3 frames within 100 ms',
     () async {
@@ -431,12 +502,28 @@ void main() {
         engine: h.engine,
         applier: applier,
         pollInterval: const Duration(minutes: 5),
+        flushDebounce: const Duration(milliseconds: 60),
       );
     });
     tearDown(() async {
       await coordinator.dispose();
       await h.db.close();
     });
+
+    test(
+      'A-C1: Outbox.enqueue alone makes the coordinator send the row',
+      () async {
+        await coordinator.start();
+        await settle(100);
+        await h.outbox.enqueue('student.create', {
+          'id': newId(),
+          'cardCode': 'ABCDEFGH',
+          'name': 'جديد',
+        });
+        await settle(500);
+        expect(await h.outbox.count(), 0);
+      },
+    );
 
     test(
       'flush then pull: the queued create is sent and the row ends not pending',

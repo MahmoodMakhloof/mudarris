@@ -1,6 +1,17 @@
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
+import '../repos/attendance_specs.dart';
+import '../repos/exam_results_specs.dart';
+import '../repos/exams_specs.dart';
+import '../repos/groups_specs.dart';
+import '../repos/homework_specs.dart';
+import '../repos/money_specs.dart';
+import '../repos/profile_specs.dart';
+import '../repos/question_bank_specs.dart';
+import '../repos/registrations_specs.dart';
+import '../repos/students_specs.dart';
+
 /// Applies a command's effect to the local tables inside the enqueue transaction.
 /// Must be idempotent (a re-projection after a reset runs it again).
 typedef ApplyLocal =
@@ -42,10 +53,19 @@ class CommandSpec {
 }
 
 /// Every command type the app sends. Feature tasks add entries here.
-final Map<String, CommandSpec> kCommandSpecs = {};
+final Map<String, CommandSpec> kCommandSpecs = {
+  ...profileSpecs,
+  ...groupSpecs,
+  ...studentSpecs,
+  ...attendanceSpecs,
+  ...homeworkSpecs,
+  ...moneySpecs,
+  ...registrationSpecs,
+  ...questionBankSpecs,
+  ...examSpecs,
+  ...examResultSpecs,
+};
 
 /// The Arabic label of [type]; `إجراء (<type>)` when it is not registered.
-String commandLabelAr(
-  String type, {
-  Map<String, CommandSpec>? specs,
-}) => (specs ?? kCommandSpecs)[type]?.labelAr ?? 'إجراء ($type)';
+String commandLabelAr(String type, {Map<String, CommandSpec>? specs}) =>
+    (specs ?? kCommandSpecs)[type]?.labelAr ?? 'إجراء ($type)';

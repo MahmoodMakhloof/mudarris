@@ -57,6 +57,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authTeacherName => 'Teacher name shown to families';
 
   @override
+  String get authAcceptTerms => 'I agree to the terms and the privacy policy';
+
+  @override
+  String get authTermsLink => 'Terms';
+
+  @override
+  String get authPrivacyLink => 'Privacy policy';
+
+  @override
   String get authSignupButton => 'Create account';
 
   @override
@@ -157,4 +166,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authRetry => 'Retry';
+
+  @override
+  String homeGroupsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count groups',
+      one: '1 group',
+      zero: 'No groups',
+    );
+    return '$_temp0';
+  }
 }

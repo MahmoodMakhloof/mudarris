@@ -1,9 +1,23 @@
 import 'dart:async';
 
 import 'package:mudarris_teacher/app/sync_host.dart';
+import 'package:mudarris_teacher/data/repos/attendance_repository.dart';
+import 'package:mudarris_teacher/data/repos/exam_files_repository.dart';
+import 'package:mudarris_teacher/data/repos/exam_results_repository.dart';
+import 'package:mudarris_teacher/data/repos/exams_repository.dart';
+import 'package:mudarris_teacher/data/repos/groups_repository.dart';
+import 'package:mudarris_teacher/data/repos/homework_repository.dart';
+import 'package:mudarris_teacher/data/repos/money_repository.dart';
+import 'package:mudarris_teacher/data/repos/profile_repository.dart';
+import 'package:mudarris_teacher/data/repos/question_bank_repository.dart';
+import 'package:mudarris_teacher/data/repos/registrations_repository.dart';
+import 'package:mudarris_teacher/data/repos/students_repository.dart';
 import 'package:mudarris_teacher/data/sync/sync_engine.dart';
+import 'package:mudarris_teacher/features/exam_server/data/exam_prep_service.dart';
+import 'package:mudarris_teacher/features/exam_server/presentation/exam_server_bloc.dart';
 import 'package:mudarris_teacher/features/shell/recovery_notice.dart';
 import 'package:mudarris_teacher/features/sync/sync_controls.dart';
+import 'package:mudarris_teacher/features/whatsapp/templates_repository.dart';
 
 SyncStatus status({
   int pending = 0,
@@ -42,8 +56,13 @@ class FakeSyncControls implements SyncControls {
     yield* changes.stream;
   }
 
+  bool failSnapshot = false;
+
   @override
-  Future<SyncSnapshot> snapshot() async => snap;
+  Future<SyncSnapshot> snapshot() async {
+    if (failSnapshot) throw StateError('database_closed');
+    return snap;
+  }
 
   @override
   Future<void> retryQuarantined(String commandId) async {
@@ -87,6 +106,34 @@ class FakeSyncAccess implements SyncAccess {
 
   @override
   SyncControls? controls;
+  @override
+  ProfileAccess? profile;
+  @override
+  GroupsAccess? groups;
+  @override
+  StudentsAccess? students;
+  @override
+  AttendanceAccess? attendance;
+  @override
+  HomeworkAccess? homework;
+  @override
+  MoneyAccess? money;
+  @override
+  RegistrationsAccess? registrations;
+  @override
+  TemplatesAccess? templates;
+  @override
+  QuestionBankAccess? questionBank;
+  @override
+  ExamsAccess? exams;
+  @override
+  ExamResultsAccess? examResults;
+  @override
+  ExamFilesAccess? examFiles;
+  @override
+  ExamServerCubit? examControl;
+  @override
+  ExamPrepService? examPrep;
   int paused = 0;
   int resumed = 0;
 

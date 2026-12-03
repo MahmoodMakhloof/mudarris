@@ -194,6 +194,24 @@ abstract class AppLocalizations {
   /// **'اسم المدرّس كما يظهر لأولياء الأمور'**
   String get authTeacherName;
 
+  /// Signup: the required terms checkbox.
+  ///
+  /// In ar, this message translates to:
+  /// **'موافق على الشروط والأحكام وسياسة الخصوصية'**
+  String get authAcceptTerms;
+
+  /// Signup: link to the terms page.
+  ///
+  /// In ar, this message translates to:
+  /// **'الشروط والأحكام'**
+  String get authTermsLink;
+
+  /// Signup: link to the privacy policy page.
+  ///
+  /// In ar, this message translates to:
+  /// **'سياسة الخصوصية'**
+  String get authPrivacyLink;
+
   /// Signup button.
   ///
   /// In ar, this message translates to:
@@ -373,6 +391,12 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'إعادة المحاولة'**
   String get authRetry;
+
+  /// Count of today's groups on the home screen (Arabic plural forms).
+  ///
+  /// In ar, this message translates to:
+  /// **'{count, plural, =0{لا مجموعات} =1{مجموعة واحدة} =2{مجموعتان} few{{count} مجموعات} many{{count} مجموعة} other{{count} مجموعة}}'**
+  String homeGroupsCount(int count);
 }
 
 class _AppLocalizationsDelegate

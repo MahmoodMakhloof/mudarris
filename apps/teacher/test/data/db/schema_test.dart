@@ -324,6 +324,7 @@ void main() {
       'tenant_id',
       'last_pull_at',
       'update_required',
+      'needs_reset',
     });
   });
 }

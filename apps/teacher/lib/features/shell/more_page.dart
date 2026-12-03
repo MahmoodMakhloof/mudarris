@@ -3,6 +3,10 @@ import 'package:go_router/go_router.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
+import '../question_bank/question_bank_routes.dart';
+import '../registrations/registrations_routes.dart';
+import '../settings/logout_flow.dart';
+import '../whatsapp/whatsapp_routes.dart';
 
 /// One entry under المزيد. [perm] null means everyone sees it.
 class MoreEntry {
@@ -17,7 +21,48 @@ class MoreEntry {
 /// The entries of المزيد. Destinations other than the sync status page are
 /// filled in by later tasks; until then their route shows «قريبًا».
 const List<MoreEntry> kMoreEntries = [
-  MoreEntry('الامتحانات', Icons.quiz_outlined, '/more/exams', perm: 'view_exams'),
+  MoreEntry(
+    'الحضور',
+    Icons.fact_check_outlined,
+    '/more/attendance',
+    perm: 'view_attendance',
+  ),
+  MoreEntry(
+    'طلبات التسجيل',
+    Icons.how_to_reg_outlined,
+    kRegistrationsRoute,
+    perm: 'view_students',
+  ),
+  MoreEntry(
+    'الواجب',
+    Icons.assignment_outlined,
+    '/more/homework',
+    perm: 'view_homework',
+  ),
+  MoreEntry(
+    'المتأخرات',
+    Icons.money_off_outlined,
+    '/more/unpaid',
+    perm: 'view_invoices',
+  ),
+  MoreEntry(
+    'الامتحانات',
+    Icons.quiz_outlined,
+    '/more/exams',
+    perm: 'view_exams',
+  ),
+  MoreEntry(
+    'بنك الأسئلة',
+    Icons.library_books_outlined,
+    kQuestionBankRoute,
+    perm: 'create_exams',
+  ),
+  MoreEntry(
+    'قوالب واتساب',
+    Icons.chat_outlined,
+    kWhatsAppRoute,
+    perm: kWhatsAppPermission,
+  ),
   MoreEntry(
     'التقارير',
     Icons.bar_chart_outlined,
@@ -59,6 +104,12 @@ class MorePage extends StatelessWidget {
               ),
             ),
           ),
+        // Every signed-in role may log out (ruling P3-LOGOUT).
+        MdListRow(
+          title: 'تسجيل الخروج',
+          leading: Icon(Icons.logout, color: MdColors.of(context).textMuted),
+          onTap: () => showLogoutFlow(context),
+        ),
       ],
     );
   }

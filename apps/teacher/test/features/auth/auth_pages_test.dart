@@ -14,6 +14,7 @@ import 'package:mudarris_teacher/features/auth/change_password_page.dart';
 import 'package:mudarris_teacher/features/auth/forgot_password_page.dart';
 import 'package:mudarris_teacher/features/auth/login_page.dart';
 import 'package:mudarris_teacher/features/auth/pin_lock_page.dart';
+import 'package:mudarris_teacher/features/auth/signup_page.dart';
 import 'package:mudarris_teacher/l10n/gen/app_localizations.dart';
 
 class _MockAuth extends MockCubit<AuthState> implements AuthCubit {}
@@ -197,5 +198,92 @@ void main() {
     verify(() => cubit.unlock('1111')).called(1);
     gate.complete(const PinResult.wrong(4));
     await tester.pumpAndSettle();
+  });
+
+  group('P3-SIGNUPTERMS: signup terms checkbox', () {
+    Future<void> fillSignup(WidgetTester tester) async {
+      await tester.enterText(find.byType(TextField).at(0), 'سارة');
+      await tester.enterText(find.byType(TextField).at(1), 'أ. سارة');
+      await tester.enterText(find.byType(TextField).at(2), 'a@b.test');
+      await tester.enterText(find.byType(TextField).at(3), 'signup-pass-1');
+    }
+
+    testWidgets(
+      'submit is disabled until the box is checked, then sends acceptTerms',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 2400);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        when(
+          () => cubit.signup(
+            email: any(named: 'email'),
+            password: any(named: 'password'),
+            displayName: any(named: 'displayName'),
+            teacherName: any(named: 'teacherName'),
+            acceptTerms: any(named: 'acceptTerms'),
+          ),
+        ).thenAnswer((_) async => null);
+        await tester.pumpWidget(_app(cubit, const SignupPage()));
+        await fillSignup(tester);
+        MdButton submit() =>
+            tester.widget<MdButton>(find.byKey(const Key('signupSubmit')));
+        expect(submit().onPressed, isNull);
+        await tester.tap(
+          find.byKey(const Key('signupSubmit')),
+          warnIfMissed: false,
+        );
+        await tester.pump();
+        verifyNever(
+          () => cubit.signup(
+            email: any(named: 'email'),
+            password: any(named: 'password'),
+            displayName: any(named: 'displayName'),
+            teacherName: any(named: 'teacherName'),
+            acceptTerms: any(named: 'acceptTerms'),
+          ),
+        );
+
+        await tester.tap(find.byKey(const Key('acceptTerms')));
+        await tester.pump();
+        expect(submit().onPressed, isNotNull);
+        await tester.tap(find.byKey(const Key('signupSubmit')));
+        await tester.pumpAndSettle();
+        verify(
+          () => cubit.signup(
+            email: 'a@b.test',
+            password: 'signup-pass-1',
+            displayName: 'سارة',
+            teacherName: 'أ. سارة',
+            acceptTerms: true,
+          ),
+        ).called(1);
+      },
+    );
+
+    testWidgets('the terms and privacy links open the legal pages', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final seen = <Uri>[];
+      await tester.pumpWidget(
+        _app(
+          cubit,
+          SignupPage(
+            launch: (u) async {
+              seen.add(u);
+              return true;
+            },
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('termsLink')));
+      await tester.tap(find.byKey(const Key('privacyLink')));
+      expect(seen.map((u) => u.toString()), [
+        'https://mudarris.online/terms',
+        'https://mudarris.online/privacy',
+      ]);
+    });
   });
 }

@@ -31,12 +31,18 @@ class StaffAuthApi {
   }
 
   /// `POST /auth/signup` -> 201 (a new tenant with this user as owner). `409 email_taken`.
+  /// [acceptTerms] must be true (the server requires `acceptTerms: true`); a false
+  /// value fails before any request.
   Future<StaffSession> signup({
     required String email,
     required String password,
     required String displayName,
     required String teacherName,
+    required bool acceptTerms,
   }) async {
+    if (!acceptTerms) {
+      throw ArgumentError.value(acceptTerms, 'acceptTerms', 'must be true');
+    }
     _checkNewPassword(password);
     final r = await _api.send(
       'POST',
@@ -46,6 +52,7 @@ class StaffAuthApi {
         'password': password,
         'displayName': displayName,
         'teacherName': teacherName,
+        'acceptTerms': true,
       },
       auth: AuthMode.none,
     );

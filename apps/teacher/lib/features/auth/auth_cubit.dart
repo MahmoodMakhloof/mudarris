@@ -176,6 +176,7 @@ class AuthCubit extends Cubit<AuthState> {
     required TenantDbOpen openDb,
     required Future<String?> Function() deviceName,
     SessionOutbox Function(Database db)? outboxFor,
+    Future<void> Function(String tenantId)? clearLanSecret,
     DateTime Function()? clock,
     Duration Function()? monotonic,
   }) : _clients = clients,
@@ -184,6 +185,7 @@ class AuthCubit extends Cubit<AuthState> {
        _openDb = openDb,
        _deviceName = deviceName,
        _outboxFor = outboxFor ?? ((db) => Outbox(db)),
+       _clearLanSecret = clearLanSecret,
        _clock = clock ?? DateTime.now,
        _monotonic = monotonic ?? _defaultMonotonic,
        super(const AuthStarting()) {
@@ -196,6 +198,11 @@ class AuthCubit extends Cubit<AuthState> {
   final TenantDbOpen _openDb;
   final Future<String?> Function() _deviceName;
   final SessionOutbox Function(Database db) _outboxFor;
+
+  /// Removes the tenant's LAN exam secret from secure storage (B-I2): called on
+  /// logout, PIN lockout and session expiry, so a lost phone or a removed staff
+  /// member does not keep the means to forge exam tickets.
+  final Future<void> Function(String tenantId)? _clearLanSecret;
   final DateTime Function() _clock;
 
   /// Monotonic time for the background lock; combined with the wall clock
@@ -226,6 +233,7 @@ class AuthCubit extends Cubit<AuthState> {
     switch (e) {
       case SessionExpired(:final reason):
         _expiries++;
+        unawaited(_forgetLanSecret());
         final s = state;
         if (s is AuthReady ||
             s is AuthLocked ||
@@ -336,6 +344,7 @@ class AuthCubit extends Cubit<AuthState> {
     required String password,
     required String displayName,
     required String teacherName,
+    required bool acceptTerms,
   }) async {
     final StaffSession s;
     try {
@@ -344,6 +353,7 @@ class AuthCubit extends Cubit<AuthState> {
         password: password,
         displayName: displayName.trim(),
         teacherName: teacherName.trim(),
+        acceptTerms: acceptTerms,
       );
     } catch (e) {
       return _failureOf(e);
@@ -477,6 +487,7 @@ class AuthCubit extends Cubit<AuthState> {
         // Offline or already revoked: the local session goes anyway.
       }
     }
+    await _forgetLanSecret();
     await _tokens.clear();
     await _session.clearSession();
     await _pin.clear();
@@ -503,7 +514,20 @@ class AuthCubit extends Cubit<AuthState> {
   /// "Use my password instead" on the lock screen.
   Future<void> usePassword() => _requirePassword();
 
+  /// Best effort: a storage failure must never block a logout or an expiry.
+  Future<void> _forgetLanSecret() async {
+    final clear = _clearLanSecret;
+    if (clear == null) return;
+    try {
+      final tenant = _dbTenant ?? (await _session.tenant())?.id;
+      if (tenant != null) await clear(tenant);
+    } on Object {
+      // Cleared on the next logout or expiry.
+    }
+  }
+
   Future<void> _requirePassword() async {
+    await _forgetLanSecret();
     String? rt;
     try {
       rt = await _tokens.refreshToken();

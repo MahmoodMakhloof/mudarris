@@ -57,6 +57,15 @@ class AppLocalizationsAr extends AppLocalizations {
   String get authTeacherName => 'اسم المدرّس كما يظهر لأولياء الأمور';
 
   @override
+  String get authAcceptTerms => 'موافق على الشروط والأحكام وسياسة الخصوصية';
+
+  @override
+  String get authTermsLink => 'الشروط والأحكام';
+
+  @override
+  String get authPrivacyLink => 'سياسة الخصوصية';
+
+  @override
   String get authSignupButton => 'إنشاء الحساب';
 
   @override
@@ -157,4 +166,19 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get authRetry => 'إعادة المحاولة';
+
+  @override
+  String homeGroupsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count مجموعة',
+      many: '$count مجموعة',
+      few: '$count مجموعات',
+      two: 'مجموعتان',
+      one: 'مجموعة واحدة',
+      zero: 'لا مجموعات',
+    );
+    return '$_temp0';
+  }
 }

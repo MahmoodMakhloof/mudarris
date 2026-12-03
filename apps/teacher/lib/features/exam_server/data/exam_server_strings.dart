@@ -1,0 +1,130 @@
+/// The words on the pages and in the answers of the LAN exam server (Arabic only,
+/// Egyptian register). [the] is the teacher's definite title from `TeacherCopy`
+/// (the teacher's own title word), the one place that word is allowed to come from.
+class ExamServerStrings {
+  const ExamServerStrings(this.the);
+
+  final String the;
+
+  Map<String, String> get login => {
+    'pageTitle': 'دخول الامتحان',
+    'examPortal': 'بوابة الامتحان',
+    'helpText':
+        'اكتب كود كارت الطالب اللي معاك، أو صوّر الـ QR اللي على الكارت.',
+    'enterCodeLabel': 'كود الكارت',
+    'placeholder': 'مثال: 7K3M9PQ2',
+    'orUploadQr': 'أو صوّر كود الـ QR',
+    'uploadQrLabel': 'صوّر الكارت أو اختار صورة من المعرض',
+    'chooseQrImage': 'اختار صورة',
+    'qrNoCodeInImage': 'مفيش QR في الصورة. جرّب صورة أوضح للكارت.',
+    'qrReaderNotLoaded': 'قارئ الـ QR مش شغال. اكتب الكود فوق وجرّب تاني.',
+    'startExamBtn': 'ابدأ الامتحان',
+    'processingQr': 'بنقرا الـ QR...',
+    'errPleaseEnterId': 'اكتب كود الكارت الأول',
+    'connecting': 'بنوصّل...',
+    'awaitingApproval': 'مستني موافقة $the. خليك على الصفحة.',
+    'errCouldNotConnect': 'مش قادرين نوصل لسيرفر الامتحان. اتأكد من الواي فاي.',
+    'errLoginFailed': 'الدخول فشل. راجع الكود أو اسأل $the.',
+    'noStudentForQr': 'مفيش طالب بالكود $kCodePlaceholder. اسأل $the.',
+    'err_bad_ticket': 'الدخول فشل. راجع الكود أو اسأل $the.',
+    'err_exam_not_running': 'الامتحان لسه ما بدأش أو خلص.',
+    'err_not_in_exam': 'الامتحان ده مش ليك. اسأل $the.',
+    'err_on_paper': 'انت بتمتحن الامتحان ده على ورقة.',
+    'err_blocked': 'اتمنعت من الامتحان ده.',
+    'err_already_submitted': 'انت سلّمت الامتحان ده قبل كده. مينفعش تدخل تاني.',
+    'err_already_in_exam': 'الطالب ده داخل الامتحان من جهاز تاني.',
+    'err_rate_limited':
+        'محاولات كتير. استنى $kSecondsPlaceholder ثانية وجرّب تاني.',
+    'err_too_many_attempts':
+        'محاولات غلط كتير. استنى $kSecondsPlaceholder ثانية وجرّب تاني.',
+    'err_rejected': '$the مارضيش يدخّلك.',
+  };
+
+  Map<String, String> get exam => {
+    'pausedBanner': 'الامتحان واقف. استنى',
+    'waitingForTeacherTitle': 'استنى شوية',
+    'waitingForTeacherMsg': 'مستنيين $the يبدأ الامتحان...',
+    'approvalTitle': 'مستني موافقة $the',
+    'approvalMsg': 'انت داخل من المتصفح، فلازم $the يوافق الأول.',
+    'getTheAppHint': 'لو موبايلك أندرويد، ادخل من تطبيق الأسرة.',
+    'loadingExam': 'بنحمّل الامتحان...',
+    'examTabTitle': 'الامتحان',
+    'submitModalTitle': 'تسليم الامتحان؟',
+    'submitModalMsgDefault': 'اتأكد إنك جاوبت كل الأسئلة قبل التسليم.',
+    'submitConfirmFinal': 'بعد التسليم مش هتقدر تغيّر إجاباتك.',
+    'reviewAnswers': 'راجع الإجابات',
+    'continueExam': 'كمّل',
+    'submitNow': 'سلّم دلوقتي',
+    'changeAnswerModalTitle': 'تغيّر الإجابة؟',
+    'changeAnswerModalMsg':
+        'تغيّر إجابتك إلى $kOptionPlaceholder؟ اختيارك القديم هيتشال.',
+    'changeAnswerCancel': 'إلغاء',
+    'changeAnswerConfirm': 'غيّر الإجابة',
+    'numericPlaceholder': 'اكتب الإجابة (رقم)',
+    'essayTypeHere': 'اكتب الحل هنا (مش لازم لو صوّرته)',
+    'essayAddPhoto': 'صوّر الحل',
+    'handRaised': '$the اتبلّغ',
+    'handAnswered': '$the شاف طلبك وجاي لك',
+    'essayPhotosHint': 'لحد 3 صور. اكتب الحل على ورقة بخط واضح الأول.',
+    'essayUploading': 'بنرفع الصورة...',
+    'essayUploadFailed': 'الصورة لسه ما وصلتش، بنحاول تاني',
+    'essayRemovePhoto': 'شيل',
+    'blockedTitle': 'اتمنعت من الامتحان',
+    'blockedReason': '$the منعك من الامتحان ده.',
+    'resultTitle': 'الامتحان اتسلّم',
+    'receivedNote': 'إجاباتك وصلت. الدرجة بتظهر بعد ما $the يعتمدها.',
+    'resultClose': 'تقدر تقفل الصفحة.',
+    'failedToLoad': 'الامتحان ما اتحمّلش. حدّث الصفحة.',
+    'screenshotWarning': 'لقطة الشاشة اتسجّلت.',
+    'answered': 'اتجاوب',
+    'questionOf': 'سؤال',
+    'of': 'من',
+    'mark': 'درجة',
+    'marks': 'درجات',
+    'previous': 'السابق',
+    'next': 'التالي',
+    'submitExamBtn': 'سلّم الامتحان',
+    'saveSaved': 'الإجابات اتحفظت',
+    'saveSaving': 'بيتحفظ...',
+    'saveOffline': 'النت فصل. إجاباتك محفوظة وهتتبعت لما يرجع',
+    'submitRetrying':
+        'لسه مش قادرين نوصل لـ$the. إجاباتك محفوظة وبنحاول تاني...',
+    'submitRetryBtn': 'جرّب تاني',
+    'submitSessionGone': 'جلستك اتعملها إعادة. كلّم $the قبل ما تكمّل.',
+    'timeAdded': 'اتزوّد $kMinutesPlaceholder دقيقة',
+    'teacherMessage': 'رسالة من $the',
+    'ok': 'تمام',
+    'examEndedSaved': 'الامتحان خلص. إجاباتك اتحفظت.',
+    'blockedByAdmin': 'اتمنعت من $the.',
+    'questionsAnswered': 'سؤال اتجاوب.',
+    'unanswered': 'فاضل',
+    'unansweredSuffix': 'سؤال من غير إجابة.',
+    'answerReviewTitle': 'إجاباتك',
+    'wrongAnswersTitle': 'إجاباتك الغلط',
+    'correctAnswerLabel': 'صح',
+    'yourAnswerLabel': 'إجابتك',
+    'unansweredLabel': 'من غير إجابة',
+    'optionCorrectTag': '(الصح)',
+    'optionWrongTag': '(إجابتك: غلط)',
+    'viewQuestionsCorrections': 'الأسئلة والتصحيح',
+    'backToCertificate': 'رجوع',
+    'correctionsPageTitle': 'الأسئلة والتصحيح',
+    'zoomHint': 'دوس في أي مكان للإغلاق',
+    'noQuestionsInExam': 'مفيش أسئلة في الامتحان ده. كلّم $the.',
+    'alreadySubmittedMsg':
+        'انت سلّمت الامتحان ده قبل كده. مينفعش تدخل تاني. تقدر تقفل الصفحة.',
+    'noBackNavigation': 'مينفعش تخرج من الامتحان. خليك في الصفحة.',
+    'photosUploadingBeforeSubmit': 'بنبعت صور الحل الأول... سيب الصفحة مفتوحة.',
+    'handNoteTitle': 'نادي $the',
+    'handNotePlaceholder': 'محتاج إيه؟ (مش لازم)',
+    'handSend': 'نادي',
+    'rejected': '$the مارضيش يدخّلك.',
+  };
+}
+
+/// Placeholders the pages substitute in the text (`{code}`, `{s}`, `{option}`,
+/// `{minutes}`).
+const kCodePlaceholder = '{code}';
+const kSecondsPlaceholder = '{s}';
+const kOptionPlaceholder = '{option}';
+const kMinutesPlaceholder = '{minutes}';

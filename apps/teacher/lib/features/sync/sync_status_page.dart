@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_kit/mudarris_kit.dart';
 
+import '../../core/md_confirm.dart';
 import '../../data/sync/command_specs.dart';
 import '../../data/sync/outbox.dart';
 import '../../data/sync/sync_engine.dart';
@@ -11,6 +12,9 @@ import 'sync_controls.dart';
 
 /// The Arabic message of a rejection [code]. Unknown codes (the set is open) fall
 /// back to a generic line that still carries the code, so support can read it.
+/// Whether [code] has its own message in the fixed table.
+bool isKnownRejectionCode(String? code) => _messages.containsKey(code);
+
 String rejectionMessageAr(String? code) {
   if (code == null || code.isEmpty) return 'تعذّر تنفيذ العملية';
   return _messages[code] ?? 'تعذّر تنفيذ العملية ($code)';
@@ -63,8 +67,12 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
   }
 
   Future<void> _reload() async {
-    final s = await widget.controls.snapshot();
-    if (mounted) setState(() => _snap = s);
+    try {
+      final s = await widget.controls.snapshot();
+      if (mounted) setState(() => _snap = s);
+    } on Object {
+      // The database may be closing (sign-out); keep what is on screen.
+    }
   }
 
   Future<void> _syncNow() async {
@@ -205,10 +213,22 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
                   const SizedBox(height: MdSpace.s1),
                   const MdPill(label: 'دفعة مالية', tone: MdPillTone.gold),
                 ],
+                if (q.detail != null) ...[
+                  const SizedBox(height: MdSpace.s1),
+                  Text(
+                    q.detail!,
+                    key: Key('detail-${q.commandId}'),
+                    style: MdType.bodyS.copyWith(color: c.text),
+                  ),
+                ],
                 if (q.lastError != null) ...[
                   const SizedBox(height: MdSpace.s1),
                   Text(
-                    rejectionMessageAr(q.lastError),
+                    // The stored error may be a transport message: only known
+                    // codes are translated, never raw text.
+                    isKnownRejectionCode(q.lastError)
+                        ? rejectionMessageAr(q.lastError)
+                        : 'تعذّر إرسال هذه العملية. حاول مرة أخرى.',
                     style: MdType.caption.copyWith(color: c.textMuted),
                   ),
                 ],
@@ -260,6 +280,14 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
                     commandLabelAr(l.type),
                     style: MdType.body.copyWith(color: c.text),
                   ),
+                  if (l.detail != null) ...[
+                    const SizedBox(height: MdSpace.s1),
+                    Text(
+                      l.detail!,
+                      key: Key('detail-${l.commandId}'),
+                      style: MdType.bodyStrong.copyWith(color: c.text),
+                    ),
+                  ],
                   const SizedBox(height: MdSpace.s1),
                   Text(
                     l.isExpired
@@ -277,15 +305,39 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
               loading: _busy.contains(l.commandId),
               onPressed: _busy.contains(l.commandId)
                   ? null
-                  : () => _guarded(
-                      l.commandId,
-                      () => widget.controls.acknowledge(l.commandId),
-                    ),
+                  : () async {
+                      if (!await _confirmDismiss(l)) return;
+                      await _guarded(
+                        l.commandId,
+                        () => widget.controls.acknowledge(l.commandId),
+                      );
+                    },
             ),
           ],
         ),
       ),
     );
+  }
+
+  /// A refused payment is cash the teacher took: dismissing it asks once more and
+  /// repeats the details (A-I3). Everything else is dismissed at once.
+  Future<bool> _confirmDismiss(CommandLogEntry l) async {
+    if (l.type == kNeverExpireType) {
+      final sure = await showMdConfirm(
+        context,
+        title: 'دفعة لم تُسجَّل',
+        body:
+            '${l.detail ?? commandLabelAr(l.type)}\n'
+            'الدفعة دي ما اتسجّلتش على السيرفر. اتأكد إنك سجّلتها تاني أو '
+            'رجّعت المبلغ للطالب قبل ما تخفي الرسالة.',
+        confirmLabel: 'تم، اخفِ الرسالة',
+        cancelLabel: 'رجوع',
+        cancelKey: const Key('keepRejected'),
+        confirmKey: const Key('dismissRejected'),
+      );
+      return sure == true && mounted;
+    }
+    return true;
   }
 
   Widget _pendingRow(BuildContext context, QueuedCommand p) {

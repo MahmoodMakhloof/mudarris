@@ -90,6 +90,7 @@ class Outbox implements SessionOutbox {
     Map<String, CommandSpec>? specs,
     DateTime Function()? now,
     this.onChanged,
+    this.onSendable,
   }) : _specs = specs ?? kCommandSpecs,
        _now = now ?? DateTime.now;
 
@@ -99,6 +100,10 @@ class Outbox implements SessionOutbox {
 
   /// Called after every change to the queue (the engine refreshes its status).
   void Function()? onChanged;
+
+  /// Called when a row that can be sent was added or released (enqueue, release): the
+  /// coordinator turns it into a debounced flush.
+  void Function()? onSendable;
 
   Map<String, CommandSpec> get specs => _specs;
   DateTime now() => _now();
@@ -127,6 +132,7 @@ class Outbox implements SessionOutbox {
       await spec.applyLocal(tx, payload, id);
     });
     onChanged?.call();
+    onSendable?.call();
     return id;
   }
 
@@ -178,6 +184,7 @@ class Outbox implements SessionOutbox {
       await clearPhotoGate(tx, commandId);
     });
     onChanged?.call();
+    onSendable?.call();
   }
 
   /// Deletes only rows never sent (`sent_at IS NULL`) that [match] selects. Used for

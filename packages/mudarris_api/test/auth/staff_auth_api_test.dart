@@ -155,6 +155,7 @@ void main() {
           password: 'longpassword',
           displayName: 'أحمد',
           teacherName: 'مستر أحمد',
+          acceptTerms: true,
         );
         expect(seen.single.url.path, '/api/auth/signup');
         expect(body(seen.single), {
@@ -162,10 +163,26 @@ void main() {
           'password': 'longpassword',
           'displayName': 'أحمد',
           'teacherName': 'مستر أحمد',
+          'acceptTerms': true,
         });
         expect(s.mustChangePassword, isFalse);
       },
     );
+
+    test('signup without accepted terms fails before any request', () async {
+      reply = (_) => ok(sessionJson(), 201);
+      await expectLater(
+        auth.signup(
+          email: 'a@b.co',
+          password: 'longpassword',
+          displayName: 'أحمد',
+          teacherName: 'مستر أحمد',
+          acceptTerms: false,
+        ),
+        throwsArgumentError,
+      );
+      expect(seen, isEmpty);
+    });
 
     test(
       'refresh posts {refreshToken} without authorization and parses the pair',

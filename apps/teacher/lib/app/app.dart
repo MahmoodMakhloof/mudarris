@@ -2,11 +2,30 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
+import '../data/repos/access_codes_repository.dart';
+import '../data/repos/alerts_repository.dart';
+import '../data/repos/attendance_repository.dart';
+import '../data/repos/exam_files_repository.dart';
+import '../data/repos/exam_results_repository.dart';
+import '../data/repos/exams_repository.dart';
+import '../data/repos/groups_repository.dart';
+import '../data/repos/homework_repository.dart';
+import '../data/repos/money_repository.dart';
+import '../data/repos/profile_repository.dart';
+import '../data/repos/question_bank_repository.dart';
+import '../data/repos/registrations_repository.dart';
+import '../data/repos/staff_repository.dart';
+import '../data/repos/students_repository.dart';
+import '../features/attendance/qr_scanner.dart';
 import '../features/auth/auth_cubit.dart';
+import '../features/exam_server/data/exam_prep_service.dart';
+import '../features/exam_server/presentation/exam_server_bloc.dart';
 import '../features/shell/recovery_notice.dart';
 import '../features/sync/sync_controls.dart';
+import '../features/whatsapp/templates_repository.dart';
 import '../l10n/gen/app_localizations.dart';
 import 'lifecycle_host.dart';
 import 'sync_host.dart';
@@ -18,11 +37,31 @@ class AppServices extends InheritedWidget {
     super.key,
     required this.sync,
     required this.recovery,
+    this.examFiles,
+    this.accessCodes,
+    this.alerts,
+    this.staff,
+    this.scannerFactory,
     required super.child,
   });
 
   final SyncAccess? sync;
   final RecoveryNoticeSource? recovery;
+
+  /// The exam-files API (LAN secret page); null in tests without a network.
+  final ExamFilesApi? examFiles;
+
+  /// Family access codes (online); null in tests without a network.
+  final AccessCodesAccess? accessCodes;
+
+  /// Staff alerts (online); null in tests without a network.
+  final AlertsAccess? alerts;
+
+  /// Staff management (online); null in tests without a network.
+  final StaffAccess? staff;
+
+  /// The camera behind the door scanner; the real camera when null.
+  final QrScannerFactory? scannerFactory;
 
   static AppServices of(BuildContext context) {
     final s = context.dependOnInheritedWidgetOfExactType<AppServices>();
@@ -32,7 +71,13 @@ class AppServices extends InheritedWidget {
 
   @override
   bool updateShouldNotify(AppServices old) =>
-      sync != old.sync || recovery != old.recovery;
+      sync != old.sync ||
+      recovery != old.recovery ||
+      examFiles != old.examFiles ||
+      accessCodes != old.accessCodes ||
+      alerts != old.alerts ||
+      staff != old.staff ||
+      scannerFactory != old.scannerFactory;
 }
 
 class _NoSync implements SyncAccess {
@@ -40,6 +85,34 @@ class _NoSync implements SyncAccess {
 
   @override
   SyncControls? get controls => null;
+  @override
+  ProfileAccess? get profile => null;
+  @override
+  GroupsAccess? get groups => null;
+  @override
+  StudentsAccess? get students => null;
+  @override
+  AttendanceAccess? get attendance => null;
+  @override
+  HomeworkAccess? get homework => null;
+  @override
+  MoneyAccess? get money => null;
+  @override
+  RegistrationsAccess? get registrations => null;
+  @override
+  TemplatesAccess? get templates => null;
+  @override
+  QuestionBankAccess? get questionBank => null;
+  @override
+  ExamsAccess? get exams => null;
+  @override
+  ExamResultsAccess? get examResults => null;
+  @override
+  ExamFilesAccess? get examFiles => null;
+  @override
+  ExamServerCubit? get examControl => null;
+  @override
+  ExamPrepService? get examPrep => null;
   @override
   void onPaused() {}
   @override
@@ -57,12 +130,22 @@ class TeacherApp extends StatelessWidget {
     this.auth,
     this.sync,
     this.recovery,
+    this.examFiles,
+    this.accessCodes,
+    this.alerts,
+    this.staff,
+    this.scannerFactory,
   });
 
   final GoRouter router;
   final AuthCubit? auth;
   final SyncAccess? sync;
   final RecoveryNoticeSource? recovery;
+  final ExamFilesApi? examFiles;
+  final AccessCodesAccess? accessCodes;
+  final AlertsAccess? alerts;
+  final StaffAccess? staff;
+  final QrScannerFactory? scannerFactory;
 
   @override
   Widget build(BuildContext context) {
@@ -94,7 +177,16 @@ class TeacherApp extends StatelessWidget {
             ),
           );
         }
-        return AppServices(sync: sync, recovery: recovery, child: w);
+        return AppServices(
+          sync: sync,
+          recovery: recovery,
+          examFiles: examFiles,
+          accessCodes: accessCodes,
+          alerts: alerts,
+          staff: staff,
+          scannerFactory: scannerFactory,
+          child: w,
+        );
       },
     );
   }

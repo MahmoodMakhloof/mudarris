@@ -232,6 +232,11 @@ abstract final class SyncStateKeys {
   /// cursor was not advanced; the app asks the user to update (Task 14 MUST b).
   static const updateRequired = 'update_required';
 
+  /// Set the moment a flush rejected, expired or quarantined a command; deleted in the
+  /// transaction that swaps in the reset feed. A failed fetch leaves it set, so the
+  /// next sync cycle (or the next app start) retries the reset.
+  static const needsReset = 'needs_reset';
+
   static const all = {
     cursor,
     permsKey,
@@ -239,6 +244,7 @@ abstract final class SyncStateKeys {
     tenantId,
     lastPullAt,
     updateRequired,
+    needsReset,
   };
 }
 

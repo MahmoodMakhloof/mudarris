@@ -1,0 +1,361 @@
+import 'package:flutter/material.dart';
+import 'package:mudarris_api/mudarris_api.dart';
+import 'package:mudarris_design/mudarris_design.dart';
+
+import '../../app/app.dart';
+import '../../core/teacher_copy.dart';
+import '../money/receipt_share.dart';
+import 'template_vars.dart';
+import 'templates_repository.dart';
+
+const kWhatsAppOpenFailedAr = 'تعذّر فتح واتساب. اتأكد إنه متسطّب.';
+const kSendSheetFailedAr = 'تعذّر فتح شاشة الإرسال. حاول مرة أخرى.';
+
+/// What the send sheet knows about one message beyond the student.
+class SendContext {
+  const SendContext({
+    this.kind = TemplateKind.paymentReminder,
+    this.groupName,
+    this.month,
+    this.amount,
+    this.remaining,
+    this.examName,
+    this.score,
+  });
+
+  /// The template chosen first.
+  final TemplateKind kind;
+  final String? groupName;
+  final String? month;
+  final Money? amount;
+  final Money? remaining;
+  final String? examName;
+  final String? score;
+}
+
+/// Opens the send sheet for [studentId]. [canSend] is the caller's
+/// `send_whatsapp` check; without it nothing opens (fail closed). The student,
+/// group, templates and the teacher's title come from the sync layer.
+Future<void> showSendSheet(
+  BuildContext context, {
+  required bool canSend,
+  required String studentId,
+  SendContext send = const SendContext(),
+  LinkLauncher? launch,
+  Duration loadTimeout = const Duration(seconds: 10),
+}) async {
+  if (!canSend) return;
+  final sync = AppServices.of(context).sync;
+  final templates = sync?.templates;
+  final students = sync?.students;
+  final profile = sync?.profile;
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (templates == null || students == null || profile == null) return;
+  try {
+    final entry = await students.watchOne(studentId).first.timeout(loadTimeout);
+    final row = await profile
+        .watch()
+        .firstWhere((r) => r != null)
+        .timeout(loadTimeout);
+    if (entry == null || !context.mounted) return;
+    var groupName = send.groupName;
+    final groupId = entry.student.groupId;
+    final groups = sync?.groups;
+    if (groupName == null && groupId != null && groups != null) {
+      final all = await groups.watchAll().first.timeout(loadTimeout);
+      for (final g in all) {
+        if (g.group.id == groupId) groupName = g.group.name;
+      }
+    }
+    if (!context.mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: MdColors.of(context).scrim,
+      builder: (sheetContext) => SendSheet(
+        templates: templates,
+        student: entry.student,
+        copy: TeacherCopy(row!),
+        canSend: canSend,
+        context: SendContext(
+          kind: send.kind,
+          groupName: groupName,
+          month: send.month,
+          amount: send.amount,
+          remaining: send.remaining,
+          examName: send.examName,
+          score: send.score,
+        ),
+        launch: launch,
+        onClose: () => Navigator.of(sheetContext).pop(),
+      ),
+    );
+  } on Object {
+    messenger?.showSnackBar(const SnackBar(content: Text(kSendSheetFailedAr)));
+  }
+}
+
+/// Pick a template, adjust the rendered text, and open WhatsApp on the
+/// guardian's number. Nothing is sent from here: the teacher presses send
+/// inside WhatsApp. The send button needs [canSend] (`send_whatsapp`); it is not
+/// built without it, and a number that is not a valid Egyptian mobile gets an
+/// Arabic error instead of a link.
+class SendSheet extends StatefulWidget {
+  const SendSheet({
+    super.key,
+    required this.templates,
+    required this.student,
+    required this.copy,
+    required this.canSend,
+    required this.onClose,
+    this.context = const SendContext(),
+    this.launch,
+  });
+
+  final TemplatesAccess templates;
+  final StudentRow student;
+  final TeacherCopy copy;
+  final bool canSend;
+  final VoidCallback onClose;
+  final SendContext context;
+  final LinkLauncher? launch;
+
+  @override
+  State<SendSheet> createState() => _SendSheetState();
+}
+
+class _SendSheetState extends State<SendSheet> {
+  final _text = TextEditingController();
+  List<WhatsAppTemplate>? _list;
+  String? _selected;
+  String? _error;
+  bool _busy = false;
+
+  late final Map<String, String> _values = templateValues(
+    student: widget.student,
+    copy: widget.copy,
+    groupName: widget.context.groupName,
+    month: widget.context.month,
+    amount: widget.context.amount,
+    remaining: widget.context.remaining,
+    examName: widget.context.examName,
+    score: widget.context.score,
+  );
+  bool _loadFailed = false;
+
+  WhatsAppTemplate? get _template {
+    for (final t in _list ?? const <WhatsAppTemplate>[]) {
+      if (t.id == _selected) return t;
+    }
+    return null;
+  }
+
+  /// Before a template is chosen the text is treated as parent-addressed.
+  bool get _parentAddressed {
+    final t = _template;
+    return t == null || isParentAddressed(t.kind, t.body);
+  }
+
+  WaRecipient? get _recipient =>
+      whatsAppRecipient(widget.student, parentAddressed: _parentAddressed);
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    _loadFailed = false;
+    try {
+      final list = await widget.templates.list();
+      if (!mounted) return;
+      final first = list.where((t) => t.kind == widget.context.kind);
+      setState(() {
+        _list = list;
+        if (list.isNotEmpty) _pick(first.isEmpty ? list.first : first.first);
+      });
+    } on Object {
+      if (mounted) {
+        setState(() {
+          _list = const [];
+          _loadFailed = true;
+        });
+      }
+    }
+  }
+
+  void _pick(WhatsAppTemplate t) {
+    _selected = t.id;
+    _text.text = renderTemplate(t.body, _values);
+  }
+
+  Future<void> _send() async {
+    final text = _text.text.trim();
+    final uri = whatsAppUri(_recipient, text);
+    if (uri == null) {
+      setState(
+        () => _error = _parentAddressed
+            ? kGuardianPhoneMissingAr
+            : kInvalidPhoneAr,
+      );
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    var ok = false;
+    try {
+      ok = await (widget.launch ?? launchExternal)(uri);
+    } on Object {
+      ok = false;
+    }
+    if (!mounted) return;
+    if (ok) {
+      setState(() => _busy = false);
+      widget.onClose();
+    } else {
+      setState(() {
+        _busy = false;
+        _error = kWhatsAppOpenFailedAr;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MdColors.of(context);
+    final list = _list;
+    final recipient = _recipient;
+    final error = recipient == null
+        ? (_parentAddressed ? kGuardianPhoneMissingAr : kInvalidPhoneAr)
+        : _error;
+    return Material(
+      color: c.surfaceRaised,
+      borderRadius: const BorderRadius.vertical(
+        top: Radius.circular(MdRadius.xl),
+      ),
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: EdgeInsetsDirectional.only(
+            start: MdSpace.s6,
+            end: MdSpace.s6,
+            top: MdSpace.s6,
+            bottom: MdSpace.s6 + MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'رسالة واتساب',
+                style: MdType.titleL.copyWith(color: c.text),
+              ),
+              const SizedBox(height: MdSpace.s2),
+              Text(
+                recipient == null
+                    ? widget.student.name
+                    : '${widget.student.name} · ${recipient.isGuardian ? 'ولي الأمر' : 'الطالب'}',
+                style: MdType.body.copyWith(color: c.textMuted),
+              ),
+              if (recipient != null && !recipient.isGuardian) ...[
+                const SizedBox(height: MdSpace.s2),
+                Container(
+                  key: const Key('fallbackWarning'),
+                  padding: const EdgeInsetsDirectional.all(MdSpace.s3),
+                  decoration: BoxDecoration(
+                    color: c.surface,
+                    border: Border.all(color: c.warn),
+                    borderRadius: BorderRadius.circular(MdRadius.md),
+                  ),
+                  child: Text(
+                    'تنبيه: رقم ولي الأمر مش متسجّل، فالرسالة هتتبعت لرقم '
+                    'الطالب نفسه (${widget.student.name}). اتأكد إنها مناسبة له.',
+                    style: MdType.bodyStrong.copyWith(color: c.warn),
+                  ),
+                ),
+              ],
+              const SizedBox(height: MdSpace.s4),
+              if (list == null)
+                const Center(child: CircularProgressIndicator())
+              else if (_loadFailed)
+                Column(
+                  key: const Key('templatesError'),
+                  children: [
+                    const MdEmptyState(title: 'تعذّر تحميل القوالب'),
+                    const SizedBox(height: MdSpace.s2),
+                    MdButton(
+                      key: const Key('retryTemplates'),
+                      label: 'إعادة المحاولة',
+                      kind: MdButtonKind.secondary,
+                      onPressed: _load,
+                    ),
+                  ],
+                )
+              else if (list.isEmpty)
+                const MdEmptyState(title: 'مفيش قوالب')
+              else ...[
+                Wrap(
+                  spacing: MdSpace.s2,
+                  runSpacing: MdSpace.s2,
+                  children: [
+                    for (final t in list)
+                      InkWell(
+                        key: Key('template:${t.id}'),
+                        borderRadius: BorderRadius.circular(MdRadius.pill),
+                        onTap: () => setState(() => _pick(t)),
+                        child: MdPill(
+                          label: t.title,
+                          tone: t.id == _selected
+                              ? MdPillTone.gold
+                              : MdPillTone.neutral,
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: MdSpace.s4),
+                MdTextField(
+                  key: const Key('messageText'),
+                  label: 'نص الرسالة',
+                  controller: _text,
+                  maxLines: 8,
+                  onChanged: (_) => setState(() => _error = null),
+                ),
+              ],
+              if (error != null) ...[
+                const SizedBox(height: MdSpace.s2),
+                Text(
+                  error,
+                  key: const Key('sendError'),
+                  style: MdType.caption.copyWith(color: c.warn),
+                ),
+              ],
+              const SizedBox(height: MdSpace.s4),
+              if (widget.canSend)
+                MdButton(
+                  key: const Key('sendWhatsapp'),
+                  label: 'فتح واتساب',
+                  icon: Icons.send_outlined,
+                  expand: true,
+                  loading: _busy,
+                  onPressed:
+                      recipient == null || _text.text.trim().isEmpty || _busy
+                      ? null
+                      : _send,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

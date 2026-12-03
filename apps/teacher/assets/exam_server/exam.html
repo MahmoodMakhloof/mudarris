@@ -1,0 +1,2002 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>{{title_examTabTitle}}</title>
+  {{headTags}}
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      user-select: none;
+      -webkit-user-select: none;
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+    }
+    body { -moz-user-select: none; -ms-user-select: none; }
+
+    /* Header + question navigation are pinned together as one unit. Sticking
+       them individually would need the header's exact height as the toolbar's
+       `top:` offset, which changes with title wrapping and font scaling. */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: #ffffff;
+    }
+
+    /* Header — 8px gutters; full-width layout for wide question images */
+    .header {
+      background: #ffffff;
+      padding: 8px;
+      display: flex;
+      width: 100%;
+      align-items: center;
+      justify-content: space-between;
+      border-top: 4px solid var(--brand);
+      border-bottom: 2px solid var(--brand-line);
+      gap: 8px;
+    }
+    .exam-title { font-weight: 700; font-size: 16px; color: var(--brand-ink); }
+    .head-brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .head-logo {
+      width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0;
+      object-fit: cover; border: 2px solid var(--brand-accent); background: #fff;
+    }
+    .brand-initials {
+      display: flex; align-items: center; justify-content: center;
+      background: linear-gradient(135deg, var(--brand), var(--brand-ink));
+      color: #fff; font-weight: 800;
+    }
+    .head-teacher { font-size: 11px; font-weight: 700; color: var(--brand); letter-spacing: .2px; }
+    .hand-btn { border: 0; background: rgba(255,255,255,0.15); font-size: 20px; border-radius: 10px; padding: 4px 10px; margin-inline-end: 8px; cursor: pointer; }
+    .hand-btn.raised { background: #fde68a; }
+    .timer {
+      background: #f0fdf4;
+      padding: 6px 8px;
+      border-radius: 20px;
+      font-family: monospace;
+      font-size: 18px;
+      font-weight: bold;
+      color: #16a34a;
+      border: 1px solid #22c55e;
+    }
+    .timer.warning { color: #ea580c; border-color: #f97316; background: #fff7ed; }
+    .timer.critical { color: #dc2626; border-color: #ef4444; background: #fef2f2; animation: pulse 1s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.6} }
+    .progress { font-size: 13px; color: #64748b; }
+
+    /* Nav */
+    .nav-bar {
+      background: #ffffff;
+      padding: 8px;
+      display: flex;
+      width: 100%;
+      gap: 6px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .q-btn {
+      width: 36px; height: 36px;
+      border-radius: 8px;
+      border: 2px solid #e2e8f0;
+      background: #f1f5f9;
+      color: #475569;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: all 0.15s;
+    }
+    .q-btn:hover { border-color: var(--brand); color: var(--brand); }
+    .q-btn.answered { background: #dcfce7; border-color: #16a34a; color: #15803d; }
+    .q-btn.current { background: var(--brand); border-color: var(--brand); color: #fff; }
+
+    /* Main — full viewport width, 8px side padding only */
+    .main {
+      padding: 8px;
+      width: 100%;
+      max-width: none;
+      margin: 0;
+      flex: 1;
+      box-sizing: border-box;
+    }
+    .question-card {
+      background: #ffffff;
+      border-radius: 8px;
+      padding: 0;
+      border: 1px solid #e2e8f0;
+      margin-bottom: 8px;
+      box-sizing: border-box;
+      width: 100%;
+      max-width: none;
+      overflow: hidden;
+    }
+    .q-number {
+      color: #64748b;
+      font-size: 13px;
+      margin-bottom: 8px;
+      padding: 8px 8px 0;
+    }
+    .q-text {
+      font-size: 17px;
+      line-height: 1.6;
+      margin-bottom: 12px;
+      font-weight: 500;
+      padding: 0 8px;
+    }
+    .q-image, .review-q-image {
+      width: 100%;
+      max-width: 100%;
+      height: auto;
+      border-radius: 4px;
+      margin-bottom: 8px;
+      padding: 0;
+      box-sizing: border-box;
+      background: transparent;
+      border: none;
+      display: block;
+    }
+    .q-image { cursor: zoom-in; }
+
+    /* On a large screen an uncapped portrait image filled the viewport, pushing
+       the options below the fold: the student scrolled down to answer and back
+       up to navigate. Cap it against the viewport height and centre it so the
+       question, image and options are visible together. Phones keep the
+       full-width treatment, where width is the binding constraint. */
+    @media (min-width: 768px) {
+      .q-image {
+        max-height: 50vh;
+        width: auto;
+        max-width: 100%;
+        margin-left: auto;
+        margin-right: auto;
+        object-fit: contain;
+      }
+    }
+
+    /* Tap-to-zoom: the height cap can shrink a detailed diagram, so the full
+       image stays one tap away. */
+    .zoom-overlay {
+      position: fixed; inset: 0;
+      background: rgba(15,23,42,0.92);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 1200;
+      cursor: zoom-out;
+      overflow: auto;
+      padding: 16px;
+    }
+    .zoom-overlay.open { display: flex; }
+    .zoom-overlay img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      display: block;
+      border-radius: 6px;
+    }
+    .zoom-hint {
+      position: fixed;
+      bottom: 16px; left: 0; right: 0;
+      text-align: center;
+      color: #e2e8f0;
+      font-size: 13px;
+      pointer-events: none;
+    }
+
+    .options { display: flex; flex-direction: column; gap: 10px; padding: 0 8px; }
+    .answer-input-wrap { padding: 0 8px; }
+    .numeric-answer { width: 100%; font-size: 22px; padding: 14px; border-radius: 12px; border: 2px solid #cbd5e1; text-align: center; }
+    .essay-box { display: flex; flex-direction: column; gap: 10px; padding: 0 8px; }
+    .essay-photos { display: flex; flex-wrap: wrap; gap: 8px; }
+    .essay-photo { width: 104px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #64748b; }
+    .essay-photo img { width: 104px; height: 104px; object-fit: cover; border-radius: 10px; border: 1px solid #e2e8f0; }
+    .essay-photo.pending { height: 104px; align-items: center; justify-content: center; border: 2px dashed #cbd5e1; border-radius: 10px; }
+    .essay-photo-remove { border: 0; background: none; color: #dc2626; font-size: 12px; cursor: pointer; }
+    .essay-add-photo { display: inline-flex; justify-content: center; padding: 14px; border-radius: 12px; background: var(--brand); color: #fff; font-weight: 700; cursor: pointer; }
+    .essay-hint { font-size: 12px; color: #64748b; }
+    .essay-text { width: 100%; font-size: 16px; padding: 12px; border-radius: 12px; border: 2px solid #cbd5e1; }
+    .essays-pending { text-align: center; padding: 28px 16px; }
+    .essays-pending .pending-auto { font-size: 18px; margin: 12px 0; }
+    .essays-pending .pending-note { color: #b45309; font-weight: 600; }
+    /* Choices printed in the picture: four large letter buttons, in order. */
+    .options.letters { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .options.letters .option { justify-content: center; text-align: center; min-height: 64px; }
+    .options.letters .option-text { font-size: 26px; font-weight: 800; }
+    .option {
+      display: flex; align-items: center; gap: 12px;
+      padding: 14px 16px;
+      border-radius: 10px;
+      border: 2px solid #e2e8f0;
+      cursor: pointer;
+      transition: all 0.15s;
+      background: #f8fafc;
+    }
+    .option:hover { border-color: var(--brand); background: var(--brand-soft); }
+    .option.selected { border-color: var(--brand); background: var(--brand-soft); box-shadow: inset 0 0 0 1px var(--brand); }
+    .option-text { font-size: 15px; }
+
+    .actions {
+      display: flex; gap: 12px; justify-content: flex-end;
+      padding: 8px 8px;
+      border-bottom: 1px solid #e2e8f0;
+      margin-bottom: 8px;
+    }
+    .btn {
+      padding: 10px 24px;
+      border-radius: 8px;
+      border: none;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-prev { background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; }
+    .btn-next { background: var(--brand); color: #fff; }
+    .btn-submit { background: #e94560; color: #fff; }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* Modals */
+    .overlay {
+      position: fixed; inset: 0;
+      background: rgba(15,23,42,0.5);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 999;
+    }
+    .modal {
+      background: #ffffff;
+      border-radius: 16px;
+      padding: 24px;
+      max-width: 420px;
+      width: 90%;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.12);
+      text-align: center;
+    }
+    .modal h2 { margin-bottom: 12px; font-size: 20px; color: #0f172a; }
+    .modal p { color: #64748b; margin-bottom: 24px; line-height: 1.5; }
+    .modal-actions { display: flex; gap: 12px; justify-content: center; }
+    .btn-cancel { background: #f1f5f9; color: #475569; padding: 10px 20px; border-radius: 8px; border: 1px solid #e2e8f0; cursor: pointer; font-size: 14px; font-weight: 600; }
+    .btn-confirm { background: #e94560; color: #fff; padding: 10px 20px; border-radius: 8px; border: none; cursor: pointer; font-size: 14px; font-weight: 600; }
+
+    .paused-banner {
+      background: #4a2800;
+      border: 2px solid #f97316;
+      color: #fb923c;
+      text-align: center;
+      padding: 12px;
+      font-weight: 700;
+      display: none;
+    }
+
+    .waiting-overlay {
+      position: fixed; inset: 0;
+      background: linear-gradient(180deg, var(--brand-soft), #ffffff 70%);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      padding: 24px;
+      z-index: 500;
+      text-align: center;
+    }
+    .waiting-overlay.show { display: flex; }
+    .waiting-overlay h2 { color: var(--brand-ink); font-size: 24px; margin-bottom: 12px; }
+    .waiting-logo {
+      width: 120px; height: 120px; border-radius: 50%; object-fit: cover;
+      border: 4px solid var(--brand-accent); background: #fff; margin-bottom: 12px;
+      box-shadow: 0 8px 28px rgba(0,0,0,.12); font-size: 44px;
+    }
+    .waiting-name { font-size: 22px; font-weight: 800; color: var(--brand-ink); }
+    .waiting-sub { font-size: 14px; color: var(--brand); margin: 2px 0 22px; }
+    .waiting-overlay p { color: #64748b; font-size: 16px; line-height: 1.6; max-width: 420px; }
+    .waiting-spinner {
+      width: 56px; height: 56px; border-radius: 50%;
+      border: 5px solid var(--brand-line);
+      border-top-color: var(--brand);
+      animation: spin 1s linear infinite;
+      margin-bottom: 20px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .result-card {
+      text-align: center;
+      padding: 32px;
+    }
+    .result-score { font-size: 56px; font-weight: bold; color: #16a34a; margin: 16px 0 8px; }
+    .result-detail { color: #64748b; }
+
+    .certificate-wrap { display: flex; flex-direction: column; align-items: center; gap: 20px; width: 100%; }
+    .certificate-modal { max-height: 100vh; max-height: 100dvh; overflow-y: auto; padding-bottom: env(safe-area-inset-bottom); }
+    .answer-review {
+      width: 100%;
+      max-width: 720px;
+      max-height: 38vh;
+      overflow-y: auto;
+      padding: 16px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      text-align: left;
+    }
+    .answer-review h3 { font-size: 16px; margin-bottom: 12px; color: #0f172a; }
+    .answer-review-item {
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .answer-review-item:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+    .answer-review-q { font-size: 14px; color: #374151; margin-bottom: 8px; font-weight: 600; }
+    .answer-review-meta { font-size: 12px; color: #64748b; margin-bottom: 8px; }
+    .option-review {
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 2px solid #e2e8f0;
+      margin-bottom: 6px;
+      font-size: 14px;
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      color: #374151;
+    }
+    .option-review.correct { border-color: #16a34a; background: #f0fdf4; }
+    .option-review.wrong-selected { border-color: #dc2626; background: #fef2f2; }
+    .option-review.neutral { opacity: 0.75; }
+    .cert-actions {
+      display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;
+    }
+    .cert-actions button {
+      padding: 10px 20px; border-radius: 8px; border: none; font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    .cert-actions .btn-share { background: var(--brand, #2563eb); color: #fff; }
+    .cert-actions .btn-download { background: #16a34a; color: #fff; }
+    .cert-actions .btn-print { background: #f1f5f9; color: #374151; border: 1px solid #e2e8f0; }
+    .btn-view-corrections {
+      width: 100%;
+      max-width: 720px;
+      padding: 12px 20px;
+      border-radius: 10px;
+      border: none;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--brand);
+      color: #fff;
+    }
+    .btn-view-corrections:hover { filter: brightness(1.08); }
+    .corrections-step {
+      width: 100%;
+      max-width: 720px;
+      text-align: left;
+    }
+    .corrections-step-header {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .corrections-step-header h2 {
+      font-size: 18px;
+      color: #0f172a;
+      text-align: center;
+    }
+    .btn-back-corrections {
+      align-self: flex-start;
+      padding: 10px 18px;
+      border-radius: 8px;
+      border: 1px solid #e2e8f0;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      background: #f1f5f9;
+      color: #374151;
+    }
+    .btn-back-corrections:hover { background: #e2e8f0; }
+    .answer-review.answer-review--page {
+      max-height: min(72vh, calc(100vh - 200px));
+    }
+    @media print {
+      @page { size: landscape; margin: 12mm; }
+      body * { visibility: hidden !important; }
+      #resultOverlay { visibility: visible !important; position: fixed !important; left: 0 !important; top: 0 !important; width: 100vw !important; height: 100vh !important; margin: 0 !important; padding: 0 !important; background: #fff !important; display: flex !important; align-items: center !important; justify-content: center !important; z-index: 99999 !important; overflow-y: auto !important; }
+      #resultOverlay .modal { max-width: none !important; padding: 16px !important; background: transparent !important; }
+      #resultOverlay .certificate-wrap * { visibility: visible !important; }
+      #resultOverlay .cert-actions { display: none !important; visibility: hidden !important; }
+      #viewCorrectionsBtn, #resultCorrectionsStep { display: none !important; visibility: hidden !important; }
+      #resultReceivedStep { display: flex !important; visibility: visible !important; }
+      .certificate-card { visibility: visible !important; box-shadow: none !important; }
+      .answer-review { background: #f8fafc !important; border-color: #cbd5e1 !important; }
+      .answer-review h3 { color: #0f172a !important; }
+      .answer-review-q { color: #1e293b !important; }
+      .answer-review-meta { color: #475569 !important; }
+      .option-review { border-color: #e2e8f0 !important; color: #111 !important; }
+      .option-review.correct { border-color: #16a34a !important; background: #f0fdf4 !important; }
+      .option-review.wrong-selected { border-color: #dc2626 !important; background: #fef2f2 !important; }
+      .option-review.neutral { opacity: 1 !important; background: #fff !important; }
+    }
+    .save-status { position: fixed; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); z-index: 900; font-size: 13px; padding: 6px 14px; border-radius: 999px; background: rgba(15,23,42,.85); color: #e2e8f0; display: none; max-width: 92vw; text-align: center; }
+    .save-status.saving, .save-status.saved { display: block; }
+    .save-status.offline { display: block; background: #b45309; color: #fff; }
+    .save-status.saved { background: rgba(22,163,74,.9); color: #fff; }
+    .teacher-msg { margin: 8px 12px; padding: 12px 14px; border-radius: 12px; background: var(--brand-ink); border-inline-start: 5px solid var(--brand-accent); color: #fff; box-shadow: 0 4px 16px rgba(0,0,0,.3); }
+    .teacher-msg-title { font-size: 12px; opacity: .85; margin-bottom: 4px; }
+    .teacher-msg-text { font-size: 16px; font-weight: 700; margin-bottom: 8px; white-space: pre-wrap; }
+    .time-toast { position: fixed; top: 80px; left: 50%; transform: translateX(-50%); background: #16a34a; color: #fff; padding: 10px 18px; border-radius: 10px; font-weight: 700; z-index: 10001; }
+  </style>
+</head>
+<body oncontextmenu="return false">
+<div class="paused-banner" id="pausedBanner">&#9208; {{pausedBanner}}</div>
+<div class="waiting-overlay" id="waitingOverlay">
+  <div class="waiting-name">{{brandName}}</div>
+  <div class="waiting-sub">{{brandSubtitle}}</div>
+  <div class="waiting-spinner"></div>
+  <h2 id="waitingTitle">{{waitingForTeacherTitle}}</h2>
+  <p id="waitingMsg">{{waitingForTeacherMsg}}</p>
+  <p id="waitingHint" style="display:none;margin-top:12px;font-weight:700;color:var(--brand)"></p>
+</div>
+<div class="topbar">
+  <div class="header">
+    <div class="head-brand">
+      <div style="min-width:0">
+        <div class="head-teacher">{{brandName}}</div>
+        <div class="exam-title" id="examTitle">Loading...</div>
+        <div class="progress" id="progressText"></div>
+      </div>
+    </div>
+    <button type="button" class="hand-btn" id="handBtn" onclick="raiseHand()" aria-label="raise hand">✋</button>
+    <div class="timer" id="timer">--:--</div>
+  </div>
+  <div class="actions" id="qToolbar"></div>
+</div>
+<div class="nav-bar" id="navBar"></div>
+<div id="teacherMsg" class="teacher-msg" style="display:none" role="alert">
+  <div class="teacher-msg-title" id="teacherMsgTitle"></div>
+  <div class="teacher-msg-text" id="teacherMsgText"></div>
+  <button class="btn" id="teacherMsgOk" onclick="dismissTeacherMsg()"></button>
+</div>
+<div id="saveStatus" class="save-status" aria-live="polite"></div>
+<div class="main" id="mainContent">
+  <div style="text-align:center;padding:8px;color:#888;">{{loadingExam}}</div>
+</div>
+
+<!-- Full-size question image, opened by tapping the capped image -->
+<div class="zoom-overlay" id="imageZoomOverlay" onclick="closeImageZoom()">
+  <img id="imageZoomTarget" alt="Question image" draggable="false">
+  <div class="zoom-hint">{{zoomHint}}</div>
+</div>
+
+<!-- Submit confirm modal -->
+<div class="overlay" id="submitModal" style="display:none">
+  <div class="modal">
+    <h2>&#128203; {{submitModalTitle}}</h2>
+    <p id="submitMsg">{{submitModalMsgDefault}}</p>
+    <p class="submit-confirm-final">{{submitConfirmFinal}}</p>
+    <div class="modal-actions">
+      <button type="button" class="btn-cancel" id="submitModalReviewBtn" onclick="closeModal('submitModal')">{{reviewAnswers}}</button>
+      <button type="button" class="btn-cancel" id="submitModalContinueBtn" style="display:none" onclick="closeModal('submitModal')">{{continueExam}}</button>
+      <button type="button" class="btn-confirm" onclick="confirmSubmit()">{{submitNow}}</button>
+    </div>
+  </div>
+</div>
+
+<!-- Change answer confirm modal -->
+<div class="overlay" id="changeAnswerModal" style="display:none">
+  <div class="modal">
+    <h2>&#128221; {{changeAnswerModalTitle}}</h2>
+    <p id="changeAnswerMsg"></p>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal('changeAnswerModal')">{{changeAnswerCancel}}</button>
+      <button class="btn-confirm" onclick="confirmChangeAnswer()">{{changeAnswerConfirm}}</button>
+    </div>
+  </div>
+</div>
+
+<!-- Raise hand: optional note for the teacher -->
+<div class="overlay" id="handModal" style="display:none">
+  <div class="modal">
+    <h2>&#9995; {{handNoteTitle}}</h2>
+    <textarea id="handNoteInput" class="essay-text" rows="2" maxlength="200" dir="auto" placeholder="{{handNotePlaceholder}}"></textarea>
+    <div class="modal-actions" style="margin-top:12px">
+      <button type="button" class="btn-cancel" onclick="closeModal('handModal')">{{changeAnswerCancel}}</button>
+      <button type="button" class="btn-confirm" onclick="sendRaiseHand()">{{handSend}}</button>
+    </div>
+  </div>
+</div>
+
+<!-- Blocked modal -->
+<div class="overlay" id="blockedModal" style="display:none">
+  <div class="modal">
+    <h2 style="color:#e94560">&#128683; {{blockedTitle}}</h2>
+    <p id="blockedReason">{{blockedReason}}</p>
+  </div>
+</div>
+
+<!-- Result overlay: the answers were received, then (when the teacher allows) questions & corrections -->
+<div class="overlay" id="resultOverlay" style="display:none">
+  <div class="modal" style="max-width:760px;width:100%;box-sizing:border-box;padding:16px;max-height:100dvh;overflow-y:auto">
+    <div id="resultReceivedStep" style="text-align:center">
+      <h2>{{resultTitle}}</h2>
+      <p class="pending-note" id="receivedNote">{{receivedNote}}</p>
+      <p>{{resultClose}}</p>
+      <button type="button" class="btn-view-corrections" id="viewCorrectionsBtn" style="display:none">{{viewQuestionsCorrections}}</button>
+    </div>
+    <div id="resultCorrectionsStep" class="corrections-step" style="display:none">
+      <div class="corrections-step-header">
+        <button type="button" class="btn-back-corrections" id="backToCertificateBtn">{{backToCertificate}}</button>
+        <h2 id="correctionsHeading">{{correctionsPageTitle}}</h2>
+      </div>
+      <div id="answerReviewHost"></div>
+    </div>
+  </div>
+</div>
+
+<script>window.EXAM_L10N = {{examL10nJson}};</script>
+<script>
+  // Kiosk entry: the Family app opens `/exam?s=<token>` with a session it logged
+  // in itself. Store it as the page's own token and drop it from the address.
+  const ENTRY_TOKEN = new URLSearchParams(location.search).get('s') || '';
+  if (ENTRY_TOKEN) {
+    try {
+      localStorage.setItem('examToken', ENTRY_TOKEN);
+      sessionStorage.setItem('examKiosk', '1');
+    } catch (e) { /* storage blocked: ENTRY_TOKEN below still works */ }
+    history.replaceState(null, '', location.pathname);
+  }
+  let KIOSK = !!ENTRY_TOKEN;
+  try { KIOSK = KIOSK || sessionStorage.getItem('examKiosk') === '1'; } catch (e) {}
+  const TOKEN = ENTRY_TOKEN || localStorage.getItem('examToken');
+  const E = window.EXAM_L10N || {};
+
+  // The attempt is final (submitted, time up, blocked, or the teacher ended the
+  // exam): a kiosk leaves for /done so the Family app can close the window. The
+  // reason says why; the first reason that is set wins, except a block.
+  let finalReason = null;
+  function goDone(reason, force) {
+    if (!KIOSK || !TOKEN) return false;
+    var r = force ? reason : (finalReason || reason);
+    window.location.replace('/done?s=' + encodeURIComponent(TOKEN) + '&reason=' + r);
+    return true;
+  }
+  const STUDENT_NAME = localStorage.getItem('studentName') || 'Student';
+
+  if (!TOKEN) { window.location.href = '/'; }
+
+  history.pushState({ exam: true }, '', location.href);
+
+  let examData = null;
+  let currentIndex = 0;
+  let answers = {};
+  let timerInterval = null;
+  let _syncedRemaining = 0;
+  let _syncedAt = 0;
+  let tabSwitches = [];
+  let heartbeatInterval = null;
+  let tabSwitchCount = 0;
+  let submitted = false;
+  let lastMessageId = 0;
+  let lastTimeVersion = null;
+  // Answers not yet confirmed by the server: questionId -> option.
+  const pendingAnswers = {};
+  let flushing = false;
+  let flushRetryTimer = null;
+  let savedStatusTimer = null;
+  const ANSWERS_KEY = 'examAnswers_' + TOKEN;
+  let pendingChangeAnswer = null; // { qIndex, optIndex } when confirming change
+  // Essay questions: photo ids the server confirmed, per question.
+  let answerPhotos = {};
+  // Photos waiting to upload (kept in memory, retried until sent).
+  const photoQueue = [];
+  let photoUploading = false;
+  const textSaveTimers = {};
+  let lastServerTimerApplyMs = 0;
+  let lastHeartbeatWasPaused = null;
+  let lastAnswerReviewItems = null;
+  let correctionsPollTimer = null;
+  // Waiting for queued photos before the submit.
+  let submitting = false;
+  // The teacher ended the exam (heartbeat said `finished`).
+  let examEnded = false;
+  // Photos waiting to upload survive a reload when they fit in storage.
+  const PHOTOS_KEY = 'examPhotoQueue_' + TOKEN;
+
+  // ── Anti-cheat: Page Visibility API (BL-10) ─────────────────────────────
+  // Tells the teacher at once that the student left or came back.
+  function reportPresence(away, extra) {
+    try {
+      var payload = { away: away, tabSwitchCount: tabSwitchCount };
+      if (extra) Object.keys(extra).forEach(function(k) { payload[k] = extra[k]; });
+      fetch('/api/presence', {
+        method: 'POST',
+        keepalive: true,
+        headers: { 'Authorization': 'Bearer ' + TOKEN, 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }).catch(function() {});
+    } catch (e) {}
+  }
+
+  // One departure counts once, however many ways it is seen (the page
+  // hidden, the app paused, split-screen): a flag per departure, cleared when
+  // the student is back.
+  let awayNow = false;
+  function markAway(kind) {
+    if (awayNow || submitted || !examData) return;
+    awayNow = true;
+    tabSwitchCount++;
+    tabSwitches.push({ timestamp: new Date().toISOString(), event: kind || 'hidden' });
+    reportPresence(true);
+  }
+  function markBack() {
+    if (!awayNow) return;
+    awayNow = false;
+    if (!submitted && examData) reportPresence(false);
+  }
+
+  // Photographing an essay solution opens the camera, which hides the page:
+  // that is not leaving the exam. Set when the photo button is tapped (and by
+  // the exam app before it opens the camera); a camera trip longer than two
+  // minutes still counts.
+  const CAPTURE_LIMIT_MS = 120000;
+  let captureStartedAt = 0;
+  let hiddenDuringCapture = false;
+  function beginCapture() { captureStartedAt = Date.now(); }
+  function capturing() {
+    return captureStartedAt > 0 && Date.now() - captureStartedAt < CAPTURE_LIMIT_MS;
+  }
+
+  document.addEventListener('visibilitychange', function() {
+    if (document.hidden) {
+      if (capturing()) { hiddenDuringCapture = true; return; }
+      markAway('hidden');
+    } else {
+      if (hiddenDuringCapture) {
+        hiddenDuringCapture = false;
+        var tooLong = Date.now() - captureStartedAt >= CAPTURE_LIMIT_MS;
+        captureStartedAt = 0;
+        if (tooLong) { markAway('camera_too_long'); markBack(); }
+        return;
+      }
+      captureStartedAt = 0;
+      markBack();
+    }
+  });
+
+  // Hooks for the exam app (Android WebView): it reports leaving the app or
+  // opening split-screen, which the page itself cannot see, and asks whether
+  // the exam is over before letting the student out.
+  window.examAppLeft = function(kind) { markAway(kind || 'app_left'); };
+  window.examAppBack = function() { markBack(); };
+  window.examAppCapture = function(on) {
+    if (on) { beginCapture(); } else if (!hiddenDuringCapture) { captureStartedAt = 0; }
+  };
+  // Pinning and split screen as the exam app sees them. Kept until the
+  // questions are on screen (the app reports as soon as the page opens,
+  // before the exam has loaded or while it waits for the teacher).
+  let appPinned = null;
+  let appSplit = false;
+  function applyAppState() {
+    if (submitted || !examData) return;
+    if (appPinned !== null) reportPresence(awayNow, { pinned: appPinned });
+    if (appSplit) markAway('split_screen');
+  }
+  window.examAppPinned = function(pinned) { appPinned = !!pinned; applyAppState(); };
+  window.examAppSplit = function(on) {
+    appSplit = !!on;
+    if (appSplit) applyAppState(); else markBack();
+  };
+  window.examAppStatus = function() {
+    return JSON.stringify({ inExam: !!examData && !submitted, submitted: !!submitted });
+  };
+
+  // Disable right-click
+  document.addEventListener('contextmenu', e => e.preventDefault());
+  // Disable copy
+  document.addEventListener('copy', e => e.preventDefault());
+  document.addEventListener('cut', e => e.preventDefault());
+
+  // ── Anti-cheat: No back navigation (history + beforeunload) ─────────────
+  window.addEventListener('popstate', function() {
+    history.pushState({ exam: true }, '', location.href);
+    const toast = document.createElement('div');
+    toast.style.cssText = `
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      background: #dc2626; color: white; padding: 20px 30px; border-radius: 8px;
+      font-size: 16px; font-weight: bold; z-index: 10000; box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+    `;
+    toast.textContent = E.noBackNavigation || 'You cannot leave the exam. Stay on this page.';
+    document.body.appendChild(toast);
+    setTimeout(function() { toast.remove(); }, 3000);
+  });
+  window.addEventListener('beforeunload', function(e) {
+    if (examData && !submitted) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
+
+  // ── Anti-cheat: Screenshot Detection (partial) ──────────────────────────
+  let screenshotAttempts = 0;
+  document.addEventListener('keydown', function(e) {
+    // Escape closes the image zoom. Checked before the screenshot shortcuts so
+    // it stays available on a keyboard-driven desktop browser.
+    if (e.key === 'Escape') {
+      var zoom = document.getElementById('imageZoomOverlay');
+      if (zoom && zoom.classList.contains('open')) {
+        closeImageZoom();
+        e.preventDefault();
+        return false;
+      }
+    }
+
+    // Detect common screenshot shortcuts
+    const isPrintScreen = e.key === 'PrintScreen';
+    const isWinSnip = (e.metaKey || e.ctrlKey) && e.shiftKey && e.key === 'S';
+    const isMacScreenshot = e.metaKey && e.shiftKey && ['3', '4', '5'].includes(e.key);
+    
+    if (isPrintScreen || isWinSnip || isMacScreenshot) {
+      screenshotAttempts++;
+      tabSwitches.push({ 
+        timestamp: new Date().toISOString(), 
+        event: 'screenshot_attempt',
+        method: isPrintScreen ? 'PrintScreen' : (isWinSnip ? 'Win+Shift+S' : 'Mac screenshot')
+      });
+      
+      // Show warning
+      showScreenshotWarning();
+      
+      // Try to prevent (won't work on all browsers/OS)
+      e.preventDefault();
+      e.stopPropagation();
+      return false;
+    }
+  });
+
+  function showScreenshotWarning() {
+    const warning = document.createElement('div');
+    warning.style.cssText = `
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      background: #dc2626; color: white; padding: 20px 30px; border-radius: 8px;
+      font-size: 16px; font-weight: bold; z-index: 10000; box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+    `;
+    warning.innerHTML = '⚠️ ' + (E.screenshotWarning || 'Screenshot detected! This action has been logged.');
+    document.body.appendChild(warning);
+    setTimeout(() => warning.remove(), 3000);
+  }
+
+  // Add watermark overlay
+  function addWatermark(data) {
+    const watermark = document.createElement('div');
+    watermark.id = 'watermark';
+    watermark.style.cssText = `
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      pointer-events: none; z-index: 9999; user-select: none;
+      background-image: repeating-linear-gradient(
+        45deg,
+        transparent,
+        transparent 200px,
+        rgba(255,255,255,0.03) 200px,
+        rgba(255,255,255,0.03) 400px
+      );
+    `;
+    
+    // Add student name + timestamp watermarks at multiple positions
+    const positions = [
+      { top: '10%', left: '10%' },
+      { top: '10%', right: '10%' },
+      { bottom: '10%', left: '10%' },
+      { bottom: '10%', right: '10%' },
+      { top: '50%', left: '50%', transform: 'translate(-50%, -50%)' }
+    ];
+    
+    const textValue = `${data.studentName} • ${data.studentId} • ${data.seed}`;
+
+    positions.forEach(pos => {
+      const text = document.createElement('div');
+      text.style.cssText = `
+        position: absolute;
+        color: rgba(233, 69, 96, 0.15);
+        font-size: 14px;
+        font-weight: bold;
+        transform: rotate(-45deg);
+        white-space: nowrap;
+        user-select: none;
+      `;
+      Object.assign(text.style, pos);
+      text.textContent = textValue;
+      watermark.appendChild(text);
+    });
+
+    document.body.appendChild(watermark);
+  }
+
+  // ── Load exam ────────────────────────────────────────────────────────────
+  async function loadExam() {
+    try {
+      const res = await fetch('/api/exam-data', {
+        headers: { 'Authorization': 'Bearer ' + TOKEN }
+      });
+      if (res.status === 401) { window.location.href = '/'; return; }
+      if (res.status === 403) {
+        const d = await res.json();
+        if (d.alreadySubmitted) {
+          if (goDone('submitted')) return;
+          // A refresh after submitting: bring the certificate back.
+          if (await showStoredResult()) return;
+          document.getElementById('mainContent').innerHTML =
+            '<div style="text-align:center;padding:8px;color:#f59e0b">' +
+            (E.alreadySubmittedMsg || 'You have already submitted this exam. You cannot enter again. You may close this window.') +
+            '</div>';
+          document.getElementById('examTitle').textContent = 'Exam — ' + STUDENT_NAME;
+          return;
+        }
+        showBlocked(d.blockedReason || E.blockedByAdmin);
+        return;
+      }
+      if (!res.ok) {
+        var msg = E.failedToLoad || 'Failed to load exam. Please refresh.';
+        
+        document.getElementById('mainContent').innerHTML =
+          '<div style="text-align:center;padding:8px;color:#e94560">' + msg + '</div>';
+        return;
+      }
+      const raw = await res.json();
+
+      if (raw && raw.waiting) {
+        document.getElementById('examTitle').textContent =
+          (raw.examTitle || 'Exam') + ' — ' + STUDENT_NAME;
+        var hint = document.getElementById('waitingHint');
+        if (raw.pendingApproval) {
+          document.getElementById('waitingTitle').textContent = E.approvalTitle || '';
+          document.getElementById('waitingMsg').textContent = E.approvalMsg || '';
+          hint.textContent = raw.androidBrowser ? (E.getTheAppHint || '') : '';
+          hint.style.display = raw.androidBrowser ? 'block' : 'none';
+        } else {
+          document.getElementById('waitingTitle').textContent = E.waitingForTeacherTitle || '';
+          document.getElementById('waitingMsg').textContent = E.waitingForTeacherMsg || '';
+          hint.style.display = 'none';
+        }
+        showWaitingForTeacher();
+        return;
+      }
+
+      hideWaitingForTeacher();
+      examData = raw;
+
+      if (!examData.questions || examData.questions.length === 0) {
+        document.getElementById('mainContent').innerHTML =
+          '<div style="text-align:center;padding:8px;color:#f59e0b">' +
+          (E.noQuestionsInExam || 'This exam has no questions yet. Please ask the teacher to add questions.') +
+          '</div>';
+        document.getElementById('examTitle').textContent = (examData.examTitle || 'Exam') + ' — ' + STUDENT_NAME;
+        return;
+      }
+
+      // Restore saved answers, plus any this page kept but never got through.
+      answers = examData.savedAnswers || {};
+      answerPhotos = examData.savedPhotos || {};
+      restorePhotoQueue();
+      var kept = readKeptAnswers();
+      Object.keys(kept).forEach(function(qid) {
+        if (answers[qid] !== kept[qid]) {
+          answers[qid] = kept[qid];
+          pendingAnswers[qid] = kept[qid];
+        }
+      });
+      if (Object.keys(pendingAnswers).length) flushAnswers();
+      if (photoQueue.length) uploadPhotos();
+      applyServerTime(examData.durationSeconds);
+
+      document.getElementById('examTitle').textContent = examData.examTitle + ' — ' + STUDENT_NAME;
+      renderNavBar();
+      renderQuestion(currentIndex);
+      startTimer();
+      startHeartbeat();
+      applyAppState();
+      
+      // Immediately sync timer with server to ensure accuracy
+      syncTimerNow();
+      
+      // Add watermark to deter screenshots
+      addWatermark(examData.watermark || { studentName: STUDENT_NAME, studentId: 'unknown', seed: 'watermark' });
+
+      if (examData.isPaused) showPaused();
+      lastHeartbeatWasPaused = !!examData.isPaused;
+
+      history.pushState({ exam: true }, '', location.href);
+    } catch (e) {
+      document.getElementById('mainContent').innerHTML =
+        '<div style="text-align:center;padding:8px;color:#e94560">' + (E.failedToLoad || 'Failed to load exam. Please refresh.') + '</div>';
+    }
+  }
+
+  // ── Timer ────────────────────────────────────────────────────────────────
+  function getRemainingSeconds() {
+    const elapsed = Math.round((Date.now() - _syncedAt) / 1000);
+    return Math.max(0, _syncedRemaining - elapsed);
+  }
+
+  function applyServerTime(seconds) {
+    _syncedRemaining = seconds;
+    _syncedAt = Date.now();
+    lastServerTimerApplyMs = Date.now();
+    updateTimerDisplay();
+  }
+
+  function startTimer() {
+    if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+    updateTimerDisplay();
+    timerInterval = setInterval(function() {
+      const r = getRemainingSeconds();
+      updateTimerDisplay();
+      if (r <= 0 && !submitted) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+        timeUpCheck();
+      }
+    }, 1000);
+  }
+
+  // At zero, ask the server first: the teacher may have just added time.
+  async function timeUpCheck() {
+    try {
+      const res = await fetch('/api/heartbeat', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + TOKEN, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tabSwitchCount: tabSwitchCount, lastMessageId: lastMessageId, away: document.hidden })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (!data.reviewMode && data.examStatus !== 'finished' &&
+            data.remainingSeconds > 0) {
+          applyServerTime(data.remainingSeconds);
+          lastTimeVersion = data.timeVersion;
+          startTimer();
+          return;
+        }
+      }
+    } catch (e) { /* offline: the clock on this page decides */ }
+    autoSubmit(true);
+  }
+
+  function showTimeAdded(seconds) {
+    var minutes = Math.max(1, Math.round(seconds / 60));
+    var t = document.createElement('div');
+    t.className = 'time-toast';
+    t.textContent = (E.timeAdded || 'Time added: {minutes} min').replace('{minutes}', minutes);
+    document.body.appendChild(t);
+    setTimeout(function() { t.remove(); }, 4000);
+  }
+
+  function showTeacherMessages(list) {
+    if (!list || !list.length) return;
+    var last = list[list.length - 1];
+    lastMessageId = Math.max(lastMessageId, last.id);
+    document.getElementById('teacherMsgTitle').textContent = E.teacherMessage || 'Message from the teacher';
+    document.getElementById('teacherMsgText').textContent =
+      list.map(function(m) { return m.text; }).join('\n');
+    document.getElementById('teacherMsgOk').textContent = E.ok || 'OK';
+    document.getElementById('teacherMsg').style.display = '';
+    if (navigator.vibrate) { try { navigator.vibrate(200); } catch (e) {} }
+  }
+
+  function dismissTeacherMsg() {
+    document.getElementById('teacherMsg').style.display = 'none';
+  }
+
+  // "Raise hand": tells the teacher (alert on their phone); the page shows
+  // when the teacher answered.
+  function showHandNote(text) {
+    var el = document.getElementById('saveStatus');
+    if (!el) return;
+    el.className = 'save-status saved';
+    el.textContent = text;
+    setTimeout(function() { el.className = 'save-status'; }, 4000);
+  }
+
+  // Asks for an optional note first ("what do you need?").
+  function raiseHand() {
+    if (submitted || !examData) return;
+    document.getElementById('handNoteInput').value = '';
+    document.getElementById('handModal').style.display = 'flex';
+  }
+
+  async function sendRaiseHand() {
+    closeModal('handModal');
+    if (submitted || !examData) return;
+    var note = document.getElementById('handNoteInput').value.trim().slice(0, 200);
+    var btn = document.getElementById('handBtn');
+    try {
+      var res = await fetch('/api/raise-hand', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + TOKEN, 'Content-Type': 'application/json' },
+        body: JSON.stringify(note ? { note: note } : {})
+      });
+      if (res.ok) {
+        if (btn) btn.classList.add('raised');
+        showHandNote('✋ ' + (E.handRaised || 'The teacher was told'));
+      }
+    } catch (e) {
+      showHandNote(E.saveOffline || 'Connection lost');
+    }
+  }
+
+  // The raised hand as the server has it, so the button survives a reload.
+  function applyHandState(data) {
+    var btn = document.getElementById('handBtn');
+    if (btn && data) btn.classList.toggle('raised', !!data.handRaised);
+  }
+
+  function onHandAnswered() {
+    var btn = document.getElementById('handBtn');
+    if (btn) btn.classList.remove('raised');
+    showHandNote('✓ ' + (E.handAnswered || 'The teacher saw your request and is coming'));
+    if (navigator.vibrate) { try { navigator.vibrate(150); } catch (e) {} }
+  }
+
+  function updateTimerDisplay() {
+    const r = getRemainingSeconds();
+    const m = Math.floor(r / 60).toString().padStart(2, '0');
+    const s = (r % 60).toString().padStart(2, '0');
+    const el = document.getElementById('timer');
+    el.textContent = m + ':' + s;
+    el.className = 'timer';
+    if (r < 60) el.classList.add('critical');
+    else if (r < 300) el.classList.add('warning');
+  }
+
+  // ── Sync timer immediately ───────────────────────────────────────────────
+  async function syncTimerNow() {
+    try {
+      const res = await fetch('/api/heartbeat', {
+        method: 'POST',
+        headers: {
+          'Authorization': 'Bearer ' + TOKEN,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ tabSwitch: false })
+      });
+      const data = await res.json();
+      if (data.remainingSeconds !== undefined) {
+        applyServerTime(data.remainingSeconds);
+      }
+      if (data.timeVersion !== undefined) lastTimeVersion = data.timeVersion;
+      showTeacherMessages(data.messages);
+      applyHandState(data);
+      if (data.handAnswered) onHandAnswered();
+    } catch (e) { /* ignore errors during sync */ }
+  }
+
+  // ── Heartbeat (BL-10 tab switch reporting) ───────────────────────────────
+  function startHeartbeat() {
+    heartbeatInterval = setInterval(async function() {
+      try {
+        const res = await fetch('/api/heartbeat', {
+          method: 'POST',
+          headers: {
+            'Authorization': 'Bearer ' + TOKEN,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ tabSwitchCount: tabSwitchCount, lastMessageId: lastMessageId })
+        });
+        if (res.status === 401) { localStorage.removeItem('examToken'); localStorage.removeItem('studentName'); window.location.href = '/'; return; }
+        const data = await res.json();
+        showTeacherMessages(data.messages);
+        applyHandState(data);
+        if (data.handAnswered) onHandAnswered();
+        if (Object.keys(pendingAnswers).length) flushAnswers();
+
+        if (data.blocked) { showBlocked(data.blockedReason || E.blockedByAdmin || 'You have been blocked.'); return; }
+        if (data.forceSubmitted) { if (!finalReason) finalReason = 'submitted'; if (!submitted) autoSubmit(true); return; }
+        // Time is up and the teacher has left the server open for review.
+        // Force-submit once, which lands the student on the certificate with
+        // the wrong-answers button; answering is refused server-side from here.
+        if (data.reviewMode) {
+          applyServerTime(0);
+          if (!submitted) autoSubmit(true);
+          return;
+        }
+        if (data.examStatus === 'finished') {
+          // The teacher ended the exam: say so, and send the final submit
+          // (which shows the result) before the server closes.
+          if (!finalReason) finalReason = 'ended';
+          if (!examEnded) {
+            examEnded = true;
+            showHandNote(E.examEndedSaved || 'The exam has ended.');
+          }
+          if (data.remainingSeconds !== undefined) {
+            applyServerTime(data.remainingSeconds);
+          }
+          if (!submitted) autoSubmit(true);
+          return;
+        }
+        const pauseChanged = lastHeartbeatWasPaused !== data.isPaused;
+        if (pauseChanged) {
+          if (data.isPaused) { showPaused(); } else { hidePaused(); }
+        }
+        lastHeartbeatWasPaused = data.isPaused;
+
+        // The teacher added time or paused/resumed: take the server's clock now
+        // (it used to arrive up to a minute late, after an auto-submit).
+        const timeChanged = lastTimeVersion !== null &&
+          data.timeVersion !== undefined && data.timeVersion !== lastTimeVersion;
+        if (data.timeVersion !== undefined) lastTimeVersion = data.timeVersion;
+        if (timeChanged && data.remainingSeconds !== undefined) {
+          const before = getRemainingSeconds();
+          applyServerTime(data.remainingSeconds);
+          if (data.remainingSeconds - before > 30) showTimeAdded(data.remainingSeconds - before);
+          if (!timerInterval && !submitted) startTimer();
+        } else if (data.remainingSeconds !== undefined) {
+          if (pauseChanged) {
+            applyServerTime(data.remainingSeconds);
+          } else if (data.isPaused) {
+            applyServerTime(data.remainingSeconds);
+          } else {
+            const elapsed = Date.now() - lastServerTimerApplyMs;
+            if (elapsed >= 60000) {
+              applyServerTime(data.remainingSeconds);
+            }
+          }
+        }
+      } catch (e) { /* ignore network errors */ }
+    }, 5000);
+  }
+
+  // ── Render ────────────────────────────────────────────────────────────────
+  function renderNavBar() {
+    const nb = document.getElementById('navBar');
+    nb.innerHTML = '';
+    examData.questions.forEach(function(q, i) {
+      const btn = document.createElement('button');
+      btn.className = 'q-btn' +
+        (isAnswered(q) ? ' answered' : '') +
+        (i === currentIndex ? ' current' : '');
+      btn.textContent = i + 1;
+      btn.onclick = function() { navigateTo(i); };
+      nb.appendChild(btn);
+    });
+
+    const pt = document.getElementById('progressText');
+    const answered = examData.questions.filter(isAnswered).length;
+    pt.textContent = answered + ' / ' + examData.questions.length + ' ' + (E.answered || 'answered');
+  }
+
+  function renderQuestion(index) {
+    const q = examData.questions[index];
+    const sel = answers[q.id];
+
+    // Navigation lives in the pinned top bar, not in the scrolling card, so a
+    // tall question image can never push Previous/Next out of reach.
+    let nav = '';
+    // In Arabic "previous" is to the right, so the arrows flip.
+    const rtl = document.documentElement.dir === 'rtl';
+    const backArrow = rtl ? '&#8594;' : '&#8592;';
+    const fwdArrow = rtl ? '&#8592;' : '&#8594;';
+    if (examData.allowBack) {
+      nav += '<button class="btn btn-prev" onclick="navigateTo(' + (index-1) + ')" ' +
+        (index === 0 ? 'disabled' : '') + '>' + backArrow + ' ' + (E.previous || 'Previous') + '</button>';
+    }
+    if (index < examData.questions.length - 1) {
+      nav += '<button class="btn btn-next" onclick="navigateTo(' + (index+1) + ')">' + (E.next || 'Next') + ' ' + fwdArrow + '</button>';
+    } else {
+      nav += '<button class="btn btn-submit" onclick="showSubmitModal()">' + (E.submitExamBtn || 'Submit Exam') + ' &#10003;</button>';
+    }
+    document.getElementById('qToolbar').innerHTML = nav;
+
+    let html = '<div class="question-card">';
+    html += '<div class="q-number">' + (E.questionOf || 'Question') + ' ' + (index + 1) + ' ' + (E.of || 'of') + ' ' + examData.questions.length;
+    html += ' &nbsp;•&nbsp; ' + q.marks + ' ' + (q.marks !== 1 ? (E.marks || 'marks') : (E.mark || 'mark')) + '</div>';
+    if (q.questionText) {
+      html += '<div class="q-text">' + escapeHtml(q.questionText) + '</div>';
+    }
+    if (q.hasImage) {
+      // The current question's image is always on-screen, so do NOT lazy-load
+      // it — lazy loading stalls inside some Android WebViews when the element
+      // is injected via innerHTML. onerror retries transient failures so a
+      // dropped request doesn't leave a permanently broken image.
+      var qImgUrl = '/api/question-image/' + encodeURIComponent(q.id) + '?t=' + encodeURIComponent(TOKEN);
+      html += '<img class="q-image" decoding="async" alt="Question image" data-src="' + qImgUrl + '" src="' + qImgUrl + '" onerror="retryQuestionImage(this)" onclick="openImageZoom(this)">';
+    }
+
+    if (q.type === 'numeric') {
+      // A number, graded automatically.
+      html += '<div class="answer-input-wrap"><input class="numeric-answer" id="textAnswer" ' +
+        'inputmode="decimal" autocomplete="off" dir="ltr" placeholder="' +
+        escapeHtml(E.numericPlaceholder || 'Type your answer') + '" value="' +
+        escapeHtml(typeof sel === 'string' ? sel : '') +
+        '" oninput="onTextAnswer(' + index + ', this.value)"></div>';
+    } else if (q.type === 'essay') {
+      // A worked problem: photos of the written solution and/or typed working.
+      const photos = answerPhotos[q.id] || [];
+      const queued = photoQueue.filter(function(p) { return p.qid === q.id; }).length;
+      html += '<div class="essay-box">';
+      html += '<div class="essay-photos">';
+      photos.forEach(function(pid) {
+        const url = '/api/answer-photo/' + encodeURIComponent(pid) + '?t=' + encodeURIComponent(TOKEN);
+        html += '<div class="essay-photo"><img src="' + url + '" onclick="openImageZoom(this)">' +
+          '<button type="button" class="essay-photo-remove" data-pid="' + escapeHtml(pid) +
+          '" onclick="removeAnswerPhoto(' + index + ', this.dataset.pid)">' +
+          escapeHtml(E.essayRemovePhoto || 'Remove') + '</button></div>';
+      });
+      for (var k = 0; k < queued; k++) {
+        html += '<div class="essay-photo pending">' + escapeHtml(E.essayUploading || 'Uploading…') + '</div>';
+      }
+      html += '</div>';
+      if (photos.length + queued < 3) {
+        html += '<label class="btn essay-add-photo" onclick="beginCapture()">' + escapeHtml(E.essayAddPhoto || 'Add photo') +
+          '<input type="file" accept="image/*" capture="environment" hidden onclick="beginCapture()" onchange="onPhotoChosen(' + index + ', this)"></label>';
+      }
+      html += '<div class="essay-hint">' + escapeHtml(E.essayPhotosHint || '') + '</div>';
+      html += '<textarea class="essay-text" id="textAnswer" rows="4" dir="auto" placeholder="' +
+        escapeHtml(E.essayTypeHere || '') + '" oninput="onTextAnswer(' + index + ', this.value)">' +
+        escapeHtml(typeof sel === 'string' ? sel : '') + '</textarea>';
+      html += '</div>';
+    } else {
+      html += '<div class="options' + (q.choicesInImage ? ' letters' : '') + '">';
+      q.options.forEach(function(opt, i) {
+        const isSelected = sel === i;
+        html += '<div class="option' + (isSelected ? ' selected' : '') +
+          '" onclick="selectOption(' + index + ',' + i + ')">';
+        html += '<div class="option-text">' + escapeHtml(opt) + '</div>';
+        html += '</div>';
+      });
+      html += '</div>';
+    }
+    html += '</div>';
+
+    document.getElementById('mainContent').innerHTML = html;
+    renderNavBar();
+
+    // Prefetch the next question's image so navigation feels instant.
+    // Browser obeys the immutable Cache-Control on /api/question-image/* so
+    // the prefetched response is reused on click.
+    var nextQ = examData.questions[index + 1];
+    if (nextQ && nextQ.hasImage) {
+      var preImg = new Image();
+      preImg.src = '/api/question-image/' + encodeURIComponent(nextQ.id) + '?t=' + encodeURIComponent(TOKEN);
+    }
+  }
+
+  function escapeHtml(str) {
+    if (str == null || str === '') return '';
+    // Also quotes: the result goes into attribute values too.
+    return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+      .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  }
+
+  // The height cap on wide screens can shrink a detailed diagram, so tapping a
+  // question image shows it full-size. Reuses the already-loaded URL, so this
+  // costs no extra request.
+  function openImageZoom(img) {
+    if (!img || !img.src) return;
+    var target = document.getElementById('imageZoomTarget');
+    target.src = img.src;
+    document.getElementById('imageZoomOverlay').classList.add('open');
+  }
+
+  function closeImageZoom() {
+    var overlay = document.getElementById('imageZoomOverlay');
+    overlay.classList.remove('open');
+    // Drop the source so a large image is not retained once closed.
+    document.getElementById('imageZoomTarget').removeAttribute('src');
+  }
+
+  // Retry a failed question image up to 3 times with a small backoff and a
+  // cache-busting param. Handles transient drops on the local hotspot so a
+  // single failed request doesn't leave the student with a broken image.
+  function retryQuestionImage(img) {
+    var tries = parseInt(img.getAttribute('data-retries') || '0', 10);
+    if (tries >= 3) return;
+    tries++;
+    img.setAttribute('data-retries', String(tries));
+    var base = img.getAttribute('data-src') || img.src;
+    setTimeout(function() {
+      img.src = base + '&r=' + tries;
+    }, 400 * tries);
+  }
+
+  function selectOption(qIndex, optIndex) {
+    const q = examData.questions[qIndex];
+    const current = answers[q.id];
+    const isChanging = current !== undefined && current !== null && current !== optIndex;
+    if (isChanging) {
+      pendingChangeAnswer = { qIndex: qIndex, optIndex: optIndex };
+      showChangeAnswerModal(qIndex, optIndex);
+      return;
+    }
+    answers[q.id] = optIndex;
+    renderQuestion(qIndex);
+    saveAnswer(q.id, optIndex);
+  }
+
+  function showChangeAnswerModal(qIndex, optIndex) {
+    // Options have no numbers on screen, so "change to 3?" meant nothing.
+    // Name the option itself (its letter when the choices are in the image).
+    const q = examData.questions[qIndex] || {};
+    const optText = (q.options && q.options[optIndex] != null)
+      ? String(q.options[optIndex]).trim() : '';
+    const optionNum = optText ? ('«' + optText + '»') : String(optIndex + 1);
+    const msgTemplate = E.changeAnswerModalMsg || 'Change your answer to {option}? Your previous choice will be replaced.';
+    document.getElementById('changeAnswerMsg').textContent = msgTemplate.replace('{option}', optionNum);
+    document.getElementById('changeAnswerModal').style.display = 'flex';
+  }
+
+  function confirmChangeAnswer() {
+    if (!pendingChangeAnswer) return;
+    const qIndex = pendingChangeAnswer.qIndex;
+    const optIndex = pendingChangeAnswer.optIndex;
+    const q = examData.questions[qIndex];
+    pendingChangeAnswer = null;
+    closeModal('changeAnswerModal');
+    answers[q.id] = optIndex;
+    renderQuestion(qIndex);
+    saveAnswer(q.id, optIndex);
+  }
+
+  function navigateTo(index) {
+    if (index < 0 || index >= examData.questions.length) return;
+    if (!examData.allowBack && index < currentIndex) return;
+    flushTypedAnswers();
+    currentIndex = index;
+    renderQuestion(index);
+  }
+
+  // Sends typed answers still waiting for the typing pause right away, in
+  // order, before the student moves on (the server refuses changes to an
+  // earlier question when going back is not allowed).
+  function flushTypedAnswers() {
+    Object.keys(textSaveTimers).forEach(function(qid) {
+      if (!textSaveTimers[qid]) return;
+      clearTimeout(textSaveTimers[qid]);
+      delete textSaveTimers[qid];
+      if (typeof answers[qid] === 'string') saveAnswer(qid, answers[qid]);
+    });
+  }
+
+  // ── Answers: kept on this phone until the server confirms them ──────────
+  // A dropped request on a busy hotspot used to lose the answer silently
+  // while the page showed it as answered.
+  function readKeptAnswers() {
+    try { return JSON.parse(localStorage.getItem(ANSWERS_KEY) || '{}') || {}; }
+    catch (e) { return {}; }
+  }
+
+  function keepAnswers() {
+    try { localStorage.setItem(ANSWERS_KEY, JSON.stringify(answers)); } catch (e) {}
+  }
+
+  function setSaveStatus(state) {
+    var el = document.getElementById('saveStatus');
+    if (!el) return;
+    clearTimeout(savedStatusTimer);
+    el.className = 'save-status ' + state;
+    el.textContent = state === 'saving' ? (E.saveSaving || 'Saving…')
+      : state === 'offline' ? (E.saveOffline || 'Connection lost — your answers are kept')
+      : state === 'saved' ? '✓ ' + (E.saveSaved || 'Answers saved') : '';
+    if (state === 'saved') {
+      savedStatusTimer = setTimeout(function() { el.className = 'save-status'; }, 1500);
+    }
+  }
+
+  function saveAnswer(questionId, selectedOption) {
+    pendingAnswers[questionId] = selectedOption;
+    keepAnswers();
+    flushAnswers();
+  }
+
+  function isAnswered(q) {
+    const v = answers[q.id];
+    if (typeof v === 'string') { if (v.trim() !== '') return true; }
+    else if (v !== undefined && v !== null) return true;
+    return (answerPhotos[q.id] || []).length > 0 ||
+      photoQueue.some(function(p) { return p.qid === q.id; });
+  }
+
+  // Typed answers save shortly after the student stops typing.
+  function onTextAnswer(qIndex, value) {
+    const q = examData.questions[qIndex];
+    if (!q) return;
+    answers[q.id] = value;
+    keepAnswers();
+    clearTimeout(textSaveTimers[q.id]);
+    textSaveTimers[q.id] = setTimeout(function() {
+      delete textSaveTimers[q.id];
+      saveAnswer(q.id, value);
+      renderNavBar();
+    }, 700);
+  }
+
+  function keepPhotoQueue() {
+    try {
+      if (photoQueue.length) localStorage.setItem(PHOTOS_KEY, JSON.stringify(photoQueue));
+      else localStorage.removeItem(PHOTOS_KEY);
+    } catch (e) { /* too big for storage: the page warns before leaving */ }
+  }
+
+  function restorePhotoQueue() {
+    try {
+      var kept = JSON.parse(localStorage.getItem(PHOTOS_KEY) || '[]');
+      if (Array.isArray(kept) && !photoQueue.length) {
+        kept.forEach(function(p) { if (p && p.qid && p.data) photoQueue.push(p); });
+      }
+    } catch (e) {}
+  }
+
+  // Shrinks a photo to about 300 KB (longest side 1600px, JPEG) before
+  // sending it over the hotspot.
+  function shrinkPhoto(file) {
+    return new Promise(function(resolve, reject) {
+      const reader = new FileReader();
+      reader.onerror = reject;
+      reader.onload = function() {
+        const img = new Image();
+        img.onerror = reject;
+        img.onload = function() {
+          const max = 1600;
+          const scale = Math.min(1, max / Math.max(img.width, img.height));
+          const c = document.createElement('canvas');
+          c.width = Math.round(img.width * scale);
+          c.height = Math.round(img.height * scale);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          resolve(c.toDataURL('image/jpeg', 0.72));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function onPhotoChosen(qIndex, input) {
+    const q = examData.questions[qIndex];
+    const file = input.files && input.files[0];
+    input.value = '';
+    if (!q || !file) return;
+    try {
+      const data = await shrinkPhoto(file);
+      photoQueue.push({ qid: q.id, data: data });
+      keepPhotoQueue();
+      renderQuestion(currentIndex);
+      uploadPhotos();
+    } catch (e) {}
+  }
+
+  async function uploadPhotos() {
+    if (photoUploading || submitted) return;
+    photoUploading = true;
+    let failed = false;
+    try {
+      while (photoQueue.length) {
+        const item = photoQueue[0];
+        let res = null;
+        setSaveStatus('saving');
+        try {
+          res = await fetch('/api/answer-photo', {
+            method: 'POST',
+            headers: { 'Authorization': 'Bearer ' + TOKEN, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ questionId: item.qid, data: item.data, mime: 'image/jpeg' })
+          });
+        } catch (e) { failed = true; break; }
+        if (res.ok) {
+          const d = await res.json();
+          (answerPhotos[item.qid] = answerPhotos[item.qid] || []).push(d.photoId);
+          photoQueue.shift();
+          keepPhotoQueue();
+        } else if (res.status === 400 || res.status === 403 || res.status === 413) {
+          photoQueue.shift(); // cannot succeed: too many, too big, or closed
+          keepPhotoQueue();
+        } else {
+          failed = true;
+          break;
+        }
+      }
+    } finally {
+      photoUploading = false;
+    }
+    if (examData && !submitted) renderQuestion(currentIndex);
+    if (failed) {
+      setSaveStatus('offline');
+      setTimeout(uploadPhotos, 3000);
+    } else {
+      setSaveStatus('saved');
+    }
+  }
+
+  async function removeAnswerPhoto(qIndex, photoId) {
+    const q = examData.questions[qIndex];
+    if (!q) return;
+    try {
+      const res = await fetch('/api/answer-photo/delete', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + TOKEN, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ questionId: q.id, photoId: photoId })
+      });
+      if (res.ok) {
+        answerPhotos[q.id] = (answerPhotos[q.id] || []).filter(function(p) { return p !== photoId; });
+        renderQuestion(currentIndex);
+      }
+    } catch (e) {}
+  }
+
+  async function flushAnswers() {
+    if (flushing || submitted) return;
+    flushing = true;
+    clearTimeout(flushRetryTimer);
+    var failed = false;
+    try {
+      // One at a time, in order, so a newer choice is never overtaken.
+      while (Object.keys(pendingAnswers).length && !submitted) {
+        var qid = Object.keys(pendingAnswers)[0];
+        var opt = pendingAnswers[qid];
+        setSaveStatus('saving');
+        var res;
+        try {
+          res = await fetch('/api/answer', {
+            method: 'POST',
+            headers: { 'Authorization': 'Bearer ' + TOKEN, 'Content-Type': 'application/json' },
+            body: JSON.stringify(typeof opt === 'string'
+              ? { questionId: qid, text: opt }
+              : { questionId: qid, selectedOption: opt })
+          });
+        } catch (e) { failed = true; break; }
+        if (res.ok || res.status === 400) {
+          // 400: not a valid answer for this exam; retrying cannot help.
+          if (pendingAnswers[qid] === opt) delete pendingAnswers[qid];
+        } else if (res.status === 401) {
+          window.location.href = '/';
+          return;
+        } else if (res.status === 403) {
+          // Blocked, submitted or time is up: the server will not take it
+          // here. It stays in `answers`, which the final submit carries (and
+          // the server takes once, just after time is up).
+          delete pendingAnswers[qid];
+          var why = {};
+          try { why = await res.json(); } catch (e) {}
+          if (why && why.timeUp && !submitted) { autoSubmit(true); }
+        } else {
+          failed = true; // paused (409) or a server error: try again shortly
+          break;
+        }
+      }
+    } finally {
+      flushing = false;
+    }
+    if (failed) {
+      setSaveStatus('offline');
+      flushRetryTimer = setTimeout(flushAnswers, 3000);
+    } else if (!Object.keys(pendingAnswers).length) {
+      setSaveStatus('saved');
+    }
+  }
+
+  // ── Submit ────────────────────────────────────────────────────────────────
+  function showSubmitModal() {
+    flushTypedAnswers();
+    // Same rule as the question buttons: a photo-only essay is answered, an
+    // emptied text box is not.
+    const answered = examData.questions.filter(isAnswered).length;
+    const total = examData.questions.length;
+    const unanswered = total - answered;
+    let msg = answered + ' ' + (E.of || 'of') + ' ' + total + ' ' + (E.questionsAnswered || 'questions answered.');
+    const submitMsgEl = document.getElementById('submitMsg');
+    if (unanswered > 0) {
+      msg = '⚠️ ' + (E.unanswered || 'You have') + ' ' + unanswered + ' ' + (E.unansweredSuffix || 'unanswered question(s).') + ' ' + msg;
+      submitMsgEl.style.color = '#dc2626';
+      submitMsgEl.style.fontWeight = '700';
+    } else {
+      submitMsgEl.style.color = '';
+      submitMsgEl.style.fontWeight = '';
+    }
+    submitMsgEl.textContent = msg;
+    const reviewBtn = document.getElementById('submitModalReviewBtn');
+    const continueBtn = document.getElementById('submitModalContinueBtn');
+    if (examData.allowBack) {
+      reviewBtn.style.display = '';
+      continueBtn.style.display = 'none';
+    } else {
+      reviewBtn.style.display = 'none';
+      continueBtn.style.display = '';
+    }
+    document.getElementById('submitModal').style.display = 'flex';
+  }
+
+  function closeModal(id) {
+    document.getElementById(id).style.display = 'none';
+  }
+
+  async function confirmSubmit() {
+    closeModal('submitModal');
+    await doSubmit();
+  }
+
+  async function autoSubmit(timeUp) {
+    if (submitted) return;
+    if (timeUp && !finalReason) finalReason = 'timed_out';
+    await doSubmit(timeUp);
+  }
+
+  let submitAttempts = 0;
+  let submitRetryTimer = null;
+
+  function sleep(ms) { return new Promise(function(r) { setTimeout(r, ms); }); }
+
+  // Submitting sends queued essay photos first: a photo still uploading used
+  // to be dropped. The student waits for them; only when time is up does the
+  // page stop waiting (after a short grace the server also allows).
+  async function doSubmit(timeUp) {
+    if (submitted || submitting) return;
+    submitting = true;
+    try {
+      flushTypedAnswers();
+      var giveUpAt = 0;
+      while (photoQueue.length) {
+        if ((timeUp || getRemainingSeconds() <= 0) && !giveUpAt) giveUpAt = Date.now() + 20000;
+        if (giveUpAt && Date.now() >= giveUpAt) break;
+        var st = document.getElementById('saveStatus');
+        if (st) {
+          st.className = 'save-status offline';
+          st.textContent = E.photosUploadingBeforeSubmit || 'Sending your photos first…';
+        }
+        if (!photoUploading) await uploadPhotos();
+        if (photoQueue.length) await sleep(1500);
+        if (submitted) return;
+      }
+    } finally {
+      submitting = false;
+    }
+    if (submitted) return;
+    submitted = true;
+    clearInterval(timerInterval);
+    clearInterval(heartbeatInterval);
+    clearTimeout(flushRetryTimer);
+    sendSubmit();
+  }
+
+  // Sends the submit, with every answer as a backup for any whose own save was
+  // lost. Retries until the server answers: the certificate is shown only for
+  // a real result (it used to show a "passed 0/0" certificate on any error).
+  async function sendSubmit() {
+    clearTimeout(submitRetryTimer);
+    submitAttempts++;
+    var res = null;
+    try {
+      res = await fetch('/api/submit', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + TOKEN, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          answers: answers,
+          tabSwitchCount: tabSwitchCount,
+          screenshotAttempts: screenshotAttempts
+        })
+      });
+    } catch (e) { res = null; }
+
+    if (res && res.ok) {
+      var data = null;
+      try { data = await res.json(); } catch (e) {}
+      if (data && data.submitted === true) {
+        try { localStorage.removeItem(ANSWERS_KEY); localStorage.removeItem(PHOTOS_KEY); } catch (e) {}
+        setSaveStatus('');
+        showResult(data);
+        return;
+      }
+    } else if (res && res.status === 401) {
+      showSubmitProblem(E.submitSessionGone || 'Your session was reset. Please ask the teacher.', false);
+      return;
+    } else if (res && res.status === 403) {
+      var d = {};
+      try { d = await res.json(); } catch (e) {}
+      showBlocked(d.blockedReason || E.blockedByAdmin);
+      return;
+    }
+    // The teacher ended the exam and closed the server: what reached it was
+    // saved there. Say so instead of retrying forever.
+    if (examEnded && !res && submitAttempts >= 3) {
+      showSubmitProblem(E.examEndedSaved || 'The exam has ended.', false);
+      return;
+    }
+    // Offline or a server error: keep trying, and let the student retry now.
+    showSubmitProblem(E.submitRetrying || 'Could not reach the teacher yet. Retrying…', true);
+    var delay = Math.min(15000, 2000 * submitAttempts);
+    submitRetryTimer = setTimeout(sendSubmit, delay);
+  }
+
+  function showSubmitProblem(message, canRetry) {
+    var main = document.getElementById('mainContent');
+    main.innerHTML = '';
+    var box = document.createElement('div');
+    box.style.cssText = 'text-align:center;padding:24px 12px;color:#f59e0b;font-weight:600';
+    box.textContent = message;
+    main.appendChild(box);
+    if (canRetry) {
+      var btn = document.createElement('button');
+      btn.className = 'btn btn-submit';
+      btn.style.marginTop = '12px';
+      btn.textContent = E.submitRetryBtn || 'Try again';
+      btn.onclick = function() { sendSubmit(); };
+      box.appendChild(document.createElement('br'));
+      box.appendChild(btn);
+    }
+  }
+
+  // After a refresh of a submitted exam: the server returns the stored
+  // result for a repeat submit, so the certificate comes back.
+  async function showStoredResult() {
+    try {
+      const res = await fetch('/api/submit', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + TOKEN, 'Content-Type': 'application/json' },
+        body: '{}'
+      });
+      if (!res.ok) return false;
+      const data = await res.json();
+      if (data.submitted !== true) return false;
+      submitted = true;
+      showResult(data);
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function buildAnswerReviewSection(items) {
+    var wrap = document.createElement('div');
+    wrap.className = 'answer-review';
+    var h3 = document.createElement('h3');
+    h3.textContent = E.wrongAnswersTitle || E.answerReviewTitle || 'Your incorrect answers';
+    wrap.appendChild(h3);
+    for (var i = 0; i < items.length; i++) {
+      var item = items[i];
+      var div = document.createElement('div');
+      div.className = 'answer-review-item';
+      // Arabic and English text each read in their own direction.
+      div.setAttribute('dir', 'auto');
+      var qn = document.createElement('div');
+      qn.className = 'answer-review-q';
+      qn.textContent = (E.questionOf || 'Question') + ' ' + (i + 1);
+      div.appendChild(qn);
+      if (item.questionText) {
+        var qt = document.createElement('div');
+        qt.className = 'answer-review-meta';
+        qt.style.color = '#94a3b8';
+        qt.textContent = item.questionText;
+        div.appendChild(qt);
+      }
+      if (item.hasImage && item.questionId) {
+        var img = document.createElement('img');
+        img.className = 'review-q-image';
+        img.alt = 'Question image';
+        img.decoding = 'async';
+        var rImgUrl = '/api/question-image/' + encodeURIComponent(item.questionId) + '?t=' + encodeURIComponent(TOKEN);
+        img.setAttribute('data-src', rImgUrl);
+        img.onerror = function() { retryQuestionImage(img); };
+        img.src = rImgUrl;
+        div.appendChild(img);
+      }
+      var meta = document.createElement('div');
+      meta.className = 'answer-review-meta';
+      var sel = item.selectedOption;
+      var parts = [];
+      if (item.marks != null) {
+        parts.push(String(item.marks) + ' ' + ((item.marks !== 1) ? (E.marks || 'marks') : (E.mark || 'mark')));
+      }
+      if (item.isCorrect) parts.push(E.correctAnswerLabel || '');
+      else if (sel == null || sel === undefined) parts.push(E.unansweredLabel || '');
+      else parts.push(E.yourAnswerLabel || '');
+      meta.textContent = parts.join(' · ');
+      div.appendChild(meta);
+      var opts = item.options || [];
+      for (var j = 0; j < opts.length; j++) {
+        var isCorrectOpt = j === item.correctOptionIndex || (item.extraCorrectOptionIndexes || []).indexOf(j) >= 0;
+        var isSel = sel === j;
+        var cls = 'option-review';
+        if (isCorrectOpt) cls += ' correct';
+        else if (isSel && !item.isCorrect) cls += ' wrong-selected';
+        else cls += ' neutral';
+        var opt = document.createElement('div');
+        opt.className = cls;
+        var txt = document.createElement('span');
+        var line = String(opts[j] || '');
+        if (isCorrectOpt) line += ' ' + (E.optionCorrectTag || '');
+        else if (isSel && !item.isCorrect) line += ' ' + (E.optionWrongTag || '');
+        txt.textContent = line;
+        opt.appendChild(txt);
+        div.appendChild(opt);
+      }
+      wrap.appendChild(div);
+    }
+    return wrap;
+  }
+
+  // The LAN server never shows a score: the grade is worked out by the server
+  // after the teacher approves it. The student sees "received", and the
+  // corrections when the teacher allows them.
+  function showResult(data) {
+    clearInterval(timerInterval);
+    clearInterval(heartbeatInterval);
+    if (goDone('submitted')) return;
+    var reviewHost = document.getElementById('answerReviewHost');
+    reviewHost.innerHTML = '';
+    delete reviewHost.dataset.correctionsSig;
+    document.getElementById('resultCorrectionsStep').style.display = 'none';
+    document.getElementById('resultReceivedStep').style.display = 'block';
+    lastAnswerReviewItems = (data && data.answerReview && data.answerReview.length > 0) ? data.answerReview : null;
+    document.getElementById('viewCorrectionsBtn').style.display = lastAnswerReviewItems ? '' : 'none';
+    startCorrectionsPoll();
+    document.getElementById('resultOverlay').style.display = 'flex';
+  }
+
+  document.getElementById('viewCorrectionsBtn').onclick = function() {
+    if (!lastAnswerReviewItems || !lastAnswerReviewItems.length) return;
+    var host = document.getElementById('answerReviewHost');
+    host.innerHTML = '';
+    var section = buildAnswerReviewSection(lastAnswerReviewItems);
+    section.classList.add('answer-review--page');
+    host.appendChild(section);
+    host.dataset.correctionsSig = correctionsSignature(lastAnswerReviewItems);
+    document.getElementById('correctionsHeading').textContent = E.correctionsPageTitle || '';
+    document.getElementById('resultReceivedStep').style.display = 'none';
+    document.getElementById('resultCorrectionsStep').style.display = 'block';
+  };
+  document.getElementById('backToCertificateBtn').onclick = function() {
+    document.getElementById('resultCorrectionsStep').style.display = 'none';
+    document.getElementById('resultReceivedStep').style.display = 'flex';
+  };
+
+  // Poll the server so the teacher enabling/disabling "show wrong answers"
+  // updates this student's certificate screen live (no refresh needed).
+  // Cheap identity for a corrections payload. The poll below runs every few
+  // seconds and almost always returns identical data; rebuilding the review
+  // DOM on an unchanged payload threw the student back to the top of the page
+  // mid-read, which made browsing the corrections impossible.
+  function correctionsSignature(items) {
+    if (!items || !items.length) return '';
+    var parts = [];
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i] || {};
+      parts.push([
+        it.questionId == null ? '' : it.questionId,
+        it.selectedOption == null ? '' : it.selectedOption,
+        it.correctOption == null ? '' : it.correctOption,
+        it.isCorrect ? 1 : 0
+      ].join(':'));
+    }
+    return parts.join('|');
+  }
+
+  function applyCorrectionsState(show, items) {
+    var vCorr = document.getElementById('viewCorrectionsBtn');
+    if (show && items && items.length) {
+      lastAnswerReviewItems = items;
+      vCorr.style.display = '';
+      // Only touch the DOM when the student is looking at it AND the content
+      // actually changed — otherwise leave it alone so scroll position holds.
+      if (document.getElementById('resultCorrectionsStep').style.display === 'block') {
+        var host = document.getElementById('answerReviewHost');
+        var sig = correctionsSignature(items);
+        if (host.dataset.correctionsSig !== sig || !host.firstChild) {
+          host.innerHTML = '';
+          var section = buildAnswerReviewSection(items);
+          section.classList.add('answer-review--page');
+          host.appendChild(section);
+          host.dataset.correctionsSig = sig;
+        }
+      }
+    } else {
+      lastAnswerReviewItems = null;
+      vCorr.style.display = 'none';
+      // Disabled mid-view: kick the student back to the certificate.
+      if (document.getElementById('resultCorrectionsStep').style.display === 'block') {
+        var closedHost = document.getElementById('answerReviewHost');
+        closedHost.innerHTML = '';
+        delete closedHost.dataset.correctionsSig;
+        document.getElementById('resultCorrectionsStep').style.display = 'none';
+        document.getElementById('resultReceivedStep').style.display = 'flex';
+      }
+    }
+  }
+
+  function startCorrectionsPoll() {
+    if (correctionsPollTimer) return;
+    correctionsPollTimer = setInterval(async function() {
+      try {
+        const res = await fetch('/api/my-corrections', {
+          method: 'GET',
+          headers: { 'Authorization': 'Bearer ' + TOKEN }
+        });
+        if (res.status === 401) { return; }
+        const data = await res.json();
+        applyCorrectionsState(data.showWrongAnswers === true, data.answerReview);
+      } catch (e) { /* ignore network errors */ }
+    }, 4000);
+  }
+
+  let blockedPollInterval = null;
+  function showBlocked(reason) {
+    clearInterval(timerInterval);
+    clearInterval(heartbeatInterval);
+    if (goDone('blocked', true)) return;
+    document.getElementById('blockedReason').textContent = reason || E.blockedByAdmin || 'Blocked by admin.';
+    document.getElementById('blockedModal').style.display = 'flex';
+    // Poll so when teacher unblocks, student can re-enter (same or new questions)
+    if (blockedPollInterval) clearInterval(blockedPollInterval);
+    blockedPollInterval = setInterval(async function() {
+      try {
+        const res = await fetch('/api/heartbeat', {
+          method: 'POST',
+          headers: {
+            'Authorization': 'Bearer ' + TOKEN,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ tabSwitchCount: tabSwitchCount, lastMessageId: lastMessageId })
+        });
+        if (res.status === 401) { localStorage.removeItem('examToken'); localStorage.removeItem('studentName'); window.location.href = '/'; return; }
+        const data = await res.json();
+        if (data.blocked === false) {
+          clearInterval(blockedPollInterval);
+          blockedPollInterval = null;
+          document.getElementById('blockedModal').style.display = 'none';
+          loadExam();
+        }
+      } catch (e) { /* ignore */ }
+    }, 3000);
+  }
+
+  function showPaused() {
+    document.getElementById('pausedBanner').style.display = 'block';
+    clearInterval(timerInterval);
+  }
+
+  function hidePaused() {
+    document.getElementById('pausedBanner').style.display = 'none';
+    if (!submitted) {
+      syncTimerNow();
+      startTimer();
+    }
+  }
+
+  // ── Waiting-for-teacher screen ──────────────────────────────────────────
+  let waitingPollTimer = null;
+  function showWaitingForTeacher() {
+    const el = document.getElementById('waitingOverlay');
+    if (el) el.classList.add('show');
+    if (waitingPollTimer) return;
+    waitingPollTimer = setInterval(async function() {
+      try {
+        const r = await fetch('/api/status', {
+          headers: { 'Authorization': 'Bearer ' + TOKEN },
+          cache: 'no-store',
+        });
+        if (!r.ok) return;
+        const s = await r.json();
+        if (s && s.rejected) {
+          clearInterval(waitingPollTimer);
+          waitingPollTimer = null;
+          localStorage.removeItem('examToken');
+          document.getElementById('waitingTitle').textContent = '';
+          document.getElementById('waitingMsg').textContent = E.rejected || '';
+          return;
+        }
+        if (s && s.examStarted && !s.pendingApproval) {
+          clearInterval(waitingPollTimer);
+          waitingPollTimer = null;
+          loadExam();
+        }
+      } catch (e) { /* ignore */ }
+    }, 2000);
+  }
+  function hideWaitingForTeacher() {
+    const el = document.getElementById('waitingOverlay');
+    if (el) el.classList.remove('show');
+    if (waitingPollTimer) {
+      clearInterval(waitingPollTimer);
+      waitingPollTimer = null;
+    }
+  }
+
+  loadExam();
+</script>
+</body>
+</html>

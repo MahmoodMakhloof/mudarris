@@ -3,17 +3,71 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
+import '../data/repos/attendance_repository.dart';
+import '../data/repos/profile_repository.dart';
+import '../features/alerts/alerts_page.dart';
+import '../features/attendance/attendance_routes.dart';
+import '../features/attendance/qr_scanner.dart';
+import '../features/attendance/roll_call_page.dart';
+import '../features/attendance/scan_page.dart';
 import '../features/auth/auth_cubit.dart';
 import '../features/auth/change_password_page.dart';
 import '../features/auth/forgot_password_page.dart';
 import '../features/auth/login_page.dart';
 import '../features/auth/pin_lock_page.dart';
 import '../features/auth/signup_page.dart';
+import '../features/cards/print_cards_page.dart';
+import '../features/exam_server/presentation/live_control_page.dart';
+import '../features/exams/essay_grading_page.dart';
+import '../features/exams/exam_control_page.dart';
+import '../features/exams/exam_form_page.dart';
+import '../features/exams/exam_questions_picker.dart';
+import '../features/exams/exam_routes.dart';
+import '../features/exams/exams_list_page.dart';
+import '../features/exams/paper_entry_page.dart';
+import '../features/exams/result_detail_page.dart';
+import '../features/exams/results_page.dart';
+import '../features/groups/group_form_page.dart';
+import '../features/groups/groups_list_page.dart';
+import '../features/home/home_page.dart';
+import '../features/homework/homework_page.dart';
+import '../features/money/adjustments_page.dart';
+import '../features/money/billing_calendar_page.dart';
+import '../features/money/conflicts_page.dart';
+import '../features/money/invoices_page.dart';
+import '../features/money/money_report_page.dart';
+import '../features/money/money_routes.dart';
+import '../features/money/unpaid_page.dart';
+import '../features/onboarding/onboarding_flow.dart';
+import '../features/question_bank/lessons_page.dart';
+import '../features/question_bank/question_bank_page.dart';
+import '../features/question_bank/question_bank_routes.dart';
+import '../features/question_bank/question_form_page.dart';
+import '../features/registrations/convert_registration_page.dart';
+import '../features/registrations/registrations_page.dart';
+import '../features/registrations/registrations_routes.dart';
+import '../features/settings/billing_rules_page.dart';
+import '../features/settings/exemption_reasons_page.dart';
+import '../features/settings/lan_exam_settings_page.dart';
+import '../features/settings/links_page.dart';
+import '../features/settings/notifications_settings_page.dart';
+import '../features/settings/profile_settings_page.dart';
+import '../features/settings/settings_page.dart';
+import '../features/settings/teaching_settings_page.dart';
 import '../features/shell/more_page.dart';
 import '../features/shell/shell_page.dart';
+import '../features/staff/staff_form_page.dart';
+import '../features/staff/staff_list_page.dart';
+import '../features/staff/staff_routes.dart';
+import '../features/students/student_detail_page.dart';
+import '../features/students/student_form_page.dart';
+import '../features/students/student_tabs.dart';
+import '../features/students/students_list_page.dart';
 import '../features/sync/sync_status_page.dart';
+import '../features/whatsapp/templates_page.dart';
 import '../l10n/gen/app_localizations.dart';
 import 'app.dart';
 
@@ -41,11 +95,79 @@ String? authRedirect(AuthState state, String location) {
     AuthStartFailed() => '/start-failed',
     AuthLocked() => '/lock',
     AuthMustChangePassword() => '/change-password',
-    AuthSignedOut() || AuthExpired() =>
-      _guestRoutes.contains(location) ? location : '/login',
-    AuthReady() => _preReadyRoutes.contains(location) ? '/home' : location,
+    AuthSignedOut() ||
+    AuthExpired() => _guestRoutes.contains(location) ? location : '/login',
+    AuthReady(:final claims) =>
+      _preReadyRoutes.contains(location)
+          ? '/home'
+          : _moreRedirect(claims, location) ??
+                _groupsRedirect(claims, location) ??
+                _studentsRedirect(claims, location) ??
+                location,
   };
   return target == location ? null : target;
+}
+
+/// `/more/<section>` and every page nested under it need the section entry's
+/// permission (matched by section prefix, so `/more/settings/billing` is held to
+/// `manage_settings`); an unknown section or a missing permission goes back to
+/// `/more` (fails closed). An unknown page nested in a known section goes to the
+/// section's own page. Null for any other location.
+String? _moreRedirect(Claims claims, String location) {
+  if (!location.startsWith('/more/')) return null;
+  final entry = kMoreEntries.where(
+    (e) => location == e.route || location.startsWith('${e.route}/'),
+  );
+  if (entry.isEmpty) return '/more';
+  // The most specific entry owns the page (`/more/exams/bank` over `/more/exams`).
+  final section = entry.reduce(
+    (a, b) => b.route.length > a.route.length ? b : a,
+  );
+  final perm = section.perm;
+  if (perm != null && !PermissionSet.fromClaims(claims).has(perm)) {
+    return '/more';
+  }
+  if (location == section.route || kSettingsRoutes.contains(location)) {
+    return null;
+  }
+  // A known nested page is held to its own permission on top of the section's.
+  final nestedPerm =
+      kMoreNestedRoutes[location] ??
+      kMoneyNestedRoutes[location] ??
+      registrationsNestedPermission(location) ??
+      questionBankNestedPermission(location) ??
+      examsNestedPermission(location) ??
+      staffNestedPermission(location);
+  if (nestedPerm != null && PermissionSet.fromClaims(claims).has(nestedPerm)) {
+    return null;
+  }
+  return section.route;
+}
+
+/// `/groups/new` and `/groups/<id>` (the form) need `edit_groups`; without it the
+/// user goes back to the list (fails closed). Null for any other location.
+String? _groupsRedirect(Claims claims, String location) {
+  if (!location.startsWith('/groups/')) return null;
+  return PermissionSet.fromClaims(claims).has('edit_groups') ? null : '/groups';
+}
+
+/// `/students/new` and `/students/<id>/edit` (the form) need `edit_students`;
+/// `/students/print-cards` needs `view_students`; without it the user goes back
+/// to the list (fails closed). Null for any other location.
+String? _studentsRedirect(Claims claims, String location) {
+  if (!location.startsWith('/students/')) return null;
+  if (location == '/students/print-cards') {
+    return PermissionSet.fromClaims(claims).has('view_students')
+        ? null
+        : '/students';
+  }
+  final isForm =
+      location == '/students/new' ||
+      (location.endsWith('/edit') && location.split('/').length == 4);
+  if (!isForm) return null;
+  return PermissionSet.fromClaims(claims).has('edit_students')
+      ? null
+      : '/students';
 }
 
 /// Re-runs the router's redirect on every auth state change.
@@ -68,8 +190,7 @@ GoRouter buildRouter({required AuthCubit auth}) {
   return GoRouter(
     initialLocation: '/',
     refreshListenable: refresh,
-    redirect: (context, state) =>
-        authRedirect(auth.state, state.uri.path),
+    redirect: (context, state) => authRedirect(auth.state, state.uri.path),
     routes: [
       GoRoute(path: '/', builder: (context, state) => const _Splash()),
       GoRoute(path: '/splash', builder: (context, state) => const _Splash()),
@@ -104,30 +225,346 @@ GoRouter buildRouter({required AuthCubit auth}) {
         builder: (context, state) {
           final controls = AppServices.of(context).sync?.controls;
           return controls == null
-              ? const _Splash()
+              ? const _SyncUnavailable()
               : SyncStatusPage(controls: controls);
+        },
+      ),
+      GoRoute(
+        path: '/alerts',
+        builder: (context, state) {
+          final alerts = AppServices.of(context).alerts;
+          return alerts == null
+              ? const _SyncUnavailable()
+              : Scaffold(
+                  appBar: AppBar(title: const Text('التنبيهات')),
+                  body: StaffAlertsPage(
+                    alerts: alerts,
+                    onOpenRoute: (route) => context.go(route),
+                  ),
+                );
         },
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) {
           final services = AppServices.of(context);
-          return ShellPage(
-            navigationShell: shell,
-            sync: services.sync,
-            recovery: services.recovery,
+          return OnboardingGate(
+            profile: services.sync?.profile,
+            child: ShellPage(
+              navigationShell: shell,
+              sync: services.sync,
+              recovery: services.recovery,
+              alerts: services.alerts,
+            ),
           );
         },
         branches: [
-          _tab('/home'),
-          _tab('/students'),
-          _tab('/groups'),
-          _tab('/accounts'),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/home',
+                builder: (context, state) => _home(context),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/students',
+                builder: (context, state) {
+                  final sync = AppServices.of(context).sync;
+                  final students = sync?.students;
+                  return students == null
+                      ? const _ComingSoon()
+                      : StudentsListPage(
+                          students: students,
+                          groups: sync?.groups,
+                        );
+                },
+                routes: [
+                  GoRoute(
+                    path: 'new',
+                    builder: (context, state) => _studentForm(context, null),
+                  ),
+                  GoRoute(
+                    path: 'print-cards',
+                    builder: (context, state) => _printCards(context),
+                  ),
+                  GoRoute(
+                    path: ':id',
+                    builder: (context, state) =>
+                        _studentDetail(context, state.pathParameters['id']!),
+                    routes: [
+                      GoRoute(
+                        path: 'edit',
+                        builder: (context, state) =>
+                            _studentForm(context, state.pathParameters['id']),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/groups',
+                builder: (context, state) {
+                  final groups = AppServices.of(context).sync?.groups;
+                  return groups == null
+                      ? const _ComingSoon()
+                      : GroupsListPage(groups: groups);
+                },
+                routes: [
+                  GoRoute(
+                    path: 'new',
+                    builder: (context, state) => _groupForm(context, null),
+                  ),
+                  GoRoute(
+                    path: ':id',
+                    builder: (context, state) =>
+                        _groupForm(context, state.pathParameters['id']),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/accounts',
+                builder: (context, state) => _invoices(context),
+              ),
+            ],
+          ),
           StatefulShellBranch(
             routes: [
               GoRoute(
                 path: '/more',
                 builder: (context, state) => const MorePage(),
                 routes: [
+                  GoRoute(
+                    path: 'settings',
+                    builder: (context, state) =>
+                        SettingsPage(onOpen: (route) => context.push(route)),
+                    routes: [
+                      _settingsRoute(
+                        'profile',
+                        (p) => ProfileSettingsPage(profile: p),
+                      ),
+                      _settingsRoute(
+                        'teaching',
+                        (p) => TeachingSettingsPage(profile: p),
+                      ),
+                      _settingsRoute(
+                        'billing',
+                        (p) => BillingRulesPage(profile: p),
+                      ),
+                      _settingsRoute(
+                        'exemptions',
+                        (p) => ExemptionReasonsPage(profile: p),
+                      ),
+                      _settingsRoute(
+                        'notifications',
+                        (p) => NotificationsSettingsPage(profile: p),
+                      ),
+                      _settingsRoute('links', (p) => LinksPage(profile: p)),
+                      GoRoute(
+                        path: 'calendar',
+                        builder: (context, state) => _calendar(context),
+                      ),
+                      GoRoute(
+                        path: 'lan',
+                        builder: (context, state) {
+                          final api = AppServices.of(context).examFiles;
+                          return LanExamSettingsPage(
+                            source: api == null
+                                ? null
+                                : ExamFilesLanSecretSource(api),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                  GoRoute(
+                    path: 'attendance',
+                    builder: (context, state) => _rollCall(context),
+                    routes: [
+                      GoRoute(
+                        path: 'scan',
+                        builder: (context, state) => _scan(context),
+                      ),
+                    ],
+                  ),
+                  GoRoute(
+                    path: 'homework',
+                    builder: (context, state) => _homework(context),
+                  ),
+                  GoRoute(
+                    path: 'unpaid',
+                    builder: (context, state) => _unpaid(context),
+                    routes: [
+                      GoRoute(
+                        path: 'conflicts',
+                        builder: (context, state) => _conflicts(context),
+                      ),
+                      GoRoute(
+                        path: 'adjustments',
+                        builder: (context, state) => _adjustments(context),
+                      ),
+                    ],
+                  ),
+                  GoRoute(
+                    path: 'registrations',
+                    builder: (context, state) => _registrations(context),
+                    routes: [
+                      GoRoute(
+                        path: ':id/convert',
+                        builder: (context, state) => _convertRegistration(
+                          context,
+                          state.pathParameters['id']!,
+                        ),
+                      ),
+                    ],
+                  ),
+                  GoRoute(
+                    path: 'whatsapp',
+                    builder: (context, state) => _whatsappTemplates(context),
+                  ),
+                  GoRoute(
+                    path: 'employees',
+                    builder: (context, state) => _staffList(context),
+                    routes: [
+                      GoRoute(
+                        path: 'new',
+                        builder: (context, state) => _staffForm(context, null),
+                      ),
+                      GoRoute(
+                        path: ':id',
+                        builder: (context, state) =>
+                            _staffForm(context, state.pathParameters['id']),
+                      ),
+                    ],
+                  ),
+                  GoRoute(
+                    path: 'exams',
+                    builder: (context, state) => _examsList(context),
+                    routes: [
+                      GoRoute(
+                        path: 'bank',
+                        builder: (context, state) => _bankLessons(context),
+                        routes: [
+                          GoRoute(
+                            path: 'questions',
+                            builder: (context, state) =>
+                                _bankQuestions(context),
+                            routes: [
+                              GoRoute(
+                                path: 'new',
+                                builder: (context, state) => _bankForm(context),
+                              ),
+                              GoRoute(
+                                path: ':id',
+                                builder: (context, state) => _bankForm(
+                                  context,
+                                  questionId: state.pathParameters['id'],
+                                ),
+                              ),
+                            ],
+                          ),
+                          GoRoute(
+                            path: 'lessons/:id',
+                            builder: (context, state) => _bankQuestions(
+                              context,
+                              lessonId: state.pathParameters['id'],
+                            ),
+                            routes: [
+                              GoRoute(
+                                path: 'new',
+                                builder: (context, state) => _bankForm(
+                                  context,
+                                  lessonId: state.pathParameters['id'],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      GoRoute(
+                        path: 'new',
+                        builder: (context, state) => _examForm(context, null),
+                      ),
+                      GoRoute(
+                        path: ':id',
+                        builder: (context, state) =>
+                            _examControl(context, state.pathParameters['id']!),
+                        routes: [
+                          GoRoute(
+                            path: 'edit',
+                            builder: (context, state) =>
+                                _examForm(context, state.pathParameters['id']),
+                          ),
+                          GoRoute(
+                            path: 'questions',
+                            builder: (context, state) => _examQuestions(
+                              context,
+                              state.pathParameters['id']!,
+                            ),
+                          ),
+                          GoRoute(
+                            path: 'results',
+                            builder: (context, state) => _examResults(
+                              context,
+                              state.pathParameters['id']!,
+                            ),
+                            routes: [
+                              GoRoute(
+                                path: ':studentId',
+                                builder: (context, state) => _examResult(
+                                  context,
+                                  state.pathParameters['id']!,
+                                  state.pathParameters['studentId']!,
+                                ),
+                              ),
+                            ],
+                          ),
+                          GoRoute(
+                            path: 'paper',
+                            builder: (context, state) => _examPaper(
+                              context,
+                              state.pathParameters['id']!,
+                            ),
+                            routes: [
+                              GoRoute(
+                                path: ':studentId',
+                                builder: (context, state) => _examPaperSheet(
+                                  context,
+                                  state.pathParameters['id']!,
+                                  state.pathParameters['studentId']!,
+                                ),
+                              ),
+                            ],
+                          ),
+                          GoRoute(
+                            path: 'essays',
+                            builder: (context, state) => _examEssays(
+                              context,
+                              state.pathParameters['id']!,
+                            ),
+                          ),
+                          GoRoute(
+                            path: 'live',
+                            builder: (context, state) =>
+                                _examLive(context, state.pathParameters['id']!),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  GoRoute(
+                    path: 'reports',
+                    builder: (context, state) => _report(context),
+                  ),
                   GoRoute(
                     path: ':section',
                     builder: (context, state) => const _ComingSoon(),
@@ -142,11 +579,454 @@ GoRouter buildRouter({required AuthCubit auth}) {
   );
 }
 
-StatefulShellBranch _tab(String path) => StatefulShellBranch(
-  routes: [
-    GoRoute(path: path, builder: (context, state) => const _ComingSoon()),
-  ],
+/// A settings page that needs the profile of the current session.
+GoRoute _settingsRoute(
+  String path,
+  Widget Function(ProfileAccess profile) page,
+) => GoRoute(
+  path: path,
+  builder: (context, state) {
+    final profile = AppServices.of(context).sync?.profile;
+    return profile == null ? const _SyncUnavailable() : page(profile);
+  },
 );
+
+Widget _rollCall(BuildContext context) {
+  final sync = AppServices.of(context).sync;
+  final attendance = sync?.attendance;
+  final students = sync?.students;
+  final groups = sync?.groups;
+  return attendance == null || students == null || groups == null
+      ? const _SyncUnavailable()
+      : Scaffold(
+          appBar: AppBar(title: const Text('الحضور')),
+          body: RollCallPage(
+            attendance: attendance,
+            students: students,
+            groups: groups,
+          ),
+        );
+}
+
+Widget _homework(BuildContext context) {
+  final sync = AppServices.of(context).sync;
+  final homework = sync?.homework;
+  final students = sync?.students;
+  final groups = sync?.groups;
+  return homework == null || students == null || groups == null
+      ? const _SyncUnavailable()
+      : Scaffold(
+          appBar: AppBar(title: const Text('الواجب')),
+          body: HomeworkPage(
+            homework: homework,
+            students: students,
+            groups: groups,
+          ),
+        );
+}
+
+Widget _invoices(BuildContext context) {
+  final sync = AppServices.of(context).sync;
+  final money = sync?.money;
+  final students = sync?.students;
+  return money == null || students == null
+      ? const _SyncUnavailable()
+      : InvoicesPage(
+          money: money,
+          students: students,
+          profile: sync?.profile,
+          onOpenUnpaid: () => context.push('/more/unpaid'),
+        );
+}
+
+Widget _unpaid(BuildContext context) {
+  final sync = AppServices.of(context).sync;
+  final money = sync?.money;
+  final students = sync?.students;
+  return money == null || students == null
+      ? const _SyncUnavailable()
+      : Scaffold(
+          appBar: AppBar(title: const Text('المتأخرات')),
+          body: UnpaidPage(
+            money: money,
+            students: students,
+            profile: sync?.profile,
+            onOpenConflicts: () => context.push(kConflictsRoute),
+            onOpenAdjustments: () => context.push(kAdjustmentsRoute),
+          ),
+        );
+}
+
+Widget _conflicts(BuildContext context) {
+  final sync = AppServices.of(context).sync;
+  final money = sync?.money;
+  final students = sync?.students;
+  return money == null || students == null
+      ? const _SyncUnavailable()
+      : Scaffold(
+          appBar: AppBar(title: const Text('التعارضات المالية')),
+          body: ConflictsPage(money: money, students: students),
+        );
+}
+
+Widget _adjustments(BuildContext context) {
+  final sync = AppServices.of(context).sync;
+  final money = sync?.money;
+  final students = sync?.students;
+  return money == null || students == null
+      ? const _SyncUnavailable()
+      : Scaffold(
+          appBar: AppBar(title: const Text('تعديلات مقترحة')),
+          body: AdjustmentsPage(money: money, students: students),
+        );
+}
+
+Widget _registrations(BuildContext context) {
+  final registrations = AppServices.of(context).sync?.registrations;
+  return registrations == null
+      ? const _SyncUnavailable()
+      : Scaffold(
+          appBar: AppBar(title: const Text('طلبات التسجيل')),
+          body: RegistrationsPage(
+            registrations: registrations,
+            profile: AppServices.of(context).sync?.profile,
+            onConvert: (id) => context.push(registrationConvertRoute(id)),
+          ),
+        );
+}
+
+Widget _whatsappTemplates(BuildContext context) {
+  final templates = AppServices.of(context).sync?.templates;
+  return templates == null
+      ? const _SyncUnavailable()
+      : Scaffold(
+          appBar: AppBar(title: const Text('قوالب واتساب')),
+          body: TemplatesPage(templates: templates),
+        );
+}
+
+Widget _convertRegistration(BuildContext context, String id) {
+  final sync = AppServices.of(context).sync;
+  final registrations = sync?.registrations;
+  final students = sync?.students;
+  return registrations == null || students == null
+      ? const _SyncUnavailable()
+      : ConvertRegistrationPage(
+          registrations: registrations,
+          students: students,
+          groups: sync?.groups,
+          profile: sync?.profile,
+          registrationId: id,
+        );
+}
+
+Widget _staffList(BuildContext context) {
+  final staff = AppServices.of(context).staff;
+  return staff == null
+      ? const _SyncUnavailable()
+      : Scaffold(
+          appBar: AppBar(title: const Text('الموظفون')),
+          body: StaffListPage(
+            staff: staff,
+            onAdd: () => context.push<void>(kStaffNewRoute),
+            onEdit: (id) => context.push<void>(staffEditRoute(id)),
+          ),
+        );
+}
+
+Widget _staffForm(BuildContext context, String? id) {
+  final staff = AppServices.of(context).staff;
+  return staff == null
+      ? const _SyncUnavailable()
+      : Scaffold(
+          appBar: AppBar(
+            title: Text(id == null ? 'إضافة مساعد' : 'تعديل الموظف'),
+          ),
+          body: StaffFormPage(staff: staff, memberId: id),
+        );
+}
+
+Widget _bankLessons(BuildContext context) {
+  final sync = AppServices.of(context).sync;
+  final bank = sync?.questionBank;
+  return bank == null
+      ? const _SyncUnavailable()
+      : LessonsPage(bank: bank, profile: sync?.profile);
+}
+
+Widget _bankQuestions(BuildContext context, {String? lessonId}) {
+  final bank = AppServices.of(context).sync?.questionBank;
+  return bank == null
+      ? const _SyncUnavailable()
+      : QuestionBankPage(bank: bank, lessonId: lessonId);
+}
+
+Widget _bankForm(BuildContext context, {String? questionId, String? lessonId}) {
+  final sync = AppServices.of(context).sync;
+  final bank = sync?.questionBank;
+  return bank == null
+      ? const _SyncUnavailable()
+      : QuestionFormPage(
+          bank: bank,
+          profile: sync?.profile,
+          questionId: questionId,
+          lessonId: lessonId,
+        );
+}
+
+Widget _examsList(BuildContext context) {
+  final sync = AppServices.of(context).sync;
+  final exams = sync?.exams;
+  return exams == null
+      ? const _SyncUnavailable()
+      : ExamsListPage(exams: exams, groups: sync?.groups);
+}
+
+Widget _examControl(BuildContext context, String id) {
+  final sync = AppServices.of(context).sync;
+  final exams = sync?.exams;
+  return exams == null
+      ? const _SyncUnavailable()
+      : ExamControlPage(
+          exams: exams,
+          examId: id,
+          groups: sync?.groups,
+          prep: sync?.examPrep,
+          lan: sync?.examControl,
+        );
+}
+
+Widget _examLive(BuildContext context, String id) {
+  final lan = AppServices.of(context).sync?.examControl;
+  return lan == null
+      ? const _SyncUnavailable()
+      : LiveControlPage(cubit: lan, examId: id);
+}
+
+Widget _examForm(BuildContext context, String? id) {
+  final services = AppServices.of(context);
+  final sync = services.sync;
+  final exams = sync?.exams;
+  final groups = sync?.groups;
+  final students = sync?.students;
+  return exams == null || groups == null || students == null
+      ? const _SyncUnavailable()
+      : ExamFormPage(
+          exams: exams,
+          groups: groups,
+          students: students,
+          staff: services.staff,
+          profile: sync?.profile,
+          examId: id,
+        );
+}
+
+Widget _examQuestions(BuildContext context, String id) {
+  final sync = AppServices.of(context).sync;
+  final exams = sync?.exams;
+  final bank = sync?.questionBank;
+  return exams == null || bank == null
+      ? const _SyncUnavailable()
+      : ExamQuestionsPicker(
+          exams: exams,
+          bank: bank,
+          examId: id,
+          files: sync?.examFiles,
+        );
+}
+
+Widget _examResults(BuildContext context, String id) {
+  final sync = AppServices.of(context).sync;
+  final exams = sync?.exams;
+  final results = sync?.examResults;
+  return exams == null || results == null
+      ? const _SyncUnavailable()
+      : ResultsPage(
+          exams: exams,
+          results: results,
+          examId: id,
+          students: sync?.students,
+        );
+}
+
+Widget _examResult(BuildContext context, String id, String studentId) {
+  final sync = AppServices.of(context).sync;
+  final exams = sync?.exams;
+  final results = sync?.examResults;
+  return exams == null || results == null
+      ? const _SyncUnavailable()
+      : ResultDetailPage(
+          exams: exams,
+          results: results,
+          examId: id,
+          studentId: studentId,
+          students: sync?.students,
+          files: sync?.examFiles,
+        );
+}
+
+Widget _examPaper(BuildContext context, String id) {
+  final sync = AppServices.of(context).sync;
+  final exams = sync?.exams;
+  final results = sync?.examResults;
+  final students = sync?.students;
+  return exams == null || results == null || students == null
+      ? const _SyncUnavailable()
+      : PaperEntryPage(
+          exams: exams,
+          results: results,
+          students: students,
+          examId: id,
+        );
+}
+
+Widget _examPaperSheet(BuildContext context, String id, String studentId) {
+  final sync = AppServices.of(context).sync;
+  final exams = sync?.exams;
+  final results = sync?.examResults;
+  final files = sync?.examFiles;
+  return exams == null || results == null || files == null
+      ? const _SyncUnavailable()
+      : PaperSheetPage(
+          exams: exams,
+          results: results,
+          files: files,
+          examId: id,
+          studentId: studentId,
+          students: sync?.students,
+        );
+}
+
+Widget _examEssays(BuildContext context, String id) {
+  final sync = AppServices.of(context).sync;
+  final exams = sync?.exams;
+  final results = sync?.examResults;
+  final files = sync?.examFiles;
+  return exams == null || results == null || files == null
+      ? const _SyncUnavailable()
+      : EssayGradingPage(
+          exams: exams,
+          results: results,
+          files: files,
+          examId: id,
+          students: sync?.students,
+        );
+}
+
+Widget _report(BuildContext context) {
+  final money = AppServices.of(context).sync?.money;
+  return money == null
+      ? const _SyncUnavailable()
+      : Scaffold(
+          appBar: AppBar(title: const Text('تقرير الشهر')),
+          body: MoneyReportPage(money: money),
+        );
+}
+
+Widget _calendar(BuildContext context) {
+  final money = AppServices.of(context).sync?.money;
+  return money == null
+      ? const _SyncUnavailable()
+      : BillingCalendarPage(money: money);
+}
+
+Widget _scan(BuildContext context) {
+  final services = AppServices.of(context);
+  final sync = services.sync;
+  final attendance = sync?.attendance;
+  final students = sync?.students;
+  return attendance == null || students == null
+      ? const _SyncUnavailable()
+      : ScanPage(
+          attendance: attendance,
+          resolver: ScanResolver(students),
+          scannerFactory: services.scannerFactory ?? MobileQrScanner.new,
+        );
+}
+
+Widget _groupForm(BuildContext context, String? id) {
+  final sync = AppServices.of(context).sync;
+  final groups = sync?.groups;
+  return groups == null
+      ? const _SyncUnavailable()
+      : GroupFormPage(groups: groups, profile: sync?.profile, groupId: id);
+}
+
+Widget _studentForm(BuildContext context, String? id) {
+  final sync = AppServices.of(context).sync;
+  final students = sync?.students;
+  return students == null
+      ? const _SyncUnavailable()
+      : StudentFormPage(
+          students: students,
+          groups: sync?.groups,
+          studentId: id,
+        );
+}
+
+Widget _printCards(BuildContext context) {
+  final services = AppServices.of(context);
+  final sync = services.sync;
+  final students = sync?.students;
+  final profile = sync?.profile;
+  return students == null || profile == null
+      ? const _SyncUnavailable()
+      : Scaffold(
+          appBar: AppBar(title: const Text('طباعة بطاقات الطلاب')),
+          body: PrintCardsPage(
+            students: students,
+            groups: sync?.groups,
+            profile: profile,
+            accessCodes: services.accessCodes,
+          ),
+        );
+}
+
+Widget _studentDetail(BuildContext context, String id) {
+  final services = AppServices.of(context);
+  final sync = services.sync;
+  final students = sync?.students;
+  return students == null
+      ? const _SyncUnavailable()
+      : StudentDetailPage(
+          students: students,
+          studentId: id,
+          tabs: kStudentTabs,
+          groups: sync?.groups,
+          attendance: sync?.attendance,
+          homework: sync?.homework,
+          money: sync?.money,
+          examResults: sync?.examResults,
+          exams: sync?.exams,
+          accessCodes: services.accessCodes,
+          profile: sync?.profile,
+        );
+}
+
+/// The home tab; the shell's first branch. Tabs are switched with `go`, every
+/// /more page is pushed (so Back returns to the home).
+Widget _home(BuildContext context) {
+  final sync = AppServices.of(context).sync;
+  final groups = sync?.groups;
+  final money = sync?.money;
+  final attendance = sync?.attendance;
+  final registrations = sync?.registrations;
+  if (groups == null ||
+      money == null ||
+      attendance == null ||
+      registrations == null) {
+    return const _ComingSoon();
+  }
+  return HomePage(
+    groups: groups,
+    money: money,
+    attendance: attendance,
+    registrations: registrations,
+    profile: sync?.profile,
+    onOpen: (route) =>
+        route.startsWith('/more/') ? context.push(route) : context.go(route),
+  );
+}
 
 class _Splash extends StatelessWidget {
   const _Splash();
@@ -154,6 +1034,23 @@ class _Splash extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       const Scaffold(body: Center(child: CircularProgressIndicator()));
+}
+
+/// `/sync` while no sync session exists (never an endless spinner).
+class _SyncUnavailable extends StatelessWidget {
+  const _SyncUnavailable();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('حالة المزامنة')),
+    body: Center(
+      child: MdEmptyState(
+        title: 'المزامنة غير متاحة الآن',
+        body: 'ستعمل المزامنة بعد تسجيل الدخول.',
+        action: MdButton(label: 'رجوع', onPressed: () => context.go('/home')),
+      ),
+    ),
+  );
 }
 
 class _ComingSoon extends StatelessWidget {

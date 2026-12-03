@@ -7,6 +7,7 @@ import 'package:mudarris_teacher/data/db/tables.dart';
 import 'package:mudarris_teacher/data/sync/command_specs.dart';
 import 'package:mudarris_teacher/data/sync/feed_applier.dart';
 import 'package:mudarris_teacher/data/sync/outbox.dart';
+import 'package:mudarris_teacher/data/sync/sync_coordinator.dart';
 import 'package:mudarris_teacher/data/sync/sync_engine.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
@@ -418,6 +419,90 @@ void main() {
     },
   );
 
+  group('N1: a pending feed reset is persisted until a swap succeeds', () {
+    SyncCoordinator coordinatorOver(FeedApplier a, List<SendReport> flushes) =>
+        SyncCoordinator(
+          flush: () async =>
+              flushes.isEmpty ? SendReport() : flushes.removeAt(0),
+          pull: a.pullAll,
+          resetAndPull: a.resetAndPull,
+          cursor: a.cursor,
+          markResetPending: a.markResetPending,
+          resetPending: a.resetPending,
+          flushDebounce: const Duration(milliseconds: 5),
+        );
+
+    Future<void> phantomPayment() async {
+      await h.outbox.enqueue('payment.record', {'amount': '150.00'});
+      final cmd = (await h.outbox.pending()).single.commandId;
+      // The server rejected it: the outbox row is gone, the projection is not.
+      await h.db.delete(LocalTables.outbox);
+      expect((await h.db.query('payment_events')).single['id'], cmd);
+    }
+
+    test(
+      'a reset whose fetch fails is retried on the next cycle, then cleans the phantom row and clears the flag',
+      () async {
+        await phantomPayment();
+        final scripted = ScriptedApi()
+          ..script.addAll([NetworkException('offline'), page([], next: 0)]);
+        final a = FeedApplier(db: h.db, api: scripted, outbox: h.outbox);
+        final c = coordinatorOver(a, [SendReport()..rejected = 1]);
+        await c.start(); // its first cycle: the flush rejects, the fetch fails
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        expect(await a.resetPending(), isTrue, reason: 'the fetch failed');
+        expect(await h.db.query('payment_events'), hasLength(1));
+        // The next plain cycle (no rejection in its flush) retries the reset.
+        await c.syncNow();
+        expect(await a.resetPending(), isFalse);
+        expect(await h.db.query('payment_events'), isEmpty);
+        expect(await state('needs_reset'), isNull);
+        await c.dispose();
+      },
+    );
+
+    test(
+      'the flag survives re-creating the applier and the coordinator',
+      () async {
+        await phantomPayment();
+        final failing = ScriptedApi()..script.add(NetworkException('offline'));
+        final a1 = FeedApplier(db: h.db, api: failing, outbox: h.outbox);
+        final c1 = coordinatorOver(a1, [SendReport()..rejected = 1]);
+        await c1.start();
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        await c1.dispose();
+        // "Restart": new objects over the same database.
+        final ok = ScriptedApi()..script.add(page([], next: 0));
+        final a2 = FeedApplier(db: h.db, api: ok, outbox: h.outbox);
+        expect(await a2.resetPending(), isTrue);
+        final c2 = coordinatorOver(a2, []);
+        await c2.start();
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        expect(await a2.resetPending(), isFalse);
+        expect(await h.db.query('payment_events'), isEmpty);
+        await c2.dispose();
+      },
+    );
+
+    test(
+      'a successful reset clears the flag in the swap transaction',
+      () async {
+        await applier.markResetPending();
+        expect(await applier.resetPending(), isTrue);
+        final scripted = ScriptedApi()..script.add(page([], next: 0));
+        final a = FeedApplier(db: h.db, api: scripted, outbox: h.outbox);
+        await a.resetAndPull();
+        expect(await state('needs_reset'), isNull);
+        // A failing swap (reprojection cannot fail it, so break the transaction
+        // itself) must leave the flag set.
+        await a.markResetPending();
+        scripted.script.add(NetworkException('offline'));
+        await expectLater(a.resetAndPull(), throwsA(isA<NetworkException>()));
+        expect(await a.resetPending(), isTrue);
+      },
+    );
+  });
+
   test('resetAndPull wipes feed tables only, never local tables', () async {
     h.fake.seedEntity('students', {'id': newId(), 'name': 'a'});
     await applier.pullAll();
@@ -428,6 +513,145 @@ void main() {
       hasLength(1),
     );
   });
+
+  test(
+    'A-I2: a failed pull during a reset leaves the local rows in place',
+    () async {
+      final sid = h.fake.seedEntity('students', {'id': newId(), 'name': 'a'});
+      await applier.pullAll();
+      final cursorBefore = await applier.cursor();
+      final scripted = ScriptedApi()..script.add(NetworkException('offline'));
+      final a = FeedApplier(db: h.db, api: scripted, outbox: h.outbox);
+      await expectLater(a.resetAndPull(), throwsA(isA<NetworkException>()));
+      expect(await student(sid), isNotNull, reason: 'still visible offline');
+      expect(await a.cursor(), cursorBefore);
+    },
+  );
+
+  test(
+    'A-I2: a reset is fetched first, then swapped in one go (multi-page)',
+    () async {
+      h.fake.seedEntity('students', {'id': newId(), 'name': 'old'});
+      await applier.pullAll();
+      final b = newId();
+      final c = newId();
+      final scripted = ScriptedApi()
+        ..script.addAll([
+          page(
+            [
+              up(1, 'students', b, {'id': b, 'name': 'b'}),
+            ],
+            next: 1,
+            hasMore: true,
+          ),
+          NetworkException('dropped mid-way'),
+        ]);
+      final a = FeedApplier(db: h.db, api: scripted, outbox: h.outbox);
+      await expectLater(a.resetAndPull(), throwsA(isA<NetworkException>()));
+      expect((await h.db.query('students')), hasLength(1));
+      expect(await student(b), isNull, reason: 'nothing swapped in half way');
+      scripted.script.addAll([
+        page(
+          [
+            up(1, 'students', b, {'id': b, 'name': 'b'}),
+          ],
+          next: 1,
+          hasMore: true,
+        ),
+        page([
+          up(2, 'students', c, {'id': c, 'name': 'c'}),
+        ], next: 2),
+      ]);
+      final r = await a.resetAndPull();
+      expect(r.reset, isTrue);
+      expect(r.pages, 2);
+      expect((await h.db.query('students')).map((e) => e['id']).toSet(), {
+        b,
+        c,
+      });
+      expect(await a.cursor(), 2);
+    },
+  );
+
+  test(
+    'A-I4: a throwing applyLocal on re-projection is isolated and quarantined',
+    () async {
+      var boom = false;
+      final specs = {
+        ...feedSpecs(),
+        'student.patch': CommandSpec(
+          type: 'student.patch',
+          labelAr: 'تعديل طالب',
+          applyLocal: (tx, p, id) async {
+            if (boom) throw StateError('stale payload shape');
+          },
+        ),
+      };
+      final h2 = await Harness.create(specs: specs);
+      addTearDown(h2.db.close);
+      final a = FeedApplier(db: h2.db, api: h2.api, outbox: h2.outbox);
+      final bad = await h2.outbox.enqueue('student.patch', {
+        'id': 'x',
+        'fields': {},
+      });
+      final sid = newId();
+      final good = await h2.outbox.enqueue('student.create', {
+        'id': sid,
+        'cardCode': 'ABCDEFGH',
+        'name': 'ok',
+      });
+      h2.fake.seedEntity('students', {'id': newId(), 'name': 'server'});
+      boom = true;
+      final r = await a.pullAll();
+      expect(r.cursor, h2.fake.sync.head, reason: 'the cursor still advanced');
+      expect(await a.cursor(), h2.fake.sync.head);
+      final rows = await h2.db.query(LocalTables.outbox, orderBy: 'seq');
+      final byId = {for (final e in rows) e['command_id']: e};
+      expect(byId[bad]!['quarantined'], 1, reason: 'surfaced, not silent');
+      expect(byId[good]!['quarantined'], 0);
+      expect(
+        (await h2.db.query(
+          'students',
+          where: 'id = ?',
+          whereArgs: [sid],
+        )).single['pending'],
+        1,
+        reason: 'the other command is still projected',
+      );
+      // The next page no longer trips over it.
+      h2.fake.seedEntity('students', {'id': newId(), 'name': 'later'});
+      await a.pullAll();
+      expect(await a.cursor(), h2.fake.sync.head);
+    },
+  );
+
+  test(
+    'A-I1: a forced logout drop wipes the dropped commands projections and the cursor',
+    () async {
+      h.fake.seedEntity('students', {'id': newId(), 'name': 'server'});
+      await applier.pullAll();
+      final sid = newId();
+      await h.outbox.enqueue('student.create', {
+        'id': sid,
+        'cardCode': 'ABCDEFGH',
+        'name': 'phantom',
+      });
+      final pay = await h.outbox.enqueue('payment.record', {'amount': '5.00'});
+      expect((await h.db.query('payment_events')).single['id'], pay);
+      expect(await applier.cursor(), greaterThan(0));
+
+      expect(await h.outbox.dropAllForLogout(h.fake.now), 2);
+
+      expect(await h.db.query('payment_events'), isEmpty);
+      expect(await student(sid), isNull);
+      expect(await applier.cursor(), 0);
+      // The same user signs back in: only the server's values come back.
+      await applier.pullAll();
+      expect(await h.db.query('payment_events'), isEmpty);
+      expect(await student(sid), isNull);
+      expect(await h.db.query('students'), hasLength(1));
+    },
+  );
 
   test('pullAll calls share one run at a time', () async {
     h.fake.seedEntity('students', {'id': newId(), 'name': 'a'});

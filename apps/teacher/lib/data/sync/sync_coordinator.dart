@@ -54,15 +54,22 @@ class SyncCoordinator {
     required Future<PullReport> Function() pull,
     required Future<PullReport> Function() resetAndPull,
     required Future<int> Function() cursor,
+    Future<void> Function()? markResetPending,
+    Future<bool> Function()? resetPending,
     SyncSocketPort? socket,
     Future<SyncStatus> Function()? readStatus,
     Stream<SyncStatus>? engineStatus,
+    Stream<void>? sendable,
     this.pollInterval = const Duration(seconds: 60),
+    this.flushDebounce = const Duration(seconds: 1),
     DateTime Function()? now,
-  }) : _flush = flush,
+  }) : _sendable = sendable,
+       _flush = flush,
        _pull = pull,
        _resetAndPull = resetAndPull,
        _cursor = cursor,
+       _markReset = markResetPending,
+       _isResetPending = resetPending,
        _socket = socket,
        _readStatus = readStatus,
        _engineStatus = engineStatus,
@@ -74,25 +81,40 @@ class SyncCoordinator {
     required FeedApplier applier,
     SyncSocket? socket,
     Duration pollInterval = const Duration(seconds: 60),
+    Duration flushDebounce = const Duration(seconds: 1),
   }) => SyncCoordinator(
     flush: engine.flush,
     pull: applier.pullAll,
     resetAndPull: applier.resetAndPull,
     cursor: applier.cursor,
+    markResetPending: applier.markResetPending,
+    resetPending: applier.resetPending,
     socket: socket == null ? null : SyncSocketAdapter(socket),
     readStatus: engine.currentStatus,
     engineStatus: engine.status,
+    sendable: engine.sendable,
     pollInterval: pollInterval,
+    flushDebounce: flushDebounce,
   );
 
   final Future<SendReport> Function() _flush;
   final Future<PullReport> Function() _pull;
   final Future<PullReport> Function() _resetAndPull;
   final Future<int> Function() _cursor;
+
+  /// Persist / read the "feed reset requested" flag (N1). Without them (tests) the
+  /// flag lives in memory only.
+  final Future<void> Function()? _markReset;
+  final Future<bool> Function()? _isResetPending;
+  bool _memReset = false;
   final SyncSocketPort? _socket;
   final Future<SyncStatus> Function()? _readStatus;
   final Stream<SyncStatus>? _engineStatus;
+  final Stream<void>? _sendable;
   final DateTime Function() _now;
+
+  /// Quiet time after the last local write before it is flushed (A-C1).
+  final Duration flushDebounce;
 
   /// Foreground fallback pull interval (docs: 60 s).
   final Duration pollInterval;
@@ -104,6 +126,8 @@ class SyncCoordinator {
   StreamSubscription<void>? _endedSub;
   StreamSubscription<SyncStatus>? _statusSub;
   StreamSubscription<bool>? _readySub;
+  StreamSubscription<void>? _sendableSub;
+  Timer? _flushTimer;
   Timer? _poll;
   Timer? _retry;
 
@@ -155,6 +179,7 @@ class SyncCoordinator {
         _endedSub = socket.ended.listen((_) => _socketEnded = true);
       }
       _statusSub = _engineStatus?.listen((st) => _status.add(_withPull(st)));
+      _sendableSub = _sendable?.listen((_) => _onSendable());
     }
     if (!_paused) _startPoll();
     await _startSocket();
@@ -178,6 +203,10 @@ class SyncCoordinator {
     _poll = null;
     _retry?.cancel();
     _retry = null;
+    _flushTimer?.cancel();
+    _flushTimer = null;
+    await _sendableSub?.cancel();
+    _sendableSub = null;
     await _headsSub?.cancel();
     await _endedSub?.cancel();
     await _statusSub?.cancel();
@@ -241,6 +270,18 @@ class SyncCoordinator {
     });
   }
 
+  /// A local write added a sendable row: one flush after [flushDebounce] of quiet. The
+  /// flush goes through [_request], so it coalesces with a running cycle and honours
+  /// `retryAfter` (`_backedOff`), an auth block and the engine's photo holds.
+  void _onSendable() {
+    if (_stopped || !_started) return;
+    _flushTimer?.cancel();
+    _flushTimer = Timer(flushDebounce, () {
+      _flushTimer = null;
+      unawaited(_request(flush: true));
+    });
+  }
+
   void _onHead(int head) {
     if (_stopped) return;
     if (head < 0) {
@@ -283,9 +324,16 @@ class SyncCoordinator {
           _afterFlush(rep);
           if (!rep.authRequired) {
             pull = true;
-            reset = rep.needsReset;
+            if (rep.needsReset) await _markResetPending();
           }
         }
+      }
+      // A reset that was requested earlier and never swapped in (its fetch failed, or
+      // the app restarted) is retried here, unless a retryAfter or an auth block holds
+      // the server off.
+      if (!_authBlocked && !_backedOff() && await _resetPending()) {
+        reset = true;
+        pull = true;
       }
 
       final target = _headTarget;
@@ -296,6 +344,7 @@ class SyncCoordinator {
         try {
           lastPull = await (reset ? _resetAndPull() : _pull());
           lastPullError = null;
+          if (reset) _memReset = false;
         } on Object catch (e) {
           lastPullError = e;
         }
@@ -312,6 +361,25 @@ class SyncCoordinator {
       }
     }
     _running = false;
+  }
+
+  Future<void> _markResetPending() async {
+    _memReset = true;
+    try {
+      await _markReset?.call();
+    } on Object {
+      // Kept in memory for this run; the next rejection marks it again.
+    }
+  }
+
+  Future<bool> _resetPending() async {
+    final read = _isResetPending;
+    if (read == null) return _memReset;
+    try {
+      return await read();
+    } on Object {
+      return false;
+    }
   }
 
   Future<int> _safeCursor() async {

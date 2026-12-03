@@ -1,0 +1,837 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:mudarris_api/mudarris_api.dart';
+import 'package:mudarris_design/mudarris_design.dart';
+
+import '../../app/permission_gate.dart';
+import '../../core/egypt_defaults.dart';
+import '../../data/repos/profile_repository.dart';
+import '../../data/repos/question_bank_repository.dart';
+import '../settings/settings_widgets.dart';
+import 'accepted_answers.dart';
+import 'bank_image_picker.dart';
+import 'question_labels.dart';
+
+/// Creates a bank question, or edits [questionId] (read from the local table).
+/// [lessonId] prefills a new question with the lesson's subject, grade and term.
+/// Needs `create_exams`; fails closed.
+class QuestionFormPage extends StatefulWidget {
+  const QuestionFormPage({
+    super.key,
+    required this.bank,
+    this.profile,
+    this.questionId,
+    this.lessonId,
+    this.picker,
+  });
+
+  final QuestionBankAccess bank;
+
+  /// Supplies the default subject (the teacher's first one).
+  final ProfileAccess? profile;
+  final String? questionId;
+  final String? lessonId;
+
+  /// The image chooser; the gallery when null.
+  final BankImagePicker? picker;
+
+  @override
+  State<QuestionFormPage> createState() => _QuestionFormPageState();
+}
+
+class _QuestionFormPageState extends State<QuestionFormPage> {
+  QuestionRow? _question;
+  List<LessonRow> _lessons = const [];
+  LessonRow? _lesson;
+  String _defaultSubject = '';
+  bool _ready = false;
+  bool _missing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      _lessons = [
+        for (final e in await widget.bank.watchLessons().first) e.lesson,
+      ];
+    } on Object {
+      _lessons = const [];
+    }
+    final qid = widget.questionId;
+    if (qid != null) {
+      try {
+        final all = await widget.bank.watchQuestions().first;
+        final hit = all.where((e) => e.question.id == qid);
+        if (hit.isEmpty) {
+          if (mounted) setState(() => _missing = true);
+          return;
+        }
+        _question = hit.first.question;
+      } on Object {
+        if (mounted) setState(() => _missing = true);
+        return;
+      }
+    } else {
+      final lid = widget.lessonId;
+      for (final l in _lessons) {
+        if (l.id == lid) _lesson = l;
+      }
+      final p = widget.profile;
+      if (p != null && _lesson == null) {
+        try {
+          final row = await p.watch().first;
+          final subjects = row?.subjects ?? const <String>[];
+          if (subjects.isNotEmpty) _defaultSubject = subjects.first;
+        } on Object {
+          // No default subject: the field starts empty.
+        }
+      }
+    }
+    if (mounted) setState(() => _ready = true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final editing = widget.questionId != null;
+    return Scaffold(
+      appBar: AppBar(title: Text(editing ? 'تعديل سؤال' : 'سؤال جديد')),
+      body: PermissionGate(
+        perm: kCreateExams,
+        child: _missing
+            ? const Center(child: MdEmptyState(title: 'السؤال غير موجود'))
+            : !_ready
+            ? const Center(child: CircularProgressIndicator())
+            : _QuestionForm(
+                bank: widget.bank,
+                question: _question,
+                lessons: _lessons,
+                lesson: _lesson,
+                defaultSubject: _defaultSubject,
+                picker: widget.picker ?? pickBankImageFromGallery,
+              ),
+      ),
+    );
+  }
+}
+
+class _QuestionForm extends StatefulWidget {
+  const _QuestionForm({
+    required this.bank,
+    required this.question,
+    required this.lessons,
+    required this.lesson,
+    required this.defaultSubject,
+    required this.picker,
+  });
+
+  final QuestionBankAccess bank;
+  final QuestionRow? question;
+  final List<LessonRow> lessons;
+  final LessonRow? lesson;
+  final String defaultSubject;
+  final BankImagePicker picker;
+
+  @override
+  State<_QuestionForm> createState() => _QuestionFormState();
+}
+
+class _QuestionFormState extends State<_QuestionForm> {
+  late final _subject = TextEditingController(
+    text:
+        widget.question?.subject ??
+        widget.lesson?.subject ??
+        widget.defaultSubject,
+  );
+  late final _text = TextEditingController(text: widget.question?.text ?? '');
+  late final _explanation = TextEditingController(
+    text: widget.question?.explanation ?? '',
+  );
+  late final _accepted = TextEditingController(
+    text: widget.question?.acceptedAnswers?.join('\n') ?? '',
+  );
+  late final _tags = TextEditingController(
+    text: widget.question?.tags.join('، ') ?? '',
+  );
+  late final _marks = TextEditingController(
+    text: _marksText(widget.question?.defaultMarks ?? const Marks(100)),
+  );
+  late final List<TextEditingController> _options = [
+    for (final o in _initialOptions()) TextEditingController(text: o),
+  ];
+
+  late String _type = _knownType(widget.question?.type.wire);
+  late String? _stage =
+      widget.question?.stage.wire ?? widget.lesson?.stage.wire;
+  late String? _grade = widget.question?.gradeYear ?? widget.lesson?.gradeYear;
+  late String? _term = widget.question != null
+      ? widget.question!.term?.wire
+      : widget.lesson?.term?.wire;
+  late String? _lessonId = widget.question != null
+      ? widget.question!.lessonId
+      : widget.lesson?.id;
+  late String _difficulty = widget.question?.difficulty?.wire ?? 'medium';
+  late bool _inImage = widget.question?.optionsInImage ?? false;
+  late final List<int> _correct = [...?widget.question?.correctOptions];
+  late String? _imageId = widget.question?.imageId;
+  late String? _explanationImageId = widget.question?.explanationImageId;
+  Uint8List? _imageBytes;
+  Uint8List? _explanationImageBytes;
+
+  final _errors = <String, String>{};
+  String? _formError;
+  String? _imageError;
+  bool _uploading = false;
+  bool _saving = false;
+
+  static String _knownType(String? wire) =>
+      kQuestionTypeLabels.containsKey(wire) ? wire! : 'mcq';
+
+  static String _marksText(Marks m) => m
+      .toWire()
+      .replaceAll(RegExp(r'\.00$'), '')
+      .replaceAll(RegExp(r'(\.\d)0$'), r'$1');
+
+  List<String> _initialOptions() {
+    final q = widget.question;
+    if (q != null && (q.options?.isNotEmpty ?? false)) return q.options!;
+    final n = q?.optionCount ?? 4;
+    return List.filled(n, '');
+  }
+
+  @override
+  void dispose() {
+    for (final c in [
+      _subject,
+      _text,
+      _explanation,
+      _accepted,
+      _tags,
+      _marks,
+      ..._options,
+    ]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _addOption() {
+    if (_options.length >= 6) return;
+    setState(() => _options.add(TextEditingController()));
+  }
+
+  void _removeOption(int i) {
+    if (_options.length <= 2) return;
+    setState(() {
+      _options.removeAt(i).dispose();
+      _correct
+        ..remove(i)
+        ..replaceRange(0, _correct.length, [
+          for (final c in _correct) c > i ? c - 1 : c,
+        ]);
+    });
+  }
+
+  void _toggleCorrect(int i) => setState(() {
+    if (!_correct.remove(i)) _correct.add(i);
+  });
+
+  Future<void> _pick({required bool explanation}) async {
+    PickedBankImage? picked;
+    try {
+      picked = await widget.picker();
+    } on Object {
+      picked = null;
+    }
+    if (picked == null || !mounted) return;
+    setState(() {
+      _uploading = true;
+      _imageError = null;
+    });
+    try {
+      final id = await widget.bank.uploadImage(
+        picked.bytes,
+        picked.contentType,
+      );
+      if (!mounted) return;
+      setState(() {
+        if (explanation) {
+          _explanationImageId = id;
+          _explanationImageBytes = picked!.bytes;
+        } else {
+          _imageId = id;
+          _imageBytes = picked!.bytes;
+        }
+      });
+    } on Object {
+      if (mounted) {
+        setState(
+          () =>
+              _imageError = 'تعذّر رفع الصورة. تأكد من الاتصال وحاول مرة أخرى.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
+  Marks? _parseMarks() {
+    final t = normalizeDigits(
+      _marks.text,
+    ).replaceAll('٫', '.').replaceAll(',', '.').trim();
+    if (!RegExp(r'^\d{1,4}(\.\d{1,2})?$').hasMatch(t)) return null;
+    final m = Marks.parse(t);
+    return m.hundredths > 0 ? m : null;
+  }
+
+  List<String>? _parseTags() {
+    final tags = [
+      for (final t in _tags.text.split(RegExp(r'[,،;\n]')))
+        if (t.trim().isNotEmpty) t.trim(),
+    ];
+    if (tags.length > 20 || tags.any((t) => t.length > 40)) return null;
+    return tags;
+  }
+
+  Future<void> _save() async {
+    _errors.clear();
+    final subject = _subject.text.trim();
+    final text = _text.text.trim();
+    if (_stage == null) _errors['stage'] = 'اختر المرحلة';
+    if (subject.isEmpty) _errors['subject'] = 'اكتب المادة';
+    if (subject.length > 100) _errors['subject'] = 'اسم المادة طويل جدًا';
+    if (text.isEmpty && _imageId == null) {
+      _errors['text'] = 'اكتب نص السؤال أو أضف صورة';
+    }
+    if (text.length > 5000) _errors['text'] = 'النص طويل جدًا';
+    final explanation = _explanation.text.trim();
+    if (explanation.length > 5000) _errors['explanation'] = 'الشرح طويل جدًا';
+    final marks = _parseMarks();
+    if (marks == null || marks.hundredths > 999999) {
+      _errors['marks'] = 'الدرجة من 0.01 إلى 9999.99';
+    }
+    final tags = _parseTags();
+    if (tags == null) {
+      _errors['tags'] = 'الوسوم: حتى 20 وسمًا، كل وسم حتى 40 حرفًا';
+    }
+    List<String>? options;
+    List<String>? accepted;
+    if (_type == 'mcq') {
+      final typed = [for (final c in _options) c.text.trim()];
+      if (typed.any((o) => o.length > 500)) {
+        _errors['options'] = 'نص الاختيار طويل جدًا';
+      } else if (!_inImage && typed.any((o) => o.isEmpty)) {
+        _errors['options'] =
+            'اكتب نص كل اختيار أو فعّل «الاختيارات داخل الصورة»';
+      }
+      options = typed.every((o) => o.isEmpty) ? null : typed;
+      if (_correct.isEmpty) _errors['correct'] = 'اختر الإجابة الصحيحة';
+    } else if (_type == 'numeric') {
+      final parsed = parseAcceptedAnswers(_accepted.text);
+      if (parsed.answers.isEmpty) {
+        _errors['accepted'] = 'اكتب الإجابة الصحيحة';
+      } else if (parsed.invalid.isNotEmpty) {
+        _errors['accepted'] = 'إجابات غير صالحة: ${parsed.invalid.join('، ')}';
+      } else if (parsed.answers.length > 10 ||
+          parsed.answers.any((a) => a.length > 40)) {
+        _errors['accepted'] = 'حتى 10 إجابات، كل إجابة حتى 40 حرفًا';
+      }
+      accepted = parsed.answers;
+    }
+    if (_errors.isNotEmpty) {
+      setState(() => _formError = null);
+      return;
+    }
+    final stage = _stage!;
+    final grade = _grade != null && _grade!.endsWith('_$stage') ? _grade : null;
+    setState(() {
+      _saving = true;
+      _formError = null;
+    });
+    try {
+      final q = widget.question;
+      if (q == null) {
+        await widget.bank.createQuestion(
+          QuestionDraft(
+            subject: subject,
+            stage: stage,
+            type: _type,
+            difficulty: _difficulty,
+            gradeYear: grade,
+            term: _term,
+            lessonId: _lessonId,
+            text: text.isEmpty ? null : text,
+            imageId: _imageId,
+            optionCount: _type == 'mcq' ? _options.length : null,
+            options: options,
+            optionsInImage: _type == 'mcq' && _inImage,
+            correctOptions: _type == 'mcq' ? [..._correct] : null,
+            acceptedAnswers: accepted,
+            explanation: explanation.isEmpty ? null : explanation,
+            explanationImageId: _explanationImageId,
+            tags: tags,
+            defaultMarks: marks,
+          ),
+        );
+        if (mounted) savedFeedback(context);
+      } else {
+        final target = <String, dynamic>{
+          'subject': subject,
+          'stage': stage,
+          'gradeYear': grade,
+          'term': _term,
+          'lessonId': _lessonId,
+          'type': _type,
+          'text': text.isEmpty ? null : text,
+          'imageId': _imageId,
+          'optionCount': _type == 'mcq' ? _options.length : null,
+          'options': _type == 'mcq' ? options : null,
+          'optionsAr': _type == 'mcq' ? q.optionsAr : null,
+          'optionsInImage': _type == 'mcq' && _inImage,
+          'correctOptions': _type == 'mcq' ? [..._correct] : null,
+          'acceptedAnswers': accepted,
+          'explanation': explanation.isEmpty ? null : explanation,
+          'explanationImageId': _explanationImageId,
+          'difficulty': _difficulty,
+          'tags': tags,
+          'defaultMarks': marks,
+        };
+        final fields = <String, dynamic>{
+          for (final e in target.entries)
+            if (!_same(e.key, e.value, q.raw[e.key])) e.key: e.value,
+        };
+        if (fields.isEmpty) {
+          noChangesFeedback(context);
+        } else {
+          await widget.bank.patchQuestion(q.id, fields);
+          if (mounted) savedFeedback(context);
+        }
+      }
+    } on Object {
+      if (mounted) {
+        setState(
+          () => _formError = 'تعذّر الحفظ. راجع البيانات وحاول مرة أخرى.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  static bool _same(String key, Object? mine, Object? stored) {
+    if (key == 'defaultMarks') {
+      return mine is Marks && stored is String && mine.toWire() == stored;
+    }
+    if (key == 'optionsInImage') return mine == (stored ?? false);
+    return jsonEncode(mine) == jsonEncode(stored);
+  }
+
+  Future<void> _delete() async {
+    final q = widget.question;
+    if (q == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      barrierColor: MdColors.of(context).scrim,
+      builder: (dialogContext) => Dialog(
+        backgroundColor: Colors.transparent,
+        child: MdDialog(
+          title: 'حذف السؤال؟',
+          body:
+              'سيُحذف السؤال من البنك. الامتحانات التي استخدمته تحتفظ بنسختها.',
+          actions: [
+            MdButton(
+              label: 'إلغاء',
+              kind: MdButtonKind.ghost,
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+            ),
+            MdButton(
+              key: const Key('confirmDelete'),
+              label: 'حذف',
+              kind: MdButtonKind.danger,
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _saving = true);
+    try {
+      await widget.bank.deleteQuestion(q.id);
+      if (mounted) await Navigator.of(context).maybePop();
+    } on Object {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _formError = 'تعذّر الحذف. حاول مرة أخرى.';
+        });
+      }
+    }
+  }
+
+  Widget _caption(BuildContext context, String? message) => message == null
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: const EdgeInsetsDirectional.only(top: MdSpace.s1),
+          child: Text(
+            message,
+            style: MdType.caption.copyWith(color: MdColors.of(context).warn),
+          ),
+        );
+
+  Widget _chips<T>({
+    required String title,
+    required Map<T, String> items,
+    required T? value,
+    required void Function(T) onSelected,
+    String? error,
+    String keyPrefix = '',
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      SectionTitle(title),
+      const SizedBox(height: MdSpace.s2),
+      Wrap(
+        spacing: MdSpace.s2,
+        runSpacing: MdSpace.s2,
+        children: [
+          for (final e in items.entries)
+            ChoiceChip(
+              key: keyPrefix.isEmpty ? null : Key('$keyPrefix${e.key}'),
+              label: Text(e.value),
+              selected: value == e.key,
+              onSelected: (_) => onSelected(e.key),
+            ),
+        ],
+      ),
+      _caption(context, error),
+    ],
+  );
+
+  Widget _imageField(
+    BuildContext context, {
+    required String title,
+    required String? imageId,
+    required Uint8List? bytes,
+    required bool explanation,
+  }) {
+    final c = MdColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionTitle(title),
+        const SizedBox(height: MdSpace.s2),
+        if (imageId != null)
+          Row(
+            children: [
+              if (bytes != null)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(MdRadius.md),
+                  child: Image.memory(
+                    bytes,
+                    height: 72,
+                    width: 72,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stack) =>
+                        Icon(Icons.image_outlined, color: c.textMuted),
+                  ),
+                )
+              else
+                const MdPill(label: 'صورة مرفقة'),
+              const SizedBox(width: MdSpace.s2),
+              IconButton(
+                key: Key(
+                  explanation ? 'removeExplanationImage' : 'removeImage',
+                ),
+                tooltip: 'إزالة الصورة',
+                icon: const Icon(Icons.close),
+                onPressed: () => setState(() {
+                  if (explanation) {
+                    _explanationImageId = null;
+                    _explanationImageBytes = null;
+                  } else {
+                    _imageId = null;
+                    _imageBytes = null;
+                  }
+                }),
+              ),
+            ],
+          ),
+        const SizedBox(height: MdSpace.s2),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: MdButton(
+            key: Key(explanation ? 'pickExplanationImage' : 'pickImage'),
+            label: imageId == null ? 'إضافة صورة' : 'تغيير الصورة',
+            kind: MdButtonKind.secondary,
+            loading: _uploading,
+            onPressed: _uploading
+                ? null
+                : () => _pick(explanation: explanation),
+          ),
+        ),
+        if (!explanation) _caption(context, _imageError),
+      ],
+    );
+  }
+
+  Widget _optionRows(BuildContext context) {
+    final c = MdColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionTitle('الاختيارات'),
+        const SizedBox(height: MdSpace.s2),
+        SwitchListTile(
+          key: const Key('optionsInImage'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('الاختيارات داخل الصورة'),
+          value: _inImage,
+          onChanged: (v) => setState(() => _inImage = v),
+        ),
+        for (var i = 0; i < _options.length; i++)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                IconButton(
+                  key: Key('correct$i'),
+                  tooltip: 'إجابة صحيحة',
+                  icon: Icon(
+                    _correct.contains(i)
+                        ? Icons.check_circle
+                        : Icons.radio_button_unchecked,
+                    color: _correct.contains(i) ? c.ok : c.textMuted,
+                  ),
+                  onPressed: () => _toggleCorrect(i),
+                ),
+                Expanded(
+                  child: MdTextField(
+                    key: Key('option$i'),
+                    label: _correct.isNotEmpty && _correct.first == i
+                        ? 'اختيار ${i + 1} (الإجابة الأساسية)'
+                        : 'اختيار ${i + 1}',
+                    controller: _options[i],
+                    maxLength: 500,
+                  ),
+                ),
+                if (_options.length > 2)
+                  IconButton(
+                    key: Key('removeOption$i'),
+                    tooltip: 'حذف الاختيار',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () => _removeOption(i),
+                  ),
+              ],
+            ),
+          ),
+        _caption(context, _errors['options']),
+        _caption(context, _errors['correct']),
+        if (_options.length < 6)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: MdButton(
+              key: const Key('addOption'),
+              label: 'إضافة اختيار',
+              kind: MdButtonKind.ghost,
+              onPressed: _addOption,
+            ),
+          ),
+        if (_correct.length > 1)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(top: MdSpace.s1),
+            child: Text(
+              'أول إجابة صحيحة تم اختيارها هي الأساسية.',
+              style: MdType.caption.copyWith(color: c.textMuted),
+            ),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final stage = _stage;
+    final grades = {
+      for (final e in EgyptDefaults.grades.entries)
+        if (stage != null && e.key.endsWith('_$stage')) e.key: e.value,
+    };
+    final decimal = [
+      FilteringTextInputFormatter.allow(RegExp(r'[0-9\u0660-\u0669.,\u066B]')),
+    ];
+    return FormList(
+      children: [
+        _chips<String>(
+          title: 'نوع السؤال',
+          items: kQuestionTypeLabels,
+          value: _type,
+          onSelected: (v) => setState(() => _type = v),
+        ),
+        MdTextField(
+          key: const Key('subject'),
+          label: 'المادة',
+          controller: _subject,
+          error: _errors['subject'],
+          maxLength: 100,
+        ),
+        _chips<String>(
+          title: 'المرحلة',
+          items: kStageLabels,
+          value: _stage,
+          error: _errors['stage'],
+          onSelected: (v) => setState(() {
+            _stage = v;
+            if (_grade != null && !_grade!.endsWith('_$v')) _grade = null;
+          }),
+        ),
+        if (grades.isNotEmpty)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SectionTitle('الصف (اختياري)'),
+              const SizedBox(height: MdSpace.s2),
+              Wrap(
+                spacing: MdSpace.s2,
+                runSpacing: MdSpace.s2,
+                children: [
+                  for (final e in grades.entries)
+                    ChoiceChip(
+                      label: Text(e.value),
+                      selected: _grade == e.key,
+                      onSelected: (on) =>
+                          setState(() => _grade = on ? e.key : null),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SectionTitle('الترم (اختياري)'),
+            const SizedBox(height: MdSpace.s2),
+            Wrap(
+              spacing: MdSpace.s2,
+              children: [
+                for (final e in EgyptDefaults.terms.entries)
+                  ChoiceChip(
+                    label: Text(e.value),
+                    selected: _term == e.key,
+                    onSelected: (on) =>
+                        setState(() => _term = on ? e.key : null),
+                  ),
+              ],
+            ),
+          ],
+        ),
+        if (widget.lessons.isNotEmpty)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SectionTitle('الدرس (اختياري)'),
+              const SizedBox(height: MdSpace.s2),
+              DropdownButton<String?>(
+                key: const Key('lesson'),
+                isExpanded: true,
+                value: widget.lessons.any((l) => l.id == _lessonId)
+                    ? _lessonId
+                    : null,
+                items: [
+                  const DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text('بدون درس'),
+                  ),
+                  for (final l in widget.lessons)
+                    DropdownMenuItem<String?>(value: l.id, child: Text(l.name)),
+                ],
+                onChanged: (v) => setState(() => _lessonId = v),
+              ),
+            ],
+          ),
+        _chips<String>(
+          title: 'مستوى الصعوبة',
+          items: kDifficultyLabels,
+          value: _difficulty,
+          keyPrefix: 'difficulty:',
+          onSelected: (v) => setState(() => _difficulty = v),
+        ),
+        MdTextField(
+          key: const Key('text'),
+          label: 'نص السؤال',
+          controller: _text,
+          error: _errors['text'],
+          maxLines: 4,
+          maxLength: 5000,
+        ),
+        _imageField(
+          context,
+          title: 'صورة السؤال (اختياري)',
+          imageId: _imageId,
+          bytes: _imageBytes,
+          explanation: false,
+        ),
+        if (_type == 'mcq') _optionRows(context),
+        if (_type == 'numeric')
+          MdTextField(
+            key: const Key('accepted'),
+            label: 'الإجابات المقبولة (واحدة في كل سطر)',
+            hint: '3.5 أو 7/2',
+            controller: _accepted,
+            error: _errors['accepted'],
+            maxLines: 3,
+            textDirection: TextDirection.ltr,
+          ),
+        MdTextField(
+          key: const Key('explanation'),
+          label: 'شرح الإجابة (اختياري)',
+          controller: _explanation,
+          error: _errors['explanation'],
+          maxLines: 3,
+          maxLength: 5000,
+        ),
+        _imageField(
+          context,
+          title: 'صورة الشرح (اختياري)',
+          imageId: _explanationImageId,
+          bytes: _explanationImageBytes,
+          explanation: true,
+        ),
+        MdTextField(
+          key: const Key('tags'),
+          label: 'وسوم (اختياري، تفصل بينها فاصلة)',
+          controller: _tags,
+          error: _errors['tags'],
+        ),
+        MdTextField(
+          key: const Key('marks'),
+          label: 'الدرجة الافتراضية',
+          controller: _marks,
+          error: _errors['marks'],
+          keyboardType: TextInputType.number,
+          inputFormatters: decimal,
+          textDirection: TextDirection.ltr,
+        ),
+        if (_formError != null)
+          Text(
+            _formError!,
+            style: MdType.body.copyWith(color: MdColors.of(context).warn),
+          ),
+        SaveButton(onPressed: _saving ? null : _save, loading: _saving),
+        if (widget.question != null)
+          MdButton(
+            key: const Key('deleteQuestion'),
+            label: 'حذف السؤال',
+            kind: MdButtonKind.danger,
+            expand: true,
+            onPressed: _saving ? null : _delete,
+          ),
+      ],
+    );
+  }
+}
