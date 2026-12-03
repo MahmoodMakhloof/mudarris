@@ -54,6 +54,8 @@ class SyncCoordinator {
     required Future<PullReport> Function() pull,
     required Future<PullReport> Function() resetAndPull,
     required Future<int> Function() cursor,
+    Future<void> Function()? markResetPending,
+    Future<bool> Function()? resetPending,
     SyncSocketPort? socket,
     Future<SyncStatus> Function()? readStatus,
     Stream<SyncStatus>? engineStatus,
@@ -66,6 +68,8 @@ class SyncCoordinator {
        _pull = pull,
        _resetAndPull = resetAndPull,
        _cursor = cursor,
+       _markReset = markResetPending,
+       _isResetPending = resetPending,
        _socket = socket,
        _readStatus = readStatus,
        _engineStatus = engineStatus,
@@ -83,6 +87,8 @@ class SyncCoordinator {
     pull: applier.pullAll,
     resetAndPull: applier.resetAndPull,
     cursor: applier.cursor,
+    markResetPending: applier.markResetPending,
+    resetPending: applier.resetPending,
     socket: socket == null ? null : SyncSocketAdapter(socket),
     readStatus: engine.currentStatus,
     engineStatus: engine.status,
@@ -95,6 +101,12 @@ class SyncCoordinator {
   final Future<PullReport> Function() _pull;
   final Future<PullReport> Function() _resetAndPull;
   final Future<int> Function() _cursor;
+
+  /// Persist / read the "feed reset requested" flag (N1). Without them (tests) the
+  /// flag lives in memory only.
+  final Future<void> Function()? _markReset;
+  final Future<bool> Function()? _isResetPending;
+  bool _memReset = false;
   final SyncSocketPort? _socket;
   final Future<SyncStatus> Function()? _readStatus;
   final Stream<SyncStatus>? _engineStatus;
@@ -312,9 +324,16 @@ class SyncCoordinator {
           _afterFlush(rep);
           if (!rep.authRequired) {
             pull = true;
-            reset = rep.needsReset;
+            if (rep.needsReset) await _markResetPending();
           }
         }
+      }
+      // A reset that was requested earlier and never swapped in (its fetch failed, or
+      // the app restarted) is retried here, unless a retryAfter or an auth block holds
+      // the server off.
+      if (!_authBlocked && !_backedOff() && await _resetPending()) {
+        reset = true;
+        pull = true;
       }
 
       final target = _headTarget;
@@ -325,6 +344,7 @@ class SyncCoordinator {
         try {
           lastPull = await (reset ? _resetAndPull() : _pull());
           lastPullError = null;
+          if (reset) _memReset = false;
         } on Object catch (e) {
           lastPullError = e;
         }
@@ -341,6 +361,25 @@ class SyncCoordinator {
       }
     }
     _running = false;
+  }
+
+  Future<void> _markResetPending() async {
+    _memReset = true;
+    try {
+      await _markReset?.call();
+    } on Object {
+      // Kept in memory for this run; the next rejection marks it again.
+    }
+  }
+
+  Future<bool> _resetPending() async {
+    final read = _isResetPending;
+    if (read == null) return _memReset;
+    try {
+      return await read();
+    } on Object {
+      return false;
+    }
   }
 
   Future<int> _safeCursor() async {

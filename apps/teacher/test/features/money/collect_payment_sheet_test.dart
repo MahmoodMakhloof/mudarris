@@ -350,28 +350,35 @@ void main() {
   });
 
   group('student money tab', () {
-    StudentTabContext ctx(FakeMoneyAccess money, {List<Uri>? launched}) =>
-        StudentTabContext(
-          student: StudentRow.fromJson(
-            studentJson(_s1, name: 'أحمد', parentPhone: '01012345678'),
-          ),
-          students: roster(),
-          money: money,
-          copy: copy(),
-          launch: (u) async {
-            launched?.add(u);
-            return true;
-          },
-        );
+    StudentTabContext ctx(
+      FakeMoneyAccess money, {
+      List<Uri>? launched,
+      bool launchOk = true,
+    }) => StudentTabContext(
+      student: StudentRow.fromJson(
+        studentJson(_s1, name: 'أحمد', parentPhone: '01012345678'),
+      ),
+      students: roster(),
+      money: money,
+      copy: copy(),
+      launch: (u) async {
+        launched?.add(u);
+        return launchOk;
+      },
+    );
 
     Widget tab(
       FakeMoneyAccess money, {
       String role = 'owner',
       List<String> perms = const [],
       List<Uri>? launched,
+      bool launchOk = true,
     }) => app(
       Builder(
-        builder: (c) => moneyTab.builder(c, ctx(money, launched: launched)),
+        builder: (c) => moneyTab.builder(
+          c,
+          ctx(money, launched: launched, launchOk: launchOk),
+        ),
       ),
       role: role,
       perms: perms,
@@ -434,6 +441,28 @@ void main() {
       // The balance is read back from the invoice, not subtracted twice.
       expect(uri.queryParameters['text'], contains('المتبقي: 100 ج.م'));
     });
+
+    testWidgets(
+      'N2: a failed launch shows the launch error, not the missing-phone one',
+      (tester) async {
+        tallScreen(tester);
+        final money = FakeMoneyAccess(
+          initial: [invoiceView(_s1, '2026-12', net: '300.00')],
+        );
+        await tester.pumpWidget(tab(money, launchOk: false));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('collectCurrent')));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byKey(const Key('amountField')), '٢٠٠');
+        await tester.tap(find.byKey(const Key('collectConfirm')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('إرسال إيصال'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('مفيش رقم ولي أمر'), findsNothing);
+        expect(find.textContaining('واتساب'), findsWidgets);
+        expect(find.byType(SnackBar), findsOneWidget);
+      },
+    );
 
     testWidgets(
       'C-I1: without send_whatsapp the receipt action is not offered',

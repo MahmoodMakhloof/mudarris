@@ -61,6 +61,15 @@ class FeedApplier {
   /// outbox is kept and re-projected (ledger P3-7).
   Future<PullReport> resetAndPull() => _serial(() => _pull(reset: true));
 
+  /// Records that the feed must be reset (a flush rejected or expired a command).
+  /// Survives a restart; cleared only by the swap in [resetAndPull].
+  Future<void> markResetPending() =>
+      _setState(_db, SyncStateKeys.needsReset, '1');
+
+  /// Whether a reset was requested and has not been swapped in yet.
+  Future<bool> resetPending() async =>
+      await _state(_db, SyncStateKeys.needsReset) != null;
+
   Future<T> _serial<T>(Future<T> Function() run) {
     final next = _tail.then((_) => run());
     _tail = next.then<void>((_) {}, onError: (Object _) {});
@@ -138,6 +147,12 @@ class FeedApplier {
       final last = pages.last;
       await _stampPage(tx, last);
       await _reproject(tx);
+      // Same transaction as the swap: a crash cannot clear it without the swap.
+      await tx.delete(
+        LocalTables.syncState,
+        where: 'key = ?',
+        whereArgs: [SyncStateKeys.needsReset],
+      );
     });
     report.reset = true;
     report.pages += pages.length;

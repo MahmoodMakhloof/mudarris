@@ -7,6 +7,7 @@ import 'package:mudarris_teacher/data/db/tables.dart';
 import 'package:mudarris_teacher/data/sync/command_specs.dart';
 import 'package:mudarris_teacher/data/sync/feed_applier.dart';
 import 'package:mudarris_teacher/data/sync/outbox.dart';
+import 'package:mudarris_teacher/data/sync/sync_coordinator.dart';
 import 'package:mudarris_teacher/data/sync/sync_engine.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
@@ -417,6 +418,90 @@ void main() {
       expect(await h.outbox.count(), 1);
     },
   );
+
+  group('N1: a pending feed reset is persisted until a swap succeeds', () {
+    SyncCoordinator coordinatorOver(FeedApplier a, List<SendReport> flushes) =>
+        SyncCoordinator(
+          flush: () async =>
+              flushes.isEmpty ? SendReport() : flushes.removeAt(0),
+          pull: a.pullAll,
+          resetAndPull: a.resetAndPull,
+          cursor: a.cursor,
+          markResetPending: a.markResetPending,
+          resetPending: a.resetPending,
+          flushDebounce: const Duration(milliseconds: 5),
+        );
+
+    Future<void> phantomPayment() async {
+      await h.outbox.enqueue('payment.record', {'amount': '150.00'});
+      final cmd = (await h.outbox.pending()).single.commandId;
+      // The server rejected it: the outbox row is gone, the projection is not.
+      await h.db.delete(LocalTables.outbox);
+      expect((await h.db.query('payment_events')).single['id'], cmd);
+    }
+
+    test(
+      'a reset whose fetch fails is retried on the next cycle, then cleans the phantom row and clears the flag',
+      () async {
+        await phantomPayment();
+        final scripted = ScriptedApi()
+          ..script.addAll([NetworkException('offline'), page([], next: 0)]);
+        final a = FeedApplier(db: h.db, api: scripted, outbox: h.outbox);
+        final c = coordinatorOver(a, [SendReport()..rejected = 1]);
+        await c.start(); // its first cycle: the flush rejects, the fetch fails
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        expect(await a.resetPending(), isTrue, reason: 'the fetch failed');
+        expect(await h.db.query('payment_events'), hasLength(1));
+        // The next plain cycle (no rejection in its flush) retries the reset.
+        await c.syncNow();
+        expect(await a.resetPending(), isFalse);
+        expect(await h.db.query('payment_events'), isEmpty);
+        expect(await state('needs_reset'), isNull);
+        await c.dispose();
+      },
+    );
+
+    test(
+      'the flag survives re-creating the applier and the coordinator',
+      () async {
+        await phantomPayment();
+        final failing = ScriptedApi()..script.add(NetworkException('offline'));
+        final a1 = FeedApplier(db: h.db, api: failing, outbox: h.outbox);
+        final c1 = coordinatorOver(a1, [SendReport()..rejected = 1]);
+        await c1.start();
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        await c1.dispose();
+        // "Restart": new objects over the same database.
+        final ok = ScriptedApi()..script.add(page([], next: 0));
+        final a2 = FeedApplier(db: h.db, api: ok, outbox: h.outbox);
+        expect(await a2.resetPending(), isTrue);
+        final c2 = coordinatorOver(a2, []);
+        await c2.start();
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        expect(await a2.resetPending(), isFalse);
+        expect(await h.db.query('payment_events'), isEmpty);
+        await c2.dispose();
+      },
+    );
+
+    test(
+      'a successful reset clears the flag in the swap transaction',
+      () async {
+        await applier.markResetPending();
+        expect(await applier.resetPending(), isTrue);
+        final scripted = ScriptedApi()..script.add(page([], next: 0));
+        final a = FeedApplier(db: h.db, api: scripted, outbox: h.outbox);
+        await a.resetAndPull();
+        expect(await state('needs_reset'), isNull);
+        // A failing swap (reprojection cannot fail it, so break the transaction
+        // itself) must leave the flag set.
+        await a.markResetPending();
+        scripted.script.add(NetworkException('offline'));
+        await expectLater(a.resetAndPull(), throwsA(isA<NetworkException>()));
+        expect(await a.resetPending(), isTrue);
+      },
+    );
+  });
 
   test('resetAndPull wipes feed tables only, never local tables', () async {
     h.fake.seedEntity('students', {'id': newId(), 'name': 'a'});

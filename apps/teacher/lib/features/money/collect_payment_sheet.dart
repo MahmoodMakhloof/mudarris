@@ -351,19 +351,37 @@ Future<void> runCollectFlow(
                 } on Object {
                   // Without the balance the receipt still states what was paid.
                 }
-                final opened = await shareReceiptWhatsApp(
-                  student: student,
-                  month: done.month,
-                  amount: done.amount,
-                  remaining: left,
-                  copy: title,
-                  launch: launch,
-                );
+                final hasGuardian =
+                    receiptUri(
+                      student: student,
+                      month: done.month,
+                      amount: done.amount,
+                      remaining: left,
+                      copy: title,
+                    ) !=
+                    null;
+                var opened = false;
+                try {
+                  opened = await shareReceiptWhatsApp(
+                    student: student,
+                    month: done.month,
+                    amount: done.amount,
+                    remaining: left,
+                    copy: title,
+                    launch: launch,
+                  );
+                } on Object {
+                  opened = false;
+                }
                 if (!opened) {
+                  // Two different failures: no valid guardian number, or the
+                  // number is fine and the launch itself failed.
                   messenger.showSnackBar(
-                    const SnackBar(
+                    SnackBar(
                       content: Text(
-                        'مفيش رقم ولي أمر صحيح للطالب ده. ضيفه من بيانات الطالب.',
+                        hasGuardian
+                            ? 'معرفناش نفتح واتساب. اتأكد إنه متسطّب على الجهاز وجرّب تاني.'
+                            : 'مفيش رقم ولي أمر صحيح للطالب ده. ضيفه من بيانات الطالب.',
                       ),
                     ),
                   );
