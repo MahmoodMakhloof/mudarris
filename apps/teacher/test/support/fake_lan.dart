@@ -54,6 +54,29 @@ class FakeLanServer implements ExamServer {
 
   final calls = <String>[];
   Object? startError;
+  Object? endError;
+  Object? stopError;
+  bool restorable = false;
+
+  /// The server stays up when [endError] is thrown (like a failed end).
+  bool endStopsOnError = false;
+
+  @override
+  Future<bool> hasRestorableSnapshot(String id) async => restorable;
+
+  @override
+  Future<void> blockStudent(String studentId, String reason) async =>
+      calls.add('block:$studentId');
+
+  @override
+  Future<void> unblockStudent(
+    String studentId, {
+    bool newQuestions = false,
+  }) async => calls.add('unblock:$studentId:$newQuestions');
+
+  @override
+  Future<void> submitStudent(String studentId) async =>
+      calls.add('submit:$studentId');
 
   @override
   Future<void> start(String id) async {
@@ -119,6 +142,10 @@ class FakeLanServer implements ExamServer {
   @override
   Future<void> endExam() async {
     calls.add('end');
+    if (endError != null) {
+      if (endStopsOnError) isRunning = false;
+      throw endError!;
+    }
     onExamEnded?.call();
     isRunning = false;
   }
@@ -126,6 +153,7 @@ class FakeLanServer implements ExamServer {
   @override
   Future<void> stop() async {
     calls.add('stop');
+    if (stopError != null) throw stopError!;
     isRunning = false;
   }
 

@@ -438,6 +438,17 @@ class ExamServer {
   // ---- read access --------------------------------------------------------
 
   bool get isRunning => _server != null;
+
+  /// Whether a killed app left a live snapshot of [examId] that [start] would
+  /// restore (same age rule as the restore itself).
+  Future<bool> hasRestorableSnapshot(String examId) async {
+    final snap = await _live.load(examId);
+    if (snap == null) return false;
+    final savedAt = DateTime.tryParse(snap.state['savedAt'] as String? ?? '');
+    return savedAt != null &&
+        _clock().difference(savedAt) <= liveSnapshotMaxAge;
+  }
+
   int? get port => _server?.port;
   String get tenantId => _tenantId;
   String? get examId => _content?.exam.id;

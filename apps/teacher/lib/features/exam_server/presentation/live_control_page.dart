@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mudarris_design/mudarris_design.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../app/permission_gate.dart';
 import '../../exams/exam_routes.dart';
@@ -26,10 +30,18 @@ String clockText(Duration d) {
 /// Everything needs `run_exams` (the server routes use it too); without it the
 /// page is empty (fails closed).
 class LiveControlPage extends StatelessWidget {
-  const LiveControlPage({super.key, required this.cubit, required this.examId});
+  const LiveControlPage({
+    super.key,
+    required this.cubit,
+    required this.examId,
+    this.clockTick = const Duration(seconds: 1),
+  });
 
   final ExamServerCubit cubit;
   final String examId;
+
+  /// How often the clock moves between server pushes (zero turns it off).
+  final Duration clockTick;
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +52,8 @@ class LiveControlPage extends StatelessWidget {
         child: BlocProvider<ExamServerCubit>.value(
           value: cubit,
           child: BlocBuilder<ExamServerCubit, ExamServerState>(
-            builder: (context, state) => _Body(state: state, examId: examId),
+            builder: (context, state) =>
+                _Body(state: state, examId: examId, tick: clockTick),
           ),
         ),
       ),
@@ -49,10 +62,11 @@ class LiveControlPage extends StatelessWidget {
 }
 
 class _Body extends StatefulWidget {
-  const _Body({required this.state, required this.examId});
+  const _Body({required this.state, required this.examId, required this.tick});
 
   final ExamServerState state;
   final String examId;
+  final Duration tick;
 
   @override
   State<_Body> createState() => _BodyState();
@@ -60,11 +74,131 @@ class _Body extends StatefulWidget {
 
 class _BodyState extends State<_Body> {
   final _text = TextEditingController();
+  Timer? _ticker;
+
+  /// Seconds since the last server push; the clock shows the pushed time minus
+  /// this while the exam runs.
+  int _elapsed = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.tick > Duration.zero) {
+      _ticker = Timer.periodic(widget.tick, (_) {
+        if (!mounted) return;
+        final st = widget.state;
+        if (st.live && st.started && !st.paused) {
+          setState(() => _elapsed++);
+        }
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _Body old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.state, widget.state)) _elapsed = 0;
+  }
 
   @override
   void dispose() {
+    _ticker?.cancel();
     _text.dispose();
     super.dispose();
+  }
+
+  Future<bool> _confirm(
+    BuildContext context, {
+    required String title,
+    required String body,
+    required String action,
+    required Key actionKey,
+    bool danger = true,
+  }) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      barrierColor: MdColors.of(context).scrim,
+      builder: (dialogContext) => Dialog(
+        backgroundColor: Colors.transparent,
+        child: MdDialog(
+          title: title,
+          body: body,
+          actions: [
+            MdButton(
+              label: 'إلغاء',
+              kind: MdButtonKind.ghost,
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+            ),
+            MdButton(
+              key: actionKey,
+              label: action,
+              kind: danger ? MdButtonKind.danger : MdButtonKind.primary,
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+            ),
+          ],
+        ),
+      ),
+    );
+    return ok ?? false;
+  }
+
+  Future<void> _block(BuildContext context, StudentSessionInfo s) async {
+    final cubit = context.read<ExamServerCubit>();
+    final ok = await _confirm(
+      context,
+      title: 'حظر ${s.studentName}؟',
+      body: 'هيتوقف عن الحل وورقته هتتسلّم زي ما هي. تقدر تفك الحظر بعدين.',
+      action: 'حظر',
+      actionKey: const Key('confirmBlock'),
+    );
+    if (ok) await cubit.block(s.studentId);
+  }
+
+  Future<void> _forceSubmit(BuildContext context, StudentSessionInfo s) async {
+    final cubit = context.read<ExamServerCubit>();
+    final ok = await _confirm(
+      context,
+      title: 'تسليم ورقة ${s.studentName}؟',
+      body: 'الورقة هتتسلّم دلوقتي بإجاباته الحالية ومش هيقدر يكمّل.',
+      action: 'سلّم',
+      actionKey: const Key('confirmForceSubmit'),
+    );
+    if (ok) await cubit.forceSubmit(s.studentId);
+  }
+
+  Future<void> _unblock(BuildContext context, StudentSessionInfo s) async {
+    final cubit = context.read<ExamServerCubit>();
+    final choice = await showDialog<bool>(
+      context: context,
+      barrierColor: MdColors.of(context).scrim,
+      builder: (dialogContext) => Dialog(
+        backgroundColor: Colors.transparent,
+        child: MdDialog(
+          title: 'فك حظر ${s.studentName}؟',
+          body:
+              'يكمّل بنفس أسئلته وإجاباته، أو يبدأ محاولة جديدة بأسئلة جديدة.',
+          actions: [
+            MdButton(
+              label: 'إلغاء',
+              kind: MdButtonKind.ghost,
+              onPressed: () => Navigator.of(dialogContext).pop(),
+            ),
+            MdButton(
+              key: const Key('unblockNew'),
+              label: 'أسئلة جديدة',
+              kind: MdButtonKind.secondary,
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+            ),
+            MdButton(
+              key: const Key('unblockSame'),
+              label: 'نفس الأسئلة',
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice != null) await cubit.unblock(s.studentId, newQuestions: choice);
   }
 
   Future<void> _end(BuildContext context) async {
@@ -110,11 +244,25 @@ class _BodyState extends State<_Body> {
     final c = MdColors.of(context);
     if (!state.live) {
       return Center(
-        child: MdEmptyState(
-          title: 'سيرفر الامتحان مش شغّال',
-          body:
-              state.error ??
-              'ابدأ الامتحان على الشبكة المحلية من صفحة الامتحان.',
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            MdEmptyState(
+              title: 'سيرفر الامتحان مش شغّال',
+              body:
+                  state.error ??
+                  'ابدأ الامتحان على الشبكة المحلية من صفحة الامتحان.',
+            ),
+            if (state.finishPending)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(top: MdSpace.s3),
+                child: MdButton(
+                  key: const Key('retryFinish'),
+                  label: 'إعادة المحاولة',
+                  onPressed: context.read<ExamServerCubit>().retryFinish,
+                ),
+              ),
+          ],
         ),
       );
     }
@@ -145,6 +293,54 @@ class _BodyState extends State<_Body> {
                 style: MdType.body.copyWith(color: c.text),
               ),
               if (state.port != null) ...[
+                const SizedBox(height: MdSpace.s3),
+                if (state.studentUrl != null) ...[
+                  Text(
+                    'عنوان الطالب (اكتبه في المتصفح):',
+                    style: MdType.caption.copyWith(color: c.textMuted),
+                  ),
+                  const SizedBox(height: MdSpace.s1),
+                  Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: SelectableText(
+                      state.studentUrl!,
+                      key: const Key('studentUrl'),
+                      style: MdType.titleL.copyWith(color: c.text),
+                    ),
+                  ),
+                  const SizedBox(height: MdSpace.s2),
+                  Center(
+                    child: QrImageView(
+                      key: const Key('studentQr'),
+                      data: state.studentUrl!,
+                      size: 160,
+                      padding: const EdgeInsets.all(MdSpace.s2),
+                      backgroundColor: c.surface,
+                      eyeStyle: QrEyeStyle(
+                        eyeShape: QrEyeShape.square,
+                        color: c.text,
+                      ),
+                      dataModuleStyle: QrDataModuleStyle(
+                        dataModuleShape: QrDataModuleShape.square,
+                        color: c.text,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: MdSpace.s1),
+                  MdButton(
+                    key: const Key('copyUrl'),
+                    label: 'نسخ العنوان',
+                    kind: MdButtonKind.ghost,
+                    onPressed: () => Clipboard.setData(
+                      ClipboardData(text: state.studentUrl!),
+                    ),
+                  ),
+                ] else
+                  Text(
+                    'مش قادرين نعرف عنوان الهاتف على الشبكة. اتأكد إن الـ Hotspot شغّال.',
+                    key: const Key('noStudentUrl'),
+                    style: MdType.caption.copyWith(color: c.warn),
+                  ),
                 const SizedBox(height: MdSpace.s1),
                 Text(
                   'المنفذ: ${state.port}',
@@ -155,6 +351,14 @@ class _BodyState extends State<_Body> {
           ),
         ),
         const SizedBox(height: MdSpace.s3),
+        if (state.error != null) ...[
+          Text(
+            state.error!,
+            key: const Key('liveError'),
+            style: MdType.body.copyWith(color: c.warn),
+          ),
+          const SizedBox(height: MdSpace.s3),
+        ],
         if (state.problem != null) ...[
           Text(
             state.problem!,
@@ -166,7 +370,11 @@ class _BodyState extends State<_Body> {
         Row(
           children: [
             Text(
-              clockText(state.remaining),
+              clockText(
+                state.started && !state.paused
+                    ? state.remaining - Duration(seconds: _elapsed)
+                    : state.remaining,
+              ),
               key: const Key('clock'),
               style: MdType.titleL.copyWith(color: c.text),
             ),
@@ -286,7 +494,14 @@ class _BodyState extends State<_Body> {
             'لسه محدش دخل.',
             style: MdType.body.copyWith(color: c.textMuted),
           ),
-        for (final s in students) _StudentRow(session: s, cubit: cubit),
+        for (final s in students)
+          _StudentRow(
+            session: s,
+            cubit: cubit,
+            onBlock: () => _block(context, s),
+            onUnblock: () => _unblock(context, s),
+            onForceSubmit: () => _forceSubmit(context, s),
+          ),
         const SizedBox(height: MdSpace.s6),
         MdButton(
           key: const Key('endExam'),
@@ -308,10 +523,19 @@ String _statusLabel(StudentSessionInfo s) => switch (s.status) {
 };
 
 class _StudentRow extends StatelessWidget {
-  const _StudentRow({required this.session, required this.cubit});
+  const _StudentRow({
+    required this.session,
+    required this.cubit,
+    required this.onBlock,
+    required this.onUnblock,
+    required this.onForceSubmit,
+  });
 
   final StudentSessionInfo session;
   final ExamServerCubit cubit;
+  final VoidCallback onBlock;
+  final VoidCallback onUnblock;
+  final VoidCallback onForceSubmit;
 
   @override
   Widget build(BuildContext context) {
@@ -341,6 +565,27 @@ class _StudentRow extends StatelessWidget {
               label: 'رفع إيده',
               kind: MdButtonKind.ghost,
               onPressed: () => cubit.answerHand(s.studentId),
+            ),
+          if (s.status == SnapshotStatus.inProgress) ...[
+            MdButton(
+              key: Key('forceSubmit:${s.studentId}'),
+              label: 'تسليم',
+              kind: MdButtonKind.ghost,
+              onPressed: onForceSubmit,
+            ),
+            MdButton(
+              key: Key('block:${s.studentId}'),
+              label: 'حظر',
+              kind: MdButtonKind.ghost,
+              onPressed: onBlock,
+            ),
+          ],
+          if (s.isBlocked)
+            MdButton(
+              key: Key('unblock:${s.studentId}'),
+              label: 'فك الحظر',
+              kind: MdButtonKind.secondary,
+              onPressed: onUnblock,
             ),
           if (!s.handRaised && !s.isAway && !s.isHeartbeatLost)
             Icon(

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
@@ -21,6 +23,8 @@ List<String> missingItems(PrepStatus s) => [
   if (s.missingSecret) kPrepSecretAr,
 ];
 
+const kResumePromptAr =
+    'الامتحان كان شغّال قبل ما التطبيق يتقفل. اضغط «كمّل الامتحان» عشان ترجع من حيث وقفت.';
 const kPrepQuestionsAr = 'الأسئلة';
 const kPrepEssaysAr = 'الأسئلة المقالية';
 const kPrepSecretAr = 'مفتاح الشبكة المحلية';
@@ -54,11 +58,18 @@ class _PrepCardState extends State<PrepCard> {
   PrepStatus? _status;
   bool _busy = false;
   List<String> _errors = const [];
+  bool _resumable = false;
 
   @override
   void initState() {
     super.initState();
     _load();
+    unawaited(_checkResume());
+  }
+
+  Future<void> _checkResume() async {
+    final r = await widget.lan.canResume(widget.examId);
+    if (mounted && r != _resumable) setState(() => _resumable = r);
   }
 
   Future<void> _load() async {
@@ -136,7 +147,7 @@ class _PrepCardState extends State<PrepCard> {
     final ready = s?.ready ?? false;
     final start = MdButton(
       key: const Key('startOnLan'),
-      label: 'ابدأ على الشبكة المحلية',
+      label: _resumable ? 'كمّل الامتحان' : 'ابدأ على الشبكة المحلية',
       expand: true,
       loading: _busy && ready,
       onPressed: ready && !_busy ? () => _start(context) : null,
@@ -150,6 +161,15 @@ class _PrepCardState extends State<PrepCard> {
             style: MdType.titleM.copyWith(color: c.text),
           ),
           const SizedBox(height: MdSpace.s2),
+          if (_resumable)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+              child: Text(
+                kResumePromptAr,
+                key: const Key('resumePrompt'),
+                style: MdType.body.copyWith(color: c.goldText),
+              ),
+            ),
           if (s == null)
             const Center(child: CircularProgressIndicator())
           else ...[

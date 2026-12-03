@@ -5,6 +5,7 @@ import 'package:mudarris_api/mudarris_api.dart';
 
 import '../../../data/repos/exams_repository.dart';
 import '../data/exam_server.dart';
+import '../data/lan_address.dart';
 
 /// Where the LAN exam server is, as the control UI sees it.
 enum LanPhase { idle, starting, running, error }
@@ -20,6 +21,8 @@ class ExamServerState {
     this.port,
     this.error,
     this.problem,
+    this.host,
+    this.finishPending = false,
   });
 
   final LanPhase phase;
@@ -41,6 +44,17 @@ class ExamServerState {
   /// server text).
   final String? problem;
 
+  /// This phone's IPv4 on the hotspot / Wi-Fi (null when none was found).
+  final String? host;
+
+  /// The server already stopped but `exam.set_status finished` is not queued
+  /// yet: [ExamServerCubit.retryFinish] only re-enqueues that.
+  final bool finishPending;
+
+  /// `http://<ip>:<port>`, what a browser student types.
+  String? get studentUrl =>
+      host == null || port == null ? null : 'http://$host:$port';
+
   bool get live => phase == LanPhase.running;
   List<StudentSessionInfo> get waiting => [
     for (final s in sessions)
@@ -55,10 +69,14 @@ class ExamServerState {
 /// The exam's own `status` is moved with `exam.set_status`: running when the
 /// server starts, finished once it ended (the server never touches it).
 class ExamServerCubit extends Cubit<ExamServerState> {
-  ExamServerCubit({required ExamServer server, required ExamsAccess exams})
-    : _server = server,
-      _exams = exams,
-      super(const ExamServerState()) {
+  ExamServerCubit({
+    required ExamServer server,
+    required ExamsAccess exams,
+    Future<String?> Function()? localIp,
+  }) : _server = server,
+       _exams = exams,
+       _localIp = localIp ?? findStudentIp,
+       super(const ExamServerState()) {
     _server.onSessionsChanged = (_) => _refresh();
     _server.onError = (_) => _problem();
     syncFromServer();
@@ -66,6 +84,8 @@ class ExamServerCubit extends Cubit<ExamServerState> {
 
   final ExamServer _server;
   final ExamsAccess _exams;
+  final Future<String?> Function() _localIp;
+  String? _host;
 
   /// Whether the server is serving an exam other than [examId].
   bool liveElsewhere(String examId) =>
@@ -74,14 +94,18 @@ class ExamServerCubit extends Cubit<ExamServerState> {
   /// Re-reads the server (after navigation back, or a change made elsewhere).
   void syncFromServer() => _refresh();
 
-  void _refresh() {
+  void _refresh({String? error}) {
     if (isClosed) return;
+    if (state.finishPending) return;
     if (!_server.isRunning) {
       if (state.phase == LanPhase.running) emit(const ExamServerState());
       return;
     }
+    if (_host == null) unawaited(_findHost());
     emit(
       ExamServerState(
+        host: _host,
+        error: error ?? (state.live ? state.error : null),
         phase: LanPhase.running,
         examId: _server.examId,
         sessions: List.of(_server.sessionInfos),
@@ -94,10 +118,38 @@ class ExamServerCubit extends Cubit<ExamServerState> {
     );
   }
 
+  Future<void> _findHost() async {
+    String? ip;
+    try {
+      ip = await _localIp();
+    } on Object {
+      ip = null;
+    }
+    if (isClosed || ip == null || ip == _host) return;
+    _host = ip;
+    if (state.live) emit(_with(host: ip));
+  }
+
+  ExamServerState _with({String? host, String? error, String? problem}) =>
+      ExamServerState(
+        phase: state.phase,
+        examId: state.examId,
+        sessions: state.sessions,
+        remaining: state.remaining,
+        paused: state.paused,
+        started: state.started,
+        port: state.port,
+        host: host ?? state.host,
+        error: error ?? state.error,
+        problem: problem ?? state.problem,
+        finishPending: state.finishPending,
+      );
+
   void _problem() {
     if (isClosed) return;
     emit(
       ExamServerState(
+        host: state.host,
         phase: state.phase,
         examId: state.examId,
         sessions: state.sessions,
@@ -128,11 +180,24 @@ class ExamServerCubit extends Cubit<ExamServerState> {
     try {
       await _exams.setStatus(examId, ExamStatus.running);
     } on Object {
-      await _server.stop();
+      try {
+        await _server.stop();
+      } on Object {
+        // Nothing more to do: the start already failed.
+      }
       emit(const ExamServerState(phase: LanPhase.error, error: kStartFailedAr));
       return;
     }
     _refresh();
+  }
+
+  /// Whether a killed app left a restorable live snapshot of [examId].
+  Future<bool> canResume(String examId) async {
+    try {
+      return !state.live && await _server.hasRestorableSnapshot(examId);
+    } on Object {
+      return false;
+    }
   }
 
   void begin() {
@@ -189,16 +254,66 @@ class ExamServerCubit extends Cubit<ExamServerState> {
     try {
       await _server.endExam();
     } on Object {
-      emit(const ExamServerState(phase: LanPhase.error, error: kEndFailedAr));
+      // The server may still be running: keep the controls and let the
+      // teacher try again.
+      if (_server.isRunning) {
+        _refresh(error: kEndFailedAr);
+        if (state.error == null) emit(_with(error: kEndFailedAr));
+      } else {
+        // It did stop: only the exam row is left to move.
+        emit(_pendingFinish(examId));
+      }
       return;
     }
+    await _finishRow(examId);
+  }
+
+  /// Retries only `exam.set_status finished` after the server stopped.
+  Future<void> retryFinish() async {
+    final examId = state.examId;
+    if (!state.finishPending || examId == null) return;
+    await _finishRow(examId);
+  }
+
+  Future<void> _finishRow(String examId) async {
     try {
       await _exams.setStatus(examId, ExamStatus.finished);
     } on Object {
-      emit(const ExamServerState(phase: LanPhase.error, error: kEndFailedAr));
+      emit(_pendingFinish(examId));
       return;
     }
     emit(const ExamServerState());
+  }
+
+  ExamServerState _pendingFinish(String examId) => ExamServerState(
+    phase: LanPhase.error,
+    examId: examId,
+    error: kFinishPendingAr,
+    finishPending: true,
+  );
+
+  /// Blocks one student (their paper is finished as blocked).
+  Future<void> block(String studentId) =>
+      _control(() => _server.blockStudent(studentId, kBlockReasonAr));
+
+  /// Lets a blocked student continue, or sit again with new questions.
+  Future<void> unblock(String studentId, {bool newQuestions = false}) =>
+      _control(
+        () => _server.unblockStudent(studentId, newQuestions: newQuestions),
+      );
+
+  /// Hands in a student's paper on the teacher's behalf.
+  Future<void> forceSubmit(String studentId) =>
+      _control(() => _server.submitStudent(studentId));
+
+  Future<void> _control(Future<void> Function() action) async {
+    try {
+      await action();
+    } on Object {
+      _problem();
+      return;
+    }
+    _refresh();
   }
 
   @override
@@ -213,4 +328,8 @@ class ExamServerCubit extends Cubit<ExamServerState> {
 const kServerProblemAr =
     'حصلت مشكلة في السيرفر. الامتحان لسه شغّال، بس راجع الأجهزة والاتصال.';
 const kStartFailedAr = 'تعذّر تشغيل سيرفر الامتحان. جرّب مرة أخرى.';
-const kEndFailedAr = 'تعذّر إنهاء الامتحان. جرّب مرة أخرى.';
+const kEndFailedAr =
+    'تعذّر إنهاء الامتحان. السيرفر لسه شغّال والامتحان ما انتهاش، جرّب مرة أخرى.';
+const kFinishPendingAr =
+    'السيرفر وقف والطلاب اتسلّموا، لكن تعذّر تسجيل إنهاء الامتحان. اضغط إعادة المحاولة.';
+const kBlockReasonAr = 'تم إيقافك عن الامتحان من المعلّم.';

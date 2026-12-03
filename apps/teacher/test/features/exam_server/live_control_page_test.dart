@@ -11,10 +11,13 @@ import 'package:mudarris_teacher/data/sync/outbox.dart';
 import 'package:mudarris_teacher/features/auth/auth_cubit.dart';
 import 'package:mudarris_teacher/features/exam_server/data/exam_prep_service.dart';
 import 'package:mudarris_teacher/features/exam_server/data/exam_server.dart';
+import 'package:mudarris_teacher/features/exam_server/data/lan_address.dart';
+import 'package:mudarris_teacher/features/exam_server/data/submission_sink.dart';
 import 'package:mudarris_teacher/features/exam_server/presentation/exam_server_bloc.dart';
 import 'package:mudarris_teacher/features/exam_server/presentation/live_control_page.dart';
 import 'package:mudarris_teacher/features/exams/exam_control_page.dart';
 import 'package:mudarris_teacher/features/exams/exam_routes.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../../support/fake_auth_cubit.dart';
@@ -90,21 +93,29 @@ pumpLive(
   List<String> perms = _runner,
   String role = 'assistant',
   List<StudentSessionInfo>? sessions,
+  Future<String?> Function()? localIp,
+  bool started = false,
+  Duration clockTick = Duration.zero,
 }) async {
   tallScreen(tester);
   final server = FakeLanServer()
     ..isRunning = true
     ..examId = fakeExamId
+    ..examStarted = started
     ..sessionInfos = sessions ?? [];
   final exams = FakeExamsAccess(
     exams: [examEntry(fakeExamId, status: 'running')],
   );
-  final cubit = ExamServerCubit(server: server, exams: exams);
+  final cubit = ExamServerCubit(
+    server: server,
+    exams: exams,
+    localIp: localIp ?? () async => null,
+  );
   addTearDown(cubit.close);
   await tester.pumpWidget(
     wrapApp(
       FakeAuthCubit(readyAs(role, perms)),
-      LiveControlPage(cubit: cubit, examId: fakeExamId),
+      LiveControlPage(cubit: cubit, examId: fakeExamId, clockTick: clockTick),
     ),
   );
   await tester.pumpAndSettle();
@@ -629,7 +640,371 @@ void main() {
     });
   });
 
+  group('review fixes: cubit', () {
+    late FakeLanServer server;
+    late _OrderExams exams;
+    late ExamServerCubit cubit;
+
+    setUp(() {
+      server = FakeLanServer();
+      exams = _OrderExams(server);
+      cubit = ExamServerCubit(
+        server: server,
+        exams: exams,
+        localIp: () async => '192.168.43.1',
+      );
+    });
+    tearDown(() => cubit.close());
+
+    test(
+      'a failed set_status enqueue on start stops the server and errors',
+      () async {
+        exams.saveError = StateError('db');
+        await cubit.start(fakeExamId);
+        expect(server.calls, ['start:$fakeExamId', 'stop']);
+        expect(cubit.state.phase, LanPhase.error);
+        expect(cubit.state.error, kStartFailedAr);
+        expect(server.isRunning, isFalse);
+      },
+    );
+
+    test('a stop() that throws in the start catch does not escape', () async {
+      exams.saveError = StateError('db');
+      server.stopError = StateError('socket');
+      await cubit.start(fakeExamId);
+      expect(cubit.state.phase, LanPhase.error);
+      expect(cubit.state.error, kStartFailedAr);
+    });
+
+    test(
+      'end: the server ends before set_status finished is enqueued',
+      () async {
+        await cubit.start(fakeExamId);
+        await cubit.end();
+        expect(exams.runningWhenSet, [
+          (ExamStatus.running, true),
+          (ExamStatus.finished, false),
+        ]);
+        expect(cubit.state.phase, LanPhase.idle);
+      },
+    );
+
+    test(
+      'end throws while the server still runs: live, controls and a retry',
+      () async {
+        await cubit.start(fakeExamId);
+        server.endError = StateError('boom');
+        await cubit.end();
+        expect(cubit.state.live, isTrue);
+        expect(cubit.state.examId, fakeExamId);
+        expect(cubit.state.error, kEndFailedAr);
+        expect(cubit.state.finishPending, isFalse);
+        expect(exams.statuses, [(fakeExamId, ExamStatus.running)]);
+        // A server push does not drop the message or the live state.
+        server.emit([]);
+        expect(cubit.state.live, isTrue);
+        expect(cubit.state.error, kEndFailedAr);
+        // Retry works.
+        server.endError = null;
+        await cubit.end();
+        expect(cubit.state.phase, LanPhase.idle);
+        expect(exams.statuses.last, (fakeExamId, ExamStatus.finished));
+      },
+    );
+
+    test(
+      'end throws after the server stopped: finish is pending, not live',
+      () async {
+        await cubit.start(fakeExamId);
+        server
+          ..endError = StateError('boom')
+          ..endStopsOnError = true;
+        await cubit.end();
+        expect(cubit.state.finishPending, isTrue);
+        expect(cubit.state.examId, fakeExamId);
+        expect(cubit.state.live, isFalse);
+        expect(
+          exams.statuses.where((s) => s.$2 == ExamStatus.finished),
+          isEmpty,
+        );
+      },
+    );
+
+    test('set_status finished fails after the stop: examId kept, retry only '
+        're-enqueues the status', () async {
+      await cubit.start(fakeExamId);
+      exams.saveError = StateError('db');
+      await cubit.end();
+      expect(cubit.state.finishPending, isTrue);
+      expect(cubit.state.examId, fakeExamId);
+      expect(cubit.state.error, kFinishPendingAr);
+      // A failing retry stays pending.
+      await cubit.retryFinish();
+      expect(cubit.state.finishPending, isTrue);
+      exams.saveError = null;
+      await cubit.retryFinish();
+      expect(cubit.state.phase, LanPhase.idle);
+      expect(cubit.state.finishPending, isFalse);
+      expect(
+        exams.statuses.where((s) => s.$2 == ExamStatus.finished),
+        hasLength(1),
+      );
+      expect(server.calls.where((c) => c == 'end'), hasLength(1));
+    });
+
+    test(
+      'canResume reflects a restorable snapshot, never while live',
+      () async {
+        expect(await cubit.canResume(fakeExamId), isFalse);
+        server.restorable = true;
+        expect(await cubit.canResume(fakeExamId), isTrue);
+        await cubit.start(fakeExamId);
+        expect(await cubit.canResume(fakeExamId), isFalse);
+      },
+    );
+
+    test('block, unblock and force submit go to the server', () async {
+      await cubit.start(fakeExamId);
+      await cubit.block(_s1);
+      await cubit.unblock(_s1);
+      await cubit.unblock(_s2, newQuestions: true);
+      await cubit.forceSubmit(_s1);
+      expect(server.calls.skip(1), [
+        'block:$_s1',
+        'unblock:$_s1:false',
+        'unblock:$_s2:true',
+        'submit:$_s1',
+      ]);
+    });
+
+    test(
+      'the student URL is http://<ip>:<port> once the host is found',
+      () async {
+        await cubit.start(fakeExamId);
+        await Future<void>.delayed(Duration.zero);
+        expect(cubit.state.studentUrl, 'http://192.168.43.1:8080');
+      },
+    );
+  });
+
+  group('pickStudentIp', () {
+    LanAddress a(String n, String ip) => (interfaceName: n, address: ip);
+
+    test('prefers the hotspot range, then private ranges, never public or '
+        'link-local', () {
+      expect(
+        pickStudentIp([
+          a('rmnet0', '100.72.1.4'),
+          a('wlan0', '10.0.0.7'),
+          a('ap0', '192.168.43.1'),
+        ]),
+        '192.168.43.1',
+      );
+      expect(
+        pickStudentIp([a('w', '10.0.0.7'), a('x', '192.168.1.20')]),
+        '192.168.1.20',
+      );
+      expect(pickStudentIp([a('w', '172.20.1.2')]), '172.20.1.2');
+      expect(
+        pickStudentIp([
+          a('w', '172.32.1.2'),
+          a('x', '169.254.1.1'),
+          a('y', '8.8.8.8'),
+        ]),
+        isNull,
+      );
+      expect(pickStudentIp(const []), isNull);
+    });
+  });
+
+  group('review fixes: live page', () {
+    testWidgets('shows the full student URL, large, next to the hotspot text', (
+      tester,
+    ) async {
+      await pumpLive(tester, localIp: () async => '192.168.43.1');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('studentUrl')), findsOneWidget);
+      expect(find.text('http://192.168.43.1:8080'), findsOneWidget);
+      expect(find.byKey(const Key('noStudentUrl')), findsNothing);
+      expect(find.byKey(const Key('studentQr')), findsOneWidget);
+      expect(find.byType(QrImageView), findsOneWidget);
+    });
+
+    testWidgets('without an address it says so instead of a bare port', (
+      tester,
+    ) async {
+      await pumpLive(tester);
+      expect(find.byKey(const Key('noStudentUrl')), findsOneWidget);
+      expect(find.byKey(const Key('studentUrl')), findsNothing);
+      expect(find.byKey(const Key('studentQr')), findsNothing);
+    });
+
+    testWidgets('end failing keeps the controls and shows the Arabic error', (
+      tester,
+    ) async {
+      final h = await pumpLive(tester);
+      h.server.endError = StateError('boom');
+      await tester.tap(find.byKey(const Key('endExam')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('confirmEnd')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('liveError')), findsOneWidget);
+      expect(find.text(kEndFailedAr), findsOneWidget);
+      expect(find.byKey(const Key('endExam')), findsOneWidget);
+      // Retry from the same button.
+      h.server.endError = null;
+      await tester.tap(find.byKey(const Key('endExam')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('confirmEnd')));
+      await tester.pumpAndSettle();
+      expect(h.exams.statuses.last.$2, ExamStatus.finished);
+    });
+
+    testWidgets('a pending finish shows an accurate message and a retry that '
+        'only re-enqueues the status', (tester) async {
+      final h = await pumpLive(tester);
+      h.exams.saveError = StateError('db');
+      await tester.tap(find.byKey(const Key('endExam')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('confirmEnd')));
+      await tester.pumpAndSettle();
+      expect(find.text(kFinishPendingAr), findsOneWidget);
+      expect(find.byKey(const Key('retryFinish')), findsOneWidget);
+      h.exams.saveError = null;
+      await tester.tap(find.byKey(const Key('retryFinish')));
+      await tester.pumpAndSettle();
+      expect(h.exams.statuses, [(fakeExamId, ExamStatus.finished)]);
+      expect(h.server.calls.where((c) => c == 'end'), hasLength(1));
+      expect(find.byKey(const Key('retryFinish')), findsNothing);
+    });
+
+    testWidgets('the clock counts down between server pushes and the timer '
+        'dies with the page', (tester) async {
+      await pumpLive(
+        tester,
+        started: true,
+        clockTick: const Duration(seconds: 1),
+      );
+      expect(find.text('45:00'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.text('44:57'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      // Nothing left pending: would throw on a leaked periodic timer.
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('a paused exam does not tick', (tester) async {
+      final h = await pumpLive(
+        tester,
+        started: true,
+        clockTick: const Duration(seconds: 1),
+      );
+      h.cubit.pause();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.text('45:00'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('block asks first, then blocks', (tester) async {
+      final h = await pumpLive(tester, sessions: [session(_s1, 'منى')]);
+      await tester.tap(find.byKey(const Key('block:$_s1')));
+      await tester.pumpAndSettle();
+      expect(h.server.calls, isEmpty);
+      await tester.tap(find.byKey(const Key('confirmBlock')));
+      await tester.pumpAndSettle();
+      expect(h.server.calls, ['block:$_s1']);
+    });
+
+    testWidgets('force submit asks first, then submits', (tester) async {
+      final h = await pumpLive(tester, sessions: [session(_s1, 'منى')]);
+      await tester.tap(find.byKey(const Key('forceSubmit:$_s1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('confirmForceSubmit')));
+      await tester.pumpAndSettle();
+      expect(h.server.calls, ['submit:$_s1']);
+    });
+
+    testWidgets('unblock offers the same questions or new ones', (
+      tester,
+    ) async {
+      final h = await pumpLive(
+        tester,
+        sessions: [session(_s1, 'منى', status: SnapshotStatus.blocked)],
+      );
+      expect(find.byKey(const Key('block:$_s1')), findsNothing);
+      await tester.tap(find.byKey(const Key('unblock:$_s1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('unblockNew')));
+      await tester.pumpAndSettle();
+      expect(h.server.calls, ['unblock:$_s1:true']);
+      await tester.tap(find.byKey(const Key('unblock:$_s1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('unblockSame')));
+      await tester.pumpAndSettle();
+      expect(h.server.calls.last, 'unblock:$_s1:false');
+    });
+
+    testWidgets('cancelling a block dialog does nothing', (tester) async {
+      final h = await pumpLive(tester, sessions: [session(_s1, 'منى')]);
+      await tester.tap(find.byKey(const Key('block:$_s1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('إلغاء'));
+      await tester.pumpAndSettle();
+      expect(h.server.calls, isEmpty);
+    });
+
+    testWidgets('the prep card offers to resume after a kill with a snapshot', (
+      tester,
+    ) async {
+      tallScreen(tester);
+      final server = FakeLanServer()..restorable = true;
+      final exams = FakeExamsAccess(
+        exams: [examEntry(fakeExamId, status: 'running')],
+      );
+      final cubit = ExamServerCubit(
+        server: server,
+        exams: exams,
+        localIp: () async => null,
+      );
+      addTearDown(cubit.close);
+      await tester.pumpWidget(
+        wrapApp(
+          FakeAuthCubit(readyAs('assistant', _runner)),
+          ExamControlPage(
+            exams: exams,
+            examId: fakeExamId,
+            prep: FakePrep(const PrepStatus()),
+            lan: cubit,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('resumePrompt')), findsOneWidget);
+      expect(find.text('كمّل الامتحان'), findsOneWidget);
+    });
+
+    testWidgets('no resume prompt without a snapshot', (tester) async {
+      await pumpControl(tester, status: 'ready');
+      expect(find.byKey(const Key('resumePrompt')), findsNothing);
+    });
+  });
+
   test('examsNestedPermission maps the live page to run_exams', () {
     expect(examsNestedPermission(examLiveRoute(fakeExamId)), 'run_exams');
   });
+}
+
+/// Records whether the server was still running at each `setStatus`.
+class _OrderExams extends FakeExamsAccess {
+  _OrderExams(this.server);
+
+  final FakeLanServer server;
+  final runningWhenSet = <(ExamStatus, bool)>[];
+
+  @override
+  Future<void> setStatus(String examId, ExamStatus status) async {
+    await super.setStatus(examId, status);
+    runningWhenSet.add((status, server.isRunning));
+  }
 }
