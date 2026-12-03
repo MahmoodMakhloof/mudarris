@@ -11,6 +11,9 @@ import '../features/exams/exam_detail_page.dart';
 import '../features/notifications/notification_prefs_page.dart';
 import '../features/notifications/notifications_page.dart';
 import '../features/onboarding/welcome_page.dart';
+import '../features/settings/about_page.dart';
+import '../features/settings/keys_page.dart';
+import '../features/settings/settings_page.dart';
 import '../features/shell/child_shell.dart';
 import '../features/shell/family_tabs.dart';
 import '../features/shell/shell_cubit.dart' show ShellTab;
@@ -108,7 +111,14 @@ GoRouter buildRouter() => GoRouter(
         ),
       ],
     ),
-    _stub('/settings'),
+    GoRoute(
+      path: '/settings',
+      builder: (context, state) => const SettingsPage(),
+      routes: [
+        GoRoute(path: 'keys', builder: (context, state) => const KeysPage()),
+        GoRoute(path: 'about', builder: (context, state) => const AboutPage()),
+      ],
+    ),
     _stub('/lan'),
   ],
 );

@@ -276,9 +276,32 @@ class FamilyReadRepository {
     if (await _keyring.token(entryId) == sentToken) await _drop(entry);
   }
 
+  /// The user removes one key (settings). Best effort `DELETE
+  /// /family/push-token` with that key's token (P4-3: any failure is ignored,
+  /// never retried), then the same local cleanup as a 401 drop: token, cache
+  /// rows, push registration, LAN credentials and the child group when it
+  /// empties. Watchers are not told "expired"; [dropped] still fires so the
+  /// shell, inbox and unseen totals refresh.
+  Future<void> removeKey(String entryId) async {
+    final entry = await _keyring.byId(entryId);
+    if (entry == null) return;
+    String? token;
+    try {
+      token = await _keyring.token(entryId);
+    } catch (_) {}
+    if (token != null) {
+      try {
+        await _api.deletePushToken(token);
+      } catch (_) {}
+    }
+    await _drop(entry, expired: false);
+  }
+
   /// Removes one key's local state (token, cache rows, LAN credentials) and
   /// announces it, once, however many requests saw the 401. No network call.
-  Future<void> _drop(KeyEntry entry) {
+  /// [expired] marks open watchers `unauthorized` (a 401); a manual remove
+  /// passes false.
+  Future<void> _drop(KeyEntry entry, {bool expired = true}) {
     final running = _dropping[entry.entryId];
     if (running != null) return running;
     final f = () async {
@@ -286,10 +309,12 @@ class FamilyReadRepository {
       final prefix = '${entry.entryId}\u0000';
       for (final id
           in _status.keys.where((k) => k.startsWith(prefix)).toList()) {
-        _status[id]!.error = const FamilyReadError(
-          FamilyReadErrorKind.unauthorized,
-          status: 401,
-        );
+        if (expired) {
+          _status[id]!.error = const FamilyReadError(
+            FamilyReadErrorKind.unauthorized,
+            status: 401,
+          );
+        }
         _notify(id);
       }
       if (!_droppedCtl.isClosed) {

@@ -176,3 +176,52 @@ String notificationKindLabel(String wire) => switch (wire) {
   'daily_summary' => 'الملخص اليومي',
   _ => genericUnknown,
 };
+
+// Settings, key management and about (Task 18).
+const settingsTitle = 'الإعدادات';
+const settingsTheme = 'المظهر';
+const settingsThemeSystem = 'يتبع إعدادات الهاتف';
+const settingsNotifications = 'الإشعارات';
+const settingsKeys = 'الأكواد المضافة';
+const settingsAbout = 'عن التطبيق';
+const keysTitle = 'الأكواد المضافة';
+const keysEmpty = 'لا توجد أكواد مضافة';
+const keysAddedOn = 'أضيف في';
+const keyRemove = 'إزالة';
+const keyRemoveConfirmTitle = 'إزالة هذا الكود من الهاتف؟';
+const keyRemoveConfirmBody =
+    'هيتمسح من هذا الهاتف فقط، وتقدر تضيفه تاني بمسح الكارت.';
+const keyRemoveCancel = 'إلغاء';
+const keyRemoveFailed = 'تعذرت الإزالة. حاول مرة أخرى.';
+const lostPhoneHelp =
+    'في حالة تغيير الهاتف: امسح الكروت مرة أخرى أو اطلب من كل مدرس إرسال الكود.';
+const aboutTitle = 'عن التطبيق';
+const aboutName = 'مدرّس';
+const aboutVersionLabel = 'الإصدار';
+const aboutPrivacy =
+    'لا يوجد حساب ولا كلمة مرور. كل كود يفتح بيانات طالب واحد عند مدرس واحد فقط.';
+
+const _arabicMonths = [
+  'يناير',
+  'فبراير',
+  'مارس',
+  'أبريل',
+  'مايو',
+  'يونيو',
+  'يوليو',
+  'أغسطس',
+  'سبتمبر',
+  'أكتوبر',
+  'نوفمبر',
+  'ديسمبر',
+];
+
+/// A stored UTC timestamp as `3 ديسمبر 2026` (Western digits, Arabic month,
+/// device time zone for display only).
+String arabicDate(int utcMillis) {
+  final d = DateTime.fromMillisecondsSinceEpoch(
+    utcMillis,
+    isUtc: true,
+  ).toLocal();
+  return '${d.day} ${_arabicMonths[d.month - 1]} ${d.year}';
+}
