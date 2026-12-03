@@ -27,6 +27,7 @@ import '../features/shell/shell_cubit.dart';
 import '../platform/device_name.dart';
 import '../platform/push.dart';
 import '../platform/push_platform.dart';
+import '../platform/wifi_binder.dart';
 import 'env.dart';
 import 'router.dart';
 
@@ -47,6 +48,7 @@ Future<void> configureDependencies({
   FirebaseFacade? firebase,
   LocalNotifier? localNotifier,
   FirebaseConfig? pushConfig,
+  WifiBinder? wifiBinder,
 }) async {
   if (getIt.isRegistered<GoRouter>()) return;
   final kv = secureKv ?? FlutterSecureKv();
@@ -127,6 +129,7 @@ Future<void> configureDependencies({
         store: lanStore,
         client: lanClient,
         keyring: keyring,
+        wifi: wifiBinder ?? ChannelWifiBinder(),
       ),
     )
     ..registerFactory<RedeemCubit>(

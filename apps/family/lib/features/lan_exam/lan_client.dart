@@ -57,6 +57,18 @@ enum LoginKind {
   badTicket,
   examNotRunning,
   rateLimited,
+
+  /// `403 on_paper`: the teacher marked this student as sitting on paper.
+  onPaper,
+
+  /// `403 blocked`.
+  blocked,
+
+  /// `403 already_submitted`.
+  alreadySubmitted,
+
+  /// `403 already_in_exam`: another device holds the session.
+  alreadyInExam,
 }
 
 class LoginResult {
@@ -64,6 +76,10 @@ class LoginResult {
   const LoginResult.badTicket() : this._(LoginKind.badTicket);
   const LoginResult.examNotRunning() : this._(LoginKind.examNotRunning);
   const LoginResult.rateLimited() : this._(LoginKind.rateLimited);
+  const LoginResult.onPaper() : this._(LoginKind.onPaper);
+  const LoginResult.blocked() : this._(LoginKind.blocked);
+  const LoginResult.alreadySubmitted() : this._(LoginKind.alreadySubmitted);
+  const LoginResult.alreadyInExam() : this._(LoginKind.alreadyInExam);
   const LoginResult.awaitingApproval() : this._(LoginKind.awaitingApproval);
   const LoginResult.session({
     required Uri examUrl,
@@ -275,7 +291,15 @@ class LanClient {
             return const LoginResult.badTicket();
           }
         case 403:
-          return const LoginResult.examNotRunning();
+          // The protocol's five 403 bodies; an unknown one is the safe
+          // "not running" (the student just waits and retries).
+          return switch (_errorCode(r)) {
+            'on_paper' => const LoginResult.onPaper(),
+            'blocked' => const LoginResult.blocked(),
+            'already_submitted' => const LoginResult.alreadySubmitted(),
+            'already_in_exam' => const LoginResult.alreadyInExam(),
+            _ => const LoginResult.examNotRunning(),
+          };
         case 429:
           return const LoginResult.rateLimited();
         default:

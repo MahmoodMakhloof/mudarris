@@ -136,16 +136,20 @@ void main() {
     await _done(t, p);
   });
 
-  testWidgets('failed verification is a hard refusal with no retry', (t) async {
-    final p = await _open(t, serverSecret: List.filled(32, 9));
-    _hear(p);
-    await settleMonth(t);
-    expect(find.textContaining('ده مش سيرفر المدرس'), findsOneWidget);
-    expect(find.byKey(const Key('lan-retry')), findsNothing);
-    expect(find.byKey(const Key('lan-unverified-continue')), findsNothing);
-    expect(p.h.lanHttp.log.where((e) => e.url.path == '/auth'), isEmpty);
-    await _done(t, p);
-  });
+  testWidgets(
+    'a fake server is refused (no login) and the search can be restarted',
+    (t) async {
+      final p = await _open(t, serverSecret: List.filled(32, 9));
+      _hear(p);
+      await settleMonth(t);
+      expect(find.textContaining('ده مش سيرفر المدرس'), findsOneWidget);
+      // Not final: only that ip:port is skipped, the student can search again.
+      expect(find.byKey(const Key('lan-retry')), findsOneWidget);
+      expect(find.byKey(const Key('lan-unverified-continue')), findsNothing);
+      expect(p.h.lanHttp.log.where((e) => e.url.path == '/auth'), isEmpty);
+      await _done(t, p);
+    },
+  );
 
   testWidgets('unreachable: retry action and the hotspot copy', (t) async {
     final p = await _open(t);

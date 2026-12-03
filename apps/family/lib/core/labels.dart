@@ -25,6 +25,13 @@ const scanCameraDenied =
 const scanCameraUnavailable = 'الكاميرا مش متاحة. اكتب الكود بإيدك.';
 const scanTitleFallback = 'مسح الكود';
 
+// LAN login refusals (docs/LAN_EXAM_PROTOCOL.md, the five 403 bodies).
+const lanAlreadyInExam =
+    'الامتحان مفتوح على جهاز تاني بالفعل. اطلب من المدرس يسمح لك بجهاز جديد وجرّب تاني.';
+const lanBlocked = 'المدرس أوقفك عن هذا الامتحان. كلّمه.';
+const lanOnPaper = 'المدرس مسجّلك تمتحن ورقي، فمش هتدخل الامتحان من التطبيق.';
+const lanAlreadySubmitted = 'إنت سلّمت هذا الامتحان خلاص.';
+
 // Child switcher and group edit sheet.
 const switcherTitle = 'اختر الطفل';
 const switcherAddCode = 'إضافة كود';

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
+import '../../core/labels.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'lan_cubit.dart';
 
@@ -22,6 +23,10 @@ class LanConnectPage extends StatelessWidget {
     LanProblem.examNotRunning => l.lanExamNotRunning,
     LanProblem.rateLimited => l.lanRateLimited,
     LanProblem.network => l.lanNetwork,
+    LanProblem.alreadyInExam => lanAlreadyInExam,
+    LanProblem.blocked => lanBlocked,
+    LanProblem.onPaper => lanOnPaper,
+    LanProblem.alreadySubmitted => lanAlreadySubmitted,
   };
 
   @override
@@ -98,8 +103,11 @@ class LanConnectPage extends StatelessWidget {
       case LanPhase.failed:
         return MdEmptyState(
           title: _problem(l, s.problem ?? LanProblem.network),
-          // A refusal (not the teacher's server) has no retry: it is final.
-          action: s.phase == LanPhase.failed
+          // A teacher-side refusal (blocked, on paper, submitted) is final. A
+          // fake server is skipped but not final: the search goes on, and the
+          // student can start it again.
+          action:
+              s.phase == LanPhase.failed || s.problem == LanProblem.fakeServer
               ? MdButton(
                   key: const Key('lan-retry'),
                   label: l.lanRetry,

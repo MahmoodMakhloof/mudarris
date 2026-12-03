@@ -67,14 +67,17 @@ void main() {
     expect(b.h.lanHttp.everything, isNot(contains(ticket)));
   });
 
-  test('wrong secret: hard refusal, no login is attempted', () async {
-    final b = await boot(serverSecret: List.filled(32, 9));
-    await b.cubit.start();
-    b.hear();
-    await until(b.cubit, LanPhase.refused);
-    expect(b.cubit.state.problem, LanProblem.fakeServer);
-    expect(b.h.lanHttp.log.where((e) => e.url.path == '/auth'), isEmpty);
-  });
+  test(
+    'wrong secret: refused (that ip:port is skipped), no login is attempted',
+    () async {
+      final b = await boot(serverSecret: List.filled(32, 9));
+      await b.cubit.start();
+      b.hear();
+      await until(b.cubit, LanPhase.refused);
+      expect(b.cubit.state.problem, LanProblem.fakeServer);
+      expect(b.h.lanHttp.log.where((e) => e.url.path == '/auth'), isEmpty);
+    },
+  );
 
   // Tickets held, every challenge used, and offline: nothing to verify with.
   Future<Boot> drained() async {
