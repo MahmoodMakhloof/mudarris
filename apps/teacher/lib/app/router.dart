@@ -21,7 +21,12 @@ import '../features/auth/signup_page.dart';
 import '../features/groups/group_form_page.dart';
 import '../features/groups/groups_list_page.dart';
 import '../features/homework/homework_page.dart';
+import '../features/money/adjustments_page.dart';
+import '../features/money/billing_calendar_page.dart';
+import '../features/money/conflicts_page.dart';
 import '../features/money/invoices_page.dart';
+import '../features/money/money_report_page.dart';
+import '../features/money/money_routes.dart';
 import '../features/money/unpaid_page.dart';
 import '../features/onboarding/onboarding_flow.dart';
 import '../features/settings/billing_rules_page.dart';
@@ -66,8 +71,8 @@ String? authRedirect(AuthState state, String location) {
     AuthStartFailed() => '/start-failed',
     AuthLocked() => '/lock',
     AuthMustChangePassword() => '/change-password',
-    AuthSignedOut() || AuthExpired() =>
-      _guestRoutes.contains(location) ? location : '/login',
+    AuthSignedOut() ||
+    AuthExpired() => _guestRoutes.contains(location) ? location : '/login',
     AuthReady(:final claims) =>
       _preReadyRoutes.contains(location)
           ? '/home'
@@ -99,7 +104,8 @@ String? _moreRedirect(Claims claims, String location) {
     return null;
   }
   // A known nested page is held to its own permission on top of the section's.
-  final nestedPerm = kMoreNestedRoutes[location];
+  final nestedPerm =
+      kMoreNestedRoutes[location] ?? kMoneyNestedRoutes[location];
   if (nestedPerm != null && PermissionSet.fromClaims(claims).has(nestedPerm)) {
     return null;
   }
@@ -147,8 +153,7 @@ GoRouter buildRouter({required AuthCubit auth}) {
   return GoRouter(
     initialLocation: '/',
     refreshListenable: refresh,
-    redirect: (context, state) =>
-        authRedirect(auth.state, state.uri.path),
+    redirect: (context, state) => authRedirect(auth.state, state.uri.path),
     routes: [
       GoRoute(path: '/', builder: (context, state) => const _Splash()),
       GoRoute(path: '/splash', builder: (context, state) => const _Splash()),
@@ -227,10 +232,8 @@ GoRouter buildRouter({required AuthCubit auth}) {
                     routes: [
                       GoRoute(
                         path: 'edit',
-                        builder: (context, state) => _studentForm(
-                          context,
-                          state.pathParameters['id'],
-                        ),
+                        builder: (context, state) =>
+                            _studentForm(context, state.pathParameters['id']),
                       ),
                     ],
                   ),
@@ -278,9 +281,8 @@ GoRouter buildRouter({required AuthCubit auth}) {
                 routes: [
                   GoRoute(
                     path: 'settings',
-                    builder: (context, state) => SettingsPage(
-                      onOpen: (route) => context.push(route),
-                    ),
+                    builder: (context, state) =>
+                        SettingsPage(onOpen: (route) => context.push(route)),
                     routes: [
                       _settingsRoute(
                         'profile',
@@ -303,6 +305,10 @@ GoRouter buildRouter({required AuthCubit auth}) {
                         (p) => NotificationsSettingsPage(profile: p),
                       ),
                       _settingsRoute('links', (p) => LinksPage(profile: p)),
+                      GoRoute(
+                        path: 'calendar',
+                        builder: (context, state) => _calendar(context),
+                      ),
                       GoRoute(
                         path: 'lan',
                         builder: (context, state) {
@@ -333,6 +339,20 @@ GoRouter buildRouter({required AuthCubit auth}) {
                   GoRoute(
                     path: 'unpaid',
                     builder: (context, state) => _unpaid(context),
+                    routes: [
+                      GoRoute(
+                        path: 'conflicts',
+                        builder: (context, state) => _conflicts(context),
+                      ),
+                      GoRoute(
+                        path: 'adjustments',
+                        builder: (context, state) => _adjustments(context),
+                      ),
+                    ],
+                  ),
+                  GoRoute(
+                    path: 'reports',
+                    builder: (context, state) => _report(context),
                   ),
                   GoRoute(
                     path: ':section',
@@ -420,8 +440,51 @@ Widget _unpaid(BuildContext context) {
             money: money,
             students: students,
             profile: sync?.profile,
+            onOpenConflicts: () => context.push(kConflictsRoute),
+            onOpenAdjustments: () => context.push(kAdjustmentsRoute),
           ),
         );
+}
+
+Widget _conflicts(BuildContext context) {
+  final sync = AppServices.of(context).sync;
+  final money = sync?.money;
+  final students = sync?.students;
+  return money == null || students == null
+      ? const _SyncUnavailable()
+      : Scaffold(
+          appBar: AppBar(title: const Text('التعارضات المالية')),
+          body: ConflictsPage(money: money, students: students),
+        );
+}
+
+Widget _adjustments(BuildContext context) {
+  final sync = AppServices.of(context).sync;
+  final money = sync?.money;
+  final students = sync?.students;
+  return money == null || students == null
+      ? const _SyncUnavailable()
+      : Scaffold(
+          appBar: AppBar(title: const Text('تعديلات مقترحة')),
+          body: AdjustmentsPage(money: money, students: students),
+        );
+}
+
+Widget _report(BuildContext context) {
+  final money = AppServices.of(context).sync?.money;
+  return money == null
+      ? const _SyncUnavailable()
+      : Scaffold(
+          appBar: AppBar(title: const Text('تقرير الشهر')),
+          body: MoneyReportPage(money: money),
+        );
+}
+
+Widget _calendar(BuildContext context) {
+  final money = AppServices.of(context).sync?.money;
+  return money == null
+      ? const _SyncUnavailable()
+      : BillingCalendarPage(money: money);
 }
 
 Widget _scan(BuildContext context) {
@@ -451,7 +514,11 @@ Widget _studentForm(BuildContext context, String? id) {
   final students = sync?.students;
   return students == null
       ? const _SyncUnavailable()
-      : StudentFormPage(students: students, groups: sync?.groups, studentId: id);
+      : StudentFormPage(
+          students: students,
+          groups: sync?.groups,
+          studentId: id,
+        );
 }
 
 Widget _studentDetail(BuildContext context, String id) {
@@ -498,10 +565,7 @@ class _SyncUnavailable extends StatelessWidget {
       child: MdEmptyState(
         title: 'المزامنة غير متاحة الآن',
         body: 'ستعمل المزامنة بعد تسجيل الدخول.',
-        action: MdButton(
-          label: 'رجوع',
-          onPressed: () => context.go('/home'),
-        ),
+        action: MdButton(label: 'رجوع', onPressed: () => context.go('/home')),
       ),
     ),
   );

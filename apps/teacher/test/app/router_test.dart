@@ -28,7 +28,9 @@ void main() {
       TeacherApp(router: router, auth: auth, sync: FakeSyncAccess()),
     );
     // A spinner never settles.
-    settle ? await tester.pumpAndSettle() : await tester.pump(const Duration(milliseconds: 50));
+    settle
+        ? await tester.pumpAndSettle()
+        : await tester.pump(const Duration(milliseconds: 50));
   }
 
   String location() =>
@@ -280,17 +282,29 @@ void main() {
       test('the scan page needs mark_attendance on top of the section', () {
         final viewer = readyAs('assistant', ['view_attendance']);
         expect(authRedirect(viewer, '/more/attendance'), isNull);
-        expect(authRedirect(viewer, '/more/attendance/scan'), '/more/attendance');
-        final marker = readyAs('assistant', ['view_attendance', 'mark_attendance']);
+        expect(
+          authRedirect(viewer, '/more/attendance/scan'),
+          '/more/attendance',
+        );
+        final marker = readyAs('assistant', [
+          'view_attendance',
+          'mark_attendance',
+        ]);
         expect(authRedirect(marker, '/more/attendance/scan'), isNull);
         expect(authRedirect(readyAs('owner'), '/more/attendance/scan'), isNull);
       });
 
-      test('an unknown nested page goes to its section, a lookalike to /more', () {
-        final owner = readyAs('owner');
-        expect(authRedirect(owner, '/more/attendance/nonsense'), '/more/attendance');
-        expect(authRedirect(owner, '/more/attendanceX'), '/more');
-      });
+      test(
+        'an unknown nested page goes to its section, a lookalike to /more',
+        () {
+          final owner = readyAs('owner');
+          expect(
+            authRedirect(owner, '/more/attendance/nonsense'),
+            '/more/attendance',
+          );
+          expect(authRedirect(owner, '/more/attendanceX'), '/more');
+        },
+      );
     });
 
     group('nested /more/homework/* match by section prefix', () {
@@ -304,7 +318,10 @@ void main() {
       test('a viewer reaches the page, an unknown nested page goes to it', () {
         final viewer = readyAs('assistant', ['view_homework']);
         expect(authRedirect(viewer, '/more/homework'), isNull);
-        expect(authRedirect(viewer, '/more/homework/nonsense'), '/more/homework');
+        expect(
+          authRedirect(viewer, '/more/homework/nonsense'),
+          '/more/homework',
+        );
         expect(authRedirect(readyAs('owner'), '/more/homework'), isNull);
       });
 
@@ -337,6 +354,88 @@ void main() {
       });
     });
 
+    group('money II nested routes match by section prefix', () {
+      test('conflicts need view_payments on top of view_invoices', () {
+        final noPay = readyAs('assistant', ['view_invoices']);
+        expect(
+          authRedirect(noPay, '/more/unpaid/conflicts'),
+          '/more/unpaid',
+          reason: 'the section is open, the nested page is not',
+        );
+        final pay = readyAs('assistant', ['view_invoices', 'view_payments']);
+        expect(authRedirect(pay, '/more/unpaid/conflicts'), isNull);
+        expect(
+          authRedirect(readyAs('owner'), '/more/unpaid/conflicts'),
+          isNull,
+        );
+        final onlyPay = readyAs('assistant', ['view_payments']);
+        expect(
+          authRedirect(onlyPay, '/more/unpaid/conflicts'),
+          '/more',
+          reason: 'without view_invoices the whole section is closed',
+        );
+      });
+
+      test('adjustments need view_invoices', () {
+        expect(
+          authRedirect(
+            readyAs('assistant', ['view_invoices']),
+            '/more/unpaid/adjustments',
+          ),
+          isNull,
+        );
+        expect(
+          authRedirect(
+            readyAs('assistant', ['collect_payments']),
+            '/more/unpaid/adjustments',
+          ),
+          '/more',
+        );
+      });
+
+      test('lookalikes and unknown nested pages', () {
+        final owner = readyAs('owner');
+        expect(authRedirect(owner, '/more/unpaid/conflictsX'), '/more/unpaid');
+        expect(authRedirect(owner, '/more/unpaid/conflicts/x'), '/more/unpaid');
+        expect(authRedirect(owner, '/more/unpaidX/conflicts'), '/more');
+      });
+
+      test('reports need view_reports', () {
+        expect(
+          authRedirect(readyAs('assistant', ['view_reports']), '/more/reports'),
+          isNull,
+        );
+        expect(
+          authRedirect(
+            readyAs('assistant', ['view_invoices']),
+            '/more/reports',
+          ),
+          '/more',
+        );
+      });
+
+      test('the billing calendar needs manage_settings', () {
+        expect(
+          authRedirect(
+            readyAs('assistant', ['manage_settings']),
+            '/more/settings/calendar',
+          ),
+          isNull,
+        );
+        expect(
+          authRedirect(
+            readyAs('assistant', ['view_invoices']),
+            '/more/settings/calendar',
+          ),
+          '/more',
+        );
+        expect(
+          authRedirect(readyAs('owner'), '/more/settings/calendarX'),
+          '/more/settings',
+        );
+      });
+    });
+
     test('no claims fails closed', () {
       expect(authRedirect(const AuthSignedOut(), '/more/exams'), '/login');
     });
@@ -350,7 +449,9 @@ void main() {
       router = buildRouter(auth: auth);
       final sync = FakeSyncAccess()
         ..profile = FakeProfileAccess(profileJson(subjects: const []));
-      await tester.pumpWidget(TeacherApp(router: router, auth: auth, sync: sync));
+      await tester.pumpWidget(
+        TeacherApp(router: router, auth: auth, sync: sync),
+      );
       await tester.pumpAndSettle();
       expect(find.text('الخطوة 1 من 3'), findsOneWidget);
     });
@@ -359,7 +460,9 @@ void main() {
       auth = FakeAuthCubit(readyAs('owner'));
       router = buildRouter(auth: auth);
       final sync = FakeSyncAccess()..profile = FakeProfileAccess(profileJson());
-      await tester.pumpWidget(TeacherApp(router: router, auth: auth, sync: sync));
+      await tester.pumpWidget(
+        TeacherApp(router: router, auth: auth, sync: sync),
+      );
       await tester.pumpAndSettle();
       expect(find.text('الخطوة 1 من 3'), findsNothing);
       expect(find.byType(MdBottomNav), findsOneWidget);

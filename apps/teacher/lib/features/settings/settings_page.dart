@@ -15,6 +15,7 @@ const kSettingsRoutes = {
   '/more/settings/notifications',
   '/more/settings/links',
   '/more/settings/lan',
+  '/more/settings/calendar',
 };
 
 /// Settings home: the setting groups, staff entry and the logout row. Logout
@@ -48,13 +49,54 @@ class SettingsPage extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _row('بيانات الحساب', 'الاسم واللقب والتواصل', Icons.person_outline, '/more/settings/profile'),
-              _row('المواد والمراحل', 'ما تدرّسه', Icons.menu_book_outlined, '/more/settings/teaching'),
-              _row('قواعد الحساب والفواتير', 'يوم الفاتورة وخصم الإخوة', Icons.receipt_long_outlined, '/more/settings/billing'),
-              _row('أسباب الإعفاء', 'أسباب الإعفاء من المصاريف', Icons.volunteer_activism_outlined, '/more/settings/exemptions'),
-              _row('الإشعارات', 'الملخص اليومي وساعات الهدوء', Icons.notifications_outlined, '/more/settings/notifications'),
-              _row('الروابط والرابط العام', 'صفحتك العامة وحساباتك', Icons.link, '/more/settings/links'),
-              _row('سر شبكة الامتحانات', 'للامتحانات على الشبكة المحلية', Icons.wifi_lock_outlined, '/more/settings/lan'),
+              _row(
+                'بيانات الحساب',
+                'الاسم واللقب والتواصل',
+                Icons.person_outline,
+                '/more/settings/profile',
+              ),
+              _row(
+                'المواد والمراحل',
+                'ما تدرّسه',
+                Icons.menu_book_outlined,
+                '/more/settings/teaching',
+              ),
+              _row(
+                'قواعد الحساب والفواتير',
+                'يوم الفاتورة وخصم الإخوة',
+                Icons.receipt_long_outlined,
+                '/more/settings/billing',
+              ),
+              _row(
+                'تقويم الحساب',
+                'شهور كاملة أو نصف أو إجازة',
+                Icons.calendar_month_outlined,
+                '/more/settings/calendar',
+              ),
+              _row(
+                'أسباب الإعفاء',
+                'أسباب الإعفاء من المصاريف',
+                Icons.volunteer_activism_outlined,
+                '/more/settings/exemptions',
+              ),
+              _row(
+                'الإشعارات',
+                'الملخص اليومي وساعات الهدوء',
+                Icons.notifications_outlined,
+                '/more/settings/notifications',
+              ),
+              _row(
+                'الروابط والرابط العام',
+                'صفحتك العامة وحساباتك',
+                Icons.link,
+                '/more/settings/links',
+              ),
+              _row(
+                'سر شبكة الامتحانات',
+                'للامتحانات على الشبكة المحلية',
+                Icons.wifi_lock_outlined,
+                '/more/settings/lan',
+              ),
               Padding(
                 padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
                 child: StaffSettingsEntry(onOpen: onOpen),
@@ -74,4 +116,3 @@ class SettingsPage extends StatelessWidget {
     ),
   );
 }
-

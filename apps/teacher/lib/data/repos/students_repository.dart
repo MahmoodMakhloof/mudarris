@@ -5,6 +5,7 @@ import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../db/tables.dart';
 import '../sync/outbox.dart';
+import 'groups_repository.dart' show scheduleToWire;
 
 export 'students_specs.dart' show studentSpecs;
 
@@ -33,6 +34,12 @@ class StudentDraft {
     this.familyId,
     this.joinDate,
     this.isPrivate,
+    this.discountType,
+    this.discountValue,
+    this.discountIsPercent,
+    this.exemptionReason,
+    this.customMonthlyFee,
+    this.privateSchedule,
   });
 
   final String name;
@@ -46,6 +53,18 @@ class StudentDraft {
   /// `YYYY-MM-DD`; the server defaults to today.
   final String? joinDate;
   final bool? isPrivate;
+
+  /// `none`, `sibling`, `free` or `custom` (the server defaults to `none`).
+  final String? discountType;
+
+  /// A percent (0..100) when [discountIsPercent], else a fixed amount.
+  final Money? discountValue;
+  final bool? discountIsPercent;
+
+  /// A key of the profile's exemption reasons; required for `free`.
+  final String? exemptionReason;
+  final Money? customMonthlyFee;
+  final List<ScheduleItem>? privateSchedule;
 }
 
 /// A student as listed, with whether its latest write is still unconfirmed.
@@ -67,7 +86,14 @@ abstract interface class StudentsAccess {
 
   /// Enqueues `student.create`; returns the new id.
   Future<String> create(StudentDraft draft);
-  Future<void> patch(String id, Map<String, dynamic> fields);
+
+  /// [exemptionKeys] are the profile's exemption reason keys; when given, a
+  /// `free` student must carry one of them.
+  Future<void> patch(
+    String id,
+    Map<String, dynamic> fields, {
+    Set<String>? exemptionKeys,
+  });
   Future<void> delete(String id);
   Future<List<StudentRow>> siblings(String familyId);
   Future<void> linkSibling(String a, String b);
@@ -176,7 +202,26 @@ class StudentsRepository implements StudentsAccess {
       if (d.familyId != null) 'familyId': _uuid(d.familyId, 'familyId'),
       if (d.joinDate != null) 'joinDate': _date(d.joinDate),
       if (d.isPrivate != null) 'isPrivate': d.isPrivate,
+      if (d.discountType != null)
+        'discountType': _oneOf(d.discountType, 'discountType', _discountTypes),
+      if (d.discountValue != null)
+        'discountValue': _money(d.discountValue!, 'discountValue'),
+      if (d.discountIsPercent != null) 'discountIsPercent': d.discountIsPercent,
+      if (d.exemptionReason != null)
+        'exemptionReason': _text(d.exemptionReason, 'exemptionReason', 100),
+      if (d.customMonthlyFee != null)
+        'customMonthlyFee': _money(d.customMonthlyFee!, 'customMonthlyFee'),
+      if (d.privateSchedule != null)
+        'privateSchedule': scheduleToWire(d.privateSchedule!),
     };
+    // The server's rules on the merged state (defaults: none, 0, percent, no reason).
+    _checkDiscountRules(
+      type: (payload['discountType'] as String?) ?? 'none',
+      value: d.discountValue ?? Money.zero,
+      isPercent: (payload['discountIsPercent'] as bool?) ?? true,
+      reason: payload['exemptionReason'] as String?,
+      keys: null,
+    );
     await _outbox.enqueue('student.create', payload);
     _ticks.add(null);
     return id;
@@ -186,7 +231,11 @@ class StudentsRepository implements StudentsAccess {
   /// are converted to their wire form. Throws [ArgumentError] for anything the
   /// strict schema refuses.
   @override
-  Future<void> patch(String id, Map<String, dynamic> fields) async {
+  Future<void> patch(
+    String id,
+    Map<String, dynamic> fields, {
+    Set<String>? exemptionKeys,
+  }) async {
     if (fields.isEmpty) {
       throw ArgumentError.value(fields, 'fields', 'at least one field');
     }
@@ -209,15 +258,12 @@ class StudentsRepository implements StudentsAccess {
           'inactive',
           'suspended',
         ]),
-        'discountType' => _oneOf(v, 'discountType', const [
-          'none',
-          'sibling',
-          'free',
-          'custom',
-        ]),
+        'discountType' => _oneOf(v, 'discountType', _discountTypes),
         'exemptionReason' =>
           v == null ? null : _text(v, 'exemptionReason', 100),
         'discountValue' => _money(v as Money, 'discountValue'),
+        'privateSchedule' =>
+          v == null ? null : scheduleToWire(v as List<ScheduleItem>),
         'customMonthlyFee' =>
           v == null ? null : _money(v as Money, 'customMonthlyFee'),
         _ => throw ArgumentError.value(
@@ -227,8 +273,72 @@ class StudentsRepository implements StudentsAccess {
         ),
       };
     }
+    await _checkMergedMoneyRules(id, fields, exemptionKeys);
     await _outbox.enqueue('student.patch', {'id': id, 'fields': clean});
     _ticks.add(null);
+  }
+
+  static const _discountTypes = ['none', 'sibling', 'free', 'custom'];
+
+  /// The student rules of `students.service.ts` (`validate`) on the state the
+  /// patch produces: the stored row plus [fields]. A student the phone does not
+  /// have is judged on the fields alone (the server decides the rest).
+  Future<void> _checkMergedMoneyRules(
+    String id,
+    Map<String, dynamic> fields,
+    Set<String>? keys,
+  ) async {
+    const money = {
+      'discountType',
+      'discountValue',
+      'discountIsPercent',
+      'exemptionReason',
+    };
+    if (!fields.keys.any(money.contains)) return;
+    StudentRow? cur;
+    for (final e in await _read()) {
+      if (e.student.id == id) cur = e.student;
+    }
+    _checkDiscountRules(
+      type:
+          (fields['discountType'] as String?) ??
+          cur?.discountType.wire ??
+          'none',
+      value: fields.containsKey('discountValue')
+          ? fields['discountValue'] as Money
+          : cur?.discountValue ?? Money.zero,
+      isPercent: fields.containsKey('discountIsPercent')
+          ? fields['discountIsPercent'] as bool
+          : cur?.discountIsPercent ?? true,
+      reason: fields.containsKey('exemptionReason')
+          ? fields['exemptionReason'] as String?
+          : cur?.exemptionReason,
+      keys: keys,
+    );
+  }
+
+  /// `discountValue` is at most 100 when it is a percent; a `free` student has a
+  /// known exemption reason ([keys] is the profile's list, when the caller has it).
+  static void _checkDiscountRules({
+    required String type,
+    required Money value,
+    required bool isPercent,
+    required String? reason,
+    required Set<String>? keys,
+  }) {
+    if (isPercent && value.piastres > 10000) {
+      throw ArgumentError.value(value, 'discountValue', 'at most 100 percent');
+    }
+    if (type == 'free') {
+      final r = (reason ?? '').trim();
+      if (r.isEmpty || (keys != null && !keys.contains(r))) {
+        throw ArgumentError.value(
+          reason,
+          'exemptionReason',
+          'a known exemption reason for a free student',
+        );
+      }
+    }
   }
 
   @override

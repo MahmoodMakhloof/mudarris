@@ -8,7 +8,7 @@ import '../../data/repos/money_repository.dart';
 import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
 import 'collect_payment_sheet.dart';
-import 'invoice_card.dart';
+import 'invoice_actions.dart';
 import 'money_labels.dart';
 import 'money_support.dart';
 import 'receipt_share.dart';
@@ -107,98 +107,103 @@ class _InvoicesPageState extends State<InvoicesPage> {
     final c = MdColors.of(context);
     return StudentsById(
       students: widget.students,
-      builder: (context, byId) => StreamBuilder<List<InvoiceView>>(
-        stream: _invoices(),
-        builder: (context, snap) {
-          final list = snap.data;
-          return ListView(
-            padding: const EdgeInsetsDirectional.all(MdSpace.s4),
-            children: [
-              Row(
-                children: [
-                  IconButton(
-                    key: const Key('prevMonth'),
-                    tooltip: 'الشهر السابق',
-                    onPressed: () => _shift(-1),
-                    icon: const Icon(Icons.chevron_right),
-                  ),
-                  Expanded(
-                    child: Text(
-                      monthLabelAr(_month!),
-                      key: const Key('monthLabel'),
-                      textAlign: TextAlign.center,
-                      style: MdType.titleL.copyWith(color: c.text),
+      builder: (context, byId) => CreditsBuilder(
+        money: widget.money,
+        builder: (context, credits) => StreamBuilder<List<InvoiceView>>(
+          stream: _invoices(),
+          builder: (context, snap) {
+            final list = snap.data;
+            return ListView(
+              padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+              children: [
+                Row(
+                  children: [
+                    IconButton(
+                      key: const Key('prevMonth'),
+                      tooltip: 'الشهر السابق',
+                      onPressed: () => _shift(-1),
+                      icon: const Icon(Icons.chevron_right),
                     ),
-                  ),
-                  IconButton(
-                    key: const Key('nextMonth'),
-                    tooltip: 'الشهر التالي',
-                    onPressed: () => _shift(1),
-                    icon: const Icon(Icons.chevron_left),
-                  ),
-                ],
-              ),
-              Wrap(
-                spacing: MdSpace.s2,
-                children: [
-                  for (final f in InvoiceFilter.values)
-                    InkWell(
-                      key: Key('filter:${f.name}'),
-                      borderRadius: BorderRadius.circular(MdRadius.pill),
-                      onTap: () => setState(() => _filter = f),
-                      child: MdPill(
-                        label: _filterLabel(f),
-                        tone: _filter == f
-                            ? MdPillTone.gold
-                            : MdPillTone.neutral,
+                    Expanded(
+                      child: Text(
+                        monthLabelAr(_month!),
+                        key: const Key('monthLabel'),
+                        textAlign: TextAlign.center,
+                        style: MdType.titleL.copyWith(color: c.text),
                       ),
                     ),
-                  if (widget.onOpenUnpaid != null)
-                    InkWell(
-                      key: const Key('openUnpaid'),
-                      borderRadius: BorderRadius.circular(MdRadius.pill),
-                      onTap: widget.onOpenUnpaid,
-                      child: const MdPill(
-                        label: 'المتأخرات',
-                        tone: MdPillTone.goldOutline,
-                      ),
+                    IconButton(
+                      key: const Key('nextMonth'),
+                      tooltip: 'الشهر التالي',
+                      onPressed: () => _shift(1),
+                      icon: const Icon(Icons.chevron_left),
                     ),
-                ],
-              ),
-              const SizedBox(height: MdSpace.s4),
-              if (snap.hasError)
-                const MdEmptyState(title: 'تعذّر تحميل الفواتير')
-              else if (list == null)
-                const Center(child: CircularProgressIndicator())
-              else ...[
-                _Totals(list),
+                  ],
+                ),
+                Wrap(
+                  spacing: MdSpace.s2,
+                  children: [
+                    for (final f in InvoiceFilter.values)
+                      InkWell(
+                        key: Key('filter:${f.name}'),
+                        borderRadius: BorderRadius.circular(MdRadius.pill),
+                        onTap: () => setState(() => _filter = f),
+                        child: MdPill(
+                          label: _filterLabel(f),
+                          tone: _filter == f
+                              ? MdPillTone.gold
+                              : MdPillTone.neutral,
+                        ),
+                      ),
+                    if (widget.onOpenUnpaid != null)
+                      InkWell(
+                        key: const Key('openUnpaid'),
+                        borderRadius: BorderRadius.circular(MdRadius.pill),
+                        onTap: widget.onOpenUnpaid,
+                        child: const MdPill(
+                          label: 'المتأخرات',
+                          tone: MdPillTone.goldOutline,
+                        ),
+                      ),
+                  ],
+                ),
                 const SizedBox(height: MdSpace.s4),
-                if (list.isEmpty) const MdEmptyState(title: 'لا توجد فواتير'),
-                for (final v in list)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(
-                      bottom: MdSpace.s2,
+                if (snap.hasError)
+                  const MdEmptyState(title: 'تعذّر تحميل الفواتير')
+                else if (list == null)
+                  const Center(child: CircularProgressIndicator())
+                else ...[
+                  _Totals(list),
+                  const SizedBox(height: MdSpace.s4),
+                  if (list.isEmpty) const MdEmptyState(title: 'لا توجد فواتير'),
+                  for (final v in list)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        bottom: MdSpace.s2,
+                      ),
+                      child: ActionableInvoiceCard(
+                        money: widget.money,
+                        credits: credits,
+                        view: v,
+                        studentName: byId[v.row.studentId]?.student.name ?? '—',
+                        onCollect: canCollect && byId[v.row.studentId] != null
+                            ? () => runCollectFlow(
+                                context,
+                                money: widget.money,
+                                student: byId[v.row.studentId]!.student,
+                                month: v.row.month,
+                                remaining: v.displayRemaining,
+                                copy: _copy,
+                                launch: widget.launch,
+                              )
+                            : null,
+                      ),
                     ),
-                    child: InvoiceCard(
-                      view: v,
-                      studentName: byId[v.row.studentId]?.student.name ?? '—',
-                      onCollect: canCollect && byId[v.row.studentId] != null
-                          ? () => runCollectFlow(
-                              context,
-                              money: widget.money,
-                              student: byId[v.row.studentId]!.student,
-                              month: v.row.month,
-                              remaining: v.displayRemaining,
-                              copy: _copy,
-                              launch: widget.launch,
-                            )
-                          : null,
-                    ),
-                  ),
+                ],
               ],
-            ],
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }

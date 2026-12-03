@@ -60,6 +60,7 @@ class FakeStudentsAccess implements StudentsAccess {
   final _changes = StreamController<void>.broadcast(sync: true);
   final created = <StudentDraft>[];
   final patches = <(String, Map<String, dynamic>)>[];
+  final patchKeys = <Set<String>?>[];
   final deleted = <String>[];
   final links = <(String, String)>[];
 
@@ -104,8 +105,14 @@ class FakeStudentsAccess implements StudentsAccess {
   }
 
   @override
-  Future<void> patch(String id, Map<String, dynamic> fields) async =>
-      patches.add((id, fields));
+  Future<void> patch(
+    String id,
+    Map<String, dynamic> fields, {
+    Set<String>? exemptionKeys,
+  }) async {
+    patches.add((id, fields));
+    patchKeys.add(exemptionKeys);
+  }
 
   @override
   Future<void> delete(String id) async {

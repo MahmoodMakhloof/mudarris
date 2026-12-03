@@ -4,8 +4,12 @@ import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
 import '../../data/repos/groups_repository.dart';
+import '../../data/repos/money_repository.dart'
+    show CollectInputError, parseFeeInput;
+import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
 import '../settings/settings_widgets.dart';
+import 'private_schedule_editor.dart';
 import 'tabs/profile_tab.dart' show statusLabel;
 
 /// Creates a student, or edits [studentId] (read from the local table). Needs
@@ -15,11 +19,15 @@ class StudentFormPage extends StatefulWidget {
     super.key,
     required this.students,
     this.groups,
+    this.profile,
     this.studentId,
   });
 
   final StudentsAccess students;
   final GroupsAccess? groups;
+
+  /// Where the exemption reasons (for a free student) come from.
+  final ProfileAccess? profile;
   final String? studentId;
 
   @override
@@ -29,6 +37,7 @@ class StudentFormPage extends StatefulWidget {
 class _StudentFormPageState extends State<StudentFormPage> {
   StudentRow? _student;
   List<GroupEntry> _groups = const [];
+  List<ExemptionReason> _reasons = const [];
   bool _ready = false;
   bool _missing = false;
 
@@ -58,6 +67,12 @@ class _StudentFormPageState extends State<StudentFormPage> {
     } on Object {
       // No group choice: the student stays without a group.
     }
+    try {
+      final row = await widget.profile?.watch().firstWhere((r) => r != null);
+      _reasons = row?.billing.exemptionReasons ?? const [];
+    } on Object {
+      // No reasons: a free discount cannot be chosen until the profile loads.
+    }
     if (mounted) setState(() => _ready = true);
   }
 
@@ -76,6 +91,7 @@ class _StudentFormPageState extends State<StudentFormPage> {
                 students: widget.students,
                 student: _student,
                 groups: _groups,
+                reasons: _reasons,
               ),
       ),
     );
@@ -87,11 +103,13 @@ class _StudentForm extends StatefulWidget {
     required this.students,
     required this.student,
     required this.groups,
+    required this.reasons,
   });
 
   final StudentsAccess students;
   final StudentRow? student;
   final List<GroupEntry> groups;
+  final List<ExemptionReason> reasons;
 
   @override
   State<_StudentForm> createState() => _StudentFormState();
@@ -109,13 +127,42 @@ class _StudentFormState extends State<_StudentForm> {
   late final _notes = TextEditingController(text: widget.student?.notes);
   late String? _groupId = widget.student?.groupId;
   late StudentStatus _status = widget.student?.status ?? StudentStatus.active;
+  late DiscountType _discount =
+      widget.student?.discountType == null ||
+          widget.student!.discountType == DiscountType.unknown
+      ? DiscountType.none
+      : widget.student!.discountType;
+  late String? _reason = widget.student?.exemptionReason;
+  late bool _isPercent = widget.student?.discountIsPercent ?? true;
+  late final _discountValue = TextEditingController(
+    text: _feeText(widget.student?.discountValue),
+  );
+  late bool _isPrivate = widget.student?.isPrivate ?? false;
+  late final _customFee = TextEditingController(
+    text: _feeText(widget.student?.customMonthlyFee),
+  );
+  late List<ScheduleItem> _privateSchedule = List.of(
+    widget.student?.privateSchedule ?? const [],
+  );
+
+  static String _feeText(Money? m) => m == null || m.piastres == 0
+      ? ''
+      : m.toWire().replaceAll(RegExp(r'\.00$'), '');
   final _errors = <String, String>{};
   String? _formError;
   bool _saving = false;
 
   @override
   void dispose() {
-    for (final c in [_name, _phone, _parentName, _parentPhone, _notes]) {
+    for (final c in [
+      _name,
+      _phone,
+      _parentName,
+      _parentPhone,
+      _notes,
+      _discountValue,
+      _customFee,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -135,6 +182,42 @@ class _StudentFormState extends State<_StudentForm> {
     return t.isEmpty ? null : t;
   }
 
+  Money? _discountAmount;
+  Money? _feeAmount;
+
+  /// The discount and fee rules, with their Arabic messages (the repository
+  /// checks the same rules again before anything is queued).
+  bool _validateMoney() {
+    _discountAmount = null;
+    _feeAmount = null;
+    if (_discount == DiscountType.custom) {
+      try {
+        final v = parseFeeInput(_discountValue.text, field: 'discountValue');
+        if (_isPercent && v.piastres > 10000) {
+          _errors['discountValue'] = 'النسبة لا تزيد عن 100';
+        } else {
+          _discountAmount = v;
+        }
+      } on CollectInputError catch (e) {
+        _errors['discountValue'] = e.message;
+      }
+    }
+    if (_discount == DiscountType.free) {
+      final known = widget.reasons.any((r) => r.key == _reason);
+      if (!known) _errors['exemptionReason'] = 'اختر سبب الإعفاء';
+    }
+    if (_isPrivate && _customFee.text.trim().isNotEmpty) {
+      try {
+        _feeAmount = parseFeeInput(_customFee.text, field: 'customMonthlyFee');
+      } on CollectInputError catch (e) {
+        _errors['customMonthlyFee'] = e.message;
+      }
+    }
+    return !_errors.containsKey('discountValue') &&
+        !_errors.containsKey('exemptionReason') &&
+        !_errors.containsKey('customMonthlyFee');
+  }
+
   Future<void> _save() async {
     _errors.clear();
     final name = _name.text.trim();
@@ -148,7 +231,8 @@ class _StudentFormState extends State<_StudentForm> {
     }
     final notes = _blankToNull(_notes);
     if ((notes ?? '').length > 2000) _errors['notes'] = 'الملاحظات طويلة جدًا';
-    if (_errors.isNotEmpty) {
+    final moneyOk = _validateMoney();
+    if (_errors.isNotEmpty || !moneyOk) {
       setState(() => _formError = null);
       return;
     }
@@ -167,6 +251,19 @@ class _StudentFormState extends State<_StudentForm> {
             parentPhone: parentPhone,
             groupId: _groupId,
             notes: notes,
+            discountType: _discount == DiscountType.none
+                ? null
+                : _discount.wire,
+            discountValue: _discountAmount,
+            discountIsPercent: _discount == DiscountType.custom
+                ? _isPercent
+                : null,
+            exemptionReason: _discount == DiscountType.free ? _reason : null,
+            isPrivate: _isPrivate ? true : null,
+            customMonthlyFee: _isPrivate ? _feeAmount : null,
+            privateSchedule: _isPrivate && _privateSchedule.isNotEmpty
+                ? _privateSchedule
+                : null,
           ),
         );
         if (mounted) savedFeedback(context);
@@ -179,11 +276,16 @@ class _StudentFormState extends State<_StudentForm> {
           if (_groupId != s.groupId) 'groupId': _groupId,
           if (notes != s.notes) 'notes': notes,
           if (_status != s.status) 'status': _status.wire,
+          ..._moneyFields(s),
         };
         if (fields.isEmpty) {
           noChangesFeedback(context);
         } else {
-          await widget.students.patch(s.id, fields);
+          await widget.students.patch(
+            s.id,
+            fields,
+            exemptionKeys: {for (final r in widget.reasons) r.key},
+          );
           if (mounted) savedFeedback(context);
         }
       }
@@ -196,6 +298,169 @@ class _StudentFormState extends State<_StudentForm> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  /// What changed in the money fields of [s].
+  Map<String, dynamic> _moneyFields(StudentRow s) {
+    bool same(List<ScheduleItem> a, List<ScheduleItem> b) =>
+        a.length == b.length &&
+        [for (var i = 0; i < a.length; i++) a[i].toJson()].toString() ==
+            [for (var i = 0; i < b.length; i++) b[i].toJson()].toString();
+    final free = _discount == DiscountType.free;
+    final custom = _discount == DiscountType.custom;
+    final newReason = free ? _reason : null;
+    return {
+      if (_discount != s.discountType) 'discountType': _discount.wire,
+      if (newReason != s.exemptionReason) 'exemptionReason': newReason,
+      if (custom && _discountAmount != s.discountValue)
+        'discountValue': _discountAmount,
+      if (custom && _isPercent != s.discountIsPercent)
+        'discountIsPercent': _isPercent,
+      if (_isPrivate != s.isPrivate) 'isPrivate': _isPrivate,
+      if (_isPrivate && _feeAmount != s.customMonthlyFee)
+        'customMonthlyFee': _feeAmount,
+      if (_isPrivate && !same(_privateSchedule, s.privateSchedule ?? const []))
+        'privateSchedule': _privateSchedule.isEmpty ? null : _privateSchedule,
+    };
+  }
+
+  static String _discountLabel(DiscountType d) => switch (d) {
+    DiscountType.none => 'بدون خصم',
+    DiscountType.sibling => 'خصم إخوة',
+    DiscountType.free => 'مجاني (إعفاء)',
+    DiscountType.custom => 'خصم مخصص',
+    DiscountType.unknown => '',
+  };
+
+  Widget _moneySection(BuildContext context) {
+    final c = MdColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionTitle('الخصم والمصاريف'),
+        const SizedBox(height: MdSpace.s2),
+        Wrap(
+          spacing: MdSpace.s2,
+          runSpacing: MdSpace.s2,
+          children: [
+            for (final d in const [
+              DiscountType.none,
+              DiscountType.sibling,
+              DiscountType.free,
+              DiscountType.custom,
+            ])
+              ChoiceChip(
+                key: Key('discount:${d.wire}'),
+                label: Text(_discountLabel(d)),
+                selected: _discount == d,
+                onSelected: (_) => setState(() {
+                  _discount = d;
+                  _errors.remove('discountValue');
+                  _errors.remove('exemptionReason');
+                }),
+              ),
+          ],
+        ),
+        if (_discount == DiscountType.sibling)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(top: MdSpace.s2),
+            child: Text(
+              'نسبة خصم الإخوة من إعدادات الحساب، وتتطبق على الأخ الأصغر.',
+              style: MdType.caption.copyWith(color: c.textMuted),
+            ),
+          ),
+        if (_discount == DiscountType.free) ...[
+          const SizedBox(height: MdSpace.s3),
+          if (widget.reasons.isEmpty)
+            Text(
+              'مفيش أسباب إعفاء متسجلة. أضف أسباب من الإعدادات الأول.',
+              key: const Key('noReasons'),
+              style: MdType.caption.copyWith(color: c.warn),
+            )
+          else
+            Wrap(
+              spacing: MdSpace.s2,
+              runSpacing: MdSpace.s2,
+              children: [
+                for (final r in widget.reasons)
+                  ChoiceChip(
+                    key: Key('reason:${r.key}'),
+                    label: Text(r.label),
+                    selected: _reason == r.key,
+                    onSelected: (_) => setState(() {
+                      _reason = r.key;
+                      _errors.remove('exemptionReason');
+                    }),
+                  ),
+              ],
+            ),
+          if (_errors['exemptionReason'] != null)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(top: MdSpace.s1),
+              child: Text(
+                _errors['exemptionReason']!,
+                key: const Key('exemptionError'),
+                style: MdType.caption.copyWith(color: c.warn),
+              ),
+            ),
+        ],
+        if (_discount == DiscountType.custom) ...[
+          const SizedBox(height: MdSpace.s3),
+          Wrap(
+            spacing: MdSpace.s2,
+            children: [
+              ChoiceChip(
+                key: const Key('isPercent:true'),
+                label: const Text('نسبة %'),
+                selected: _isPercent,
+                onSelected: (_) => setState(() => _isPercent = true),
+              ),
+              ChoiceChip(
+                key: const Key('isPercent:false'),
+                label: const Text('مبلغ ثابت'),
+                selected: !_isPercent,
+                onSelected: (_) => setState(() => _isPercent = false),
+              ),
+            ],
+          ),
+          const SizedBox(height: MdSpace.s2),
+          MdTextField(
+            key: const Key('discountValue'),
+            label: _isPercent ? 'نسبة الخصم (0 - 100)' : 'مبلغ الخصم (جنيه)',
+            controller: _discountValue,
+            error: _errors['discountValue'],
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            textDirection: TextDirection.ltr,
+          ),
+        ],
+        const SizedBox(height: MdSpace.s3),
+        SwitchListTile(
+          key: const Key('isPrivate'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('طالب خصوصي'),
+          value: _isPrivate,
+          onChanged: (v) => setState(() => _isPrivate = v),
+        ),
+        if (_isPrivate) ...[
+          MdTextField(
+            key: const Key('customMonthlyFee'),
+            label: 'المصروف الشهري الخاص (اختياري)',
+            controller: _customFee,
+            error: _errors['customMonthlyFee'],
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            textDirection: TextDirection.ltr,
+          ),
+          const SizedBox(height: MdSpace.s3),
+          const SectionTitle('مواعيد الدروس الخصوصية'),
+          const SizedBox(height: MdSpace.s2),
+          ScheduleEditor(
+            key: const Key('privateSchedule'),
+            initial: _privateSchedule,
+            onChanged: (items) => _privateSchedule = items,
+          ),
+        ],
+      ],
+    );
   }
 
   @override
@@ -282,6 +547,7 @@ class _StudentFormState extends State<_StudentForm> {
               ),
             ],
           ),
+        _moneySection(context),
         MdTextField(
           key: const Key('notes'),
           label: 'ملاحظات (اختياري)',

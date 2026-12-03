@@ -14,12 +14,16 @@ class InvoiceCard extends StatelessWidget {
     required this.studentName,
     this.onCollect,
     this.showStudent = true,
+    this.menu,
   });
 
   final InvoiceView view;
   final String studentName;
   final bool showStudent;
   final VoidCallback? onCollect;
+
+  /// The actions menu (reopen, cancel, ...); null when the user has none.
+  final Widget? menu;
 
   @override
   Widget build(BuildContext context) {
@@ -50,6 +54,7 @@ class InvoiceCard extends StatelessWidget {
                     : invoiceStatusAr(row.status),
                 tone: invoiceStatusTone(row.status),
               ),
+              ?menu,
             ],
           ),
           const SizedBox(height: MdSpace.s2),

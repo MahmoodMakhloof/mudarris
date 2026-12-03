@@ -8,7 +8,7 @@ import '../../data/repos/money_repository.dart';
 import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
 import 'collect_payment_sheet.dart';
-import 'invoice_card.dart';
+import 'invoice_actions.dart';
 import 'money_labels.dart';
 import 'money_support.dart';
 import 'receipt_share.dart';
@@ -33,12 +33,18 @@ class UnpaidPage extends StatefulWidget {
     required this.students,
     this.profile,
     this.launch,
+    this.onOpenConflicts,
+    this.onOpenAdjustments,
   });
 
   final MoneyAccess money;
   final StudentsAccess students;
   final ProfileAccess? profile;
   final LinkLauncher? launch;
+
+  /// Open the conflicts / proposed-adjustments pages (null hides the link).
+  final VoidCallback? onOpenConflicts;
+  final VoidCallback? onOpenAdjustments;
 
   @override
   State<UnpaidPage> createState() => _UnpaidPageState();
@@ -74,115 +80,188 @@ class _UnpaidPageState extends State<UnpaidPage> {
     final canCollect = context.can(kCollectPayments);
     return StudentsById(
       students: widget.students,
-      builder: (context, byId) => StreamBuilder<List<InvoiceView>>(
-        stream: _stream,
-        builder: (context, snap) {
-          if (snap.hasError) {
-            return const Center(
-              child: MdEmptyState(title: 'تعذّر تحميل المتأخرات'),
-            );
-          }
-          final all = snap.data;
-          if (all == null) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final q = _query.trim();
-          String nameOf(InvoiceView v) =>
-              byId[v.row.studentId]?.student.name ?? '';
-          final list = [
-            for (final v in all)
-              if (v.displayRemaining.piastres > 0 &&
-                  (_scope == UnpaidScope.all || v.overdue) &&
-                  (q.isEmpty || nameOf(v).contains(q)))
-                v,
-          ];
-          list.sort(switch (_sort) {
-            UnpaidSort.name => (a, b) => nameOf(a).compareTo(nameOf(b)),
-            UnpaidSort.oldestDue => (a, b) => a.row.dueOn.compareTo(
-              b.row.dueOn,
-            ),
-            UnpaidSort.amountDue =>
-              (a, b) => b.displayRemaining.piastres.compareTo(
-                a.displayRemaining.piastres,
+      builder: (context, byId) => CreditsBuilder(
+        money: widget.money,
+        builder: (context, credits) => StreamBuilder<List<InvoiceView>>(
+          stream: _stream,
+          builder: (context, snap) {
+            if (snap.hasError) {
+              return const Center(
+                child: MdEmptyState(title: 'تعذّر تحميل المتأخرات'),
+              );
+            }
+            final all = snap.data;
+            if (all == null) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final q = _query.trim();
+            String nameOf(InvoiceView v) =>
+                byId[v.row.studentId]?.student.name ?? '';
+            final list = [
+              for (final v in all)
+                if (v.displayRemaining.piastres > 0 &&
+                    (_scope == UnpaidScope.all || v.overdue) &&
+                    (q.isEmpty || nameOf(v).contains(q)))
+                  v,
+            ];
+            list.sort(switch (_sort) {
+              UnpaidSort.name => (a, b) => nameOf(a).compareTo(nameOf(b)),
+              UnpaidSort.oldestDue => (a, b) => a.row.dueOn.compareTo(
+                b.row.dueOn,
               ),
-          });
-          var total = Money.zero;
-          for (final v in list) {
-            total = total + v.displayRemaining;
-          }
-          return ListView(
-            padding: const EdgeInsetsDirectional.all(MdSpace.s4),
-            children: [
-              MdStatCard(
-                key: const Key('unpaidTotal'),
-                caption: 'إجمالي المتبقي',
-                value: egp(total),
-                footerStart: '${list.length} فاتورة',
-              ),
-              const SizedBox(height: MdSpace.s4),
-              MdTextField(
-                key: const Key('unpaidSearch'),
-                label: 'بحث بالاسم',
-                onChanged: (v) => setState(() => _query = v),
-              ),
-              const SizedBox(height: MdSpace.s2),
-              Wrap(
-                spacing: MdSpace.s2,
-                runSpacing: MdSpace.s2,
-                children: [
-                  InkWell(
-                    key: const Key('scope:overdue'),
-                    borderRadius: BorderRadius.circular(MdRadius.pill),
-                    onTap: () => setState(
-                      () => _scope = _scope == UnpaidScope.overdue
-                          ? UnpaidScope.all
-                          : UnpaidScope.overdue,
-                    ),
-                    child: MdPill(
-                      label: 'المتأخرة فقط',
-                      tone: _scope == UnpaidScope.overdue
-                          ? MdPillTone.gold
-                          : MdPillTone.neutral,
-                    ),
-                  ),
-                  for (final s in UnpaidSort.values)
+              UnpaidSort.amountDue =>
+                (a, b) => b.displayRemaining.piastres.compareTo(
+                  a.displayRemaining.piastres,
+                ),
+            });
+            var total = Money.zero;
+            for (final v in list) {
+              total = total + v.displayRemaining;
+            }
+            return ListView(
+              padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+              children: [
+                MdStatCard(
+                  key: const Key('unpaidTotal'),
+                  caption: 'إجمالي المتبقي',
+                  value: egp(total),
+                  footerStart: '${list.length} فاتورة',
+                ),
+                _ReviewLinks(
+                  money: widget.money,
+                  onOpenConflicts: context.can(kViewPayments)
+                      ? widget.onOpenConflicts
+                      : null,
+                  onOpenAdjustments: widget.onOpenAdjustments,
+                ),
+                const SizedBox(height: MdSpace.s4),
+                MdTextField(
+                  key: const Key('unpaidSearch'),
+                  label: 'بحث بالاسم',
+                  onChanged: (v) => setState(() => _query = v),
+                ),
+                const SizedBox(height: MdSpace.s2),
+                Wrap(
+                  spacing: MdSpace.s2,
+                  runSpacing: MdSpace.s2,
+                  children: [
                     InkWell(
-                      key: Key('sort:${s.name}'),
+                      key: const Key('scope:overdue'),
                       borderRadius: BorderRadius.circular(MdRadius.pill),
-                      onTap: () => setState(() => _sort = s),
+                      onTap: () => setState(
+                        () => _scope = _scope == UnpaidScope.overdue
+                            ? UnpaidScope.all
+                            : UnpaidScope.overdue,
+                      ),
                       child: MdPill(
-                        label: 'ترتيب: ${_sortLabel(s)}',
-                        tone: _sort == s
-                            ? MdPillTone.goldOutline
+                        label: 'المتأخرة فقط',
+                        tone: _scope == UnpaidScope.overdue
+                            ? MdPillTone.gold
                             : MdPillTone.neutral,
                       ),
                     ),
-                ],
-              ),
-              const SizedBox(height: MdSpace.s4),
-              if (list.isEmpty) const MdEmptyState(title: 'لا توجد متأخرات'),
-              for (final v in list)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
-                  child: InvoiceCard(
-                    view: v,
-                    studentName: byId[v.row.studentId]?.student.name ?? '—',
-                    onCollect: canCollect && byId[v.row.studentId] != null
-                        ? () => runCollectFlow(
-                            context,
-                            money: widget.money,
-                            student: byId[v.row.studentId]!.student,
-                            month: v.row.month,
-                            remaining: v.displayRemaining,
-                            copy: _copy,
-                            launch: widget.launch,
-                          )
-                        : null,
-                  ),
+                    for (final s in UnpaidSort.values)
+                      InkWell(
+                        key: Key('sort:${s.name}'),
+                        borderRadius: BorderRadius.circular(MdRadius.pill),
+                        onTap: () => setState(() => _sort = s),
+                        child: MdPill(
+                          label: 'ترتيب: ${_sortLabel(s)}',
+                          tone: _sort == s
+                              ? MdPillTone.goldOutline
+                              : MdPillTone.neutral,
+                        ),
+                      ),
+                  ],
                 ),
-            ],
-          );
-        },
+                const SizedBox(height: MdSpace.s4),
+                if (list.isEmpty) const MdEmptyState(title: 'لا توجد متأخرات'),
+                for (final v in list)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(
+                      bottom: MdSpace.s2,
+                    ),
+                    child: ActionableInvoiceCard(
+                      money: widget.money,
+                      credits: credits,
+                      view: v,
+                      studentName: byId[v.row.studentId]?.student.name ?? '—',
+                      onCollect: canCollect && byId[v.row.studentId] != null
+                          ? () => runCollectFlow(
+                              context,
+                              money: widget.money,
+                              student: byId[v.row.studentId]!.student,
+                              month: v.row.month,
+                              remaining: v.displayRemaining,
+                              copy: _copy,
+                              launch: widget.launch,
+                            )
+                          : null,
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// Links to what needs the teacher's decision, with how many are open.
+class _ReviewLinks extends StatelessWidget {
+  const _ReviewLinks({
+    required this.money,
+    this.onOpenConflicts,
+    this.onOpenAdjustments,
+  });
+
+  final MoneyAccess money;
+  final VoidCallback? onOpenConflicts;
+  final VoidCallback? onOpenAdjustments;
+
+  @override
+  Widget build(BuildContext context) {
+    if (onOpenConflicts == null && onOpenAdjustments == null) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(top: MdSpace.s2),
+      child: Wrap(
+        spacing: MdSpace.s2,
+        runSpacing: MdSpace.s2,
+        children: [
+          if (onOpenConflicts != null)
+            StreamBuilder<List<MoneyConflictRow>>(
+              stream: money.watchConflicts(),
+              builder: (context, snap) => InkWell(
+                key: const Key('openConflicts'),
+                borderRadius: BorderRadius.circular(MdRadius.pill),
+                onTap: onOpenConflicts,
+                child: MdPill(
+                  label: 'التعارضات (${snap.data?.length ?? 0})',
+                  tone: (snap.data?.isNotEmpty ?? false)
+                      ? MdPillTone.warn
+                      : MdPillTone.neutral,
+                ),
+              ),
+            ),
+          if (onOpenAdjustments != null)
+            StreamBuilder<List<InvoiceAdjustmentRow>>(
+              stream: money.watchAdjustments(),
+              builder: (context, snap) => InkWell(
+                key: const Key('openAdjustments'),
+                borderRadius: BorderRadius.circular(MdRadius.pill),
+                onTap: onOpenAdjustments,
+                child: MdPill(
+                  label: 'تعديلات مقترحة (${snap.data?.length ?? 0})',
+                  tone: (snap.data?.isNotEmpty ?? false)
+                      ? MdPillTone.gold
+                      : MdPillTone.neutral,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

@@ -1,6 +1,8 @@
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
+import '../../data/repos/money_repository.dart' show CollectInputError;
+
 /// `1,250.50 ج.م`, western digits.
 String egp(Money m) => '${m.display()} ج.م';
 
@@ -71,3 +73,26 @@ String paymentMethodAr(PaymentMethod m) => switch (m) {
 
 /// Label of the pending marker on a payment or invoice.
 const kPendingPaymentLabel = 'لم تتأكد بعد';
+
+String conflictKindAr(MoneyConflictKind k) => switch (k) {
+  MoneyConflictKind.overpayment => 'دفع زيادة',
+  MoneyConflictKind.voidedPayment => 'دفعات ملغاة بإعادة فتح',
+  MoneyConflictKind.creditOverdrawn => 'رصيد بالسالب',
+  MoneyConflictKind.unknown => 'تعارض غير معروف',
+};
+
+/// Why the server proposes a different amount.
+String adjustmentReasonAr(AdjustmentReason r) => switch (r) {
+  AdjustmentReason.studentChanged => 'تغيّرت بيانات الطالب',
+  AdjustmentReason.groupChanged => 'تغيّرت المجموعة',
+  AdjustmentReason.rulesChanged => 'تغيّرت قواعد الحساب',
+  AdjustmentReason.calendarChanged => 'تغيّر تقويم الشهر',
+  AdjustmentReason.manual => 'تعديل يدوي',
+  AdjustmentReason.unknown => 'سبب غير معروف',
+};
+
+/// The Arabic text of a money input error, or a generic line for anything else.
+String moneyErrorAr(Object e) => switch (e) {
+  CollectInputError(:final message) => message,
+  _ => 'تعذّر تنفيذ العملية. حاول مرة أخرى.',
+};

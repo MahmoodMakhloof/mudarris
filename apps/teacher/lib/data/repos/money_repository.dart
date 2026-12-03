@@ -9,10 +9,19 @@ import '../db/tables.dart';
 import '../sync/outbox.dart';
 import 'profile_repository.dart';
 
-export 'money_specs.dart' show kCollectPayments, kViewInvoices, moneySpecs;
+export 'money_specs.dart'
+    show
+        kCollectPayments,
+        kEditInvoices,
+        kViewInvoices,
+        kViewPayments,
+        moneySpecs;
 
 /// The largest amount one `payment.record` may carry (server: `1000000.00`).
 const kMaxPayment = Money(100000000);
+
+/// The most seen events one `payment.reopen` may carry (server `MAX_SEEN_EVENT_IDS`).
+const kMaxSeenEventIds = 200;
 
 /// A collect request the strict server schema would refuse. Thrown before anything
 /// is enqueued; [message] is Arabic and safe to show.
@@ -27,7 +36,8 @@ class CollectInputError implements Exception {
   String toString() => 'CollectInputError($field: $message)';
 }
 
-const kAmountInvalidMessage = 'اكتب مبلغًا صحيحًا (جنيه، رقمين عشريين بحد أقصى)';
+const kAmountInvalidMessage =
+    'اكتب مبلغًا صحيحًا (جنيه، رقمين عشريين بحد أقصى)';
 const kAmountZeroMessage = 'المبلغ لازم يكون أكبر من صفر';
 const kAmountTooBigMessage = 'المبلغ أكبر من الحد المسموح (1,000,000)';
 
@@ -36,22 +46,58 @@ const kAmountTooBigMessage = 'المبلغ أكبر من الحد المسموح
 /// as a decimal comma (`250,50` would otherwise become 25050). Returns the exact
 /// [Money] or throws [CollectInputError] (empty, zero, negative, junk, more than two
 /// decimals, above `1000000.00`).
-Money parseAmountInput(String typed) {
+Money parseAmountInput(String typed) => _parseUnsigned(typed);
+
+Money _parseUnsigned(
+  String typed, {
+  String field = 'amount',
+  bool allowZero = false,
+}) {
   final t = normalizeDigits(typed).trim();
   final m = RegExp(
     r'^(\d{1,3}(?:,\d{3})+|\d{1,10})(?:\.(\d{1,2}))?$',
   ).firstMatch(t);
-  if (m == null) throw const CollectInputError('amount', kAmountInvalidMessage);
+  if (m == null) throw CollectInputError(field, kAmountInvalidMessage);
   final whole = int.parse(m.group(1)!.replaceAll(',', ''));
   final frac = int.parse((m.group(2) ?? '').padRight(2, '0'));
   final v = Money(whole * 100 + frac);
-  if (v.piastres <= 0) {
-    throw const CollectInputError('amount', kAmountZeroMessage);
+  if (v.piastres <= 0 && !allowZero) {
+    throw CollectInputError(field, kAmountZeroMessage);
   }
   if (v.piastres > kMaxPayment.piastres) {
-    throw const CollectInputError('amount', kAmountTooBigMessage);
+    throw CollectInputError(field, kAmountTooBigMessage);
   }
   return v;
+}
+
+/// A fee or discount typed in the student form: the same rules as an amount
+/// ([parseAmountInput]) except that zero is allowed.
+Money parseFeeInput(String typed, {String field = 'fee'}) =>
+    _parseUnsigned(typed, field: field, allowZero: true);
+
+const kDeltaInvalidMessage =
+    'اكتب مبلغًا صحيحًا، سالبًا للخصم أو موجبًا للزيادة';
+
+/// A signed adjustment (`invoice.adjust` delta): an optional `+` or `-` (also the
+/// Arabic minus signs), then the same amount rules as [parseAmountInput]. Zero and
+/// more than `1000000.00` either way are refused.
+Money parseDeltaInput(String typed) {
+  var t = normalizeDigits(typed).trim();
+  var negative = false;
+  if (t.isNotEmpty && '+-\u2212\u2013\u2012'.contains(t[0])) {
+    negative = t[0] != '+';
+    t = t.substring(1).trim();
+  }
+  final Money m;
+  try {
+    m = _parseUnsigned(t, field: 'delta');
+  } on CollectInputError catch (e) {
+    throw CollectInputError(
+      'delta',
+      e.message == kAmountInvalidMessage ? kDeltaInvalidMessage : e.message,
+    );
+  }
+  return negative ? Money(-m.piastres) : m;
 }
 
 /// One invoice as the screens show it: the server row plus the device's own
@@ -162,6 +208,99 @@ abstract interface class MoneyAccess {
     PaymentMethod method = PaymentMethod.cash,
     String? note,
   });
+
+  /// The events the device displays for [invoiceId] (see [ReopenSeen]). Throws
+  /// [ReopenUnavailable] when the list cannot be built.
+  Future<ReopenSeen> reopenSeen(String invoiceId);
+
+  /// Enqueues `payment.reopen` with the seen events built at this moment.
+  Future<void> reopen(String invoiceId, {String? reason});
+
+  Stream<List<MoneyConflictRow>> watchConflicts();
+  Future<void> resolveConflict(String id, ConflictAction action);
+
+  Stream<List<InvoiceAdjustmentRow>> watchAdjustments();
+  Future<void> confirmAdjustment(String id);
+  Future<void> dismissAdjustment(String id);
+
+  /// Credit balance per student id (students with no row are absent).
+  Stream<Map<String, Money>> watchCredits();
+  Future<void> applyCredit({
+    required String studentId,
+    required String month,
+    required String amount,
+  });
+  Future<void> refundCredit({
+    required String studentId,
+    required String amount,
+    String? note,
+  });
+
+  Future<void> createInvoice({
+    required String studentId,
+    required String month,
+  });
+  Future<void> cancelInvoice({
+    required String studentId,
+    required String month,
+    String? reason,
+  });
+  Future<void> uncancelInvoice({
+    required String studentId,
+    required String month,
+  });
+  Future<void> adjustInvoice({
+    required String studentId,
+    required String month,
+    required String delta,
+    required String reason,
+  });
+
+  /// Month to percent (a full month has no entry).
+  Stream<Map<String, int>> watchCalendar();
+  Future<void> setCalendar(String month, int percent);
+
+  /// Online `GET /reports/money`. Throws [MoneyReportException].
+  Future<MoneyReport> monthReport(String month);
+}
+
+/// What `payment.reopen` carries about what the device displayed.
+class ReopenSeen {
+  const ReopenSeen({required this.eventIds, required this.collected});
+
+  /// Every displayed counted `payment`/`credit` event, the device's own unsent
+  /// payments (by commandId) included.
+  final List<String> eventIds;
+
+  /// The `collected` the device displays (`displayCollected`).
+  final Money collected;
+}
+
+/// The seen-event list cannot be built, so a reopen is refused (it would flag
+/// every voided event as a conflict). [message] is Arabic.
+class ReopenUnavailable implements Exception {
+  const ReopenUnavailable(this.message);
+  final String message;
+  @override
+  String toString() => 'ReopenUnavailable($message)';
+}
+
+enum ConflictAction {
+  acknowledge('acknowledge'),
+  restorePayment('restore_payment');
+
+  const ConflictAction(this.wire);
+  final String wire;
+}
+
+/// The online month report could not be read. [offline] is true when the phone
+/// has no connection; [message] is Arabic and safe to show.
+class MoneyReportException implements Exception {
+  const MoneyReportException(this.message, {this.offline = false});
+  final String message;
+  final bool offline;
+  @override
+  String toString() => 'MoneyReportException($message)';
 }
 
 /// Invoices and payment collection: reads the `invoices` and `payment_events` feed
@@ -174,12 +313,15 @@ class MoneyRepository implements MoneyAccess {
     ProfileAccess? profile,
     DateTime Function()? now,
     Stream<void>? changes,
-  }) : _db = db,
+    ReportsApi? reports,
+  }) : _reports = reports,
+       _db = db,
        _outbox = outbox,
        _profile = profile,
        _now = now ?? DateTime.now,
        _external = changes;
 
+  final ReportsApi? _reports;
   final Database _db;
   final Outbox _outbox;
   final ProfileAccess? _profile;
@@ -406,6 +548,406 @@ class MoneyRepository implements MoneyAccess {
       if (n.isNotEmpty) 'note': n,
     });
     _ticks.add(null);
+  }
+
+  // ---- reopen ----
+
+  static final _uuidRe = RegExp(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+  );
+
+  static String _studentUuid(String studentId) {
+    final sid = studentId.toLowerCase();
+    if (!_uuidRe.hasMatch(sid)) {
+      throw const CollectInputError('studentId', 'الطالب غير معروف');
+    }
+    return sid;
+  }
+
+  /// The (student, month) an invoice id stands for: the invoice row, or else the
+  /// device's own unconfirmed payment for it (an invoice the feed has not
+  /// delivered yet).
+  Future<({String studentId, String month, InvoiceRow? row})> _invoiceKey(
+    String invId,
+  ) async {
+    final id = invId.toLowerCase();
+    final spec = feedTableFor('invoices')!;
+    final rows = await _db.query(
+      spec.table,
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (rows.isNotEmpty) {
+      final row = InvoiceRow.fromJson({
+        'id': rows.first['id'],
+        ...spec.decodeData(rows.first),
+      });
+      return (studentId: row.studentId, month: row.month, row: row);
+    }
+    final pending = (await _pendingByInvoice())[id];
+    if (pending != null) {
+      return (studentId: pending.studentId, month: pending.month, row: null);
+    }
+    throw const CollectInputError('invoice', 'الفاتورة غير موجودة');
+  }
+
+  static const _tooManyEvents = ReopenUnavailable(
+    'عدد الحركات على الفاتورة أكبر من أن يُرسل مرة واحدة',
+  );
+  static const _cannotListEvents = ReopenUnavailable(
+    'مش قادرين نعرض مدفوعات الفاتورة دي على الجهاز، فمينفعش نعيد فتحها من هنا',
+  );
+
+  @override
+  Future<ReopenSeen> reopenSeen(String invId) async {
+    final key = await _invoiceKey(invId);
+    final id = invId.toLowerCase();
+    final spec = feedTableFor('payment_events')!;
+    final rows = await _db.query(
+      spec.table,
+      where: 'invoice_id = ? AND kind IN (?, ?)',
+      whereArgs: [id, 'payment', 'credit'],
+      orderBy: 'effective_ts, id',
+    );
+    final row = key.row;
+    final lastReopen = row?.lastReopenTs == null
+        ? null
+        : DateTime.parse(row!.lastReopenTs!).toUtc();
+    final ids = <String>[];
+    var authoritative = Money.zero;
+    for (final r in rows) {
+      final d = spec.decodeData(r);
+      final isPending = r[kPendingColumn] == 1;
+      if (isPending) {
+        // Displayed in `displayCollected` whatever the reopen time.
+        ids.add(r['id']! as String);
+        continue;
+      }
+      final effective = DateTime.parse(d['effectiveTs']! as String).toUtc();
+      if (lastReopen != null && effective.isBefore(lastReopen)) continue;
+      ids.add(r['id']! as String);
+      authoritative = authoritative + Money.parse(d['amount']! as String);
+    }
+    // The device's own unsent payments, by commandId, even when their projected
+    // row is gone.
+    for (final e in await _outbox.pending()) {
+      if (e.type != 'payment.record') continue;
+      final p = e.payloadMap;
+      final sid = (p['studentId'] as String?)?.toLowerCase();
+      final month = p['month'] as String?;
+      if (sid == null || month == null) continue;
+      if (invoiceId(sid, month) == id && !ids.contains(e.commandId)) {
+        ids.add(e.commandId);
+      }
+    }
+    // The events on the phone must explain the `collected` the invoice shows;
+    // otherwise (no view_payments, a partial feed) the list is not the whole
+    // truth and an empty or short one would flag everything the reopen voids.
+    if (row != null && authoritative != row.collected) throw _cannotListEvents;
+    if (ids.length > kMaxSeenEventIds) throw _tooManyEvents;
+    final shown = (await invoices(
+      studentId: key.studentId,
+      month: key.month,
+    )).where((v) => v.row.id == id).toList();
+    final collected = shown.isEmpty
+        ? (row?.collected ?? Money.zero)
+        : shown.first.displayCollected;
+    return ReopenSeen(eventIds: ids, collected: collected);
+  }
+
+  @override
+  Future<void> reopen(String invId, {String? reason}) async {
+    final key = await _invoiceKey(invId);
+    await _checkMonth(key.month);
+    final why = reason?.trim() ?? '';
+    if (why.length > 500) {
+      throw const CollectInputError('reason', 'السبب أطول من 500 حرف');
+    }
+    // Built at this moment: what the device displays when the teacher presses.
+    final seen = await reopenSeen(invId);
+    await _outbox.enqueue('payment.reopen', {
+      'studentId': key.studentId,
+      'month': key.month,
+      'seenCollected': seen.collected.toWire(),
+      'seenEventIds': seen.eventIds,
+      if (why.isNotEmpty) 'reason': why,
+    });
+    _ticks.add(null);
+  }
+
+  // ---- conflicts, adjustments, credit ----
+
+  Stream<T> _live<T>(Future<T> Function() read) {
+    late StreamController<T> out;
+    StreamSubscription<void>? own;
+    StreamSubscription<void>? ext;
+    Future<void> emit() async {
+      try {
+        final v = await read();
+        if (!out.isClosed) out.add(v);
+      } on Object catch (e) {
+        if (!out.isClosed) out.addError(e);
+      }
+    }
+
+    out = StreamController<T>(
+      onListen: () {
+        own = _ticks.stream.listen((_) => emit());
+        ext = _external?.listen((_) => emit());
+        emit();
+      },
+      onCancel: () async {
+        await own?.cancel();
+        await ext?.cancel();
+      },
+    );
+    return out.stream;
+  }
+
+  Future<List<Map<String, Object?>>> _all(
+    String entity,
+    String where,
+    List<Object?> args,
+  ) async {
+    final spec = feedTableFor(entity)!;
+    final rows = await _db.query(spec.table, where: where, whereArgs: args);
+    return [
+      for (final r in rows) {'id': r['id'], ...spec.decodeData(r)},
+    ];
+  }
+
+  @override
+  Stream<List<MoneyConflictRow>> watchConflicts() => _live(() async {
+    final rows = await _all('money_conflicts', 'status = ?', ['open']);
+    final out = [for (final j in rows) MoneyConflictRow.fromJson(j.cast())];
+    out.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return out;
+  });
+
+  @override
+  Future<void> resolveConflict(String id, ConflictAction action) async {
+    final rows = await _all('money_conflicts', 'id = ?', [id.toLowerCase()]);
+    if (rows.isEmpty) {
+      throw const CollectInputError('id', 'التعارض غير موجود');
+    }
+    final c = MoneyConflictRow.fromJson(rows.first.cast());
+    if (c.status != MoneyConflictStatus.open) {
+      throw const CollectInputError('id', 'التعارض اتحل قبل كده');
+    }
+    if (action == ConflictAction.restorePayment &&
+        c.kind != MoneyConflictKind.voidedPayment) {
+      throw const CollectInputError(
+        'action',
+        'الاسترجاع للمدفوعات الملغاة بالتعارض فقط',
+      );
+    }
+    await _outbox.enqueue('money_conflict.resolve', {
+      'id': c.id,
+      'action': action.wire,
+    });
+    _ticks.add(null);
+  }
+
+  @override
+  Stream<List<InvoiceAdjustmentRow>> watchAdjustments() => _live(() async {
+    final rows = await _all('invoice_adjustments', 'status = ?', ['proposed']);
+    final out = [for (final j in rows) InvoiceAdjustmentRow.fromJson(j.cast())];
+    out.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return out;
+  });
+
+  Future<void> _decide(String type, String id) async {
+    final rows = await _all('invoice_adjustments', 'id = ?', [
+      id.toLowerCase(),
+    ]);
+    if (rows.isEmpty) {
+      throw const CollectInputError('id', 'التعديل غير موجود');
+    }
+    final a = InvoiceAdjustmentRow.fromJson(rows.first.cast());
+    if (a.status != AdjustmentStatus.proposed) {
+      throw const CollectInputError('id', 'التعديل ده اتبت فيه قبل كده');
+    }
+    await _outbox.enqueue(type, {'id': a.id});
+    _ticks.add(null);
+  }
+
+  @override
+  Future<void> confirmAdjustment(String id) =>
+      _decide('invoice_adjustment.confirm', id);
+
+  @override
+  Future<void> dismissAdjustment(String id) =>
+      _decide('invoice_adjustment.dismiss', id);
+
+  @override
+  Stream<Map<String, Money>> watchCredits() => _live(() async {
+    final rows = await _all('student_credits', '1 = 1', const []);
+    return {
+      for (final j in rows)
+        (j['studentId']! as String): Money.parse(j['balance']! as String),
+    };
+  });
+
+  @override
+  Future<void> applyCredit({
+    required String studentId,
+    required String month,
+    required String amount,
+  }) async {
+    final sid = _studentUuid(studentId);
+    final money = parseAmountInput(amount);
+    await _checkMonth(month);
+    await _outbox.enqueue('credit.apply', {
+      'studentId': sid,
+      'month': month,
+      'amount': money.toWire(),
+    });
+    _ticks.add(null);
+  }
+
+  @override
+  Future<void> refundCredit({
+    required String studentId,
+    required String amount,
+    String? note,
+  }) async {
+    final sid = _studentUuid(studentId);
+    final money = parseAmountInput(amount);
+    final n = note?.trim() ?? '';
+    if (n.length > 500) {
+      throw const CollectInputError('note', 'الملاحظة أطول من 500 حرف');
+    }
+    await _outbox.enqueue('credit.refund', {
+      'studentId': sid,
+      'amount': money.toWire(),
+      if (n.isNotEmpty) 'note': n,
+    });
+    _ticks.add(null);
+  }
+
+  // ---- invoice edits ----
+
+  Future<String> _keyed(String studentId, String month) async {
+    final sid = _studentUuid(studentId);
+    await _checkMonth(month);
+    return sid;
+  }
+
+  @override
+  Future<void> createInvoice({
+    required String studentId,
+    required String month,
+  }) async {
+    final sid = await _keyed(studentId, month);
+    await _outbox.enqueue('invoice.create', {'studentId': sid, 'month': month});
+    _ticks.add(null);
+  }
+
+  @override
+  Future<void> cancelInvoice({
+    required String studentId,
+    required String month,
+    String? reason,
+  }) async {
+    final sid = await _keyed(studentId, month);
+    final why = reason?.trim() ?? '';
+    if (why.length > 200) {
+      throw const CollectInputError('reason', 'السبب أطول من 200 حرف');
+    }
+    await _outbox.enqueue('invoice.cancel', {
+      'studentId': sid,
+      'month': month,
+      if (why.isNotEmpty) 'reason': why,
+    });
+    _ticks.add(null);
+  }
+
+  @override
+  Future<void> uncancelInvoice({
+    required String studentId,
+    required String month,
+  }) async {
+    final sid = await _keyed(studentId, month);
+    await _outbox.enqueue('invoice.uncancel', {
+      'studentId': sid,
+      'month': month,
+    });
+    _ticks.add(null);
+  }
+
+  @override
+  Future<void> adjustInvoice({
+    required String studentId,
+    required String month,
+    required String delta,
+    required String reason,
+  }) async {
+    final sid = await _keyed(studentId, month);
+    final d = parseDeltaInput(delta);
+    final why = reason.trim();
+    if (why.isEmpty) {
+      throw const CollectInputError('reason', 'اكتب سبب التعديل');
+    }
+    if (why.length > 200) {
+      throw const CollectInputError('reason', 'السبب أطول من 200 حرف');
+    }
+    await _outbox.enqueue('invoice.adjust', {
+      'studentId': sid,
+      'month': month,
+      'delta': d.toWire(),
+      'reason': why,
+    });
+    _ticks.add(null);
+  }
+
+  // ---- billing calendar ----
+
+  @override
+  Stream<Map<String, int>> watchCalendar() => _live(() async {
+    final rows = await _all('billing_calendar', '1 = 1', const []);
+    return {
+      for (final j in rows) (j['month']! as String): j['percent']! as int,
+    };
+  });
+
+  @override
+  Future<void> setCalendar(String month, int percent) async {
+    await _checkMonth(month);
+    if (percent < 0 || percent > 100) {
+      throw const CollectInputError('percent', 'النسبة من 0 إلى 100');
+    }
+    await _outbox.enqueue('billing_calendar.set', {
+      'month': month,
+      'percent': percent,
+    });
+    _ticks.add(null);
+  }
+
+  // ---- month report (online) ----
+
+  @override
+  Future<MoneyReport> monthReport(String month) async {
+    final api = _reports;
+    if (api == null) {
+      throw const MoneyReportException('التقرير محتاج اتصال بالإنترنت');
+    }
+    try {
+      return await api.money(month);
+    } on NetworkException {
+      throw const MoneyReportException(
+        'مفيش اتصال بالإنترنت. التقرير بيتحمّل من النت بس.',
+        offline: true,
+      );
+    } on ApiException catch (e) {
+      throw MoneyReportException(
+        e.status == 403
+            ? 'ليس لديك صلاحية عرض التقارير'
+            : 'تعذّر تحميل التقرير. حاول مرة أخرى.',
+      );
+    } on Object {
+      throw const MoneyReportException('تعذّر تحميل التقرير. حاول مرة أخرى.');
+    }
   }
 
   /// `YYYY-MM`, `2020-01` up to the tenant's current month + 2.

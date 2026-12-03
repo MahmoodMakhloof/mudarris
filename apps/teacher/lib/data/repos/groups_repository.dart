@@ -11,6 +11,11 @@ import '../sync/outbox.dart';
 
 export 'groups_specs.dart' show groupSpecs;
 
+/// A schedule in its wire form (`group.*` and `student.*` share the contract).
+/// Throws [ArgumentError] for what the strict schema refuses.
+List<Map<String, Object?>> scheduleToWire(List<ScheduleItem> items) =>
+    GroupsRepository._schedule(items);
+
 /// The 7 day keys of a schedule item, in the week order of the contract.
 const kScheduleDays = [
   'saturday',
