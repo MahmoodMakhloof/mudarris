@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -150,16 +151,23 @@ void main() {
   late String served;
   late int servedStatus;
 
-  ExamFilesRepository repo() => ExamFilesRepository(
+  ExamFilesRepository repo({
+    Duration? timeout,
+    Future<http.Response> Function(http.Request)? handler,
+  }) => ExamFilesRepository(
     db: db,
     remote: remote,
-    client: MockClient((req) async {
-      gets.add(req.url.toString());
-      if (req.url.path.startsWith('/img/')) {
-        return http.Response.bytes([1, 2, 3], 200);
-      }
-      return http.Response.bytes(utf8.encode(served), servedStatus);
-    }),
+    fetchTimeout: timeout,
+    client: MockClient(
+      handler ??
+          (req) async {
+            gets.add(req.url.toString());
+            if (req.url.path.startsWith('/img/')) {
+              return http.Response.bytes([1, 2, 3], 200);
+            }
+            return http.Response.bytes(utf8.encode(served), servedStatus);
+          },
+    ),
   );
 
   setUp(() async {
@@ -271,6 +279,75 @@ void main() {
       );
       expect(gets, isEmpty);
     });
+
+    test(
+      'a stale signed hash is its own error with an honest message',
+      () async {
+        final f = fileBody('questions', [_question(_q1, 1)]);
+        await putExam(db, questionsHash: f.hash);
+        remote.fileHash = f.hash;
+        remote.hashOverride = 'a' * 64;
+        served = f.body;
+        Object? err;
+        try {
+          await repo().questions(_exam);
+        } on Object catch (e) {
+          err = e;
+        }
+        expect(err, isA<ExamFileStaleHash>());
+        // Still an integrity error for callers, but not the "damaged" line.
+        expect(err, isA<ExamFileIntegrityError>());
+        final ar = examFilesErrorAr(err!);
+        expect(ar, isNot(examFilesErrorAr(const ExamFileIntegrityError('x'))));
+        expect(ar, contains('اتعدّل'));
+      },
+    );
+
+    test('a hung download times out as a NetworkException', () async {
+      final f = fileBody('questions', [_question(_q1, 1)]);
+      await putExam(db, questionsHash: f.hash);
+      remote.fileHash = f.hash;
+      await expectLater(
+        repo(
+          timeout: const Duration(milliseconds: 50),
+          handler: (_) => Completer<http.Response>().future,
+        ).questions(_exam),
+        throwsA(
+          isA<NetworkException>().having((e) => e.isTimeout, 'isTimeout', true),
+        ),
+      );
+    });
+
+    test(
+      'a dropped connection is a NetworkException, not a raw error',
+      () async {
+        final f = fileBody('questions', [_question(_q1, 1)]);
+        await putExam(db, questionsHash: f.hash);
+        remote.fileHash = f.hash;
+        await expectLater(
+          repo(
+            handler: (_) => throw http.ClientException('reset'),
+          ).questions(_exam),
+          throwsA(isA<NetworkException>()),
+        );
+      },
+    );
+
+    test(
+      'a body that is not UTF-8 is an integrity error, not a FormatException',
+      () async {
+        final f = fileBody('questions', [_question(_q1, 1)]);
+        await putExam(db, questionsHash: f.hash);
+        remote.fileHash = f.hash;
+        await expectLater(
+          repo(
+            handler: (_) async => http.Response.bytes([0xff, 0xfe, 0xfd], 200),
+          ).questions(_exam),
+          throwsA(isA<ExamFileIntegrityError>()),
+        );
+        expect(await db.query(LocalTables.examFiles), isEmpty);
+      },
+    );
 
     test('a file of another exam under the right hash is refused', () async {
       final f = fileBody('questions', [

@@ -175,7 +175,7 @@ class _ResultDetailPageState extends State<ResultDetailPage> {
                 scoreLine(r),
                 key: const Key('effective'),
               ),
-              _Line('النسبة', percentLine(r.percentage)),
+              if (!totalUnknown(r)) _Line('النسبة', percentLine(r.percentage)),
               _Line('الدرجة قبل الإضافي', r.score.toWire()),
               _Line(
                 'الدرجة الإضافية',

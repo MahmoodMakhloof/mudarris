@@ -71,7 +71,7 @@ class ExamsTab extends StatelessWidget {
                       key: Key('studentResult:${e.row.examId}'),
                       title: titles[e.row.examId] ?? 'امتحان',
                       subtitle:
-                          '${scoreLine(e.row)} · ${percentLine(e.row.percentage)}'
+                          '${resultSummaryLine(e.row)}'
                           '${e.row.rank == null ? '' : ' · الترتيب ${e.row.rank}'}',
                       onTap: canOpen
                           ? () => context.push<void>(

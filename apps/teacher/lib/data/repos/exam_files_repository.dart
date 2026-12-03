@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -16,6 +17,14 @@ class ExamFileIntegrityError implements Exception {
 
   @override
   String toString() => 'ExamFileIntegrityError: $message';
+}
+
+/// The signed URL's hash differs from the exam row's: the exam was edited and
+/// this device's feed is behind (or the server is). Not damage; retry after the
+/// next sync. Still an [ExamFileIntegrityError] for callers that catch that.
+class ExamFileStaleHash extends ExamFileIntegrityError {
+  const ExamFileStaleHash()
+    : super('the server file is not the one the exam row announces');
 }
 
 /// The exam has no such file on this device (and none exists yet, or it could not be
@@ -53,6 +62,8 @@ class ExamFileFetchError implements Exception {
 String examFilesErrorAr(Object e) => switch (e) {
   EssaysNotAvailableYet() =>
     'مقالات الطلاب بتفتح بعد ما الامتحان ينتهي. لو محتاج تصحّح دلوقتي اطلب صلاحية إدارة الامتحان.',
+  ExamFileStaleHash() =>
+    'الامتحان اتعدّل ولسه التعديل ما وصلش للجهاز. استنى المزامنة وجرّب تاني.',
   ExamFileIntegrityError() =>
     'ملف الامتحان اتغيّر أو اتلف أثناء التحميل. جرّب تاني بإنترنت أحسن.',
   ExamFileMissing() =>
@@ -148,15 +159,18 @@ class ExamFilesRepository implements ExamFilesAccess {
     required ExamFilesRemote remote,
     required http.Client client,
     DateTime Function()? now,
+    Duration? fetchTimeout,
   }) : _db = db,
        _remote = remote,
        _http = client,
-       _now = now ?? DateTime.now;
+       _now = now ?? DateTime.now,
+       _timeout = fetchTimeout ?? const Duration(seconds: 30);
 
   final Database _db;
   final ExamFilesRemote _remote;
   final http.Client _http;
   final DateTime Function() _now;
+  final Duration _timeout;
 
   static const _imageChunk = 300;
   static const _photoChunk = 200;
@@ -238,9 +252,7 @@ class ExamFilesRepository implements ExamFilesAccess {
       rethrow;
     }
     if (signed.hash != hash) {
-      throw const ExamFileIntegrityError(
-        'the server file is not the one the exam row announces',
-      );
+      throw const ExamFileStaleHash();
     }
     final body = await _fetch(signed.url);
     final ExamQuestionFile file;
@@ -272,10 +284,28 @@ class ExamFilesRepository implements ExamFilesAccess {
     return file;
   }
 
+  /// GET with a timeout; a hung or dropped connection is a [NetworkException]
+  /// (the Arabic "needs internet" line), never a raw `TimeoutException`.
+  Future<http.Response> _get(String url) async {
+    try {
+      return await _http.get(Uri.parse(url)).timeout(_timeout);
+    } on TimeoutException {
+      throw NetworkException('timeout', isTimeout: true);
+    } on http.ClientException catch (e) {
+      throw NetworkException(e.message);
+    } on FormatException {
+      throw const ExamFileIntegrityError('bad file url');
+    }
+  }
+
   Future<String> _fetch(String url) async {
-    final r = await _http.get(Uri.parse(url));
+    final r = await _get(url);
     if (r.statusCode != 200) throw ExamFileFetchError(r.statusCode);
-    return utf8.decode(r.bodyBytes);
+    try {
+      return utf8.decode(r.bodyBytes);
+    } on FormatException {
+      throw const ExamFileIntegrityError('not UTF-8');
+    }
   }
 
   @override
@@ -307,7 +337,7 @@ class ExamFilesRepository implements ExamFilesAccess {
       );
       final urls = await _remote.imageUrls(examId, set, chunk);
       for (final u in urls.items) {
-        final r = await _http.get(Uri.parse(u.url));
+        final r = await _get(u.url);
         if (r.statusCode == 404) continue;
         if (r.statusCode != 200) throw ExamFileFetchError(r.statusCode);
         final bytes = Uint8List.fromList(r.bodyBytes);

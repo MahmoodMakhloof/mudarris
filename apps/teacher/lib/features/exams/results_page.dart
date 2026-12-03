@@ -348,7 +348,7 @@ class _ResultRow extends StatelessWidget {
     return MdListRow(
       title: name,
       subtitle:
-          '${scoreLine(r)} · ${percentLine(r.percentage)}'
+          '${resultSummaryLine(r)}'
           '${r.rank == null ? '' : ' · الترتيب ${r.rank}'}',
       onTap: onTap,
       trailing: Wrap(

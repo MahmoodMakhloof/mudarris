@@ -440,6 +440,45 @@ void main() {
     );
   });
 
+  group('exam_result.approve without essays (follow-up a)', () {
+    test('a result with no essays is approved (the server does)', () async {
+      await seed(resultJson(_s1, essaysTotal: 0, essaysGraded: 0, essayState: 'none'));
+      await repo.approve(_exam, [_s1]);
+      final a = await stored(_s1);
+      expect(a['approvedAt'], isNotNull);
+      expect(a['essayState'], 'none');
+      final once = await storedRow(_s1);
+      final cmd = (await outbox.pending()).single;
+      await db.transaction(
+        (tx) => kCommandSpecs['exam_result.approve']!.applyLocal(
+          tx,
+          cmd.payloadMap,
+          cmd.commandId,
+        ),
+      );
+      expect(await storedRow(_s1), once);
+    });
+  });
+
+  group('exam_result.record_paper pending score (follow-up b)', () {
+    test(
+      'a typed score on a new pending paper row is its effective score',
+      () async {
+        await repo.recordPaper(
+          examId: _exam,
+          studentId: _s1,
+          answers: const [],
+          overrideScoreText: '٧٫٥',
+          totalMarks: const Marks(1000),
+          setHasEssays: false,
+        );
+        final r = await stored(_s1);
+        expect(r['score'], '7.50');
+        expect(r['effectiveScore'], '7.50');
+      },
+    );
+  });
+
   group('exam_result.record_paper', () {
     Future<void> record({
       String? override,

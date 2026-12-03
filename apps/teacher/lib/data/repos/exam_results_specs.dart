@@ -135,14 +135,15 @@ Future<void> _applyApprove(
     await _rewrite(tx, p['examId']! as String, s, commandId, (d) {
       // The server skips a result whose essays are not all graded.
       final total = (d['essaysTotal'] as int?) ?? 0;
-      if (total == 0 || (d['essaysGraded'] as int?) != total) return null;
+      if ((d['essaysGraded'] as int?) != total) return null;
       if (d['essayState'] == 'approved') return null;
-      return {
-        ...d,
-        'essayState': 'approved',
-        'approvedAt':
-            d['approvedAt'] ?? DateTime.now().toUtc().toIso8601String(),
-      };
+      final at = d['approvedAt'] ?? DateTime.now().toUtc().toIso8601String();
+      // Without essays the server stamps the approval but `essayState` stays
+      // `none` (exam-results.service.ts).
+      if (total == 0) {
+        return d['approvedAt'] != null ? null : {...d, 'approvedAt': at};
+      }
+      return {...d, 'essayState': 'approved', 'approvedAt': at};
     });
   }
 }
@@ -168,6 +169,13 @@ Future<void> _applyPaper(
         'autoScore': Marks.parse(override).toWire(),
         'essayScore': '0.00',
       });
+      // A new local row has no total yet (0), which would clamp the typed
+      // score to 0; the repository already checked it against the student's
+      // total, so show it as typed until the feed's row replaces this one.
+      if (_h(next['totalMarks']) == 0) {
+        final typed = Marks.parse(override).toWire();
+        next = {...next, 'score': typed, 'effectiveScore': typed};
+      }
     }
     return next;
   }

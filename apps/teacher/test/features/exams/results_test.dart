@@ -7,6 +7,7 @@ import 'package:mudarris_teacher/data/repos/exams_repository.dart';
 import 'package:mudarris_teacher/data/repos/students_repository.dart';
 import 'package:mudarris_teacher/features/exams/exam_routes.dart';
 import 'package:mudarris_teacher/features/exams/result_detail_page.dart';
+import 'package:mudarris_teacher/features/exams/result_labels.dart';
 import 'package:mudarris_teacher/features/exams/results_page.dart';
 import 'package:mudarris_teacher/features/students/student_detail_page.dart';
 import 'package:mudarris_teacher/features/students/student_tabs.dart';
@@ -62,6 +63,7 @@ ResultEntry result(
 }
 
 void main() {
+  _followUps();
   late FakeExamResultsAccess results;
   late FakeExamsAccess exams;
 
@@ -639,5 +641,101 @@ void main() {
       errorMessageAr('not_found'),
     );
     expect(examFilesErrorAr(StateError('x')), kGenericErrorAr);
+  });
+}
+
+void _followUps() {
+  group('result labels (follow-ups a and b)', () {
+    ExamResultRow row({
+      String source = 'paper',
+      String total = '0.00',
+      String eff = '0.00',
+      String pct = '0.00',
+      int essaysTotal = 0,
+      int essaysGraded = 0,
+      String essayState = 'none',
+      String? approvedAt,
+      String status = 'submitted',
+    }) {
+      final j = resultJson(
+        resStudent1,
+        source: source,
+        total: total,
+        essaysTotal: essaysTotal,
+        essaysGraded: essaysGraded,
+        essayState: essayState,
+      );
+      j['effectiveScore'] = eff;
+      j['percentage'] = pct;
+      j['approvedAt'] = approvedAt;
+      j['status'] = status;
+      return ExamResultRow.fromJson(j);
+    }
+
+    test('a no-essay result is ready to approve until it is approved', () {
+      expect(readyToApprove(row(source: 'online', total: '10.00')), isTrue);
+      expect(
+        readyToApprove(
+          row(
+            source: 'online',
+            total: '10.00',
+            approvedAt: '2026-12-01T10:00:00.000Z',
+          ),
+        ),
+        isFalse,
+      );
+    });
+
+    test('a result still in progress is not ready', () {
+      expect(
+        readyToApprove(
+          row(source: 'online', total: '10.00', status: 'in_progress'),
+        ),
+        isFalse,
+      );
+    });
+
+    test('essay results keep their rule', () {
+      expect(
+        readyToApprove(
+          row(
+            source: 'online',
+            total: '10.00',
+            essaysTotal: 2,
+            essaysGraded: 1,
+            essayState: 'pending',
+          ),
+        ),
+        isFalse,
+      );
+      expect(
+        readyToApprove(
+          row(
+            source: 'online',
+            total: '10.00',
+            essaysTotal: 2,
+            essaysGraded: 2,
+            essayState: 'pending',
+          ),
+        ),
+        isTrue,
+      );
+    });
+
+    test('a pending paper row with an unknown total never shows 0', () {
+      expect(resultSummaryLine(row()), '—');
+      expect(scoreLine(row()), '—');
+      expect(resultSummaryLine(row(eff: '7.50')), '7.50');
+      expect(
+        resultSummaryLine(row(total: '10.00', eff: '7.50', pct: '75.00')),
+        '7.50 / 10.00 · 75.00%',
+      );
+      expect(
+        resultSummaryLine(
+          row(source: 'online', total: '10.00', eff: '0.00', pct: '0.00'),
+        ),
+        '0.00 / 10.00 · 0.00%',
+      );
+    });
   });
 }
