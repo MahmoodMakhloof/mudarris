@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:mudarris_api/mudarris_api.dart';
 
+import '../core/paper_image_loader.dart';
 import '../core/url_opener.dart';
 import '../data/app_lifecycle_refresher.dart';
 import '../data/child_groups.dart';
@@ -30,6 +31,7 @@ Future<void> configureDependencies({
   String? apiBaseUrl,
   Future<String?> Function()? deviceName,
   UrlOpener? urlOpener,
+  PaperImageLoader? paperImages,
 }) async {
   if (getIt.isRegistered<GoRouter>()) return;
   final kv = secureKv ?? FlutterSecureKv();
@@ -65,6 +67,7 @@ Future<void> configureDependencies({
     ..registerSingleton<PushRegistrar>(push)
     ..registerSingleton<FamilyReadRepository>(reads)
     ..registerSingleton<UrlOpener>(urlOpener ?? const UrlLauncherOpener())
+    ..registerSingleton<PaperImageLoader>(paperImages ?? HttpPaperImageLoader())
     ..registerSingleton<VisibleRoutes>(visible)
     ..registerSingleton<AppLifecycleRefresher>(
       AppLifecycleRefresher(reads, keyring, visible),

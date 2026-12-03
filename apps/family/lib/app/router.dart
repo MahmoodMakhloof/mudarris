@@ -7,6 +7,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 import '../data/child_groups.dart';
 import '../features/code_entry/code_entry_page.dart';
 import '../features/code_entry/redeem_cubit.dart';
+import '../features/exams/exam_detail_page.dart';
 import '../features/onboarding/welcome_page.dart';
 import '../features/shell/child_shell.dart';
 import '../features/shell/family_tabs.dart';
@@ -55,7 +56,13 @@ GoRouter buildRouter() => GoRouter(
         ),
         GoRoute(
           path: 'exam/:examId',
-          builder: (context, state) => const _ComingSoon(),
+          builder: (context, state) => ExamDetailRoute(
+            groupId: state.pathParameters['groupId']!,
+            examId: state.pathParameters['examId']!,
+            args: state.extra is ExamDetailArgs
+                ? state.extra! as ExamDetailArgs
+                : null,
+          ),
         ),
       ],
     ),

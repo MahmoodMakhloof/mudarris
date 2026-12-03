@@ -20,3 +20,6 @@ class MarksText extends StatelessWidget {
   Widget build(BuildContext context) =>
       Text('${marksLabel(score)} / ${marksLabel(total)}', style: style);
 }
+
+/// `85` or `62.5` (Western digits, no trailing `.0`), without the `%`.
+String percentLabel(num p) => p == p.roundToDouble() ? '${p.round()}' : '$p';

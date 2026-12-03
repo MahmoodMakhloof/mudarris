@@ -101,3 +101,26 @@ const payMethodCash = 'نقدي';
 const payMethodInstapay = 'إنستاباي';
 const payMethodWallet = 'محفظة';
 const payMethodOther = 'أخرى';
+
+// Exams (Task 12).
+const examsTrendTitle = 'مستوى الدرجات';
+const examsTrendEmpty = 'لا توجد نتائج امتحانات حتى الآن';
+const examsEmpty = 'لا توجد نتائج امتحانات بعد';
+const examsLoadMore = 'عرض المزيد';
+const examsLoadMoreFailed = 'تعذر تحميل المزيد';
+const examPending = 'قيد التصحيح';
+const examAbsent = 'غائب';
+const examGone = 'هذه النتيجة لم تعد متاحة';
+const examScoreLabel = 'الدرجة';
+const examPercentLabel = 'النسبة';
+const examAnswersTitle = 'الإجابات';
+const examNoAnswers = 'لا توجد إجابات لعرضها';
+const examAwaitingGrading = 'بانتظار التصحيح';
+const examCorrectLabel = 'إجابة صحيحة';
+const examWrongLabel = 'إجابة خاطئة';
+const examKindMcq = 'اختيار من متعدد';
+const examKindNumeric = 'إجابة رقمية';
+const examKindEssay = 'مقالي';
+const examPaperTitle = 'الورقة المصححة';
+const examPaperImageFailed = 'تعذر تحميل الصورة';
+const examPaperRetry = 'إعادة تحميل الصورة';

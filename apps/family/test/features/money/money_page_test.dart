@@ -325,6 +325,21 @@ void main() {
     );
   });
 
+  testWidgets('P4-403: a 403 on /family/money rechecks once, keeps the key', (
+    t,
+  ) async {
+    final (h, _) = await _open(t, openTab_: false);
+    h.fake.force(_path, 403);
+    await openTab(t, h, tabAccounts);
+    await settleMonth(t);
+    expect(h.fake.requests.where((r) => r.path == '/family/me'), hasLength(1));
+    expect(
+      (await t.runAsync(() => getIt<KeyringStore>().entries()))!,
+      hasLength(1),
+    );
+    expect(find.text(homeRetry), findsOneWidget);
+  });
+
   test('money files read no device clock, use no raw colours', () {
     for (final f in Directory('lib/features/money').listSync()) {
       if (f is! File || !f.path.endsWith('.dart')) continue;

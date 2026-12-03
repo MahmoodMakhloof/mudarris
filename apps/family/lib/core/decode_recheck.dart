@@ -2,8 +2,8 @@ import 'dart:async';
 
 import '../data/family_read_repository.dart';
 
-/// P4-15d for one family screen: a body that does not decode may mean the code
-/// was re-issued with the other scope. Ask [recheck] (the shell's `/family/me`
+/// P4-15d / P4-403 for one family screen: a body that does not decode, or a
+/// `403`, may mean the code was re-issued with the other scope. Ask [recheck] (the shell's `/family/me`
 /// follow-up) once, and if the scope changed fetch the screen again. The key is
 /// never dropped here, and a throwing recheck counts as "unchanged" (the screen
 /// then shows its failed state).
@@ -28,19 +28,23 @@ class DecodeRecheck {
   /// A scope re-check is in flight.
   bool rechecking = false;
 
-  /// Arms the follow-up when [c] is a decode failure with nothing to show; data
-  /// re-arms it for the next failure.
+  /// Arms the follow-up when [c] is a decode failure with nothing to show, or
+  /// a `403` from the route (P4-403: a code re-issued with the other scope is
+  /// refused by scope-gated routes). Bounded to one attempt per failure: a
+  /// healthy body re-arms it. Never drops the key.
   bool arm(Cached<Object> c) {
-    if (c.data != null) {
-      _done = false;
+    final e = c.error;
+    final decode = c.data == null && e?.kind == FamilyReadErrorKind.decode;
+    final refused =
+        e?.kind == FamilyReadErrorKind.forbidden && e?.status == 403;
+    if (!decode && !refused) {
+      if (c.data != null) _done = false;
       return false;
     }
-    if (c.error?.kind == FamilyReadErrorKind.decode && !_done) {
-      _done = true;
-      rechecking = true;
-      return true;
-    }
-    return false;
+    if (_done) return false;
+    _done = true;
+    rechecking = true;
+    return true;
   }
 
   /// Re-checks the scope; [onSettled] runs when the re-check ended without a

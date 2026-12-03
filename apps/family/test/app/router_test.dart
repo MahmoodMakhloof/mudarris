@@ -100,6 +100,11 @@ void main() {
         reason: path,
       );
     }
+    // The exam route looks its entry up in the DB: let that query finish.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
+    await _settle(tester);
   });
 }
 

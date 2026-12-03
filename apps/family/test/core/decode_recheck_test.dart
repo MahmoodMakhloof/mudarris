@@ -18,7 +18,50 @@ const _decodeFail = Cached<Object>(
   error: FamilyReadError(FamilyReadErrorKind.decode),
 );
 
+const _forbidden = Cached<Object>(
+  error: FamilyReadError(
+    FamilyReadErrorKind.forbidden,
+    status: 403,
+    code: 'forbidden_scope',
+  ),
+);
+
 void main() {
+  test('P4-403: a 403 arms the recheck once, even beside cached data', () {
+    final r = DecodeRecheck(
+      reads: _Reads(),
+      entryId: 'e',
+      recheck: (_) async => false,
+    );
+    expect(r.arm(_forbidden), isTrue);
+    expect(r.rechecking, isTrue);
+    expect(r.arm(_forbidden), isFalse, reason: 'bounded to one attempt');
+    const stale = Cached<Object>(
+      data: 1,
+      error: FamilyReadError(FamilyReadErrorKind.forbidden, status: 403),
+    );
+    expect(r.arm(stale), isFalse, reason: 'same failure, still one attempt');
+    expect(r.arm(const Cached<Object>(data: 1)), isFalse);
+    expect(r.arm(_forbidden), isTrue, reason: 'a healthy body re-arms it');
+  });
+
+  test('other forbidden-looking and non-403 errors never arm it', () {
+    final r = DecodeRecheck(
+      reads: _Reads(),
+      entryId: 'e',
+      recheck: (_) async => false,
+    );
+    const server = Cached<Object>(
+      error: FamilyReadError(FamilyReadErrorKind.server, status: 500),
+    );
+    const rate = Cached<Object>(
+      error: FamilyReadError(FamilyReadErrorKind.rateLimited, status: 429),
+    );
+    expect(r.arm(server), isFalse);
+    expect(r.arm(rate), isFalse);
+    expect(r.rechecking, isFalse);
+  });
+
   test('arm sets rechecking before anything is emitted, and only once', () {
     final r = DecodeRecheck(
       reads: _Reads(),
