@@ -2,6 +2,7 @@ import 'package:mudarris_api/mudarris_api.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../repos/attendance_specs.dart';
+import '../repos/exams_specs.dart';
 import '../repos/groups_specs.dart';
 import '../repos/homework_specs.dart';
 import '../repos/money_specs.dart';
@@ -60,6 +61,7 @@ final Map<String, CommandSpec> kCommandSpecs = {
   ...moneySpecs,
   ...registrationSpecs,
   ...questionBankSpecs,
+  ...examSpecs,
 };
 
 /// The Arabic label of [type]; `إجراء (<type>)` when it is not registered.

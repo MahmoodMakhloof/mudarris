@@ -2,6 +2,7 @@ import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../db/tables.dart';
 import '../sync/command_specs.dart';
+import 'exams_specs.dart';
 import 'question_bank_specs.dart';
 import 'students_specs.dart';
 
@@ -98,6 +99,7 @@ final Map<String, ApplyLocal> entityDeleteHandlers = {
   'student': applyStudentDelete,
   'lesson': applyLessonDelete,
   'question': applyQuestionDelete,
+  'exam': applyExamDelete,
 };
 
 Future<void> _applyEntityDelete(

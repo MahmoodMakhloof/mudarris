@@ -19,6 +19,11 @@ import '../features/auth/forgot_password_page.dart';
 import '../features/auth/login_page.dart';
 import '../features/auth/pin_lock_page.dart';
 import '../features/auth/signup_page.dart';
+import '../features/exams/exam_control_page.dart';
+import '../features/exams/exam_form_page.dart';
+import '../features/exams/exam_questions_picker.dart';
+import '../features/exams/exam_routes.dart';
+import '../features/exams/exams_list_page.dart';
 import '../features/groups/group_form_page.dart';
 import '../features/groups/groups_list_page.dart';
 import '../features/homework/homework_page.dart';
@@ -123,6 +128,7 @@ String? _moreRedirect(Claims claims, String location) {
       kMoneyNestedRoutes[location] ??
       registrationsNestedPermission(location) ??
       questionBankNestedPermission(location) ??
+      examsNestedPermission(location) ??
       staffNestedPermission(location);
   if (nestedPerm != null && PermissionSet.fromClaims(claims).has(nestedPerm)) {
     return null;
@@ -414,7 +420,7 @@ GoRouter buildRouter({required AuthCubit auth}) {
                   ),
                   GoRoute(
                     path: 'exams',
-                    builder: (context, state) => const _ComingSoon(),
+                    builder: (context, state) => _examsList(context),
                     routes: [
                       GoRoute(
                         path: 'bank',
@@ -453,6 +459,31 @@ GoRouter buildRouter({required AuthCubit auth}) {
                                 ),
                               ),
                             ],
+                          ),
+                        ],
+                      ),
+                      GoRoute(
+                        path: 'new',
+                        builder: (context, state) => _examForm(context, null),
+                      ),
+                      GoRoute(
+                        path: ':id',
+                        builder: (context, state) =>
+                            _examControl(context, state.pathParameters['id']!),
+                        routes: [
+                          GoRoute(
+                            path: 'edit',
+                            builder: (context, state) => _examForm(
+                              context,
+                              state.pathParameters['id'],
+                            ),
+                          ),
+                          GoRoute(
+                            path: 'questions',
+                            builder: (context, state) => _examQuestions(
+                              context,
+                              state.pathParameters['id']!,
+                            ),
                           ),
                         ],
                       ),
@@ -658,6 +689,49 @@ Widget _bankForm(BuildContext context, {String? questionId, String? lessonId}) {
           questionId: questionId,
           lessonId: lessonId,
         );
+}
+
+Widget _examsList(BuildContext context) {
+  final sync = AppServices.of(context).sync;
+  final exams = sync?.exams;
+  return exams == null
+      ? const _SyncUnavailable()
+      : ExamsListPage(exams: exams, groups: sync?.groups);
+}
+
+Widget _examControl(BuildContext context, String id) {
+  final sync = AppServices.of(context).sync;
+  final exams = sync?.exams;
+  return exams == null
+      ? const _SyncUnavailable()
+      : ExamControlPage(exams: exams, examId: id, groups: sync?.groups);
+}
+
+Widget _examForm(BuildContext context, String? id) {
+  final services = AppServices.of(context);
+  final sync = services.sync;
+  final exams = sync?.exams;
+  final groups = sync?.groups;
+  final students = sync?.students;
+  return exams == null || groups == null || students == null
+      ? const _SyncUnavailable()
+      : ExamFormPage(
+          exams: exams,
+          groups: groups,
+          students: students,
+          staff: services.staff,
+          profile: sync?.profile,
+          examId: id,
+        );
+}
+
+Widget _examQuestions(BuildContext context, String id) {
+  final sync = AppServices.of(context).sync;
+  final exams = sync?.exams;
+  final bank = sync?.questionBank;
+  return exams == null || bank == null
+      ? const _SyncUnavailable()
+      : ExamQuestionsPicker(exams: exams, bank: bank, examId: id);
 }
 
 Widget _report(BuildContext context) {

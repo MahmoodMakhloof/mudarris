@@ -1,0 +1,130 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:mudarris_design/mudarris_design.dart';
+
+import '../../app/permission_gate.dart';
+import '../../data/repos/exams_repository.dart';
+import '../../data/repos/groups_repository.dart';
+import 'exam_labels.dart';
+import 'exam_routes.dart';
+
+/// المزيد > الامتحانات: the list needs `view_exams`; adding needs `create_exams`
+/// (both fail closed).
+class ExamsListPage extends StatelessWidget {
+  const ExamsListPage({super.key, required this.exams, this.groups});
+
+  final ExamsAccess exams;
+  final GroupsAccess? groups;
+
+  @override
+  Widget build(BuildContext context) {
+    final canAuthor = context.can(kCreateExamsPerm);
+    return Scaffold(
+      appBar: AppBar(title: const Text('الامتحانات')),
+      body: PermissionGate(
+        perm: kViewExams,
+        child: Stack(
+          children: [
+            StreamBuilder<List<ExamEntry>>(
+              stream: exams.watchAll(),
+              builder: (context, snap) {
+                if (snap.hasError) {
+                  return const Center(
+                    child: MdEmptyState(
+                      title: 'تعذّر تحميل الامتحانات',
+                      body: 'حاول مرة أخرى بعد قليل.',
+                    ),
+                  );
+                }
+                final list = snap.data;
+                if (list == null) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (list.isEmpty) {
+                  return Center(
+                    child: MdEmptyState(
+                      title: 'لا توجد امتحانات بعد',
+                      body: canAuthor ? 'أضف أول امتحان لتبدأ.' : null,
+                    ),
+                  );
+                }
+                return _ExamTiles(list: list, groups: groups);
+              },
+            ),
+            if (canAuthor)
+              PositionedDirectional(
+                end: MdSpace.s4,
+                bottom: MdSpace.s4,
+                child: FloatingActionButton.extended(
+                  key: const Key('addExam'),
+                  onPressed: () => context.push<void>(kNewExamRoute),
+                  icon: const Icon(Icons.add),
+                  label: const Text('امتحان جديد'),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ExamTiles extends StatelessWidget {
+  const _ExamTiles({required this.list, required this.groups});
+
+  final List<ExamEntry> list;
+  final GroupsAccess? groups;
+
+  @override
+  Widget build(BuildContext context) {
+    final g = groups;
+    return StreamBuilder<List<GroupEntry>>(
+      stream: g?.watchAll(),
+      builder: (context, snap) {
+        final names = {
+          for (final e in snap.data ?? const <GroupEntry>[])
+            e.group.id: e.group.name,
+        };
+        return ListView(
+          padding: const EdgeInsetsDirectional.fromSTEB(
+            MdSpace.s4,
+            MdSpace.s4,
+            MdSpace.s4,
+            MdSpace.s16 * 2,
+          ),
+          children: [
+            for (final e in list)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+                child: MdListRow(
+                  title: e.exam.title,
+                  subtitle: [
+                    ?names[e.exam.groupId],
+                    e.exam.examDate,
+                    '${e.exam.questionCount} سؤال',
+                  ].join(' · '),
+                  trailing: Wrap(
+                    spacing: MdSpace.s1,
+                    children: [
+                      MdPill(
+                        label: examStatusLabel(e.exam.status),
+                        tone: examStatusTone(e.exam.status),
+                      ),
+                      if (e.exam.kind.wire == 'paper')
+                        MdPill(label: examKindLabel(e.exam.kind)),
+                      if (e.pending)
+                        const MdPill(
+                          label: 'قيد المزامنة',
+                          tone: MdPillTone.gold,
+                        ),
+                    ],
+                  ),
+                  onTap: () => context.push<void>(examRoute(e.exam.id)),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
