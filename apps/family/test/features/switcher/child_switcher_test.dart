@@ -133,10 +133,8 @@ void main() {
     expect(find.text(tabExamNow), findsOneWidget);
     expect(colorsIn(t).accent, isNot(before));
     expect(colorsIn(t).accent, MdAccent.ruby.color);
-    expect(
-      colorsIn(t).gold,
-      MdColors.of(t.element(find.byType(Scaffold).first)).gold,
-    );
+    // The platform gold never follows the teacher: Phase 0's constant.
+    expect(colorsIn(t).gold, const Color(0xFFC9A45C));
     expect(
       b.fake.requests.where((r) => r.path.startsWith('/family/money')),
       isEmpty,
@@ -157,6 +155,9 @@ void main() {
     b.router.go('/child/${b.groupId}');
     await settle(t);
     expect(find.text(tabAccounts), findsNothing);
+    // The home tab really fetched with the student key, so the money check
+    // below is a statement about a live request log.
+    expect(b.fake.requests.where((r) => r.path == '/family/home'), isNotEmpty);
     expect(b.fake.requests.where((r) => r.path.contains('money')), isEmpty);
   });
 

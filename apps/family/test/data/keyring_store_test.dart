@@ -282,6 +282,77 @@ void main() {
       expect(o.moved, 1);
     });
   });
+
+  group('updateScope', () {
+    Future<void> cacheRow(String entryId, String path) =>
+        db.insert('http_cache', {
+          'entry_id': entryId,
+          'path': path,
+          'etag': '"f1.x"',
+          'body': '{"money":{}}',
+          'fetched_at': 1,
+        });
+
+    test('a real scope change deletes that entry\'s cache rows only', () async {
+      final a = await store.add(redeem(student: 's1'), 'AAAA-AAAA-AAAA');
+      final b = await store.add(
+        redeem(student: 's2', token: 'tok-2'),
+        'BBBB-BBBB-BBBB',
+      );
+      await cacheRow(a.entryId, '/family/home');
+      await cacheRow(a.entryId, '/family/money');
+      await cacheRow(b.entryId, '/family/home');
+      expect(await store.updateScope(a.entryId, FamilyScope.student), isTrue);
+      expect(
+        await db.query(
+          'http_cache',
+          where: 'entry_id = ?',
+          whereArgs: [a.entryId],
+        ),
+        isEmpty,
+      );
+      expect(
+        await db.query(
+          'http_cache',
+          where: 'entry_id = ?',
+          whereArgs: [b.entryId],
+        ),
+        hasLength(1),
+      );
+      expect((await store.byId(a.entryId))!.scope, FamilyScope.student);
+    });
+
+    test('the same scope keeps the cache', () async {
+      final a = await store.add(redeem(), 'AAAA-AAAA-AAAA');
+      await cacheRow(a.entryId, '/family/home');
+      expect(await store.updateScope(a.entryId, FamilyScope.parent), isFalse);
+      expect(await db.query('http_cache'), hasLength(1));
+    });
+
+    test('a unique-index clash returns false and changes nothing', () async {
+      final p = await store.add(redeem(scope: 'parent'), 'AAAA-AAAA-AAAA');
+      final s = await store.add(
+        redeem(scope: 'student', token: 'tok-2'),
+        'BBBB-BBBB-BBBB',
+      );
+      await cacheRow(p.entryId, '/family/home');
+      expect(await store.updateScope(p.entryId, FamilyScope.student), isFalse);
+      expect((await store.byId(p.entryId))!.scope, FamilyScope.parent);
+      expect(await db.query('http_cache'), hasLength(1));
+      expect(s.scope, FamilyScope.student);
+    });
+
+    test('any other database error is rethrown', () async {
+      final a = await store.add(redeem(), 'AAAA-AAAA-AAAA');
+      await db.execute('DROP TABLE http_cache');
+      await expectLater(
+        store.updateScope(a.entryId, FamilyScope.student),
+        throwsA(isA<DatabaseException>()),
+      );
+      // Rolled back: the scope did not change.
+      expect((await store.byId(a.entryId))!.scope, FamilyScope.parent);
+    });
+  });
 }
 
 class _ThrowingDelete extends FakeSecureKv {

@@ -26,3 +26,48 @@ const shellNoChildren = 'لسه مفيش أكواد مضافة';
 const shellNotifications = 'الإشعارات';
 const shellSettings = 'الإعدادات';
 const dismissLabel = 'إغلاق';
+
+// Home (Task 9).
+const homeAttendance = 'الحضور هذا الشهر';
+const homeHomework = 'الواجب هذا الشهر';
+const homeLastDays = 'آخر الأيام';
+const homeGroupTitle = 'المجموعة';
+const homeScheduleTitle = 'المواعيد';
+const homeLatestExam = 'آخر امتحان';
+const homeNoExam = 'لا توجد امتحانات بعد';
+const homeLoadFailed = 'تعذر تحميل الصفحة';
+const homeRetry = 'إعادة المحاولة';
+const homeRefreshFailed = 'تعذر التحديث';
+const homeSubscription = 'الاشتراك';
+const homeMinutes = 'دقيقة';
+
+const attendancePresent = 'حاضر';
+const attendanceLate = 'متأخر';
+const attendanceAbsent = 'غائب';
+const homeworkDone = 'تم';
+const homeworkNotDone = 'لم يتم';
+const homeworkLate = 'متأخر';
+const homeworkNotSubmitted = 'لم يُسلَّم';
+
+// Money card (parent only).
+const moneyTitle = 'الحساب';
+const moneyNoInvoice = 'لا توجد فاتورة لهذا الشهر';
+const moneyRemaining = 'المتبقي';
+const moneyPayBy = 'آخر موعد للسداد';
+const moneyOutstanding = 'إجمالي المستحق';
+const moneyCredit = 'رصيد دائن';
+const moneyLastPayment = 'آخر دفعة';
+const invoicePending = 'مطلوب سداد';
+const invoicePartial = 'مسدد جزئيًا';
+const invoicePaid = 'مسدد';
+const invoiceOverdue = 'متأخر';
+const invoiceCancelled = 'ملغاة';
+const methodCash = 'نقدًا';
+const methodInstapay = 'إنستاباي';
+const methodWallet = 'محفظة';
+const methodOther = 'أخرى';
+
+// Student subscription reminder (no amount).
+const subOverdue = 'متأخر';
+const subDue = 'مطلوب سداد';
+const subPaid = 'مسدد';

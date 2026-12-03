@@ -137,20 +137,32 @@ class KeyringStore {
   }
 
   /// A code re-issued with the other scope: the stored scope follows the
-  /// server's `/family/me` (P4-15d). A clash with an existing entry of that
-  /// scope leaves the row alone and returns false.
+  /// server's `/family/me` (P4-15d). Returns true only when the scope changed;
+  /// then that entry's cached bodies go too, in the same transaction, so a
+  /// parent's money bodies never survive a change to student. A clash with an
+  /// existing entry of that scope (the unique identity index) leaves everything
+  /// alone and returns false; every other database error propagates.
   Future<bool> updateScope(String entryId, FamilyScope scope) async {
     if (scope == FamilyScope.unknown) return false;
     try {
-      await _db.update(
-        'keys',
-        {'scope': scope.wire},
-        where: 'entry_id = ?',
-        whereArgs: [entryId],
-      );
-      return true;
-    } catch (_) {
-      return false;
+      return await _db.transaction((txn) async {
+        final n = await txn.update(
+          'keys',
+          {'scope': scope.wire},
+          where: 'entry_id = ? AND scope <> ?',
+          whereArgs: [entryId, scope.wire],
+        );
+        if (n == 0) return false;
+        await txn.delete(
+          'http_cache',
+          where: 'entry_id = ?',
+          whereArgs: [entryId],
+        );
+        return true;
+      });
+    } on DatabaseException catch (e) {
+      if (e.isUniqueConstraintError()) return false;
+      rethrow;
     }
   }
 
