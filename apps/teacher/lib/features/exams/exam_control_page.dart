@@ -190,6 +190,46 @@ class _ExamControlPageState extends State<ExamControlPage> {
     );
   }
 
+  /// The status buttons. While the LAN server is live for this exam they are disabled:
+  /// a generic "finish" would leave the server running and refuse the students' last
+  /// answers, and pause/resume would drift from the server's own clock (B-I1). The
+  /// live page owns those moves.
+  Widget _statusMoves(ExamRow e, List<ExamStatus> moves) {
+    Widget column(bool liveHere) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (liveHere)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+            child: Text(
+              'الامتحان شغّال على الشبكة. إنهاؤه وإيقافه من صفحة المتابعة المباشرة.',
+              key: const Key('liveStatusHint'),
+              style: MdType.bodyS.copyWith(color: MdColors.of(context).warn),
+            ),
+          ),
+        for (final to in moves)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+            child: MdButton(
+              key: Key('status:${to.wire}'),
+              label: transitionLabel(e.status, to),
+              kind: to == ExamStatus.running
+                  ? MdButtonKind.primary
+                  : MdButtonKind.secondary,
+              expand: true,
+              onPressed: _busy || liveHere ? null : () => _move(e, to),
+            ),
+          ),
+      ],
+    );
+    final lan = widget.lan;
+    if (lan == null) return column(false);
+    return BlocBuilder<ExamServerCubit, ExamServerState>(
+      bloc: lan,
+      builder: (context, state) => column(state.live && state.examId == e.id),
+    );
+  }
+
   Widget _body(BuildContext context, ExamEntry entry) {
     final e = entry.exam;
     final c = MdColors.of(context);
@@ -237,19 +277,7 @@ class _ExamControlPageState extends State<ExamControlPage> {
           const SizedBox(height: MdSpace.s6),
           Text('الحالة', style: MdType.titleM.copyWith(color: c.text)),
           const SizedBox(height: MdSpace.s2),
-          for (final to in moves)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
-              child: MdButton(
-                key: Key('status:${to.wire}'),
-                label: transitionLabel(e.status, to),
-                kind: to == ExamStatus.running
-                    ? MdButtonKind.primary
-                    : MdButtonKind.secondary,
-                expand: true,
-                onPressed: _busy ? null : () => _move(e, to),
-              ),
-            ),
+          _statusMoves(e, moves),
         ],
         if (canRun && widget.prep != null && widget.lan != null)
           _lanSection(e, widget.prep!, widget.lan!),

@@ -138,6 +138,7 @@ Migrations are forward-only. Roll the code back by checking out the previous tag
   emergency set `TURNSTILE_ENABLED=false` and `up -d api`.
 - `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY`: create the new key pair at the S3 provider, update `deploy/.env`, `up -d api`,
   then revoke the old pair. Signed URLs already handed out (5-10 minute lifetime) stop working when the old key is revoked.
+- LAN exam secret (`POST /exams/lan-secret/rotate`, or the teacher app's LAN settings): rotate it whenever a staff member who held `run_exams` is removed or loses the role, or a staff phone is lost. The app clears its stored copy on logout, PIN lockout and session expiry, but a removed member's phone may never get that chance.
 - Restic repository password: `restic key add` / `restic key remove`, then update `.env`.
 
 ## Backups

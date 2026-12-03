@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
+import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_teacher/app/app.dart';
 import 'package:mudarris_teacher/app/router.dart';
 import 'package:mudarris_teacher/data/db/tables.dart';
@@ -123,6 +124,7 @@ pumpLive(
 }
 
 void main() {
+  _liveStatusTests();
   group('prep card', () {
     testWidgets('not prepared: start is disabled and its tooltip names what is '
         'missing', (tester) async {
@@ -1007,4 +1009,60 @@ class _OrderExams extends FakeExamsAccess {
     await super.setStatus(examId, status);
     runningWhenSet.add((status, server.isRunning));
   }
+}
+
+void _liveStatusTests() {
+  group('B-I1: generic status buttons while the LAN server is live', () {
+    Future<void> pumpControlLive(
+      WidgetTester tester, {
+      required bool liveForThisExam,
+    }) async {
+      tallScreen(tester);
+      final server = FakeLanServer()
+        ..isRunning = true
+        ..examId = liveForThisExam ? fakeExamId : 'other-exam'
+        ..examStarted = true;
+      final exams = FakeExamsAccess(
+        exams: [examEntry(fakeExamId, status: 'running')],
+      );
+      final cubit = ExamServerCubit(server: server, exams: exams);
+      addTearDown(cubit.close);
+      await tester.pumpWidget(
+        wrapApp(
+          FakeAuthCubit(readyAs('assistant', _runner)),
+          ExamControlPage(
+            exams: exams,
+            examId: fakeExamId,
+            prep: FakePrep(const PrepStatus()),
+            lan: cubit,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+      'live for this exam: finish and pause are disabled with a hint',
+      (tester) async {
+        await pumpControlLive(tester, liveForThisExam: true);
+        for (final k in ['status:paused', 'status:finished']) {
+          final b = tester.widget<MdButton>(find.byKey(Key(k)));
+          expect(b.onPressed, isNull, reason: k);
+        }
+        expect(find.byKey(const Key('liveStatusHint')), findsOneWidget);
+        expect(find.byKey(const Key('openLive')), findsOneWidget);
+      },
+    );
+
+    testWidgets('not live for this exam: the buttons work as before', (
+      tester,
+    ) async {
+      await pumpControlLive(tester, liveForThisExam: false);
+      final b = tester.widget<MdButton>(
+        find.byKey(const Key('status:finished')),
+      );
+      expect(b.onPressed, isNotNull);
+      expect(find.byKey(const Key('liveStatusHint')), findsNothing);
+    });
+  });
 }

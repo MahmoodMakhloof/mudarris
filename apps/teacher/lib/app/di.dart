@@ -231,6 +231,7 @@ void configureDependencies() {
     deviceName: androidDeviceName,
     // The outbox the session layer counts and force-drops (P3-6, P3-22).
     outboxFor: (db) => Outbox(db),
+    clearLanSecret: (tenantId) => LanSecretStore(kv, tenantId).clear(),
   );
 
   final sync = SyncHost(
