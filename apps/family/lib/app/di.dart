@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:mudarris_api/mudarris_api.dart';
 
+import '../core/url_opener.dart';
 import '../data/app_lifecycle_refresher.dart';
 import '../data/child_groups.dart';
 import '../data/db.dart';
@@ -28,6 +29,7 @@ Future<void> configureDependencies({
   http.Client? httpClient,
   String? apiBaseUrl,
   Future<String?> Function()? deviceName,
+  UrlOpener? urlOpener,
 }) async {
   if (getIt.isRegistered<GoRouter>()) return;
   final kv = secureKv ?? FlutterSecureKv();
@@ -62,6 +64,7 @@ Future<void> configureDependencies({
     ..registerSingleton<ChildGroups>(groups)
     ..registerSingleton<PushRegistrar>(push)
     ..registerSingleton<FamilyReadRepository>(reads)
+    ..registerSingleton<UrlOpener>(urlOpener ?? const UrlLauncherOpener())
     ..registerSingleton<VisibleRoutes>(visible)
     ..registerSingleton<AppLifecycleRefresher>(
       AppLifecycleRefresher(reads, keyring, visible),

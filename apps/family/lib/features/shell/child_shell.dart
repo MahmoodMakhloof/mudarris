@@ -38,9 +38,18 @@ IconData tabIcon(ShellTab t) => switch (t) {
 /// `/child/:groupId`: the selected child, the mode of the selected entry, and
 /// that teacher's accent applied to everything inside.
 class ChildShell extends StatefulWidget {
-  const ChildShell({super.key, required this.groupId, this.tabBuilder});
+  const ChildShell({
+    super.key,
+    required this.groupId,
+    this.tabBuilder,
+    this.initialTab = ShellTab.home,
+  });
 
   final String groupId;
+
+  /// The tab shown first. A tab the selected entry's mode does not offer falls
+  /// back to home (fail closed).
+  final ShellTab initialTab;
   final ShellTabBuilder? tabBuilder;
 
   @override
@@ -49,7 +58,7 @@ class ChildShell extends StatefulWidget {
 
 class _ChildShellState extends State<ChildShell> {
   late final ShellCubit _cubit = getIt<ShellCubit>();
-  ShellTab _tab = ShellTab.home;
+  late ShellTab _tab = widget.initialTab;
   String? _entryId;
 
   @override
@@ -87,8 +96,9 @@ class _ChildShellState extends State<ChildShell> {
           final entry = s.entry;
           if (entry == null) return _Empty(loaded: s.loaded);
           if (entry.entryId != _entryId) {
+            // The first entry keeps the requested tab; a switch goes home.
+            if (_entryId != null) _tab = ShellTab.home;
             _entryId = entry.entryId;
-            _tab = ShellTab.home;
           }
           final tabs = tabsFor(entry.scope);
           // Fail closed: a tab the mode does not offer is never built.

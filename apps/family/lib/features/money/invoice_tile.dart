@@ -1,0 +1,96 @@
+import 'package:flutter/material.dart';
+import 'package:mudarris_api/mudarris_api.dart';
+import 'package:mudarris_design/mudarris_design.dart';
+import 'package:mudarris_kit/mudarris_kit.dart';
+
+import '../../core/dates.dart';
+import '../../core/labels.dart';
+
+(String, MdPillTone) invoicePill(FamilyInvoice i) => switch (i.status) {
+  FamilyInvoiceStatus.paid => (invoicePaid, MdPillTone.ok),
+  FamilyInvoiceStatus.partial => (invoicePartial, MdPillTone.gold),
+  FamilyInvoiceStatus.pending => (invoicePending, MdPillTone.neutral),
+  FamilyInvoiceStatus.overdue => (invoiceOverdue, MdPillTone.warn),
+  FamilyInvoiceStatus.cancelled => (invoiceCancelled, MdPillTone.neutral),
+  FamilyInvoiceStatus.unknown => (i.statusRaw, MdPillTone.neutral),
+};
+
+/// Why a cancelled invoice was cancelled; null when the server sent none.
+String? cancelReasonLabel(FamilyCancelReason? r) => switch (r) {
+  FamilyCancelReason.manual => cancelManual,
+  FamilyCancelReason.holiday => cancelHoliday,
+  FamilyCancelReason.noSessions => cancelNoSessions,
+  _ => null,
+};
+
+/// One invoice: month, status pill, paid of net, remaining and pay-by date. A
+/// cancelled invoice is greyed out and carries its reason.
+class InvoiceTile extends StatelessWidget {
+  const InvoiceTile(this.invoice, {super.key});
+  final FamilyInvoice invoice;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MdColors.of(context);
+    final i = invoice;
+    final cancelled = i.status == FamilyInvoiceStatus.cancelled;
+    final (label, tone) = invoicePill(i);
+    final muted = MdType.caption.copyWith(color: c.textMuted);
+    final reason = cancelled ? cancelReasonLabel(i.cancelReason) : null;
+    final card = MdCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  monthYear(i.month),
+                  style: MdType.bodyStrong.copyWith(color: c.text),
+                ),
+              ),
+              MdPill(label: label, tone: tone),
+            ],
+          ),
+          if (reason != null)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(top: MdSpace.s1),
+              child: Text(reason, style: muted),
+            ),
+          const SizedBox(height: MdSpace.s2),
+          Row(
+            children: [
+              Text('$moneyPaid ', style: muted),
+              AmountText(i.paid),
+              Text(' $moneyOf ', style: muted),
+              AmountText(i.net),
+            ],
+          ),
+          if (!cancelled) ...[
+            const SizedBox(height: MdSpace.s1),
+            Row(
+              children: [
+                Text('$moneyRemaining ', style: muted),
+                DefaultTextStyle.merge(
+                  style: TextStyle(
+                    color: i.status == FamilyInvoiceStatus.overdue
+                        ? c.warn
+                        : c.text,
+                  ),
+                  child: AmountText(i.remaining),
+                ),
+              ],
+            ),
+            const SizedBox(height: MdSpace.s1),
+            Text('$moneyPayBy: ${fullDate(i.payBy)}', style: muted),
+          ],
+        ],
+      ),
+    );
+    return Padding(
+      key: Key(cancelled ? 'invoice-cancelled-${i.id}' : 'invoice-${i.id}'),
+      padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s3),
+      child: cancelled ? Opacity(opacity: 0.5, child: card) : card,
+    );
+  }
+}

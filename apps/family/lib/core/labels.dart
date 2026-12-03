@@ -79,3 +79,25 @@ const monthEmpty = 'لا توجد سجلات في هذا الشهر';
 const monthLoadFailed = 'تعذر تحميل السجل';
 const monthTeacherNote = 'ملاحظة المدرّس';
 const monthWeekdayInitials = ['س', 'ح', 'ن', 'ث', 'ر', 'خ', 'ج'];
+
+// Money page (parent only).
+const moneyPageTitle = 'الحسابات';
+const moneyInvoicesTitle = 'الفواتير';
+const moneyPaymentsTitle = 'المدفوعات';
+const moneyNoInvoices = 'لا توجد فواتير بعد';
+const moneyNoPayments = 'لا توجد مدفوعات بعد';
+const moneyPaid = 'المدفوع';
+const moneyOf = 'من';
+const moneyContactTeacher = 'تواصل مع المدرس';
+const moneyContactFailed = 'تعذر فتح واتساب';
+const moneyDash = '—';
+const cancelManual = 'ألغاها المدرس';
+const cancelHoliday = 'إجازة';
+const cancelNoSessions = 'لا حصص';
+const paymentKindPayment = 'دفعة';
+const paymentKindCredit = 'خصم من الرصيد';
+const paymentKindRefund = 'استرداد';
+const payMethodCash = 'نقدي';
+const payMethodInstapay = 'إنستاباي';
+const payMethodWallet = 'محفظة';
+const payMethodOther = 'أخرى';

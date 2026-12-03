@@ -25,6 +25,7 @@ dependencies:
   get_it: ^9.3.0
   http: any
   go_router: ^17.5.0
+  url_launcher: ^6.3.2
   device_info_plus: ^13.3.0
   intl: any # pinned by flutter_localizations
   mobile_scanner: ^7.5.0

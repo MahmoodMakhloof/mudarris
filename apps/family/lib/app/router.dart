@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
+import '../data/child_groups.dart';
 import '../features/code_entry/code_entry_page.dart';
 import '../features/code_entry/redeem_cubit.dart';
 import '../features/onboarding/welcome_page.dart';
 import '../features/shell/child_shell.dart';
 import '../features/shell/family_tabs.dart';
+import '../features/shell/shell_cubit.dart' show ShellTab;
 import '../l10n/gen/app_localizations.dart';
 import 'di.dart';
 
@@ -31,6 +34,25 @@ GoRouter buildRouter() => GoRouter(
         tabBuilder: familyTabBuilder,
       ),
       routes: [
+        // The accounts tab as a route. Guarded: a group with no parent entry
+        // (a student-only child) goes home and never reaches the money code.
+        GoRoute(
+          path: 'money',
+          redirect: (context, state) async {
+            final gid = state.pathParameters['groupId']!;
+            final groups = await getIt<ChildGroups>().groups();
+            final g = groups.where((g) => g.groupId == gid).firstOrNull;
+            final parent =
+                g != null &&
+                g.entries.any((e) => e.scope == FamilyScope.parent);
+            return parent ? null : '/child/$gid';
+          },
+          builder: (context, state) => ChildShell(
+            groupId: state.pathParameters['groupId']!,
+            tabBuilder: familyTabBuilder,
+            initialTab: ShellTab.accounts,
+          ),
+        ),
         GoRoute(
           path: 'exam/:examId',
           builder: (context, state) => const _ComingSoon(),

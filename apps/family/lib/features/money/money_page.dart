@@ -1,0 +1,193 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:mudarris_api/mudarris_api.dart';
+import 'package:mudarris_design/mudarris_design.dart';
+import 'package:mudarris_kit/mudarris_kit.dart';
+
+import '../../app/di.dart';
+import '../../core/labels.dart';
+import '../../core/url_opener.dart';
+import '../../data/family_read_repository.dart';
+import '../../data/keyring_store.dart';
+import '../shell/shell_cubit.dart';
+import 'contact.dart';
+import 'invoice_tile.dart';
+import 'money_cubit.dart';
+import 'payment_tile.dart';
+
+/// The month the contact text is about: the oldest-first unpaid invoice the
+/// server lists first, else the first invoice, else the server's `today`.
+String contactMonth(MoneyView m) {
+  for (final i in m.invoices) {
+    if (i.status != FamilyInvoiceStatus.cancelled && i.remaining.piastres > 0) {
+      return monthNameOf(i.month);
+    }
+  }
+  if (m.invoices.isNotEmpty) return monthNameOf(m.invoices.first.month);
+  return monthNameOf(m.today);
+}
+
+/// `الحسابات`: the parent money view. Built only for a parent entry (the shell
+/// and the router both gate it); any other scope renders nothing and requests
+/// nothing.
+class MoneyPage extends StatefulWidget {
+  const MoneyPage({super.key, required this.entry});
+  final KeyEntry entry;
+
+  @override
+  State<MoneyPage> createState() => _MoneyPageState();
+}
+
+class _MoneyPageState extends State<MoneyPage> {
+  late final MoneyCubit _cubit;
+
+  @override
+  void initState() {
+    super.initState();
+    _cubit = MoneyCubit(
+      reads: getIt<FamilyReadRepository>(),
+      entryId: widget.entry.entryId,
+      scope: widget.entry.scope,
+      recheckScope: context.read<ShellCubit>().recheckScope,
+    );
+  }
+
+  @override
+  void dispose() {
+    _cubit.close();
+    super.dispose();
+  }
+
+  Future<void> _contact(MoneyView m, String phone) async {
+    final url = waMeUrl(
+      phone,
+      contactText(widget.entry.studentName, contactMonth(m)),
+    );
+    if (url == null) return;
+    final ok = await getIt<UrlOpener>().open(Uri.parse(url));
+    if (!ok && mounted) {
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(const SnackBar(content: Text(moneyContactFailed)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Fail closed: nothing money-shaped for a non-parent entry.
+    if (widget.entry.scope != FamilyScope.parent) return const SizedBox();
+    final phone = context.select<ShellCubit, String?>(
+      (s) => s.state.brand?.contactPhone,
+    );
+    return BlocBuilder<MoneyCubit, MoneyState>(
+      bloc: _cubit,
+      builder: (context, s) {
+        final m = s.money;
+        final Widget body;
+        if (m != null) {
+          body = _Loaded(
+            m,
+            banner: s.error != null
+                ? StaleBanner(s.fetchedAt, error: homeRefreshFailed)
+                : null,
+            onContact: phone != null && waMeUrl(phone, '') != null
+                ? () => _contact(m, phone)
+                : null,
+          );
+        } else if (!s.loaded || s.refreshing || s.rechecking) {
+          body = ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+            children: const [
+              KitSkeleton.box(height: 120),
+              SizedBox(height: MdSpace.s3),
+              KitSkeleton.box(height: 96),
+              SizedBox(height: MdSpace.s3),
+              KitSkeleton.box(height: 96),
+            ],
+          );
+        } else {
+          body = ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            children: [
+              MdEmptyState(
+                title: homeLoadFailed,
+                action: MdButton(label: homeRetry, onPressed: _cubit.refresh),
+              ),
+            ],
+          );
+        }
+        return RefreshIndicator(onRefresh: _cubit.refresh, child: body);
+      },
+    );
+  }
+}
+
+class _Loaded extends StatelessWidget {
+  const _Loaded(this.m, {this.banner, this.onContact});
+  final MoneyView m;
+  final Widget? banner;
+  final VoidCallback? onContact;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MdColors.of(context);
+    final muted = MdType.caption.copyWith(color: c.textMuted);
+    Widget heading(String t) => Padding(
+      padding: const EdgeInsetsDirectional.only(
+        top: MdSpace.s3,
+        bottom: MdSpace.s2,
+      ),
+      child: Text(t, style: MdType.bodyStrong.copyWith(color: c.text)),
+    );
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+      children: [
+        ?banner,
+        MdCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(moneyOutstanding, style: muted),
+              AmountText(m.outstandingTotal, size: AmountSize.hero),
+              const SizedBox(height: MdSpace.s2),
+              Row(
+                children: [
+                  const Expanded(child: Text(moneyCredit, style: MdType.body)),
+                  // Shown as the server sent it, a negative one included.
+                  AmountText(m.creditBalance),
+                ],
+              ),
+            ],
+          ),
+        ),
+        if (onContact != null) ...[
+          const SizedBox(height: MdSpace.s3),
+          MdButton(
+            key: const Key('contact-teacher'),
+            label: moneyContactTeacher,
+            onPressed: onContact,
+          ),
+        ],
+        heading(moneyInvoicesTitle),
+        if (m.invoices.isEmpty)
+          Text(moneyNoInvoices, style: muted)
+        else
+          for (final i in m.invoices) InvoiceTile(i),
+        heading(moneyPaymentsTitle),
+        if (m.payments.isEmpty)
+          Text(moneyNoPayments, style: muted)
+        else
+          for (final p in m.payments) PaymentTile(p),
+      ],
+    );
+  }
+}
+
+/// The accounts tab body for a parent entry.
+Widget moneyTab(KeyEntry entry) => MoneyPage(
+  // A new scope is a new screen: the cubit is built for one scope.
+  key: ValueKey('money/${entry.entryId}/${entry.scope.wire}'),
+  entry: entry,
+);
