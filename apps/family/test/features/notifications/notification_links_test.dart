@@ -129,6 +129,22 @@ void main() {
     );
   });
 
+  test('a month beyond the server month plus 2 is dropped', () {
+    final n = _n('homework', {'month': '2027-03'});
+    expect(
+      notificationLink(n, parent, serverMonth: '2026-12').location,
+      '/child/g1/homework?entry=e1',
+    );
+    expect(
+      notificationLink(
+        _n('homework', {'month': '2027-02'}),
+        parent,
+        serverMonth: '2026-12',
+      ).location,
+      '/child/g1/homework?entry=e1&month=2027-02',
+    );
+  });
+
   test('a month before 2020-01 or malformed is dropped', () {
     expect(
       notificationLink(_n('homework', {'month': '2019-12'}), parent).location,

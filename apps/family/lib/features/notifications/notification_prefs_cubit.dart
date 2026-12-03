@@ -74,6 +74,7 @@ class NotificationPrefsCubit extends Cubit<NotificationPrefsState> {
        _api = api,
        _entryId = entry.entryId,
        _scope = entry.scope,
+       _recheck = recheckScope,
        _follow = DecodeRecheck(
          reads: reads,
          entryId: entry.entryId,
@@ -94,6 +95,7 @@ class NotificationPrefsCubit extends Cubit<NotificationPrefsState> {
   final FamilyApi _api;
   final String _entryId;
   final DecodeRecheck _follow;
+  final Future<bool> Function(String entryId) _recheck;
   FamilyScope _scope;
   StreamSubscription<Cached<NotificationPrefs>>? _sub;
 
@@ -211,6 +213,13 @@ class NotificationPrefsCubit extends Cubit<NotificationPrefsState> {
           ok = true;
         } on ApiException catch (e) {
           if (e.status == 401) await _reads.dropIfUnauthorized(_entryId, token);
+          if (e.status == 403) {
+            try {
+              await _recheck(_entryId);
+            } on Object {
+              // Counts as unchanged.
+            }
+          }
         }
       }
     } on Object {

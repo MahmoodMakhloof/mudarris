@@ -277,12 +277,16 @@ class FamilyPush implements PushRegistrar {
     final student = data['studentId'];
     if (tenant == null || tenant.isEmpty) return const [];
     if (student == null || student.isEmpty) return const [];
-    final scopes = switch (data['audience']) {
+    var scopes = switch (data['audience']) {
       'parent' => {FamilyScope.parent},
       'student' => {FamilyScope.student},
       'both' => {FamilyScope.parent, FamilyScope.student},
       _ => const <FamilyScope>{},
     };
+    // Money is for a parent key only, whatever the audience says.
+    if (data['kind'] == 'payment_recorded') {
+      scopes = scopes.intersection({FamilyScope.parent});
+    }
     final keys = [
       for (final e in await _keyring.entries())
         if (e.tenantId == tenant &&

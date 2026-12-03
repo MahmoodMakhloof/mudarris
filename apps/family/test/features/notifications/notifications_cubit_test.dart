@@ -281,4 +281,68 @@ void main() {
       await c.close();
     },
   );
+
+  test(
+    'a payment_recorded item is dropped for a non-parent key only',
+    () async {
+      await bootNotes([
+        _spec(FamilyScope.parent, 'عمر', 'أ', {
+          _q: notePage([note('a1', kind: 'payment_recorded')]),
+        }),
+        _spec(FamilyScope.student, 'سلمى', 'ب', {
+          _q: notePage([
+            note('b1', kind: 'payment_recorded'),
+            note('b2', at: '2026-12-09T10:00:00.000Z'),
+          ]),
+        }),
+      ]);
+      final c = _cubit();
+      final s = await _ready(c, (s) => s.items.length == 2);
+      expect(_ids(s), ['a1', 'b2']);
+      await c.close();
+    },
+  );
+
+  test(
+    'a key dropped while others wait: the survivors still get their seen',
+    () async {
+      final b = await bootNotes([
+        _spec(FamilyScope.parent, 'عمر', 'أ', {
+          _q: notePage([note('a1')]),
+        }),
+        _spec(FamilyScope.student, 'سلمى', 'ب', {
+          _q: notePage([note('b1')]),
+        }),
+      ]);
+      final tokenA = await getIt<KeyringStore>().token(b.entries[0].entryId);
+      // A answers slowly: B settles first, then A's 401 drops it.
+      b.fake.revokeDevice(tokenA!);
+      final c = _cubit();
+      await _ready(c, (s) => _ids(s).join() == 'b1');
+      await settle(400);
+      expect(b.seenBodies(), ['b1']);
+      await c.close();
+    },
+  );
+
+  test('P4-403: a 403 on seen asks the scope re-check once', () async {
+    final b = await bootNotes([
+      _spec(FamilyScope.parent, 'عمر', 'أ', {
+        _q: notePage([note('a1')]),
+      }),
+    ]);
+    b.fake.force('$inboxPath/seen', 403);
+    final asked = <String>[];
+    final c = _cubit(
+      recheck: (id) async {
+        asked.add(id);
+        return false;
+      },
+    );
+    await _ready(c, (s) => s.items.length == 1);
+    await settle(400);
+    expect(asked, [b.entries.single.entryId]);
+    expect(await getIt<KeyringStore>().entries(), hasLength(1));
+    await c.close();
+  });
 }

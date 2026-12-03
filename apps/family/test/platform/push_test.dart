@@ -309,6 +309,26 @@ void main() {
     expect(r.local.shown, hasLength(2), reason: 'no audience fails closed');
   });
 
+  test(
+    'payment_recorded never shows on a student key, even for both',
+    () async {
+      await r.boot([spec(FamilyScope.student, 't1', 's1')]);
+      await r.push.init();
+      for (final a in ['both', 'student', 'parent']) {
+        await r.push.onMessage(
+          msg(
+            'pay-$a',
+            tenant: 't1',
+            student: 's1',
+            audience: a,
+            kind: 'payment_recorded',
+          ),
+        );
+      }
+      expect(r.local.shown, isEmpty);
+    },
+  );
+
   test('not in foreground or exam open: refresh but no banner', () async {
     await r.boot([spec(FamilyScope.parent, 't1', 's1')]);
     await r.push.init();

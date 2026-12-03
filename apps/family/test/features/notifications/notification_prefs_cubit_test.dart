@@ -168,4 +168,29 @@ void main() {
       await c.close();
     },
   );
+
+  test(
+    'P4-403: a 403 on the PUT asks the scope re-check once and reverts',
+    () async {
+      final b = await bootNotes([
+        (scope: FamilyScope.parent, student: 'عمر', tenant: 'أ', bodies: {}),
+      ]);
+      final asked = <String>[];
+      final c = _cubit(
+        b.entries.single,
+        re: (id) async {
+          asked.add(id);
+          return false;
+        },
+      );
+      await until<_S>(c.stream, c.state, (s) => s.hasData);
+      b.fake.force(_prefsPath, 403);
+      await c.toggle(FamilyNotificationKind.homework, muted: true);
+      expect(asked, hasLength(1));
+      expect(c.state.muted, isEmpty);
+      expect(c.state.saveFailed, isTrue);
+      expect(await getIt<KeyringStore>().entries(), hasLength(1));
+      await c.close();
+    },
+  );
 }

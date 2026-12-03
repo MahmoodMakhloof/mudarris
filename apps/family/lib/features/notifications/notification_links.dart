@@ -19,13 +19,18 @@ final _month = RegExp(r'^\d{4}-(0[1-9]|1[0-2])$');
 
 /// The month a notification is about: `data.date`'s month, else `data.month`;
 /// malformed or before 2020-01 means none (the tab opens on its own month).
-String? _monthOf(Map<String, String> data) {
+String? _monthOf(Map<String, String> data, String? serverMonth) {
+  final max = serverMonth == null ? null : maxMonthFor(serverMonth);
   final date = data['date'];
   for (final m in [
     if (date != null && date.length >= 7) date.substring(0, 7),
     ?data['month'],
   ]) {
-    if (_month.hasMatch(m) && m.compareTo(minMonth) >= 0) return m;
+    if (_month.hasMatch(m) &&
+        m.compareTo(minMonth) >= 0 &&
+        (max == null || m.compareTo(max) <= 0)) {
+      return m;
+    }
   }
   return null;
 }
@@ -41,12 +46,21 @@ String? _monthOf(Map<String, String> data) {
 /// | anything else | the inbox |
 ///
 /// Never throws: a missing or malformed payload degrades to the child home or
-/// the tab's current month. [recheck] is handed to the exam detail.
+/// the tab's current month. A month outside 2020-01 .. server month + 2 is
+/// dropped. [recheck] is handed to the exam detail.
 NotificationLink notificationLink(
   FamilyNotification n,
   KeyEntry entry, {
   Future<bool> Function(String entryId)? recheck,
+  String? serverMonth,
 }) {
+  // Server time only (never the device clock): the notification's own stamp
+  // bounds the month like the calendars do (month plus 2).
+  final bound =
+      serverMonth ??
+      (n.createdAt.length >= 7 && _month.hasMatch(n.createdAt.substring(0, 7))
+          ? n.createdAt.substring(0, 7)
+          : null);
   final gid = entry.groupId;
   if (gid == null || gid.isEmpty) return const NotificationLink(inboxLocation);
   final e = Uri.encodeQueryComponent(entry.entryId);
@@ -54,7 +68,7 @@ NotificationLink notificationLink(
   final home = NotificationLink('$base?entry=$e');
 
   String tab(String name) {
-    final m = _monthOf(n.data);
+    final m = _monthOf(n.data, bound);
     return '$base/$name?entry=$e${m == null ? '' : '&month=$m'}';
   }
 

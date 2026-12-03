@@ -140,7 +140,11 @@ class NotificationsCubit extends Cubit<NotificationsState> {
     for (final s in f.subs) {
       unawaited(s.cancel());
     }
-    if (!isClosed) _publish();
+    if (!isClosed) {
+      // The dropped key may have been the one the others were waiting on.
+      _maybeSendSeen();
+      _publish();
+    }
   }
 
   void _onPage(_Feed f, int i, Cached<NotificationPage> c) {
@@ -173,12 +177,16 @@ class NotificationsCubit extends Cubit<NotificationsState> {
       final data = p.data;
       if (data == null || p.error != null) continue; // offline: next time
       f.seenSent = true;
-      if (data.items.isEmpty) continue;
-      f.fresh = {
+      final visible = [
         for (final n in data.items)
+          if (_shown(f, n)) n,
+      ];
+      if (visible.isEmpty) continue;
+      f.fresh = {
+        for (final n in visible)
           if (!n.seen) n.id,
       };
-      unawaited(_sendSeen(f, data.items.first.id));
+      unawaited(_sendSeen(f, visible.first.id));
     }
   }
 
@@ -191,6 +199,7 @@ class NotificationsCubit extends Cubit<NotificationsState> {
         await _api.seen(token, upTo);
       } on ApiException catch (e) {
         if (e.status == 401) await _reads.dropIfUnauthorized(id, token);
+        if (e.status == 403) await _recheckWrite(f);
         return; // 404 and every other failure: silent
       }
       // The first page now says seen; the badge follows through the cache.
@@ -206,6 +215,20 @@ class NotificationsCubit extends Cubit<NotificationsState> {
   }
 
   /// `createdAt` descending, then `id` descending (the server's order).
+  /// Money never shows on a key that is not a parent key.
+  static bool _shown(_Feed f, FamilyNotification n) =>
+      n.kind != FamilyNotificationKind.paymentRecorded ||
+      f.entry.scope == FamilyScope.parent;
+
+  /// P4-403 for a write: the code may have been re-issued with the other scope.
+  Future<void> _recheckWrite(_Feed f) async {
+    try {
+      await _recheck(f.entry.entryId);
+    } on Object {
+      // Counts as unchanged.
+    }
+  }
+
   static int _compare(InboxItem a, InboxItem b) {
     final ta = DateTime.tryParse(a.n.createdAt);
     final tb = DateTime.tryParse(b.n.createdAt);
@@ -252,6 +275,7 @@ class NotificationsCubit extends Cubit<NotificationsState> {
       final seen = <String>{};
       for (final p in f.pages) {
         for (final n in p?.data?.items ?? const <FamilyNotification>[]) {
+          if (!_shown(f, n)) continue;
           if (seen.add(n.id)) {
             tagged.add((
               InboxItem(n, f.entry, fresh: f.fresh.contains(n.id)),

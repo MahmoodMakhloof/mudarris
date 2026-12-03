@@ -139,17 +139,15 @@ void main() {
     expect(_loc(), startsWith('/child/${b.entries.single.groupId}/money'));
   });
 
-  testWidgets('payment_recorded on a student key never reaches money', (
-    t,
-  ) async {
+  testWidgets('payment_recorded is absent from a student key inbox', (t) async {
     final b = await _open(t, [
       _spec(FamilyScope.student, 'سلمى', 'ب', [
-        note('b1', kind: 'payment_recorded'),
+        note('b1', kind: 'payment_recorded', at: '2026-12-10T12:00:00.000Z'),
+        note('b2', kind: 'homework', at: '2026-12-10T10:00:00.000Z'),
       ]),
     ]);
-    await _tap(t, 'عنوان b1');
-    expect(_loc(), isNot(contains('money')));
-    expect(_loc(), startsWith('/child/${b.entries.single.groupId}'));
+    expect(find.text('عنوان b1'), findsNothing);
+    expect(find.text('عنوان b2'), findsOneWidget);
     expect(b.paths('/family/money'), isEmpty);
   });
 
