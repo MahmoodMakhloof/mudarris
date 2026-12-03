@@ -6,7 +6,7 @@ import '../../app/permission_gate.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/students_repository.dart';
 import '../settings/settings_widgets.dart';
-import 'tabs/profile_tab.dart' show kEditStudents, statusLabel;
+import 'tabs/profile_tab.dart' show statusLabel;
 
 /// Creates a student, or edits [studentId] (read from the local table). Needs
 /// `edit_students`; fails closed.
@@ -189,7 +189,9 @@ class _StudentFormState extends State<_StudentForm> {
       }
     } on Object {
       if (mounted) {
-        setState(() => _formError = 'تعذّر الحفظ. راجع البيانات وحاول مرة أخرى.');
+        setState(
+          () => _formError = 'تعذّر الحفظ. راجع البيانات وحاول مرة أخرى.',
+        );
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -250,8 +252,7 @@ class _StudentFormState extends State<_StudentForm> {
                       key: Key('group:${g.group.id}'),
                       label: Text(g.group.name),
                       selected: _groupId == g.group.id,
-                      onSelected: (_) =>
-                          setState(() => _groupId = g.group.id),
+                      onSelected: (_) => setState(() => _groupId = g.group.id),
                     ),
                 ],
               ),

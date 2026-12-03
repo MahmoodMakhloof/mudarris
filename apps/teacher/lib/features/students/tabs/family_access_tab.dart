@@ -48,6 +48,7 @@ class _BodyState extends State<_Body> {
   List<FamilyDevice> _devices = const [];
   bool _loading = true;
   String? _error;
+  String? _devicesError;
   AccessScope? _busy;
 
   String get _id => widget.ctx.student.id;
@@ -69,11 +70,9 @@ class _BodyState extends State<_Body> {
     });
     try {
       final codes = await widget.api.codes(_id);
-      final devices = await widget.api.devices(_id);
       if (!mounted) return;
       setState(() {
         _codes = codes;
-        _devices = devices;
         _loading = false;
       });
     } on Object catch (e) {
@@ -83,6 +82,24 @@ class _BodyState extends State<_Body> {
           _loading = false;
         });
       }
+      return;
+    }
+    await _loadDevices();
+  }
+
+  /// A failing devices call never hides the codes: the devices section alone
+  /// shows the error.
+  Future<void> _loadDevices() async {
+    try {
+      final devices = await widget.api.devices(_id);
+      if (mounted) {
+        setState(() {
+          _devices = devices;
+          _devicesError = null;
+        });
+      }
+    } on Object catch (e) {
+      if (mounted) setState(() => _devicesError = _message(e));
     }
   }
 
@@ -95,8 +112,7 @@ class _BodyState extends State<_Body> {
         backgroundColor: Colors.transparent,
         child: MdDialog(
           title: 'تغيير كود $who؟',
-          body:
-              'سيتوقف الكود الحالي، ويُسجَّل خروج أجهزة $who المربوطة به.',
+          body: 'سيتوقف الكود الحالي، ويُسجَّل خروج أجهزة $who المربوطة به.',
           actions: [
             MdButton(
               label: 'إلغاء',
@@ -129,10 +145,12 @@ class _BodyState extends State<_Body> {
     try {
       await widget.api.revoke(_id, d.id);
       if (mounted) {
-        setState(() => _devices = [
-          for (final x in _devices)
-            if (x.id != d.id) x,
-        ]);
+        setState(
+          () => _devices = [
+            for (final x in _devices)
+              if (x.id != d.id) x,
+          ],
+        );
       }
     } on Object catch (e) {
       _snack(_message(e));
@@ -155,7 +173,9 @@ class _BodyState extends State<_Body> {
 
   void _snack(String m) {
     if (!mounted) return;
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(m)));
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(SnackBar(content: Text(m)));
   }
 
   @override
@@ -237,7 +257,25 @@ class _BodyState extends State<_Body> {
         const SizedBox(height: MdSpace.s4),
         const SectionTitle('الأجهزة المربوطة'),
         const SizedBox(height: MdSpace.s2),
-        if (_devices.where((d) => !d.isRevoked).isEmpty)
+        if (_devicesError != null)
+          Row(
+            key: const Key('devicesError'),
+            children: [
+              Expanded(
+                child: Text(
+                  _devicesError!,
+                  style: MdType.bodyS.copyWith(color: c.warn),
+                ),
+              ),
+              MdButton(
+                key: const Key('retryDevices'),
+                label: 'إعادة المحاولة',
+                kind: MdButtonKind.ghost,
+                onPressed: _loadDevices,
+              ),
+            ],
+          )
+        else if (_devices.where((d) => !d.isRevoked).isEmpty)
           Text(
             'لا توجد أجهزة مربوطة.',
             style: MdType.bodyS.copyWith(color: c.textMuted),

@@ -6,7 +6,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 import '../../app/permission_gate.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/students_repository.dart';
-import 'tabs/profile_tab.dart' show kViewStudents, kEditStudents, statusLabel;
+import 'tabs/profile_tab.dart' show statusLabel;
 
 /// The Students tab: search, group and status filters. Needs `view_students`;
 /// adding needs `edit_students` (fails closed).
@@ -26,11 +26,8 @@ class _StudentsListPageState extends State<StudentsListPage> {
   StudentStatus? _status;
   late Stream<List<StudentEntry>> _stream = _open();
 
-  Stream<List<StudentEntry>> _open() => widget.students.watch(
-    groupId: _groupId,
-    query: _query,
-    status: _status,
-  );
+  Stream<List<StudentEntry>> _open() =>
+      widget.students.watch(groupId: _groupId, query: _query, status: _status);
 
   void _refilter(VoidCallback change) => setState(() {
     change();
@@ -78,7 +75,9 @@ class _StudentsListPageState extends State<StudentsListPage> {
                     StudentStatus.suspended,
                   ])
                     Padding(
-                      padding: const EdgeInsetsDirectional.only(end: MdSpace.s2),
+                      padding: const EdgeInsetsDirectional.only(
+                        end: MdSpace.s2,
+                      ),
                       child: FilterChip(
                         key: Key('filterStatus:${s.wire}'),
                         label: Text(statusLabel(s)),
@@ -140,13 +139,17 @@ class _StudentsListPageState extends State<StudentsListPage> {
                   }
                   if (list.isEmpty) {
                     final filtering =
-                        _query.isNotEmpty || _groupId != null || _status != null;
+                        _query.isNotEmpty ||
+                        _groupId != null ||
+                        _status != null;
                     return Center(
                       child: MdEmptyState(
                         title: filtering
                             ? 'لا يوجد طلاب مطابقون'
                             : 'لا يوجد طلاب بعد',
-                        body: !filtering && canEdit ? 'أضف أول طالب لتبدأ.' : null,
+                        body: !filtering && canEdit
+                            ? 'أضف أول طالب لتبدأ.'
+                            : null,
                         action: !filtering && canEdit
                             ? MdButton(
                                 label: 'طالب جديد',
@@ -188,7 +191,8 @@ class _StudentsListPageState extends State<StudentsListPage> {
                                   ),
                               ],
                             ),
-                            onTap: () => context.push('/students/${e.student.id}'),
+                            onTap: () =>
+                                context.push('/students/${e.student.id}'),
                           ),
                         ),
                     ],

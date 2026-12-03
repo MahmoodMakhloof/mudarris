@@ -63,9 +63,7 @@ class _SelectSiblingDialogState extends State<SelectSiblingDialog> {
                             e,
                       ];
                       if (snap.data == null) {
-                        return const Center(
-                          child: CircularProgressIndicator(),
-                        );
+                        return const Center(child: CircularProgressIndicator());
                       }
                       if (list.isEmpty) {
                         return Center(
@@ -85,9 +83,8 @@ class _SelectSiblingDialogState extends State<SelectSiblingDialog> {
                               child: MdListRow(
                                 key: Key('sibling:${e.student.id}'),
                                 title: e.student.name,
-                                onTap: () => Navigator.of(
-                                  context,
-                                ).pop(e.student.id),
+                                onTap: () =>
+                                    Navigator.of(context).pop(e.student.id),
                               ),
                             ),
                         ],

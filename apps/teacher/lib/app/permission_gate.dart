@@ -6,6 +6,9 @@ import '../features/auth/auth_cubit.dart';
 
 const kViewGroups = 'view_groups';
 const kEditGroups = 'edit_groups';
+const kViewStudents = 'view_students';
+const kEditStudents = 'edit_students';
+const kDeleteStudents = 'delete_students';
 
 /// The claims of the signed-in user, when the state has any.
 Claims? claimsOf(AuthState s) => switch (s) {

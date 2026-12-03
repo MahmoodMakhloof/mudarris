@@ -169,7 +169,8 @@ class StudentsRepository implements StudentsAccess {
       'name': _name(d.name),
       'phone': _phone(d.phone, 'phone'),
       'parentPhone': _phone(d.parentPhone, 'parentPhone'),
-      if (d.parentName != null) 'parentName': _text(d.parentName, 'parentName', 200),
+      if (d.parentName != null)
+        'parentName': _text(d.parentName, 'parentName', 200),
       if (d.groupId != null) 'groupId': _uuid(d.groupId, 'groupId'),
       if (d.notes != null) 'notes': _text(d.notes, 'notes', 2000),
       if (d.familyId != null) 'familyId': _uuid(d.familyId, 'familyId'),
@@ -203,14 +204,27 @@ class StudentsRepository implements StudentsAccess {
         'joinDate' => _date(v),
         'isPrivate' => _bool(v, 'isPrivate'),
         'discountIsPercent' => _bool(v, 'discountIsPercent'),
-        'status' => _oneOf(v, 'status', const ['active', 'inactive', 'suspended']),
-        'discountType' =>
-          _oneOf(v, 'discountType', const ['none', 'sibling', 'free', 'custom']),
-        'exemptionReason' => v == null ? null : _text(v, 'exemptionReason', 100),
+        'status' => _oneOf(v, 'status', const [
+          'active',
+          'inactive',
+          'suspended',
+        ]),
+        'discountType' => _oneOf(v, 'discountType', const [
+          'none',
+          'sibling',
+          'free',
+          'custom',
+        ]),
+        'exemptionReason' =>
+          v == null ? null : _text(v, 'exemptionReason', 100),
         'discountValue' => _money(v as Money, 'discountValue'),
         'customMonthlyFee' =>
           v == null ? null : _money(v as Money, 'customMonthlyFee'),
-        _ => throw ArgumentError.value(e.key, 'fields', 'not a student.patch field'),
+        _ => throw ArgumentError.value(
+          e.key,
+          'fields',
+          'not a student.patch field',
+        ),
       };
     }
     await _outbox.enqueue('student.patch', {'id': id, 'fields': clean});
@@ -229,28 +243,51 @@ class StudentsRepository implements StudentsAccess {
       if (e.student.familyId == familyId) e.student,
   ];
 
-  /// Puts [a] and [b] in one family: [a]'s `familyId` when it has one, else a
-  /// new uuid; both are patched.
+  /// Puts [a] and [b], and everyone already in either family, in one family:
+  /// [a]'s `familyId`, else [b]'s, else a new uuid. Only the students whose
+  /// family changes are patched (`familyId` is a free uuid on the server, so any
+  /// student may be re-pointed); [b] is patched last.
   @override
   Future<void> linkSibling(String a, String b) async {
-    final all = {for (final e in await _read()) e.student.id: e.student};
-    final first = all[a];
-    if (first == null || all[b] == null || a == b) {
+    final all = [for (final e in await _read()) e.student];
+    final first = all.where((s) => s.id == a).firstOrNull;
+    final second = all.where((s) => s.id == b).firstOrNull;
+    if (first == null || second == null || a == b) {
       throw ArgumentError('both students must exist and differ');
     }
-    final family = first.familyId ?? newId();
-    await patch(a, {'familyId': family});
-    await patch(b, {'familyId': family});
+    final family = first.familyId ?? second.familyId ?? newId();
+    bool inBoth(StudentRow s) =>
+        s.id == a ||
+        s.id == b ||
+        (s.familyId != null &&
+            (s.familyId == first.familyId || s.familyId == second.familyId));
+    final move = [
+      for (final s in all)
+        if (inBoth(s) && s.id != b && s.familyId != family) s,
+      if (second.familyId != family) second,
+    ];
+    for (final s in move) {
+      await patch(s.id, {'familyId': family});
+    }
   }
 
   // Client-side mirror of `student.commands.ts`.
 
   static String _name(Object? v) => _text(v, 'name', 200, required: true);
 
-  static String _text(Object? v, String name, int max, {bool required = false}) {
+  static String _text(
+    Object? v,
+    String name,
+    int max, {
+    bool required = false,
+  }) {
     final s = (v as String? ?? '').trim();
     if ((required && s.isEmpty) || s.length > max) {
-      throw ArgumentError.value(v, name, '${required ? 1 : 0}..$max characters');
+      throw ArgumentError.value(
+        v,
+        name,
+        '${required ? 1 : 0}..$max characters',
+      );
     }
     return s;
   }

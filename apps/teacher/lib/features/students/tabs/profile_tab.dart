@@ -8,9 +8,6 @@ import '../../settings/settings_widgets.dart';
 import '../select_sibling_dialog.dart';
 import '../student_tabs.dart';
 
-const kViewStudents = 'view_students';
-const kEditStudents = 'edit_students';
-
 /// The student's own data, card code and siblings.
 final StudentTab profileTab = StudentTab(
   id: 'profile',

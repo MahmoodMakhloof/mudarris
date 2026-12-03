@@ -45,8 +45,7 @@ Map<String, dynamic> studentDataFromCreate(Map<String, dynamic> p) {
     'privateSchedule': p['privateSchedule'],
     'status': p['status'] ?? 'active',
     'notes': p['notes'],
-    'joinDate':
-        p['joinDate'] ?? now.toIso8601String().substring(0, 10),
+    'joinDate': p['joinDate'] ?? now.toIso8601String().substring(0, 10),
     'deletedAt': null,
     'updatedAt': now.toIso8601String(),
   };

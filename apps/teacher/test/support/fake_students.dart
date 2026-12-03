@@ -38,15 +38,23 @@ Map<String, dynamic> studentJson(
   'updatedAt': '2026-12-01T00:00:00.000Z',
 };
 
-StudentEntry studentEntry(String id, {bool pending = false, String name = 'أحمد علي', String? familyId, String? parentPhone}) =>
-    StudentEntry(
-      StudentRow.fromJson(studentJson(id, name: name, familyId: familyId, parentPhone: parentPhone)),
-      pending: pending,
-    );
+StudentEntry studentEntry(
+  String id, {
+  bool pending = false,
+  String name = 'أحمد علي',
+  String? familyId,
+  String? parentPhone,
+}) => StudentEntry(
+  StudentRow.fromJson(
+    studentJson(id, name: name, familyId: familyId, parentPhone: parentPhone),
+  ),
+  pending: pending,
+);
 
 /// A [StudentsAccess] over an in-memory list; records every call.
 class FakeStudentsAccess implements StudentsAccess {
-  FakeStudentsAccess([List<StudentEntry> initial = const []]) : entries = [...initial];
+  FakeStudentsAccess([List<StudentEntry> initial = const []])
+    : entries = [...initial];
 
   List<StudentEntry> entries;
   final _changes = StreamController<void>.broadcast(sync: true);
@@ -63,16 +71,23 @@ class FakeStudentsAccess implements StudentsAccess {
   }
 
   @override
-  Stream<List<StudentEntry>> watch({String? groupId, String query = '', StudentStatus? status}) =>
-      _live(() => [
-        for (final e in entries)
-          if ((groupId == null || e.student.groupId == groupId) &&
-              (status == null || e.student.status == status) &&
-              (query.isEmpty ||
-                  normalizeArabic(e.student.name).contains(normalizeArabic(query)) ||
-                  e.student.cardCode.contains(query.trim().toUpperCase())))
-            e,
-      ]);
+  Stream<List<StudentEntry>> watch({
+    String? groupId,
+    String query = '',
+    StudentStatus? status,
+  }) => _live(
+    () => [
+      for (final e in entries)
+        if ((groupId == null || e.student.groupId == groupId) &&
+            (status == null || e.student.status == status) &&
+            (query.isEmpty ||
+                normalizeArabic(
+                  e.student.name,
+                ).contains(normalizeArabic(query)) ||
+                e.student.cardCode.contains(query.trim().toUpperCase())))
+          e,
+    ],
+  );
 
   @override
   Stream<StudentEntry?> watchOne(String id) => _live(() {
@@ -95,7 +110,10 @@ class FakeStudentsAccess implements StudentsAccess {
   @override
   Future<void> delete(String id) async {
     deleted.add(id);
-    entries = [for (final e in entries) if (e.student.id != id) e];
+    entries = [
+      for (final e in entries)
+        if (e.student.id != id) e,
+    ];
     _changes.add(null);
   }
 
@@ -113,7 +131,10 @@ class FakeStudentsAccess implements StudentsAccess {
       for (final e in entries)
         if (e.student.id == a || e.student.id == b)
           StudentEntry(
-            StudentRow.fromJson({...e.student.raw, 'familyId': e.student.familyId ?? fam}),
+            StudentRow.fromJson({
+              ...e.student.raw,
+              'familyId': e.student.familyId ?? fam,
+            }),
             pending: true,
           )
         else
@@ -134,6 +155,9 @@ class FakeAccessCodes implements AccessCodesAccess {
   String student;
   List<FamilyDevice> devs;
   Object? error;
+
+  /// Fails only the devices call.
+  Object? devicesError;
   final rotated = <AccessScope>[];
   final revoked = <String>[];
 
@@ -158,21 +182,28 @@ class FakeAccessCodes implements AccessCodesAccess {
   @override
   Future<List<FamilyDevice>> devices(String studentId) async {
     if (error != null) throw error!;
+    if (devicesError != null) throw devicesError!;
     return devs;
   }
 
   @override
   Future<void> revoke(String studentId, String deviceId) async {
     revoked.add(deviceId);
-    devs = [for (final d in devs) if (d.id != deviceId) d];
+    devs = [
+      for (final d in devs)
+        if (d.id != deviceId) d,
+    ];
   }
 }
 
-FamilyDevice device(String id, {String scope = 'parent', String? name = 'Pixel'}) =>
-    FamilyDevice.fromJson({
-      'id': id,
-      'scope': scope,
-      'device_name': name,
-      'last_seen_at': '2026-12-01T09:30:00.000Z',
-      'revoked_at': null,
-    });
+FamilyDevice device(
+  String id, {
+  String scope = 'parent',
+  String? name = 'Pixel',
+}) => FamilyDevice.fromJson({
+  'id': id,
+  'scope': scope,
+  'device_name': name,
+  'last_seen_at': '2026-12-01T09:30:00.000Z',
+  'revoked_at': null,
+});

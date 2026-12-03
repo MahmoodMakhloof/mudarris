@@ -22,18 +22,25 @@ import '../../support/pump_app.dart';
 const _id = '00000000-0000-4000-8000-0000000000a1';
 const _id2 = '00000000-0000-4000-8000-0000000000a2';
 
-Widget app(Widget page, {String role = 'owner', List<String> perms = const []}) =>
-    wrapApp(FakeAuthCubit(readyAs(role, perms)), page);
+Widget app(
+  Widget page, {
+  String role = 'owner',
+  List<String> perms = const [],
+}) => wrapApp(FakeAuthCubit(readyAs(role, perms)), page);
 
 Finder field(String key) =>
     find.descendant(of: find.byKey(Key(key)), matching: find.byType(TextField));
 
 void main() {
   group('create form', () {
-    testWidgets('Arabic-digit phone is canonical, empty parent phone is null', (tester) async {
+    testWidgets('Arabic-digit phone is canonical, empty parent phone is null', (
+      tester,
+    ) async {
       tallScreen(tester);
       final students = FakeStudentsAccess();
-      await tester.pumpWidget(app(StudentFormPage(students: students, groups: FakeGroupsAccess())));
+      await tester.pumpWidget(
+        app(StudentFormPage(students: students, groups: FakeGroupsAccess())),
+      );
       await tester.pumpAndSettle();
       await tester.enterText(field('name'), ' أحمد ');
       await tester.enterText(field('phone'), '٠١٠١٢٣٤٥٦٧٨');
@@ -51,7 +58,9 @@ void main() {
         final db = await FfiDbOpener().open('t1');
         final outbox = Outbox(db);
         final repo = StudentsRepository(db: db, outbox: outbox);
-        await tester.pumpWidget(app(StudentFormPage(students: repo, groups: FakeGroupsAccess())));
+        await tester.pumpWidget(
+          app(StudentFormPage(students: repo, groups: FakeGroupsAccess())),
+        );
         await tester.pump(const Duration(milliseconds: 50));
         await tester.enterText(field('name'), 'منى');
         await tester.enterText(field('phone'), '٠١٠١٢٣٤٥٦٧٨');
@@ -60,15 +69,22 @@ void main() {
         final p = (await outbox.pending()).single.payloadMap;
         expect(p['phone'], '01012345678');
         expect(p['parentPhone'], isNull);
-        expect(RegExp(r'^[0-9A-HJKMNP-TV-Z]{8}$').hasMatch(p['cardCode'] as String), isTrue);
+        expect(
+          RegExp(r'^[0-9A-HJKMNP-TV-Z]{8}$').hasMatch(p['cardCode'] as String),
+          isTrue,
+        );
         await db.close();
       });
     });
 
-    testWidgets('a blank name and a bad phone are refused, nothing is sent', (tester) async {
+    testWidgets('a blank name and a bad phone are refused, nothing is sent', (
+      tester,
+    ) async {
       tallScreen(tester);
       final students = FakeStudentsAccess();
-      await tester.pumpWidget(app(StudentFormPage(students: students, groups: FakeGroupsAccess())));
+      await tester.pumpWidget(
+        app(StudentFormPage(students: students, groups: FakeGroupsAccess())),
+      );
       await tester.pumpAndSettle();
       await tester.enterText(field('phone'), '123');
       await tester.tap(find.byKey(const Key('save')));
@@ -78,23 +94,40 @@ void main() {
       expect(students.created, isEmpty);
     });
 
-    testWidgets('without edit_students the form is empty (fails closed)', (tester) async {
+    testWidgets('without edit_students the form is empty (fails closed)', (
+      tester,
+    ) async {
       tallScreen(tester);
-      await tester.pumpWidget(app(
-        StudentFormPage(students: FakeStudentsAccess(), groups: FakeGroupsAccess()),
-        role: 'assistant',
-        perms: const ['view_students'],
-      ));
+      await tester.pumpWidget(
+        app(
+          StudentFormPage(
+            students: FakeStudentsAccess(),
+            groups: FakeGroupsAccess(),
+          ),
+          role: 'assistant',
+          perms: const ['view_students'],
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('save')), findsNothing);
     });
   });
 
   group('edit form', () {
-    testWidgets('sends only the changed fields; clearing a phone sends null', (tester) async {
+    testWidgets('sends only the changed fields; clearing a phone sends null', (
+      tester,
+    ) async {
       tallScreen(tester);
       final students = FakeStudentsAccess([studentEntry(_id)]);
-      await tester.pumpWidget(app(StudentFormPage(students: students, groups: FakeGroupsAccess(), studentId: _id)));
+      await tester.pumpWidget(
+        app(
+          StudentFormPage(
+            students: students,
+            groups: FakeGroupsAccess(),
+            studentId: _id,
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('save')));
       await tester.pumpAndSettle();
@@ -106,44 +139,56 @@ void main() {
       await tester.tap(find.byKey(const Key('save')));
       await tester.pumpAndSettle();
       expect(students.patches.single.$1, _id);
-      expect(students.patches.single.$2,
-          {'name': 'اسم جديد', 'parentPhone': '01112345678', 'status': 'inactive'});
+      expect(students.patches.single.$2, {
+        'name': 'اسم جديد',
+        'parentPhone': '01112345678',
+        'status': 'inactive',
+      });
     });
   });
 
   group('list', () {
-    testWidgets('search احمد finds أحمد; pending pill; add needs edit_students', (tester) async {
-      final students = FakeStudentsAccess([
-        studentEntry(_id, pending: true),
-        studentEntry(_id2, name: 'منى'),
-      ]);
-      await tester.pumpWidget(app(StudentsListPage(students: students, groups: FakeGroupsAccess())));
-      await tester.pumpAndSettle();
-      expect(find.text('أحمد علي'), findsOneWidget);
-      expect(find.text('منى'), findsOneWidget);
-      expect(find.text('قيد المزامنة'), findsOneWidget);
-      expect(find.byKey(const Key('addStudent')), findsOneWidget);
-      await tester.enterText(field('search'), 'احمد');
-      await tester.pumpAndSettle();
-      expect(find.text('أحمد علي'), findsOneWidget);
-      expect(find.text('منى'), findsNothing);
+    testWidgets(
+      'search احمد finds أحمد; pending pill; add needs edit_students',
+      (tester) async {
+        final students = FakeStudentsAccess([
+          studentEntry(_id, pending: true),
+          studentEntry(_id2, name: 'منى'),
+        ]);
+        await tester.pumpWidget(
+          app(StudentsListPage(students: students, groups: FakeGroupsAccess())),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('أحمد علي'), findsOneWidget);
+        expect(find.text('منى'), findsOneWidget);
+        expect(find.text('قيد المزامنة'), findsOneWidget);
+        expect(find.byKey(const Key('addStudent')), findsOneWidget);
+        await tester.enterText(field('search'), 'احمد');
+        await tester.pumpAndSettle();
+        expect(find.text('أحمد علي'), findsOneWidget);
+        expect(find.text('منى'), findsNothing);
 
-      await tester.pumpWidget(app(
-        StudentsListPage(students: students, groups: FakeGroupsAccess()),
-        role: 'assistant',
-        perms: const ['view_students'],
-      ));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('addStudent')), findsNothing);
-    });
+        await tester.pumpWidget(
+          app(
+            StudentsListPage(students: students, groups: FakeGroupsAccess()),
+            role: 'assistant',
+            perms: const ['view_students'],
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('addStudent')), findsNothing);
+      },
+    );
 
     testWidgets('without view_students nothing is listed', (tester) async {
       final students = FakeStudentsAccess([studentEntry(_id)]);
-      await tester.pumpWidget(app(
-        StudentsListPage(students: students, groups: FakeGroupsAccess()),
-        role: 'cashier',
-        perms: const ['collect_payments'],
-      ));
+      await tester.pumpWidget(
+        app(
+          StudentsListPage(students: students, groups: FakeGroupsAccess()),
+          role: 'cashier',
+          perms: const ['collect_payments'],
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.text('أحمد علي'), findsNothing);
       expect(find.text('ليس لديك صلاحية عرض الطلاب.'), findsOneWidget);
@@ -151,11 +196,19 @@ void main() {
   });
 
   group('tab host', () {
-    test('the registry holds the profile, attendance and family tabs, each with a permission', () {
-      expect([for (final t in kStudentTabs) t.id], ['profile', 'attendance', 'family_access']);
-      expect([for (final t in kStudentTabs) t.permission],
-          ['view_students', 'view_attendance', 'manage_access_codes']);
-    });
+    test(
+      'the registry holds the profile, attendance and family tabs, each with a permission',
+      () {
+        expect(
+          [for (final t in kStudentTabs) t.id],
+          ['profile', 'attendance', 'family_access'],
+        );
+        expect(
+          [for (final t in kStudentTabs) t.permission],
+          ['view_students', 'view_attendance', 'manage_access_codes'],
+        );
+      },
+    );
 
     testWidgets('tabs are filtered by permission', (tester) async {
       final students = FakeStudentsAccess([studentEntry(_id)]);
@@ -181,22 +234,24 @@ void main() {
 
     testWidgets('a tab with an unknown permission never shows', (tester) async {
       final students = FakeStudentsAccess([studentEntry(_id)]);
-      await tester.pumpWidget(app(
-        StudentDetailPage(
-          students: students,
-          studentId: _id,
-          tabs: [
-            StudentTab(
-              id: 'x',
-              title: 'سري',
-              permission: 'no_such_permission',
-              builder: (c, ctx) => const Text('secret'),
-            ),
-          ],
+      await tester.pumpWidget(
+        app(
+          StudentDetailPage(
+            students: students,
+            studentId: _id,
+            tabs: [
+              StudentTab(
+                id: 'x',
+                title: 'سري',
+                permission: 'no_such_permission',
+                builder: (c, ctx) => const Text('secret'),
+              ),
+            ],
+          ),
+          role: 'assistant',
+          perms: const ['view_students'],
         ),
-        role: 'assistant',
-        perms: const ['view_students'],
-      ));
+      );
       await tester.pumpAndSettle();
       expect(find.text('سري'), findsNothing);
       expect(find.text('secret'), findsNothing);
@@ -220,20 +275,25 @@ void main() {
         ..students = students
         ..groups = FakeGroupsAccess()
         ..profile = FakeProfileAccess(profileJson());
-      await tester.pumpWidget(TeacherApp(
-        router: router,
-        auth: auth,
-        sync: sync,
-        accessCodes: FakeAccessCodes(),
-      ));
+      await tester.pumpWidget(
+        TeacherApp(
+          router: router,
+          auth: auth,
+          sync: sync,
+          accessCodes: FakeAccessCodes(),
+        ),
+      );
       await tester.pumpAndSettle();
       router.go('/students');
       await tester.pumpAndSettle();
     }
 
-    String location() => router.routerDelegate.currentConfiguration.uri.toString();
+    String location() =>
+        router.routerDelegate.currentConfiguration.uri.toString();
 
-    testWidgets('open, delete via the confirm dialog, land back on the list', (tester) async {
+    testWidgets('open, delete via the confirm dialog, land back on the list', (
+      tester,
+    ) async {
       await pump(tester, readyAs('owner'));
       await tester.tap(find.text('أحمد علي'));
       await tester.pumpAndSettle();
@@ -248,7 +308,9 @@ void main() {
       expect(find.text('أحمد علي'), findsNothing);
     });
 
-    testWidgets('cancelling the delete dialog keeps the student', (tester) async {
+    testWidgets('cancelling the delete dialog keeps the student', (
+      tester,
+    ) async {
       await pump(tester, readyAs('owner'));
       await tester.tap(find.text('أحمد علي'));
       await tester.pumpAndSettle();
@@ -274,7 +336,9 @@ void main() {
       expect(find.byKey(const Key('siblingSearch')), findsNothing);
     });
 
-    testWidgets('a viewer is redirected away from the form routes', (tester) async {
+    testWidgets('a viewer is redirected away from the form routes', (
+      tester,
+    ) async {
       await pump(tester, readyAs('assistant', ['view_students']));
       router.go('/students/new');
       await tester.pumpAndSettle();

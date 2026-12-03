@@ -11,10 +11,6 @@ import '../../data/repos/groups_repository.dart';
 import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
 import 'student_tabs.dart';
-import 'tabs/profile_tab.dart' show kViewStudents;
-
-const kEditStudents = 'edit_students';
-const kDeleteStudents = 'delete_students';
 
 /// The tab host of one student. It shows the tabs of [tabs] the user may see
 /// (each tab's `permission`; fails closed) and owns edit and delete.
@@ -194,7 +190,10 @@ class _Tabs extends StatelessWidget {
     child: Column(
       children: [
         if (tabs.length > 1)
-          TabBar(isScrollable: true, tabs: [for (final t in tabs) Tab(text: t.title)]),
+          TabBar(
+            isScrollable: true,
+            tabs: [for (final t in tabs) Tab(text: t.title)],
+          ),
         Expanded(
           child: TabBarView(
             children: [for (final t in tabs) t.builder(context, ctx)],
