@@ -74,7 +74,6 @@ class _PrintCardsPageState extends State<PrintCardsPage> {
     setState(() {
       _busy = true;
       _error = null;
-      if (!completeOnly) _partial = null;
     });
     try {
       final CardLoad load;
@@ -86,6 +85,8 @@ class _PrintCardsPageState extends State<PrintCardsPage> {
           groups: await _groupMap(),
           access: access ?? _NoAccess(),
           canManageCodes: canCodes && access != null,
+          // A retry keeps what was fetched and asks only for the missing ones.
+          have: _partial?.codes ?? const {},
         );
         if (load.missing.isNotEmpty) {
           if (mounted) setState(() => _partial = load);

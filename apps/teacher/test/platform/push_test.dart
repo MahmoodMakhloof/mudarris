@@ -47,6 +47,7 @@ class _Tokens extends TokenProvider {
 class _Notifier implements PushNotifier {
   final channels = <PushChannel>[];
   final shown = <PushMessage>[];
+  int failShows = 0;
   final taps = StreamController<PushMessage>.broadcast(sync: true);
 
   @override
@@ -54,7 +55,14 @@ class _Notifier implements PushNotifier {
   @override
   Future<void> createChannels(List<PushChannel> c) async => channels.addAll(c);
   @override
-  Future<void> show(PushMessage m) async => shown.add(m);
+  Future<void> show(PushMessage m) async {
+    if (failShows > 0) {
+      failShows--;
+      throw StateError('permission denied');
+    }
+    shown.add(m);
+  }
+
   @override
   Stream<PushMessage> get onTap => taps.stream;
 }
@@ -130,6 +138,20 @@ void main() {
     fb.messages.add(msg('n2'));
     await pumpEventQueue();
     expect(notifier.shown.map((m) => m.data['notificationId']), ['n1', 'n2']);
+  });
+
+  test('an id is recorded only after show succeeds', () async {
+    final push = make();
+    await push.init();
+    notifier.failShows = 1;
+    fb.messages.add(msg('n1'));
+    await pumpEventQueue();
+    expect(notifier.shown, isEmpty);
+    expect(seen.ids, isNot(contains('n1')));
+    fb.messages.add(msg('n1'));
+    await pumpEventQueue();
+    expect(notifier.shown.map((m) => m.data['notificationId']), ['n1']);
+    expect(seen.ids, contains('n1'));
   });
 
   test('only the last 200 ids are kept', () async {

@@ -226,9 +226,14 @@ class StaffPush {
     _queue = _queue.then((_) async {
       try {
         final id = m.id;
+        List<String>? ids;
         if (id != null) {
-          final ids = await seen.load();
+          ids = await seen.load();
           if (ids.contains(id)) return;
+        }
+        await notifier.show(m);
+        // Recorded only once the banner is up, so a failed show can be resent.
+        if (id != null && ids != null) {
           ids.add(id);
           await seen.save(
             ids.length > kSeenIdsKept
@@ -236,7 +241,6 @@ class StaffPush {
                 : ids,
           );
         }
-        await notifier.show(m);
       } on Object {
         // A failed banner must not stop the next one.
       }

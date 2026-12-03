@@ -364,5 +364,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(location(), '/students/$_id');
     });
+
+    testWidgets('print-cards needs view_students', (tester) async {
+      await pump(tester, readyAs('assistant', ['view_groups']));
+      router.go('/students/print-cards');
+      await tester.pumpAndSettle();
+      expect(location(), '/students');
+    });
+
+    testWidgets('print-cards opens with view_students', (tester) async {
+      await pump(tester, readyAs('assistant', ['view_students']));
+      router.go('/students/print-cards');
+      await tester.pumpAndSettle();
+      expect(location(), '/students/print-cards');
+    });
   });
 }

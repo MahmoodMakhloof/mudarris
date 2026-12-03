@@ -43,10 +43,14 @@ class StudentCard {
 /// The cards that could be built, and the students whose family codes could not
 /// be fetched (those are not printed half-filled).
 class CardLoad {
-  const CardLoad(this.cards, this.missing);
+  const CardLoad(this.cards, this.missing, {this.codes = const {}});
 
   final List<StudentCard> cards;
   final List<StudentRow> missing;
+
+  /// The family codes fetched so far, by student id; a retry passes them back
+  /// as `have` so only [missing] is fetched again.
+  final Map<String, AccessCodes> codes;
 }
 
 /// Builds the cards for [students]. With [canManageCodes] the family access
@@ -59,14 +63,19 @@ Future<CardLoad> loadStudentCards({
   required AccessCodesAccess access,
   required bool canManageCodes,
   int concurrency = 4,
+  Map<String, AccessCodes> have = const {},
 }) async {
-  final codes = <String, AccessCodes>{};
+  final codes = <String, AccessCodes>{...have};
   final failed = <String>{};
-  if (canManageCodes && students.isNotEmpty) {
+  final todo = [
+    for (final s in students)
+      if (!codes.containsKey(s.id)) s,
+  ];
+  if (canManageCodes && todo.isNotEmpty) {
     var next = 0;
     Future<void> worker() async {
-      while (next < students.length) {
-        final s = students[next++];
+      while (next < todo.length) {
+        final s = todo[next++];
         try {
           final c = await access.codes(s.id);
           if (normalizeAccessCode(c.parent) == null ||
@@ -81,7 +90,7 @@ Future<CardLoad> loadStudentCards({
     }
 
     await Future.wait([
-      for (var i = 0; i < math.min(concurrency, students.length); i++) worker(),
+      for (var i = 0; i < math.min(concurrency, todo.length); i++) worker(),
     ]);
   }
   return CardLoad(
@@ -101,6 +110,7 @@ Future<CardLoad> loadStudentCards({
       for (final s in students)
         if (failed.contains(s.id)) s,
     ],
+    codes: codes,
   );
 }
 
@@ -198,8 +208,13 @@ pw.Widget _arabic(String text, pw.Font font, double size, PdfColor color) =>
       style: pw.TextStyle(font: font, fontSize: size, color: color),
     );
 
+/// Error correction M: a smudged print still scans.
+@visibleForTesting
+pw.Barcode cardQrBarcode() =>
+    pw.Barcode.qrCode(errorCorrectLevel: pw.BarcodeQRCorrectionLevel.medium);
+
 pw.Widget _qr(String data, double size, PdfColor ink) => pw.BarcodeWidget(
-  barcode: pw.Barcode.qrCode(),
+  barcode: cardQrBarcode(),
   data: data,
   width: size * _mm,
   height: size * _mm,

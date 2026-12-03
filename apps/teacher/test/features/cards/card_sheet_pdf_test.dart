@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_teacher/core/teacher_copy.dart';
 import 'package:mudarris_teacher/features/cards/card_sheet_pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
 
 import '../../support/fake_students.dart';
 
@@ -137,6 +138,38 @@ void main() {
       expect(r.cards.every((c) => c.parentCode == null), isTrue);
     });
 
+    test(
+      'retry fetches only the missing students and keeps the codes',
+      () async {
+        final first = _CountingAccess(failFor: {'s1'});
+        final r1 = await loadStudentCards(
+          students: students(3),
+          groups: {'g1': group},
+          access: first,
+          canManageCodes: true,
+        );
+        expect(first.calls, 3);
+        expect(r1.missing.map((s) => s.id), ['s1']);
+        final second = _CountingAccess();
+        final r2 = await loadStudentCards(
+          students: students(3),
+          groups: {'g1': group},
+          access: second,
+          canManageCodes: true,
+          have: r1.codes,
+        );
+        expect(second.fetched, ['s1']);
+        expect(r2.missing, isEmpty);
+        expect(r2.cards.map((c) => c.name), ['طالب 0', 'طالب 1', 'طالب 2']);
+        expect(r2.cards.every((c) => c.parentCode != null), isTrue);
+      },
+    );
+
+    test('card QR codes use error correction level M', () {
+      final qr = cardQrBarcode() as dynamic;
+      expect(qr.errorCorrectLevel, pw.BarcodeQRCorrectionLevel.medium);
+    });
+
     test('a failed fetch is reported, not printed half-filled', () async {
       final access = _CountingAccess(failFor: {'s1'});
       final r = await loadStudentCards(
@@ -156,12 +189,14 @@ class _CountingAccess extends FakeAccessCodes {
 
   final Set<String> failFor;
   int calls = 0;
+  final fetched = <String>[];
   int _live = 0;
   int peak = 0;
 
   @override
   Future<AccessCodes> codes(String studentId) async {
     calls++;
+    fetched.add(studentId);
     _live++;
     if (_live > peak) peak = _live;
     await Future<void>.delayed(const Duration(milliseconds: 5));
