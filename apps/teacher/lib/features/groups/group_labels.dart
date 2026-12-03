@@ -18,6 +18,5 @@ const Map<String, String> kStageLabels = {
 };
 
 /// `السبت 17:00` slots joined by `، `.
-String scheduleSummary(List<ScheduleItem> items) => items
-    .map((i) => '${kDayLabels[i.day] ?? i.day} ${i.time}')
-    .join('، ');
+String scheduleSummary(List<ScheduleItem> items) =>
+    items.map((i) => '${kDayLabels[i.day] ?? i.day} ${i.time}').join('، ');

@@ -17,8 +17,11 @@ import '../../support/pump_app.dart';
 
 const _id = '00000000-0000-4000-8000-000000000001';
 
-Widget app(Widget page, {String role = 'owner', List<String> perms = const []}) =>
-    wrapApp(FakeAuthCubit(readyAs(role, perms)), page);
+Widget app(
+  Widget page, {
+  String role = 'owner',
+  List<String> perms = const [],
+}) => wrapApp(FakeAuthCubit(readyAs(role, perms)), page);
 
 GroupEntry entry({bool pending = false}) =>
     GroupEntry(GroupRow.fromJson(groupJson(_id)), pending: pending);
@@ -30,19 +33,37 @@ void main() {
     ) async {
       tallScreen(tester);
       final groups = FakeGroupsAccess();
-      final profile = FakeProfileAccess(profileJson(subjects: const ['physics', 'math']));
-      await tester.pumpWidget(app(GroupFormPage(groups: groups, profile: profile)));
+      final profile = FakeProfileAccess(
+        profileJson(subjects: const ['physics', 'math']),
+      );
+      await tester.pumpWidget(
+        app(GroupFormPage(groups: groups, profile: profile)),
+      );
       await tester.pumpAndSettle();
       expect(
-        tester.widget<TextField>(find.descendant(of: find.byKey(const Key('subject')), matching: find.byType(TextField))).controller!.text,
+        tester
+            .widget<TextField>(
+              find.descendant(
+                of: find.byKey(const Key('subject')),
+                matching: find.byType(TextField),
+              ),
+            )
+            .controller!
+            .text,
         'physics',
       );
       await tester.enterText(
-        find.descendant(of: find.byKey(const Key('name')), matching: find.byType(TextField)),
+        find.descendant(
+          of: find.byKey(const Key('name')),
+          matching: find.byType(TextField),
+        ),
         'مجموعة السبت',
       );
       await tester.enterText(
-        find.descendant(of: find.byKey(const Key('pricePerMonth')), matching: find.byType(TextField)),
+        find.descendant(
+          of: find.byKey(const Key('pricePerMonth')),
+          matching: find.byType(TextField),
+        ),
         '٢٥٠',
       );
       await tester.tap(find.text('الصف الثالث الثانوي'));
@@ -59,34 +80,67 @@ void main() {
       expect(d.color, '#1F6B52');
     });
 
-    testWidgets('a blank name and a missing grade are refused, nothing is sent', (
+    testWidgets('renders with an empty profile table (no default subject)', (
+      tester,
+    ) async {
+      tallScreen(tester);
+      final groups = FakeGroupsAccess();
+      await tester.pumpWidget(
+        app(GroupFormPage(groups: groups, profile: FakeProfileAccess())),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('save')), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(
+              find.descendant(
+                of: find.byKey(const Key('subject')),
+                matching: find.byType(TextField),
+              ),
+            )
+            .controller!
+            .text,
+        '',
+      );
+    });
+
+    testWidgets(
+      'a blank name and a missing grade are refused, nothing is sent',
+      (tester) async {
+        tallScreen(tester);
+        final groups = FakeGroupsAccess();
+        await tester.pumpWidget(app(GroupFormPage(groups: groups)));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('save')));
+        await tester.pumpAndSettle();
+        expect(find.text('اكتب اسم المجموعة'), findsOneWidget);
+        expect(find.text('اختر الصف'), findsOneWidget);
+        expect(groups.created, isEmpty);
+      },
+    );
+
+    testWidgets('schedule slots are validated, added and removed', (
       tester,
     ) async {
       tallScreen(tester);
       final groups = FakeGroupsAccess();
       await tester.pumpWidget(app(GroupFormPage(groups: groups)));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('save')));
-      await tester.pumpAndSettle();
-      expect(find.text('اكتب اسم المجموعة'), findsOneWidget);
-      expect(find.text('اختر الصف'), findsOneWidget);
-      expect(groups.created, isEmpty);
-    });
-
-    testWidgets('schedule slots are validated, added and removed', (tester) async {
-      tallScreen(tester);
-      final groups = FakeGroupsAccess();
-      await tester.pumpWidget(app(GroupFormPage(groups: groups)));
-      await tester.pumpAndSettle();
       await tester.enterText(
-        find.descendant(of: find.byKey(const Key('slotTime')), matching: find.byType(TextField)),
+        find.descendant(
+          of: find.byKey(const Key('slotTime')),
+          matching: find.byType(TextField),
+        ),
         '25:00',
       );
       await tester.tap(find.byKey(const Key('addSlot')));
       await tester.pump();
       expect(find.text('اكتب الوقت بصيغة 17:00'), findsOneWidget);
       await tester.enterText(
-        find.descendant(of: find.byKey(const Key('slotTime')), matching: find.byType(TextField)),
+        find.descendant(
+          of: find.byKey(const Key('slotTime')),
+          matching: find.byType(TextField),
+        ),
         '5:30',
       );
       await tester.tap(find.byKey(const Key('addSlot')));
@@ -103,7 +157,11 @@ void main() {
       tallScreen(tester);
       final groups = FakeGroupsAccess();
       await tester.pumpWidget(
-        app(GroupFormPage(groups: groups), role: 'assistant', perms: const ['view_groups']),
+        app(
+          GroupFormPage(groups: groups),
+          role: 'assistant',
+          perms: const ['view_groups'],
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('save')), findsNothing);
@@ -120,7 +178,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(groups.patches, isEmpty);
       await tester.enterText(
-        find.descendant(of: find.byKey(const Key('name')), matching: find.byType(TextField)),
+        find.descendant(
+          of: find.byKey(const Key('name')),
+          matching: find.byType(TextField),
+        ),
         'اسم جديد',
       );
       await tester.tap(find.byKey(const Key('isOnline')));
@@ -144,7 +205,11 @@ void main() {
       expect(find.byKey(const Key('addGroup')), findsOneWidget);
 
       await tester.pumpWidget(
-        app(GroupsListPage(groups: groups), role: 'assistant', perms: const ['view_groups']),
+        app(
+          GroupsListPage(groups: groups),
+          role: 'assistant',
+          perms: const ['view_groups'],
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.text('ثالثة ثانوي'), findsOneWidget);
@@ -154,7 +219,11 @@ void main() {
     testWidgets('without view_groups the list is not built', (tester) async {
       final groups = FakeGroupsAccess([entry()]);
       await tester.pumpWidget(
-        app(GroupsListPage(groups: groups), role: 'cashier', perms: const ['collect_payments']),
+        app(
+          GroupsListPage(groups: groups),
+          role: 'cashier',
+          perms: const ['collect_payments'],
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.text('ثالثة ثانوي'), findsNothing);
@@ -175,13 +244,16 @@ void main() {
       final sync = FakeSyncAccess()
         ..groups = groups
         ..profile = FakeProfileAccess(profileJson());
-      await tester.pumpWidget(TeacherApp(router: router, auth: auth, sync: sync));
+      await tester.pumpWidget(
+        TeacherApp(router: router, auth: auth, sync: sync),
+      );
       await tester.pumpAndSettle();
       router.go('/groups');
       await tester.pumpAndSettle();
     }
 
-    String location() => router.routerDelegate.currentConfiguration.uri.toString();
+    String location() =>
+        router.routerDelegate.currentConfiguration.uri.toString();
 
     testWidgets('open, delete via the confirm dialog, land back on the list', (
       tester,
@@ -213,16 +285,17 @@ void main() {
       expect(find.byKey(const Key('deleteGroup')), findsOneWidget);
     });
 
-    testWidgets('a viewer is redirected away from /groups/new and /groups/<id>', (
-      tester,
-    ) async {
-      await pump(tester, readyAs('assistant', ['view_groups']));
-      router.go('/groups/new');
-      await tester.pumpAndSettle();
-      expect(location(), '/groups');
-      router.go('/groups/$_id');
-      await tester.pumpAndSettle();
-      expect(location(), '/groups');
-    });
+    testWidgets(
+      'a viewer is redirected away from /groups/new and /groups/<id>',
+      (tester) async {
+        await pump(tester, readyAs('assistant', ['view_groups']));
+        router.go('/groups/new');
+        await tester.pumpAndSettle();
+        expect(location(), '/groups');
+        router.go('/groups/$_id');
+        await tester.pumpAndSettle();
+        expect(location(), '/groups');
+      },
+    );
   });
 }

@@ -10,7 +10,6 @@ import '../../data/repos/groups_repository.dart';
 import '../../data/repos/profile_repository.dart';
 import '../settings/settings_widgets.dart';
 import 'group_labels.dart';
-import 'groups_list_page.dart' show kEditGroups;
 
 /// Creates a group, or edits [groupId] (the group is read from the local table).
 /// Needs `edit_groups`; fails closed.
@@ -63,8 +62,8 @@ class _GroupFormPageState extends State<GroupFormPage> {
     final p = widget.profile;
     if (p != null && id == null) {
       try {
-        final row = await p.watch().firstWhere((r) => r != null);
-        _subjects = row!.subjects;
+        final row = await p.watch().first;
+        _subjects = row?.subjects ?? const [];
       } on Object {
         // No default subject: the field starts empty.
       }
@@ -80,9 +79,7 @@ class _GroupFormPageState extends State<GroupFormPage> {
       body: PermissionGate(
         perm: kEditGroups,
         child: _missing
-            ? const Center(
-                child: MdEmptyState(title: 'المجموعة غير موجودة'),
-              )
+            ? const Center(child: MdEmptyState(title: 'المجموعة غير موجودة'))
             : !_ready
             ? const Center(child: CircularProgressIndicator())
             : _GroupForm(
@@ -144,12 +141,22 @@ class _GroupFormState extends State<_GroupForm> {
   bool _saving = false;
   String? _formError;
 
-  static String _moneyText(Money? m) =>
-      m == null || m.piastres == 0 ? '' : m.toWire().replaceAll(RegExp(r'\.00$'), '');
+  static String _moneyText(Money? m) => m == null || m.piastres == 0
+      ? ''
+      : m.toWire().replaceAll(RegExp(r'\.00$'), '');
 
   @override
   void dispose() {
-    for (final c in [_name, _subject, _max, _month, _session, _time, _duration, _location]) {
+    for (final c in [
+      _name,
+      _subject,
+      _max,
+      _month,
+      _session,
+      _time,
+      _duration,
+      _location,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -193,7 +200,9 @@ class _GroupFormState extends State<_GroupForm> {
 
   /// `HH:MM` for 5:00 / 17:00 / Arabic digits; null when it is not a time.
   static String? _normalTime(String raw) {
-    final m = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(normalizeDigits(raw).trim());
+    final m = RegExp(
+      r'^(\d{1,2}):(\d{2})$',
+    ).firstMatch(normalizeDigits(raw).trim());
     if (m == null) return null;
     final h = int.parse(m.group(1)!);
     final min = int.parse(m.group(2)!);
@@ -282,7 +291,9 @@ class _GroupFormState extends State<_GroupForm> {
       }
     } on Object {
       if (mounted) {
-        setState(() => _formError = 'تعذّر الحفظ. راجع البيانات وحاول مرة أخرى.');
+        setState(
+          () => _formError = 'تعذّر الحفظ. راجع البيانات وحاول مرة أخرى.',
+        );
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -349,7 +360,9 @@ class _GroupFormState extends State<_GroupForm> {
   @override
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
-    final money = [FilteringTextInputFormatter.allow(RegExp(r'[0-9\u0660-\u0669.,\u066B]'))];
+    final money = [
+      FilteringTextInputFormatter.allow(RegExp(r'[0-9\u0660-\u0669.,\u066B]')),
+    ];
     return FormList(
       children: [
         MdTextField(
@@ -371,7 +384,10 @@ class _GroupFormState extends State<_GroupForm> {
             spacing: MdSpace.s2,
             children: [
               for (final s in widget.subjects)
-                ActionChip(label: Text(s), onPressed: () => setState(() => _subject.text = s)),
+                ActionChip(
+                  label: Text(s),
+                  onPressed: () => setState(() => _subject.text = s),
+                ),
             ],
           ),
         Column(
@@ -505,9 +521,7 @@ class _GroupFormState extends State<_GroupForm> {
         for (var i = 0; i < _schedule.length; i++)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text(
-              '${kDayLabels[_schedule[i].day]} ${_schedule[i].time}',
-            ),
+            title: Text('${kDayLabels[_schedule[i].day]} ${_schedule[i].time}'),
             subtitle: Text(
               [
                 '${_schedule[i].durationMinutes} دقيقة',
@@ -518,7 +532,8 @@ class _GroupFormState extends State<_GroupForm> {
               key: Key('removeSlot$i'),
               tooltip: 'حذف الموعد',
               icon: const Icon(Icons.close),
-              onPressed: () => setState(() => _schedule = [..._schedule]..removeAt(i)),
+              onPressed: () =>
+                  setState(() => _schedule = [..._schedule]..removeAt(i)),
             ),
           ),
         Wrap(
@@ -619,7 +634,9 @@ class _Swatch extends StatelessWidget {
           ),
           child: SizedBox.square(
             dimension: 36,
-            child: color == null ? Icon(Icons.block, size: 18, color: c.textMuted) : null,
+            child: color == null
+                ? Icon(Icons.block, size: 18, color: c.textMuted)
+                : null,
           ),
         ),
       ),

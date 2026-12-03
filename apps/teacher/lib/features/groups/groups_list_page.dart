@@ -8,9 +8,6 @@ import '../../core/egypt_defaults.dart';
 import '../../data/repos/groups_repository.dart';
 import 'group_labels.dart';
 
-const kViewGroups = 'view_groups';
-const kEditGroups = 'edit_groups';
-
 /// The Groups tab: the list needs `view_groups`; adding and editing need
 /// `edit_groups` (fails closed).
 class GroupsListPage extends StatelessWidget {
@@ -75,10 +72,9 @@ class GroupsListPage extends StatelessWidget {
                     ),
                     child: GroupTile(
                       entry: e,
-                      onTap:
-                          canEdit && e.group.status == GroupStatus.active
-                              ? () => context.push('/groups/${e.group.id}')
-                              : null,
+                      onTap: canEdit && e.group.status == GroupStatus.active
+                          ? () => context.push('/groups/${e.group.id}')
+                          : null,
                     ),
                   ),
               ],
@@ -120,7 +116,8 @@ class GroupTile extends StatelessWidget {
     final parts = [
       EgyptDefaults.grades[g.gradeYear] ?? g.gradeYear,
       if (g.schedule.isNotEmpty) scheduleSummary(g.schedule),
-      if (price != null) '${price.display()} ${EgyptDefaults.currencyLabel} $unit',
+      if (price != null)
+        '${price.display()} ${EgyptDefaults.currencyLabel} $unit',
     ];
     return MdListRow(
       title: g.name,
@@ -133,9 +130,9 @@ class GroupTile extends StatelessWidget {
         spacing: MdSpace.s1,
         children: [
           if (g.isOnline) const MdPill(label: 'أونلاين'),
-          if (g.status == GroupStatus.archived)
-            const MdPill(label: 'مؤرشفة'),
-          if (entry.pending) const MdPill(label: 'قيد المزامنة', tone: MdPillTone.gold),
+          if (g.status == GroupStatus.archived) const MdPill(label: 'مؤرشفة'),
+          if (entry.pending)
+            const MdPill(label: 'قيد المزامنة', tone: MdPillTone.gold),
         ],
       ),
       onTap: onTap,
