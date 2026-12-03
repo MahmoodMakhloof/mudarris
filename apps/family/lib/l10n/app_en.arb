@@ -53,5 +53,11 @@
   "kioskOpening": "Opening the exam…",
   "kioskLost": "Connection lost · your answers are saved",
   "kioskCannotExit": "You cannot leave while the exam is running. Submit first.",
-  "kioskError": "Could not open the exam. Check you are on the teacher's network and try again."
+  "kioskError": "Could not open the exam. Check you are on the teacher's network and try again.",
+  "kioskExit": "Exit",
+  "kioskDoneSubmitted": "Exam submitted",
+  "kioskDoneTimedOut": "Time is up",
+  "kioskDoneBlocked": "The teacher stopped you from the exam",
+  "kioskDoneEnded": "The teacher ended the exam",
+  "kioskDoneGeneric": "The exam is over"
 }

@@ -148,4 +148,22 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get kioskError =>
       'مش قادرين نفتح الامتحان. اتأكد إنك على شبكة المدرس وجرّب تاني.';
+
+  @override
+  String get kioskExit => 'خروج';
+
+  @override
+  String get kioskDoneSubmitted => 'تم تسليم الامتحان';
+
+  @override
+  String get kioskDoneTimedOut => 'انتهى وقت الامتحان';
+
+  @override
+  String get kioskDoneBlocked => 'المدرس أوقفك عن الامتحان';
+
+  @override
+  String get kioskDoneEnded => 'المدرس أنهى الامتحان';
+
+  @override
+  String get kioskDoneGeneric => 'خلص الامتحان';
 }

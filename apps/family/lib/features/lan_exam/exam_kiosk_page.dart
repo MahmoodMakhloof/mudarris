@@ -3,9 +3,13 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
+import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart'
+    show PlatformWebViewController;
 
 import '../../l10n/gen/app_localizations.dart';
 import '../../platform/exam_guard.dart';
@@ -37,6 +41,43 @@ Future<void> openExamKiosk(BuildContext context, LanState s) async {
 /// page is open), the phone is pinned to the app, the process is bound to the
 /// hotspot's Wi-Fi, and leaving or split-screen is reported to the teacher
 /// through `POST /api/presence` (docs/LAN_EXAM_PROTOCOL.md "Kiosk signals").
+/// Registers the file-selector callback on the platform controller (the
+/// Android one by default; tests replace it).
+typedef FileSelectorHook =
+    Future<void> Function(
+      PlatformWebViewController platform,
+      Future<List<String>> Function(FileSelectorParams params) onFile,
+    );
+
+Future<void> _androidFileSelector(
+  PlatformWebViewController platform,
+  Future<List<String>> Function(FileSelectorParams params) onFile,
+) async {
+  if (platform is AndroidWebViewController) {
+    await platform.setOnShowFileSelector(onFile);
+  }
+}
+
+Future<String?> _cameraShot() async {
+  final shot = await ImagePicker().pickImage(
+    source: ImageSource.camera,
+    maxWidth: 2000,
+    imageQuality: 80,
+  );
+  return shot?.path;
+}
+
+/// The exam itself: the teacher's exam page (the same one browsers get) inside
+/// a protected shell. Screenshots are blocked (FLAG_SECURE, only while this
+/// page is open), the phone is pinned to the app, the process is bound to the
+/// hotspot's Wi-Fi, and leaving or split-screen is reported to the teacher
+/// through `POST /api/presence` (docs/LAN_EXAM_PROTOCOL.md "Kiosk signals").
+///
+/// Exit contract (P34-KIOSK): the page leaves only when the WebView navigates
+/// to `/done` on the teacher's origin (`reason` = submitted | timed_out |
+/// blocked | ended), or through the native «خروج» escape hatch shown when the
+/// server has been unreachable / the page failed for 15 s, or the WebView sits
+/// on a non-exam page (the login page) for 15 s. Back is always swallowed.
 class ExamKioskPage extends StatefulWidget {
   const ExamKioskPage({
     super.key,
@@ -45,6 +86,9 @@ class ExamKioskPage extends StatefulWidget {
     this.guard,
     this.client,
     this.pinSettle = const Duration(seconds: 10),
+    this.hatchAfter = const Duration(seconds: 15),
+    this.fileSelectorHook = _androidFileSelector,
+    this.photoPicker,
   });
 
   final LanServer server;
@@ -55,12 +99,21 @@ class ExamKioskPage extends StatefulWidget {
   /// The native guard (a real one when null).
   final ExamGuard? guard;
 
-  /// Sends the presence posts (tests override it).
+  /// Sends the presence posts and reachability checks (tests override it).
   final http.Client? client;
 
   /// Screen pinning shows its own prompt, which takes focus: focus losses in
   /// this window are not "leaving".
   final Duration pinSettle;
+
+  /// How long a dead server / login page may last before «خروج» shows.
+  final Duration hatchAfter;
+
+  /// Hooks the WebView's file chooser (essay photos) to the camera.
+  final FileSelectorHook? fileSelectorHook;
+
+  /// Takes one photo; the path, or null when cancelled.
+  final Future<String?> Function()? photoPicker;
 
   /// An exam is on screen: the app shows no notifications of its own (one
   /// popping up could look like leaving the exam).
@@ -78,17 +131,33 @@ class _ExamKioskPageState extends State<ExamKioskPage>
   bool _loadedOnce = false;
   bool _connectionLost = false;
 
+  bool _disposed = false;
   bool _cleaned = false;
   bool _exiting = false;
 
   /// The app went to the background during the exam.
   bool _left = false;
 
+  /// The camera (or another system screen we opened) is on top: not "leaving".
+  bool _capturing = false;
+
   /// Focus was lost without pausing and that was reported (`hidden`).
   bool _focusLost = false;
   Timer? _focusTimer;
   Timer? _pinTimer;
+  Timer? _captureTimer;
   DateTime _ignoreFocusUntil = DateTime.fromMillisecondsSinceEpoch(0);
+
+  // Escape hatch: two independent countdowns.
+  bool _failedLoad = false;
+  bool _pageDown = false; // the last main-frame load failed
+  bool _pingDown = false; // the reachability check failed
+  bool _hatchDown = false;
+  bool _hatchPath = false;
+  Timer? _downTimer;
+  Timer? _pathTimer;
+  Timer? _reachTimer;
+  bool _pinging = false;
 
   late final ExamGuard _guard = widget.guard ?? ExamGuard();
   late final http.Client _http = widget.client ?? http.Client();
@@ -101,6 +170,8 @@ class _ExamKioskPageState extends State<ExamKioskPage>
   );
 
   String? get _session => widget.examUrl.queryParameters['s'];
+
+  bool get _hatch => _hatchDown || _hatchPath;
 
   @override
   void initState() {
@@ -115,22 +186,31 @@ class _ExamKioskPageState extends State<ExamKioskPage>
 
   @override
   void dispose() {
+    _disposed = true;
     ExamKioskPage._openCount--;
     if (ExamKioskPage._openCount <= 0) {
       ExamKioskPage._openCount = 0;
       ExamOpen.isOpen = false;
     }
     WidgetsBinding.instance.removeObserver(this);
-    _focusTimer?.cancel();
-    _pinTimer?.cancel();
-    _guard.onMultiWindow = null;
-    _guard.onFocus = null;
-    unawaited(_release());
+    for (final t in [
+      _focusTimer,
+      _pinTimer,
+      _captureTimer,
+      _downTimer,
+      _pathTimer,
+      _reachTimer,
+    ]) {
+      t?.cancel();
+    }
+    // Last in the channel's queue: undoes whatever an `_open` still running
+    // had acquired (it checks `_disposed` after every await and stops).
+    unawaited(_release().whenComplete(_guard.dispose));
     if (widget.client == null) _http.close();
     super.dispose();
   }
 
-  /// Every exit path (done, ended, back out, dispose) ends here, once.
+  /// Every exit path (done, escape, dispose) ends here, once.
   Future<void> _release() async {
     if (_cleaned) return;
     _cleaned = true;
@@ -145,13 +225,22 @@ class _ExamKioskPageState extends State<ExamKioskPage>
   Future<void> _open() async {
     setState(() => _error = false);
     await _guard.secureOn();
+    if (_disposed) return;
     await _guard.bindToWifi();
+    if (_disposed) return;
     _ignoreFocusUntil = DateTime.now().add(widget.pinSettle);
     await _guard.startLockTask();
+    if (_disposed) return;
     try {
       await WakelockPlus.enable();
     } catch (_) {}
-    if (!mounted) return;
+    if (_disposed) {
+      // Nothing after dispose's release would undo this one.
+      try {
+        await WakelockPlus.disable();
+      } catch (_) {}
+      return;
+    }
     _pinTimer = Timer(const Duration(seconds: 2), _reportPinned);
     final controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
@@ -160,25 +249,20 @@ class _ExamKioskPageState extends State<ExamKioskPage>
           onNavigationRequest: (req) {
             final uri = Uri.tryParse(req.url);
             // Stay on the teacher's phone: no links out of the exam.
-            if (uri == null || uri.host != widget.server.ip) {
+            if (uri == null || !_sameOrigin(uri)) {
               return NavigationDecision.prevent;
             }
             if (_isDone(uri)) {
-              _finish();
+              if (req.isMainFrame) _finish(uri.queryParameters['reason']);
               return NavigationDecision.prevent;
             }
             return NavigationDecision.navigate;
           },
-          onPageFinished: (url) {
-            _loadedOnce = true;
-            if (_connectionLost && mounted) {
-              setState(() => _connectionLost = false);
-            }
-            final uri = Uri.tryParse(url);
-            if (uri != null && _isDone(uri)) _finish();
-          },
+          onPageFinished: _onPageFinished,
           onWebResourceError: (e) {
             if (e.isForMainFrame != true || !mounted) return;
+            _failedLoad = true;
+            _updateDown(page: true);
             setState(() {
               if (_loadedOnce) {
                 _connectionLost = true;
@@ -189,11 +273,93 @@ class _ExamKioskPageState extends State<ExamKioskPage>
           },
         ),
       );
+    final hook = widget.fileSelectorHook;
+    if (hook != null) await hook(controller.platform, _pickPhoto);
+    if (_disposed) return;
     await controller.loadRequest(_url);
-    if (mounted) setState(() => _web = controller);
+    if (_disposed) return;
+    _reachTimer = Timer.periodic(const Duration(seconds: 5), (_) => _ping());
+    setState(() => _web = controller);
   }
 
+  bool _sameOrigin(Uri u) =>
+      u.scheme == 'http' &&
+      u.host == widget.server.ip &&
+      (u.hasPort ? u.port : 80) == widget.server.port;
+
   bool _isDone(Uri u) => u.path == '/done' || u.path.startsWith('/done/');
+
+  void _onPageFinished(String url) {
+    _loadedOnce = true;
+    final uri = Uri.tryParse(url);
+    if (uri != null && _sameOrigin(uri) && _isDone(uri)) {
+      _finish(uri.queryParameters['reason']);
+      return;
+    }
+    if (_failedLoad) {
+      // The error page also "finishes": that is not a healthy load.
+      _failedLoad = false;
+    } else {
+      _updateDown(page: false);
+      if (_connectionLost && mounted) {
+        setState(() => _connectionLost = false);
+      }
+    }
+    // Sitting on a non-exam page (the login page, an error page) starts the
+    // countdown to the escape button; the exam page cancels it.
+    final onExam = uri != null && _sameOrigin(uri) && uri.path == '/exam';
+    if (onExam) {
+      _pathTimer?.cancel();
+      _pathTimer = null;
+      if (_hatchPath && mounted) setState(() => _hatchPath = false);
+    } else {
+      _pathTimer ??= Timer(widget.hatchAfter, () {
+        if (mounted) setState(() => _hatchPath = true);
+      });
+    }
+  }
+
+  /// Down since the first of the page failing / the ping failing; up only
+  /// when neither is (a server that answers pings but cannot serve the page
+  /// is still a dead exam).
+  void _updateDown({bool? page, bool? ping}) {
+    if (page != null) _pageDown = page;
+    if (ping != null) _pingDown = ping;
+    final down = _pageDown || _pingDown;
+    if (down) {
+      _downTimer ??= Timer(widget.hatchAfter, () {
+        if (mounted && (_pageDown || _pingDown)) {
+          setState(() => _hatchDown = true);
+        }
+      });
+    } else {
+      _downTimer?.cancel();
+      _downTimer = null;
+      if (_hatchDown && mounted) setState(() => _hatchDown = false);
+    }
+  }
+
+  /// A cheap reachability check: any HTTP answer from the teacher's server
+  /// counts, a socket error or timeout does not.
+  Future<void> _ping() async {
+    if (_pinging || _disposed) return;
+    _pinging = true;
+    try {
+      await _http
+          .get(
+            widget.server.base.replace(
+              path: '/api/lan-proof',
+              queryParameters: {'nonce': 'kiosk', 'version': '0'},
+            ),
+          )
+          .timeout(const Duration(seconds: 3));
+      if (!_disposed) _updateDown(ping: false);
+    } catch (_) {
+      if (!_disposed) _updateDown(ping: true);
+    } finally {
+      _pinging = false;
+    }
+  }
 
   Future<void> _retry() async {
     final web = _web;
@@ -218,17 +384,34 @@ class _ExamKioskPageState extends State<ExamKioskPage>
     if (await _guard.isInMultiWindow()) _onMultiWindow(true);
   }
 
-  Future<Map<String, dynamic>> _status() async {
+  /// Essay photos: the page's `<input type=file capture>` asks the WebView
+  /// for a file; the camera is opened here (screen pinning would block it, so
+  /// it is paused meanwhile) and the file handed back. The page itself posts
+  /// the photo to `/api/answer-photo`.
+  Future<List<String>> _pickPhoto(FileSelectorParams params) async {
+    _capturing = true;
+    _focusTimer?.cancel();
+    _captureTimer?.cancel();
+    // The page must not count the camera as leaving the exam either.
+    await _js('window.examAppCapture && examAppCapture(true)');
+    final wasPinned = await _guard.isLocked();
     try {
-      final raw = await _web?.runJavaScriptReturningResult(
-        'window.examAppStatus ? examAppStatus() : "{}"',
-      );
-      var s = raw is String ? raw : raw?.toString() ?? '{}';
-      // Android returns the string JSON-quoted.
-      if (s.startsWith('"')) s = jsonDecode(s) as String;
-      return jsonDecode(s) as Map<String, dynamic>;
+      if (wasPinned) await _guard.stopLockTask();
+      final path = await (widget.photoPicker ?? _cameraShot)();
+      if (path == null) return const [];
+      return [Uri.file(path).toString()];
     } catch (_) {
-      return const {};
+      return const [];
+    } finally {
+      if (wasPinned && !_disposed) {
+        _ignoreFocusUntil = DateTime.now().add(widget.pinSettle);
+        await _guard.startLockTask();
+      }
+      // The app resumes after the camera closes; let that pass first.
+      _captureTimer = Timer(const Duration(seconds: 2), () {
+        _capturing = false;
+        _js('window.examAppCapture && examAppCapture(false)');
+      });
     }
   }
 
@@ -252,7 +435,7 @@ class _ExamKioskPageState extends State<ExamKioskPage>
 
   void _onMultiWindow(bool inMultiWindow) {
     _js('window.examAppSplit && examAppSplit($inMultiWindow)');
-    if (inMultiWindow) _post('multi_window');
+    if (inMultiWindow && !_capturing) _post('multi_window');
   }
 
   /// Focus lost without the app pausing: the notification shade or a floating
@@ -267,10 +450,11 @@ class _ExamKioskPageState extends State<ExamKioskPage>
       }
       return;
     }
-    if (DateTime.now().isBefore(_ignoreFocusUntil)) return;
+    if (_capturing || DateTime.now().isBefore(_ignoreFocusUntil)) return;
     _focusTimer = Timer(const Duration(milliseconds: 1500), () {
       final state = WidgetsBinding.instance.lifecycleState;
-      if (_left ||
+      if (_capturing ||
+          _left ||
           state == AppLifecycleState.paused ||
           state == AppLifecycleState.hidden) {
         return;
@@ -282,6 +466,7 @@ class _ExamKioskPageState extends State<ExamKioskPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_capturing) return;
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       if (_left) return;
@@ -294,23 +479,44 @@ class _ExamKioskPageState extends State<ExamKioskPage>
     }
   }
 
-  /// The exam is over: release everything and leave.
-  Future<void> _finish() async {
-    if (_exiting) return;
+  String? _resultLine(AppLocalizations l, String? reason) => switch (reason) {
+    'submitted' => l.kioskDoneSubmitted,
+    'timed_out' => l.kioskDoneTimedOut,
+    'blocked' => l.kioskDoneBlocked,
+    'ended' => l.kioskDoneEnded,
+    _ => l.kioskDoneGeneric,
+  };
+
+  /// The attempt is final (or the student used the escape): release
+  /// everything, say why in a snackbar, and leave. [reason] null = escape.
+  Future<void> _finish(String? reason, {bool escape = false}) async {
+    if (_exiting || !mounted) return;
     _exiting = true;
+    final messenger = ScaffoldMessenger.of(context);
+    final line = escape
+        ? null
+        : _resultLine(AppLocalizations.of(context), reason);
     await _release();
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    Navigator.of(context).pop();
+    if (line != null) messenger.showSnackBar(SnackBar(content: Text(line)));
   }
 
-  /// Back: only once the exam is over. An unknown status stays closed.
-  Future<void> _tryExit() async {
-    final status = await _status();
-    if (!mounted) return;
-    if (status['inExam'] == false) return _finish();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(AppLocalizations.of(context).kioskCannotExit)),
-    );
+  /// Back never leaves: only /done or the escape button do.
+  void _swallowBack() {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(AppLocalizations.of(context).kioskCannotExit)),
+      );
   }
+
+  Widget _exitButton(AppLocalizations l) => MdButton(
+    key: const Key('kiosk-exit'),
+    label: l.kioskExit,
+    kind: MdButtonKind.secondary,
+    onPressed: () => _finish(null, escape: true),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -319,17 +525,26 @@ class _ExamKioskPageState extends State<ExamKioskPage>
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _tryExit();
+        if (!didPop) _swallowBack();
       },
       child: Scaffold(
         body: SafeArea(
           child: _error
               ? MdEmptyState(
                   title: l.kioskError,
-                  action: MdButton(
-                    key: const Key('kiosk-retry'),
-                    label: l.lanRetry,
-                    onPressed: _retry,
+                  action: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      MdButton(
+                        key: const Key('kiosk-retry'),
+                        label: l.lanRetry,
+                        onPressed: _retry,
+                      ),
+                      if (_hatch) ...[
+                        const SizedBox(height: MdSpace.s3),
+                        _exitButton(l),
+                      ],
+                    ],
                   ),
                 )
               : web == null
@@ -340,6 +555,10 @@ class _ExamKioskPageState extends State<ExamKioskPage>
                       const CircularProgressIndicator(),
                       const SizedBox(height: MdSpace.s4),
                       Text(l.kioskOpening),
+                      if (_hatch) ...[
+                        const SizedBox(height: MdSpace.s4),
+                        _exitButton(l),
+                      ],
                     ],
                   ),
                 )
@@ -364,6 +583,12 @@ class _ExamKioskPageState extends State<ExamKioskPage>
                             ),
                           ),
                         ),
+                      ),
+                    if (_hatch)
+                      PositionedDirectional(
+                        start: MdSpace.s3,
+                        top: MdSpace.s3,
+                        child: _exitButton(l),
                       ),
                   ],
                 ),

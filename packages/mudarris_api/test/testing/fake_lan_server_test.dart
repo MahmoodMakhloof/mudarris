@@ -235,6 +235,30 @@ void main() {
     expect(r.headers['retry-after'], '${body['retryAfter']}');
   });
 
+  test('/exam takes the session in ?s= and serves the page', () async {
+    final s = await session();
+    final r = await http.get(lan.base.resolve('/exam?s=$s'));
+    expect(r.statusCode, 200);
+    expect(r.headers['content-type'], contains('text/html'));
+    expect(r.body, contains('data-session="$s"'));
+    // The page itself checks the token; a missing one is still the page.
+    expect((await http.get(lan.base.resolve('/exam'))).statusCode, 200);
+  });
+
+  test('/done serves a small page with the reason', () async {
+    for (final reason in ['submitted', 'timed_out', 'blocked', 'ended']) {
+      final r = await http.get(lan.base.resolve('/done?s=abc&reason=$reason'));
+      expect(r.statusCode, 200);
+      expect(r.headers['content-type'], contains('text/html'));
+      expect(r.body, contains('data-reason="$reason"'));
+    }
+    // Anything else is not echoed.
+    final odd = await http.get(lan.base.resolve('/done?reason=%3Cscript%3E'));
+    expect(odd.statusCode, 200);
+    expect(odd.body, isNot(contains('<script>')));
+    expect(odd.body, contains('data-reason="ended"'));
+  });
+
   test('beacon goes to the configured UDP port', () async {
     final rx = await RawDatagramSocket.bind(InternetAddress.loopbackIPv4, 0);
     final l2 = await FakeLanServer.start(

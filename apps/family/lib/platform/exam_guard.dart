@@ -20,6 +20,13 @@ class ExamGuard {
   /// The exam lost focus (notification shade, a floating app) or got it back.
   void Function(bool hasFocus)? onFocus;
 
+  /// Stops listening to the platform (the kiosk is closed).
+  void dispose() {
+    _channel.setMethodCallHandler(null);
+    onMultiWindow = null;
+    onFocus = null;
+  }
+
   Future<void> _onCall(MethodCall call) async {
     switch (call.method) {
       case 'multiWindow':

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -14,6 +15,7 @@ class GuardChannel {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
           calls.add(call.method);
+          await gates[call.method]?.future;
           return switch (call.method) {
             'isLocked' => locked,
             'isInMultiWindow' => false,
@@ -24,6 +26,9 @@ class GuardChannel {
   static const channel = MethodChannel('online.mudarris.family/exam_guard');
   final List<String> calls = [];
   bool locked = true;
+
+  /// A call to this method waits until its completer completes.
+  final Map<String, Completer<void>> gates = {};
 
   /// The platform tells Dart something (focus / multiWindow).
   Future<void> platformCall(String method, Object? args) async {
@@ -151,12 +156,19 @@ class FakeWebPlatform extends WebViewPlatform {
 class PresenceClient extends http.BaseClient {
   final List<({String method, Uri url, String body})> log = [];
   int status = 200;
+
+  /// Every request fails like an unreachable server.
+  bool down = false;
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     final body = request is http.Request ? request.body : '';
     log.add((method: request.method, url: request.url, body: body));
+    if (down) throw const SocketException('unreachable');
     return http.StreamedResponse(Stream.value(const <int>[]), status);
   }
+
+  /// Reachability checks (`GET /api/lan-proof`).
+  int get pings => log.where((r) => r.url.path == '/api/lan-proof').length;
 
   List<String> get events => [
     for (final r in log)

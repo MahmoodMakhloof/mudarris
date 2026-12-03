@@ -124,6 +124,7 @@ class FakeLanServer {
       }
       if (req.method == 'POST' && p == '/auth') return await _auth(req);
       if (req.method == 'GET' && p == '/exam') return _exam(req);
+      if (req.method == 'GET' && p == '/done') return _done(req);
       if (req.method == 'POST' && p == '/api/presence') {
         return await _presence(req);
       }
@@ -279,14 +280,39 @@ class FakeLanServer {
     return _json(req, 200, {'session': token, 'examUrl': '/exam?s=$token'});
   }
 
-  Future<void> _exam(HttpRequest req) async {
+  Future<void> _html(HttpRequest req, String body) async {
     req.response
       ..statusCode = 200
       ..headers.contentType = ContentType.html
-      ..write(
-        '<!doctype html><html lang="ar" dir="rtl"><body>exam</body></html>',
-      );
+      ..write(body);
     await req.response.close();
+  }
+
+  /// `/exam?s=<token>`: the page takes the token from the address itself
+  /// (the real page then stores it and strips it from the history).
+  Future<void> _exam(HttpRequest req) {
+    final s = (req.uri.queryParameters['s'] ?? '').replaceAll(
+      RegExp(r'[^A-Za-z0-9_-]'),
+      '',
+    );
+    return _html(
+      req,
+      '<!doctype html><html lang="ar" dir="rtl"><body data-session="$s">'
+      'exam</body></html>',
+    );
+  }
+
+  /// `/done?s=<token>&reason=submitted|timed_out|blocked|ended`: where the
+  /// real page navigates once the attempt is final.
+  Future<void> _done(HttpRequest req) {
+    const reasons = {'submitted', 'timed_out', 'blocked', 'ended'};
+    final r = req.uri.queryParameters['reason'] ?? '';
+    final reason = reasons.contains(r) ? r : 'ended';
+    return _html(
+      req,
+      '<!doctype html><html lang="ar" dir="rtl"><body data-reason="$reason">'
+      'done</body></html>',
+    );
   }
 
   /// The session token of a student route: `?s=`, `?t=` or a Bearer header.

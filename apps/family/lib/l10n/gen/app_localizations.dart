@@ -361,6 +361,42 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'مش قادرين نفتح الامتحان. اتأكد إنك على شبكة المدرس وجرّب تاني.'**
   String get kioskError;
+
+  /// No description provided for @kioskExit.
+  ///
+  /// In ar, this message translates to:
+  /// **'خروج'**
+  String get kioskExit;
+
+  /// No description provided for @kioskDoneSubmitted.
+  ///
+  /// In ar, this message translates to:
+  /// **'تم تسليم الامتحان'**
+  String get kioskDoneSubmitted;
+
+  /// No description provided for @kioskDoneTimedOut.
+  ///
+  /// In ar, this message translates to:
+  /// **'انتهى وقت الامتحان'**
+  String get kioskDoneTimedOut;
+
+  /// No description provided for @kioskDoneBlocked.
+  ///
+  /// In ar, this message translates to:
+  /// **'المدرس أوقفك عن الامتحان'**
+  String get kioskDoneBlocked;
+
+  /// No description provided for @kioskDoneEnded.
+  ///
+  /// In ar, this message translates to:
+  /// **'المدرس أنهى الامتحان'**
+  String get kioskDoneEnded;
+
+  /// No description provided for @kioskDoneGeneric.
+  ///
+  /// In ar, this message translates to:
+  /// **'خلص الامتحان'**
+  String get kioskDoneGeneric;
 }
 
 class _AppLocalizationsDelegate

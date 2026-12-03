@@ -153,4 +153,22 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get kioskError =>
       'Could not open the exam. Check you are on the teacher\'s network and try again.';
+
+  @override
+  String get kioskExit => 'Exit';
+
+  @override
+  String get kioskDoneSubmitted => 'Exam submitted';
+
+  @override
+  String get kioskDoneTimedOut => 'Time is up';
+
+  @override
+  String get kioskDoneBlocked => 'The teacher stopped you from the exam';
+
+  @override
+  String get kioskDoneEnded => 'The teacher ended the exam';
+
+  @override
+  String get kioskDoneGeneric => 'The exam is over';
 }
