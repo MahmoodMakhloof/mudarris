@@ -229,6 +229,12 @@ void main() {
       expect(_login(a, n, ''), isFalse);
     });
 
+    test('an uppercase-hex response is accepted', () {
+      final a = _auth(_Clock());
+      final n = a.issueChallenge();
+      expect(_login(a, n, _resp(a, n).toUpperCase()), isTrue);
+    });
+
     test('at most 200 outstanding nonces: the oldest is evicted', () {
       final c = _Clock();
       final a = _auth(c);

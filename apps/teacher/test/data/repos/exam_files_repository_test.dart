@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -332,6 +333,18 @@ void main() {
         );
       },
     );
+
+    test('a raw SocketException is a NetworkException too', () async {
+      final f = fileBody('questions', [_question(_q1, 1)]);
+      await putExam(db, questionsHash: f.hash);
+      remote.fileHash = f.hash;
+      await expectLater(
+        repo(
+          handler: (_) => throw const SocketException('unreachable'),
+        ).questions(_exam),
+        throwsA(isA<NetworkException>()),
+      );
+    });
 
     test(
       'a body that is not UTF-8 is an integrity error, not a FormatException',

@@ -48,7 +48,9 @@ bool readyToApprove(ExamResultRow r) =>
     r.status != ResultStatus.inProgress &&
     r.essaysGraded == r.essaysTotal &&
     r.essayState != EssayState.approved &&
-    r.approvedAt == null;
+    // The server never clears approved_at, so it only tells "approved" apart
+    // for results without essays; with essays `essayState` decides.
+    (r.essaysTotal > 0 || r.approvedAt == null);
 
 /// Student names by id from the students feed (a missing student is `طالب محذوف`).
 Map<String, String> studentNames(List<StudentEntry> list) => {

@@ -686,6 +686,39 @@ void _followUps() {
       );
     });
 
+    test(
+      'an essay result re-opened after an earlier approval is ready again',
+      () {
+        // The server never clears approved_at; essayState decides for essays.
+        expect(
+          readyToApprove(
+            row(
+              source: 'online',
+              total: '10.00',
+              essaysTotal: 2,
+              essaysGraded: 2,
+              essayState: 'pending',
+              approvedAt: '2026-12-01T10:00:00.000Z',
+            ),
+          ),
+          isTrue,
+        );
+        expect(
+          readyToApprove(
+            row(
+              source: 'online',
+              total: '10.00',
+              essaysTotal: 2,
+              essaysGraded: 2,
+              essayState: 'approved',
+              approvedAt: '2026-12-01T10:00:00.000Z',
+            ),
+          ),
+          isFalse,
+        );
+      },
+    );
+
     test('a result still in progress is not ready', () {
       expect(
         readyToApprove(

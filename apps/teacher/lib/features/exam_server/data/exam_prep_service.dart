@@ -137,7 +137,8 @@ class ExamPrepService {
       if (e != null) sets[ExamFileSet.essays] = e;
     }
 
-    final skipped = await _skipped(examId);
+    // Start over: an image the server lacked last time may be uploaded now.
+    final skipped = <String>{};
     for (final entry in sets.entries) {
       final have = await _haveImages(examId);
       final want = entry.value.imageIds
@@ -150,7 +151,13 @@ class ExamPrepService {
         skipped.addAll(gone);
       }
     }
-    if (skipped.isNotEmpty) {
+    if (skipped.isEmpty) {
+      await _db.delete(
+        LocalTables.localPrefs,
+        where: 'key = ?',
+        whereArgs: [_skippedKey(examId)],
+      );
+    } else {
       await _db.insert(LocalTables.localPrefs, {
         'key': _skippedKey(examId),
         'value': jsonEncode(skipped.toList()..sort()),

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -292,6 +293,8 @@ class ExamFilesRepository implements ExamFilesAccess {
     } on TimeoutException {
       throw NetworkException('timeout', isTimeout: true);
     } on http.ClientException catch (e) {
+      throw NetworkException(e.message);
+    } on SocketException catch (e) {
       throw NetworkException(e.message);
     } on FormatException {
       throw const ExamFileIntegrityError('bad file url');

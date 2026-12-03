@@ -117,7 +117,7 @@ class LanAuth {
         nonce: nonce,
         deviceId: deviceId,
       );
-      return constantTimeEquals(expected, response);
+      return constantTimeEquals(expected, response.toLowerCase());
     } on FormatException {
       return false;
     }
