@@ -2,6 +2,7 @@ import 'package:mudarris_api/mudarris_api.dart';
 
 import '../../core/teacher_copy.dart';
 import '../money/money_labels.dart';
+import 'templates_repository.dart';
 
 /// The variables a template may use, brace included.
 const kVarStudent = '{اسم_الطالب}';
@@ -89,6 +90,10 @@ Map<String, String> templateValues({
   kVarScore: score ?? '',
 };
 
+/// Shown when a message addressed to the parent has no usable guardian number.
+const kGuardianPhoneMissingAr =
+    'رقم ولي الأمر مش متسجّل أو غلط — عدّله من صفحة الطالب';
+
 /// Who a message goes to: [phone] is the canonical mobile as WhatsApp wants it
 /// (`20` + the number without its leading 0).
 class WaRecipient {
@@ -98,13 +103,32 @@ class WaRecipient {
   final bool isGuardian;
 }
 
-/// The guardian's number, else the student's, each through the canonical
-/// Egyptian normaliser; null when neither is valid.
-WaRecipient? whatsAppRecipient(StudentRow student) {
-  final parent = canonicalPhone(student.parentPhone);
+/// Whether a template's text speaks to the parent. The seeded kinds (payment
+/// reminder, absence notice, exam result) always do, whatever the teacher
+/// edited them into; a custom template does when its text uses
+/// `{اسم_ولي_الأمر}`. Fail-safe: only a custom text without that variable is
+/// treated as not parent-addressed.
+bool isParentAddressed(TemplateKind kind, String body) =>
+    kind != TemplateKind.custom || body.contains(kVarGuardian);
+
+/// The guardian's number through the canonical Egyptian normaliser.
+///
+/// - A valid guardian number always wins.
+/// - A guardian number that is present but invalid gives null; it is never
+///   rerouted to the student.
+/// - Only a blank guardian number may fall back to the student's own number,
+///   and never for a [parentAddressed] text.
+WaRecipient? whatsAppRecipient(
+  StudentRow student, {
+  bool parentAddressed = true,
+}) {
+  final raw = student.parentPhone;
+  final parent = canonicalPhone(raw);
   if (parent != null) {
     return WaRecipient('20${parent.substring(1)}', isGuardian: true);
   }
+  if (raw != null && raw.trim().isNotEmpty) return null;
+  if (parentAddressed) return null;
   final own = canonicalPhone(student.phone);
   if (own != null) {
     return WaRecipient('20${own.substring(1)}', isGuardian: false);

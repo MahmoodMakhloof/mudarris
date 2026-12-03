@@ -153,6 +153,7 @@ class _HomeBody extends StatelessWidget {
           key: const Key('tile:unpaid'),
           title: 'فواتير غير مدفوعة',
           count: s.unpaidCount,
+          failed: s.loadFailed,
           icon: Icons.money_off_outlined,
           onTap: () => onOpen(kHomeUnpaidRoute),
         ),
@@ -161,6 +162,7 @@ class _HomeBody extends StatelessWidget {
           key: const Key('tile:conflicts'),
           title: 'تعارضات الدفع',
           count: s.openConflicts,
+          failed: s.loadFailed,
           icon: Icons.sync_problem_outlined,
           onTap: () => onOpen(kConflictsRoute),
         ),
@@ -169,6 +171,7 @@ class _HomeBody extends StatelessWidget {
           key: const Key('tile:registrations'),
           title: 'طلبات تسجيل جديدة',
           count: s.pendingRegistrations,
+          failed: s.loadFailed,
           icon: Icons.how_to_reg_outlined,
           onTap: () => onOpen(kRegistrationsRoute),
         ),
@@ -177,6 +180,7 @@ class _HomeBody extends StatelessWidget {
           key: const Key('tile:attendance'),
           title: 'حصص لم يُسجَّل حضورها',
           count: s.missingAttendance,
+          failed: s.loadFailed,
           icon: Icons.fact_check_outlined,
           onTap: () => onOpen(kHomeAttendanceRoute),
         ),
@@ -184,6 +188,25 @@ class _HomeBody extends StatelessWidget {
     return ListView(
       padding: const EdgeInsetsDirectional.all(MdSpace.s4),
       children: [
+        if (s.loadFailed) ...[
+          Row(
+            key: const Key('homeLoadError'),
+            children: [
+              Expanded(
+                child: Text(
+                  'تعذّر تحميل بعض الأرقام.',
+                  style: MdType.body.copyWith(color: c.warn),
+                ),
+              ),
+              TextButton(
+                key: const Key('retryHome'),
+                onPressed: () => context.read<HomeCubit>().retry(),
+                child: const Text('إعادة المحاولة'),
+              ),
+            ],
+          ),
+          const SizedBox(height: MdSpace.s2),
+        ],
         if (s.showCollected)
           GestureDetector(
             key: const Key('hero:collected'),
@@ -259,12 +282,14 @@ class _Tile extends StatelessWidget {
     super.key,
     required this.title,
     required this.count,
+    this.failed = false,
     required this.icon,
     required this.onTap,
   });
 
   final String title;
   final int? count;
+  final bool failed;
   final IconData icon;
   final VoidCallback onTap;
 
@@ -273,7 +298,7 @@ class _Tile extends StatelessWidget {
     title: title,
     leading: Icon(icon, color: MdColors.of(context).textMuted),
     trailing: MdPill(
-      label: count == null ? '…' : '$count',
+      label: count == null ? (failed ? '—' : '…') : '$count',
       tone: (count ?? 0) == 0 ? MdPillTone.neutral : MdPillTone.warn,
     ),
     onTap: onTap,

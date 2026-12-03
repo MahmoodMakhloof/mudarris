@@ -96,6 +96,7 @@ class FakeMoneyAccess implements MoneyAccess {
   void notify() => _changes.add(null);
   Object? collectError;
   Object? invoicesError;
+  bool conflictsError = false;
   final _changes = StreamController<void>.broadcast(sync: true);
 
   @override
@@ -225,6 +226,7 @@ class FakeMoneyAccess implements MoneyAccess {
 
   @override
   Stream<List<MoneyConflictRow>> watchConflicts() async* {
+    if (conflictsError) throw StateError('conflicts feed failed');
     yield [...conflicts];
     await for (final _ in _changes.stream) {
       yield [...conflicts];

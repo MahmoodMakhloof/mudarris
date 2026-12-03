@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mudarris_api/mudarris_api.dart';
+import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_teacher/app/app.dart';
 import 'package:mudarris_teacher/app/router.dart';
 import 'package:mudarris_teacher/core/teacher_copy.dart';
@@ -129,10 +132,96 @@ void main() {
       tester,
     ) async {
       await pumpSheet(tester, student: _student(parentPhone: '12345'));
-      expect(find.text(kInvalidPhoneAr), findsOneWidget);
+      expect(find.text(kGuardianPhoneMissingAr), findsOneWidget);
       await tester.tap(find.byKey(const Key('sendWhatsapp')));
       await tester.pumpAndSettle();
       expect(launched, isEmpty);
+    });
+
+    testWidgets('payment reminder, blank guardian phone: error, no link', (
+      tester,
+    ) async {
+      await pumpSheet(
+        tester,
+        student: _student(phone: '01112345678'),
+        send: const SendContext(kind: TemplateKind.paymentReminder),
+      );
+      expect(find.text(kGuardianPhoneMissingAr), findsOneWidget);
+      expect(find.byKey(const Key('fallbackWarning')), findsNothing);
+      final btn = tester.widget<MdButton>(
+        find.byKey(const Key('sendWhatsapp')),
+      );
+      expect(btn.onPressed, isNull);
+      expect(launched, isEmpty);
+    });
+
+    testWidgets('invalid guardian phone never reroutes to the student', (
+      tester,
+    ) async {
+      templates.items.add(
+        const WhatsAppTemplate(
+          id: 'c9',
+          kind: TemplateKind.custom,
+          title: 'تهنئة',
+          body: 'مبروك {اسم_الطالب}',
+        ),
+      );
+      await pumpSheet(
+        tester,
+        student: _student(parentPhone: '123', phone: '01112345678'),
+        send: const SendContext(kind: TemplateKind.custom),
+      );
+      expect(launched, isEmpty);
+      final btn = tester.widget<MdButton>(
+        find.byKey(const Key('sendWhatsapp')),
+      );
+      expect(btn.onPressed, isNull);
+    });
+
+    testWidgets('a custom text falls back to the student with a warning', (
+      tester,
+    ) async {
+      templates.items.add(
+        const WhatsAppTemplate(
+          id: 'c9',
+          kind: TemplateKind.custom,
+          title: 'تهنئة',
+          body: 'مبروك {اسم_الطالب}',
+        ),
+      );
+      await pumpSheet(
+        tester,
+        student: _student(phone: '01112345678'),
+        send: const SendContext(kind: TemplateKind.custom),
+      );
+      expect(find.byKey(const Key('fallbackWarning')), findsOneWidget);
+      expect(find.textContaining('منى سعيد'), findsWidgets);
+      await tester.tap(find.byKey(const Key('sendWhatsapp')));
+      await tester.pumpAndSettle();
+      expect(launched.single.path, '/201112345678');
+      // Picking a parent-addressed template removes the fallback.
+    });
+
+    testWidgets('switching to a parent-addressed chip drops the fallback', (
+      tester,
+    ) async {
+      templates.items.add(
+        const WhatsAppTemplate(
+          id: 'c9',
+          kind: TemplateKind.custom,
+          title: 'تهنئة',
+          body: 'مبروك {اسم_الطالب}',
+        ),
+      );
+      await pumpSheet(
+        tester,
+        student: _student(phone: '01112345678'),
+        send: const SendContext(kind: TemplateKind.custom),
+      );
+      await tester.tap(find.byKey(const Key('template:default-absence')));
+      await tester.pumpAndSettle();
+      expect(find.text(kGuardianPhoneMissingAr), findsOneWidget);
+      expect(find.byKey(const Key('fallbackWarning')), findsNothing);
     });
 
     testWidgets('the send button is hidden without send_whatsapp', (
@@ -149,6 +238,82 @@ void main() {
       await tester.tap(find.byKey(const Key('sendWhatsapp')));
       await tester.pumpAndSettle();
       expect(find.text(kWhatsAppOpenFailedAr), findsOneWidget);
+    });
+  });
+
+  group('SendSheet loading', () {
+    testWidgets('a failing template load shows an error and retries', (
+      tester,
+    ) async {
+      final flaky = _FlakyTemplates(templates)..failures = 1;
+      tallScreen(tester);
+      await tester.pumpWidget(
+        wrapApp(
+          FakeAuthCubit(readyAs('owner')),
+          SendSheet(
+            templates: flaky,
+            student: _student(parentPhone: '01012345678'),
+            copy: _copy(),
+            canSend: true,
+            launch: launch,
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('templatesError')), findsOneWidget);
+      expect(find.text('مفيش قوالب'), findsNothing);
+      await tester.tap(find.byKey(const Key('retryTemplates')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('templatesError')), findsNothing);
+      expect(find.byKey(const Key('messageText')), findsOneWidget);
+    });
+  });
+
+  group('showSendSheet', () {
+    testWidgets('data that never arrives times out with a message', (
+      tester,
+    ) async {
+      tallScreen(tester);
+      final students = FakeStudentsAccess([
+        studentEntry(_s1, parentPhone: '01012345678'),
+      ]);
+      final sync = FakeSyncAccess()
+        ..templates = templates
+        ..students = students
+        ..profile = _SilentProfile();
+      late BuildContext inner;
+      await tester.pumpWidget(
+        wrapApp(
+          FakeAuthCubit(readyAs('owner')),
+          AppServices(
+            sync: sync,
+            recovery: null,
+            child: Builder(
+              builder: (c) {
+                inner = c;
+                return Scaffold(
+                  body: TextButton(
+                    key: const Key('open'),
+                    onPressed: () => showSendSheet(
+                      inner,
+                      canSend: true,
+                      studentId: _s1,
+                      loadTimeout: const Duration(milliseconds: 50),
+                    ),
+                    child: const Text('go'),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('open')));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump();
+      expect(find.text(kSendSheetFailedAr), findsOneWidget);
+      expect(find.byKey(const Key('messageText')), findsNothing);
     });
   });
 
@@ -360,4 +525,31 @@ void main() {
       expect(find.byKey(key), findsNothing);
     });
   });
+}
+
+class _FlakyTemplates extends FakeTemplatesAccess {
+  _FlakyTemplates(FakeTemplatesAccess base) {
+    items
+      ..clear()
+      ..addAll(base.items);
+  }
+
+  int failures = 0;
+
+  @override
+  Future<List<WhatsAppTemplate>> list() async {
+    if (failures > 0) {
+      failures--;
+      throw StateError('db');
+    }
+    return super.list();
+  }
+}
+
+class _SilentProfile extends FakeProfileAccess {
+  _SilentProfile() : super(profileJson());
+
+  @override
+  Stream<TeacherProfileRow?> watch() =>
+      StreamController<TeacherProfileRow?>().stream;
 }

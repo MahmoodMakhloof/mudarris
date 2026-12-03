@@ -117,7 +117,13 @@ class TemplatesRepository implements TemplatesAccess {
 
   /// Idempotent: guarded by a `local_prefs` flag (so a deliberately removed row
   /// never returns) and `INSERT OR IGNORE` on the fixed default ids.
-  Future<void> _ensureSeeded() => _seeding ??= _db.transaction((tx) async {
+  Future<void> _ensureSeeded() => _seeding ??= _seed().catchError((Object e) {
+    // A failed seeding is not cached: the next call tries again.
+    _seeding = null;
+    throw e;
+  });
+
+  Future<void> _seed() => _db.transaction((tx) async {
     final flag = await tx.query(
       LocalTables.localPrefs,
       where: 'key = ?',

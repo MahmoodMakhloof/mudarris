@@ -123,6 +123,34 @@ void main() {
     expect(find.byType(MdEmptyState), findsNothing);
   });
 
+  testWidgets('a failed feed shows an error with retry, not "…" forever', (
+    tester,
+  ) async {
+    tallScreen(tester);
+    final money = FakeMoneyAccess(initial: [])..conflictsError = true;
+    await tester.pumpWidget(
+      wrapApp(
+        FakeAuthCubit(readyAs('owner', const [])),
+        HomePage(
+          groups: FakeGroupsAccess([]),
+          money: money,
+          attendance: FakeAttendanceAccess(),
+          registrations: FakeRegistrationsAccess([]),
+          profile: FakeProfileAccess(profileJson()),
+          now: () => DateTime.utc(2026, 12, 4, 23, 30),
+          onOpen: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('homeLoadError')), findsOneWidget);
+    expect(find.text('…'), findsNothing);
+    money.conflictsError = false;
+    await tester.tap(find.byKey(const Key('retryHome')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('homeLoadError')), findsNothing);
+  });
+
   testWidgets('updates live when a feed syncs', (tester) async {
     await pump(tester, 'owner', const []);
     expect(find.text('120 ج.م'), findsOneWidget);

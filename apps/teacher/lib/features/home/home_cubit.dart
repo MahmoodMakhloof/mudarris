@@ -33,7 +33,11 @@ class HomeState {
     this.showConflicts = false,
     this.showRegistrations = false,
     this.showAttendance = false,
+    this.loadFailed = false,
   });
+
+  /// A feed errored; the figures that depend on it stay null.
+  final bool loadFailed;
 
   /// The user may see this figure. With a null value it is still loading (a
   /// placeholder keeps the layout still); without it the tile is not built.
@@ -215,7 +219,32 @@ class HomeCubit extends Cubit<HomeState> {
   }
 
   void _listen<T>(Stream<T> s, void Function(T) onData) {
-    _subs.add(s.listen(onData, onError: (Object _) {}));
+    _subs.add(s.listen(onData, onError: _fail));
+  }
+
+  bool _failed = false;
+
+  void _fail(Object _) {
+    _failed = true;
+    _publish();
+  }
+
+  /// Starts over after a feed error.
+  Future<void> retry() async {
+    _failed = false;
+    [..._subs, ..._dayScoped, ..._sessionSubs].forEach(_cancel);
+    _subs.clear();
+    _dayScoped.clear();
+    _sessionSubs.clear();
+    _sessionKey = '';
+    _groupsLoaded = false;
+    _sessionRows.clear();
+    _overdue = null;
+    _unpaid = null;
+    _conflicts = null;
+    _registrationCount = null;
+    _collected = null;
+    await _start();
   }
 
   /// The subscriptions that depend on today's date.
@@ -234,7 +263,7 @@ class HomeCubit extends Cubit<HomeState> {
           }
           _collected = sum;
           _publish();
-        }, onError: (Object _) {}),
+        }, onError: _fail),
       );
     }
     _watchSessions();
@@ -265,7 +294,7 @@ class HomeCubit extends Cubit<HomeState> {
         _attendance.watchSession(g.id, _today!).listen((rows) {
           _sessionRows[g.id] = rows.length;
           _publish();
-        }, onError: (Object _) {}),
+        }, onError: _fail),
       );
     }
   }
@@ -312,6 +341,7 @@ class HomeCubit extends Cubit<HomeState> {
         showConflicts: _seeMoney,
         showRegistrations: _seeStudents,
         showAttendance: _seeAttendance,
+        loadFailed: _failed,
         overdueCount: _seeInvoices ? _overdue : null,
         collectedThisMonth: _seeMoney ? _collected : null,
         unpaidCount: _seeInvoices ? _unpaid : null,

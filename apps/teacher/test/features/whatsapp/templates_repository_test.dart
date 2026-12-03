@@ -34,6 +34,18 @@ void main() {
     expect(await db.query(LocalTables.whatsappTemplates), hasLength(3));
   });
 
+  test('a failed seeding is not cached: the next call seeds', () async {
+    await db.execute(
+      'ALTER TABLE ${LocalTables.whatsappTemplates} RENAME TO wa_tmp',
+    );
+    await expectLater(repo.list(), throwsA(anything));
+    await db.execute(
+      'ALTER TABLE wa_tmp RENAME TO ${LocalTables.whatsappTemplates}',
+    );
+    expect((await repo.list()).length, 3);
+    expect(await db.query(LocalTables.whatsappTemplates), hasLength(3));
+  });
+
   test(
     'a deleted custom template is gone; defaults cannot be deleted',
     () async {

@@ -9,6 +9,7 @@ import 'template_vars.dart';
 import 'templates_repository.dart';
 
 const kWhatsAppOpenFailedAr = 'تعذّر فتح واتساب. اتأكد إنه متسطّب.';
+const kSendSheetFailedAr = 'تعذّر فتح شاشة الإرسال. حاول مرة أخرى.';
 
 /// What the send sheet knows about one message beyond the student.
 class SendContext {
@@ -41,6 +42,7 @@ Future<void> showSendSheet(
   required String studentId,
   SendContext send = const SendContext(),
   LinkLauncher? launch,
+  Duration loadTimeout = const Duration(seconds: 10),
 }) async {
   if (!canSend) return;
   final sync = AppServices.of(context).sync;
@@ -50,14 +52,17 @@ Future<void> showSendSheet(
   final messenger = ScaffoldMessenger.maybeOf(context);
   if (templates == null || students == null || profile == null) return;
   try {
-    final entry = await students.watchOne(studentId).first;
-    final row = await profile.watch().firstWhere((r) => r != null);
+    final entry = await students.watchOne(studentId).first.timeout(loadTimeout);
+    final row = await profile
+        .watch()
+        .firstWhere((r) => r != null)
+        .timeout(loadTimeout);
     if (entry == null || !context.mounted) return;
     var groupName = send.groupName;
     final groupId = entry.student.groupId;
     final groups = sync?.groups;
     if (groupName == null && groupId != null && groups != null) {
-      final all = await groups.watchAll().first;
+      final all = await groups.watchAll().first.timeout(loadTimeout);
       for (final g in all) {
         if (g.group.id == groupId) groupName = g.group.name;
       }
@@ -88,9 +93,7 @@ Future<void> showSendSheet(
       ),
     );
   } on Object {
-    messenger?.showSnackBar(
-      const SnackBar(content: Text('تعذّر فتح شاشة الإرسال. حاول مرة أخرى.')),
-    );
+    messenger?.showSnackBar(const SnackBar(content: Text(kSendSheetFailedAr)));
   }
 }
 
@@ -140,7 +143,23 @@ class _SendSheetState extends State<SendSheet> {
     examName: widget.context.examName,
     score: widget.context.score,
   );
-  late final WaRecipient? _recipient = whatsAppRecipient(widget.student);
+  bool _loadFailed = false;
+
+  WhatsAppTemplate? get _template {
+    for (final t in _list ?? const <WhatsAppTemplate>[]) {
+      if (t.id == _selected) return t;
+    }
+    return null;
+  }
+
+  /// Before a template is chosen the text is treated as parent-addressed.
+  bool get _parentAddressed {
+    final t = _template;
+    return t == null || isParentAddressed(t.kind, t.body);
+  }
+
+  WaRecipient? get _recipient =>
+      whatsAppRecipient(widget.student, parentAddressed: _parentAddressed);
 
   @override
   void initState() {
@@ -155,6 +174,7 @@ class _SendSheetState extends State<SendSheet> {
   }
 
   Future<void> _load() async {
+    _loadFailed = false;
     try {
       final list = await widget.templates.list();
       if (!mounted) return;
@@ -164,7 +184,12 @@ class _SendSheetState extends State<SendSheet> {
         if (list.isNotEmpty) _pick(first.isEmpty ? list.first : first.first);
       });
     } on Object {
-      if (mounted) setState(() => _list = const []);
+      if (mounted) {
+        setState(() {
+          _list = const [];
+          _loadFailed = true;
+        });
+      }
     }
   }
 
@@ -177,7 +202,11 @@ class _SendSheetState extends State<SendSheet> {
     final text = _text.text.trim();
     final uri = whatsAppUri(_recipient, text);
     if (uri == null) {
-      setState(() => _error = kInvalidPhoneAr);
+      setState(
+        () => _error = _parentAddressed
+            ? kGuardianPhoneMissingAr
+            : kInvalidPhoneAr,
+      );
       return;
     }
     setState(() {
@@ -206,7 +235,10 @@ class _SendSheetState extends State<SendSheet> {
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
     final list = _list;
-    final error = _recipient == null ? kInvalidPhoneAr : _error;
+    final recipient = _recipient;
+    final error = recipient == null
+        ? (_parentAddressed ? kGuardianPhoneMissingAr : kInvalidPhoneAr)
+        : _error;
     return Material(
       color: c.surfaceRaised,
       borderRadius: const BorderRadius.vertical(
@@ -230,14 +262,45 @@ class _SendSheetState extends State<SendSheet> {
               ),
               const SizedBox(height: MdSpace.s2),
               Text(
-                _recipient == null
+                recipient == null
                     ? widget.student.name
-                    : '${widget.student.name} · ${_recipient.isGuardian ? 'ولي الأمر' : 'الطالب'}',
+                    : '${widget.student.name} · ${recipient.isGuardian ? 'ولي الأمر' : 'الطالب'}',
                 style: MdType.body.copyWith(color: c.textMuted),
               ),
+              if (recipient != null && !recipient.isGuardian) ...[
+                const SizedBox(height: MdSpace.s2),
+                Container(
+                  key: const Key('fallbackWarning'),
+                  padding: const EdgeInsetsDirectional.all(MdSpace.s3),
+                  decoration: BoxDecoration(
+                    color: c.surface,
+                    border: Border.all(color: c.warn),
+                    borderRadius: BorderRadius.circular(MdRadius.md),
+                  ),
+                  child: Text(
+                    'تنبيه: رقم ولي الأمر مش متسجّل، فالرسالة هتتبعت لرقم '
+                    'الطالب نفسه (${widget.student.name}). اتأكد إنها مناسبة له.',
+                    style: MdType.bodyStrong.copyWith(color: c.warn),
+                  ),
+                ),
+              ],
               const SizedBox(height: MdSpace.s4),
               if (list == null)
                 const Center(child: CircularProgressIndicator())
+              else if (_loadFailed)
+                Column(
+                  key: const Key('templatesError'),
+                  children: [
+                    const MdEmptyState(title: 'تعذّر تحميل القوالب'),
+                    const SizedBox(height: MdSpace.s2),
+                    MdButton(
+                      key: const Key('retryTemplates'),
+                      label: 'إعادة المحاولة',
+                      kind: MdButtonKind.secondary,
+                      onPressed: _load,
+                    ),
+                  ],
+                )
               else if (list.isEmpty)
                 const MdEmptyState(title: 'مفيش قوالب')
               else ...[
@@ -285,7 +348,7 @@ class _SendSheetState extends State<SendSheet> {
                   expand: true,
                   loading: _busy,
                   onPressed:
-                      _recipient == null || _text.text.trim().isEmpty || _busy
+                      recipient == null || _text.text.trim().isEmpty || _busy
                       ? null
                       : _send,
                 ),

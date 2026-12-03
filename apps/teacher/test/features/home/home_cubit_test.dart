@@ -418,6 +418,31 @@ void main() {
       await pumpEventQueue();
       await cubit.close();
       await pumpEventQueue();
+      expect(cubit.isClosed, isTrue);
+    });
+  });
+
+  group('stream errors', () {
+    test('a failing feed is flagged, and retry recovers', () async {
+      final money = FakeMoneyAccess()..conflictsError = true;
+      final cubit = HomeCubit(
+        permissions: _perms('owner', const []),
+        groups: FakeGroupsAccess([]),
+        money: money,
+        attendance: FakeAttendanceAccess(),
+        registrations: FakeRegistrationsAccess(),
+        profile: FakeProfileAccess(profileJson()),
+        now: () => _sat18Cairo,
+      );
+      await pumpEventQueue();
+      expect(cubit.state.loadFailed, isTrue);
+      expect(cubit.state.openConflicts, isNull);
+      money.conflictsError = false;
+      await cubit.retry();
+      await pumpEventQueue();
+      expect(cubit.state.loadFailed, isFalse);
+      expect(cubit.state.openConflicts, 0);
+      await cubit.close();
     });
   });
 }

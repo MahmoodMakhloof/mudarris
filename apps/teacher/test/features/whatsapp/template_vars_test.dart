@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_teacher/core/teacher_copy.dart';
 import 'package:mudarris_teacher/features/whatsapp/template_vars.dart';
+import 'package:mudarris_teacher/features/whatsapp/templates_repository.dart';
 
 import '../../support/fake_profile.dart';
 import '../../support/fake_students.dart';
@@ -127,12 +128,61 @@ void main() {
       expect(r.phone, '201012345678');
     });
 
-    test('without a valid guardian phone the student phone is used', () {
-      final r = whatsAppRecipient(
-        _student(parentPhone: '123', phone: '01112345678'),
-      )!;
-      expect(r.phone, '201112345678');
-      expect(r.isGuardian, isFalse);
+    test('a parent-addressed text never falls back to the student phone', () {
+      // Blank guardian phone.
+      expect(
+        whatsAppRecipient(_student(phone: '01112345678')),
+        isNull,
+        reason: 'default is parent-addressed',
+      );
+      expect(
+        whatsAppRecipient(
+          _student(phone: '01112345678'),
+          parentAddressed: true,
+        ),
+        isNull,
+      );
+      // Present but invalid guardian phone: never rerouted, whatever the text.
+      for (final addressed in [true, false]) {
+        expect(
+          whatsAppRecipient(
+            _student(parentPhone: '123', phone: '01112345678'),
+            parentAddressed: addressed,
+          ),
+          isNull,
+          reason: 'invalid guardian phone, parentAddressed=$addressed',
+        );
+      }
+    });
+
+    test(
+      'other texts fall back to the student phone only if guardian blank',
+      () {
+        final r = whatsAppRecipient(
+          _student(parentPhone: '  ', phone: '01112345678'),
+          parentAddressed: false,
+        )!;
+        expect(r.phone, '201112345678');
+        expect(r.isGuardian, isFalse);
+      },
+    );
+
+    test('which templates are parent-addressed', () {
+      for (final k in [
+        TemplateKind.paymentReminder,
+        TemplateKind.absence,
+        TemplateKind.examResult,
+      ]) {
+        expect(isParentAddressed(k, 'نص بدون متغيرات'), isTrue, reason: '$k');
+      }
+      expect(
+        isParentAddressed(TemplateKind.custom, 'مبروك {اسم_الطالب}'),
+        isFalse,
+      );
+      expect(
+        isParentAddressed(TemplateKind.custom, 'يا {اسم_ولي_الأمر} شكرا'),
+        isTrue,
+      );
     });
 
     test('no valid phone: no recipient and no link', () {
@@ -140,6 +190,24 @@ void main() {
       expect(whatsAppRecipient(_student(parentPhone: '12345')), isNull);
       expect(whatsAppRecipient(_student(parentPhone: '0501234567')), isNull);
       expect(kInvalidPhoneAr, isNotEmpty);
+    });
+
+    test('the link survives &, #, newlines and Arabic', () {
+      const text = 'سعر & خصم #1\nالسطر التاني؟ 50% + أكتر\n\nتمام';
+      final r = whatsAppRecipient(_student(parentPhone: '01012345678'))!;
+      final uri = whatsAppUri(r, text)!;
+      final s = uri.toString();
+      expect(s, startsWith('https://wa.me/201012345678?text='));
+      final query = s.substring(s.indexOf('?') + 1);
+      expect(query.contains('&'), isFalse);
+      expect(query.contains('#'), isFalse);
+      expect(query.contains('\n'), isFalse);
+      expect(query, contains('%0A'));
+      expect(query, contains('%26'));
+      expect(query, contains('%23'));
+      expect(uri.queryParameters.keys, ['text']);
+      expect(uri.queryParameters['text'], text);
+      expect(uri.fragment, isEmpty);
     });
   });
 }
