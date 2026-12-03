@@ -12,6 +12,7 @@ import '../data/repos/groups_repository.dart';
 import '../data/repos/homework_repository.dart';
 import '../data/repos/money_repository.dart';
 import '../data/repos/profile_repository.dart';
+import '../data/repos/question_bank_repository.dart';
 import '../data/repos/registrations_repository.dart';
 import '../data/repos/staff_repository.dart';
 import '../data/repos/students_repository.dart';
@@ -92,6 +93,8 @@ class _NoSync implements SyncAccess {
   MoneyAccess? get money => null;
   @override
   RegistrationsAccess? get registrations => null;
+  @override
+  QuestionBankAccess? get questionBank => null;
   @override
   void onPaused() {}
   @override

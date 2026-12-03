@@ -30,6 +30,10 @@ import '../features/money/money_report_page.dart';
 import '../features/money/money_routes.dart';
 import '../features/money/unpaid_page.dart';
 import '../features/onboarding/onboarding_flow.dart';
+import '../features/question_bank/lessons_page.dart';
+import '../features/question_bank/question_bank_page.dart';
+import '../features/question_bank/question_bank_routes.dart';
+import '../features/question_bank/question_form_page.dart';
 import '../features/registrations/convert_registration_page.dart';
 import '../features/registrations/registrations_page.dart';
 import '../features/registrations/registrations_routes.dart';
@@ -102,7 +106,10 @@ String? _moreRedirect(Claims claims, String location) {
     (e) => location == e.route || location.startsWith('${e.route}/'),
   );
   if (entry.isEmpty) return '/more';
-  final section = entry.first;
+  // The most specific entry owns the page (`/more/exams/bank` over `/more/exams`).
+  final section = entry.reduce(
+    (a, b) => b.route.length > a.route.length ? b : a,
+  );
   final perm = section.perm;
   if (perm != null && !PermissionSet.fromClaims(claims).has(perm)) {
     return '/more';
@@ -115,6 +122,7 @@ String? _moreRedirect(Claims claims, String location) {
       kMoreNestedRoutes[location] ??
       kMoneyNestedRoutes[location] ??
       registrationsNestedPermission(location) ??
+      questionBankNestedPermission(location) ??
       staffNestedPermission(location);
   if (nestedPerm != null && PermissionSet.fromClaims(claims).has(nestedPerm)) {
     return null;
@@ -405,6 +413,52 @@ GoRouter buildRouter({required AuthCubit auth}) {
                     ],
                   ),
                   GoRoute(
+                    path: 'exams',
+                    builder: (context, state) => const _ComingSoon(),
+                    routes: [
+                      GoRoute(
+                        path: 'bank',
+                        builder: (context, state) => _bankLessons(context),
+                        routes: [
+                          GoRoute(
+                            path: 'questions',
+                            builder: (context, state) =>
+                                _bankQuestions(context),
+                            routes: [
+                              GoRoute(
+                                path: 'new',
+                                builder: (context, state) => _bankForm(context),
+                              ),
+                              GoRoute(
+                                path: ':id',
+                                builder: (context, state) => _bankForm(
+                                  context,
+                                  questionId: state.pathParameters['id'],
+                                ),
+                              ),
+                            ],
+                          ),
+                          GoRoute(
+                            path: 'lessons/:id',
+                            builder: (context, state) => _bankQuestions(
+                              context,
+                              lessonId: state.pathParameters['id'],
+                            ),
+                            routes: [
+                              GoRoute(
+                                path: 'new',
+                                builder: (context, state) => _bankForm(
+                                  context,
+                                  lessonId: state.pathParameters['id'],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  GoRoute(
                     path: 'reports',
                     builder: (context, state) => _report(context),
                   ),
@@ -575,6 +629,34 @@ Widget _staffForm(BuildContext context, String? id) {
             title: Text(id == null ? 'إضافة مساعد' : 'تعديل الموظف'),
           ),
           body: StaffFormPage(staff: staff, memberId: id),
+        );
+}
+
+Widget _bankLessons(BuildContext context) {
+  final sync = AppServices.of(context).sync;
+  final bank = sync?.questionBank;
+  return bank == null
+      ? const _SyncUnavailable()
+      : LessonsPage(bank: bank, profile: sync?.profile);
+}
+
+Widget _bankQuestions(BuildContext context, {String? lessonId}) {
+  final bank = AppServices.of(context).sync?.questionBank;
+  return bank == null
+      ? const _SyncUnavailable()
+      : QuestionBankPage(bank: bank, lessonId: lessonId);
+}
+
+Widget _bankForm(BuildContext context, {String? questionId, String? lessonId}) {
+  final sync = AppServices.of(context).sync;
+  final bank = sync?.questionBank;
+  return bank == null
+      ? const _SyncUnavailable()
+      : QuestionFormPage(
+          bank: bank,
+          profile: sync?.profile,
+          questionId: questionId,
+          lessonId: lessonId,
         );
 }
 

@@ -12,6 +12,7 @@ import '../data/repos/groups_repository.dart';
 import '../data/repos/homework_repository.dart';
 import '../data/repos/money_repository.dart';
 import '../data/repos/profile_repository.dart';
+import '../data/repos/question_bank_repository.dart';
 import '../data/repos/registrations_repository.dart';
 import '../data/repos/staff_repository.dart';
 import '../data/repos/students_repository.dart';
@@ -112,6 +113,13 @@ SyncSession buildSyncSession(
       db: db,
       outbox: outbox,
       changes: coordinator.status.map((_) {}),
+    ),
+    questionBank: QuestionBankRepository(
+      db: db,
+      outbox: outbox,
+      changes: coordinator.status.map((_) {}),
+      imageUrls: examFiles == null ? null : ExamFilesBankUrls(examFiles),
+      putClient: putClient,
     ),
     coordinator: coordinator,
     controls: DbSyncControls(

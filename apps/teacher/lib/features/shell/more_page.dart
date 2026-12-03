@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
+import '../question_bank/question_bank_routes.dart';
 import '../registrations/registrations_routes.dart';
 import '../settings/logout_flow.dart';
 
@@ -48,6 +49,12 @@ const List<MoreEntry> kMoreEntries = [
     Icons.quiz_outlined,
     '/more/exams',
     perm: 'view_exams',
+  ),
+  MoreEntry(
+    'بنك الأسئلة',
+    Icons.library_books_outlined,
+    kQuestionBankRoute,
+    perm: 'create_exams',
   ),
   MoreEntry(
     'التقارير',

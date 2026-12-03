@@ -7,6 +7,7 @@ import '../data/repos/groups_repository.dart';
 import '../data/repos/homework_repository.dart';
 import '../data/repos/money_repository.dart';
 import '../data/repos/profile_repository.dart';
+import '../data/repos/question_bank_repository.dart';
 import '../data/repos/registrations_repository.dart';
 import '../data/repos/students_repository.dart';
 import '../data/sync/outbox.dart';
@@ -39,6 +40,9 @@ abstract class SyncAccess {
 
   /// Public sign-ups waiting for the teacher (null before a session exists).
   RegistrationsAccess? get registrations;
+
+  /// Lessons and the question bank of the current session.
+  QuestionBankAccess? get questionBank;
   void onPaused();
   void onResumed();
 }
@@ -57,6 +61,7 @@ class SyncSession {
     this.homework,
     this.money,
     this.registrations,
+    this.questionBank,
     this.onDispose,
   });
 
@@ -86,6 +91,9 @@ class SyncSession {
 
   /// The registrations repository of the same database and outbox.
   final RegistrationsAccess? registrations;
+
+  /// The lessons and question bank repository of the same database and outbox.
+  final QuestionBankAccess? questionBank;
 
   /// Extra teardown after the coordinator (the engine's status stream).
   final Future<void> Function()? onDispose;
@@ -135,6 +143,8 @@ class SyncHost implements SyncAccess {
   MoneyAccess? get money => _session?.money;
   @override
   RegistrationsAccess? get registrations => _session?.registrations;
+  @override
+  QuestionBankAccess? get questionBank => _session?.questionBank;
 
   void _onAuth(AuthState s) {
     if (s is AuthReady) {

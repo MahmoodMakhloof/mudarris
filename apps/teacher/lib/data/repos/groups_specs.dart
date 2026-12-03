@@ -2,6 +2,7 @@ import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../db/tables.dart';
 import '../sync/command_specs.dart';
+import 'question_bank_specs.dart';
 import 'students_specs.dart';
 
 const _editGroups = 'edit_groups';
@@ -95,6 +96,8 @@ Future<void> _applyPatch(
 final Map<String, ApplyLocal> entityDeleteHandlers = {
   'group': _applyGroupDelete,
   'student': applyStudentDelete,
+  'lesson': applyLessonDelete,
+  'question': applyQuestionDelete,
 };
 
 Future<void> _applyEntityDelete(

@@ -6,6 +6,7 @@ import 'package:mudarris_teacher/data/repos/groups_repository.dart';
 import 'package:mudarris_teacher/data/repos/homework_repository.dart';
 import 'package:mudarris_teacher/data/repos/money_repository.dart';
 import 'package:mudarris_teacher/data/repos/profile_repository.dart';
+import 'package:mudarris_teacher/data/repos/question_bank_repository.dart';
 import 'package:mudarris_teacher/data/repos/registrations_repository.dart';
 import 'package:mudarris_teacher/data/repos/students_repository.dart';
 import 'package:mudarris_teacher/data/sync/sync_engine.dart';
@@ -113,6 +114,8 @@ class FakeSyncAccess implements SyncAccess {
   MoneyAccess? money;
   @override
   RegistrationsAccess? registrations;
+  @override
+  QuestionBankAccess? questionBank;
   int paused = 0;
   int resumed = 0;
 

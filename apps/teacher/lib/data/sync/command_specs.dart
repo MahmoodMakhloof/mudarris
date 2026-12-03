@@ -6,6 +6,7 @@ import '../repos/groups_specs.dart';
 import '../repos/homework_specs.dart';
 import '../repos/money_specs.dart';
 import '../repos/profile_specs.dart';
+import '../repos/question_bank_specs.dart';
 import '../repos/registrations_specs.dart';
 import '../repos/students_specs.dart';
 
@@ -58,6 +59,7 @@ final Map<String, CommandSpec> kCommandSpecs = {
   ...homeworkSpecs,
   ...moneySpecs,
   ...registrationSpecs,
+  ...questionBankSpecs,
 };
 
 /// The Arabic label of [type]; `إجراء (<type>)` when it is not registered.

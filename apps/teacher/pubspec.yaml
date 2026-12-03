@@ -35,6 +35,7 @@ dependencies:
   # image 4.11.0 calls ZLibDecoder.decodeLazy (archive >=4.1) but pdf 3.12 caps
   # archive <4.1.0, so 4.11.0 does not compile here; stay on 4.10.x.
   image: ">=4.10.1 <4.11.0"
+  image_picker: ^1.2.3
   intl: any # pinned by flutter_localizations
   mobile_scanner: ^7.5.0
   pdf: ^3.12.0
