@@ -19,6 +19,7 @@ import '../features/auth/forgot_password_page.dart';
 import '../features/auth/login_page.dart';
 import '../features/auth/pin_lock_page.dart';
 import '../features/auth/signup_page.dart';
+import '../features/cards/print_cards_page.dart';
 import '../features/exam_server/presentation/live_control_page.dart';
 import '../features/exams/essay_grading_page.dart';
 import '../features/exams/exam_control_page.dart';
@@ -151,10 +152,15 @@ String? _groupsRedirect(Claims claims, String location) {
 }
 
 /// `/students/new` and `/students/<id>/edit` (the form) need `edit_students`;
-/// without it the user goes back to the list (fails closed). Null for any other
-/// location.
+/// `/students/print-cards` needs `view_students`; without it the user goes back
+/// to the list (fails closed). Null for any other location.
 String? _studentsRedirect(Claims claims, String location) {
   if (!location.startsWith('/students/')) return null;
+  if (location == '/students/print-cards') {
+    return PermissionSet.fromClaims(claims).has('view_students')
+        ? null
+        : '/students';
+  }
   final isForm =
       location == '/students/new' ||
       (location.endsWith('/edit') && location.split('/').length == 4);
@@ -278,6 +284,10 @@ GoRouter buildRouter({required AuthCubit auth}) {
                   GoRoute(
                     path: 'new',
                     builder: (context, state) => _studentForm(context, null),
+                  ),
+                  GoRoute(
+                    path: 'print-cards',
+                    builder: (context, state) => _printCards(context),
                   ),
                   GoRoute(
                     path: ':id',
@@ -950,6 +960,24 @@ Widget _studentForm(BuildContext context, String? id) {
           students: students,
           groups: sync?.groups,
           studentId: id,
+        );
+}
+
+Widget _printCards(BuildContext context) {
+  final services = AppServices.of(context);
+  final sync = services.sync;
+  final students = sync?.students;
+  final profile = sync?.profile;
+  return students == null || profile == null
+      ? const _SyncUnavailable()
+      : Scaffold(
+          appBar: AppBar(title: const Text('طباعة بطاقات الطلاب')),
+          body: PrintCardsPage(
+            students: students,
+            groups: sync?.groups,
+            profile: profile,
+            accessCodes: services.accessCodes,
+          ),
         );
 }
 

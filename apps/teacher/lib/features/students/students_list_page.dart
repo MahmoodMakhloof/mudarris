@@ -56,10 +56,23 @@ class _StudentsListPageState extends State<StudentsListPage> {
                 MdSpace.s4,
                 MdSpace.s2,
               ),
-              child: MdTextField(
-                key: const Key('search'),
-                label: 'بحث بالاسم أو الموبايل أو كود البطاقة',
-                onChanged: (v) => _refilter(() => _query = v),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: MdTextField(
+                      key: const Key('search'),
+                      label: 'بحث بالاسم أو الموبايل أو كود البطاقة',
+                      onChanged: (v) => _refilter(() => _query = v),
+                    ),
+                  ),
+                  IconButton(
+                    key: const Key('printCards'),
+                    tooltip: 'طباعة بطاقات الطلاب',
+                    onPressed: () => context.push('/students/print-cards'),
+                    icon: const Icon(Icons.print_outlined),
+                  ),
+                ],
               ),
             ),
             SingleChildScrollView(

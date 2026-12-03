@@ -42,6 +42,7 @@ import '../features/sync/sync_controls.dart';
 import '../features/whatsapp/templates_repository.dart';
 import '../platform/device_name.dart';
 import '../platform/exam_foreground.dart';
+import '../platform/push.dart';
 import 'env.dart';
 import 'router.dart';
 import 'sync_host.dart';
@@ -262,5 +263,20 @@ void configureDependencies() {
     ..registerSingleton<RecoveryNoticeSource>(
       DbRecoveryNoticeStore(() => auth.database),
     )
-    ..registerSingleton<GoRouter>(buildRouter(auth: auth));
+    ..registerSingleton<GoRouter>(buildRouter(auth: auth))
+    ..registerSingleton<StaffPush>(
+      StaffPush(
+        firebase: RealFirebaseFacade(),
+        notifier: LocalPushNotifier(),
+        seen: LocalPrefsSeenStore(() => auth.database),
+        registerToken: (token) async {
+          await session.setPushToken(token);
+          await clients.devices.putPushToken(
+            token,
+            deviceName: await androidDeviceName(),
+          );
+        },
+        openRoute: (route) => getIt<GoRouter>().go(route),
+      ),
+    );
 }
