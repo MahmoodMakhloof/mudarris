@@ -67,7 +67,9 @@ Future<void> configureDependencies({
     ..registerSingleton<PushRegistrar>(push)
     ..registerSingleton<FamilyReadRepository>(reads)
     ..registerSingleton<UrlOpener>(urlOpener ?? const UrlLauncherOpener())
-    ..registerSingleton<PaperImageLoader>(paperImages ?? HttpPaperImageLoader())
+    ..registerSingleton<PaperImageLoader>(
+      paperImages ?? HttpPaperImageLoader(null),
+    )
     ..registerSingleton<VisibleRoutes>(visible)
     ..registerSingleton<AppLifecycleRefresher>(
       AppLifecycleRefresher(reads, keyring, visible),

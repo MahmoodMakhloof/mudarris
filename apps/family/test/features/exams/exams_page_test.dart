@@ -152,6 +152,20 @@ void main() {
     expect(h.paths('/family/money'), isEmpty);
   });
 
+  testWidgets('P4-403: a 403 on a later page rechecks once too', (t) async {
+    final page1 = [for (var i = 1; i <= 20; i++) examItem(i)];
+    final h = await _open(t, bodies: {pageKey(): examList(page1)});
+    h.fake.force(examsPath, 403);
+    await t.tap(find.text(examsLoadMore));
+    await settleMonth(t);
+    expect(h.fake.requests.where((r) => r.path == '/family/me'), hasLength(1));
+    expect(
+      (await t.runAsync(() => getIt<KeyringStore>().entries()))!,
+      hasLength(1),
+    );
+    expect(find.text(examsLoadMoreFailed), findsOneWidget);
+  });
+
   testWidgets('P4-403: a 403 on exams rechecks once, keeps the key, no loop', (
     t,
   ) async {

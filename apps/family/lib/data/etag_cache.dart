@@ -67,6 +67,13 @@ class EtagCache {
     'fetched_at': now.millisecondsSinceEpoch,
   }, conflictAlgorithm: ConflictAlgorithm.replace);
 
+  /// The server says the resource is gone (`404`): forget it.
+  Future<void> delete(String entryId, String key) => _db.delete(
+    'http_cache',
+    where: 'entry_id = ? AND path = ?',
+    whereArgs: [entryId, key],
+  );
+
   /// A `304`: only `fetched_at` moves; body and ETag stay.
   Future<void> touch(String entryId, String key, DateTime now) => _db.update(
     'http_cache',

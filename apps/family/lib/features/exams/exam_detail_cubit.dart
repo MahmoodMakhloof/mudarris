@@ -24,7 +24,7 @@ class ExamDetailState {
   final bool rechecking;
 
   /// The server no longer returns this result (hidden, reopened, deleted).
-  bool get gone => detail == null && error?.status == 404;
+  bool get gone => error?.status == 404;
 }
 
 /// `GET /family/exams/:examId`. A body that does not decode, or a `403`, goes

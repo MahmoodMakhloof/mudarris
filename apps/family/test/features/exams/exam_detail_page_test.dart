@@ -7,7 +7,10 @@ import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_family/app/di.dart';
 import 'package:mudarris_family/core/labels.dart';
 import 'package:mudarris_family/core/paper_image_loader.dart';
+import 'package:mudarris_family/data/family_read_repository.dart';
 import 'package:mudarris_family/data/keyring_store.dart';
+
+import 'package:sqflite_sqlcipher/sqflite.dart' show Database;
 
 import '../month/month_harness.dart';
 import 'exam_fixtures.dart';
@@ -170,6 +173,47 @@ void main() {
     expect(find.text(examGone), findsOneWidget);
     expect(find.text('امتحان 1'), findsOneWidget, reason: 'back on the list');
     expect(find.text(examAnswersTitle), findsNothing);
+  });
+
+  testWidgets('404 with a warm cache pops, and the cached row is deleted', (
+    t,
+  ) async {
+    final (h, _) = await _open(t);
+    expect(find.text(examAnswersTitle), findsOneWidget);
+    h.fake.force(_detailPath, 404);
+    await t.runAsync(
+      () => getIt<FamilyReadRepository>().refresh(
+        h.entry.entryId,
+        _detailPath,
+        force: true,
+      ),
+    );
+    await settleMonth(t);
+    expect(find.text(examGone), findsOneWidget);
+    expect(find.text(examAnswersTitle), findsNothing);
+    expect(find.text('امتحان 1'), findsOneWidget, reason: 'back on the list');
+    final rows = await t.runAsync(
+      () => getIt<Database>().query(
+        'http_cache',
+        where: 'path = ?',
+        whereArgs: [_detailPath],
+      ),
+    );
+    expect(rows, isEmpty);
+  });
+
+  testWidgets('two photos share exactly one forced detail refetch', (t) async {
+    final (h, loader) = await _open(
+      t,
+      detail: examDetail(
+        _id,
+        urls: ['https://s.example/a.jpg', 'https://s.example/b.jpg'],
+      ),
+      loader: FakeLoader(forbiddenFirst: 1),
+    );
+    expect(h.paths(_detailPath), hasLength(2), reason: 'initial + one refetch');
+    expect(loader.calls, hasLength(4), reason: 'each photo tried twice');
+    expect(find.byType(InteractiveViewer), findsNWidgets(2));
   });
 
   testWidgets('P4-403: a 403 on detail rechecks once and keeps the key', (

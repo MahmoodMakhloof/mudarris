@@ -80,6 +80,13 @@ class _PaperPhotoState extends State<_PaperPhoto> {
     _load(manual: false);
   }
 
+  @override
+  void didUpdateWidget(_PaperPhoto old) {
+    super.didUpdateWidget(old);
+    // Fresh signed URLs after a refresh: a later retry uses them.
+    if (old.url != widget.url) _url = widget.url;
+  }
+
   Future<void> _load({required bool manual}) async {
     if (manual) {
       widget.onRetry();

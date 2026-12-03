@@ -215,6 +215,9 @@ class FamilyReadRepository {
           if (await _keyring.token(entryId) == token) await _drop(entry);
           return;
         }
+        // A 404 means the resource is gone (a released result hidden again):
+        // nothing stale stays on the device.
+        if (e.status == 404) await _cache.delete(entryId, key);
         st.error = FamilyReadError(
           e.status == 429
               ? FamilyReadErrorKind.rateLimited

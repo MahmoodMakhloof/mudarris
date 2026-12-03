@@ -52,6 +52,7 @@ class ExamsCubit extends Cubit<ExamsState> {
     required Future<bool> Function(String entryId) recheckScope,
   }) : _reads = reads,
        _entryId = entryId,
+       _recheck = recheckScope,
        _follow = DecodeRecheck(
          reads: reads,
          entryId: entryId,
@@ -64,6 +65,12 @@ class ExamsCubit extends Cubit<ExamsState> {
   final FamilyReadRepository _reads;
   final String _entryId;
   final DecodeRecheck _follow;
+  late final DecodeRecheck _followMore = DecodeRecheck(
+    reads: _reads,
+    entryId: _entryId,
+    recheck: _recheck,
+  );
+  final Future<bool> Function(String entryId) _recheck;
   final _pages = <Cached<ExamList>?>[];
   final _subs = <StreamSubscription<Cached<ExamList>>>[];
   final _cursors = <String?>[];
@@ -108,7 +115,12 @@ class ExamsCubit extends Cubit<ExamsState> {
       }
       return;
     }
+    // P4-403 holds for every page: a 403 on a later page rechecks too.
+    final follow = _followMore.arm(c as Cached<Object>);
     _publish();
+    if (follow) {
+      unawaited(_followMore.run(examsPath, () {}, query: _query(_cursors[i])));
+    }
   }
 
   void _publish() {
