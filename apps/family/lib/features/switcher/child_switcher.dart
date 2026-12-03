@@ -328,28 +328,36 @@ class _EntryChip extends StatelessWidget {
           key: Key('entry-chip-${entry.entryId}'),
           customBorder: const StadiumBorder(),
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(
-              MdSpace.s2,
-              MdSpace.s1,
-              MdSpace.s3,
-              MdSpace.s1,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TeacherAvatar(brand, size: 28),
-                const SizedBox(width: MdSpace.s2),
-                Text(
-                  entry.tenantName,
-                  style: MdType.bodyStrong.copyWith(color: ink),
+          // 48 dp tap target; the content stays centred in it.
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Align(
+              widthFactor: 1,
+              alignment: AlignmentDirectional.center,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                  MdSpace.s2,
+                  MdSpace.s1,
+                  MdSpace.s3,
+                  MdSpace.s1,
                 ),
-                const SizedBox(width: MdSpace.s2),
-                Text(
-                  modeLabel(entry.scope),
-                  style: MdType.label.copyWith(color: ink),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TeacherAvatar(brand, size: 28),
+                    const SizedBox(width: MdSpace.s2),
+                    Text(
+                      entry.tenantName,
+                      style: MdType.bodyStrong.copyWith(color: ink),
+                    ),
+                    const SizedBox(width: MdSpace.s2),
+                    Text(
+                      modeLabel(entry.scope),
+                      style: MdType.label.copyWith(color: ink),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),

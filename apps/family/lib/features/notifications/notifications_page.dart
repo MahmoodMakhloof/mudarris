@@ -238,6 +238,12 @@ class _Tile extends StatelessWidget {
                       if (showKey) ...[
                         MdPill(label: item.entry.studentName),
                         MdPill(label: item.entry.tenantName),
+                        // The same child can hold a parent key and a student
+                        // key at one teacher: the mode tells the rows apart.
+                        MdPill(
+                          label: _modeLabel(item.entry.scope),
+                          tone: MdPillTone.goldOutline,
+                        ),
                       ],
                       if (at != null)
                         Text(

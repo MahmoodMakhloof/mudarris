@@ -8,29 +8,17 @@ import '../../app/di.dart';
 import '../../core/labels.dart';
 import '../../data/family_read_repository.dart';
 import '../../data/keyring_store.dart';
-import '../../l10n/gen/app_localizations.dart';
-import '../shell/child_shell.dart';
 import '../shell/shell_cubit.dart';
 import 'home_cubit.dart';
 import 'parent_home_view.dart';
 import 'student_home_view.dart';
 
-/// The tab builder of the shell: the home tab is real, the other tabs stay
-/// placeholders until their tasks land.
-Widget familyTabBuilder(BuildContext context, ShellTab tab, KeyEntry entry) =>
-    switch (tab) {
-      ShellTab.home => HomeTab(
-        // A new scope is a new screen: the cubit decodes for one scope.
-        key: ValueKey('home/${entry.entryId}/${entry.scope.wire}'),
-        entry: entry,
-      ),
-      _ => Center(
-        child: MdEmptyState(
-          title: tabLabel(tab),
-          body: AppLocalizations.of(context).comingSoon,
-        ),
-      ),
-    };
+/// The home tab for [entry]. A new scope is a new screen: the cubit decodes
+/// for one scope.
+Widget homeTab(KeyEntry entry) => HomeTab(
+  key: ValueKey('home/${entry.entryId}/${entry.scope.wire}'),
+  entry: entry,
+);
 
 /// `الرئيسية`: the home body for one entry, parent or student by its scope.
 class HomeTab extends StatefulWidget {

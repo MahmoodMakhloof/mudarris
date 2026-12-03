@@ -21,6 +21,23 @@ String paymentMethodLabel(FamilyPaymentMethod? m) => switch (m) {
   _ => '',
 };
 
+/// A refund carries a minus sign and the warn colour: the server's amount is
+/// unsigned, and money going back must not read as money received. The sign is
+/// laid out left-to-right with the number, as the digits are.
+Widget _amount(FamilyPayment p, MdColors c) {
+  if (p.kind != FamilyPaymentKind.refund) return AmountText(p.amount);
+  return Directionality(
+    textDirection: TextDirection.ltr,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text('−', style: MdType.bodyStrong.copyWith(color: c.warn)),
+        AmountText(p.amount, color: c.warn),
+      ],
+    ),
+  );
+}
+
 /// One payment row: kind, method, amount, date and the month it was for (a dash
 /// when the server has none, e.g. a refund).
 class PaymentTile extends StatelessWidget {
@@ -64,7 +81,7 @@ class PaymentTile extends StatelessWidget {
                 ],
               ),
             ),
-            AmountText(p.amount),
+            _amount(p, c),
           ],
         ),
       ),

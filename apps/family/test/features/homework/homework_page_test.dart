@@ -116,14 +116,17 @@ void main() {
     expect(h.fake.requests.where((r) => r.path.contains('money')), isEmpty);
   });
 
-  testWidgets('an unknown status renders as its own text, no crash', (t) async {
+  testWidgets('an unknown status renders as Arabic fallback copy, no crash', (
+    t,
+  ) async {
     await _open(
       t,
       bodies: {
         _path: monthJson(days: [_day('2026-12-03', 'excused')]),
       },
     );
-    expect(find.text('excused'), findsOneWidget);
+    expect(find.text('excused'), findsNothing);
+    expect(find.text(genericUnknown), findsOneWidget);
   });
 
   testWidgets(

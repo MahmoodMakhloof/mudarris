@@ -9,7 +9,7 @@ import '../month/month_tab.dart';
 
 const attendancePath = '/family/attendance';
 
-DayTone attendanceTone(FamilyAttendanceStatus s) => switch (s) {
+DayTone attendanceDayTone(FamilyAttendanceStatus s) => switch (s) {
   FamilyAttendanceStatus.present => DayTone.good,
   FamilyAttendanceStatus.absent => DayTone.bad,
   FamilyAttendanceStatus.late => DayTone.mid,
@@ -29,8 +29,8 @@ MonthData attendanceMonthData(
       for (final d in m.days)
         DayMark(
           date: d.date,
-          label: attendanceLabel(d.status, d.statusRaw),
-          tone: attendanceTone(d.status),
+          label: attendanceLabel(d.status),
+          tone: attendanceDayTone(d.status),
           notes: parent ? d.notes : null,
         ),
     ],
@@ -42,9 +42,9 @@ MonthData attendanceMonthData(
       ])
         CountItem(
           s.wire,
-          attendanceLabel(s, ''),
+          attendanceLabel(s),
           m.counts[s] ?? 0,
-          attendanceTone(s),
+          attendanceDayTone(s),
         ),
     ],
   );

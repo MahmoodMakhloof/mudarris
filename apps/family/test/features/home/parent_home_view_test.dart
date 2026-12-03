@@ -129,12 +129,15 @@ void main() {
     expect(pill.tone, MdPillTone.warn);
   });
 
-  testWidgets('an unknown invoice status renders as plain text', (t) async {
+  testWidgets('an unknown invoice status renders as Arabic fallback copy', (
+    t,
+  ) async {
     await pump(
       t,
       ParentHome.fromJson(parentHomeJson(invoiceStatus: 'brand_new')),
     );
-    expect(find.text('brand_new'), findsOneWidget);
+    expect(find.text('brand_new'), findsNothing);
+    expect(find.text(genericUnknown), findsOneWidget);
   });
 
   testWidgets('Western digits only', (t) async {

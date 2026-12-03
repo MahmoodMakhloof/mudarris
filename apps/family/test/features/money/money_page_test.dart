@@ -197,7 +197,7 @@ void main() {
     expect(find.text(AmountText.label(Money.parse('-50.00'))), findsOneWidget);
   });
 
-  testWidgets('cancelled invoices are greyed with their Arabic reason', (
+  testWidgets('cancelled invoices are muted with their Arabic reason', (
     t,
   ) async {
     await _open(
@@ -219,13 +219,14 @@ void main() {
     expect(find.text('إجازة'), findsOneWidget);
     expect(find.text('لا حصص'), findsOneWidget);
     expect(find.byKey(const Key('invoice-cancelled-c1')), findsOneWidget);
-    final op = t.widget<Opacity>(
+    // Muted by colour (contrast), never by Opacity.
+    expect(
       find.descendant(
         of: find.byKey(const Key('invoice-cancelled-c1')),
         matching: find.byType(Opacity),
       ),
+      findsNothing,
     );
-    expect(op.opacity, lessThan(1));
   });
 
   testWidgets(

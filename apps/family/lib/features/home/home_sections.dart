@@ -6,7 +6,7 @@ import 'package:mudarris_kit/mudarris_kit.dart';
 import '../../app/teacher_theme.dart';
 import '../../core/dates.dart';
 import '../../core/labels.dart';
-import '../../core/marks_text.dart';
+import '../exams/exam_row.dart' show ExamScore;
 
 /// Sections shared by the parent and the student home. Nothing in this file
 /// touches an amount: the money card lives in `parent_home_view.dart` only.
@@ -149,19 +149,20 @@ class GroupCard extends StatelessWidget {
   }
 }
 
-String attendanceLabel(FamilyAttendanceStatus s, String raw) => switch (s) {
+/// Arabic only: an unknown status is `غير معروف`, never the wire text.
+String attendanceLabel(FamilyAttendanceStatus s) => switch (s) {
   FamilyAttendanceStatus.present => attendancePresent,
   FamilyAttendanceStatus.late => attendanceLate,
   FamilyAttendanceStatus.absent => attendanceAbsent,
-  FamilyAttendanceStatus.unknown => raw,
+  FamilyAttendanceStatus.unknown => genericUnknown,
 };
 
-String homeworkLabel(FamilyHomeworkStatus s, String raw) => switch (s) {
+String homeworkLabel(FamilyHomeworkStatus s) => switch (s) {
   FamilyHomeworkStatus.done => homeworkDone,
   FamilyHomeworkStatus.notDone => homeworkNotDone,
   FamilyHomeworkStatus.late => homeworkLate,
   FamilyHomeworkStatus.notSubmitted => homeworkNotSubmitted,
-  FamilyHomeworkStatus.unknown => raw,
+  FamilyHomeworkStatus.unknown => genericUnknown,
 };
 
 MdPillTone homeworkTone(FamilyHomeworkStatus s) => switch (s) {
@@ -240,7 +241,7 @@ class AttendanceCard extends StatelessWidget {
           _LastDay(
             key: Key('last-day-attendance-${d.date}'),
             date: d.date,
-            label: attendanceLabel(d.status, d.statusRaw),
+            label: attendanceLabel(d.status),
             tone: attendanceTone(d.statusRaw),
           ),
       ],
@@ -284,7 +285,7 @@ class HomeworkCard extends StatelessWidget {
           _LastDay(
             key: Key('last-day-homework-${d.date}'),
             date: d.date,
-            label: homeworkLabel(d.status, d.statusRaw),
+            label: homeworkLabel(d.status),
             tone: homeworkTone(d.status),
           ),
       ],
@@ -351,21 +352,7 @@ class LatestExamCard extends StatelessWidget {
             const SizedBox(height: MdSpace.s1),
             Row(
               children: [
-                if (e.score != null && e.totalMarks != null)
-                  MarksText(
-                    e.score!,
-                    e.totalMarks!,
-                    style: MdType.bodyStrong.copyWith(color: c.text),
-                  )
-                else
-                  Text(e.statusRaw, style: MdType.body),
-                if (e.percent != null) ...[
-                  const SizedBox(width: MdSpace.s2),
-                  MdPill(
-                    label: '${_percent(e.percent!)}%',
-                    tone: MdPillTone.gold,
-                  ),
-                ],
+                ExamScore(e),
                 const Spacer(),
                 if (e.examDate != null)
                   Text(
@@ -380,5 +367,3 @@ class LatestExamCard extends StatelessWidget {
     );
   }
 }
-
-String _percent(num p) => p == p.roundToDouble() ? '${p.round()}' : '$p';

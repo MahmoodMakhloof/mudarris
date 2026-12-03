@@ -33,7 +33,7 @@ MonthData homeworkMonthData(Map<String, dynamic> json, {required bool parent}) {
       for (final d in m.days)
         DayMark(
           date: d.date,
-          label: homeworkLabel(d.status, d.statusRaw),
+          label: homeworkLabel(d.status),
           tone: homeworkDayTone(d.status),
           notes: parent ? d.notes : null,
         ),
@@ -42,7 +42,7 @@ MonthData homeworkMonthData(Map<String, dynamic> json, {required bool parent}) {
       for (final s in _order)
         CountItem(
           s.wire,
-          homeworkLabel(s, ''),
+          homeworkLabel(s),
           m.counts[s] ?? 0,
           homeworkDayTone(s),
         ),
@@ -56,5 +56,5 @@ Widget homeworkTab(KeyEntry entry) => MonthTab(
   entry: entry,
   path: homeworkPath,
   decode: homeworkMonthData,
-  legend: [for (final s in _order) (homeworkLabel(s, ''), homeworkDayTone(s))],
+  legend: [for (final s in _order) (homeworkLabel(s), homeworkDayTone(s))],
 );

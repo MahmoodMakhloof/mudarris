@@ -37,6 +37,7 @@ class GradedPaperViewer extends StatelessWidget {
           child: _PaperPhoto(
             key: ValueKey('paper-$i'),
             index: i,
+            count: urls.length,
             url: urls[i],
             loader: loader,
             onForbidden: onForbidden,
@@ -51,6 +52,7 @@ class _PaperPhoto extends StatefulWidget {
   const _PaperPhoto({
     super.key,
     required this.index,
+    required this.count,
     required this.url,
     required this.loader,
     required this.onForbidden,
@@ -58,6 +60,7 @@ class _PaperPhoto extends StatefulWidget {
   });
 
   final int index;
+  final int count;
   final String url;
   final PaperImageLoader loader;
   final Future<List<String>> Function() onForbidden;
@@ -155,6 +158,7 @@ class _PaperPhotoState extends State<_PaperPhoto> {
             maxScale: 5,
             child: Image.memory(
               _bytes!,
+              semanticLabel: examPaperPage(widget.index + 1, widget.count),
               fit: BoxFit.contain,
               width: double.infinity,
               errorBuilder: (_, _, _) => const SizedBox(

@@ -5,6 +5,7 @@ import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../core/dates.dart';
 import '../../core/labels.dart';
+import '../money/invoice_tile.dart' show invoicePill;
 import 'home_sections.dart';
 
 /// The parent home: everything the student sees plus the money card.
@@ -30,15 +31,6 @@ class ParentHomeView extends StatelessWidget {
     );
   }
 }
-
-(String, MdPillTone) _invoicePill(FamilyInvoice i) => switch (i.status) {
-  FamilyInvoiceStatus.paid => (invoicePaid, MdPillTone.ok),
-  FamilyInvoiceStatus.partial => (invoicePartial, MdPillTone.gold),
-  FamilyInvoiceStatus.pending => (invoicePending, MdPillTone.neutral),
-  FamilyInvoiceStatus.overdue => (invoiceOverdue, MdPillTone.warn),
-  FamilyInvoiceStatus.cancelled => (invoiceCancelled, MdPillTone.neutral),
-  FamilyInvoiceStatus.unknown => (i.statusRaw, MdPillTone.neutral),
-};
 
 String _method(FamilyPaymentMethod? m) => switch (m) {
   FamilyPaymentMethod.cash => methodCash,
@@ -84,7 +76,7 @@ class MoneyCard extends StatelessWidget {
               if (inv != null)
                 Builder(
                   builder: (_) {
-                    final (label, tone) = _invoicePill(inv);
+                    final (label, tone) = invoicePill(inv);
                     return MdPill(
                       key: const Key('invoice-pill'),
                       label: label,

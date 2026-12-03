@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
+import '../../core/labels.dart';
 import '../../l10n/gen/app_localizations.dart';
 
 /// Full-screen QR scanner. Pops with the raw payload of the first code seen;
@@ -50,9 +51,7 @@ class _ScanPageState extends State<ScanPage> {
           MobileScanner(
             controller: _controller,
             onDetect: _onDetect,
-            errorBuilder: (context, error) => Center(
-              child: MdEmptyState(title: l.scanTitle, body: l.scanUnavailable),
-            ),
+            errorBuilder: (context, error) => ScanErrorView(error),
           ),
           PositionedDirectional(
             start: MdSpace.s4,
@@ -65,6 +64,30 @@ class _ScanPageState extends State<ScanPage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// What the scanner shows when the camera does not start. A denied permission
+/// gets its own text (the first-run path); every other error keeps the generic
+/// one. Both point to typing the code. No settings button: the app has no
+/// package for opening the system settings page.
+class ScanErrorView extends StatelessWidget {
+  const ScanErrorView(this.error, {super.key});
+  final MobileScannerException error;
+
+  @override
+  Widget build(BuildContext context) {
+    final denied = error.errorCode == MobileScannerErrorCode.permissionDenied;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsetsDirectional.all(MdSpace.s6),
+        child: MdEmptyState(
+          key: Key(denied ? 'scan-denied' : 'scan-unavailable'),
+          title: scanTitleFallback,
+          body: denied ? scanCameraDenied : scanCameraUnavailable,
+        ),
       ),
     );
   }

@@ -10,6 +10,20 @@ const tabHomework = 'الواجب';
 const tabAccounts = 'الحسابات';
 const tabExams = 'الامتحانات';
 const tabExamNow = 'امتحان الآن';
+const examNowHint =
+    'لو المدرس بدأ امتحان على شبكته، وصّل موبايلك بشبكة المدرس واضغط الزر وهندوّر عليه.';
+const examNowOpen = 'ابحث عن الامتحان';
+
+// A code the server no longer accepts (401): never a silent disappearance.
+const keyExpiredNotice =
+    'انتهت صلاحية هذا الكود. اطلب من المدرس كودًا جديدًا أو امسح الكارت مرة أخرى.';
+const keyExpiredScanAgain = 'مسح الكارت مرة أخرى';
+
+// The QR scanner's camera errors.
+const scanCameraDenied =
+    'التطبيق محتاج إذن الكاميرا. افتح إعدادات الهاتف واسمح له باستخدام الكاميرا، أو ارجع واكتب الكود بإيدك.';
+const scanCameraUnavailable = 'الكاميرا مش متاحة. اكتب الكود بإيدك.';
+const scanTitleFallback = 'مسح الكود';
 
 // Child switcher and group edit sheet.
 const switcherTitle = 'اختر الطفل';
@@ -110,6 +124,7 @@ const examsLoadMore = 'عرض المزيد';
 const examsLoadMoreFailed = 'تعذر تحميل المزيد';
 const examPending = 'قيد التصحيح';
 const examAbsent = 'غائب';
+const examGraded = 'تم التصحيح';
 const examGone = 'هذه النتيجة لم تعد متاحة';
 const examScoreLabel = 'الدرجة';
 const examPercentLabel = 'النسبة';
@@ -124,6 +139,9 @@ const examKindEssay = 'مقالي';
 const examPaperTitle = 'الورقة المصححة';
 const examPaperImageFailed = 'تعذر تحميل الصورة';
 const examPaperRetry = 'إعادة تحميل الصورة';
+
+/// The spoken label of one graded-paper photo (1-based page of total).
+String examPaperPage(int n, int total) => 'ورقة الإجابة، صفحة $n من $total';
 
 /// A closed server value this build does not know.
 const genericUnknown = 'غير معروف';

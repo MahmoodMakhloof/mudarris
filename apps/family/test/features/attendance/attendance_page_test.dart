@@ -149,7 +149,9 @@ void main() {
     expect(h.fake.requests.where((r) => r.path.contains('money')), isEmpty);
   });
 
-  testWidgets('an unknown status renders as its own text, no crash', (t) async {
+  testWidgets('an unknown status renders as Arabic fallback copy, no crash', (
+    t,
+  ) async {
     await _open(
       t,
       bodies: {
@@ -159,7 +161,8 @@ void main() {
         ),
       },
     );
-    expect(find.text('excused'), findsOneWidget);
+    expect(find.text('excused'), findsNothing);
+    expect(find.text(genericUnknown), findsOneWidget);
     expect(find.byKey(const Key('dot-2026-12-03')), findsOneWidget);
   });
 
@@ -175,10 +178,7 @@ void main() {
     );
     // The scope change rebuilds the screen (new scope, new cubit), which may
     // re-check once more: bounded at one per screen instance, never a loop.
-    expect(
-      h.fake.requests.where((r) => r.path == '/family/me'),
-      hasLength(2),
-    );
+    expect(h.fake.requests.where((r) => r.path == '/family/me'), hasLength(2));
     final e = (await t.runAsync(
       () => getIt<KeyringStore>().byId(h.entry.entryId),
     ))!;

@@ -7,10 +7,19 @@ import 'keyring_store.dart';
 
 /// A key was removed because the server answered `401` (or its token vanished).
 class KeyDropped {
-  const KeyDropped(this.entryId, this.studentName, this.tenantName);
+  const KeyDropped(
+    this.entryId,
+    this.studentName,
+    this.tenantName, {
+    this.expired = false,
+  });
   final String entryId;
   final String studentName;
   final String tenantName;
+
+  /// The server said `401` (the code was re-issued or revoked): the user is
+  /// told, with a way to scan again. False for a removal the user asked for.
+  final bool expired;
 }
 
 enum FamilyReadErrorKind {
@@ -321,7 +330,12 @@ class FamilyReadRepository {
       }
       if (!_droppedCtl.isClosed) {
         _droppedCtl.add(
-          KeyDropped(entry.entryId, entry.studentName, entry.tenantName),
+          KeyDropped(
+            entry.entryId,
+            entry.studentName,
+            entry.tenantName,
+            expired: expired,
+          ),
         );
       }
     }();

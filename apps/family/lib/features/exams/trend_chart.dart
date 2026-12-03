@@ -5,8 +5,8 @@ import '../../core/labels.dart';
 import '../../core/marks_text.dart';
 
 /// The line of `trend[].percent`, oldest first, drawn on a 0-100 scale. Time
-/// always runs left to right, as in the old parent app's chart; the numbers are Western
-/// digits. Ported from the parent app's `score_trend_chart.dart` without the
+/// runs with the reading direction: right to left in the Arabic layout. The
+/// numbers are Western digits. Ported from the parent app's `score_trend_chart.dart` without the
 /// chart library: a [CustomPainter] on design tokens.
 class TrendChart extends StatelessWidget {
   const TrendChart({super.key, required this.percents});
@@ -37,6 +37,7 @@ class TrendChart extends StatelessWidget {
             key: const Key('trend-paint'),
             size: Size.infinite,
             painter: TrendPainter(
+              rtl: Directionality.of(context) == TextDirection.rtl,
               percents: percents,
               line: c.accent,
               grid: c.hairline,
@@ -54,6 +55,7 @@ class TrendChart extends StatelessWidget {
 
 class TrendPainter extends CustomPainter {
   TrendPainter({
+    this.rtl = false,
     required this.percents,
     required this.line,
     required this.grid,
@@ -63,6 +65,8 @@ class TrendPainter extends CustomPainter {
     required this.dotRing,
   });
 
+  /// Time runs right to left, and the 0-100 axis sits on the right.
+  final bool rtl;
   final List<num> percents;
   final Color line;
   final Color grid;
@@ -74,20 +78,32 @@ class TrendPainter extends CustomPainter {
   static const _left = 36.0;
   static const _pad = 10.0;
 
-  /// The plotted point of each percent inside [size] (left to right, oldest
-  /// first; 0 at the bottom, 100 at the top; clamped).
-  static List<Offset> pointsFor(List<num> percents, Size size) {
+  /// The plotted point of each percent inside [size] (oldest first: left to
+  /// right, or right to left when [rtl]; 0 at the bottom, 100 at the top;
+  /// clamped).
+  static List<Offset> pointsFor(
+    List<num> percents,
+    Size size, {
+    bool rtl = false,
+  }) {
     final w = size.width - _left - _pad;
     final h = size.height - 2 * _pad;
     return [
       for (var i = 0; i < percents.length; i++)
         Offset(
-          _left +
-              (percents.length == 1 ? w / 2 : w * i / (percents.length - 1)),
+          _mirror(
+            _left +
+                (percents.length == 1 ? w / 2 : w * i / (percents.length - 1)),
+            size,
+            rtl,
+          ),
           _pad + h * (1 - percents[i].clamp(0, 100) / 100),
         ),
     ];
   }
+
+  static double _mirror(double x, Size size, bool rtl) =>
+      rtl ? size.width - x : x;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -97,8 +113,8 @@ class TrendPainter extends CustomPainter {
     for (final v in const [0, 50, 100]) {
       final y = _pad + (size.height - 2 * _pad) * (1 - v / 100);
       canvas.drawLine(
-        Offset(_left, y),
-        Offset(size.width - _pad, y),
+        Offset(_mirror(_left, size, rtl), y),
+        Offset(_mirror(size.width - _pad, size, rtl), y),
         gridPaint,
       );
       final tp = TextPainter(
@@ -108,9 +124,10 @@ class TrendPainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      tp.paint(canvas, Offset(_left - 8 - tp.width, y - tp.height / 2));
+      final lx = rtl ? size.width - _left + 8 : _left - 8 - tp.width;
+      tp.paint(canvas, Offset(lx, y - tp.height / 2));
     }
-    final pts = pointsFor(percents, size);
+    final pts = pointsFor(percents, size, rtl: rtl);
     final path = Path()..moveTo(pts.first.dx, pts.first.dy);
     for (final p in pts.skip(1)) {
       path.lineTo(p.dx, p.dy);
@@ -136,6 +153,7 @@ class TrendPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(TrendPainter old) =>
+      old.rtl != rtl ||
       old.percents != percents ||
       old.line != line ||
       old.grid != grid ||

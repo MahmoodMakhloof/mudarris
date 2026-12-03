@@ -24,7 +24,7 @@ String? cancelReasonLabel(FamilyCancelReason? r) => switch (r) {
 };
 
 /// One invoice: month, status pill, paid of net, remaining and pay-by date. A
-/// cancelled invoice is greyed out and carries its reason.
+/// cancelled invoice is muted and carries its reason.
 class InvoiceTile extends StatelessWidget {
   const InvoiceTile(this.invoice, {super.key});
   final FamilyInvoice invoice;
@@ -37,6 +37,8 @@ class InvoiceTile extends StatelessWidget {
     final (label, tone) = invoicePill(i);
     final muted = MdType.caption.copyWith(color: c.textMuted);
     final reason = cancelled ? cancelReasonLabel(i.cancelReason) : null;
+    // A cancelled invoice is muted by colour (readable contrast), not Opacity.
+    final ink = cancelled ? c.textMuted : c.text;
     final card = MdCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -46,7 +48,7 @@ class InvoiceTile extends StatelessWidget {
               Expanded(
                 child: Text(
                   monthYear(i.month),
-                  style: MdType.bodyStrong.copyWith(color: c.text),
+                  style: MdType.bodyStrong.copyWith(color: ink),
                 ),
               ),
               MdPill(label: label, tone: tone),
@@ -61,9 +63,9 @@ class InvoiceTile extends StatelessWidget {
           Row(
             children: [
               Text('$moneyPaid ', style: muted),
-              AmountText(i.paid),
+              AmountText(i.paid, color: cancelled ? c.textMuted : null),
               Text(' $moneyOf ', style: muted),
-              AmountText(i.net),
+              AmountText(i.net, color: cancelled ? c.textMuted : null),
             ],
           ),
           if (!cancelled) ...[
@@ -88,7 +90,7 @@ class InvoiceTile extends StatelessWidget {
     return Padding(
       key: Key(cancelled ? 'invoice-cancelled-${i.id}' : 'invoice-${i.id}'),
       padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s3),
-      child: cancelled ? Opacity(opacity: 0.5, child: card) : card,
+      child: card,
     );
   }
 }

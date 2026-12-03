@@ -13,12 +13,13 @@ MdPillTone percentTone(num p) => p >= 85
     ? MdPillTone.gold
     : MdPillTone.warn;
 
-/// What replaces the score when there is none: `قيد التصحيح`, `غائب`, or the
-/// raw status text of an unknown one. Never `null`.
+/// What replaces the score when there is none. Arabic only: a status this build
+/// does not know is `غير معروف`, never the server's wire text.
 String examStatusText(ExamSummary e) => switch (e.status) {
   FamilyExamResultStatus.essayPending => examPending,
   FamilyExamResultStatus.absent => examAbsent,
-  _ => e.statusRaw.isEmpty ? examPending : e.statusRaw,
+  FamilyExamResultStatus.graded => examGraded,
+  FamilyExamResultStatus.unknown => genericUnknown,
 };
 
 /// The score line shared by the list row and the detail head.

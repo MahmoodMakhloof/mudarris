@@ -12,6 +12,7 @@ import '../data/app_lifecycle_refresher.dart';
 import '../data/child_groups.dart';
 import '../data/db.dart';
 import '../data/etag_cache.dart';
+import '../data/expired_keys.dart';
 import '../data/family_read_repository.dart';
 import '../data/keyring_store.dart';
 import '../data/push_registrar.dart';
@@ -103,6 +104,10 @@ Future<void> configureDependencies({
     ..registerSingleton<FamilyPush>(push, dispose: (p) => p.dispose())
     ..registerSingleton<PushRegistrar>(push)
     ..registerSingleton<FamilyReadRepository>(reads)
+    ..registerSingleton<ExpiredKeyNotices>(
+      ExpiredKeyNotices(reads.dropped),
+      dispose: (n) => n.dispose(),
+    )
     ..registerSingleton<UrlOpener>(urlOpener ?? const UrlLauncherOpener())
     ..registerSingleton<PaperImageLoader>(
       paperImages ?? HttpPaperImageLoader(null),

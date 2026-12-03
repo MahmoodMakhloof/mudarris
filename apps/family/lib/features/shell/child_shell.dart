@@ -8,6 +8,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 import '../../app/di.dart';
 import '../../app/teacher_theme.dart';
 import '../../core/labels.dart';
+import '../../data/expired_keys.dart';
 import '../../data/keyring_store.dart';
 import '../../data/recovery_notice.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -15,6 +16,7 @@ import '../month/month_deep_link.dart';
 import '../notifications/unseen_totals.dart';
 import '../switcher/child_switcher.dart';
 import '../teacher/teacher_page.dart' show TeacherArgs;
+import 'expired_key_banner.dart';
 import 'shell_cubit.dart';
 
 /// Builds the body of one tab for the selected entry. Later tasks supply the
@@ -147,6 +149,8 @@ class _ChildShellState extends State<ChildShell> {
                   bottom: false,
                   child: Column(
                     children: [
+                      if (getIt.isRegistered<ExpiredKeyNotices>())
+                        ExpiredKeyBanner(notices: getIt<ExpiredKeyNotices>()),
                       Row(
                         children: [
                           Expanded(
@@ -267,19 +271,28 @@ class _Empty extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     body: SafeArea(
-      child: Center(
-        child: loaded
-            ? Padding(
-                padding: const EdgeInsetsDirectional.all(MdSpace.s6),
-                child: MdEmptyState(
-                  title: shellNoChildren,
-                  action: MdButton(
-                    label: switcherAddCode,
-                    onPressed: () => context.push('/add-code'),
-                  ),
-                ),
-              )
-            : const SizedBox.shrink(),
+      child: Column(
+        children: [
+          // A dead code leaves no child behind: the notice still shows here.
+          if (getIt.isRegistered<ExpiredKeyNotices>())
+            ExpiredKeyBanner(notices: getIt<ExpiredKeyNotices>()),
+          Expanded(
+            child: Center(
+              child: loaded
+                  ? Padding(
+                      padding: const EdgeInsetsDirectional.all(MdSpace.s6),
+                      child: MdEmptyState(
+                        title: shellNoChildren,
+                        action: MdButton(
+                          label: switcherAddCode,
+                          onPressed: () => context.push('/add-code'),
+                        ),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ),
+        ],
       ),
     ),
   );
