@@ -124,3 +124,6 @@ const examKindEssay = 'مقالي';
 const examPaperTitle = 'الورقة المصححة';
 const examPaperImageFailed = 'تعذر تحميل الصورة';
 const examPaperRetry = 'إعادة تحميل الصورة';
+
+/// A closed server value this build does not know.
+const genericUnknown = 'غير معروف';

@@ -12,7 +12,7 @@ import '../../core/labels.dart';
   FamilyInvoiceStatus.pending => (invoicePending, MdPillTone.neutral),
   FamilyInvoiceStatus.overdue => (invoiceOverdue, MdPillTone.warn),
   FamilyInvoiceStatus.cancelled => (invoiceCancelled, MdPillTone.neutral),
-  FamilyInvoiceStatus.unknown => (i.statusRaw, MdPillTone.neutral),
+  FamilyInvoiceStatus.unknown => (genericUnknown, MdPillTone.neutral),
 };
 
 /// Why a cancelled invoice was cancelled; null when the server sent none.
@@ -71,13 +71,11 @@ class InvoiceTile extends StatelessWidget {
             Row(
               children: [
                 Text('$moneyRemaining ', style: muted),
-                DefaultTextStyle.merge(
-                  style: TextStyle(
-                    color: i.status == FamilyInvoiceStatus.overdue
-                        ? c.warn
-                        : c.text,
-                  ),
-                  child: AmountText(i.remaining),
+                AmountText(
+                  i.remaining,
+                  color: i.status == FamilyInvoiceStatus.overdue
+                      ? c.warn
+                      : null,
                 ),
               ],
             ),

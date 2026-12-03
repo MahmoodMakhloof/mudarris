@@ -25,11 +25,15 @@ class AmountText extends StatelessWidget {
     super.key,
     this.size = AmountSize.body,
     this.hidden = false,
+    this.color,
   });
 
   final Money m;
   final AmountSize size;
   final bool hidden;
+
+  /// Overrides the theme text colour (not the gold hero gradient).
+  final Color? color;
 
   /// The currency suffix.
   static const currency = 'ج.م';
@@ -80,7 +84,7 @@ class AmountText extends StatelessWidget {
           text,
           maxLines: 1,
           softWrap: false,
-          style: style.copyWith(color: MdColors.of(context).text),
+          style: style.copyWith(color: color ?? MdColors.of(context).text),
         );
 
   /// Large amounts shrink to fit rather than clip or overflow.

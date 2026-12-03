@@ -10,7 +10,7 @@ String paymentKindLabel(FamilyPaymentKind k) => switch (k) {
   FamilyPaymentKind.payment => paymentKindPayment,
   FamilyPaymentKind.creditApplied => paymentKindCredit,
   FamilyPaymentKind.refund => paymentKindRefund,
-  FamilyPaymentKind.unknown => '',
+  FamilyPaymentKind.unknown => genericUnknown,
 };
 
 String paymentMethodLabel(FamilyPaymentMethod? m) => switch (m) {

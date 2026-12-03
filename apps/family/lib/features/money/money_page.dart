@@ -15,16 +15,20 @@ import 'invoice_tile.dart';
 import 'money_cubit.dart';
 import 'payment_tile.dart';
 
-/// The month the contact text is about: the oldest-first unpaid invoice the
-/// server lists first, else the first invoice, else the server's `today`.
+/// The month the contact text is about: the OLDEST unpaid invoice (not
+/// cancelled, something remaining) whose month is not after the server's
+/// `today` month, whatever order the server lists them in. With none, the
+/// server's `today` month. The device clock is never read.
 String contactMonth(MoneyView m) {
+  final current = m.today.length >= 7 ? m.today.substring(0, 7) : m.today;
+  String? oldest;
   for (final i in m.invoices) {
-    if (i.status != FamilyInvoiceStatus.cancelled && i.remaining.piastres > 0) {
-      return monthNameOf(i.month);
-    }
+    if (i.status == FamilyInvoiceStatus.cancelled) continue;
+    if (i.remaining.piastres <= 0) continue;
+    if (i.month.compareTo(current) > 0) continue;
+    if (oldest == null || i.month.compareTo(oldest) < 0) oldest = i.month;
   }
-  if (m.invoices.isNotEmpty) return monthNameOf(m.invoices.first.month);
-  return monthNameOf(m.today);
+  return monthNameOf(oldest ?? m.today);
 }
 
 /// `الحسابات`: the parent money view. Built only for a parent entry (the shell
