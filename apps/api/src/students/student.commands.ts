@@ -105,8 +105,15 @@ export class StudentCommands implements OnModuleInit {
       permission: Permission.EditStudents,
       schema: patchSchema,
       apply: async (ctx, p) => {
+        // Setting a student active from inactive/suspended takes a seat, exactly like a create.
+        let overLimit = false;
+        if (p.fields.status === 'active') {
+          const cur = await ctx.trx.selectFrom('students').select(['status', 'deleted_at']).where('id', '=', p.id).executeTakeFirst();
+          if (cur && !cur.deleted_at && cur.status !== 'active') overLimit = (await this.limit.check(ctx)).overLimit;
+        }
         const s = await this.students.patch(ctx.trx, ctx.tenantId, p.id, p.fields);
         if (!s) throw new CommandRejection('not_found', 'Student not found');
+        await this.limit.flag(ctx, s.id, overLimit);
         return { entityId: s.id };
       },
     });

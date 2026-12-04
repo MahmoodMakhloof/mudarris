@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Kysely, sql, Transaction } from 'kysely';
 import { AccessCodesService } from '../access-codes/access-codes.service';
 import { generateCardCode } from '../access-codes/codes';
+import { PlanLimitError, PlanLimitsService } from '../billing/plan-limits.service';
 import { apiError } from '../common/api-error';
 import { newId } from '../common/ids';
 import { KYSELY } from '../db/kysely';
@@ -71,11 +72,18 @@ export class StudentsService {
     @Inject(KYSELY) private readonly db: Kysely<DB>,
     private readonly codes: AccessCodesService,
     private readonly writer: SyncWriter,
+    private readonly limits: PlanLimitsService,
   ) {}
 
   /** Phase 1 REST create: server id and card code, through SyncWriter (tenant seq lock first, R6). */
   async create(tenantId: string, name: string) {
-    const { result } = await this.writer.run(tenantId, async (trx) => this.createInTrx(trx, tenantId, { name }));
+    const { result } = await this.writer.run(tenantId, async (trx) => {
+      // Online path: never offline-flagged, over the limit it is a structured 403.
+      await this.limits.assertCanCreate(trx, tenantId, 'student').catch((e: unknown) => {
+        throw e instanceof PlanLimitError ? e.toHttp() : e;
+      });
+      return this.createInTrx(trx, tenantId, { name });
+    });
     return { id: result.id, name: result.name, cardCode: result.cardCode };
   }
 

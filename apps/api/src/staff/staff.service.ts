@@ -106,6 +106,12 @@ export class StaffService {
       const permissions: string[] = patch.permissions ?? (roleChanged ? ROLE_PRESETS[role] : cur.permissions);
       const status = patch.status ?? cur.status;
       assertWithinCaller(actor, permissions);
+      // Every non-owner role counts, but only while active: becoming active (re-enable) takes an assistant seat.
+      if (status === 'active' && cur.status !== 'active') {
+        await this.limits.assertCanCreate(trx, actor.tid, 'assistant').catch((e: unknown) => {
+          throw e instanceof PlanLimitError ? e.toHttp() : e;
+        });
+      }
       // A disabled member gets no more staff pushes: drop their push devices first.
       if (status === 'disabled' && cur.status !== 'disabled') {
         await trx.deleteFrom('staff_devices').where('user_id', '=', userId).execute();

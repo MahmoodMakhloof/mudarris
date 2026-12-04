@@ -101,7 +101,7 @@ export class GroupCommands implements OnModuleInit {
         if (exists) throw new CommandRejection('already_exists', 'Group already exists');
         // Groups are never counted against a plan; only a suspended subscription refuses creation.
         await this.limits.assertCanCreate(ctx.trx, ctx.tenantId, 'group').catch((e: unknown) => {
-          throw e instanceof PlanLimitError ? new CommandRejection(e.code, e.message) : e;
+          throw e instanceof PlanLimitError ? e.toRejection() : e;
         });
         await ctx.trx
           .insertInto('groups')

@@ -7,8 +7,8 @@ import { mapPgError } from './pg-errors';
  * error; else null (= retry). 408 and 429 are transient (timeout / rate limit), so retry.
  * `log` is called with the SQLSTATE when a pg error is mapped.
  */
-export function toRejection(err: unknown, log: (sqlState: string) => void = () => undefined): { code: string; message: string } | null {
-  if (err instanceof CommandRejection) return { code: err.code, message: err.message };
+export function toRejection(err: unknown, log: (sqlState: string) => void = () => undefined): { code: string; message: string; details?: object } | null {
+  if (err instanceof CommandRejection) return { code: err.code, message: err.message, ...(err.details ? { details: err.details } : {}) };
   if (err instanceof HttpException) {
     const status = err.getStatus();
     if (status < 400 || status >= 500 || status === 408 || status === 429) return null;

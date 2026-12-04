@@ -26,6 +26,8 @@ export type CommandResult = {
   status: CommandStatus;
   code?: string;
   message?: string;
+  /** Structured rejection data, present only when the handler supplied it. */
+  details?: object;
   entityId?: string;
   data?: object;
   replayed?: true;
@@ -62,6 +64,8 @@ export class CommandRejection extends Error {
   constructor(
     public readonly code: string,
     message?: string,
+    /** Optional structured data (e.g. plan limit/used); stored with the rejection and returned to the client. */
+    public readonly details?: Record<string, unknown>,
   ) {
     super(message ?? code);
     this.name = 'CommandRejection';

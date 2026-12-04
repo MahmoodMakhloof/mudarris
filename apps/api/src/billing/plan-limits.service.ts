@@ -1,4 +1,5 @@
 import { HttpException, Inject, Injectable } from '@nestjs/common';
+import { CommandRejection } from '../sync/commands/command.types';
 import { PLANS, type PlanCode } from './plans';
 import type { SubStatus } from './subscription-machine';
 import { SubscriptionService, USAGE_COUNTER, type Trx, type UsageCounter } from './subscription.service';
@@ -25,6 +26,11 @@ export class PlanLimitError extends Error {
   ) {
     super(code === 'plan_limit_reached' ? `Plan limit reached for ${resource} (${used}/${limit})` : 'Subscription is suspended');
     this.name = 'PlanLimitError';
+  }
+
+  /** Command-side refusal carrying resource/limit/used in `details`. */
+  toRejection(): CommandRejection {
+    return new CommandRejection(this.code, this.message, { resource: this.resource, limit: this.limit, used: this.used });
   }
 
   /** Structured REST error; `code` is the contract clients switch on. */

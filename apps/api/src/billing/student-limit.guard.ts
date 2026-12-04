@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Transaction } from 'kysely';
 import type { DB } from '../db/schema';
-import { CommandRejection } from '../sync/commands/command.types';
 import { copy } from '../notifications/copy';
 import { NotificationService } from '../notifications/notification.service';
 import { isOfflineCommand, PlanLimitError, PlanLimitsService } from './plan-limits.service';
@@ -23,7 +22,7 @@ export class StudentLimitGuard {
     try {
       return await this.limits.assertCanCreate(ctx.trx, ctx.tenantId, 'student', { offline: isOfflineCommand(ctx.clientTs, this.clock()) });
     } catch (e) {
-      if (e instanceof PlanLimitError) throw new CommandRejection(e.code, e.message);
+      if (e instanceof PlanLimitError) throw e.toRejection();
       throw e;
     }
   }
