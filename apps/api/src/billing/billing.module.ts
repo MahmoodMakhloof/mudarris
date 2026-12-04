@@ -57,6 +57,6 @@ import { WebhookService } from './webhook.service';
     CheckoutService,
     WebhookService,
   ],
-  exports: [SubscriptionService, PlanLimitsService, StudentLimitGuard, PaymentSucceededHooks, PAYMENT_GATEWAY, BILLING_STORE, USAGE_COUNTER, SUBSCRIPTION_REPO],
+  exports: [WebhookService, BILLING_ENC_KEY_TOKEN, SubscriptionService, PlanLimitsService, StudentLimitGuard, PaymentSucceededHooks, PAYMENT_GATEWAY, BILLING_STORE, USAGE_COUNTER, SUBSCRIPTION_REPO],
 })
 export class BillingModule {}

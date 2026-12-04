@@ -25,12 +25,14 @@ export class MemSubRepo implements SubscriptionRepo {
       },
     };
   }
-  async load() { return this.rec; }
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  async load(_t?: unknown, _tenant?: string) { return this.rec; }
   async save(_t: unknown, _tenant: string, state: SubState) { this.rec = { id: 'sub1', state }; this.saves++; }
   async setTenantStatus(_t: unknown, _tenant: string, status: string) { this.tenantStatus = status; }
   async writeSummary(_t: unknown, _tenant: string, row: SummaryRow) { this.summary = row; }
   async addEvent(_t: unknown, _tenant: string, type: string, payload: Record<string, unknown>) { this.events.push({ type, payload }); }
-  async scheduledChange(): Promise<PlanChange | null> { return null; }
+  scheduled: PlanChange | null = null;
+  async scheduledChange(): Promise<PlanChange | null> { return this.scheduled; }
 }
 
 export const usage = (students = 10, assistants = 0): UsageCounter => ({ count: async () => ({ students, assistants }) });
@@ -91,6 +93,16 @@ export class MemBillingStore implements BillingStore {
   rawWrites: object[] = [];
   lastError(id: string) { return [...this.patches].reverse().find((x) => x.id === id && x.patch.error !== undefined)?.patch.error; }
   async subscriptionId() { return this.subId; }
+  async listDueTenants() { return this.dueTenants; }
+  dueTenants: string[] = [];
+  async activeCard(_t: unknown, tenantId: string) {
+    const c = [...this.cards].reverse().find((x) => x.tenantId === tenantId && x.isActive);
+    return c ? { token: c.token, last4: c.last4 } : null;
+  }
+  async hasSuccessfulPayment(_t: unknown, tenantId: string) { return [...this.payments.values()].some((p) => p.tenantId === tenantId && p.status === 'success'); }
+  async listPending(_t: unknown, q: { after: Date; before: Date; limit: number }) {
+    return [...this.payments.values()].filter((p) => p.status === 'pending' && p.createdAt > q.after && p.createdAt < q.before).slice(0, q.limit);
+  }
   async ownerEmail() { return this.email; }
   async insertEvent(_t: unknown, e: { tenantId: string | null; type: string; providerEventId?: string; payload: object }) {
     if (e.providerEventId && this.events.some((x) => x.providerEventId === e.providerEventId)) return null;

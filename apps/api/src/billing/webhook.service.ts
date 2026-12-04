@@ -58,14 +58,23 @@ export class WebhookService {
       this.log.warn('verified webhook with unparsable payload');
       return { status: 'rejected', reason: 'bad_payload' };
     }
-    const out = parsed.kind === 'token' ? await this.onToken(parsed) : await this.onTransaction(parsed);
+    if (parsed.kind === 'token') return (await this.onToken(parsed)).result;
+    return this.applyTransaction(parsed);
+  }
+
+  /**
+   * The success/failure application path, shared with the billing job (token charges and reconcile):
+   * idempotent per provider txn id, amount-checked, hooks run after commit. `at` overrides the clock.
+   */
+  async applyTransaction(w: ParsedTransactionWebhook, at?: Date): Promise<WebhookResult> {
+    const out = await this.onTransaction(w, at ?? this.now());
     if (out.succeeded) await this.hooks.run(out.succeeded);
     return out.result;
   }
 
   // ---------------------------------------------------------------- transaction callbacks
 
-  private async onTransaction(w: ParsedTransactionWebhook): Promise<{ result: WebhookResult; succeeded?: PaymentSucceededEvent }> {
+  private async onTransaction(w: ParsedTransactionWebhook, at: Date): Promise<{ result: WebhookResult; succeeded?: PaymentSucceededEvent }> {
     const known = isUuid(w.paymentId) ? await this.store.platform((trx) => this.store.findPayment(trx, w.paymentId, false)) : null;
     if (!known) {
       await this.store.platform((trx) =>
@@ -90,7 +99,7 @@ export class WebhookService {
 
       if (!w.success) {
         await this.store.updatePayment(trx, p.id, { status: 'failed', providerTxnId: w.providerTxnId, providerOrderId: w.providerOrderId, error: 'declined', raw: w.raw });
-        if (p.kind === 'renewal') await this.subs.markRenewalFailed(trx, tenantId, this.now());
+        if (p.kind === 'renewal') await this.subs.markRenewalFailed(trx, tenantId, at);
         return { result: { status: 'processed' } };
       }
 
@@ -103,7 +112,7 @@ export class WebhookService {
         return { result: { status: 'processed' } };
       }
 
-      const paidAt = this.now();
+      const paidAt = at;
       await this.store.updatePayment(trx, p.id, { status: 'success', method: w.method, providerTxnId: w.providerTxnId, providerOrderId: w.providerOrderId, error: null, raw: w.raw, paidAt });
       await this.subs.applyPayment(trx, tenantId, { planCode: p.planCode, interval: p.interval, paidAt, paymentMethod: w.method });
 

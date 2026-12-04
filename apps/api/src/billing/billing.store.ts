@@ -56,6 +56,13 @@ export interface BillingStore {
   insertPayment(trx: Trx, p: Omit<PaymentRow, 'createdAt' | 'status' | 'providerOrderId' | 'providerTxnId'>): Promise<void>;
   updatePayment(trx: Trx, id: string, patch: PaymentPatch): Promise<void>;
   subscriptionId(trx: Trx, tenantId: string): Promise<string | null>;
+  /** Job candidates: tenants whose subscription may need an action at `now` (a superset; the job applies dueAction). */
+  listDueTenants(trx: Trx, now: Date): Promise<string[]>;
+  /** The tenant's active saved card (encrypted token), or null. */
+  activeCard(trx: Trx, tenantId: string): Promise<{ token: string; last4: string } | null>;
+  hasSuccessfulPayment(trx: Trx, tenantId: string): Promise<boolean>;
+  /** Pending payments created in (after, before], oldest first. */
+  listPending(trx: Trx, q: { after: Date; before: Date; limit: number }): Promise<PaymentRow[]>;
   ownerEmail(trx: Trx, tenantId: string): Promise<string | null>;
   /** Returns the new event id, or null when providerEventId already exists (idempotency gate). */
   insertEvent(trx: Trx, e: { tenantId: string | null; type: string; providerEventId?: string; payload: object }): Promise<string | null>;
@@ -148,6 +155,52 @@ export class KyselyBillingStore implements BillingStore {
   async subscriptionId(trx: Trx, tenantId: string): Promise<string | null> {
     const r = await trx.selectFrom('subscriptions').select('id').where('tenant_id', '=', tenantId).executeTakeFirst();
     return r?.id ?? null;
+  }
+
+  async listDueTenants(trx: Trx, now: Date): Promise<string[]> {
+    const horizon = new Date(now.getTime() + 4 * 86_400_000);
+    const rows = await trx
+      .selectFrom('subscriptions')
+      .select('tenant_id')
+      .where((eb) =>
+        eb.or([
+          eb.and([eb('status', '=', 'trial'), eb('trial_ends_at', '<=', now)]),
+          eb.and([eb('status', '=', 'active'), eb('current_period_end', '<=', horizon)]),
+          eb('status', '=', 'past_due'),
+        ]),
+      )
+      .execute();
+    return rows.map((r) => r.tenant_id);
+  }
+
+  async activeCard(trx: Trx, tenantId: string): Promise<{ token: string; last4: string } | null> {
+    const r = await trx
+      .selectFrom('billing_cards')
+      .select(['provider_token', 'last4'])
+      .where('tenant_id', '=', tenantId)
+      .where('is_active', '=', true)
+      .orderBy('created_at', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    return r ? { token: r.provider_token, last4: r.last4 } : null;
+  }
+
+  async hasSuccessfulPayment(trx: Trx, tenantId: string): Promise<boolean> {
+    const r = await trx.selectFrom('billing_payments').select('id').where('tenant_id', '=', tenantId).where('status', '=', 'success').limit(1).executeTakeFirst();
+    return !!r;
+  }
+
+  async listPending(trx: Trx, q: { after: Date; before: Date; limit: number }): Promise<PaymentRow[]> {
+    const rows = await trx
+      .selectFrom('billing_payments')
+      .selectAll()
+      .where('status', '=', 'pending')
+      .where('created_at', '>', q.after)
+      .where('created_at', '<', q.before)
+      .orderBy('created_at', 'asc')
+      .limit(q.limit)
+      .execute();
+    return rows.map((r) => this.map(r));
   }
 
   async ownerEmail(trx: Trx, tenantId: string): Promise<string | null> {

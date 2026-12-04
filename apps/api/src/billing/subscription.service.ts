@@ -100,6 +100,15 @@ export class SubscriptionService {
     return next;
   }
 
+  /** Period ended with cancelAtPeriodEnd set: the subscription becomes cancelled (tenants.status mirrors). */
+  async cancel(trx: Trx, tenantId: string): Promise<SubState> {
+    const rec = await this.mustLoad(trx, tenantId);
+    if (rec.state.status !== 'active' || !rec.state.cancelAtPeriodEnd) return rec.state;
+    const next: SubState = { ...rec.state, status: 'cancelled' };
+    await this.commit(trx, tenantId, next, 'cancelled', {});
+    return next;
+  }
+
   /** Lifts a suspension: back to active/trial while paid time remains, otherwise a fresh past_due grace. */
   async restore(trx: Trx, tenantId: string): Promise<SubState> {
     const rec = await this.mustLoad(trx, tenantId);

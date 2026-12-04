@@ -1,0 +1,316 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { BILLING_STORE, type BillingStore } from '../billing/billing.store';
+import { BILLING_ENC_KEY_TOKEN } from '../billing/billing.tokens';
+import { billingAlert, billingMail, type Mail } from '../billing/billing-copy';
+import { decryptToken } from '../billing/card-crypto';
+import { PAYMENT_GATEWAY, type ParsedTransactionWebhook, type PaymentGateway } from '../billing/payment-gateway';
+import { PLANS, planPrice, type BillingInterval, type PlanCode } from '../billing/plans';
+import { toPiasters } from '../billing/piasters';
+import { cairoDay, dueAction, type DunningAction, type SubState } from '../billing/subscription-machine';
+import { SUBSCRIPTION_REPO, SubscriptionService, USAGE_COUNTER, type SubscriptionRepo, type Trx, type UsageCounter } from '../billing/subscription.service';
+import { WebhookService } from '../billing/webhook.service';
+import { newId } from '../common/ids';
+import { EMAIL_SENDER, type EmailSender } from '../email/email-sender';
+import type { Rendered } from '../notifications/copy';
+import { NotificationService } from '../notifications/notification.service';
+
+export interface BillingJobResult {
+  trialsExpired: number;
+  /** Day-0 renewal charge attempts. */
+  charged: number;
+  reminded: number;
+  /** Day-3 and day-5 retry attempts. */
+  retried: number;
+  suspended: number;
+  reconciled: number;
+  failed: string[];
+}
+
+/** Reconcile pending payments older than this through the gateway. */
+export const RECONCILE_AFTER_MS = 30 * 60_000;
+/** A pending payment with no checkout link and no provider order, older than this, was abandoned by a crash. */
+export const ABANDONED_AFTER_MS = 2 * 60_000;
+/** Pending payments older than this are no longer re-queried every tick. */
+const RECONCILE_WINDOW_MS = 3 * 86_400_000;
+const RECONCILE_BATCH = 200;
+
+type Charge = { paymentId: string; amountEgp: string; cardToken: string; planCode: PlanCode; interval: BillingInterval };
+type Plan = { planCode: PlanCode; interval: BillingInterval; amountEgp: string };
+
+/** What a tenant's transaction decided; side effects that must not run inside it (network, email) happen after. */
+interface Outcome {
+  action: DunningAction;
+  state: SubState;
+  charge?: Charge;
+  link?: { paymentId: string; plan: Plan };
+  notify?: { kind: 'reminder' | 'failed' | 'lastDay' | 'suspended'; autoCharge?: boolean; needLink: boolean; plan: Plan; periodEnd?: Date };
+  planChangeDropped?: boolean;
+}
+
+const empty = (): BillingJobResult => ({ trialsExpired: 0, charged: 0, reminded: 0, retried: 0, suspended: 0, reconciled: 0, failed: [] });
+
+/**
+ * Hourly tick; every action is gated on the Cairo calendar day (dueAction) and claimed once per
+ * (tenant, action, Cairo day) in billing_events, so repeated ticks never double-act. Each subscription is
+ * handled on its own and an error in one goes to `failed[]` without stopping the batch. The gateway call
+ * itself never runs inside a DB transaction.
+ */
+@Injectable()
+export class BillingJob {
+  private readonly log = new Logger('BillingJob');
+
+  constructor(
+    @Inject(BILLING_STORE) private readonly store: BillingStore,
+    @Inject(PAYMENT_GATEWAY) private readonly gateway: PaymentGateway,
+    @Inject(SUBSCRIPTION_REPO) private readonly repo: SubscriptionRepo,
+    @Inject(USAGE_COUNTER) private readonly usage: UsageCounter,
+    private readonly subs: SubscriptionService,
+    private readonly webhook: WebhookService,
+    private readonly notifications: NotificationService,
+    @Inject(EMAIL_SENDER) private readonly email: EmailSender,
+    @Inject(BILLING_ENC_KEY_TOKEN) private readonly encKey: Buffer | null,
+  ) {}
+
+  async runOnce(now: Date, opts: { dryRun?: boolean } = {}): Promise<BillingJobResult> {
+    const dryRun = opts.dryRun === true;
+    const res = empty();
+    // Reconcile first: it may settle a payment that would otherwise be charged again.
+    await this.reconcilePending(now, dryRun, res);
+    const tenants = await this.store.platform((trx) => this.store.listDueTenants(trx, now));
+    for (const tenantId of tenants) {
+      try {
+        await this.processTenant(tenantId, now, dryRun, res);
+      } catch (e) {
+        // Never include card data: only the error message of our own code / the DB.
+        res.failed.push(`${tenantId}: ${e instanceof Error ? e.message : 'error'}`);
+        this.log.error(`billing job failed for tenant ${tenantId}: ${e instanceof Error ? e.message : 'error'}`);
+      }
+    }
+    return res;
+  }
+
+  /** Pending payments: abandoned checkouts fail after 2 min; older ones are re-queried through the gateway. */
+  async reconcilePending(now: Date, dryRun = false, res: BillingJobResult = empty()): Promise<BillingJobResult> {
+    const rows = await this.store.platform((trx) =>
+      this.store.listPending(trx, { after: new Date(now.getTime() - RECONCILE_WINDOW_MS), before: new Date(now.getTime() - ABANDONED_AFTER_MS), limit: RECONCILE_BATCH }),
+    );
+    for (const p of rows) {
+      try {
+        if (!p.checkoutUrl && !p.providerOrderId) {
+          if (!dryRun) await this.store.platform((trx) => this.store.updatePayment(trx, p.id, { status: 'failed', error: 'checkout_abandoned' }));
+          res.reconciled++;
+        } else if (p.createdAt.getTime() <= now.getTime() - RECONCILE_AFTER_MS) {
+          if (dryRun) {
+            res.reconciled++;
+            continue;
+          }
+          const q = await this.gateway.queryPayment(p.id);
+          if (!q) continue;
+          // The tenant and payment come from our own row, never from the gateway's answer.
+          const r = await this.webhook.applyTransaction({ ...q, paymentId: p.id }, now);
+          if (r.status === 'processed') res.reconciled++;
+        }
+      } catch (e) {
+        res.failed.push(`payment ${p.id}: ${e instanceof Error ? e.message : 'error'}`);
+      }
+    }
+    return res;
+  }
+
+  private async processTenant(tenantId: string, now: Date, dryRun: boolean, res: BillingJobResult): Promise<void> {
+    const day = cairoDay(now);
+    const out = await this.store.forTenant(tenantId, (trx) => this.decide(trx, tenantId, now, day, dryRun, res));
+    if (!out || dryRun) return;
+
+    let linkUrl: string | undefined;
+    if (out.link) linkUrl = await this.openLink(tenantId, out.link.paymentId, out.link.plan);
+
+    let failedCharge = false;
+    if (out.charge) failedCharge = !(await this.charge(tenantId, out.charge, now));
+
+    if (out.planChangeDropped) await this.alert(tenantId, now, `plan_change_dropped|${day}`, billingAlert.planChangeDropped());
+
+    const n = out.notify;
+    if (!n && !failedCharge) return;
+    const plan = n?.plan ?? { planCode: out.state.planCode, interval: out.state.interval, amountEgp: planPrice(out.state.planCode, out.state.interval) };
+    if (failedCharge && out.action === 'charge') {
+      // Day 0 of the grace period: tell the owner to update the payment method (with a fresh link when we can make one).
+      const url = await this.tryLink(tenantId, plan);
+      await this.notify(tenantId, now, `payment_failed|${day}`, billingMail.paymentFailed({ planCode: plan.planCode, checkoutUrl: url }), billingAlert.paymentFailed());
+    } else if (failedCharge && out.action === 'final_retry') {
+      const url = await this.tryLink(tenantId, plan);
+      await this.notify(tenantId, now, `last_day|${day}`, billingMail.lastDay({ planCode: plan.planCode, checkoutUrl: url }), billingAlert.lastDay());
+    }
+    if (!n) return;
+    switch (n.kind) {
+      case 'reminder':
+        await this.notify(
+          tenantId, now, `reminder|${day}`,
+          billingMail.renewalReminder({ planCode: plan.planCode, periodEnd: cairoDay(n.periodEnd!), amountEgp: plan.amountEgp, autoCharge: n.autoCharge === true, checkoutUrl: linkUrl }),
+          billingAlert.renewalReminder({ periodEnd: cairoDay(n.periodEnd!) }),
+        );
+        break;
+      case 'failed':
+        await this.notify(tenantId, now, `payment_failed|${day}`, billingMail.paymentFailed({ planCode: plan.planCode, checkoutUrl: await this.tryLink(tenantId, plan) }), billingAlert.paymentFailed());
+        break;
+      case 'lastDay':
+        await this.notify(tenantId, now, `last_day|${day}`, billingMail.lastDay({ planCode: plan.planCode, checkoutUrl: await this.tryLink(tenantId, plan) }), billingAlert.lastDay());
+        break;
+      case 'suspended':
+        await this.notify(tenantId, now, `suspended|${day}`, billingMail.suspended({ planCode: plan.planCode, checkoutUrl: await this.tryLink(tenantId, plan) }), billingAlert.suspended());
+        break;
+    }
+  }
+
+  /** The transactional part: decide, claim the day's action, write state and any pending payment rows. */
+  private async decide(trx: Trx, tenantId: string, now: Date, day: string, dryRun: boolean, res: BillingJobResult): Promise<Outcome | null> {
+    const state = await this.subs.getForTenant(trx, tenantId);
+    const action = dueAction(state, now);
+    if (action === 'none') return null;
+
+    if (action === 'expire_trial') {
+      // A trial that already has a payment is not ours to suspend.
+      if (await this.store.hasSuccessfulPayment(trx, tenantId)) return null;
+      res.trialsExpired++;
+      if (!dryRun) await this.subs.suspend(trx, tenantId, 'trial_expired');
+      return { action, state };
+    }
+    if (action === 'cancel') {
+      if (!dryRun) await this.subs.cancel(trx, tenantId);
+      return { action, state };
+    }
+
+    const cur: Plan = { planCode: state.planCode, interval: state.interval, amountEgp: planPrice(state.planCode, state.interval) };
+    const card = await this.store.activeCard(trx, tenantId);
+    const autoCharge = !!card && state.autoRenew;
+
+    if (dryRun) {
+      if (action === 'reminder') res.reminded++;
+      else if (action === 'charge' && autoCharge) res.charged++;
+      else if ((action === 'retry' || action === 'final_retry') && autoCharge) res.retried++;
+      else if (action === 'suspend') res.suspended++;
+      return null;
+    }
+
+    // One claim per (tenant, action, Cairo day): a second tick the same day finds it taken.
+    const claimed = await this.store.insertEvent(trx, { tenantId, type: 'dunning_action', providerEventId: `dunning:${tenantId}:${action}:${day}`, payload: { action, day } });
+    if (!claimed) return null;
+
+    if (action === 'suspend') {
+      await this.subs.suspend(trx, tenantId, 'grace_expired');
+      res.suspended++;
+      return { action, state, notify: { kind: 'suspended', needLink: true, plan: cur } };
+    }
+
+    if (action === 'reminder') {
+      res.reminded++;
+      const out: Outcome = { action, state, notify: { kind: 'reminder', autoCharge, needLink: !autoCharge, plan: cur, periodEnd: state.currentPeriodEnd! } };
+      if (!autoCharge) out.link = await this.newPayment(trx, tenantId, cur);
+      return out;
+    }
+
+    // charge | retry | final_retry
+    if (!autoCharge) {
+      // Wallet/InstaPay (or auto-renew off, or no card): nothing to charge by token.
+      if (action === 'charge') {
+        await this.subs.markRenewalFailed(trx, tenantId, now);
+        return { action, state, notify: { kind: 'failed', needLink: true, plan: cur } };
+      }
+      if (action === 'final_retry') return { action, state, notify: { kind: 'lastDay', needLink: true, plan: cur } };
+      return { action, state };
+    }
+
+    const plan = await this.renewalPlan(trx, tenantId, state, cur);
+    const paymentId = (await this.newPayment(trx, tenantId, plan.plan)).paymentId;
+    if (plan.dropped) await this.repo.addEvent(trx, tenantId, 'plan_change_dropped', { reason: 'over_limit' });
+    if (action === 'charge') res.charged++;
+    else res.retried++;
+    return {
+      action, state, planChangeDropped: plan.dropped,
+      charge: { paymentId, amountEgp: plan.plan.amountEgp, cardToken: card!.token, planCode: plan.plan.planCode, interval: plan.plan.interval },
+    };
+  }
+
+  /** The scheduled downgrade applies at renewal unless usage now exceeds the target plan. */
+  private async renewalPlan(trx: Trx, tenantId: string, state: SubState, cur: Plan): Promise<{ plan: Plan; dropped: boolean }> {
+    const change = await this.repo.scheduledChange(trx, tenantId);
+    if (!change || (change.planCode === state.planCode && change.interval === state.interval)) return { plan: cur, dropped: false };
+    const limits = PLANS[change.planCode];
+    const u = await this.usage.count(trx, tenantId);
+    if ((limits.maxStudents !== null && u.students > limits.maxStudents) || u.assistants > limits.maxAssistants) return { plan: cur, dropped: true };
+    return { plan: { planCode: change.planCode, interval: change.interval, amountEgp: planPrice(change.planCode, change.interval) }, dropped: false };
+  }
+
+  private async newPayment(trx: Trx, tenantId: string, plan: Plan): Promise<{ paymentId: string; plan: Plan }> {
+    const subscriptionId = await this.store.subscriptionId(trx, tenantId);
+    if (!subscriptionId) throw new Error('subscription_not_found');
+    const paymentId = newId();
+    await this.store.insertPayment(trx, { id: paymentId, tenantId, subscriptionId, kind: 'renewal', planCode: plan.planCode, interval: plan.interval, amountEgp: plan.amountEgp, checkoutUrl: null });
+    return { paymentId, plan };
+  }
+
+  /** Hosted checkout for a payment row created in the transaction; undefined when the gateway refuses. */
+  private async openLink(tenantId: string, paymentId: string, plan: Plan): Promise<string | undefined> {
+    try {
+      const email = await this.store.platform((trx) => this.store.ownerEmail(trx, tenantId));
+      if (!email) throw new Error('owner_email_missing');
+      const i = await this.gateway.createIntention({ paymentId, tenantId, amountPiasters: toPiasters(plan.amountEgp), currency: 'EGP', planCode: plan.planCode, email, saveCard: true });
+      await this.store.platform((trx) => this.store.updatePayment(trx, paymentId, { providerOrderId: i.providerOrderId, raw: { checkout_url: i.checkoutUrl } }));
+      return i.checkoutUrl;
+    } catch (e) {
+      this.log.warn(`renewal checkout link failed for tenant ${tenantId}: ${e instanceof Error ? e.message : 'error'}`);
+      await this.store.platform((trx) => this.store.updatePayment(trx, paymentId, { status: 'failed', error: 'gateway_error' }));
+      return undefined;
+    }
+  }
+
+  private async tryLink(tenantId: string, plan: Plan): Promise<string | undefined> {
+    try {
+      const p = await this.store.forTenant(tenantId, (trx) => this.newPayment(trx, tenantId, plan));
+      return await this.openLink(tenantId, p.paymentId, plan);
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Charges the stored token and feeds the answer through the webhook's application path. Returns success. */
+  private async charge(tenantId: string, c: Charge, now: Date): Promise<boolean> {
+    if (!this.encKey) throw new Error('billing_not_configured');
+    // Marks the row as an in-flight charge (not an abandoned checkout); reconcile queries it if it stays pending.
+    await this.store.platform((trx) => this.store.updatePayment(trx, c.paymentId, { providerOrderId: `charge:${c.paymentId}` }));
+    const r = await this.gateway.chargeToken({ paymentId: c.paymentId, tenantId, amountPiasters: toPiasters(c.amountEgp), cardToken: decryptToken(c.cardToken, this.encKey) });
+    const w: ParsedTransactionWebhook = {
+      kind: 'transaction',
+      paymentId: c.paymentId,
+      providerTxnId: r.providerTxnId ?? `charge-${c.paymentId}`,
+      providerOrderId: `charge:${c.paymentId}`,
+      success: r.status === 'success',
+      amountPiasters: toPiasters(c.amountEgp),
+      currency: 'EGP',
+      method: 'card',
+      cardToken: null,
+      raw: { source: 'token_charge', ...(r.error ? { error: r.error } : {}) },
+    };
+    await this.webhook.applyTransaction(w, now);
+    return w.success;
+  }
+
+  private async notify(tenantId: string, now: Date, key: string, mail: Mail, rendered: Rendered): Promise<void> {
+    await this.alert(tenantId, now, key, rendered);
+    try {
+      const to = await this.store.platform((trx) => this.store.ownerEmail(trx, tenantId));
+      if (to) await this.email.send({ to, ...mail });
+    } catch (e) {
+      // The state change is committed; a mail failure is logged and never fails the batch.
+      this.log.warn(`billing email failed for tenant ${tenantId}: ${e instanceof Error ? e.message : 'error'}`);
+    }
+  }
+
+  private async alert(tenantId: string, now: Date, key: string, rendered: Rendered): Promise<void> {
+    try {
+      await this.store.forTenant(tenantId, (trx) => this.notifications.enqueue(trx, tenantId, { recipient: 'staff', kind: 'billing', rendered, dedupeKey: `billing|${key}` }, now));
+    } catch (e) {
+      this.log.warn(`billing alert failed for tenant ${tenantId}: ${e instanceof Error ? e.message : 'error'}`);
+    }
+  }
+}
