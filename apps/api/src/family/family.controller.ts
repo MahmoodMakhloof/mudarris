@@ -10,6 +10,8 @@ import { parseBody } from '../common/validate';
 import { z } from 'zod';
 import { ParseUuidOr404Pipe } from '../common/uuid';
 import { InboxService } from '../notifications/inbox.service';
+import { ReferralService } from '../billing/referral.service';
+import { apiError } from '../common/api-error';
 
 /** Every route here requires a family device token (class-level guard); add new Family-data routes here. */
 // Decorators apply bottom-up: @FamilyAuthenticated (auth guard) is registered before the per-device throttle guard.
@@ -23,6 +25,7 @@ export class FamilyController {
     private readonly family: FamilyService,
     private readonly reads: FamilyReadService,
     private readonly inbox: InboxService,
+    private readonly referral: ReferralService,
   ) {}
 
   @Get('me')
@@ -84,5 +87,17 @@ export class FamilyController {
   notificationPreferences(@Req() req: { family: FamilyContext }, @Query() query: unknown) {
     parseBody(z.object({}).strict(), query);
     return this.inbox.familyPreferences(req.family);
+  }
+
+  /**
+   * «ادعُ مدرس تاني»: share text and join link carrying the inviting teacher's public family invite code.
+   * The payload holds no student, device, access-code or name data.
+   */
+  @Get('invite-link')
+  async inviteLink(@Req() req: { family: FamilyContext }, @Query() query: unknown) {
+    parseBody(z.object({}).strict(), query);
+    const invite = await this.referral.familyInvite(req.family.tenantId);
+    if (!invite) throw apiError(404, 'not_found', 'Invite link not available');
+    return invite;
   }
 }

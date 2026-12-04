@@ -6,10 +6,16 @@ import { BillingSummaryFeed } from './billing-summary.feed';
 import { PlanLimitsService } from './plan-limits.service';
 import { StudentLimitGuard } from './student-limit.guard';
 import { BILLING_STORE, KyselyBillingStore } from './billing.store';
-import { BILLING_ENC_KEY_TOKEN, SUBSCRIPTION_SERVICE_NOW } from './billing.tokens';
+import { BILLING_ENC_KEY_TOKEN, REFERRAL_REPO, SUBSCRIPTION_SERVICE_NOW } from './billing.tokens';
 import { CheckoutController } from './checkout.controller';
 import { CheckoutService } from './checkout.service';
 import { FakeGateway } from './fake.gateway';
+import { KyselyReferralRepo } from './referral.repo';
+import { ReferralController } from './referral.controller';
+import { ReferralService } from './referral.service';
+import { KYSELY } from '../db/kysely';
+import type { Kysely } from 'kysely';
+import type { DB } from '../db/schema';
 import { PaymobAdapter } from './paymob/paymob.adapter';
 import { PAYMENT_GATEWAY, type PaymentGateway } from './payment-gateway';
 import { PaymentSucceededHooks } from './payment-hooks';
@@ -20,7 +26,7 @@ import { WebhookService } from './webhook.service';
 
 @Module({
   imports: [SyncModule, NotificationsModule],
-  controllers: [CheckoutController, WebhookController],
+  controllers: [CheckoutController, WebhookController, ReferralController],
   providers: [
     { provide: BILLING_STORE, useClass: KyselyBillingStore },
     { provide: SUBSCRIPTION_REPO, useClass: KyselySubscriptionRepo },
@@ -50,6 +56,8 @@ import { WebhookService } from './webhook.service';
       inject: [SUBSCRIPTION_REPO, USAGE_COUNTER],
       useFactory: (repo: SubscriptionRepo, usage: UsageCounter) => new SubscriptionService(repo, usage),
     },
+    { provide: REFERRAL_REPO, inject: [KYSELY], useFactory: (db: Kysely<DB>) => new KyselyReferralRepo(db) },
+    ReferralService,
     PaymentSucceededHooks,
     PlanLimitsService,
     StudentLimitGuard,
@@ -57,6 +65,6 @@ import { WebhookService } from './webhook.service';
     CheckoutService,
     WebhookService,
   ],
-  exports: [WebhookService, BILLING_ENC_KEY_TOKEN, SubscriptionService, PlanLimitsService, StudentLimitGuard, PaymentSucceededHooks, PAYMENT_GATEWAY, BILLING_STORE, USAGE_COUNTER, SUBSCRIPTION_REPO],
+  exports: [ReferralService, WebhookService, BILLING_ENC_KEY_TOKEN, SubscriptionService, PlanLimitsService, StudentLimitGuard, PaymentSucceededHooks, PAYMENT_GATEWAY, BILLING_STORE, USAGE_COUNTER, SUBSCRIPTION_REPO],
 })
 export class BillingModule {}

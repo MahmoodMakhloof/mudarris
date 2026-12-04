@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Kysely } from 'kysely';
+import { Kysely, sql } from 'kysely';
 import { AuditService } from '../audit/audit.service';
 import { apiError } from '../common/api-error';
 import { newId } from '../common/ids';
@@ -7,6 +7,8 @@ import { KYSELY } from '../db/kysely';
 import type { DB } from '../db/schema';
 import { newFamilyCode, newReferralCode } from '../billing/referral-code';
 import { PLANS } from '../billing/plans';
+import { KyselyReferralRepo } from '../billing/referral.repo';
+import { recordAttribution, resolveRef, type ResolvedRef } from '../billing/referral.service';
 import { trialEndsAtFor } from '../billing/subscription-machine';
 import { lockTenantSeq } from '../sync/sync-writer';
 import { ALL_PERMISSIONS } from '../permissions/permission.enum';
@@ -36,7 +38,22 @@ export class AuthService {
     @Inject(KYSELY) private readonly db: Kysely<DB>,
     private readonly tokens: TokensService,
     private readonly audit: AuditService,
-  ) {}
+  ) {
+    // Not injected: BillingModule -> SyncModule -> AuthModule would make a module cycle. The repo is stateless over `db`.
+    this.referralRepo = new KyselyReferralRepo(db);
+  }
+
+  private readonly referralRepo: KyselyReferralRepo;
+
+  /** Resolves a typed referral ref; signup must never fail because of it, so any error means "no attribution". */
+  private async resolveSignupRef(ref: string | undefined): Promise<ResolvedRef | null> {
+    if (!ref) return null;
+    try {
+      return await this.referralRepo.platform((trx) => resolveRef(this.referralRepo, trx, ref));
+    } catch {
+      return null;
+    }
+  }
 
   private session(
     t: IssuedTokens,
@@ -50,6 +67,7 @@ export class AuthService {
     const tenantId = newId();
     const userId = newId();
     const passwordHash = await hashPassword(input.password);
+    const resolvedRef = await this.resolveSignupRef(input.ref);
     try {
       // tenants/staff_users are not tenant-scoped; the membership insert needs the new tenant context.
       return await withTenant(this.db, tenantId, async (trx) => {
@@ -58,7 +76,7 @@ export class AuthService {
           if (attempt >= 10) throw new Error('could not allocate a referral code');
           const inserted = await trx
             .insertInto('tenants')
-            .values({ id: tenantId, slug: null, display_name: input.teacherName, referral_code: newReferralCode(), signup_ref: input.ref ?? null })
+            .values({ id: tenantId, slug: null, display_name: input.teacherName, referral_code: newReferralCode() })
             .onConflict((oc) => oc.column('referral_code').doNothing())
             .returning('id')
             .executeTakeFirst();
@@ -112,6 +130,14 @@ export class AuthService {
           })
           .execute();
         const t = await this.tokens.issueTokens(userId, tenantId, null, undefined, trx);
+        // Attribution is written once, here, and never again (guarded in SQL and in recordAttribution).
+        try {
+          await sql`savepoint referral_attribution`.execute(trx);
+          await recordAttribution(this.referralRepo, trx, tenantId, input.ref, resolvedRef);
+          await sql`release savepoint referral_attribution`.execute(trx);
+        } catch {
+          await sql`rollback to savepoint referral_attribution`.execute(trx);
+        }
         await this.audit.record(trx, {
           tenantId,
           actorType: 'staff',

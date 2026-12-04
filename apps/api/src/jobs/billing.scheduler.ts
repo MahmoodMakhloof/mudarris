@@ -37,10 +37,10 @@ export class BillingScheduler implements OnApplicationBootstrap, OnModuleDestroy
 
   private async runOnce(): Promise<void> {
     const r = await this.job.runOnce(new Date(this.clock()));
-    const acted = r.trialsExpired + r.charged + r.reminded + r.retried + r.suspended + r.reconciled;
+    const acted = r.trialsExpired + r.charged + r.reminded + r.retried + r.suspended + r.reconciled + r.referralsRetried;
     if (acted > 0 || r.failed.length > 0) {
       this.logger.log(
-        `billing: ${r.trialsExpired} trials expired, ${r.charged} charged, ${r.reminded} reminded, ${r.retried} retried, ${r.suspended} suspended, ${r.reconciled} reconciled, ${r.failed.length} failed`,
+        `billing: ${r.trialsExpired} trials expired, ${r.charged} charged, ${r.reminded} reminded, ${r.retried} retried, ${r.suspended} suspended, ${r.reconciled} reconciled, ${r.referralsRetried} referral rewards retried, ${r.failed.length} failed`,
       );
     }
   }

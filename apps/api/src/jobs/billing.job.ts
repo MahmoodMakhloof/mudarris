@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { BILLING_STORE, type BillingStore } from '../billing/billing.store';
 import { BILLING_ENC_KEY_TOKEN } from '../billing/billing.tokens';
 import { billingAlert, billingMail, type Mail } from '../billing/billing-copy';
@@ -8,6 +8,7 @@ import { PLANS, planPrice, type BillingInterval, type PlanCode } from '../billin
 import { toPiasters } from '../billing/piasters';
 import { cairoDay, dueAction, type DunningAction, type SubState } from '../billing/subscription-machine';
 import { SUBSCRIPTION_REPO, SubscriptionService, USAGE_COUNTER, type SubscriptionRepo, type Trx, type UsageCounter } from '../billing/subscription.service';
+import { ReferralService } from '../billing/referral.service';
 import { WebhookService } from '../billing/webhook.service';
 import { newId } from '../common/ids';
 import { EMAIL_SENDER, type EmailSender } from '../email/email-sender';
@@ -23,6 +24,8 @@ export interface BillingJobResult {
   retried: number;
   suspended: number;
   reconciled: number;
+  /** Referral rewards finished by the retry scan (pending rows, or first payments the hook never rewarded). */
+  referralsRetried: number;
   failed: string[];
 }
 
@@ -50,7 +53,7 @@ interface Outcome {
   planChangeDropped?: string;
 }
 
-const empty = (): BillingJobResult => ({ trialsExpired: 0, charged: 0, reminded: 0, retried: 0, suspended: 0, reconciled: 0, failed: [] });
+const empty = (): BillingJobResult => ({ trialsExpired: 0, charged: 0, reminded: 0, retried: 0, suspended: 0, reconciled: 0, referralsRetried: 0, failed: [] });
 
 /**
  * Hourly tick; every action is gated on the Cairo calendar day (dueAction) and claimed once per
@@ -72,6 +75,7 @@ export class BillingJob {
     private readonly notifications: NotificationService,
     @Inject(EMAIL_SENDER) private readonly email: EmailSender,
     @Inject(BILLING_ENC_KEY_TOKEN) private readonly encKey: Buffer | null,
+    @Optional() private readonly referral?: ReferralService,
   ) {}
 
   async runOnce(now: Date, opts: { dryRun?: boolean } = {}): Promise<BillingJobResult> {
@@ -79,6 +83,14 @@ export class BillingJob {
     const res = empty();
     // Reconcile first: it may settle a payment that would otherwise be charged again.
     await this.reconcilePending(now, dryRun, res);
+    // A reward failure never undoes a payment; its pending row is finished here.
+    if (!dryRun && this.referral) {
+      try {
+        res.referralsRetried = await this.referral.retryPending();
+      } catch (e) {
+        res.failed.push(`referrals: ${e instanceof Error ? e.message : 'error'}`);
+      }
+    }
     const tenants = await this.store.platform((trx) => this.store.listDueTenants(trx, now));
     for (const tenantId of tenants) {
       try {
