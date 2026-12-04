@@ -3,6 +3,7 @@ import { CLOCK, type Clock } from '../common/clock';
 import { IntervalRunner } from '../common/interval-runner';
 import { ENV, type Env } from '../config/env.module';
 import { BillingJob } from './billing.job';
+import { LifecycleJob } from './lifecycle.job';
 
 /** First run 2 minutes after boot (or after one interval, if shorter). */
 const BOOT_DELAY_MS = 120_000;
@@ -20,6 +21,7 @@ export class BillingScheduler implements OnApplicationBootstrap, OnModuleDestroy
     @Inject(ENV) env: Env,
     @Inject(CLOCK) private readonly clock: Clock,
     private readonly job: BillingJob,
+    private readonly lifecycle: LifecycleJob,
   ) {
     this.runner = new IntervalRunner({
       name: 'billing job',
@@ -36,12 +38,20 @@ export class BillingScheduler implements OnApplicationBootstrap, OnModuleDestroy
   }
 
   private async runOnce(): Promise<void> {
-    const r = await this.job.runOnce(new Date(this.clock()));
+    const now = new Date(this.clock());
+    const r = await this.job.runOnce(now);
     const acted = r.trialsExpired + r.charged + r.reminded + r.retried + r.suspended + r.reconciled + r.referralsRetried;
     if (acted > 0 || r.failed.length > 0) {
       this.logger.log(
         `billing: ${r.trialsExpired} trials expired, ${r.charged} charged, ${r.reminded} reminded, ${r.retried} retried, ${r.suspended} suspended, ${r.reconciled} reconciled, ${r.referralsRetried} referral rewards retried, ${r.failed.length} failed`,
       );
+    }
+    // Nudge pass after the billing pass; an error here never hides the billing result above.
+    try {
+      const l = await this.lifecycle.runOnce(now);
+      if (l.sent > 0 || l.failed.length > 0) this.logger.log(`lifecycle: ${l.sent} sent, ${l.skipped} skipped, ${l.failed.length} failed`);
+    } catch (e) {
+      this.logger.error(`lifecycle pass failed: ${e instanceof Error ? e.message : 'error'}`);
     }
   }
 
