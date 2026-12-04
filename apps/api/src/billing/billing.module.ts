@@ -1,5 +1,10 @@
 import { Module } from '@nestjs/common';
 import { ENV, type Env } from '../config/env.module';
+import { NotificationsModule } from '../notifications/notifications.module';
+import { SyncModule } from '../sync/sync.module';
+import { BillingSummaryFeed } from './billing-summary.feed';
+import { PlanLimitsService } from './plan-limits.service';
+import { StudentLimitGuard } from './student-limit.guard';
 import { BILLING_STORE, KyselyBillingStore } from './billing.store';
 import { BILLING_ENC_KEY_TOKEN, SUBSCRIPTION_SERVICE_NOW } from './billing.tokens';
 import { CheckoutController } from './checkout.controller';
@@ -14,6 +19,7 @@ import { WebhookController } from './webhook.controller';
 import { WebhookService } from './webhook.service';
 
 @Module({
+  imports: [SyncModule, NotificationsModule],
   controllers: [CheckoutController, WebhookController],
   providers: [
     { provide: BILLING_STORE, useClass: KyselyBillingStore },
@@ -45,9 +51,12 @@ import { WebhookService } from './webhook.service';
       useFactory: (repo: SubscriptionRepo, usage: UsageCounter) => new SubscriptionService(repo, usage),
     },
     PaymentSucceededHooks,
+    PlanLimitsService,
+    StudentLimitGuard,
+    BillingSummaryFeed,
     CheckoutService,
     WebhookService,
   ],
-  exports: [SubscriptionService, PaymentSucceededHooks, PAYMENT_GATEWAY, BILLING_STORE, USAGE_COUNTER, SUBSCRIPTION_REPO],
+  exports: [SubscriptionService, PlanLimitsService, StudentLimitGuard, PaymentSucceededHooks, PAYMENT_GATEWAY, BILLING_STORE, USAGE_COUNTER, SUBSCRIPTION_REPO],
 })
 export class BillingModule {}

@@ -1,6 +1,7 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { z } from 'zod';
 import { zUuid } from '../common/uuid';
+import { StudentLimitGuard } from '../billing/student-limit.guard';
 import { Permission } from '../permissions/permission.enum';
 import { studentCreateSchema } from '../students/student.commands';
 import { StudentsService } from '../students/students.service';
@@ -34,6 +35,7 @@ export class RegistrationCommands implements OnModuleInit {
     private readonly commands: CommandRegistry,
     private readonly feed: FeedRegistry,
     private readonly students: StudentsService,
+    private readonly limit: StudentLimitGuard,
   ) {}
 
   onModuleInit(): void {
@@ -73,7 +75,9 @@ export class RegistrationCommands implements OnModuleInit {
       apply: async (ctx, p) => {
         const reg = await ctx.trx.selectFrom('pending_registrations').select('id').where('id', '=', p.id).executeTakeFirst();
         if (!reg) throw new CommandRejection('not_found', 'Registration not found');
+        const { overLimit } = await this.limit.check(ctx);
         const student = await this.students.createInTrx(ctx.trx, ctx.tenantId, p.student);
+        await this.limit.flag(ctx, student.id, overLimit);
         await ctx.trx.deleteFrom('pending_registrations').where('id', '=', p.id).execute();
         await ctx.audit.record(ctx.trx, {
           tenantId: ctx.tenantId,

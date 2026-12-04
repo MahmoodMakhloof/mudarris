@@ -7,6 +7,7 @@ import { Permission } from '../permissions/permission.enum';
 import { CommandRegistry } from '../sync/commands/command.registry';
 import { CommandRejection } from '../sync/commands/command.types';
 import { FeedRegistry } from '../sync/feed.registry';
+import { PlanLimitError, PlanLimitsService } from '../billing/plan-limits.service';
 import { GroupsService } from './groups.service';
 
 const uuid = zUuid;
@@ -85,6 +86,7 @@ export class GroupCommands implements OnModuleInit {
     private readonly commands: CommandRegistry,
     private readonly feed: FeedRegistry,
     private readonly groups: GroupsService,
+    private readonly limits: PlanLimitsService,
   ) {}
 
   onModuleInit(): void {
@@ -97,6 +99,10 @@ export class GroupCommands implements OnModuleInit {
       apply: async (ctx, p) => {
         const exists = await ctx.trx.selectFrom('groups').select('id').where('id', '=', p.id).executeTakeFirst();
         if (exists) throw new CommandRejection('already_exists', 'Group already exists');
+        // Groups are never counted against a plan; only a suspended subscription refuses creation.
+        await this.limits.assertCanCreate(ctx.trx, ctx.tenantId, 'group').catch((e: unknown) => {
+          throw e instanceof PlanLimitError ? new CommandRejection(e.code, e.message) : e;
+        });
         await ctx.trx
           .insertInto('groups')
           .values({

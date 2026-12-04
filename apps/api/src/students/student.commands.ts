@@ -8,6 +8,7 @@ import { scheduleItem } from '../groups/group.commands';
 import { Permission } from '../permissions/permission.enum';
 import { CommandRegistry } from '../sync/commands/command.registry';
 import { CommandRejection } from '../sync/commands/command.types';
+import { StudentLimitGuard } from '../billing/student-limit.guard';
 import { StudentsService } from './students.service';
 
 const uuid = zUuid;
@@ -81,6 +82,7 @@ export class StudentCommands implements OnModuleInit {
   constructor(
     private readonly registry: CommandRegistry,
     private readonly students: StudentsService,
+    private readonly limit: StudentLimitGuard,
   ) {}
 
   onModuleInit(): void {
@@ -91,7 +93,9 @@ export class StudentCommands implements OnModuleInit {
       apply: async (ctx, p) => {
         const exists = await ctx.trx.selectFrom('students').select('id').where('id', '=', p.id).executeTakeFirst();
         if (exists) throw new CommandRejection('already_exists', 'Student already exists');
+        const { overLimit } = await this.limit.check(ctx);
         const s = await this.students.createInTrx(ctx.trx, ctx.tenantId, p);
+        await this.limit.flag(ctx, s.id, overLimit);
         return { entityId: s.id, ...(s.cardCode !== p.cardCode ? { data: { cardCode: s.cardCode } } : {}) };
       },
     });

@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { Kysely } from 'kysely';
+import { PlanLimitError, PlanLimitsService } from '../billing/plan-limits.service';
 import { AuditService } from '../audit/audit.service';
 import { hashPassword } from '../auth/passwords';
 import type { AccessClaims } from '../auth/tokens';
@@ -33,6 +34,7 @@ export class StaffService {
   constructor(
     @Inject(KYSELY) private readonly db: Kysely<DB>,
     private readonly audit: AuditService,
+    private readonly limits: PlanLimitsService,
   ) {}
 
   async create(actor: AccessClaims, input: { email: string; displayName: string; role: StaffRole; permissions?: Permission[] }) {
@@ -43,6 +45,10 @@ export class StaffService {
     assertWithinCaller(actor, permissions);
     try {
       await withTenant(this.db, actor.tid, async (trx) => {
+        // Every invitable role (assistant|supervisor|cashier) counts against the plan; the owner never is one.
+        await this.limits.assertCanCreate(trx, actor.tid, 'assistant').catch((e: unknown) => {
+          throw e instanceof PlanLimitError ? e.toHttp() : e;
+        });
         await trx
           .insertInto('staff_users')
           .values({ id, email: input.email, password_hash: passwordHash, display_name: input.displayName, must_change_password: true })

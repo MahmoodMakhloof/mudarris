@@ -126,4 +126,8 @@ export const copy = {
   pendingRegistration(r: { name: string; gradeYear: string }): Rendered {
     return { title: 'طلب تسجيل جديد', body: `${r.name} — ${gradeLabelAr(r.gradeYear)}`, containsMoney: false };
   },
+
+  planLimit(): Rendered {
+    return { title: 'تجاوزت حد خطتك', body: 'عدد الطلاب عدّى حد خطتك الحالية. رقّي خطتك عشان تقدر تضيف طلاب جدد.', containsMoney: false };
+  },
 };

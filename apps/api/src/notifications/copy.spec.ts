@@ -10,6 +10,8 @@ describe('kinds', () => {
   it('maps every kind to a channel and staff kinds to permissions', () => {
     for (const k of [...FAMILY_KINDS, ...STAFF_KINDS]) expect(['money', 'school', 'staff']).toContain(CHANNEL[k]);
     expect(STAFF_KIND_PERMISSION.pending_registration).toBe(Permission.ViewStudents);
+    expect(STAFF_KIND_PERMISSION.plan_limit).toBe(Permission.ManageSettings);
+    expect(copy.planLimit()).toMatchObject({ title: 'تجاوزت حد خطتك', containsMoney: false });
   });
 });
 
