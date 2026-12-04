@@ -175,6 +175,8 @@ const teacherLinkFailed = 'تعذر فتح الرابط';
 const teacherWhatsappFailed = 'تعذر فتح واتساب';
 const teacherOpenTooltip = 'عن المدرس';
 const linkGeneric = 'رابط';
+const inviteTeacherLabel = 'ادعُ مدرس تاني';
+const inviteTeacherFailed = 'مش قادرين نجهّز الدعوة دلوقتي، جرّب تاني بعد شوية';
 
 /// The Arabic name of a grade key the server sends (`1st_secondary`).
 String gradeLabel(String key) => switch (key) {

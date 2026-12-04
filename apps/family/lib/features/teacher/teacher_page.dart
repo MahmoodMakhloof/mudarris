@@ -15,6 +15,7 @@ import '../../data/child_groups.dart';
 import '../../data/family_read_repository.dart';
 import '../../data/keyring_store.dart';
 import '../money/contact.dart';
+import 'invite_teacher_button.dart';
 import 'teacher_cubit.dart';
 
 /// Extra passed by the shell when it pushes the teacher route: which key to
@@ -163,6 +164,9 @@ class _TeacherPageState extends State<TeacherPage> {
                     ? StaleBanner(s.fetchedAt, error: homeRefreshFailed)
                     : null,
                 onOpen: _open,
+                inviteEntryId: widget.entry.scope == FamilyScope.parent
+                    ? widget.entry.entryId
+                    : null,
               ),
         loading: !s.loaded || s.refreshing || s.rechecking,
         skeletons: const [120, 96],
@@ -192,9 +196,17 @@ class _TeacherPageState extends State<TeacherPage> {
 }
 
 class _Loaded extends StatelessWidget {
-  const _Loaded(this.t, {required this.onOpen, this.banner});
+  const _Loaded(
+    this.t, {
+    required this.onOpen,
+    this.banner,
+    this.inviteEntryId,
+  });
   final TeacherBrand t;
   final Widget? banner;
+
+  /// Set for a parent-scope entry only: a student device never recruits teachers.
+  final String? inviteEntryId;
   final Future<void> Function(Uri uri, String failure) onOpen;
 
   @override
@@ -294,6 +306,10 @@ class _Loaded extends StatelessWidget {
                 ),
             ],
           ),
+        ],
+        if (inviteEntryId != null) ...[
+          const SizedBox(height: MdSpace.s4),
+          InviteTeacherButton(entryId: inviteEntryId!),
         ],
         if (links.isNotEmpty) ...[
           heading(teacherFollow),

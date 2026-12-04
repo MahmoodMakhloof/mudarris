@@ -14,6 +14,7 @@ import '../data/db.dart';
 import '../data/etag_cache.dart';
 import '../data/expired_keys.dart';
 import '../data/family_read_repository.dart';
+import '../data/invite_link_repository.dart';
 import '../data/keyring_store.dart';
 import '../data/push_registrar.dart';
 import '../data/push_unregister_queue.dart';
@@ -125,6 +126,9 @@ Future<void> configureDependencies({
     ..registerSingleton<FamilyPush>(push, dispose: (p) => p.dispose())
     ..registerSingleton<PushRegistrar>(push)
     ..registerSingleton<FamilyReadRepository>(reads)
+    ..registerSingleton<InviteLinkRepository>(
+      InviteLinkRepository(api: api, keyring: keyring, cache: EtagCache(db)),
+    )
     ..registerSingleton<ExpiredKeyNotices>(
       ExpiredKeyNotices(reads.dropped),
       dispose: (n) => n.dispose(),

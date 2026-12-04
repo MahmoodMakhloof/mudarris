@@ -19,3 +19,8 @@ class UrlLauncherOpener implements UrlOpener {
     }
   }
 }
+
+/// `https://wa.me/?text=<percent-encoded>`: WhatsApp's own share sheet (the user
+/// picks the chat). Spaces are `%20`, never `+`.
+Uri whatsAppShareUri(String text) =>
+    Uri.parse('https://wa.me/?text=${Uri.encodeComponent(text)}');
