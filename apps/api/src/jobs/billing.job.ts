@@ -234,10 +234,13 @@ export class BillingJob {
     }
 
     // Never charge twice for one period: an earlier token charge of unknown outcome blocks a new one until reconcile settles it.
-    if (await this.store.hasInFlightCharge(trx, tenantId, new Date(now.getTime() - RECONCILE_WINDOW_MS))) {
+    // The guard never ages out; past the reconcile window it becomes a daily 'charge_unresolved' alert for a human.
+    const inFlight = await this.store.oldestInFlightCharge(trx, tenantId);
+    if (inFlight) {
+      const reason = now.getTime() - inFlight.getTime() > RECONCILE_WINDOW_MS ? 'charge_unresolved' : 'charge_in_flight';
       await this.store.insertEvent(trx, {
-        tenantId, type: 'admin_alert', providerEventId: `admin_alert:charge_in_flight:${tenantId}:${day}`,
-        payload: { reason: 'charge_in_flight', action, day },
+        tenantId, type: 'admin_alert', providerEventId: `admin_alert:${reason}:${tenantId}:${day}`,
+        payload: { reason, action, day },
       });
       return null;
     }

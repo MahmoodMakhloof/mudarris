@@ -63,8 +63,8 @@ export interface BillingStore {
   hasSuccessfulPayment(trx: Trx, tenantId: string): Promise<boolean>;
   /** Pending payments created in (after, before], oldest first. */
   listPending(trx: Trx, q: { after: Date; before: Date; limit: number; notCheckedSince: Date }): Promise<PaymentRow[]>;
-  /** A renewal payment created after `since` that is still pending with a `charge:` provider order (a token charge of unknown outcome). */
-  hasInFlightCharge(trx: Trx, tenantId: string, since: Date): Promise<boolean>;
+  /** Creation time of the oldest renewal payment still pending with a `charge:` provider order (a token charge of unknown outcome; never ages out), or null. */
+  oldestInFlightCharge(trx: Trx, tenantId: string): Promise<Date | null>;
   ownerEmail(trx: Trx, tenantId: string): Promise<string | null>;
   /** Returns the new event id, or null when providerEventId already exists (idempotency gate). */
   insertEvent(trx: Trx, e: { tenantId: string | null; type: string; providerEventId?: string; payload: object }): Promise<string | null>;
@@ -192,18 +192,18 @@ export class KyselyBillingStore implements BillingStore {
     return !!r;
   }
 
-  async hasInFlightCharge(trx: Trx, tenantId: string, since: Date): Promise<boolean> {
+  async oldestInFlightCharge(trx: Trx, tenantId: string): Promise<Date | null> {
     const r = await trx
       .selectFrom('billing_payments')
-      .select('id')
+      .select('created_at')
       .where('tenant_id', '=', tenantId)
       .where('kind', '=', 'renewal')
       .where('status', '=', 'pending')
       .where('provider_order_id', 'like', 'charge:%')
-      .where('created_at', '>', since)
+      .orderBy('created_at', 'asc')
       .limit(1)
       .executeTakeFirst();
-    return !!r;
+    return r?.created_at ?? null;
   }
 
   async listPending(trx: Trx, q: { after: Date; before: Date; limit: number; notCheckedSince: Date }): Promise<PaymentRow[]> {

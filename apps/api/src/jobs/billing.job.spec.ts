@@ -289,6 +289,17 @@ describe('BillingJob in-flight charge guard', () => {
   });
 });
 
+describe('BillingJob in-flight guard never ages out', () => {
+  it('a pending charge 4 days old still blocks and raises a daily charge_unresolved alert', async () => {
+    const s = setup();
+    s.store.payments.set('old', { id: 'old', tenantId: T, subscriptionId: 'sub1', kind: 'renewal', planCode: 'pro', interval: 'month', amountEgp: '399.00', status: 'pending', providerOrderId: 'charge:old', providerTxnId: null, createdAt: at('2027-01-06T10:00:00Z'), checkoutUrl: null });
+    await s.run('2027-01-10T11:00:00Z');
+    await s.run('2027-01-10T15:00:00Z');
+    expect(s.charges()).toHaveLength(0);
+    expect(s.store.events.filter((e) => e.type === 'admin_alert' && e.payload.reason === 'charge_unresolved')).toHaveLength(1);
+  });
+});
+
 describe('BillingJob day-3 reminder and reconcile ordering', () => {
   it('day-3 failed retry also sends the payment-failed reminder', async () => {
     const s = setup();

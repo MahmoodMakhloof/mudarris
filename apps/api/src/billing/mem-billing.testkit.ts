@@ -104,8 +104,9 @@ export class MemBillingStore implements BillingStore {
     const checked = (id: string) => this.events.some((e) => e.type === 'reconcile_checked' && e.payload.paymentId === id && new Date(e.payload.at as string) > q.notCheckedSince);
     return [...this.payments.values()].filter((p) => p.status === 'pending' && p.createdAt > q.after && p.createdAt < q.before && !checked(p.id)).slice(0, q.limit);
   }
-  async hasInFlightCharge(_t: unknown, tenantId: string, since: Date) {
-    return [...this.payments.values()].some((p) => p.tenantId === tenantId && p.kind === 'renewal' && p.status === 'pending' && !!p.providerOrderId?.startsWith('charge:') && p.createdAt > since);
+  async oldestInFlightCharge(_t: unknown, tenantId: string) {
+    const rows = [...this.payments.values()].filter((p) => p.tenantId === tenantId && p.kind === 'renewal' && p.status === 'pending' && !!p.providerOrderId?.startsWith('charge:'));
+    return rows.length ? new Date(Math.min(...rows.map((p) => p.createdAt.getTime()))) : null;
   }
   async ownerEmail() { return this.email; }
   async insertEvent(_t: unknown, e: { tenantId: string | null; type: string; providerEventId?: string; payload: object }) {
