@@ -44,19 +44,41 @@ export class MemBillingStore implements BillingStore {
   private seq = 0;
 
   async platform<T>(fn: (t: Transaction<DB>) => Promise<T>) { return fn(TRX); }
-  async forTenant<T>(_tenantId: string, fn: (t: Transaction<DB>) => Promise<T>) { return fn(TRX); }
+  /** Models pg_advisory_xact_lock: the lock is held until the transaction (forTenant callback) finishes. */
+  private lockTail = new Map<string, Promise<void>>();
+  private releases = new Map<object, () => void>();
+  async forTenant<T>(_tenantId: string, fn: (t: Transaction<DB>) => Promise<T>) {
+    const trx = {} as Transaction<DB>;
+    try {
+      return await fn(trx);
+    } finally {
+      this.releases.get(trx)?.();
+    }
+  }
+  lockCalls = 0;
+  async lockCheckout(trx: Transaction<DB>, tenantId: string) {
+    this.lockCalls++;
+    const prev = this.lockTail.get(tenantId) ?? Promise.resolve();
+    let release!: () => void;
+    this.lockTail.set(tenantId, new Promise<void>((r) => (release = r)));
+    this.releases.set(trx, release);
+    await prev;
+  }
   async findPayment(_t: unknown, id: string) { return this.payments.get(id) ?? null; }
   async findPaymentByOrder(_t: unknown, orderId: string) { return [...this.payments.values()].find((p) => p.providerOrderId === orderId) ?? null; }
   async findRecentPending(_t: unknown, q: { tenantId: string; planCode: string; interval: string; kind: string; since: Date }) {
+    await Promise.resolve();
     return [...this.payments.values()].find((p) => p.tenantId === q.tenantId && p.planCode === q.planCode && p.interval === q.interval && p.kind === q.kind && p.status === 'pending' && p.createdAt >= q.since) ?? null;
   }
   clock = () => new Date();
   async insertPayment(_t: unknown, p: Omit<PaymentRow, 'createdAt' | 'status' | 'providerOrderId' | 'providerTxnId'>) {
+    await Promise.resolve();
     this.payments.set(p.id, { ...p, status: 'pending', providerOrderId: null, providerTxnId: null, createdAt: this.clock() });
   }
   async updatePayment(_t: unknown, id: string, patch: PaymentPatch) {
     const p = this.payments.get(id)!;
     const { raw } = patch;
+    if (raw) this.rawWrites.push(raw);
     const next = { ...p } as PaymentRow;
     if (patch.status !== undefined) next.status = patch.status;
     if (patch.providerOrderId !== undefined) next.providerOrderId = patch.providerOrderId;
@@ -66,6 +88,7 @@ export class MemBillingStore implements BillingStore {
     this.patches.push({ id, patch });
   }
   patches: { id: string; patch: PaymentPatch }[] = [];
+  rawWrites: object[] = [];
   lastError(id: string) { return [...this.patches].reverse().find((x) => x.id === id && x.patch.error !== undefined)?.patch.error; }
   async subscriptionId() { return this.subId; }
   async ownerEmail() { return this.email; }

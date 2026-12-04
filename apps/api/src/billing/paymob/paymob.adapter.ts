@@ -59,13 +59,13 @@ type Json = Record<string, any>;
 type FetchFn = typeof fetch;
 
 /** Exact key names only (case-insensitive); substrings such as `company` must survive. */
-const SCRUB_RE = /^(pan|card_number|cvv|cvc|masked_pan)$/i;
+const SCRUB_RE = /^(pan|card_number|cvv|cvc|masked_pan|token|card_token|saved_card_token)$/i;
 
 function isTokenCallback(body: Json): boolean {
   return body?.type === 'TOKEN' || (!!body?.obj?.token && !!body?.obj?.masked_pan);
 }
 
-function scrub(v: unknown): unknown {
+export function scrub(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(scrub);
   if (v && typeof v === 'object') {
     const out: Json = {};

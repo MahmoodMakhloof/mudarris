@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { apiError } from '../common/api-error';
 import { AuditService } from '../audit/audit.service';
 import { isUuid } from '../common/uuid';
 import { BILLING_STORE, type BillingStore, type PaymentRow } from './billing.store';
@@ -115,6 +116,11 @@ export class WebhookService {
   // ---------------------------------------------------------------- saved-card (token) callbacks
 
   private async onToken(w: ParsedTokenWebhook): Promise<{ result: WebhookResult; succeeded?: PaymentSucceededEvent }> {
+    if (!this.encKey) {
+      // Nothing written and the idempotency id stays free: a retry after the key is configured still works.
+      this.log.error('card token callback received but BILLING_ENC_KEY is not set; answering 500 so Paymob retries');
+      throw apiError(500, 'billing_not_configured');
+    }
     const gateId = `paymob:token:${w.providerOrderId}:${sha(w.cardToken.token)}`;
     const found = await this.store.platform(async (trx) => {
       if (w.paymentId && isUuid(w.paymentId)) {
@@ -145,7 +151,7 @@ export class WebhookService {
 
   private async park(trx: Trx, p: PaymentRow | null, w: ParsedTokenWebhook, gateId: string): Promise<void> {
     if (!this.encKey) {
-      this.log.warn('card token received but BILLING_ENC_KEY is not set; card not stored');
+      this.log.error('card token received but BILLING_ENC_KEY is not set; card not stored');
       return;
     }
     await this.store.insertEvent(trx, {
@@ -174,7 +180,7 @@ export class WebhookService {
 
   private async storeCard(trx: Trx, p: PaymentRow, c: ParsedCardToken): Promise<void> {
     if (!this.encKey) {
-      this.log.warn('card token received but BILLING_ENC_KEY is not set; card not stored');
+      this.log.error('card token received but BILLING_ENC_KEY is not set; card not stored');
       return;
     }
     await this.store.saveCard(trx, { tenantId: p.tenantId, subscriptionId: p.subscriptionId, token: encryptToken(c.token, this.encKey), last4: c.last4, brand: c.brand, fingerprint: c.fingerprint });

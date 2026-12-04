@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { scrub } from './paymob/paymob.adapter';
 import type { ParsedTransactionWebhook, ParsedWebhook, PaymentGateway } from './payment-gateway';
 
 export const FAKE_WEBHOOK_SECRET = 'fake-gateway-test-secret';
@@ -11,6 +12,9 @@ type Body = {
   success: boolean;
   amountPiasters: string;
   currency: string;
+  token?: string;
+  last4?: string;
+  brand?: string;
   hmac?: string;
 };
 
@@ -68,7 +72,7 @@ export class FakeGateway implements PaymentGateway {
         paymentId: j.paymentId,
         providerOrderId: j.orderId,
         cardToken: { token: j.token, last4: j.last4, brand: j.brand, fingerprint: `fake-fp-${j.last4}-${j.brand}` },
-        raw: { orderId: j.orderId },
+        raw: scrub({ type: 'TOKEN', obj: { order_id: j.orderId, token: j.token, masked_pan: `xxxx-xxxx-xxxx-${j.last4}`, card_subtype: j.brand } }) as object,
       };
     }
     const b = j;
@@ -81,8 +85,11 @@ export class FakeGateway implements PaymentGateway {
       amountPiasters: BigInt(b.amountPiasters),
       currency: b.currency,
       method: 'card',
-      cardToken: null,
-      raw: { paymentId: b.paymentId, txnId: b.txnId, success: b.success },
+      cardToken: b.token ? { token: b.token, last4: b.last4 ?? '4242', brand: b.brand ?? 'visa', fingerprint: `fake-fp-${b.last4 ?? '4242'}-${b.brand ?? 'visa'}` } : null,
+      raw: scrub({
+        type: 'TRANSACTION',
+        obj: { id: b.txnId, success: b.success, order: { id: b.orderId, merchant_order_id: b.paymentId }, source_data: { type: 'card', sub_type: 'MasterCard', pan: '2346', token: b.token } },
+      }) as object,
     };
   }
 
@@ -106,7 +113,7 @@ export class FakeGateway implements PaymentGateway {
   }
 
   /** A signed webhook body for `paymentId`; amount defaults to the intention's amount (or 0). */
-  webhookFor(paymentId: string, o: { success: boolean; amount?: bigint; txnId?: string }): string {
+  webhookFor(paymentId: string, o: { success: boolean; amount?: bigint; txnId?: string; token?: string; last4?: string; brand?: string }): string {
     const b: Body = {
       paymentId,
       txnId: o.txnId ?? `fake-txn-${paymentId}`,
@@ -114,6 +121,7 @@ export class FakeGateway implements PaymentGateway {
       success: o.success,
       amountPiasters: String(o.amount ?? this.amounts.get(paymentId) ?? 0n),
       currency: 'EGP',
+      ...(o.token ? { token: o.token, last4: o.last4, brand: o.brand } : {}),
     };
     b.hmac = sign(b);
     return JSON.stringify(b);

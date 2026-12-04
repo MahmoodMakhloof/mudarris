@@ -81,4 +81,27 @@ describe('CheckoutService', () => {
     await expect(svc.start(owner, { planCode: 'basic', interval: 'month' })).rejects.toMatchObject({ status: 502 });
     expect([...store.payments.values()][0].status).toBe('failed');
   });
+
+  it('concurrent double tap (race): serialised by the tenant lock, one row, one intention, second gets 409 or the same link', async () => {
+    const { store, gw, svc } = setup();
+    const results = await Promise.allSettled([
+      svc.start(owner, { planCode: 'pro', interval: 'month' }),
+      svc.start(owner, { planCode: 'pro', interval: 'month' }),
+    ]);
+    expect(store.lockCalls).toBe(2);
+    expect(store.payments.size).toBe(1);
+    expect(gw.calls.filter((c) => c.method === 'createIntention')).toHaveLength(1);
+    const ok = results.filter((r) => r.status === 'fulfilled');
+    const bad = results.filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
+    expect(ok.length).toBeGreaterThanOrEqual(1);
+    for (const b of bad) expect(b.reason).toMatchObject({ status: 409, response: { code: 'checkout_in_progress' } });
+    const ids = new Set((ok as PromiseFulfilledResult<{ paymentId: string }>[]).map((r) => r.value.paymentId));
+    expect(ids.size).toBe(1);
+  });
+
+  it('a pending row without a link is never reused (in progress), even sequentially', async () => {
+    const { store, svc } = setup();
+    await store.insertPayment({} as never, { id: 'p-inflight', tenantId: T, subscriptionId: 'sub1', kind: 'initial', planCode: 'pro', interval: 'month', amountEgp: '399.00', checkoutUrl: null });
+    await expect(svc.start(owner, { planCode: 'pro', interval: 'month' })).rejects.toMatchObject({ status: 409, response: { code: 'checkout_in_progress' } });
+  });
 });

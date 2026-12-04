@@ -48,6 +48,8 @@ export interface BillingStore {
   platform<T>(fn: (trx: Trx) => Promise<T>): Promise<T>;
   /** Platform transaction scoped to a server-resolved tenant (needed for tenant_billing_summary writes). */
   forTenant<T>(tenantId: string, fn: (trx: Trx) => Promise<T>): Promise<T>;
+  /** Per-tenant advisory transaction lock serialising checkout (released at commit). */
+  lockCheckout(trx: Trx, tenantId: string): Promise<void>;
   findPayment(trx: Trx, id: string, lock: boolean): Promise<PaymentRow | null>;
   findPaymentByOrder(trx: Trx, providerOrderId: string): Promise<PaymentRow | null>;
   findRecentPending(trx: Trx, q: { tenantId: string; planCode: PlanCode; interval: BillingInterval; kind: PaymentRow['kind']; since: Date }): Promise<PaymentRow | null>;
@@ -86,6 +88,10 @@ export class KyselyBillingStore implements BillingStore {
       amountEgp: r.amount_egp, status: r.status, providerOrderId: r.provider_order_id, providerTxnId: r.provider_txn_id,
       createdAt: r.created_at, checkoutUrl: typeof raw?.checkout_url === 'string' ? raw.checkout_url : null,
     };
+  }
+
+  async lockCheckout(trx: Trx, tenantId: string): Promise<void> {
+    await sql`select pg_advisory_xact_lock(hashtext(${'billing_checkout:' + tenantId}))`.execute(trx);
   }
 
   async findPayment(trx: Trx, id: string, lock: boolean): Promise<PaymentRow | null> {

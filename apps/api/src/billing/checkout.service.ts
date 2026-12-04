@@ -36,6 +36,8 @@ export class CheckoutService {
     const tenantId = actor.tid;
 
     const prep = await this.store.forTenant(tenantId, async (trx) => {
+      // One checkout at a time per tenant: the read-then-insert below must not interleave.
+      await this.store.lockCheckout(trx, tenantId);
       const state = await this.subs.getForTenant(trx, tenantId);
       const subscriptionId = await this.store.subscriptionId(trx, tenantId);
       if (!subscriptionId) throw apiError(404, 'subscription_not_found');
@@ -56,13 +58,15 @@ export class CheckoutService {
 
       const existing = await this.store.findRecentPending(trx, { tenantId, planCode, interval, kind, since: new Date(this.now().getTime() - PENDING_REUSE_MS) });
       if (existing?.checkoutUrl) return { reuse: { checkoutUrl: existing.checkoutUrl, paymentId: existing.id } };
+      // A pending row without a link is still being created by another request: never open a second intention for it.
+      if (existing) throw apiError(409, 'checkout_in_progress');
 
       const email = await this.store.ownerEmail(trx, tenantId);
       if (!email) throw apiError(409, 'owner_email_missing');
       // Amount always from PLANS, never from the client.
       const amountEgp = planPrice(planCode, interval);
-      const paymentId = existing?.id ?? newId();
-      if (!existing) await this.store.insertPayment(trx, { id: paymentId, tenantId, subscriptionId, kind, planCode, interval, amountEgp, checkoutUrl: null });
+      const paymentId = newId();
+      await this.store.insertPayment(trx, { id: paymentId, tenantId, subscriptionId, kind, planCode, interval, amountEgp, checkoutUrl: null });
       return { reuse: null, paymentId, amountEgp, email };
     });
     if (prep.reuse) return prep.reuse;

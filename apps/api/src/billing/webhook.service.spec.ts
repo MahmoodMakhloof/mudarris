@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service';
 import { decryptToken } from './card-crypto';
 import { FakeGateway } from './fake.gateway';
@@ -11,7 +12,7 @@ const P = '22222222-2222-4222-8222-222222222222';
 const KEY = Buffer.alloc(32, 7);
 const NOW = new Date('2026-12-04T10:00:00Z');
 
-function setup(state: ConstructorParameters<typeof MemSubRepo>[0] = {}, kind: 'initial' | 'renewal' = 'initial', amount = '199.00') {
+function setup(state: ConstructorParameters<typeof MemSubRepo>[0] = {}, kind: 'initial' | 'renewal' = 'initial', amount = '199.00', key: Buffer | null = KEY) {
   const store = new MemBillingStore();
   const gw = new FakeGateway();
   const repo = new MemSubRepo(state);
@@ -21,7 +22,7 @@ function setup(state: ConstructorParameters<typeof MemSubRepo>[0] = {}, kind: 'i
   const hooks = new PaymentSucceededHooks();
   const fired: unknown[] = [];
   hooks.register({ onPaymentSucceeded: async (e) => { fired.push(e); } });
-  const svc = new WebhookService(gw, store, subs, audit, hooks, KEY, () => NOW);
+  const svc = new WebhookService(gw, store, subs, audit, hooks, key, () => NOW);
   store.payments.set(P, { id: P, tenantId: T, subscriptionId: 'sub1', kind, planCode: 'basic', interval: 'month', amountEgp: amount, status: 'pending', providerOrderId: `fake-order-${P}`, providerTxnId: null, createdAt: NOW, checkoutUrl: null });
   gw.createIntention({ paymentId: P, tenantId: T, amountPiasters: BigInt(Math.round(Number(amount) * 100)), currency: 'EGP', planCode: 'basic', email: 'a@b.c', saveCard: true });
   const send = (body: string) => svc.handle(body, {}, {});
@@ -176,5 +177,42 @@ describe('WebhookService', () => {
       const bad = JSON.stringify({ ...JSON.parse(gw.tokenWebhookFor(P, tokOpts)), last4: '9999' });
       expect((await send(bad)).reason).toBe('bad_signature');
     });
+  });
+
+  it('token callback without BILLING_ENC_KEY: 500, nothing written, idempotency id left free, error logged', async () => {
+    const { store, gw } = setup({}, 'initial', '199.00', null);
+    const errSpy = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const noKey = new WebhookService(gw, store, new SubscriptionService(new MemSubRepo(), usage(10), () => NOW), { record: async () => undefined } as unknown as AuditService, new PaymentSucceededHooks(), null, () => NOW);
+    await expect(noKey.handle(gw.tokenWebhookFor(P, { token: 'tok_k' }), {}, {})).rejects.toMatchObject({ status: 500 });
+    expect(store.events).toHaveLength(0);
+    expect(errSpy).toHaveBeenCalled();
+    // After the key is configured, the same callback (a Paymob retry) works.
+    const withKey = new WebhookService(gw, store, new SubscriptionService(new MemSubRepo(), usage(10), () => NOW), { record: async () => undefined } as unknown as AuditService, new PaymentSucceededHooks(), KEY, () => NOW);
+    expect((await withKey.handle(gw.tokenWebhookFor(P, { token: 'tok_k' }), {}, {})).status).toBe('processed');
+    expect(store.events.some((e) => e.type === 'card_token_pending')).toBe(true);
+    errSpy.mockRestore();
+  });
+
+  it('leak test: plaintext card token is in no event, no payment raw and no log line (token-first and inline flows)', async () => {
+    const lines: string[] = [];
+    const spies = (['log', 'warn', 'error', 'debug', 'verbose'] as const).map((m) =>
+      jest.spyOn(Logger.prototype, m).mockImplementation((...a: unknown[]) => { lines.push(JSON.stringify(a)); }),
+    );
+    const PLAIN = 'tok_SECRET_PLAINTEXT_9f3a';
+    const rawOf = (store: MemBillingStore) => JSON.stringify({ events: store.events.map((e) => e.payload), raws: store.rawWrites });
+    // token first, then transaction
+    const a = setup();
+    await a.send(a.gw.tokenWebhookFor(null, { token: PLAIN, orderId: `fake-order-${P}` }));
+    await a.send(a.gw.webhookFor(P, { success: true }));
+    expect(a.store.cards).toHaveLength(1);
+    expect(rawOf(a.store)).not.toContain(PLAIN);
+    // transaction with inline token
+    const b = setup();
+    await b.send(b.gw.webhookFor(P, { success: true, token: PLAIN }));
+    expect(b.store.cards).toHaveLength(1);
+    expect(rawOf(b.store)).not.toContain(PLAIN);
+    expect(b.store.rawWrites.length).toBeGreaterThan(0);
+    expect(lines.join('\n')).not.toContain(PLAIN);
+    spies.forEach((s) => s.mockRestore());
   });
 });
