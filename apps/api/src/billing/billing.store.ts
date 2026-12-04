@@ -1,0 +1,200 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { Kysely, sql } from 'kysely';
+import { newId } from '../common/ids';
+import { KYSELY } from '../db/kysely';
+import type { DB } from '../db/schema';
+import { withPlatform } from '../tenancy/with-platform';
+import type { BillingInterval, PlanCode } from './plans';
+import type { PayMethod } from './payment-gateway';
+import type { Trx } from './subscription.service';
+
+export interface PaymentRow {
+  id: string;
+  tenantId: string;
+  subscriptionId: string;
+  kind: 'initial' | 'renewal' | 'upgrade';
+  planCode: PlanCode;
+  interval: BillingInterval;
+  amountEgp: string;
+  status: 'pending' | 'success' | 'failed' | 'refunded';
+  providerOrderId: string | null;
+  providerTxnId: string | null;
+  createdAt: Date;
+  /** The hosted checkout URL kept in `raw` while the payment is pending (so a double tap returns the same link). */
+  checkoutUrl: string | null;
+}
+
+export interface PaymentPatch {
+  status?: 'pending' | 'success' | 'failed';
+  method?: PayMethod | null;
+  providerOrderId?: string | null;
+  providerTxnId?: string | null;
+  error?: string | null;
+  raw?: object | null;
+  paidAt?: Date | null;
+}
+
+export interface PendingCard {
+  eventId: string;
+  token: string; // encrypted
+  last4: string;
+  brand: string;
+  fingerprint: string;
+}
+
+/** Persistence port for checkout and the webhook. Kysely implementation below; tests use an in-memory one. */
+export interface BillingStore {
+  /** Platform transaction (verified webhook / job context). */
+  platform<T>(fn: (trx: Trx) => Promise<T>): Promise<T>;
+  /** Platform transaction scoped to a server-resolved tenant (needed for tenant_billing_summary writes). */
+  forTenant<T>(tenantId: string, fn: (trx: Trx) => Promise<T>): Promise<T>;
+  findPayment(trx: Trx, id: string, lock: boolean): Promise<PaymentRow | null>;
+  findPaymentByOrder(trx: Trx, providerOrderId: string): Promise<PaymentRow | null>;
+  findRecentPending(trx: Trx, q: { tenantId: string; planCode: PlanCode; interval: BillingInterval; kind: PaymentRow['kind']; since: Date }): Promise<PaymentRow | null>;
+  insertPayment(trx: Trx, p: Omit<PaymentRow, 'createdAt' | 'status' | 'providerOrderId' | 'providerTxnId'>): Promise<void>;
+  updatePayment(trx: Trx, id: string, patch: PaymentPatch): Promise<void>;
+  subscriptionId(trx: Trx, tenantId: string): Promise<string | null>;
+  ownerEmail(trx: Trx, tenantId: string): Promise<string | null>;
+  /** Returns the new event id, or null when providerEventId already exists (idempotency gate). */
+  insertEvent(trx: Trx, e: { tenantId: string | null; type: string; providerEventId?: string; payload: object }): Promise<string | null>;
+  findPendingCard(trx: Trx, q: { providerOrderId: string | null; paymentId: string }): Promise<PendingCard | null>;
+  /** Deactivates the tenant's other active cards; no-op when the same card is already active. Returns whether stored. */
+  saveCard(trx: Trx, c: { tenantId: string; subscriptionId: string; token: string; last4: string; brand: string; fingerprint: string }): Promise<boolean>;
+}
+
+export const BILLING_STORE = Symbol('BILLING_STORE');
+
+@Injectable()
+export class KyselyBillingStore implements BillingStore {
+  constructor(@Inject(KYSELY) private readonly db: Kysely<DB>) {}
+
+  platform<T>(fn: (trx: Trx) => Promise<T>): Promise<T> {
+    return withPlatform(this.db, fn);
+  }
+
+  forTenant<T>(tenantId: string, fn: (trx: Trx) => Promise<T>): Promise<T> {
+    return withPlatform(this.db, fn, { tenantId });
+  }
+
+  private map(r: {
+    id: string; tenant_id: string; subscription_id: string; kind: PaymentRow['kind']; plan_code: PlanCode; interval: BillingInterval;
+    amount_egp: string; status: PaymentRow['status']; provider_order_id: string | null; provider_txn_id: string | null; created_at: Date; raw: unknown;
+  }): PaymentRow {
+    const raw = r.raw as { checkout_url?: unknown } | null;
+    return {
+      id: r.id, tenantId: r.tenant_id, subscriptionId: r.subscription_id, kind: r.kind, planCode: r.plan_code, interval: r.interval,
+      amountEgp: r.amount_egp, status: r.status, providerOrderId: r.provider_order_id, providerTxnId: r.provider_txn_id,
+      createdAt: r.created_at, checkoutUrl: typeof raw?.checkout_url === 'string' ? raw.checkout_url : null,
+    };
+  }
+
+  async findPayment(trx: Trx, id: string, lock: boolean): Promise<PaymentRow | null> {
+    let q = trx.selectFrom('billing_payments').selectAll().where('id', '=', id);
+    if (lock) q = q.forUpdate();
+    const r = await q.executeTakeFirst();
+    return r ? this.map(r) : null;
+  }
+
+  async findPaymentByOrder(trx: Trx, providerOrderId: string): Promise<PaymentRow | null> {
+    const r = await trx.selectFrom('billing_payments').selectAll().where('provider_order_id', '=', providerOrderId).orderBy('created_at', 'desc').limit(1).executeTakeFirst();
+    return r ? this.map(r) : null;
+  }
+
+  async findRecentPending(trx: Trx, q: { tenantId: string; planCode: PlanCode; interval: BillingInterval; kind: PaymentRow['kind']; since: Date }): Promise<PaymentRow | null> {
+    const r = await trx
+      .selectFrom('billing_payments')
+      .selectAll()
+      .where('tenant_id', '=', q.tenantId)
+      .where('plan_code', '=', q.planCode)
+      .where('interval', '=', q.interval)
+      .where('kind', '=', q.kind)
+      .where('status', '=', 'pending')
+      .where('created_at', '>=', q.since)
+      .orderBy('created_at', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    return r ? this.map(r) : null;
+  }
+
+  async insertPayment(trx: Trx, p: Omit<PaymentRow, 'createdAt' | 'status' | 'providerOrderId' | 'providerTxnId'>): Promise<void> {
+    await trx
+      .insertInto('billing_payments')
+      .values({
+        id: p.id, tenant_id: p.tenantId, subscription_id: p.subscriptionId, kind: p.kind, plan_code: p.planCode, interval: p.interval,
+        amount_egp: p.amountEgp, raw: p.checkoutUrl ? JSON.stringify({ checkout_url: p.checkoutUrl }) : null,
+      })
+      .execute();
+  }
+
+  async updatePayment(trx: Trx, id: string, patch: PaymentPatch): Promise<void> {
+    const set: Record<string, unknown> = {};
+    if (patch.status !== undefined) set.status = patch.status;
+    if (patch.method !== undefined) set.method = patch.method;
+    if (patch.providerOrderId !== undefined) set.provider_order_id = patch.providerOrderId;
+    if (patch.providerTxnId !== undefined) set.provider_txn_id = patch.providerTxnId;
+    if (patch.error !== undefined) set.error = patch.error;
+    if (patch.raw !== undefined) set.raw = patch.raw === null ? null : JSON.stringify(patch.raw);
+    if (patch.paidAt !== undefined) set.paid_at = patch.paidAt;
+    if (Object.keys(set).length === 0) return;
+    await trx.updateTable('billing_payments').set(set).where('id', '=', id).execute();
+  }
+
+  async subscriptionId(trx: Trx, tenantId: string): Promise<string | null> {
+    const r = await trx.selectFrom('subscriptions').select('id').where('tenant_id', '=', tenantId).executeTakeFirst();
+    return r?.id ?? null;
+  }
+
+  async ownerEmail(trx: Trx, tenantId: string): Promise<string | null> {
+    const r = await trx
+      .selectFrom('memberships as m')
+      .innerJoin('staff_users as u', 'u.id', 'm.user_id')
+      .select('u.email')
+      .where('m.tenant_id', '=', tenantId)
+      .where('m.role', '=', 'owner')
+      .limit(1)
+      .executeTakeFirst();
+    return r?.email ?? null;
+  }
+
+  async insertEvent(trx: Trx, e: { tenantId: string | null; type: string; providerEventId?: string; payload: object }): Promise<string | null> {
+    const id = newId();
+    const r = await trx
+      .insertInto('billing_events')
+      .values({ id, tenant_id: e.tenantId, type: e.type, provider_event_id: e.providerEventId ?? null, payload: JSON.stringify(e.payload) })
+      .onConflict((oc) => oc.column('provider_event_id').where('provider_event_id', 'is not', null).doNothing())
+      .returning('id')
+      .executeTakeFirst();
+    return r?.id ?? null;
+  }
+
+  async findPendingCard(trx: Trx, q: { providerOrderId: string | null; paymentId: string }): Promise<PendingCard | null> {
+    const r = await sql<{ id: string; payload: { token: string; last4: string; brand: string; fingerprint: string } }>`
+      select e.id, e.payload from billing_events e
+      where e.type = 'card_token_pending'
+        and ((${q.providerOrderId}::text is not null and e.payload->>'orderId' = ${q.providerOrderId}::text)
+             or e.payload->>'paymentId' = ${q.paymentId}::text)
+        and not exists (select 1 from billing_events a where a.type = 'card_token_attached' and a.payload->>'pendingId' = e.id::text)
+      order by e.created_at desc, e.id desc
+      limit 1`.execute(trx);
+    const row = r.rows[0];
+    return row ? { eventId: row.id, ...row.payload } : null;
+  }
+
+  async saveCard(trx: Trx, c: { tenantId: string; subscriptionId: string; token: string; last4: string; brand: string; fingerprint: string }): Promise<boolean> {
+    const same = await trx
+      .selectFrom('billing_cards')
+      .select('id')
+      .where('tenant_id', '=', c.tenantId)
+      .where('is_active', '=', true)
+      .where('last4', '=', c.last4)
+      .where('fingerprint_hash', '=', c.fingerprint)
+      .executeTakeFirst();
+    if (same) return false;
+    await trx.updateTable('billing_cards').set({ is_active: false }).where('tenant_id', '=', c.tenantId).where('is_active', '=', true).execute();
+    await trx
+      .insertInto('billing_cards')
+      .values({ id: newId(), tenant_id: c.tenantId, subscription_id: c.subscriptionId, provider_token: c.token, last4: c.last4, brand: c.brand, fingerprint_hash: c.fingerprint })
+      .execute();
+    return true;
+  }
+}

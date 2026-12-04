@@ -1,0 +1,53 @@
+import { Module } from '@nestjs/common';
+import { ENV, type Env } from '../config/env.module';
+import { BILLING_STORE, KyselyBillingStore } from './billing.store';
+import { BILLING_ENC_KEY_TOKEN, SUBSCRIPTION_SERVICE_NOW } from './billing.tokens';
+import { CheckoutController } from './checkout.controller';
+import { CheckoutService } from './checkout.service';
+import { FakeGateway } from './fake.gateway';
+import { PaymobAdapter } from './paymob/paymob.adapter';
+import { PAYMENT_GATEWAY, type PaymentGateway } from './payment-gateway';
+import { PaymentSucceededHooks } from './payment-hooks';
+import { KyselySubscriptionRepo, KyselyUsageCounter } from './subscription.repo';
+import { SUBSCRIPTION_REPO, SubscriptionService, USAGE_COUNTER, type SubscriptionRepo, type UsageCounter } from './subscription.service';
+import { WebhookController } from './webhook.controller';
+import { WebhookService } from './webhook.service';
+
+@Module({
+  controllers: [CheckoutController, WebhookController],
+  providers: [
+    { provide: BILLING_STORE, useClass: KyselyBillingStore },
+    { provide: SUBSCRIPTION_REPO, useClass: KyselySubscriptionRepo },
+    { provide: USAGE_COUNTER, useClass: KyselyUsageCounter },
+    { provide: SUBSCRIPTION_SERVICE_NOW, useValue: () => new Date() },
+    {
+      provide: BILLING_ENC_KEY_TOKEN,
+      inject: [ENV],
+      useFactory: (env: Env): Buffer | null => (env.BILLING_ENC_KEY ? Buffer.from(env.BILLING_ENC_KEY, 'base64') : null),
+    },
+    {
+      provide: PAYMENT_GATEWAY,
+      inject: [ENV],
+      useFactory: (env: Env): PaymentGateway =>
+        env.BILLING_GATEWAY === 'paymob'
+          ? new PaymobAdapter({
+              apiKey: env.PAYMOB_API_KEY!,
+              secretKey: env.PAYMOB_SECRET_KEY!,
+              publicKey: env.PAYMOB_PUBLIC_KEY!,
+              hmacSecret: env.PAYMOB_HMAC_SECRET!,
+              integrationIds: { card: env.PAYMOB_INTEGRATION_ID_CARD!, wallet: env.PAYMOB_INTEGRATION_ID_WALLET!, instapay: env.PAYMOB_INTEGRATION_ID_INSTAPAY! },
+            })
+          : new FakeGateway(),
+    },
+    {
+      provide: SubscriptionService,
+      inject: [SUBSCRIPTION_REPO, USAGE_COUNTER],
+      useFactory: (repo: SubscriptionRepo, usage: UsageCounter) => new SubscriptionService(repo, usage),
+    },
+    PaymentSucceededHooks,
+    CheckoutService,
+    WebhookService,
+  ],
+  exports: [SubscriptionService, PaymentSucceededHooks, PAYMENT_GATEWAY, BILLING_STORE, USAGE_COUNTER, SUBSCRIPTION_REPO],
+})
+export class BillingModule {}

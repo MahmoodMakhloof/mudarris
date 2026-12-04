@@ -5,6 +5,7 @@ import type Redis from 'ioredis';
 import { AuditModule } from './audit/audit.module';
 import { JwtGuard } from './auth/jwt.guard';
 import { AuthModule } from './auth/auth.module';
+import { BillingModule } from './billing/billing.module';
 import { AllExceptionsFilter } from './common/all-exceptions.filter';
 import { ENV, Env } from './config/env.module';
 import { EnvModule } from './config/env.module';
@@ -62,6 +63,7 @@ import { RateLimitModule } from './rate-limit/rate-limit.module';
     MoneyModule,
     NotificationsModule,
     JobsModule,
+    BillingModule,
     SyncModule,
   ],
   controllers: [HealthController],

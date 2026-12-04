@@ -25,4 +25,13 @@ export function applyBodyParsers(app: INestApplication): void {
   const parse = json({ limit: SYNC_COMMANDS_BODY_LIMIT });
   const syncCommandsBodyParser: RequestHandler = (req, res, next) => parse(req, res, next);
   app.use('/sync/commands', syncCommandsBodyParser);
+  // The Paymob webhook is verified over the payload: keep the exact bytes on req.rawBody.
+  const webhookParse = json({
+    limit: '256kb',
+    verify: (req, _res, buf) => {
+      (req as unknown as { rawBody?: string }).rawBody = buf.toString('utf8');
+    },
+  });
+  const paymobWebhookBodyParser: RequestHandler = (req, res, next) => webhookParse(req, res, next);
+  app.use('/billing/paymob/webhook', paymobWebhookBodyParser);
 }

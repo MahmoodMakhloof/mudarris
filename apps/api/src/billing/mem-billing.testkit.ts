@@ -1,0 +1,91 @@
+import type { Transaction } from 'kysely';
+import type { DB } from '../db/schema';
+import type { BillingStore, PaymentPatch, PaymentRow, PendingCard } from './billing.store';
+import type { SubState } from './subscription-machine';
+import type { PlanChange, SubRecord, SubscriptionRepo, SummaryRow, UsageCounter } from './subscription.service';
+
+/** In-memory test doubles for the billing ports (no Postgres in unit tests). */
+export const TRX = {} as Transaction<DB>;
+
+export interface MemEvent { id: string; tenantId: string | null; type: string; providerEventId?: string; payload: Record<string, unknown> }
+export interface MemCard { tenantId: string; subscriptionId: string; token: string; last4: string; brand: string; fingerprint: string; isActive: boolean }
+
+export class MemSubRepo implements SubscriptionRepo {
+  rec: SubRecord;
+  tenantStatus = '';
+  summary: SummaryRow | null = null;
+  events: { type: string; payload: Record<string, unknown> }[] = [];
+  saves = 0;
+  constructor(state: Partial<SubState> = {}) {
+    this.rec = {
+      id: 'sub1',
+      state: {
+        status: 'trial', planCode: 'pro', interval: 'month', trialEndsAt: new Date('2027-01-04T22:00:00Z'), currentPeriodEnd: null,
+        pastDueSince: null, autoRenew: true, cancelAtPeriodEnd: false, creditMonths: 0, paymentMethod: null, ...state,
+      },
+    };
+  }
+  async load() { return this.rec; }
+  async save(_t: unknown, _tenant: string, state: SubState) { this.rec = { id: 'sub1', state }; this.saves++; }
+  async setTenantStatus(_t: unknown, _tenant: string, status: string) { this.tenantStatus = status; }
+  async writeSummary(_t: unknown, _tenant: string, row: SummaryRow) { this.summary = row; }
+  async addEvent(_t: unknown, _tenant: string, type: string, payload: Record<string, unknown>) { this.events.push({ type, payload }); }
+  async scheduledChange(): Promise<PlanChange | null> { return null; }
+}
+
+export const usage = (students = 10, assistants = 0): UsageCounter => ({ count: async () => ({ students, assistants }) });
+
+export class MemBillingStore implements BillingStore {
+  payments = new Map<string, PaymentRow>();
+  events: MemEvent[] = [];
+  cards: MemCard[] = [];
+  email: string | null = 'owner@example.com';
+  subId: string | null = 'sub1';
+  private seq = 0;
+
+  async platform<T>(fn: (t: Transaction<DB>) => Promise<T>) { return fn(TRX); }
+  async forTenant<T>(_tenantId: string, fn: (t: Transaction<DB>) => Promise<T>) { return fn(TRX); }
+  async findPayment(_t: unknown, id: string) { return this.payments.get(id) ?? null; }
+  async findPaymentByOrder(_t: unknown, orderId: string) { return [...this.payments.values()].find((p) => p.providerOrderId === orderId) ?? null; }
+  async findRecentPending(_t: unknown, q: { tenantId: string; planCode: string; interval: string; kind: string; since: Date }) {
+    return [...this.payments.values()].find((p) => p.tenantId === q.tenantId && p.planCode === q.planCode && p.interval === q.interval && p.kind === q.kind && p.status === 'pending' && p.createdAt >= q.since) ?? null;
+  }
+  clock = () => new Date();
+  async insertPayment(_t: unknown, p: Omit<PaymentRow, 'createdAt' | 'status' | 'providerOrderId' | 'providerTxnId'>) {
+    this.payments.set(p.id, { ...p, status: 'pending', providerOrderId: null, providerTxnId: null, createdAt: this.clock() });
+  }
+  async updatePayment(_t: unknown, id: string, patch: PaymentPatch) {
+    const p = this.payments.get(id)!;
+    const { raw } = patch;
+    const next = { ...p } as PaymentRow;
+    if (patch.status !== undefined) next.status = patch.status;
+    if (patch.providerOrderId !== undefined) next.providerOrderId = patch.providerOrderId;
+    if (patch.providerTxnId !== undefined) next.providerTxnId = patch.providerTxnId;
+    if (raw && typeof (raw as { checkout_url?: string }).checkout_url === 'string') next.checkoutUrl = (raw as { checkout_url: string }).checkout_url;
+    this.payments.set(id, next);
+    this.patches.push({ id, patch });
+  }
+  patches: { id: string; patch: PaymentPatch }[] = [];
+  lastError(id: string) { return [...this.patches].reverse().find((x) => x.id === id && x.patch.error !== undefined)?.patch.error; }
+  async subscriptionId() { return this.subId; }
+  async ownerEmail() { return this.email; }
+  async insertEvent(_t: unknown, e: { tenantId: string | null; type: string; providerEventId?: string; payload: object }) {
+    if (e.providerEventId && this.events.some((x) => x.providerEventId === e.providerEventId)) return null;
+    const id = `ev${++this.seq}`;
+    this.events.push({ id, tenantId: e.tenantId, type: e.type, providerEventId: e.providerEventId, payload: e.payload as Record<string, unknown> });
+    return id;
+  }
+  async findPendingCard(_t: unknown, q: { providerOrderId: string | null; paymentId: string }): Promise<PendingCard | null> {
+    const attached = new Set(this.events.filter((e) => e.type === 'card_token_attached').map((e) => e.payload.pendingId));
+    const hit = [...this.events].reverse().find((e) => e.type === 'card_token_pending' && !attached.has(e.id) && ((q.providerOrderId && e.payload.orderId === q.providerOrderId) || e.payload.paymentId === q.paymentId));
+    if (!hit) return null;
+    const p = hit.payload as { token: string; last4: string; brand: string; fingerprint: string };
+    return { eventId: hit.id, token: p.token, last4: p.last4, brand: p.brand, fingerprint: p.fingerprint };
+  }
+  async saveCard(_t: unknown, c: { tenantId: string; subscriptionId: string; token: string; last4: string; brand: string; fingerprint: string }) {
+    if (this.cards.some((x) => x.tenantId === c.tenantId && x.isActive && x.last4 === c.last4 && x.fingerprint === c.fingerprint)) return false;
+    for (const x of this.cards) if (x.tenantId === c.tenantId) x.isActive = false;
+    this.cards.push({ ...c, isActive: true });
+    return true;
+  }
+}
