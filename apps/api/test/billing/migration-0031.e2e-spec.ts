@@ -3,7 +3,7 @@ import type { PoolClient } from 'pg';
 import { PLANS } from '../../src/billing/plans';
 import { createTestDb, TestDb } from '../support/db';
 
-/** Written, owner-run (needs Postgres). No beforeEach truncate: it would wipe the seeded `plans`. */
+/** Written, owner-run (needs Postgres). */
 describe('migration 0031 billing', () => {
   let db: TestDb;
   beforeAll(async () => {

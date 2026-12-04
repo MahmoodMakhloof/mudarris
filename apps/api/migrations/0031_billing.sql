@@ -70,6 +70,8 @@ CREATE TABLE subscriptions (
 );
 -- One current (non-cancelled) subscription per tenant.
 CREATE UNIQUE INDEX subscriptions_one_current_idx ON subscriptions (tenant_id) WHERE status <> 'cancelled';
+CREATE TRIGGER subscriptions_touch_updated_at BEFORE UPDATE ON subscriptions
+  FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
 CREATE INDEX subscriptions_status_idx ON subscriptions (status, current_period_end);
 
 CREATE TABLE billing_cards (
@@ -204,7 +206,7 @@ GRANT SELECT, INSERT, UPDATE ON subscriptions, billing_cards, billing_payments, 
 -- Append-only.
 GRANT SELECT, INSERT ON billing_events, onboarding_milestones, lifecycle_events TO mudarris_app;
 
--- Backfill every existing tenant: a trial subscription (30 days from creation, Pro), referral code,
+-- Backfill every existing tenant: a trial subscription (30 days from today, Pro), referral code,
 -- family invite link and summary. Runs per tenant under that tenant's context so the summary's change-feed
 -- trigger can write tenant_sync_state / sync_changes under FORCE RLS.
 CREATE FUNCTION pg_temp.crockford(n int) RETURNS text LANGUAGE sql AS $$
@@ -217,6 +219,8 @@ DECLARE
   v_code text;
   v_fam text;
   v_sub uuid;
+  v_status text;
+  v_trial_end timestamptz;
 BEGIN
   FOR r IN SELECT id, created_at, status FROM tenants ORDER BY created_at LOOP
     PERFORM set_config('app.tenant_id', r.id::text, true);
@@ -231,10 +235,14 @@ BEGIN
     END LOOP;
     INSERT INTO family_invite_links (tenant_id, code) VALUES (r.id, v_fam);
     v_sub := gen_random_uuid();
+    -- Legacy tenants get a fresh 30-day trial from today (never a window that already ended).
+    -- A suspended or cancelled tenant keeps that state; tenants.status itself is left unchanged.
+    v_status := CASE WHEN r.status IN ('suspended','cancelled') THEN r.status ELSE 'trial' END;
+    v_trial_end := greatest(r.created_at, now()) + interval '30 days';
     INSERT INTO subscriptions (id, tenant_id, plan_code, interval, price_egp, status, trial_ends_at)
-      VALUES (v_sub, r.id, 'pro', 'month', 0.00, 'trial', r.created_at + interval '30 days');
+      VALUES (v_sub, r.id, 'pro', 'month', 0.00, v_status, v_trial_end);
     INSERT INTO tenant_billing_summary (tenant_id, plan_code, status, trial_ends_at, max_students, max_assistants)
-      SELECT r.id, 'pro', 'trial', r.created_at + interval '30 days', p.max_students, p.max_assistants
+      SELECT r.id, 'pro', v_status, v_trial_end, p.max_students, p.max_assistants
       FROM plans p WHERE p.code = 'pro';
   END LOOP;
   PERFORM set_config('app.tenant_id', '', true);
