@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { loadEnv, loadMigrateEnv } from './env';
 
 const valid = () => ({
@@ -116,6 +118,38 @@ describe('loadEnv', () => {
       expect(() => loadEnv({ ...valid(), BILLING_ENC_KEY: randomBytes(16).toString('base64') })).toThrow(/BILLING_ENC_KEY/);
       expect(() => loadEnv({ ...valid(), ADMIN_API_TOKEN: 'short' })).toThrow(/ADMIN_API_TOKEN/);
       expect(() => loadEnv({ ...valid(), BILLING_JOB_INTERVAL_MS: '1000' })).toThrow();
+    });
+  });
+
+  describe('.env.example', () => {
+    const text = readFileSync(join(__dirname, '../../.env.example'), 'utf8');
+    const lines = text.split('\n');
+    /** Active (uncommented) and commented-out `KEY=value` entries. */
+    const entries = new Map<string, string>();
+    for (const l of lines) {
+      const m = /^#?\s?([A-Z][A-Z0-9_]+)=(.*)$/.exec(l);
+      if (m) entries.set(m[1], m[2]);
+    }
+    const billingKeys = [
+      'BILLING_GATEWAY', 'PAYMOB_API_KEY', 'PAYMOB_SECRET_KEY', 'PAYMOB_PUBLIC_KEY', 'PAYMOB_HMAC_SECRET',
+      'PAYMOB_INTEGRATION_ID_CARD', 'PAYMOB_INTEGRATION_ID_WALLET', 'PAYMOB_INTEGRATION_ID_INSTAPAY',
+      'BILLING_ENC_KEY', 'PUBLIC_BASE_URL', 'ADMIN_API_TOKEN', 'BILLING_JOBS_ENABLED', 'BILLING_JOB_INTERVAL_MS',
+    ];
+    it('documents every billing key', () => {
+      for (const k of billingKeys) expect(entries.has(k)).toBe(true);
+    });
+    it('leaves every Paymob key, BILLING_ENC_KEY and ADMIN_API_TOKEN empty', () => {
+      for (const k of billingKeys.filter((k) => k.startsWith('PAYMOB_') || k === 'BILLING_ENC_KEY' || k === 'ADMIN_API_TOKEN')) {
+        expect(entries.get(k)).toBe('');
+      }
+    });
+    it('parses as a valid env with the fake gateway', () => {
+      const env: Record<string, string> = {};
+      for (const l of lines) {
+        const m = /^([A-Z][A-Z0-9_]+)=(.*)$/.exec(l);
+        if (m) env[m[1]] = m[2];
+      }
+      expect(loadEnv(env).BILLING_GATEWAY).toBe('fake');
     });
   });
 

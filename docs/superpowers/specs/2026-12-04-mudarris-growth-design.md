@@ -1,6 +1,6 @@
 # Mudarris growth, pricing and billing design (Phase 6)
 
-Status: draft for owner confirmation · 2026-12-04
+Status: implemented in phase6-growth, pending owner verification (docs/PAYMOB_VERIFICATION.md) · 2026-12-04
 Resolves: platform spec §8 "Plans and prices are decided later (separate brainstorm)". This document is that brainstorm's output.
 Inputs: `2026-11-29-mudarris-platform-design.md` (esp. §2, §3.1, §5 "Suspended tenant or over plan limit", §8, §9 phase 6), `2026-11-29-mudarris-roadmap.md`, the old Paymob design `DM-saas-merge/docs/superpowers/specs/2026-05-31-paymob-billing-design.md` and `docs/PAYMOB_GOLIVE.md` (read-only reference).
 

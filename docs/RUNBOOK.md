@@ -122,6 +122,62 @@ Exam images and files live in an S3-compatible bucket (`S3_*` in `deploy/.env`);
 reachable through short-lived signed URLs (GET 5 min, PUT 10 min). The API refuses to boot with `STORAGE_DRIVER=memory` in
 production. Keep the bucket private, with no public ACL. Back it up with the provider's versioning/replication.
 
+## Billing (Phase 6)
+Subscriptions, Paymob payments, dunning, referrals and the admin API. Design: `docs/superpowers/specs/2026-12-04-mudarris-growth-design.md`. Env keys: `apps/api/.env.example`.
+
+### Jobs and flags
+`BillingScheduler` runs inside the API: first run 2 minutes after boot, then every `BILLING_JOB_INTERVAL_MS` (default hourly, minimum 60000). `BILLING_JOBS_ENABLED=false` turns it off (set it on all but one API instance if you ever run several). Each tick:
+1. reconcile pending payments older than 30 minutes through the gateway; fail checkouts that never got a URL after 2 minutes (`checkout_abandoned`); unknown answers are re-checked at most hourly and abandoned after 3 days (`charge:` payments past the window raise a daily `charge_unresolved` alert in `billing_events`, `admin_alert`);
+2. retry unfinished referral rewards;
+3. per tenant: expire trials, send the renewal reminder 3 days before expiry, charge on day 0 with the saved card, retry on day 3 and day 5, suspend on day 6 (5-day `past_due` grace with full functionality). Day counts use Africa/Cairo calendar days; the "daily 04:00" job is this hourly tick plus a per-Cairo-day dedupe in `billing_events` (`dunning_action`), so extra ticks never double-act;
+4. then the lifecycle nudges pass (onboarding and trial emails), which cannot hide a billing error.
+Logs: lines starting `billing:` and `lifecycle:` (only when something happened or failed).
+
+### Dry run
+`BillingJob.runOnce(now, { dryRun: true })` returns the counts and writes no payments, events, emails or state. It is not exposed over HTTP; to preview, run it from a one-off script or REPL against the target DB (`ts-node`, resolve `BillingJob` from the Nest app context). Use it before the first live tick.
+
+### Reading `billing_events`
+Append-only log (`billing_events`: `tenant_id`, `type`, `provider_event_id`, `payload`, `created_at`). Newest for a tenant:
+
+    select created_at, type, payload from billing_events where tenant_id = '<uuid>' order by created_at desc limit 50;
+
+Types worth knowing: `webhook_received`, `webhook_unknown_order` (tenant NULL; callback named no known payment, check the order id), `card_token_pending` / `card_token_received` / `card_token_attached`, `dunning_action`, `reconcile_checked`, `referral_resolved`, `referral_side_skipped`, `plan_change_scheduled` / `plan_change_dropped`, `admin_alert` (needs a human: amount mismatch, unresolved charge, missing encryption key). Payloads never contain card tokens or PAN; if you ever find one, treat it as an incident.
+Payments: `billing_payments` (status `pending|success|failed|refunded`, `raw` scrubbed).
+
+### Reconcile a stuck payment
+1. List: `GET /admin/billing/payments?...` (bearer, below) or `select * from billing_payments where status = 'pending' order by created_at`.
+2. Wait for the job (30 minutes), or force: `POST /admin/billing/payments/:id/reconcile` with `{ "reason": "..." }`. It asks the gateway; for a `charge:` payment the gateway cannot answer, check the Paymob dashboard by merchant order id and send `{ "resolution": "success" | "failed", "reason": "..." }` (reason mandatory; `resolution` is optional and only for payments the gateway cannot answer). The settlement and its audit row are one transaction.
+3. Never edit `billing_payments` or `subscriptions` by hand.
+
+### Admin API
+All under `/admin`, header `Authorization: Bearer <ADMIN_API_TOKEN>` (constant-time; every route is 401 while the token is unset; throttled per IP). Rotate by editing `deploy/.env` and `up -d api`. Routes: `GET /admin/tenants`, `GET /admin/tenants/:id`, `POST /admin/tenants/:id/{suspend,restore,extend-trial,grant-months}`, `GET /admin/metrics/{mrr,funnel}`, `GET /admin/referrals`, `POST /admin/referrals/:id/resolve`, `GET /admin/billing/payments`, `POST /admin/billing/payments/:id/reconcile`. Every mutation requires `reason` (1..500 chars) and is audited.
+
+### Manual grant (beta teachers, goodwill)
+    curl -X POST https://api.mudarris.online/admin/tenants/<tenant-id>/grant-months \
+      -H "Authorization: Bearer $ADMIN_API_TOKEN" -H 'Content-Type: application/json' \
+      -d '{"months": 3, "reason": "beta program"}'
+A tenant in trial or suspended gets credit months instead of an immediate extension; read the response. `extend-trial` takes `{ "days", "reason" }`.
+
+### `BILLING_ENC_KEY` rotation
+Saved card tokens are AES-256-GCM encrypted with this key. There is no re-encrypt script. Rotating (or losing) the key makes every stored card undecryptable, so renewals cannot auto-charge: affected teachers must re-add a card by paying once through checkout (they get the normal reminders; subscriptions stay valid until their period ends). Only rotate after a suspected leak, announce it, and expect a wave of manual renewals. A missing key makes card-token callbacks fail with 500 `billing_not_configured` (Paymob retries) and logs at error level.
+
+### Going live
+1. Complete every section of `docs/PAYMOB_VERIFICATION.md` on staging with sandbox keys, and record the sign-off.
+2. Generate `BILLING_ENC_KEY` (`openssl rand -base64 32`) and `ADMIN_API_TOKEN` (`openssl rand -hex 32`); put live Paymob values, `PUBLIC_BASE_URL` and the live callback URLs (dashboard) in place. Back up `deploy/.env`.
+3. Take a backup (`deploy/backup/backup.sh`) and deploy; migrations 0031 (billing tables, RLS platform policy) and 0032 (admin read policies) run with `migrate`.
+4. Only then set `BILLING_GATEWAY=paymob` and `up -d api`. The API refuses to boot if any Paymob key, integration id, `BILLING_ENC_KEY` or `PUBLIC_BASE_URL` is missing.
+5. Make one real low-value payment per method, confirm `billing_events` shows the full chain and the subscription extends once.
+6. Watch `billing:` log lines and `admin_alert` events for the first week.
+Going back: set `BILLING_GATEWAY=fake` only on non-production; in production disable jobs (`BILLING_JOBS_ENABLED=false`) instead and handle payments manually via the admin API.
+
+### Owner-run tests before merge
+No Postgres in the build environment, so these DB-backed specs were written but never run. Run from `apps/api` with Postgres and Redis up (see "Running the tests"):
+
+    pnpm test:e2e test/billing test/admin test/jobs/billing-job.e2e-spec.ts \
+      test/sync/protocol-doc.e2e-spec.ts test/db/migrate.e2e-spec.ts
+
+Files: `test/billing/billing-endpoints.e2e-spec.ts`, `limits.e2e-spec.ts`, `migration-0031.e2e-spec.ts`, `onboarding.e2e-spec.ts`, `referral.e2e-spec.ts`, `subscription.e2e-spec.ts`, `webhook.e2e-spec.ts`, `test/jobs/billing-job.e2e-spec.ts`, `test/admin/admin.e2e-spec.ts`, `test/sync/protocol-doc.e2e-spec.ts`, `test/db/migrate.e2e-spec.ts`. Also run the full `pnpm test:e2e` once.
+
 ## Rollback
 Migrations are forward-only. Roll the code back by checking out the previous tag/commit and `up -d --build`
 (only safe if no destructive migration shipped in between). For a bad migration, restore the pre-deploy backup
