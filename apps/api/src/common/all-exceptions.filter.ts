@@ -12,7 +12,7 @@ const STATUS_CODES: Record<number, string> = {
   429: 'rate_limited',
 };
 
-/** Every error leaves the API as { error: { code, message } }; internals never leak. */
+/** Every error leaves the API as { error: { code, message, details? } }; internals never leak. */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
@@ -24,12 +24,14 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const body = exception.getResponse();
       let code = STATUS_CODES[status] ?? 'error';
       let message = exception.message;
+      let details: object | undefined;
       if (typeof body === 'object' && body !== null) {
-        const b = body as { code?: unknown; message?: unknown };
+        const b = body as { code?: unknown; message?: unknown; details?: unknown };
         if (typeof b.code === 'string') code = b.code;
         if (typeof b.message === 'string') message = b.message;
+        if (typeof b.details === 'object' && b.details !== null && !Array.isArray(b.details)) details = b.details;
       }
-      res.status(status).json({ error: { code, message } });
+      res.status(status).json({ error: { code, message, ...(details ? { details } : {}) } });
       return;
     }
     // body-parser (http-errors) failures: client errors with a safe status, e.g. 413 / malformed JSON.

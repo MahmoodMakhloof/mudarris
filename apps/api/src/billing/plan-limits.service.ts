@@ -36,7 +36,11 @@ export class PlanLimitError extends Error {
   /** Structured REST error; `code` is the contract clients switch on. */
   toHttp(): HttpException {
     return new HttpException(
-      { code: this.code, message: this.message, resource: this.resource, limit: this.limit, used: this.used, upgrade_hint: 'upgrade_plan' },
+      {
+        code: this.code,
+        message: this.message,
+        details: { resource: this.resource, limit: this.limit, used: this.used, upgrade_hint: 'upgrade_plan' },
+      },
       403,
     );
   }

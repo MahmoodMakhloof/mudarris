@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Transaction } from 'kysely';
+import { sql, type Transaction } from 'kysely';
 import type { DB } from '../db/schema';
 import { copy } from '../notifications/copy';
 import { NotificationService } from '../notifications/notification.service';
@@ -31,7 +31,7 @@ export class StudentLimitGuard {
   async flag(ctx: { trx: Transaction<DB>; tenantId: string }, studentId: string, overLimit: boolean): Promise<void> {
     if (!overLimit) return;
     const now = this.clock();
-    await ctx.trx.updateTable('students').set({ over_limit_at: now }).where('id', '=', studentId).execute();
+    await ctx.trx.updateTable('students').set({ over_limit_at: sql<Date>`coalesce(over_limit_at, ${now})` }).where('id', '=', studentId).execute();
     await this.notifications.enqueue(
       ctx.trx,
       ctx.tenantId,

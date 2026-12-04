@@ -81,6 +81,6 @@ describe('plan limits end to end', () => {
     expect((await invite('one@mail.com')).status).toBe(201);
     const second = await invite('two@mail.com');
     expect(second.status).toBe(403);
-    expect(second.body).toMatchObject({ code: 'plan_limit_reached', resource: 'assistant', limit: 1, used: 1 });
+    expect(second.body.error).toMatchObject({ code: 'plan_limit_reached', details: { resource: 'assistant', limit: 1, used: 1 } });
   }, 180_000);
 });

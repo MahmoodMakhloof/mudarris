@@ -48,7 +48,7 @@ describe('REST POST /students (StudentsService.create)', () => {
     });
     const e = (await s.create(T, 'x').catch((x: unknown) => x)) as { getStatus(): number; getResponse(): object };
     expect(e.getStatus()).toBe(403);
-    expect(e.getResponse()).toMatchObject({ code: 'plan_limit_reached', limit: 120, used: 120 });
+    expect(e.getResponse()).toMatchObject({ code: 'plan_limit_reached', details: { limit: 120, used: 120 } });
     expect(create).not.toHaveBeenCalled();
   });
   it('creates when allowed (never passes offline)', async () => {
@@ -111,7 +111,7 @@ describe('staff.update seat accounting', () => {
     });
     const e = (await s.update(actor, 'u1', { status: 'active' }).catch((x: unknown) => x)) as { getStatus(): number; getResponse(): object };
     expect(e.getStatus()).toBe(403);
-    expect(e.getResponse()).toMatchObject({ code: 'plan_limit_reached', resource: 'assistant', limit: 1, used: 1 });
+    expect(e.getResponse()).toMatchObject({ code: 'plan_limit_reached', details: { resource: 'assistant', limit: 1, used: 1 } });
     expect(calls[0]).toEqual(['assistant']);
   });
   it('allowed re-enable succeeds', async () => {
@@ -125,5 +125,33 @@ describe('staff.update seat accounting', () => {
     await expect(act.s.update(actor, 'u1', { role: 'cashier' })).resolves.toMatchObject({ role: 'cashier' });
     await expect(act.s.update(actor, 'u1', { status: 'disabled' })).resolves.toMatchObject({ status: 'disabled' });
     expect(act.calls).toHaveLength(0);
+  });
+});
+
+describe('student.create wiring', () => {
+  function setup(check: StudentLimitGuard['check']) {
+    let handler: { apply: (ctx: unknown, p: unknown) => Promise<unknown> } | undefined;
+    const registry = { register: (h: { type: string; apply: never }) => h.type === 'student.create' && (handler = h) };
+    const students = { createInTrx: jest.fn(async () => ({ id: 's1', cardCode: 'ABCDEFGH' })) };
+    const flag = jest.fn(async () => undefined);
+    const guard = { check: jest.fn(check), flag } as unknown as StudentLimitGuard;
+    new StudentCommands(registry as never, students as never, guard).onModuleInit();
+    const { trx } = fakeDb([]);
+    return { run: () => handler!.apply({ trx, tenantId: T, clientTs: new Date() }, { id: 's1', cardCode: 'ABCDEFGH', name: 'n' }), students, guard, flag };
+  }
+  it('checks before creating and flags with the check result', async () => {
+    const s = setup(async () => ({ overLimit: true }));
+    await s.run();
+    expect(s.guard.check).toHaveBeenCalledTimes(1);
+    expect(s.students.createInTrx).toHaveBeenCalledTimes(1);
+    expect(s.flag).toHaveBeenCalledWith(expect.anything(), 's1', true);
+  });
+  it('a refused check creates nothing', async () => {
+    const s = setup(async () => {
+      throw limitErr.toRejection();
+    });
+    await expect(s.run()).rejects.toMatchObject({ code: 'plan_limit_reached' });
+    expect(s.students.createInTrx).not.toHaveBeenCalled();
+    expect(s.flag).not.toHaveBeenCalled();
   });
 });

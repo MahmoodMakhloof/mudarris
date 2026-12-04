@@ -102,7 +102,7 @@ describe('PlanLimitsService.assertCanCreate', () => {
   it('REST error body carries the contract fields', () => {
     const r = new PlanLimitError('plan_limit_reached', 'student', 120, 120).toHttp();
     expect(r.getStatus()).toBe(403);
-    expect(r.getResponse()).toMatchObject({ code: 'plan_limit_reached', resource: 'student', limit: 120, used: 120, upgrade_hint: 'upgrade_plan' });
+    expect(r.getResponse()).toMatchObject({ code: 'plan_limit_reached', details: { resource: 'student', limit: 120, used: 120, upgrade_hint: 'upgrade_plan' } });
   });
 });
 
@@ -168,7 +168,7 @@ describe('StudentLimitGuard', () => {
     expect(sqls).toHaveLength(0);
     expect(enqueue).not.toHaveBeenCalled();
     await g.flag({ trx: db, tenantId: T }, 's1', true);
-    expect(sqls[0]).toMatch(/update "students" set "over_limit_at"/);
+    expect(sqls[0]).toMatch(/update "students" set "over_limit_at" = coalesce\(over_limit_at, \$1\)/);
     expect(enqueue).toHaveBeenCalledWith(db, T, expect.objectContaining({ recipient: 'staff', kind: 'plan_limit', dedupeKey: 'plan_limit|2026-12-04' }), live);
     // 23:30 UTC is already the next day in Cairo.
     g.clock = () => new Date('2026-12-04T23:30:00Z');
