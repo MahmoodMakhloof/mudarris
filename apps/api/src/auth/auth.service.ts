@@ -6,7 +6,8 @@ import { newId } from '../common/ids';
 import { KYSELY } from '../db/kysely';
 import type { DB } from '../db/schema';
 import { newFamilyCode, newReferralCode } from '../billing/referral-code';
-import { PLANS, TRIAL_DAYS } from '../billing/plans';
+import { PLANS } from '../billing/plans';
+import { trialEndsAtFor } from '../billing/subscription-machine';
 import { lockTenantSeq } from '../sync/sync-writer';
 import { ALL_PERMISSIONS } from '../permissions/permission.enum';
 import { withTenant } from '../tenancy/with-tenant';
@@ -76,7 +77,7 @@ export class AuthService {
           .values({ id: newId(), tenant_id: tenantId, user_id: userId, role: 'owner', permissions: [...ALL_PERMISSIONS] })
           .execute();
         // 30-day Pro trial, no card. tenants.status already defaults to 'trial'.
-        const trialEndsAt = new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000);
+        const trialEndsAt = trialEndsAtFor(new Date());
         await trx
           .insertInto('subscriptions')
           .values({

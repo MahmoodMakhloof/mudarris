@@ -1,0 +1,183 @@
+import { Injectable } from '@nestjs/common';
+import type { Transaction } from 'kysely';
+import { apiError } from '../common/api-error';
+import type { DB } from '../db/schema';
+import type { PayMethod } from './payment-gateway';
+import { PLANS, type BillingInterval, type PlanCode } from './plans';
+import { addMonthsCairo, onPaymentSuccess, onRenewalFailure, type SubState } from './subscription-machine';
+
+export type Trx = Transaction<DB>;
+
+export interface SubRecord { id: string; state: SubState }
+
+export interface PlanChange { planCode: PlanCode; interval: BillingInterval }
+
+/** Row mirrored into tenant_billing_summary (the client-facing, synced billing state). */
+export interface SummaryRow {
+  planCode: PlanCode;
+  status: SubState['status'];
+  trialEndsAt: Date | null;
+  currentPeriodEnd: Date | null;
+  activeStudents: number;
+  activeAssistants: number;
+  maxStudents: number | null;
+  maxAssistants: number | null;
+}
+
+/** Active students (status 'active', not deleted) and assistants (active assistant|supervisor|cashier). */
+export interface UsageCounter {
+  count(trx: Trx, tenantId: string): Promise<{ students: number; assistants: number }>;
+}
+
+/** Persistence port. The Kysely implementation lives in subscription.repo.ts. */
+export interface SubscriptionRepo {
+  load(trx: Trx, tenantId: string): Promise<SubRecord | null>;
+  save(trx: Trx, tenantId: string, state: SubState, periodStart?: Date): Promise<void>;
+  setTenantStatus(trx: Trx, tenantId: string, status: SubState['status']): Promise<void>;
+  writeSummary(trx: Trx, tenantId: string, row: SummaryRow): Promise<void>;
+  addEvent(trx: Trx, tenantId: string, type: string, payload: Record<string, unknown>): Promise<void>;
+  /** The pending end-of-period plan change, or null. */
+  scheduledChange(trx: Trx, tenantId: string): Promise<PlanChange | null>;
+}
+
+export const SUBSCRIPTION_REPO = Symbol('SUBSCRIPTION_REPO');
+export const USAGE_COUNTER = Symbol('USAGE_COUNTER');
+
+const RANK: Record<PlanCode, number> = { basic: 0, pro: 1, center: 2 };
+
+/**
+ * The single writer of subscriptions, tenants.status, tenant_billing_summary and billing_events: every
+ * method does all four in the caller's transaction. The caller must open it with
+ * `withPlatform(db, fn, { tenantId })` (summary writes fire the change-feed trigger, so the repo takes
+ * lockTenantSeq first).
+ */
+@Injectable()
+export class SubscriptionService {
+  constructor(
+    private readonly repo: SubscriptionRepo,
+    private readonly usage: UsageCounter,
+    private readonly now: () => Date = () => new Date(),
+  ) {}
+
+  async getForTenant(trx: Trx, tenantId: string): Promise<SubState> {
+    return (await this.mustLoad(trx, tenantId)).state;
+  }
+
+  async applyPayment(
+    trx: Trx,
+    tenantId: string,
+    p: { planCode: PlanCode; interval: BillingInterval; paidAt: Date; paymentMethod?: PayMethod | null },
+  ): Promise<SubState> {
+    const rec = await this.mustLoad(trx, tenantId);
+    const next = onPaymentSuccess(rec.state, p);
+    // A payment starts a fresh period; any stored downgrade is consumed by it.
+    if (await this.repo.scheduledChange(trx, tenantId)) await this.repo.addEvent(trx, tenantId, 'plan_change_cleared', {});
+    await this.commit(trx, tenantId, next, 'payment_applied', {
+      planCode: p.planCode, interval: p.interval, paidAt: p.paidAt.toISOString(), from: rec.state.status,
+    }, p.paidAt);
+    return next;
+  }
+
+  async markRenewalFailed(trx: Trx, tenantId: string, now: Date): Promise<SubState> {
+    const rec = await this.mustLoad(trx, tenantId);
+    const next = onRenewalFailure(rec.state, now);
+    await this.commit(trx, tenantId, next, 'renewal_failed', { at: now.toISOString() });
+    return next;
+  }
+
+  async suspend(trx: Trx, tenantId: string, reason: string): Promise<SubState> {
+    const rec = await this.mustLoad(trx, tenantId);
+    const next: SubState = { ...rec.state, status: 'suspended' };
+    await this.commit(trx, tenantId, next, 'suspended', { reason });
+    return next;
+  }
+
+  /** Lifts a suspension: back to active/trial while paid time remains, otherwise a fresh past_due grace. */
+  async restore(trx: Trx, tenantId: string): Promise<SubState> {
+    const rec = await this.mustLoad(trx, tenantId);
+    const s = rec.state;
+    const now = this.now();
+    let next: SubState;
+    if (s.currentPeriodEnd && s.currentPeriodEnd > now) next = { ...s, status: 'active', pastDueSince: null };
+    else if (!s.currentPeriodEnd && s.trialEndsAt && s.trialEndsAt > now) next = { ...s, status: 'trial' };
+    else next = { ...s, status: 'past_due', pastDueSince: now };
+    await this.commit(trx, tenantId, next, 'restored', { to: next.status });
+    return next;
+  }
+
+  async setAutoRenew(trx: Trx, tenantId: string, autoRenew: boolean): Promise<SubState> {
+    const rec = await this.mustLoad(trx, tenantId);
+    const next = { ...rec.state, autoRenew };
+    await this.commit(trx, tenantId, next, 'auto_renew_changed', { autoRenew });
+    return next;
+  }
+
+  async cancelAtPeriodEnd(trx: Trx, tenantId: string): Promise<SubState> {
+    const rec = await this.mustLoad(trx, tenantId);
+    const next = { ...rec.state, cancelAtPeriodEnd: true };
+    await this.commit(trx, tenantId, next, 'cancel_scheduled', {});
+    return next;
+  }
+
+  async resume(trx: Trx, tenantId: string): Promise<SubState> {
+    const rec = await this.mustLoad(trx, tenantId);
+    const next = { ...rec.state, cancelAtPeriodEnd: false };
+    await this.commit(trx, tenantId, next, 'resumed', {});
+    return next;
+  }
+
+  /**
+   * Stores a downgrade (or interval change) to take effect when the current period ends; nothing
+   * changes now. Refuses with `downgrade_over_limit` when current usage exceeds the target's limits.
+   * An upgrade is immediate and needs a payment, so it is refused here.
+   */
+  async changePlanAtPeriodEnd(trx: Trx, tenantId: string, target: PlanChange): Promise<PlanChange> {
+    const rec = await this.mustLoad(trx, tenantId);
+    if (rec.state.status !== 'active') throw apiError(409, 'plan_change_not_allowed');
+    if (RANK[target.planCode] > RANK[rec.state.planCode]) throw apiError(400, 'upgrade_requires_payment');
+    const limits = PLANS[target.planCode];
+    const u = await this.usage.count(trx, tenantId);
+    if ((limits.maxStudents !== null && u.students > limits.maxStudents) || u.assistants > limits.maxAssistants) {
+      throw apiError(409, 'downgrade_over_limit');
+    }
+    await this.repo.addEvent(trx, tenantId, 'plan_change_scheduled', { ...target });
+    return target;
+  }
+
+  /** Referral reward: extends an active period, otherwise banks months for the next activation. */
+  async applyCredit(trx: Trx, tenantId: string, months: number): Promise<SubState> {
+    if (!Number.isInteger(months) || months <= 0) throw new Error('credit months must be a positive integer');
+    const rec = await this.mustLoad(trx, tenantId);
+    const s = rec.state;
+    const next: SubState =
+      s.status === 'active' && s.currentPeriodEnd
+        ? { ...s, currentPeriodEnd: addMonthsCairo(s.currentPeriodEnd, months) }
+        : { ...s, creditMonths: s.creditMonths + months };
+    await this.commit(trx, tenantId, next, 'credit_applied', { months });
+    return next;
+  }
+
+  private async mustLoad(trx: Trx, tenantId: string): Promise<SubRecord> {
+    const rec = await this.repo.load(trx, tenantId);
+    if (!rec) throw apiError(404, 'subscription_not_found');
+    return rec;
+  }
+
+  private async commit(trx: Trx, tenantId: string, next: SubState, type: string, payload: Record<string, unknown>, periodStart?: Date): Promise<void> {
+    await this.repo.save(trx, tenantId, next, periodStart);
+    await this.repo.setTenantStatus(trx, tenantId, next.status);
+    const u = await this.usage.count(trx, tenantId);
+    const plan = PLANS[next.planCode];
+    await this.repo.writeSummary(trx, tenantId, {
+      planCode: next.planCode,
+      status: next.status,
+      trialEndsAt: next.trialEndsAt,
+      currentPeriodEnd: next.currentPeriodEnd,
+      activeStudents: u.students,
+      activeAssistants: u.assistants,
+      maxStudents: plan.maxStudents,
+      maxAssistants: plan.maxAssistants,
+    });
+    await this.repo.addEvent(trx, tenantId, type, payload);
+  }
+}
