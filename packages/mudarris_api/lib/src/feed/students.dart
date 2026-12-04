@@ -27,6 +27,7 @@ class StudentRow extends FeedRow {
       notes = raw['notes'] as String?,
       joinDate = raw['joinDate'] as String?,
       deletedAt = raw['deletedAt'] as String?,
+      overLimitAt = raw['overLimitAt'] as String?,
       updatedAt = raw['updatedAt'] as String;
 
   @override
@@ -57,9 +58,16 @@ class StudentRow extends FeedRow {
 
   /// ISO timestamp, or null while the student is not deleted.
   final String? deletedAt;
+
+  /// ISO timestamp when the student was created or re-activated past the plan limit
+  /// (accepted offline, flagged, never cleared); null otherwise or from an older server.
+  final String? overLimitAt;
   final String updatedAt;
 
   bool get isDeleted => deletedAt != null;
+
+  /// Created past the plan limit.
+  bool get isOverLimit => overLimitAt != null;
 
   @override
   Map<String, Enum?> get enumFields => {

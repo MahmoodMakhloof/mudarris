@@ -5,7 +5,7 @@ import type { DB, StudentsTable } from '../db/schema';
 export const STUDENT_COLUMNS = [
   'id', 'name', 'card_code', 'phone', 'parent_name', 'parent_phone', 'group_id', 'discount_type', 'discount_value',
   'discount_is_percent', 'exemption_reason', 'family_id', 'is_private', 'custom_monthly_fee', 'private_schedule', 'status',
-  'notes', 'deleted_at', 'updated_at',
+  'notes', 'deleted_at', 'over_limit_at', 'updated_at',
 ] as const;
 
 const joinDate = sql<string | null>`to_char(join_date, 'YYYY-MM-DD')`.as('join_date');
@@ -34,6 +34,8 @@ export function studentView(r: Row) {
     notes: r.notes,
     joinDate: r.join_date,
     deletedAt: r.deleted_at ? r.deleted_at.toISOString() : null,
+    /** Set when the student was created or re-activated past the plan limit (offline-accepted); never cleared. */
+    overLimitAt: r.over_limit_at ? r.over_limit_at.toISOString() : null,
     updatedAt: r.updated_at.toISOString(),
   };
 }

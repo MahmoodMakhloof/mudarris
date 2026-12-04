@@ -110,6 +110,14 @@ void main() {
       expect(s.privateSchedule!.last.durationMinutes, 60);
       expect(s.deletedAt, isNull);
       expect(s.isDeleted, isFalse);
+      expect(s.overLimitAt, isNull);
+      expect(s.isOverLimit, isFalse);
+      final flagged = StudentRow.fromJson({
+        ...s.raw,
+        'overLimitAt': '2026-12-03T08:00:00.000Z',
+      });
+      expect(flagged.isOverLimit, isTrue);
+      expect(flagged.overLimitAt, '2026-12-03T08:00:00.000Z');
     });
 
     test('GroupRow (archived and deleted come from the feed only)', () {

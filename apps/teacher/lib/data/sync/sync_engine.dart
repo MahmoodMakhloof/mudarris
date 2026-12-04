@@ -487,14 +487,16 @@ class SyncEngine {
     String status,
     String? code,
     String? message,
-    int at,
-  ) => tx.insert(LocalTables.commandLog, {
+    int at, {
+    Map<String, dynamic>? details,
+  }) => tx.insert(LocalTables.commandLog, {
     'command_id': e.commandId,
     'type': e.type,
     'payload': e.payload,
     'status': status,
     'code': code,
     'message': message,
+    'details': details == null ? null : jsonEncode(details),
     'at': at,
     'acknowledged': 0,
   }, conflictAlgorithm: ConflictAlgorithm.replace);
@@ -580,7 +582,15 @@ class SyncEngine {
             await _clearGate(tx, e);
             report.applied++;
           case CommandStatus.rejected:
-            await _log(tx, e, 'rejected', r.code, r.message, at);
+            await _log(
+              tx,
+              e,
+              'rejected',
+              r.code,
+              r.message,
+              at,
+              details: r.details,
+            );
             await tx.delete(
               LocalTables.outbox,
               where: 'command_id = ?',

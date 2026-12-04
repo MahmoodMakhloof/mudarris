@@ -61,6 +61,7 @@ const _localTables = <String, List<String>>{
     'status',
     'code',
     'message',
+    'details',
     'at',
     'acknowledged',
   ],

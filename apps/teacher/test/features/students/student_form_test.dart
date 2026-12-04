@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_teacher/app/app.dart';
 import 'package:mudarris_teacher/app/router.dart';
 import 'package:mudarris_teacher/data/repos/students_repository.dart';
@@ -179,6 +180,29 @@ void main() {
         expect(find.byKey(const Key('addStudent')), findsNothing);
       },
     );
+
+    testWidgets('a student created past the plan limit carries the flag', (
+      tester,
+    ) async {
+      final flagged = StudentEntry(
+        StudentRow.fromJson({
+          ...studentJson(_id),
+          'overLimitAt': '2026-12-03T08:00:00.000Z',
+        }),
+        pending: false,
+      );
+      final students = FakeStudentsAccess([
+        flagged,
+        studentEntry(_id2, name: 'منى'),
+      ]);
+      await tester.pumpWidget(
+        app(StudentsListPage(students: students, groups: FakeGroupsAccess())),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('overLimit:$_id')), findsOneWidget);
+      expect(find.text('أُنشئ بعد تجاوز الحد'), findsOneWidget);
+      expect(find.byKey(const Key('overLimit:$_id2')), findsNothing);
+    });
 
     testWidgets('without view_students nothing is listed', (tester) async {
       final students = FakeStudentsAccess([studentEntry(_id)]);

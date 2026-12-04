@@ -60,7 +60,7 @@ class PlanLimitInfo {
           'الاشتراك يتجدد.';
     }
     final what = resourceNameAr(resource);
-    final count = limit == null ? '' : ' (${used ?? limit} من $limit)';
+    final count = limit == null ? '' : ': وصلت ${used ?? limit} من $limit';
     final hint = isOwner
         ? 'رقّي الباقة عشان تكمّل.'
         : 'اطلب من صاحب الحساب يرقّي الباقة.';

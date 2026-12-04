@@ -197,6 +197,12 @@ class _StudentsListPageState extends State<StudentsListPage> {
                                     label: statusLabel(e.student.status),
                                     tone: MdPillTone.warn,
                                   ),
+                                if (e.student.isOverLimit)
+                                  MdPill(
+                                    key: Key('overLimit:${e.student.id}'),
+                                    label: 'أُنشئ بعد تجاوز الحد',
+                                    tone: MdPillTone.warn,
+                                  ),
                                 if (e.pending)
                                   const MdPill(
                                     label: 'قيد المزامنة',

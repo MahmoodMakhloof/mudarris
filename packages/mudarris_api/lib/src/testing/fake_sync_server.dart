@@ -890,6 +890,7 @@ class FakeSyncServer {
         'notes': null,
         'joinDate': ymd(_localToday),
         'deletedAt': null,
+        'overLimitAt': null,
         'updatedAt': now,
       },
       'groups' => {

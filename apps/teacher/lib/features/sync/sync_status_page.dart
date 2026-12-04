@@ -302,7 +302,7 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
               ),
             ),
             const SizedBox(width: MdSpace.s3),
-            if (PlanLimitInfo.fromRejection(l.code) case final limit?) ...[
+            if (PlanLimitInfo.fromRejection(l.code, l.details) case final limit?) ...[
               MdButton(
                 key: Key('limit-${l.commandId}'),
                 label: 'التفاصيل',

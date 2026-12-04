@@ -149,6 +149,7 @@ void main() {
               type: 'student.create',
               status: 'rejected',
               code: 'plan_limit_reached',
+              details: const {'resource': 'student', 'limit': 120, 'used': 120},
               at: DateTime(2026, 12, 1),
             ),
           ],

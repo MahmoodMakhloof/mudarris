@@ -132,7 +132,8 @@ void main() {
           onCreate: (db, _) async {
             for (final sql in schemaStatements()) {
               if (!sql.contains('tenant_billing_summary')) {
-                await db.execute(sql);
+                // v1 had no `details` column on command_log.
+                await db.execute(sql.replaceFirst('details TEXT, ', ''));
               }
             }
           },
@@ -168,6 +169,15 @@ void main() {
             r['name']! as String,
         ];
         expect(cols, ['id', 'data', 'pending', 'pending_command_id']);
+        final logCols = [
+          for (final r in await db.rawQuery('PRAGMA table_info(command_log)'))
+            r['name']! as String,
+        ];
+        expect(
+          logCols,
+          contains('details'),
+          reason: 'rejection details column',
+        );
         final flag = await db.query(
           LocalTables.syncState,
           where: 'key = ?',

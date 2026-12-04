@@ -43,6 +43,8 @@ const List<String> _localDdl = [
       'status TEXT, '
       'code TEXT, '
       'message TEXT, '
+      // JSON of the server's `details` (plan-limit: resource, limit, used).
+      'details TEXT, '
       'at INTEGER, '
       'acknowledged INTEGER DEFAULT 0)',
   'CREATE TABLE acked_commands ('
@@ -109,6 +111,8 @@ Future<void> createSchema(Database db, int version) async {
 /// and the new table is filled without waiting for a billing change.
 Future<void> upgradeSchema(Database db, int from, int to) async {
   if (from < 2) {
+    // Rejection details (plan-limit numbers) for the sync status page.
+    await db.execute('ALTER TABLE command_log ADD COLUMN details TEXT');
     final spec = feedTableFor('tenant_billing_summary')!;
     for (final sql in _feedTableStatements(spec)) {
       await db.execute(sql);

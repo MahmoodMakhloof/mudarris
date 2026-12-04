@@ -39,6 +39,7 @@ class CommandLogEntry {
     required this.code,
     required this.at,
     this.detail,
+    this.details,
   });
 
   final String commandId;
@@ -52,6 +53,9 @@ class CommandLogEntry {
   final String status;
   final String? code;
   final DateTime? at;
+
+  /// The server's rejection `details` (plan-limit: resource, limit, used); null if none.
+  final Map<String, dynamic>? details;
 
   bool get isExpired => status == 'expired';
 }
@@ -172,6 +176,7 @@ class DbSyncControls implements SyncControls {
             type: (r['type'] as String?) ?? '',
             status: r['status']! as String,
             code: r['code'] as String?,
+            details: _decodeDetails(r['details']),
             at: r['at'] == null
                 ? null
                 : DateTime.fromMillisecondsSinceEpoch(r['at']! as int),
@@ -183,6 +188,16 @@ class DbSyncControls implements SyncControls {
       ],
       lastPullAt: ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms),
     );
+  }
+
+  static Map<String, dynamic>? _decodeDetails(Object? raw) {
+    if (raw is! String) return null;
+    try {
+      final v = jsonDecode(raw);
+      return v is Map ? v.cast<String, dynamic>() : null;
+    } on Object {
+      return null;
+    }
   }
 
   /// `student - month - amount` of a `payment.*` payload (student looked up in the
