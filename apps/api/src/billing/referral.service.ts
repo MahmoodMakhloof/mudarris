@@ -139,13 +139,20 @@ export class ReferralService implements PaymentSucceededHook, OnModuleInit {
       const first = await this.repo.firstGrantedAt(trx, r.referrerTenantId);
       const used = await this.repo.grantedMonthsSince(trx, r.referrerTenantId, capWindowStart(first, now));
       let referrerMonths = used + REWARD_MONTHS <= REFERRAL_CAP_MONTHS ? REWARD_MONTHS : 0;
-      // A cancelled referrer has no subscription to credit (applyCredit would refuse): nothing to grant.
-      const referrerState = await this.subs.getForTenant(trx, r.referrerTenantId);
-      if (referrerState.status === 'cancelled') referrerMonths = 0;
+      // A cancelled tenant has no subscription to credit (applyCredit would refuse and the row would retry forever):
+      // skip that side, grant the other normally, record why, and finalize.
+      const referrerCancelled = (await this.subs.getForTenant(trx, r.referrerTenantId)).status === 'cancelled';
+      const referredCancelled = (await this.subs.getForTenant(trx, r.referredTenantId)).status === 'cancelled';
+      if (referrerCancelled) referrerMonths = 0;
+      for (const [side, tenantId, skipped] of [['referrer', r.referrerTenantId, referrerCancelled], ['referred', r.referredTenantId, referredCancelled]] as const) {
+        if (skipped) await this.repo.insertEvent(trx, { tenantId, type: 'referral_side_skipped', payload: { rewardId: r.id, side, reason: 'subscription_cancelled' } });
+      }
 
       // The referred side is never capped. Each side's writes need that tenant's RLS context (summary change feed).
-      await this.repo.asTenant(trx, r.referredTenantId);
-      await this.subs.applyCredit(trx, r.referredTenantId, REWARD_MONTHS);
+      if (!referredCancelled) {
+        await this.repo.asTenant(trx, r.referredTenantId);
+        await this.subs.applyCredit(trx, r.referredTenantId, REWARD_MONTHS);
+      }
       if (referrerMonths > 0) {
         await this.repo.asTenant(trx, r.referrerTenantId);
         await this.subs.applyCredit(trx, r.referrerTenantId, referrerMonths);

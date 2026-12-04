@@ -83,6 +83,8 @@ class MemRepo implements ReferralRepo {
     return out;
   }
   async rewardsOf(_t: Trx, ref: string) { return this.rewards.filter((r) => r.referrerTenantId === ref); }
+  events: { tenantId: string; type: string; payload: object }[] = [];
+  async insertEvent(_t: Trx, e: { tenantId: string; type: string; payload: object }) { this.events.push(e); }
 }
 
 /** Per-tenant subscription records so credit on one tenant never touches another. */
@@ -231,6 +233,29 @@ describe('rewards', () => {
     expect(repo.rewards[0]).toMatchObject({ source: 'family', referrerTenantId: 'ref', status: 'granted' });
     expect(subRepo.state('ref').currentPeriodEnd).toEqual(addMonthsCairo(END, 1));
     expect(subRepo.state('new').currentPeriodEnd).toEqual(addMonthsCairo(NOW, 1));
+  });
+});
+
+describe('cancelled sides', () => {
+  it('a cancelled referred tenant finalizes in one pass, referrer still credited, and the scan does not retry', async () => {
+    const { repo, subRepo, svc } = setup();
+    subRepo.set('new', { status: 'cancelled', currentPeriodEnd: NOW });
+    await svc.onFirstPayment('p1');
+    expect(repo.rewards[0]).toMatchObject({ status: 'granted', months: 1 });
+    expect(subRepo.state('ref').currentPeriodEnd).toEqual(addMonthsCairo(END, 1));
+    expect(subRepo.state('new').currentPeriodEnd).toEqual(NOW);
+    expect(repo.events).toEqual([{ tenantId: 'new', type: 'referral_side_skipped', payload: { rewardId: 'rw1', side: 'referred', reason: 'subscription_cancelled' } }]);
+    expect(await svc.retryPending()).toBe(0);
+  });
+
+  it('a cancelled referrer finalizes as capped months 0 and the referred side is still credited', async () => {
+    const { repo, subRepo, svc } = setup();
+    subRepo.set('ref', { status: 'cancelled' });
+    await svc.onFirstPayment('p1');
+    expect(repo.rewards[0]).toMatchObject({ status: 'capped', months: 0 });
+    expect(subRepo.state('new').currentPeriodEnd).toEqual(addMonthsCairo(NOW, 1));
+    expect(repo.events[0]).toMatchObject({ tenantId: 'ref', type: 'referral_side_skipped' });
+    expect(await svc.retryPending()).toBe(0);
   });
 });
 

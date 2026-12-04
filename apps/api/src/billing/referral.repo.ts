@@ -58,6 +58,8 @@ export interface ReferralRepo {
   /** Successful first payments of referred tenants that have no reward row at all (the hook never got to insert one). */
   listUnrewarded(trx: Trx, limit: number): Promise<string[]>;
   rewardsOf(trx: Trx, referrerTenantId: string, limit: number): Promise<RewardRow[]>;
+  /** Append-only audit row (billing_events). */
+  insertEvent(trx: Trx, e: { tenantId: string; type: string; payload: object }): Promise<void>;
 }
 
 type RewardDb = {
@@ -204,5 +206,9 @@ export class KyselyReferralRepo implements ReferralRepo {
   async rewardsOf(trx: Trx, referrerTenantId: string, limit: number): Promise<RewardRow[]> {
     const rows = await trx.selectFrom('referral_rewards').selectAll().where('referrer_tenant_id', '=', referrerTenantId).orderBy('created_at', 'desc').limit(limit).execute();
     return rows.map((r) => mapReward(r as RewardDb));
+  }
+
+  async insertEvent(trx: Trx, e: { tenantId: string; type: string; payload: object }): Promise<void> {
+    await trx.insertInto('billing_events').values({ id: newId(), tenant_id: e.tenantId, type: e.type, payload: JSON.stringify(e.payload) }).execute();
   }
 }
