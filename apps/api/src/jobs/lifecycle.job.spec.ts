@@ -34,12 +34,12 @@ class MemLifecycleStore implements LifecycleStore {
 
 const trial = (o: Partial<LifecycleCandidate> = {}): LifecycleCandidate => ({ tenantId: T, status: 'trial', subscriptionId: 'sub1', trialEndsAt: TRIAL_END, currentPeriodEnd: null, suspendedAt: null, hasPaid: false, ...o });
 
-function lifecycleSetup(o: { done?: number; emailFails?: string[] } = {}) {
+function lifecycleSetup(o: { done?: number; emailFails?: string[]; gender?: 'male' | 'female' } = {}) {
   const billing = new MemBillingStore();
   const store = new MemLifecycleStore();
   const alerts: { tenant: string; kind: string; title: string; dedupeKey: string }[] = [];
   const notifications = {
-    voice: async () => ({ honorific: 'mister', gender: 'male', displayName: 'أحمد', timezone: 'Africa/Cairo', quietStart: null, quietEnd: null }),
+    voice: async () => ({ honorific: o.gender === 'female' ? 'miss' : 'mister', gender: o.gender ?? 'male', displayName: 'أحمد', timezone: 'Africa/Cairo', quietStart: null, quietEnd: null }),
     enqueue: async (_t: unknown, tenant: string, n: { kind: string; rendered: { title: string }; dedupeKey: string }) => { alerts.push({ tenant, kind: n.kind, title: n.rendered.title, dedupeKey: n.dedupeKey }); return { id: 'n', deliveries: 0 }; },
   } as unknown as NotificationService;
   let done = o.done ?? 0;
@@ -69,6 +69,29 @@ describe('nudgesFor (Cairo days)', () => {
     const states: LifecycleCandidate[] = [trial(), trial({ status: 'suspended', suspendedAt: at('2027-01-10T10:00:00Z') }), trial({ status: 'past_due' }), trial({ status: 'active', trialEndsAt: null, currentPeriodEnd: TRIAL_END })];
     for (const c of states) for (let d = 0; d < 120; d++) {
       for (const n of nudgesFor(c, new Date(at('2027-01-01T10:00:00Z').getTime() + d * 86_400_000))) expect(DUNNING_OWNED_KINDS).not.toContain(n.kind);
+    }
+  });
+});
+
+describe('LifecycleJob content', () => {
+  it('uses the teacher gender: a female teacher gets feminine forms', async () => {
+    const s = lifecycleSetup({ gender: 'female' });
+    s.store.cands = [trial()];
+    await s.job.runOnce(at('2027-01-02T08:00:00Z'));
+    expect(s.sent[0].text).toContain('ميس أحمد');
+    expect(s.sent[0].text).toContain('ابدأي');
+    expect(s.sent[0].text).toContain('/help/import');
+  });
+
+  it('winback loads the referral link and carries the offer', async () => {
+    const s = lifecycleSetup();
+    s.store.cands = [trial({ status: 'suspended', suspendedAt: at('2027-02-01T10:00:00Z'), hasPaid: true, currentPeriodEnd: at('2027-01-10T10:00:00Z') })];
+    await s.job.runOnce(at('2027-02-08T12:00:00Z'));
+    await s.job.runOnce(at('2027-03-03T12:00:00Z'));
+    expect(s.sent).toHaveLength(2);
+    for (const m of s.sent) {
+      expect(m.text).toContain('join?ref=T-ABC123');
+      expect(m.text).toContain('شهر هدية');
     }
   });
 });

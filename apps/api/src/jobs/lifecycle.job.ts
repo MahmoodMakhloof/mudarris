@@ -21,6 +21,9 @@ export interface LifecycleResult { sent: number; skipped: number; failed: string
  */
 export const DUNNING_OWNED_KINDS: readonly NudgeKind[] = ['renewal_m3', 'past_due_d0', 'past_due_d3', 'past_due_d5'];
 
+/** Kinds that carry the referral offer and link. */
+const REFERRAL_KINDS: readonly NudgeKind[] = ['trial_d25', 'winback_d7', 'winback_d30'];
+
 export interface Due { kind: NudgeKind; periodKey: string; daysLeft?: number }
 
 /** Which nudge (if any) is due for a trial or suspended tenant today (Cairo calendar days). Pure. */
@@ -68,8 +71,8 @@ export class LifecycleJob {
     @Optional() @Inject(ENV) private readonly env?: Env,
   ) {}
 
-  private plansUrl(): string {
-    return `${(this.env?.PUBLIC_BASE_URL ?? DEFAULT_PUBLIC_BASE_URL).replace(/\/+$/, '')}/plans`;
+  private baseUrl(): string {
+    return (this.env?.PUBLIC_BASE_URL ?? DEFAULT_PUBLIC_BASE_URL).replace(/\/+$/, '');
   }
 
   async runOnce(now: Date): Promise<LifecycleResult> {
@@ -96,7 +99,7 @@ export class LifecycleJob {
       return;
     }
     let referralLink: string | undefined;
-    if (due.kind === 'trial_d25' && this.referral) {
+    if (REFERRAL_KINDS.includes(due.kind) && this.referral) {
       try {
         referralLink = (await this.referral.summary(tenantId)).link ?? undefined;
       } catch {
@@ -115,7 +118,7 @@ export class LifecycleJob {
       }
       if (!(await this.store.claim(trx, tenantId, due.kind, due.periodKey, now))) return 'dup' as const;
       const voice = await this.notifications.voice(trx);
-      const n = renderNudge(due.kind, { honorific: teacherRef(voice), daysLeft: due.daysLeft, milestonesDone, missingStep, plansUrl: this.plansUrl(), referralLink });
+      const n = renderNudge(due.kind, { honorific: teacherRef(voice), gender: voice.gender === 'female' ? 'f' : 'm', daysLeft: due.daysLeft, milestonesDone, missingStep, plansUrl: `${this.baseUrl()}/plans`, importUrl: `${this.baseUrl()}/help/import`, referralLink });
       await this.notifications.enqueue(trx, tenantId, { recipient: 'staff', kind: 'billing_notice', rendered: { title: n.title, body: n.body, containsMoney: false }, dedupeKey: `lifecycle|${due.kind}|${due.periodKey}` }, now, voice);
       return n;
     });
