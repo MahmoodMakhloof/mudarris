@@ -1,6 +1,5 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars */
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
-import type { ParsedWebhook, PayMethod, PaymentGateway } from '../payment-gateway';
+import type { ParsedCardToken, ParsedTransactionWebhook, ParsedWebhook, PayMethod, PaymentGateway } from '../payment-gateway';
 
 const BASE = 'https://accept.paymob.com';
 
@@ -32,6 +31,21 @@ export const HMAC_FIELDS: readonly string[] = [
   'success',
 ];
 
+/**
+ * Saved-card callback (type 'TOKEN') signs a different field set, same rules.
+ * OWNER-VERIFY: sandbox-unverified, ported from the previous working implementation.
+ */
+export const CARD_TOKEN_HMAC_FIELDS: readonly string[] = [
+  'card_subtype',
+  'created_at',
+  'email',
+  'id',
+  'masked_pan',
+  'merchant_id',
+  'order_id',
+  'token',
+];
+
 export interface PaymobConfig {
   apiKey: string;
   secretKey: string;
@@ -40,10 +54,16 @@ export interface PaymobConfig {
   integrationIds: { card: number; wallet: number; instapay: number };
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = Record<string, any>;
 type FetchFn = typeof fetch;
 
-const SCRUB_RE = /pan|card_number|cvv/i;
+/** Exact key names only (case-insensitive); substrings such as `company` must survive. */
+const SCRUB_RE = /^(pan|card_number|cvv|cvc|masked_pan)$/i;
+
+function isTokenCallback(body: Json): boolean {
+  return body?.type === 'TOKEN' || (!!body?.obj?.token && !!body?.obj?.masked_pan);
+}
 
 function scrub(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(scrub);
@@ -56,7 +76,7 @@ function scrub(v: unknown): unknown {
 }
 
 function pick(obj: Json, path: string): string {
-  const v = path.split('.').reduce<any>((a, p) => (a == null ? a : a[p]), obj);
+  const v = path.split('.').reduce<unknown>((a, p) => (a == null ? a : (a as Json)[p]), obj);
   return v === undefined || v === null ? '' : String(v);
 }
 
@@ -157,7 +177,7 @@ export class PaymobAdapter implements PaymentGateway {
     }
   }
 
-  verifyWebhook(rawBody: string, query: Record<string, string>, _headers: Record<string, string>): boolean {
+  verifyWebhook(rawBody: string, query: Record<string, string>): boolean {
     let body: Json;
     try {
       body = JSON.parse(rawBody) as Json;
@@ -167,7 +187,7 @@ export class PaymobAdapter implements PaymentGateway {
     const hmac = query?.hmac || (typeof body?.hmac === 'string' ? body.hmac : '');
     if (!hmac || !body?.obj || typeof body.obj !== 'object') return false;
     const expected = createHmac('sha512', this.cfg.hmacSecret)
-      .update(HMAC_FIELDS.map((f) => pick(body.obj, f)).join(''))
+      .update((isTokenCallback(body) ? CARD_TOKEN_HMAC_FIELDS : HMAC_FIELDS).map((f) => pick(body.obj, f)).join(''))
       .digest('hex');
     const a = Buffer.from(expected);
     const b = Buffer.from(hmac.toLowerCase());
@@ -176,39 +196,61 @@ export class PaymobAdapter implements PaymentGateway {
 
   parseWebhook(rawBody: string): ParsedWebhook {
     const body = JSON.parse(rawBody) as Json;
+    if (isTokenCallback(body)) return this.parseTokenObj(body.obj ?? {});
     return this.parseObj(body.obj ?? {});
   }
 
-  private parseObj(obj: Json): ParsedWebhook {
+  private cardOf(token: string, pan: string, brand: string): ParsedCardToken {
+    return {
+      token,
+      last4: pan.slice(-4),
+      brand,
+      // Masked PAN is all Paymob exposes; hash it with brand as the best available card fingerprint.
+      fingerprint: createHash('sha256').update(`${pan}|${brand}`).digest('hex'),
+    };
+  }
+
+  private parseTokenObj(obj: Json): ParsedWebhook {
+    if (typeof obj.token !== 'string' || !obj.token) throw new Error('Invalid Paymob token callback: missing token');
+    const merchant = obj.merchant_order_id ?? obj.order?.merchant_order_id;
+    return {
+      kind: 'token',
+      paymentId: merchant ? String(merchant) : null,
+      providerOrderId: String(obj.order_id ?? ''),
+      cardToken: this.cardOf(obj.token, String(obj.masked_pan ?? ''), String(obj.card_subtype ?? '')),
+      raw: scrub(obj) as object,
+    };
+  }
+
+  private parseObj(obj: Json): ParsedTransactionWebhook {
+    const cents = Number(obj.amount_cents);
+    if (obj.amount_cents === undefined || obj.amount_cents === null || obj.amount_cents === '' || !Number.isFinite(cents)) {
+      throw new Error('Invalid Paymob payload: amount_cents is missing or not numeric');
+    }
     const pan = typeof obj.source_data?.pan === 'string' ? obj.source_data.pan : '';
     const token: unknown = obj.source_data?.token ?? obj.card_token;
     const method = methodOf(obj.source_data?.sub_type);
     const brand = String(obj.source_data?.type ?? '');
     const paymentId = String(obj.order?.merchant_order_id ?? obj.merchant_order_id ?? '');
     return {
+      kind: 'transaction',
       paymentId,
       providerTxnId: String(obj.id ?? ''),
       providerOrderId: String(obj.order?.id ?? ''),
       success: obj.success === true || obj.success === 'true' ? !(obj.error_occured === true || obj.error_occured === 'true') : false,
-      amountPiasters: BigInt(Math.trunc(Number(obj.amount_cents ?? 0))),
+      amountPiasters: BigInt(Math.trunc(cents)),
       currency: String(obj.currency ?? 'EGP'),
       method,
       cardToken:
         method === 'card' && typeof token === 'string' && token
-          ? {
-              token,
-              last4: pan.slice(-4),
-              brand,
-              // Masked PAN is all Paymob exposes; hash it with brand as the best available card fingerprint.
-              fingerprint: createHash('sha256').update(`${pan}|${brand}`).digest('hex'),
-            }
+          ? this.cardOf(token, pan, brand)
           : null,
       raw: scrub(obj) as object,
     };
   }
 
   // OWNER-VERIFY: transaction inquiry by merchant_order_id (reconcile), sandbox-unverified.
-  async queryPayment(paymentId: string): Promise<ParsedWebhook | null> {
+  async queryPayment(paymentId: string): Promise<ParsedTransactionWebhook | null> {
     const auth_token = await this.authToken();
     const res = await this.fetchFn(`${BASE}/api/ecommerce/orders/transaction_inquiry`, {
       method: 'POST',

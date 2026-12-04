@@ -4,7 +4,15 @@ export const PAYMENT_GATEWAY = Symbol('PAYMENT_GATEWAY');
 
 export type PayMethod = 'card' | 'wallet' | 'instapay';
 
-export interface ParsedWebhook {
+export interface ParsedCardToken {
+  token: string;
+  last4: string;
+  brand: string;
+  fingerprint: string;
+}
+
+export interface ParsedTransactionWebhook {
+  kind: 'transaction';
   paymentId: string;
   providerTxnId: string;
   providerOrderId: string;
@@ -12,10 +20,22 @@ export interface ParsedWebhook {
   amountPiasters: bigint;
   currency: string;
   method: PayMethod | null;
-  cardToken: { token: string; last4: string; brand: string; fingerprint: string } | null;
+  cardToken: ParsedCardToken | null;
   /** Scrubbed of PAN-like fields. */
   raw: object;
 }
+
+/** The separate saved-card callback; links to a payment via the provider order (or merchant order id when present). */
+export interface ParsedTokenWebhook {
+  kind: 'token';
+  paymentId: string | null;
+  providerOrderId: string;
+  cardToken: ParsedCardToken;
+  /** Scrubbed of PAN-like fields. */
+  raw: object;
+}
+
+export type ParsedWebhook = ParsedTransactionWebhook | ParsedTokenWebhook;
 
 export interface PaymentGateway {
   createIntention(i: {
@@ -36,5 +56,5 @@ export interface PaymentGateway {
   verifyWebhook(rawBody: string, query: Record<string, string>, headers: Record<string, string>): boolean;
   parseWebhook(rawBody: string): ParsedWebhook;
   /** For reconcile: the provider's view of a payment, or null if unknown. */
-  queryPayment(paymentId: string): Promise<ParsedWebhook | null>;
+  queryPayment(paymentId: string): Promise<ParsedTransactionWebhook | null>;
 }

@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
 import { randomBytes } from 'node:crypto';
 import { loadEnv, loadMigrateEnv } from './env';
 
@@ -109,7 +108,8 @@ describe('loadEnv', () => {
       expect(loadEnv(paymob()).BILLING_GATEWAY).toBe('paymob');
     });
     it('paymob without PAYMOB_HMAC_SECRET fails', () => {
-      const { PAYMOB_HMAC_SECRET: _omit, ...rest } = paymob();
+      const rest: Record<string, string> = { ...paymob() };
+      delete rest.PAYMOB_HMAC_SECRET;
       expect(() => loadEnv(rest)).toThrow(/PAYMOB_HMAC_SECRET/);
     });
     it('rejects a BILLING_ENC_KEY of the wrong length and a short ADMIN_API_TOKEN', () => {
