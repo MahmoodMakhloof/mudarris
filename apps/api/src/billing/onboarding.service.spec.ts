@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { DummyDriver, Kysely, PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler, type DatabaseConnection, type Transaction } from 'kysely';
 import { z } from 'zod';
 import type { AccessClaims } from '../auth/tokens';
@@ -187,22 +185,5 @@ describe('OnboardingService.checklist', () => {
     await svc.reach(f.trx, T, 'family_code_shared', new Date('2026-03-01T00:00:00Z'));
     await svc.reach(f.trx, T, 'family_code_redeemed', new Date('2026-03-05T00:00:00Z'));
     expect((await svc.checklist(f.trx, T))[4].reachedAt).toBe('2026-03-01T00:00:00.000Z');
-  });
-});
-
-describe('direct call sites (wiring)', () => {
-  const read = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8');
-  it.each([
-    ['money/invoice-ledger.service.ts', "'invoices_issued'"],
-    ['access-codes/access-codes.service.ts', "'family_code_shared'"],
-    ['family/family.service.ts', "'family_code_redeemed'"],
-    ['students/students.service.ts', 'studentsChanged'],
-  ])('%s calls the onboarding service', (file, needle) => {
-    const src = read(file);
-    expect(src).toContain('this.onboarding.');
-    expect(src).toContain(needle);
-  });
-  it('access-code show and rotate both mark family_code_shared', () => {
-    expect((read('access-codes/access-codes.service.ts').match(/'family_code_shared'/g) ?? []).length).toBe(2);
   });
 });

@@ -229,6 +229,8 @@ code. The student is created together with its parent and student access codes.
 Rejections: `validation_failed` (including `discountType: "free"` without a known `exemptionReason`),
 `forbidden`, `already_exists` (id exists, including a soft-deleted student), `not_found` (group missing or deleted).
 
+Side effect: once the tenant has 5 active students, records the `students_added` onboarding milestone (best effort, never fails the command).
+
 ### `student.patch`
 
 Permission: `edit_students`
@@ -240,7 +242,7 @@ except `id`/`cardCode` (so: `name`, `phone`, `parentName`, `parentPhone`, `group
 The discount rules (percent at most 100; `free` needs a known `exemptionReason`) are checked against the
 merged result of current row and patch.
 
-Side effect: a billing field reprices the student's invoices (see Repricing).
+Side effect: a billing field reprices the student's invoices (see Repricing). Like `student.create`, it can reach the `students_added` milestone (re-activation).
 
 Result: `applied`, `entityId = id`.
 Rejections: `validation_failed`, `forbidden`, `not_found`, `entity_deleted`.
@@ -268,6 +270,8 @@ Payload (strict):
 
 Result: `applied`, `entityId = id`.
 Rejections: `validation_failed`, `forbidden`, `already_exists`.
+
+Side effect: records the `group_created` onboarding milestone (best effort: a milestone error never fails or rejects the command).
 
 ### `group.patch`
 
@@ -656,7 +660,7 @@ Constraints: `date` must be at most **tomorrow** in the tenant time zone (the pr
 the group must exist in the tenant; a **soft-deleted student and a deleted (or archived) group are both
 accepted** (offline work is never lost; the row stays visible in the feed).
 
-Side effect: the student's per-session invoice of `monthOf(date)` follows the attendance (see Per-session invoices).
+Side effect: the student's per-session invoice of `monthOf(date)` follows the attendance (see Per-session invoices); the first mark records the `attendance_taken` onboarding milestone.
 A money failure never rejects the mark. The mark also notifies the student's family (`attendance_present` for
 `present`/`late`, `attendance_absent` for `absent`; parent and student devices; once per row and status), except for
 a soft-deleted student or a `date` more than 2 days before tenant-local today. A notification failure never rejects
@@ -740,6 +744,8 @@ student plus its access codes created in one step.
 Result: `applied`, `entityId` = the **new student's id** (not the registration id).
 Rejections: `validation_failed`, `forbidden`, `not_found` (registration missing, or group missing or deleted),
 `already_exists` (student id taken).
+
+Side effect: as `student.create` (the converted student counts toward the `students_added` onboarding milestone).
 
 ### `payment.record`
 
