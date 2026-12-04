@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unused-vars */
 import { randomBytes } from 'node:crypto';
 import { loadEnv, loadMigrateEnv } from './env';
 

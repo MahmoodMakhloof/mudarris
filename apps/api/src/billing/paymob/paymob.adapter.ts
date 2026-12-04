@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars */
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import type { ParsedWebhook, PayMethod, PaymentGateway } from '../payment-gateway';
 

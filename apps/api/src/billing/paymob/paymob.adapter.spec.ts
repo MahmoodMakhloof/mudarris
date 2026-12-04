@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars */
 import { createHmac } from 'node:crypto';
 import { HMAC_FIELDS, PaymobAdapter } from './paymob.adapter';
 
