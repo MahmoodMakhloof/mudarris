@@ -66,6 +66,16 @@ export const AUDIT_ACTIONS = [
   'auth.password_reset_requested',
   'auth.password_reset',
   'retention.pruned',
+  // Phase 6 (billing / admin)
+  'billing.subscription_changed',
+  'billing.payment_recorded',
+  'billing.webhook_rejected',
+  'admin.tenant_suspended',
+  'admin.tenant_restored',
+  'admin.trial_extended',
+  'admin.months_granted',
+  'admin.referral_resolved',
+  'admin.payment_reconciled',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

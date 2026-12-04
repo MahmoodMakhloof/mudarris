@@ -21,6 +21,7 @@ const signupSchema = z.object({
   password: z.string().min(8).max(200),
   displayName: name,
   teacherName: name,
+  ref: z.string().trim().min(1).max(40).optional(),
 });
 const loginSchema = z.object({ email, password: z.string().min(1).max(200), deviceName });
 const tokenSchema = z.object({ refreshToken: z.string().min(1).max(200) });

@@ -15,8 +15,12 @@ export interface TenantsTable {
   id: Uuid;
   slug: string | null;
   display_name: string;
-  status: Generated<'trial' | 'active' | 'past_due' | 'suspended'>;
+  status: Generated<'trial' | 'active' | 'past_due' | 'suspended' | 'cancelled'>;
   created_at: Timestamp;
+  referral_code: string | null;
+  referred_by_tenant_id: string | null;
+  referral_source: 'teacher' | 'family' | 'page' | null;
+  signup_ref: string | null;
 }
 
 export interface StaffUsersTable {
@@ -82,6 +86,8 @@ export interface StudentsTable {
   /** `date`; selected as YYYY-MM-DD text (see student.view.ts). */
   join_date: string | null;
   deleted_at: NullableTimestamp;
+  /** Set when an offline create pushed the tenant past its plan limit (Phase 6). */
+  over_limit_at: NullableTimestamp;
   created_at: Timestamp;
   /** Server time; stamped by the sync_touch_updated_at trigger. */
   updated_at: Timestamp;
@@ -651,6 +657,129 @@ export interface InvoiceAdjustmentsTable {
   updated_at: Timestamp;
 }
 
+// ---- Phase 6 (billing / growth). Money columns are numeric(10,2) decimal strings. ----
+export type SubscriptionStatus = 'trial' | 'active' | 'past_due' | 'suspended' | 'cancelled';
+type PaymentMethod = 'card' | 'wallet' | 'instapay';
+type Nullable<T> = ColumnType<T | null, T | null | undefined, T | null>;
+
+export interface PlansTable {
+  code: 'basic' | 'pro' | 'center';
+  name_ar: string;
+  price_month_egp: string;
+  price_year_egp: string;
+  max_students: number | null;
+  max_assistants: number;
+  features: JsonCol<Record<string, unknown>>;
+  is_active: Generated<boolean>;
+  sort: Generated<number>;
+}
+
+export interface SubscriptionsTable {
+  id: Uuid;
+  tenant_id: Uuid;
+  plan_code: 'basic' | 'pro' | 'center';
+  interval: 'month' | 'year';
+  price_egp: string;
+  status: SubscriptionStatus;
+  trial_ends_at: NullableTimestamp;
+  current_period_start: NullableTimestamp;
+  current_period_end: NullableTimestamp;
+  payment_method: Nullable<PaymentMethod>;
+  auto_renew: Generated<boolean>;
+  cancel_at_period_end: Generated<boolean>;
+  cancelled_at: NullableTimestamp;
+  past_due_since: NullableTimestamp;
+  credit_months: Generated<number>;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+export interface BillingCardsTable {
+  id: Uuid;
+  tenant_id: Uuid;
+  subscription_id: Uuid;
+  /** AES-256-GCM ciphertext. Never selected into an API response, never logged. */
+  provider_token: string;
+  last4: string;
+  brand: string | null;
+  fingerprint_hash: string | null;
+  is_active: Generated<boolean>;
+  created_at: Timestamp;
+}
+
+export interface BillingPaymentsTable {
+  /** = merchant_order_id */
+  id: Uuid;
+  tenant_id: Uuid;
+  subscription_id: Uuid;
+  kind: 'initial' | 'renewal' | 'upgrade';
+  plan_code: 'basic' | 'pro' | 'center';
+  interval: 'month' | 'year';
+  amount_egp: string;
+  currency: Generated<string>;
+  method: Nullable<PaymentMethod>;
+  status: Generated<'pending' | 'success' | 'failed' | 'refunded'>;
+  provider_order_id: string | null;
+  provider_txn_id: string | null;
+  error: string | null;
+  raw: ColumnType<unknown, string | null | undefined, string | null>;
+  created_at: Timestamp;
+  paid_at: NullableTimestamp;
+}
+
+export interface BillingEventsTable {
+  id: Uuid;
+  tenant_id: Uuid | null;
+  type: string;
+  provider_event_id: string | null;
+  payload: ColumnType<unknown, string | undefined, never>;
+  created_at: Timestamp;
+}
+
+export interface ReferralRewardsTable {
+  id: Uuid;
+  referrer_tenant_id: Uuid;
+  referred_tenant_id: Uuid;
+  source: 'teacher' | 'family' | 'page';
+  status: Generated<'pending' | 'granted' | 'held_fraud' | 'capped'>;
+  months: Generated<number>;
+  trigger_payment_id: Uuid | null;
+  granted_at: NullableTimestamp;
+  created_at: Timestamp;
+}
+
+export interface FamilyInviteLinksTable {
+  tenant_id: Uuid;
+  code: string;
+  created_at: Timestamp;
+}
+
+export interface OnboardingMilestonesTable {
+  tenant_id: Uuid;
+  key: string;
+  reached_at: Timestamp;
+}
+
+export interface LifecycleEventsTable {
+  tenant_id: Uuid;
+  kind: string;
+  period_key: string;
+  sent_at: Timestamp;
+}
+
+export interface TenantBillingSummaryTable {
+  tenant_id: Uuid;
+  plan_code: Nullable<'basic' | 'pro' | 'center'>;
+  status: Generated<SubscriptionStatus>;
+  trial_ends_at: NullableTimestamp;
+  current_period_end: NullableTimestamp;
+  active_students: Generated<number>;
+  active_assistants: Generated<number>;
+  max_students: number | null;
+  max_assistants: number | null;
+  updated_at: Timestamp;
+}
+
 export interface DB {
   tenants: TenantsTable;
   staff_users: StaffUsersTable;
@@ -688,4 +817,14 @@ export interface DB {
   student_credits: StudentCreditsTable;
   money_conflicts: MoneyConflictsTable;
   invoice_adjustments: InvoiceAdjustmentsTable;
+  plans: PlansTable;
+  subscriptions: SubscriptionsTable;
+  billing_cards: BillingCardsTable;
+  billing_payments: BillingPaymentsTable;
+  billing_events: BillingEventsTable;
+  referral_rewards: ReferralRewardsTable;
+  family_invite_links: FamilyInviteLinksTable;
+  onboarding_milestones: OnboardingMilestonesTable;
+  lifecycle_events: LifecycleEventsTable;
+  tenant_billing_summary: TenantBillingSummaryTable;
 }

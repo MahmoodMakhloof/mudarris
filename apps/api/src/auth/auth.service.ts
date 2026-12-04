@@ -5,6 +5,8 @@ import { apiError } from '../common/api-error';
 import { newId } from '../common/ids';
 import { KYSELY } from '../db/kysely';
 import type { DB } from '../db/schema';
+import { newFamilyCode, newReferralCode } from '../billing/referral-code';
+import { PLANS, TRIAL_DAYS } from '../billing/plans';
 import { lockTenantSeq } from '../sync/sync-writer';
 import { ALL_PERMISSIONS } from '../permissions/permission.enum';
 import { withTenant } from '../tenancy/with-tenant';
@@ -16,6 +18,8 @@ export interface SignupInput {
   password: string;
   displayName: string;
   teacherName: string;
+  /** Referral/invite code from the join link (`T-…` or `fam_…`); stored as typed, resolved after the first payment. */
+  ref?: string;
 }
 
 // A valid argon2id hash of a random string, verified against when the email is unknown
@@ -48,7 +52,17 @@ export class AuthService {
     try {
       // tenants/staff_users are not tenant-scoped; the membership insert needs the new tenant context.
       return await withTenant(this.db, tenantId, async (trx) => {
-        await trx.insertInto('tenants').values({ id: tenantId, slug: null, display_name: input.teacherName }).execute();
+        // Referral code is unique: ON CONFLICT DO NOTHING + retry (a failed insert would abort the transaction).
+        for (let attempt = 0; ; attempt++) {
+          if (attempt >= 10) throw new Error('could not allocate a referral code');
+          const inserted = await trx
+            .insertInto('tenants')
+            .values({ id: tenantId, slug: null, display_name: input.teacherName, referral_code: newReferralCode(), signup_ref: input.ref ?? null })
+            .onConflict((oc) => oc.column('referral_code').doNothing())
+            .returning('id')
+            .executeTakeFirst();
+          if (inserted) break;
+        }
         // Signup now writes a synced table (R6): take the tenant seq lock first. It can only follow the
         // tenants insert (tenant_sync_state references it); nobody else can see this tenant yet.
         await lockTenantSeq(trx, tenantId);
@@ -60,6 +74,41 @@ export class AuthService {
         await trx
           .insertInto('memberships')
           .values({ id: newId(), tenant_id: tenantId, user_id: userId, role: 'owner', permissions: [...ALL_PERMISSIONS] })
+          .execute();
+        // 30-day Pro trial, no card. tenants.status already defaults to 'trial'.
+        const trialEndsAt = new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000);
+        await trx
+          .insertInto('subscriptions')
+          .values({
+            id: newId(),
+            tenant_id: tenantId,
+            plan_code: 'pro',
+            interval: 'month',
+            price_egp: '0.00',
+            status: 'trial',
+            trial_ends_at: trialEndsAt,
+          })
+          .execute();
+        for (let attempt = 0; ; attempt++) {
+          if (attempt >= 10) throw new Error('could not allocate a family invite code');
+          const link = await trx
+            .insertInto('family_invite_links')
+            .values({ tenant_id: tenantId, code: newFamilyCode() })
+            .onConflict((oc) => oc.column('code').doNothing())
+            .returning('tenant_id')
+            .executeTakeFirst();
+          if (link) break;
+        }
+        await trx
+          .insertInto('tenant_billing_summary')
+          .values({
+            tenant_id: tenantId,
+            plan_code: 'pro',
+            status: 'trial',
+            trial_ends_at: trialEndsAt,
+            max_students: PLANS.pro.maxStudents,
+            max_assistants: PLANS.pro.maxAssistants,
+          })
           .execute();
         const t = await this.tokens.issueTokens(userId, tenantId, null, undefined, trx);
         await this.audit.record(trx, {

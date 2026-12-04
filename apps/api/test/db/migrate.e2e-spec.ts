@@ -47,6 +47,17 @@ const APP_GRANTS: Record<string, string[]> = {
   staff_devices: CRUD,
   // Global like refresh_tokens (staff_users has no tenant), so not in NOT_SYNCED. Rows are voided via used_at.
   password_reset_tokens: CRUD,
+  // Phase 6 (billing). plans is platform-wide and read-only; billing_events/onboarding_milestones/lifecycle_events are append-only.
+  plans: ['SELECT'],
+  subscriptions: ['SELECT', 'INSERT', 'UPDATE'],
+  billing_cards: ['SELECT', 'INSERT', 'UPDATE'],
+  billing_payments: ['SELECT', 'INSERT', 'UPDATE'],
+  billing_events: ['SELECT', 'INSERT'],
+  referral_rewards: ['SELECT', 'INSERT', 'UPDATE'],
+  family_invite_links: ['SELECT', 'INSERT', 'UPDATE'],
+  onboarding_milestones: ['SELECT', 'INSERT'],
+  lifecycle_events: ['SELECT', 'INSERT'],
+  tenant_billing_summary: ['SELECT', 'INSERT', 'UPDATE'],
 };
 /** Tenant tables deliberately outside the change feed. Every other tenant table must be synced. */
 const NOT_SYNCED = ['memberships', 'access_codes', 'family_devices', 'audit_log', 'tenant_sync_state', 'sync_changes', 'sync_commands', 'lesson_aliases',
@@ -57,7 +68,9 @@ const NOT_SYNCED = ['memberships', 'access_codes', 'family_devices', 'audit_log'
   // Per-tenant LAN exam HMAC secret: served only by GET /exams/lan-secret (run_exams), never to the feed.
   'exam_lan_secrets',
   // Notification outbox, push deliveries and staff push devices: served by their own routes and the push worker.
-  'notifications', 'notification_deliveries', 'staff_devices'];
+  'notifications', 'notification_deliveries', 'staff_devices',
+  // Billing: served by billing routes / jobs only. tenant_billing_summary is the one synced billing table.
+  'subscriptions', 'billing_cards', 'billing_payments', 'billing_events', 'family_invite_links', 'onboarding_milestones', 'lifecycle_events'];
 
 describe('migrations', () => {
   let db: TestDb;

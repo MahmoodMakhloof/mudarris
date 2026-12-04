@@ -22,7 +22,7 @@ export function familyReadsAllowed(status: TenantStatus): boolean {
   return true;
 }
 
-export type TenantStatus = 'trial' | 'active' | 'past_due' | 'suspended';
+export type TenantStatus = 'trial' | 'active' | 'past_due' | 'suspended' | 'cancelled';
 /** DI token for the status policy (a provider override can stub it in tests). */
 export const FAMILY_READS_ALLOWED = Symbol('FAMILY_READS_ALLOWED');
 
