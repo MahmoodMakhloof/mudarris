@@ -62,7 +62,7 @@ export function renderNudge(kind: NudgeKind, c: NudgeContext): Nudge {
   switch (kind) {
     case 'trial_d1':
       return {
-        subject: 'أهلاً بيك في مدرّس',
+        subject: `أهلاً ${g('بيك', 'بيكي')} في مدرّس`,
         title: `أهلاً يا ${h}`,
         body: lines(
           `أهلاً يا ${h}،`,
