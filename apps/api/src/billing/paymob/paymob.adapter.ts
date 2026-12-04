@@ -1,7 +1,9 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
-import type { ParsedCardToken, ParsedTransactionWebhook, ParsedWebhook, PayMethod, PaymentGateway } from '../payment-gateway';
+import type { ChargeResult, ParsedCardToken, ParsedTransactionWebhook, ParsedWebhook, PayMethod, PaymentGateway } from '../payment-gateway';
 
 const BASE = 'https://accept.paymob.com';
+/** Per-request timeout for the token charge; a timeout after the pay request is sent is an `unknown` outcome. */
+const CHARGE_TIMEOUT_MS = 20_000;
 
 /**
  * Paymob transaction-processed callback: the HMAC is SHA-512 over these fields' values
@@ -132,10 +134,17 @@ export class PaymobAdapter implements PaymentGateway {
   }
 
   // OWNER-VERIFY: the saved-token (MIT) charge flow is unverified against the sandbox.
-  async chargeToken(i: Parameters<PaymentGateway['chargeToken']>[0]) {
+  async chargeToken(i: Parameters<PaymentGateway['chargeToken']>[0]): Promise<ChargeResult> {
     const amount = Number(i.amountPiasters);
     const post = (path: string, body: object) =>
-      this.fetchFn(`${BASE}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      this.fetchFn(`${BASE}${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(CHARGE_TIMEOUT_MS),
+      });
+    // Until the pay request is sent no money can move, so a failure before it is a definite `failed`.
+    let paySent = false;
     try {
       const auth_token = await this.authToken();
       const orderRes = await post('/api/ecommerce/orders', {
@@ -146,7 +155,7 @@ export class PaymobAdapter implements PaymentGateway {
         merchant_order_id: i.paymentId,
         items: [],
       });
-      if (!orderRes.ok) return { status: 'failed' as const, providerTxnId: null, error: `order ${orderRes.status}` };
+      if (!orderRes.ok) return { status: 'failed', providerTxnId: null, error: `order ${orderRes.status}` };
       const order = (await orderRes.json()) as { id: number };
       const keyRes = await post('/api/acceptance/payment_keys', {
         auth_token,
@@ -159,21 +168,35 @@ export class PaymobAdapter implements PaymentGateway {
           country: 'EG', city: 'NA', street: 'NA', building: 'NA', floor: 'NA', apartment: 'NA',
         },
       });
-      if (!keyRes.ok) return { status: 'failed' as const, providerTxnId: null, error: `payment_key ${keyRes.status}` };
+      if (!keyRes.ok) return { status: 'failed', providerTxnId: null, error: `payment_key ${keyRes.status}` };
       const paymentKey = ((await keyRes.json()) as { token: string }).token;
+      paySent = true;
       const payRes = await post('/api/acceptance/payments/pay', {
         source: { identifier: i.cardToken, subtype: 'TOKEN' },
         payment_token: paymentKey,
       });
-      const pay = (await payRes.json()) as { success?: boolean | string; id?: number; data?: { message?: string } };
-      const ok = pay.success === true || pay.success === 'true';
-      return {
-        status: ok ? ('success' as const) : ('failed' as const),
-        providerTxnId: pay.id != null ? String(pay.id) : null,
-        ...(ok ? {} : { error: pay.data?.message ?? 'charge declined' }),
-      };
+      // 5xx: Paymob may have processed it; 4xx: the request was refused outright.
+      if (payRes.status >= 500) return { status: 'unknown', providerTxnId: null, error: `pay ${payRes.status}` };
+      let pay: { success?: boolean | string; pending?: boolean | string; id?: number; data?: { message?: string } };
+      try {
+        pay = (await payRes.json()) as typeof pay;
+      } catch {
+        return { status: 'unknown', providerTxnId: null, error: 'pay response unparseable' };
+      }
+      if (pay === null || typeof pay !== 'object') return { status: 'unknown', providerTxnId: null, error: 'pay response unparseable' };
+      const txn = pay.id != null ? String(pay.id) : null;
+      if (pay.success === true || pay.success === 'true') {
+        return pay.pending === true || pay.pending === 'true' ? { status: 'unknown', providerTxnId: txn, error: 'pending' } : { status: 'success', providerTxnId: txn };
+      }
+      if (pay.success === false || pay.success === 'false') {
+        if (pay.pending === true || pay.pending === 'true') return { status: 'unknown', providerTxnId: txn, error: 'pending' };
+        return { status: 'failed', providerTxnId: txn, error: pay.data?.message ?? 'charge declined' };
+      }
+      if (!payRes.ok) return { status: 'failed', providerTxnId: txn, error: `pay ${payRes.status}` };
+      return { status: 'unknown', providerTxnId: txn, error: 'pay response without a verdict' };
     } catch (e) {
-      return { status: 'failed' as const, providerTxnId: null, error: e instanceof Error ? e.message : 'charge error' };
+      const error = e instanceof Error ? e.message : 'charge error';
+      return paySent ? { status: 'unknown', providerTxnId: null, error } : { status: 'failed', providerTxnId: null, error };
     }
   }
 
@@ -238,6 +261,7 @@ export class PaymobAdapter implements PaymentGateway {
       providerTxnId: String(obj.id ?? ''),
       providerOrderId: String(obj.order?.id ?? ''),
       success: obj.success === true || obj.success === 'true' ? !(obj.error_occured === true || obj.error_occured === 'true') : false,
+      pending: obj.pending === true || obj.pending === 'true',
       amountPiasters: BigInt(Math.trunc(cents)),
       currency: String(obj.currency ?? 'EGP'),
       method,

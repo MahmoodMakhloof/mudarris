@@ -126,6 +126,41 @@ describe('PaymobAdapter', () => {
     });
   });
 
+  describe('chargeToken ambiguous outcomes are unknown, never a decline (final I4)', () => {
+    const mk = (pay: () => Promise<Response>) => {
+      const f = (async (url: string) => {
+        if (url.endsWith('/tokens')) return new Response(JSON.stringify({ token: 'a' }));
+        if (url.endsWith('/orders')) return new Response(JSON.stringify({ id: 1 }));
+        if (url.endsWith('/payment_keys')) return new Response(JSON.stringify({ token: 'p' }));
+        return pay();
+      }) as unknown as typeof fetch;
+      return new PaymobAdapter(cfg, f);
+    };
+    const input = { paymentId: 'pay-9', tenantId: 't', amountPiasters: 19900n, cardToken: 'tok_saved' };
+    it('pay timeout / network error -> unknown', async () => {
+      expect(await mk(async () => { throw new DOMException('timed out', 'TimeoutError'); }).chargeToken(input)).toMatchObject({ status: 'unknown' });
+      expect(await mk(async () => { throw new TypeError('fetch failed'); }).chargeToken(input)).toMatchObject({ status: 'unknown' });
+    });
+    it('pay 5xx and unparseable JSON -> unknown', async () => {
+      expect(await mk(async () => new Response('x', { status: 502 })).chargeToken(input)).toMatchObject({ status: 'unknown' });
+      expect(await mk(async () => new Response('<html>', { status: 200 })).chargeToken(input)).toMatchObject({ status: 'unknown' });
+      expect(await mk(async () => new Response(JSON.stringify({ id: 3 }), { status: 200 })).chargeToken(input)).toMatchObject({ status: 'unknown' });
+    });
+    it('only an explicit decline is failed; a failure before the pay request (no money moved) is failed too', async () => {
+      expect(await mk(async () => new Response(JSON.stringify({ success: 'false', id: 5 }))).chargeToken(input)).toMatchObject({ status: 'failed', providerTxnId: '5' });
+      expect(await mk(async () => new Response(JSON.stringify({ success: false, pending: true }))).chargeToken(input)).toMatchObject({ status: 'unknown' });
+      expect(await new PaymobAdapter(cfg, (async () => { throw new TypeError('down'); }) as unknown as typeof fetch).chargeToken(input)).toMatchObject({ status: 'failed' });
+    });
+  });
+
+  describe('pending callbacks', () => {
+    it('parses pending=true so the webhook can ignore it', () => {
+      const g = new PaymobAdapter(cfg);
+      expect(g.parseWebhook(JSON.stringify({ type: 'TRANSACTION', obj: { ...obj(), success: false, pending: true } }))).toMatchObject({ success: false, pending: true });
+      expect(g.parseWebhook(JSON.stringify({ type: 'TRANSACTION', obj: obj() }))).toMatchObject({ pending: false });
+    });
+  });
+
   describe('queryPayment (owner-verify)', () => {
     it('posts the inquiry by merchant_order_id and parses the transaction', async () => {
       const calls: { url: string; body: Json }[] = [];

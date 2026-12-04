@@ -4,6 +4,7 @@ import { newId } from '../common/ids';
 import { KYSELY } from '../db/kysely';
 import type { DB } from '../db/schema';
 import { withPlatform } from '../tenancy/with-platform';
+import { withTenant } from '../tenancy/with-tenant';
 import type { BillingInterval, PlanCode } from './plans';
 import type { PayMethod } from './payment-gateway';
 import type { Trx } from './subscription.service';
@@ -44,9 +45,17 @@ export interface PendingCard {
 
 /** Persistence port for checkout and the webhook. Kysely implementation below; tests use an in-memory one. */
 export interface BillingStore {
+  /**
+   * Normal RLS tenant context (no platform bypass) for tenant-facing request paths: the JWT tenant can only see its own rows even if a
+   * query forgets a tenant_id filter. The billing tables' policies admit it (tenant_or_platform), and the summary change feed
+   * needs only app.tenant_id, so SubscriptionService writers work here too.
+   */
+  tenant<T>(tenantId: string, fn: (trx: Trx) => Promise<T>): Promise<T>;
+  /** Plain transaction with no tenant and no platform flag, for public reference data (the plans catalogue). */
+  anon<T>(fn: (trx: Trx) => Promise<T>): Promise<T>;
   /** Platform transaction (verified webhook / job context). */
   platform<T>(fn: (trx: Trx) => Promise<T>): Promise<T>;
-  /** Platform transaction scoped to a server-resolved tenant (needed for tenant_billing_summary writes). */
+  /** Platform transaction scoped to a server-resolved tenant. Webhook, jobs and admin only: never from a tenant request path. */
   forTenant<T>(tenantId: string, fn: (trx: Trx) => Promise<T>): Promise<T>;
   /** Per-tenant advisory transaction lock serialising checkout (released at commit). */
   lockCheckout(trx: Trx, tenantId: string): Promise<void>;
@@ -78,6 +87,14 @@ export const BILLING_STORE = Symbol('BILLING_STORE');
 @Injectable()
 export class KyselyBillingStore implements BillingStore {
   constructor(@Inject(KYSELY) private readonly db: Kysely<DB>) {}
+
+  tenant<T>(tenantId: string, fn: (trx: Trx) => Promise<T>): Promise<T> {
+    return withTenant(this.db, tenantId, fn);
+  }
+
+  anon<T>(fn: (trx: Trx) => Promise<T>): Promise<T> {
+    return this.db.transaction().execute(fn);
+  }
 
   platform<T>(fn: (trx: Trx) => Promise<T>): Promise<T> {
     return withPlatform(this.db, fn);

@@ -25,8 +25,10 @@ export class MemSubRepo implements SubscriptionRepo {
       },
     };
   }
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  async load(_t?: unknown, _tenant?: string) { return this.rec; }
+  /** Order of locking calls, to pin the lock order (tenant seq lock before the subscription row lock). */
+  lockLog: string[] = [];
+  async lockSeq() { this.lockLog.push('seq'); }
+  async load(_t?: unknown, _tenant?: string, lock = true) { this.lockLog.push(lock ? 'sub_for_update' : 'sub_read'); return this.rec; }
   async save(_t: unknown, _tenant: string, state: SubState) { this.rec = { id: 'sub1', state }; this.saves++; }
   async setTenantStatus(_t: unknown, _tenant: string, status: string) { this.tenantStatus = status; }
   async writeSummary(_t: unknown, _tenant: string, row: SummaryRow) { this.summary = row; }
@@ -46,6 +48,10 @@ export class MemBillingStore implements BillingStore {
   private seq = 0;
 
   async platform<T>(fn: (t: Transaction<DB>) => Promise<T>) { return fn(TRX); }
+  async anon<T>(fn: (t: Transaction<DB>) => Promise<T>) { return fn(TRX); }
+  /** Tenant request paths (no platform bypass); same lock model as forTenant. */
+  tenantCalls = 0;
+  async tenant<T>(tenantId: string, fn: (t: Transaction<DB>) => Promise<T>) { this.tenantCalls++; return this.forTenant(tenantId, fn); }
   /** Models pg_advisory_xact_lock: the lock is held until the transaction (forTenant callback) finishes. */
   private lockTail = new Map<string, Promise<void>>();
   private releases = new Map<object, () => void>();

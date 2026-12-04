@@ -73,6 +73,19 @@ describe('plan limits end to end', () => {
     expect(p.body.results[0].status).toBe('applied');
   }, 180_000);
 
+  it('cancelled tenant cannot create students or groups either (same code as suspended)', async () => {
+    const a = await basicTenantAt(1);
+    await tdb.owner.query(`update subscriptions set status = 'cancelled' where tenant_id = $1`, [a.tenantId]);
+    expect((await create(a.accessToken)).r).toMatchObject({ status: 'rejected', code: 'subscription_suspended' });
+  }, 180_000);
+
+  it('offline over-limit creates stop at limit + 12 (Basic 120 -> 132 students), then are rejected even with an old clientTs', async () => {
+    const a = await basicTenantAt(120);
+    const old = new Date(Date.now() - 3_600_000).toISOString();
+    for (let i = 0; i < 12; i++) expect((await create(a.accessToken, { clientTs: old })).r.status).toBe('applied');
+    expect((await create(a.accessToken, { clientTs: old })).r).toMatchObject({ status: 'rejected', code: 'plan_limit_reached' });
+  }, 300_000);
+
   it('assistant invite over the Basic limit returns the structured 403', async () => {
     const a = await basicTenantAt(0);
     await tdb.owner.query(`update subscriptions set status = 'active', plan_code = 'basic' where tenant_id = $1`, [a.tenantId]);

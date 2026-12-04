@@ -37,26 +37,26 @@ export class BillingController {
   @AuthenticatedOnly()
   @Get('subscription')
   subscription(@Req() req: { user: AccessClaims }) {
-    return this.store.forTenant(req.user.tid, (trx) => this.view(trx, req.user));
+    return this.store.tenant(req.user.tid, (trx) => this.view(trx, req.user));
   }
 
   @Public()
   @Get('plans')
   async plans() {
-    return { plans: await this.store.platform((trx) => this.read.activePlans(trx)) };
+    return { plans: await this.store.anon((trx) => this.read.activePlans(trx)) };
   }
 
   @AuthenticatedOnly()
   @Get('payments')
   async payments(@Req() req: { user: AccessClaims }) {
     requireOwner(req.user);
-    return { payments: await this.store.forTenant(req.user.tid, (trx) => this.read.payments(trx, req.user.tid, PAYMENTS_LIMIT)) };
+    return { payments: await this.store.tenant(req.user.tid, (trx) => this.read.payments(trx, req.user.tid, PAYMENTS_LIMIT)) };
   }
 
   @AuthenticatedOnly()
   @Get('onboarding')
   async onboardingChecklist(@Req() req: { user: AccessClaims }) {
-    return { items: await this.store.forTenant(req.user.tid, (trx) => this.onboarding.checklist(trx, req.user.tid)) };
+    return { items: await this.store.tenant(req.user.tid, (trx) => this.onboarding.checklist(trx, req.user.tid)) };
   }
 
   @AuthenticatedOnly()
@@ -64,7 +64,7 @@ export class BillingController {
   async autoRenew(@Req() req: { user: AccessClaims }, @Body() body: unknown) {
     requireOwner(req.user);
     const { enabled } = parseBody(autoRenewBody, body);
-    return this.store.forTenant(req.user.tid, async (trx) => {
+    return this.store.tenant(req.user.tid, async (trx) => {
       if (enabled && !(await this.read.cardDisplay(trx, req.user.tid))) throw apiError(409, 'no_saved_card');
       await this.subs.setAutoRenew(trx, req.user.tid, enabled);
       return this.view(trx, req.user);
@@ -76,7 +76,7 @@ export class BillingController {
   async cancel(@Req() req: { user: AccessClaims }, @Body() body: unknown) {
     requireOwner(req.user);
     parseBody(emptyBody, body ?? {});
-    return this.store.forTenant(req.user.tid, async (trx) => {
+    return this.store.tenant(req.user.tid, async (trx) => {
       // A suspended tenant has nothing left to cancel: no-op 200 (the service would 409 for any non-active state).
       const s = await this.subs.getForTenant(trx, req.user.tid);
       if (s.status !== 'suspended') await this.subs.cancelAtPeriodEnd(trx, req.user.tid);
@@ -89,7 +89,7 @@ export class BillingController {
   async resume(@Req() req: { user: AccessClaims }, @Body() body: unknown) {
     requireOwner(req.user);
     parseBody(emptyBody, body ?? {});
-    return this.store.forTenant(req.user.tid, async (trx) => {
+    return this.store.tenant(req.user.tid, async (trx) => {
       await this.subs.resume(trx, req.user.tid);
       return this.view(trx, req.user);
     });

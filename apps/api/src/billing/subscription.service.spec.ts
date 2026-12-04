@@ -22,7 +22,9 @@ class MemRepo implements SubscriptionRepo {
       },
     };
   }
-  async load() { return this.rec; }
+  lockLog: string[] = [];
+  async lockSeq() { this.lockLog.push('seq'); }
+  async load(_t?: unknown, _tenant?: string, lock = true) { this.lockLog.push(lock ? 'sub_for_update' : 'sub_read'); return this.rec; }
   price = '0.00';
   async save(_t: unknown, _tenant: string, state: SubState, opts: SaveOpts = {}) {
     this.rec = { id: 'sub1', state };
@@ -38,6 +40,37 @@ class MemRepo implements SubscriptionRepo {
 }
 const usage = (students: number, assistants = 0): UsageCounter => ({ count: async () => ({ students, assistants }) });
 const svc = (repo: MemRepo, u: UsageCounter = usage(10)) => new SubscriptionService(repo, u, () => NOW);
+
+describe('SubscriptionService lock order', () => {
+  it('writers take the tenant seq lock before the subscription row lock; getForTenant never locks', async () => {
+    const repo = new MemRepo();
+    await svc(repo).applyPayment(trx, T, { planCode: 'basic', interval: 'month', paidAt: NOW });
+    expect(repo.lockLog.slice(0, 2)).toEqual(['seq', 'sub_for_update']);
+    expect(repo.lockLog.indexOf('seq')).toBeLessThan(repo.lockLog.indexOf('sub_for_update'));
+    const r2 = new MemRepo({ status: 'active', currentPeriodEnd: new Date('2027-01-04T10:00:00Z') });
+    await svc(r2).getForTenant(trx, T);
+    expect(r2.lockLog).toEqual(['sub_read']);
+    const r3 = new MemRepo({ status: 'active', currentPeriodEnd: NOW });
+    await svc(r3).markRenewalFailed(trx, T, NOW);
+    expect(r3.lockLog[0]).toBe('seq');
+    expect(r3.lockLog[1]).toBe('sub_for_update');
+  });
+});
+
+describe('SubscriptionService duplicate-period payment (final I3)', () => {
+  it('a second payment for an already-covered period extends and raises admin_alert duplicate_period_payment', async () => {
+    const end = new Date('2027-01-03T10:00:00Z'); // ~30 days after NOW: the first payment already covered it
+    const repo = new MemRepo({ status: 'active', planCode: 'basic', currentPeriodEnd: end });
+    const s = await svc(repo).applyPayment(trx, T, { planCode: 'basic', interval: 'month', paidAt: NOW });
+    expect(s.currentPeriodEnd).toEqual(addMonthsCairo(end, 1));
+    expect(repo.events.find((e) => e.type === 'admin_alert')?.payload).toMatchObject({ reason: 'duplicate_period_payment' });
+  });
+  it('a normal renewal inside the 4-day horizon raises no alert', async () => {
+    const repo = new MemRepo({ status: 'active', planCode: 'basic', currentPeriodEnd: new Date('2026-12-06T10:00:00Z') });
+    await svc(repo).applyPayment(trx, T, { planCode: 'basic', interval: 'month', paidAt: NOW });
+    expect(repo.events.some((e) => e.type === 'admin_alert')).toBe(false);
+  });
+});
 
 describe('SubscriptionService', () => {
   it('applyPayment activates, mirrors tenant status and summary, logs an event', async () => {
@@ -108,11 +141,13 @@ describe('SubscriptionService', () => {
     });
   });
 
-  it('upgrade is immediate: applyPayment starts a new period from the payment date', async () => {
-    const repo = new MemRepo({ status: 'active', planCode: 'basic', currentPeriodEnd: new Date('2026-12-20T00:00:00Z') });
-    const s = await svc(repo).applyPayment(trx, T, { planCode: 'pro', interval: 'month', paidAt: NOW });
+  it('upgrade is immediate and extends from the paid end (no forfeited days, no duplicate alert)', async () => {
+    const end = new Date('2026-12-20T00:00:00Z');
+    const repo = new MemRepo({ status: 'active', planCode: 'basic', currentPeriodEnd: end });
+    const s = await svc(repo).applyPayment(trx, T, { planCode: 'pro', interval: 'month', paidAt: NOW, kind: 'upgrade' });
     expect(s.planCode).toBe('pro');
-    expect(s.currentPeriodEnd).toEqual(addMonthsCairo(NOW, 1));
+    expect(s.currentPeriodEnd).toEqual(addMonthsCairo(end, 1));
+    expect(repo.events.some((e) => e.type === 'admin_alert')).toBe(false);
   });
 
   it('setAutoRenew, cancelAtPeriodEnd, resume', async () => {

@@ -289,6 +289,62 @@ describe('BillingJob in-flight charge guard', () => {
   });
 });
 
+describe('BillingJob unknown charge outcome (final I4)', () => {
+  it('leaves the payment pending with the charge marker, no failure, no dunning; the guard blocks the next day', async () => {
+    const s = setup();
+    s.gw.nextChargeResult = { status: 'unknown', providerTxnId: null, error: 'timeout' };
+    await s.run('2027-01-10T11:00:00Z');
+    const p = s.renewals()[0];
+    expect(p.status).toBe('pending');
+    expect(p.providerOrderId).toBe(`charge:${p.id}`);
+    expect(s.repo.rec.state.status).toBe('active'); // not past_due: nothing was declined
+    expect(s.sent).toHaveLength(0);
+    await s.run('2027-01-11T09:00:00Z');
+    expect(s.charges()).toHaveLength(1); // no second charge for the same period
+    // reconcile later learns it succeeded
+    s.gw.known.set(p.id, s.gw.parseWebhook(s.gw.webhookFor(p.id, { success: true, amount: 39900n, txnId: 'tx-late' })) as never);
+    await s.run('2027-01-11T12:00:00Z');
+    expect(s.store.payments.get(p.id)!.status).toBe('success');
+    expect(s.repo.rec.state.currentPeriodEnd!.getTime()).toBeGreaterThan(END.getTime());
+  });
+});
+
+describe('BillingJob charge setup failures still progress dunning (final I5)', () => {
+  it('missing BILLING_ENC_KEY: row failed, past_due, update-payment mail, admin alert; grace then suspension happen', async () => {
+    const s = setup();
+    (s.job as unknown as { encKey: Buffer | null }).encKey = null;
+    const r = await s.run('2027-01-10T11:00:00Z');
+    expect(r.failed).toHaveLength(0);
+    expect(s.charges()).toHaveLength(0);
+    expect(s.renewals()[0].status).toBe('failed');
+    expect(s.repo.rec.state.status).toBe('past_due');
+    expect(s.sent[0].subject).toContain('حدّث وسيلة الدفع');
+    expect(s.store.events.some((e) => e.type === 'admin_alert' && e.payload.reason === 'billing_not_configured')).toBe(true);
+    const d6 = await s.run('2027-01-16T09:00:00Z');
+    expect(d6.suspended).toBe(1);
+    expect(s.repo.rec.state.status).toBe('suspended');
+  });
+
+  it('undecryptable card token: past_due, staff alert asks to re-add the card', async () => {
+    const s = setup();
+    s.store.cards[0].token = 'not-a-valid-blob';
+    const r = await s.run('2027-01-10T11:00:00Z');
+    expect(r.failed).toHaveLength(0);
+    expect(s.charges()).toHaveLength(0);
+    expect(s.repo.rec.state.status).toBe('past_due');
+    expect(s.alerts.some((a) => a.dedupeKey.startsWith('billing|card_unusable'))).toBe(true);
+    expect(s.store.events.some((e) => e.type === 'admin_alert' && e.payload.reason === 'card_undecryptable')).toBe(true);
+  });
+
+  it('an abandoned renewal row (crash before any link or charge) still moves an expired subscription to past_due', async () => {
+    const s = setup({}, { due: [] });
+    s.store.payments.set('ab', { id: 'ab', tenantId: T, subscriptionId: 'sub1', kind: 'renewal', planCode: 'pro', interval: 'month', amountEgp: '399.00', status: 'pending', providerOrderId: null, providerTxnId: null, createdAt: at('2027-01-10T10:30:00Z'), checkoutUrl: null });
+    await s.run('2027-01-10T11:00:00Z');
+    expect(s.store.payments.get('ab')!.status).toBe('failed');
+    expect(s.repo.rec.state.status).toBe('past_due');
+  });
+});
+
 describe('BillingJob in-flight guard never ages out', () => {
   it('a pending charge 4 days old still blocks and raises a daily charge_unresolved alert', async () => {
     const s = setup();

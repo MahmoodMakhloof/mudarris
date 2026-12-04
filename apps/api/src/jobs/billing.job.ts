@@ -112,7 +112,14 @@ export class BillingJob {
     for (const p of rows) {
       try {
         if (!p.checkoutUrl && !p.providerOrderId) {
-          if (!dryRun) await this.store.platform((trx) => this.store.updatePayment(trx, p.id, { status: 'failed', error: 'checkout_abandoned' }));
+          if (!dryRun) {
+            // An abandoned renewal row must not leave an expired subscription 'active': it still progresses to past_due
+            // (markRenewalFailed ignores a failure while paid time remains, e.g. an abandoned reminder link).
+            await this.store.forTenant(p.tenantId, async (trx) => {
+              await this.store.updatePayment(trx, p.id, { status: 'failed', error: 'checkout_abandoned' });
+              if (p.kind === 'renewal') await this.subs.markRenewalFailed(trx, p.tenantId, now);
+            });
+          }
           res.reconciled++;
         } else if (p.createdAt.getTime() <= now.getTime() - RECONCILE_AFTER_MS) {
           if (dryRun) {
@@ -145,7 +152,8 @@ export class BillingJob {
     if (out.link) linkUrl = await this.openLink(tenantId, out.link.paymentId, out.link.plan);
 
     let failedCharge = false;
-    if (out.charge) failedCharge = !(await this.charge(tenantId, out.charge, now));
+    // 'unknown' (timeout, 5xx, unparseable answer) leaves the payment pending for reconcile: no failure, no dunning mail.
+    if (out.charge) failedCharge = (await this.charge(tenantId, out.charge, now)) === 'failed';
 
     if (out.planChangeDropped) await this.alert(tenantId, now, `plan_change_dropped|${out.planChangeDropped}`, billingAlert.planChangeDropped());
 
@@ -317,12 +325,27 @@ export class BillingJob {
     }
   }
 
-  /** Charges the stored token and feeds the answer through the webhook's application path. Returns success. */
-  private async charge(tenantId: string, c: Charge, now: Date): Promise<boolean> {
-    if (!this.encKey) throw new Error('billing_not_configured');
+  /**
+   * Charges the stored token and feeds a definite answer through the webhook's application path.
+   * 'unknown' leaves the row pending (the in-flight guard keeps blocking, reconcile resolves it); a setup
+   * failure before the gateway call (no key, undecryptable token) counts as 'failed' so dunning still progresses.
+   */
+  private async charge(tenantId: string, c: Charge, now: Date): Promise<'success' | 'failed' | 'unknown'> {
+    let cardToken: string;
+    try {
+      if (!this.encKey) throw new Error('billing_not_configured');
+      cardToken = decryptToken(c.cardToken, this.encKey);
+    } catch (e) {
+      await this.chargeSetupFailed(tenantId, c, now, this.encKey ? 'card_undecryptable' : 'billing_not_configured', e);
+      return 'failed';
+    }
     // Marks the row as an in-flight charge (not an abandoned checkout); reconcile queries it if it stays pending.
     await this.store.platform((trx) => this.store.updatePayment(trx, c.paymentId, { providerOrderId: `charge:${c.paymentId}` }));
-    const r = await this.gateway.chargeToken({ paymentId: c.paymentId, tenantId, amountPiasters: toPiasters(c.amountEgp), cardToken: decryptToken(c.cardToken, this.encKey) });
+    const r = await this.gateway.chargeToken({ paymentId: c.paymentId, tenantId, amountPiasters: toPiasters(c.amountEgp), cardToken });
+    if (r.status === 'unknown') {
+      this.log.warn(`token charge outcome unknown for payment ${c.paymentId}; left pending for reconcile`);
+      return 'unknown';
+    }
     const w: ParsedTransactionWebhook = {
       kind: 'transaction',
       paymentId: c.paymentId,
@@ -336,7 +359,18 @@ export class BillingJob {
       raw: { source: 'token_charge', ...(r.error ? { error: r.error } : {}) },
     };
     await this.webhook.applyTransaction(w, now);
-    return w.success;
+    return w.success ? 'success' : 'failed';
+  }
+
+  /** The charge could not even be attempted: fail the row, start/continue the grace period, tell a human (no secrets in the log). */
+  private async chargeSetupFailed(tenantId: string, c: Charge, now: Date, reason: 'card_undecryptable' | 'billing_not_configured', e: unknown): Promise<void> {
+    this.log.error(`token charge not attempted for tenant ${tenantId} (${reason}): ${e instanceof Error ? e.message : 'error'}`);
+    await this.store.forTenant(tenantId, async (trx) => {
+      await this.store.updatePayment(trx, c.paymentId, { status: 'failed', error: reason });
+      await this.subs.markRenewalFailed(trx, tenantId, now);
+      await this.store.insertEvent(trx, { tenantId, type: 'admin_alert', providerEventId: `admin_alert:${reason}:${tenantId}:${cairoDay(now)}`, payload: { reason, paymentId: c.paymentId } });
+    });
+    if (reason === 'card_undecryptable') await this.alert(tenantId, now, `card_unusable|${cairoDay(now)}`, billingAlert.cardUnusable());
   }
 
   private async notify(tenantId: string, now: Date, key: string, mail: Mail, rendered: Rendered): Promise<void> {

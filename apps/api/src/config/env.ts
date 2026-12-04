@@ -103,6 +103,10 @@ const schema = z
         }
       }
     }
+    if (e.BILLING_GATEWAY === 'fake' && e.NODE_ENV === 'production') {
+      // The fake gateway's HMAC secret is public: a teacher could forge a "paid" callback for a free subscription.
+      ctx.addIssue({ code: 'custom', path: ['BILLING_GATEWAY'], message: 'BILLING_GATEWAY=fake is not allowed in production (set BILLING_GATEWAY=paymob)' });
+    }
     if (e.BILLING_GATEWAY === 'paymob') {
       for (const k of [
         'PAYMOB_API_KEY', 'PAYMOB_SECRET_KEY', 'PAYMOB_PUBLIC_KEY', 'PAYMOB_HMAC_SECRET',

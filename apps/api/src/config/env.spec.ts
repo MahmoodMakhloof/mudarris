@@ -180,4 +180,11 @@ describe('loadEnv', () => {
     expect(() => loadEnv({ ...valid(), NODE_ENV: 'production' })).toThrow(/STORAGE_DRIVER/);
     expect(() => loadEnv({ ...valid(), NODE_ENV: 'production', STORAGE_DRIVER: 'memory' })).toThrow(/STORAGE_DRIVER/);
   });
+
+  it('refuses the fake billing gateway in production (forged-callback hole)', () => {
+    const prod = { ...valid(), NODE_ENV: 'production', STORAGE_DRIVER: 'memory' };
+    expect(() => loadEnv({ ...prod, BILLING_GATEWAY: 'fake' })).toThrow(/BILLING_GATEWAY/);
+    expect(() => loadEnv({ ...prod })).toThrow(/BILLING_GATEWAY/);
+    expect(() => loadEnv({ ...valid(), BILLING_GATEWAY: 'fake' })).not.toThrow();
+  });
 });

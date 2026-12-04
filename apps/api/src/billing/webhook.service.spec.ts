@@ -40,6 +40,19 @@ describe('WebhookService', () => {
     expect(fired).toHaveLength(1);
   });
 
+  it('a pending=true callback changes nothing (no failed payment, no past_due) and does not burn the txn id', async () => {
+    const { store, repo, gw, svc, send } = setup({ status: 'active', currentPeriodEnd: new Date('2026-12-03T10:00:00Z') }, 'renewal');
+    const parsed = gw.parseWebhook(gw.webhookFor(P, { success: false, txnId: 'tw1' })) as Parameters<WebhookService['applyTransaction']>[0];
+    const r = await svc.applyTransaction({ ...parsed, success: false, pending: true });
+    expect(r.status).toBe('duplicate');
+    expect(store.payments.get(P)!.status).toBe('pending');
+    expect(repo.rec.state.status).toBe('active');
+    expect(store.events.filter((e) => e.type === 'webhook_received')).toHaveLength(0);
+    // the final success for the same txn still applies
+    expect((await send(gw.webhookFor(P, { success: true, txnId: 'tw1' }))).status).toBe('processed');
+    expect(store.payments.get(P)!.status).toBe('success');
+  });
+
   it('replay of the same txn id is a duplicate and does not extend again', async () => {
     const { repo, gw, send, fired } = setup();
     const body = gw.webhookFor(P, { success: true, txnId: 't1' });

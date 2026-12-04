@@ -75,6 +75,9 @@ export class WebhookService {
   // ---------------------------------------------------------------- transaction callbacks
 
   private async onTransaction(w: ParsedTransactionWebhook, at: Date, record?: (trx: Trx) => Promise<void>): Promise<{ result: WebhookResult; succeeded?: PaymentSucceededEvent }> {
+    // `pending=true` (wallet, InstaPay, 3DS in progress, or an inquiry of a still-pending txn) is not a decision: change
+    // nothing and claim no idempotency id, so the final callback for the same txn still applies.
+    if (w.pending && !w.success) return { result: { status: 'duplicate' } };
     const known = isUuid(w.paymentId) ? await this.store.platform((trx) => this.store.findPayment(trx, w.paymentId, false)) : null;
     if (!known) {
       await this.store.platform((trx) =>
@@ -123,7 +126,7 @@ export class WebhookService {
 
       const paidAt = at;
       await this.store.updatePayment(trx, p.id, { status: 'success', method: w.method, providerTxnId: w.providerTxnId, providerOrderId: w.providerOrderId, error: null, raw: w.raw, paidAt });
-      await this.subs.applyPayment(trx, tenantId, { planCode: p.planCode, interval: p.interval, paidAt, paymentMethod: w.method });
+      await this.subs.applyPayment(trx, tenantId, { planCode: p.planCode, interval: p.interval, paidAt, paymentMethod: w.method, kind: p.kind });
 
       if (w.cardToken) await this.storeCard(trx, p, w.cardToken);
       else await this.attachPendingCard(trx, p, w.providerOrderId);

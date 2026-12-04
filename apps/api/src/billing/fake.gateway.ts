@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { scrub } from './paymob/paymob.adapter';
-import type { ParsedTransactionWebhook, ParsedWebhook, PaymentGateway } from './payment-gateway';
+import type { ChargeResult, ParsedTransactionWebhook, ParsedWebhook, PaymentGateway } from './payment-gateway';
 
 export const FAKE_WEBHOOK_SECRET = 'fake-gateway-test-secret';
 
@@ -33,7 +33,7 @@ const sign = (b: Body) =>
 /** In-memory gateway for tests and local dev (BILLING_GATEWAY=fake). */
 export class FakeGateway implements PaymentGateway {
   readonly calls: { method: string; args: unknown }[] = [];
-  nextChargeResult: { status: 'success' | 'failed'; providerTxnId: string | null; error?: string } = {
+  nextChargeResult: ChargeResult = {
     status: 'success',
     providerTxnId: 'fake-txn-charge',
   };

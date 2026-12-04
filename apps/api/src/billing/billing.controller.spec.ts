@@ -16,6 +16,7 @@ const trx = {} as Transaction<DB>;
 const TOKEN = 'ENCRYPTED-PROVIDER-TOKEN-xyz';
 
 class MemRepo implements SubscriptionRepo {
+  async lockSeq() { /* no-op */ }
   rec: SubRecord;
   constructor(state: Partial<SubState>) {
     this.rec = {
@@ -52,7 +53,14 @@ function make(state: Partial<SubState>, role: AccessClaims['role'], opts: { card
     payments: async () => payments,
     cardDisplay: async () => (opts.card === false ? null : { last4: '4242', brand: 'visa' }),
   };
-  const store = { forTenant: (_t: string, fn: (x: Transaction<DB>) => Promise<unknown>) => fn(trx), platform: (fn: (x: Transaction<DB>) => Promise<unknown>) => fn(trx) } as unknown as BillingStore;
+  const used: string[] = [];
+  const store = {
+    tenant: (_t: string, fn: (x: Transaction<DB>) => Promise<unknown>) => { used.push('tenant'); return fn(trx); },
+    anon: (fn: (x: Transaction<DB>) => Promise<unknown>) => { used.push('anon'); return fn(trx); },
+    // Tenant request paths must never run under the platform RLS bypass.
+    forTenant: () => { throw new Error('forTenant (platform bypass) used on a tenant request path'); },
+    platform: () => { throw new Error('platform bypass used on a tenant request path'); },
+  } as unknown as BillingStore;
   const onboarding = { checklist: async () => [{ key: 'group_created', reachedAt: null }] } as unknown as OnboardingService;
   const c = new BillingController(store, read, subs, limits, onboarding, () => NOW);
   return { c, repo, actor: { tid: T, role } as AccessClaims };

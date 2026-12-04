@@ -35,7 +35,8 @@ export class CheckoutService {
     const { planCode, interval } = parsed.data;
     const tenantId = actor.tid;
 
-    const prep = await this.store.forTenant(tenantId, async (trx) => {
+    // Tenant request path: normal tenant context, not the platform bypass.
+    const prep = await this.store.tenant(tenantId, async (trx) => {
       // One checkout at a time per tenant: the read-then-insert below must not interleave.
       await this.store.lockCheckout(trx, tenantId);
       const state = await this.subs.getForTenant(trx, tenantId);
@@ -77,11 +78,11 @@ export class CheckoutService {
         paymentId: prep.paymentId, tenantId, amountPiasters: toPiasters(prep.amountEgp), currency: 'EGP', planCode, email: prep.email, saveCard: true,
       });
     } catch {
-      await this.store.platform((trx) => this.store.updatePayment(trx, prep.paymentId, { status: 'failed', error: 'gateway_error' }));
+      await this.store.tenant(tenantId, (trx) => this.store.updatePayment(trx, prep.paymentId, { status: 'failed', error: 'gateway_error' }));
       throw apiError(502, 'gateway_unavailable');
     }
     // providerOrderId here is the intention id; the real order id arrives in the callbacks.
-    await this.store.platform((trx) =>
+    await this.store.tenant(tenantId, (trx) =>
       this.store.updatePayment(trx, prep.paymentId, { providerOrderId: intention.providerOrderId, raw: { checkout_url: intention.checkoutUrl } }),
     );
     return { checkoutUrl: intention.checkoutUrl, paymentId: prep.paymentId };

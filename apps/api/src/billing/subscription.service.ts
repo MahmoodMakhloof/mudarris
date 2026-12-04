@@ -5,7 +5,7 @@ import type { DB } from '../db/schema';
 import type { PayMethod } from './payment-gateway';
 import { PLANS, planPrice, type BillingInterval, type PlanCode } from './plans';
 import { monthlyPiasters } from './mrr';
-import { addDaysCairo, addMonthsCairo, endOfCairoDayPlus, onPaymentSuccess, onRenewalFailure, type SubState } from './subscription-machine';
+import { addDaysCairo, addMonthsCairo, cairoDaysBetween, endOfCairoDayPlus, onPaymentSuccess, onRenewalFailure, type SubState } from './subscription-machine';
 
 export type Trx = Transaction<DB>;
 
@@ -34,7 +34,10 @@ export interface UsageCounter {
 
 /** Persistence port. The Kysely implementation lives in subscription.repo.ts. */
 export interface SubscriptionRepo {
-  load(trx: Trx, tenantId: string): Promise<SubRecord | null>;
+  /** `lock` (default true) = SELECT ... FOR UPDATE; readers (limit checks, GET) pass false. */
+  load(trx: Trx, tenantId: string, lock?: boolean): Promise<SubRecord | null>;
+  /** Takes the tenant seq lock (tenant_sync_state); MUST precede the subscription row lock in any writing transaction. */
+  lockSeq(trx: Trx, tenantId: string): Promise<void>;
   /** price_egp (snapshot) and current_period_start are written only when given (a payment); otherwise kept. */
   save(trx: Trx, tenantId: string, state: SubState, opts?: SaveOpts): Promise<void>;
   setTenantStatus(trx: Trx, tenantId: string, status: SubState['status']): Promise<void>;
@@ -46,6 +49,9 @@ export interface SubscriptionRepo {
 
 export const SUBSCRIPTION_REPO = Symbol('SUBSCRIPTION_REPO');
 export const USAGE_COUNTER = Symbol('USAGE_COUNTER');
+
+/** Renewal links are sent at most this many Cairo days before expiry; a payment further from the end covers an already-paid period. */
+const DUPLICATE_PERIOD_DAYS = 4;
 
 const RANK: Record<PlanCode, number> = { basic: 0, pro: 1, center: 2 };
 
@@ -64,27 +70,38 @@ export class SubscriptionService {
     private readonly price: (plan: PlanCode, interval: BillingInterval) => string = planPrice,
   ) {}
 
+  /** Read-only: never locks (limit checks run inside sync commands that already hold the tenant seq lock). */
   async getForTenant(trx: Trx, tenantId: string): Promise<SubState> {
-    return (await this.mustLoad(trx, tenantId)).state;
+    return (await this.mustLoad(trx, tenantId, false)).state;
   }
 
   async applyPayment(
     trx: Trx,
     tenantId: string,
-    p: { planCode: PlanCode; interval: BillingInterval; paidAt: Date; paymentMethod?: PayMethod | null },
+    p: { planCode: PlanCode; interval: BillingInterval; paidAt: Date; paymentMethod?: PayMethod | null; kind?: 'initial' | 'renewal' | 'upgrade' },
   ): Promise<SubState> {
-    const rec = await this.mustLoad(trx, tenantId);
+    const rec = await this.mustLoadForWrite(trx, tenantId);
     const next = onPaymentSuccess(rec.state, p);
+    // A payment landing while the current period still has more than the renewal-link horizon left covers a
+    // period that is already paid (double-paid dunning link, early renewal): it still extends, and staff are alerted
+    // so a refund can be handled manually.
+    const covered = p.kind !== 'upgrade' && rec.state.status === 'active' && rec.state.currentPeriodEnd && cairoDaysBetween(p.paidAt, rec.state.currentPeriodEnd) > DUPLICATE_PERIOD_DAYS;
+    if (covered) {
+      await this.repo.addEvent(trx, tenantId, 'admin_alert', {
+        reason: 'duplicate_period_payment', paidAt: p.paidAt.toISOString(), previousPeriodEnd: rec.state.currentPeriodEnd!.toISOString(),
+        planCode: p.planCode, interval: p.interval,
+      });
+    }
     // A payment starts a fresh period; any stored downgrade is consumed by it.
     if (await this.repo.scheduledChange(trx, tenantId)) await this.repo.addEvent(trx, tenantId, 'plan_change_cleared', {});
     await this.commit(trx, tenantId, next, 'payment_applied', {
       planCode: p.planCode, interval: p.interval, paidAt: p.paidAt.toISOString(), from: rec.state.status,
-    }, { periodStart: p.paidAt, priceEgp: this.price(p.planCode, p.interval) });
+    }, { periodStart: rec.state.status === 'active' && rec.state.currentPeriodEnd && rec.state.currentPeriodEnd > p.paidAt ? rec.state.currentPeriodEnd : p.paidAt, priceEgp: this.price(p.planCode, p.interval) });
     return next;
   }
 
   async markRenewalFailed(trx: Trx, tenantId: string, now: Date): Promise<SubState> {
-    const rec = await this.mustLoad(trx, tenantId);
+    const rec = await this.mustLoadForWrite(trx, tenantId);
     // A late failure for an already-renewed period must not downgrade it.
     if (rec.state.currentPeriodEnd && rec.state.currentPeriodEnd.getTime() > now.getTime()) return rec.state;
     const next = onRenewalFailure(rec.state, now);
@@ -94,7 +111,7 @@ export class SubscriptionService {
   }
 
   async suspend(trx: Trx, tenantId: string, reason: string): Promise<SubState> {
-    const rec = await this.mustLoad(trx, tenantId);
+    const rec = await this.mustLoadForWrite(trx, tenantId);
     if (rec.state.status === 'cancelled' || rec.state.status === 'suspended') return rec.state;
     const next: SubState = { ...rec.state, status: 'suspended' };
     await this.commit(trx, tenantId, next, 'suspended', { reason });
@@ -103,7 +120,7 @@ export class SubscriptionService {
 
   /** Period ended with cancelAtPeriodEnd set: the subscription becomes cancelled (tenants.status mirrors). */
   async cancel(trx: Trx, tenantId: string): Promise<SubState> {
-    const rec = await this.mustLoad(trx, tenantId);
+    const rec = await this.mustLoadForWrite(trx, tenantId);
     if (rec.state.status !== 'active' || !rec.state.cancelAtPeriodEnd) return rec.state;
     const next: SubState = { ...rec.state, status: 'cancelled' };
     await this.commit(trx, tenantId, next, 'cancelled', {});
@@ -112,7 +129,7 @@ export class SubscriptionService {
 
   /** Lifts a suspension: back to active/trial while paid time remains, otherwise a fresh past_due grace. */
   async restore(trx: Trx, tenantId: string): Promise<SubState> {
-    const rec = await this.mustLoad(trx, tenantId);
+    const rec = await this.mustLoadForWrite(trx, tenantId);
     const s = rec.state;
     if (s.status !== 'suspended') return s;
     const now = this.now();
@@ -125,14 +142,14 @@ export class SubscriptionService {
   }
 
   async setAutoRenew(trx: Trx, tenantId: string, autoRenew: boolean): Promise<SubState> {
-    const rec = await this.mustLoad(trx, tenantId);
+    const rec = await this.mustLoadForWrite(trx, tenantId);
     const next = { ...rec.state, autoRenew };
     await this.commit(trx, tenantId, next, 'auto_renew_changed', { autoRenew });
     return next;
   }
 
   async cancelAtPeriodEnd(trx: Trx, tenantId: string): Promise<SubState> {
-    const rec = await this.mustLoad(trx, tenantId);
+    const rec = await this.mustLoadForWrite(trx, tenantId);
     if (rec.state.status !== 'active') throw apiError(409, 'cancel_not_allowed');
     const next = { ...rec.state, cancelAtPeriodEnd: true };
     await this.commit(trx, tenantId, next, 'cancel_scheduled', {});
@@ -140,7 +157,7 @@ export class SubscriptionService {
   }
 
   async resume(trx: Trx, tenantId: string): Promise<SubState> {
-    const rec = await this.mustLoad(trx, tenantId);
+    const rec = await this.mustLoadForWrite(trx, tenantId);
     if (!rec.state.cancelAtPeriodEnd) return rec.state;
     const next = { ...rec.state, cancelAtPeriodEnd: false };
     await this.commit(trx, tenantId, next, 'resumed', {});
@@ -153,7 +170,7 @@ export class SubscriptionService {
    * An upgrade is immediate and needs a payment, so it is refused here.
    */
   async changePlanAtPeriodEnd(trx: Trx, tenantId: string, target: PlanChange): Promise<PlanChange> {
-    const rec = await this.mustLoad(trx, tenantId);
+    const rec = await this.mustLoadForWrite(trx, tenantId);
     if (rec.state.status !== 'active') throw apiError(409, 'plan_change_not_allowed');
     if (RANK[target.planCode] > RANK[rec.state.planCode]) throw apiError(400, 'upgrade_requires_payment');
     const limits = PLANS[target.planCode];
@@ -168,7 +185,7 @@ export class SubscriptionService {
   /** Referral reward: extends an active period, otherwise banks months for the next activation. */
   async applyCredit(trx: Trx, tenantId: string, months: number): Promise<SubState> {
     if (!Number.isInteger(months) || months <= 0) throw new Error('credit months must be a positive integer');
-    const rec = await this.mustLoad(trx, tenantId);
+    const rec = await this.mustLoadForWrite(trx, tenantId);
     const s = rec.state;
     if (s.status === 'cancelled') throw apiError(409, 'subscription_cancelled');
     const next: SubState =
@@ -187,7 +204,7 @@ export class SubscriptionService {
    */
   async extendTrial(trx: Trx, tenantId: string, days: number): Promise<SubState> {
     if (!Number.isInteger(days) || days <= 0) throw new Error('trial days must be a positive integer');
-    const rec = await this.mustLoad(trx, tenantId);
+    const rec = await this.mustLoadForWrite(trx, tenantId);
     const s = rec.state;
     const now = this.now();
     let next: SubState;
@@ -208,15 +225,21 @@ export class SubscriptionService {
     return s.status === 'active' ? monthlyPiasters(this.price(s.planCode, s.interval), s.interval) : 0n;
   }
 
-  private async mustLoad(trx: Trx, tenantId: string): Promise<SubRecord> {
-    const rec = await this.repo.load(trx, tenantId);
+  private async mustLoad(trx: Trx, tenantId: string, lock = true): Promise<SubRecord> {
+    const rec = await this.repo.load(trx, tenantId, lock);
     if (!rec) throw apiError(404, 'subscription_not_found');
     return rec;
   }
 
+  /** Lock order: tenant seq lock FIRST, then the subscription row (see subscription.repo.ts). */
+  private async mustLoadForWrite(trx: Trx, tenantId: string): Promise<SubRecord> {
+    await this.repo.lockSeq(trx, tenantId);
+    return this.mustLoad(trx, tenantId, true);
+  }
+
   private async commit(trx: Trx, tenantId: string, next: SubState, type: string, payload: Record<string, unknown>, opts?: SaveOpts): Promise<void> {
     // MRR movement for the admin metrics: recorded only when this change moves the tenant's MRR.
-    const prev = (await this.repo.load(trx, tenantId))?.state;
+    const prev = (await this.repo.load(trx, tenantId, false))?.state; // already locked by the writer
     if (prev) {
       const before = this.mrrOf(prev);
       const after = this.mrrOf(next);

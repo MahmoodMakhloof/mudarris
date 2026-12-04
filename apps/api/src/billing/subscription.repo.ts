@@ -6,13 +6,25 @@ import type { PlanCode } from './plans';
 import type { SubState } from './subscription-machine';
 import type { PlanChange, SaveOpts, SubRecord, SubscriptionRepo, SummaryRow, Trx, UsageCounter } from './subscription.service';
 
+/**
+ * LOCK ORDER (deadlock rule, see sync-writer.ts): every transaction that writes tenant_billing_summary takes
+ * the tenant seq lock (lockTenantSeq, tenant_sync_state) FIRST and the subscriptions row lock (FOR UPDATE) SECOND.
+ * Sync commands already hold the seq lock when they run a plan-limit check, so limit checks and GET reads use the
+ * non-locking load (lock=false); only SubscriptionService writers lock the row, and they call lockSeq before it.
+ */
 const SCHEDULE_TYPES = ['plan_change_scheduled', 'plan_change_cleared'];
 
 @Injectable()
 export class KyselySubscriptionRepo implements SubscriptionRepo {
-  async load(trx: Trx, tenantId: string): Promise<SubRecord | null> {
-    // One subscription row per tenant; lock it so concurrent webhook/job writers serialise.
-    const r = await trx.selectFrom('subscriptions').selectAll().where('tenant_id', '=', tenantId).forUpdate().executeTakeFirst();
+  async lockSeq(trx: Trx, tenantId: string): Promise<void> {
+    await lockTenantSeq(trx, tenantId);
+  }
+
+  async load(trx: Trx, tenantId: string, lock = true): Promise<SubRecord | null> {
+    // One subscription row per tenant; writers lock it so concurrent webhook/job writers serialise.
+    let q = trx.selectFrom('subscriptions').selectAll().where('tenant_id', '=', tenantId);
+    if (lock) q = q.forUpdate();
+    const r = await q.executeTakeFirst();
     if (!r) return null;
     return {
       id: r.id,

@@ -91,6 +91,7 @@ class MemRepo implements ReferralRepo {
 
 /** Per-tenant subscription records so credit on one tenant never touches another. */
 class MultiSubRepo implements SubscriptionRepo {
+  async lockSeq() { /* no-op */ }
   recs = new Map<string, SubRecord>();
   set(tenant: string, s: Partial<SubState>) {
     this.recs.set(tenant, {

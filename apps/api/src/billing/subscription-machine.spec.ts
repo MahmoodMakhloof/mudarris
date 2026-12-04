@@ -97,6 +97,22 @@ describe('dueAction past_due timeline', () => {
   });
 });
 
+describe('onPaymentSuccess extends from the paid end while active (final I3)', () => {
+  const end = new Date('2027-01-20T10:00:00Z');
+  const active = { status: 'active', planCode: 'basic', interval: 'month', trialEndsAt: null, currentPeriodEnd: end, pastDueSince: null, autoRenew: true, cancelAtPeriodEnd: false, creditMonths: 0, paymentMethod: 'card' } as const;
+  it('early renewal keeps the remaining days', () => {
+    const n = onPaymentSuccess({ ...active }, { planCode: 'basic', interval: 'month', paidAt: new Date('2027-01-01T10:00:00Z') });
+    expect(n.currentPeriodEnd).toEqual(addMonthsCairo(end, 1));
+  });
+  it('past_due, suspended and an expired period restart at paidAt', () => {
+    const paidAt = new Date('2027-01-25T10:00:00Z');
+    for (const st of ['past_due', 'suspended'] as const) {
+      expect(onPaymentSuccess({ ...active, status: st }, { planCode: 'basic', interval: 'month', paidAt }).currentPeriodEnd).toEqual(addMonthsCairo(paidAt, 1));
+    }
+    expect(onPaymentSuccess({ ...active }, { planCode: 'basic', interval: 'month', paidAt }).currentPeriodEnd).toEqual(addMonthsCairo(paidAt, 1));
+  });
+});
+
 describe('onPaymentSuccess', () => {
   const paidAt = D('2026-12-04T10:00:00Z');
   it.each(['suspended', 'past_due', 'trial'] as const)('%s -> active, period from paidAt', (status) => {

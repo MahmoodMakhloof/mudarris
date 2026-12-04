@@ -136,18 +136,23 @@ export function dueAction(s: SubState, now: Date): DunningAction {
   }
 }
 
-/** A successful payment: a new period starts at paidAt (upgrade, renewal or reactivation alike). */
+/**
+ * A successful payment. While `active` with paid time left, the new months are added after currentPeriodEnd
+ * (no forfeited days: early renewal, upgrade, or a dunning link paid after the charge). From trial, past_due,
+ * suspended or an expired period (spec 5.1) the new period starts at paidAt.
+ */
 export function onPaymentSuccess(
   s: SubState,
   p: { planCode: PlanCode; interval: BillingInterval; paidAt: Date; paymentMethod?: PayMethod | null },
 ): SubState {
   const months = (p.interval === 'year' ? 12 : 1) + s.creditMonths;
+  const base = s.status === 'active' && s.currentPeriodEnd && s.currentPeriodEnd.getTime() > p.paidAt.getTime() ? s.currentPeriodEnd : p.paidAt;
   return {
     ...s,
     status: 'active',
     planCode: p.planCode,
     interval: p.interval,
-    currentPeriodEnd: addMonthsCairo(p.paidAt, months),
+    currentPeriodEnd: addMonthsCairo(base, months),
     pastDueSince: null,
     cancelAtPeriodEnd: false,
     creditMonths: 0,

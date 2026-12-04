@@ -96,6 +96,8 @@ export class FamilyController {
   @Get('invite-link')
   async inviteLink(@Req() req: { family: FamilyContext }, @Query() query: unknown) {
     parseBody(z.object({}).strict(), query);
+    // Parent scope only (a student-scope device must not see the share link, even though it is a public code).
+    if (req.family.scope !== 'parent') throw apiError(403, 'forbidden_scope', 'Not available for this access code');
     const invite = await this.referral.familyInvite(req.family.tenantId);
     if (!invite) throw apiError(404, 'not_found', 'Invite link not available');
     return invite;

@@ -88,7 +88,10 @@ export class ReferralService implements PaymentSucceededHook, OnModuleInit {
     return resolveRef(this.repo, trx, ref);
   }
 
-  /** Resolves a typed ref in its own platform transaction; null on any failure. Used by `/join`. */
+  /**
+   * Resolves a typed ref in its own platform transaction; null on any failure. Used by `/join`.
+   * Platform is justified: the route is public (no tenant yet) and family_invite_links is tenant-RLS; the lookup is a code -> id read.
+   */
   async resolveRefSafe(ref: string | undefined): Promise<ResolvedRef | null> {
     if (!parseRef(ref)) return null;
     try {
@@ -263,7 +266,7 @@ export class ReferralService implements PaymentSucceededHook, OnModuleInit {
     const code = await this.repo.tenant(tenantId, async (trx) => (await this.repo.codes(trx, tenantId)).familyCode);
     if (!code) return null;
     const url = this.linkFor(code);
-    return { text: `جرّب تطبيق مدرّس — ولي الأمر بيتابع كل مدرسين ابنه في تطبيق واحد: ${url}`, url };
+    return { text: `جرّب تطبيق مدرّس — ولي الأمر بيتابع كل مدرّسي ابنه في تطبيق واحد: ${url}`, url };
   }
 }
 

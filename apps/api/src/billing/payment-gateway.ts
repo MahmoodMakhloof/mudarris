@@ -17,6 +17,8 @@ export interface ParsedTransactionWebhook {
   providerTxnId: string;
   providerOrderId: string;
   success: boolean;
+  /** Paymob `pending: true` (wallet, InstaPay, 3DS in progress): not a decision, must not fail the payment. */
+  pending?: boolean;
   amountPiasters: bigint;
   currency: string;
   method: PayMethod | null;
@@ -37,6 +39,13 @@ export interface ParsedTokenWebhook {
 
 export type ParsedWebhook = ParsedTransactionWebhook | ParsedTokenWebhook;
 
+/**
+ * Outcome of a saved-token charge. `failed` only for an explicit decline (or a refusal before any money could move);
+ * `unknown` when the pay request may have been accepted (timeout, network error, 5xx, unparseable answer): the payment
+ * stays pending, the in-flight guard keeps blocking new charges and reconcile settles it.
+ */
+export type ChargeResult = { status: 'success' | 'failed' | 'unknown'; providerTxnId: string | null; error?: string };
+
 export interface PaymentGateway {
   createIntention(i: {
     paymentId: string;
@@ -52,7 +61,7 @@ export interface PaymentGateway {
     tenantId: string;
     amountPiasters: bigint;
     cardToken: string;
-  }): Promise<{ status: 'success' | 'failed'; providerTxnId: string | null; error?: string }>;
+  }): Promise<ChargeResult>;
   verifyWebhook(rawBody: string, query: Record<string, string>, headers: Record<string, string>): boolean;
   parseWebhook(rawBody: string): ParsedWebhook;
   /** For reconcile: the provider's view of a payment, or null if unknown. */

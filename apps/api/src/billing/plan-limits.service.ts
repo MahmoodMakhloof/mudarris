@@ -14,6 +14,12 @@ export const OFFLINE_SKEW_MS = 60_000;
 
 export const isOfflineCommand = (clientTs: Date, now: Date): boolean => now.getTime() - clientTs.getTime() > OFFLINE_SKEW_MS;
 
+/**
+ * Ceiling for accept-and-flag: clientTs is untrusted, so an offline create is only accepted while
+ * used < limit + max(5, ceil(10% of limit)); past that it is refused even when it claims to be offline.
+ */
+export const offlineAllowance = (limit: number): number => Math.max(5, Math.ceil(limit * 0.1));
+
 export type PlanLimitCode = 'plan_limit_reached' | 'subscription_suspended';
 
 /** Domain refusal; commands map it to CommandRejection(code), REST to an HTTP 403 with this body. */
@@ -66,20 +72,22 @@ export class PlanLimitsService {
   }
 
   /**
-   * Throws PlanLimitError when a create is not allowed. Suspended refuses every creation (offline or not);
-   * past the limit refuses online creates but, with `offline`, resolves `{ overLimit: true }` so the caller
-   * accepts and flags the row. Groups are only gated by suspension.
+   * Throws PlanLimitError when a create is not allowed. Suspended and cancelled refuse every creation (offline or not);
+   * past the limit refuses online creates but, with `offline`, resolves `{ overLimit: true }` (up to limit + offlineAllowance)
+   * so the caller accepts and flags the row. Groups are only gated by suspension.
    */
   async assertCanCreate(trx: Trx, tenantId: string, resource: LimitedResource | 'group', opts: { offline?: boolean } = {}): Promise<{ overLimit: boolean }> {
     const l = await this.limitsFor(trx, tenantId);
-    if (l.status === 'suspended') throw new PlanLimitError('subscription_suspended', resource, null, null);
+    // 'cancelled' (period ended after the owner cancelled) is read-only for creation exactly like 'suspended';
+    // the same code keeps clients unchanged. Payments, attendance, homework and exam results are never gated.
+    if (l.status === 'suspended' || l.status === 'cancelled') throw new PlanLimitError('subscription_suspended', resource, null, null);
     if (resource === 'group') return { overLimit: false };
     const limit = resource === 'student' ? l.maxStudents : l.maxAssistants;
     if (limit === null) return { overLimit: false };
     const u = await this.usage(trx, tenantId);
     const used = resource === 'student' ? u.students : u.assistants;
     if (used < limit) return { overLimit: false };
-    if (opts.offline) return { overLimit: true };
+    if (opts.offline && used < limit + offlineAllowance(limit)) return { overLimit: true };
     throw new PlanLimitError('plan_limit_reached', resource, limit, used);
   }
 }

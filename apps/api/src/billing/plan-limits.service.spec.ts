@@ -93,6 +93,33 @@ describe('PlanLimitsService.assertCanCreate', () => {
     await expect(svc.assertCanCreate(TRX, T, 'student')).resolves.toEqual({ overLimit: false });
   });
 
+  it('offline over-limit creates are capped at limit + max(5, ceil(10%)): Basic 120 -> 131 accepted, 132 refused', async () => {
+    const { svc, counts } = make({ status: 'active', planCode: 'basic' });
+    counts.students = 131;
+    await expect(svc.assertCanCreate(TRX, T, 'student', { offline: true })).resolves.toEqual({ overLimit: true });
+    counts.students = 132;
+    expect(await refused(svc.assertCanCreate(TRX, T, 'student', { offline: true }))).toMatchObject({ code: 'plan_limit_reached', limit: 120, used: 132 });
+    // small limits get the 5-seat floor: Basic assistants (limit 1) -> up to 5 used accepted, 6 refused
+    const a = make({ status: 'active', planCode: 'basic' }, { students: 0, assistants: 5 });
+    await expect(a.svc.assertCanCreate(TRX, T, 'assistant', { offline: true })).resolves.toEqual({ overLimit: true });
+    a.counts.assistants = 6;
+    expect(await refused(a.svc.assertCanCreate(TRX, T, 'assistant', { offline: true }))).toMatchObject({ code: 'plan_limit_reached' });
+  });
+
+  it('cancelled refuses student, assistant and group creation like suspended (offline too)', async () => {
+    const { svc } = make({ status: 'cancelled', planCode: 'pro' });
+    for (const r of ['student', 'assistant', 'group'] as const) {
+      expect(await refused(svc.assertCanCreate(TRX, T, r))).toMatchObject({ code: 'subscription_suspended', resource: r });
+      expect(await refused(svc.assertCanCreate(TRX, T, r, { offline: true }))).toMatchObject({ code: 'subscription_suspended' });
+    }
+  });
+
+  it('limit checks read the subscription without locking it (lock-order rule)', async () => {
+    const { svc, repo } = make({ status: 'active', planCode: 'pro' });
+    await svc.assertCanCreate(TRX, T, 'student');
+    expect(repo.lockLog).toEqual(['sub_read']);
+  });
+
   it('offline under the limit is not flagged', async () => {
     const { svc, counts } = make({ status: 'active', planCode: 'basic' });
     counts.students = 10;
