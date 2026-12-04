@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { ENV, type Env } from '../config/env.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { SyncModule } from '../sync/sync.module';
+import { BILLING_READ_REPO, KyselyBillingReadRepo } from './billing-read.repo';
+import { BillingController } from './billing.controller';
 import { BillingSummaryFeed } from './billing-summary.feed';
 import { PlanLimitsService } from './plan-limits.service';
 import { StudentLimitGuard } from './student-limit.guard';
@@ -27,10 +29,11 @@ import { WebhookService } from './webhook.service';
 
 @Module({
   imports: [SyncModule, NotificationsModule, OnboardingModule],
-  controllers: [CheckoutController, WebhookController, ReferralController],
+  controllers: [BillingController, CheckoutController, WebhookController, ReferralController],
   providers: [
     { provide: BILLING_STORE, useClass: KyselyBillingStore },
     { provide: SUBSCRIPTION_REPO, useClass: KyselySubscriptionRepo },
+    { provide: BILLING_READ_REPO, useClass: KyselyBillingReadRepo },
     { provide: USAGE_COUNTER, useClass: KyselyUsageCounter },
     { provide: SUBSCRIPTION_SERVICE_NOW, useValue: () => new Date() },
     {
