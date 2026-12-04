@@ -16,6 +16,7 @@ import 'student_credits.dart';
 import 'students.dart';
 import 'teacher_links.dart';
 import 'teacher_profiles.dart';
+import 'billing_summary.dart';
 
 final Map<String, FeedRow Function(Map<String, dynamic>)> _decoders = {
   'students': StudentRow.fromJson,
@@ -35,6 +36,7 @@ final Map<String, FeedRow Function(Map<String, dynamic>)> _decoders = {
   'payment_events': PaymentEventRow.fromJson,
   'student_credits': StudentCreditRow.fromJson,
   'money_conflicts': MoneyConflictRow.fromJson,
+  'tenant_billing_summary': BillingSummary.fromJson,
 };
 
 /// Every feed entity name in docs/SYNC_PROTOCOL.md "Feed entities" (= server table names).

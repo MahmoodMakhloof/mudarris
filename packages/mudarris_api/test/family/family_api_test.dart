@@ -229,4 +229,19 @@ void main() {
       expect(e.percent, isNull);
     });
   });
+
+  test('inviteLink GETs /family/invite-link with the Family header', () async {
+    final (api, seen) = make(
+      (_) => json({
+        'text': 'جرّب مدرّس: https://x/join?ref=ab',
+        'url': 'https://x/join?ref=ab',
+      }),
+    );
+    final l = await api.inviteLink('tok');
+    expect(seen.single.method, 'GET');
+    expect(seen.single.url.path, '/api/family/invite-link');
+    expect(seen.single.headers['authorization'], 'Family tok');
+    expect(l.url, 'https://x/join?ref=ab');
+    expect(l.text, contains(l.url));
+  });
 }

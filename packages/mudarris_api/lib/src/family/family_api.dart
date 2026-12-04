@@ -143,4 +143,26 @@ class FamilyApi {
     );
     return LanCredentials.fromJson(r.jsonMap);
   }
+
+  /// `GET /family/invite-link` («ادعُ مدرس تاني»): share text and join URL. `404` when the
+  /// tenant has no public invite code.
+  Future<InviteLink> inviteLink(String deviceToken) async {
+    final r = await _api.send(
+      'GET',
+      '/family/invite-link',
+      headers: _auth(deviceToken),
+      auth: AuthMode.none,
+    );
+    return InviteLink.fromJson(r.jsonMap);
+  }
+}
+
+/// A family invite: ready-to-send [text] (already contains [url]) and the join [url].
+class InviteLink {
+  InviteLink.fromJson(Map<String, dynamic> j)
+    : text = j['text'] as String,
+      url = j['url'] as String;
+
+  final String text;
+  final String url;
 }

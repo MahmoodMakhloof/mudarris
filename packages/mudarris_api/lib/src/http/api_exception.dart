@@ -9,6 +9,7 @@ class ApiException implements Exception {
     required this.status,
     required this.code,
     required this.message,
+    this.details,
   });
 
   final int status;
@@ -17,6 +18,25 @@ class ApiException implements Exception {
   /// The server's English developer text. Never show it to the user: apps translate
   /// [code] (`kErrorMessagesAr` / `errorMessageAr` in `sync/rejection_messages.dart`).
   final String message;
+
+  /// The server's optional `error.details` object (e.g. a plan-limit refusal carries
+  /// `{resource, limit, used, upgrade_hint}`); null when absent.
+  final Map<String, dynamic>? details;
+
+  /// The tenant hit its plan's student/assistant/group limit (`plan_limit_reached`).
+  bool get isPlanLimit => code == 'plan_limit_reached';
+
+  /// The tenant's subscription is suspended: creation is read-only (`subscription_suspended`).
+  bool get isSuspended => code == 'subscription_suspended';
+
+  /// `details.resource` of a plan-limit refusal (`student`, `assistant`, ...).
+  String? get resource => details?['resource'] as String?;
+
+  /// `details.limit` of a plan-limit refusal; null when absent (or unlimited).
+  int? get limit => details?['limit'] as int?;
+
+  /// `details.used` of a plan-limit refusal.
+  int? get used => details?['used'] as int?;
 
   @override
   String toString() => redact('ApiException($status $code): $message');

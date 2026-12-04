@@ -214,6 +214,7 @@ class ApiClient {
         status: r.statusCode,
         code: parsed.$1,
         message: parsed.$2,
+        details: parsed.$3,
       );
     }
     throw ApiException(
@@ -223,8 +224,8 @@ class ApiClient {
     );
   }
 
-  /// `(code, message)` from `{error: {code, message}}`, or `null` for any other body.
-  static (String, String)? _errorBody(http.Response r) {
+  /// `(code, message, details)` from `{error: {code, message, details?}}`, or `null` for any other body.
+  static (String, String, Map<String, dynamic>?)? _errorBody(http.Response r) {
     try {
       final j = jsonDecode(utf8.decode(r.bodyBytes));
       if (j is Map && j['error'] is Map) {
@@ -232,7 +233,12 @@ class ApiClient {
         final code = e['code'];
         if (code is String && code.isNotEmpty) {
           final message = e['message'];
-          return (code, message is String ? message : code);
+          final details = e['details'];
+          return (
+            code,
+            message is String ? message : code,
+            details is Map ? details.cast<String, dynamic>() : null,
+          );
         }
       }
     } on FormatException {

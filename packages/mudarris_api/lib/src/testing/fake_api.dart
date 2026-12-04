@@ -341,6 +341,24 @@ class FakeApi {
   final Set<String> takenSlugs = {};
   String? _slug;
 
+  /// The fake tenant's billing state served by `/billing/*` (tests mutate it directly).
+  /// `status` is a `SubStatus` wire string; `maxStudents: null` = unlimited.
+  Map<String, Object?> billing = {
+    'status': 'trial',
+    'planCode': 'pro',
+    'interval': 'month',
+    'trialEndsAt': '2099-01-01T00:00:00.000Z',
+    'currentPeriodEnd': null,
+    'pastDueSince': null,
+    'daysLeft': 30,
+    'autoRenew': false,
+    'cancelAtPeriodEnd': false,
+    'paymentMethod': null,
+    'creditMonths': 0,
+    'usage': {'students': 0, 'assistants': 0},
+    'limits': {'maxStudents': 400, 'maxAssistants': 5},
+  };
+
   final Map<String, _SignedObject> _signed = {};
   final Map<String, Uint8List> _objects = {};
   final Map<String, Map<String, String>> _examFiles =
@@ -634,6 +652,10 @@ class FakeApi {
     return u;
   }
 
+  static void _ownerOnly(FakeStaffUser u) {
+    if (u.role != 'owner') throw FakeHttpError(403, 'forbidden', 'Owner only');
+  }
+
   static void _need(FakeStaffUser u, List<String> anyOf) {
     if (u.role == 'owner' || anyOf.any(u.perms.contains)) return;
     throw FakeHttpError(403, 'forbidden', 'Missing permission');
@@ -816,6 +838,78 @@ class FakeApi {
       case ('GET', ['reports', 'money']):
         _need(u, ['view_reports']);
         return _moneyReport(req.url.queryParameters['month']);
+
+      case ('GET', ['billing', 'subscription']):
+        _auth(req);
+        return _json(billing);
+      case ('GET', ['billing', 'plans']):
+        return _json({
+          'plans': [
+            for (final (c, n, m, y, ms, ma) in const [
+              ('basic', 'الأساسية', '199.00', '1990.00', 120, 1),
+              ('pro', 'المحترف', '399.00', '3990.00', 400, 5),
+              ('center', 'السنتر', '699.00', '6990.00', null, 15),
+            ])
+              {
+                'code': c,
+                'nameAr': n,
+                'priceMonthEgp': m,
+                'priceYearEgp': y,
+                'maxStudents': ms,
+                'maxAssistants': ma,
+              },
+          ],
+        });
+      case ('GET', ['billing', 'payments']):
+        _ownerOnly(_auth(req));
+        return _json({'payments': <Object?>[]});
+      case ('GET', ['billing', 'onboarding']):
+        _auth(req);
+        return _json({
+          'items': [
+            for (final k in const [
+              'group_created',
+              'students_added',
+              'attendance_taken',
+              'invoices_issued',
+              'family_code_shared',
+            ])
+              {'key': k, 'reachedAt': null},
+          ],
+        });
+      case ('GET', ['billing', 'referral']):
+        _ownerOnly(_auth(req));
+        return _json({
+          'code': 'fake01',
+          'link': 'https://mudarris.online/join?ref=fake01',
+          'familyInviteLink': null,
+          'rewards': <Object?>[],
+          'monthsGrantedThisYear': 0,
+          'capRemaining': 12,
+        });
+      case ('POST', ['billing', 'checkout']):
+        _ownerOnly(_auth(req));
+        final b = _obj(req);
+        if (b['planCode'] is! String ||
+            (b['interval'] != 'month' && b['interval'] != 'year')) {
+          throw FakeHttpError(400, 'validation_failed', 'planCode/interval');
+        }
+        return _json({
+          'checkoutUrl': 'https://pay.fake.test/checkout/1',
+          'paymentId': '0193a1b2-0000-7000-8000-00000000b001',
+        }, 201);
+      case ('POST', ['billing', 'auto-renew']):
+        _ownerOnly(_auth(req));
+        billing = {...billing, 'autoRenew': _obj(req)['enabled'] == true};
+        return _json(billing, 201);
+      case ('POST', ['billing', 'cancel']):
+        _ownerOnly(_auth(req));
+        billing = {...billing, 'cancelAtPeriodEnd': true};
+        return _json(billing, 201);
+      case ('POST', ['billing', 'resume']):
+        _ownerOnly(_auth(req));
+        billing = {...billing, 'cancelAtPeriodEnd': false};
+        return _json(billing, 201);
 
       case ('GET', ['profile']):
         final profile = sync.row('teacher_profiles', tenantId)!..remove('id');

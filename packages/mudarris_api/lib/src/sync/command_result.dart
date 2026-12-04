@@ -20,6 +20,7 @@ class CommandResult {
     this.replayed = false,
     this.code,
     this.message,
+    this.details,
     this.rawStatus,
     this.statusRecognized = true,
   });
@@ -46,6 +47,7 @@ class CommandResult {
     replayed: json['replayed'] == true,
     code: json['code'] as String?,
     message: json['message'] as String?,
+    details: (json['details'] as Map?)?.cast<String, dynamic>(),
   );
 
   final String commandId;
@@ -63,6 +65,13 @@ class CommandResult {
   /// Rejection code (open set; unknown codes get a generic message).
   final String? code;
   final String? message;
+
+  /// Structured rejection details where the server sends them (plan-limit refusals:
+  /// `{resource, limit, used}`); null otherwise.
+  final Map<String, dynamic>? details;
+
+  bool get isPlanLimit => code == 'plan_limit_reached';
+  bool get isSuspended => code == 'subscription_suspended';
 
   /// The `status` exactly as the server sent it (null when absent).
   final String? rawStatus;

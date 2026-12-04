@@ -145,6 +145,7 @@ const Map<String, String?> kFakeFeedViewPermissions = {
   'payment_events': 'view_payments',
   'student_credits': 'view_payments',
   'money_conflicts': 'view_payments',
+  'tenant_billing_summary': null,
 };
 
 final _uuidRe = RegExp(

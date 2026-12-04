@@ -94,6 +94,7 @@ void main() {
       'payment_events': PaymentEventRow,
       'student_credits': StudentCreditRow,
       'money_conflicts': MoneyConflictRow,
+      'tenant_billing_summary': BillingSummary,
     });
   });
 
@@ -323,6 +324,7 @@ void main() {
         'exam_results': ['source', 'status', 'essayState'],
         'teacher_profiles': ['honorific', 'gender'],
         'teacher_links': ['platform'],
+        'tenant_billing_summary': ['status'],
         'attendance': ['status'],
         'homework': ['status'],
         'invoices': ['mode', 'status', 'origin', 'cancelReason'],
