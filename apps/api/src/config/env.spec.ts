@@ -85,6 +85,39 @@ describe('loadEnv', () => {
     });
   });
 
+  describe('billing env', () => {
+    const paymob = () => ({
+      ...valid(),
+      BILLING_GATEWAY: 'paymob',
+      PAYMOB_API_KEY: 'a',
+      PAYMOB_SECRET_KEY: 's',
+      PAYMOB_PUBLIC_KEY: 'p',
+      PAYMOB_HMAC_SECRET: 'h',
+      PAYMOB_INTEGRATION_ID_CARD: '1',
+      PAYMOB_INTEGRATION_ID_WALLET: '2',
+      PAYMOB_INTEGRATION_ID_INSTAPAY: '3',
+      BILLING_ENC_KEY: randomBytes(32).toString('base64'),
+      PUBLIC_BASE_URL: 'https://mudarris.online',
+    });
+    it('defaults to the fake gateway with hourly jobs', () => {
+      const e = loadEnv(valid());
+      expect(e.BILLING_GATEWAY).toBe('fake');
+      expect(e.BILLING_JOB_INTERVAL_MS).toBe(3_600_000);
+    });
+    it('accepts a full paymob config', () => {
+      expect(loadEnv(paymob()).BILLING_GATEWAY).toBe('paymob');
+    });
+    it('paymob without PAYMOB_HMAC_SECRET fails', () => {
+      const { PAYMOB_HMAC_SECRET: _omit, ...rest } = paymob();
+      expect(() => loadEnv(rest)).toThrow(/PAYMOB_HMAC_SECRET/);
+    });
+    it('rejects a BILLING_ENC_KEY of the wrong length and a short ADMIN_API_TOKEN', () => {
+      expect(() => loadEnv({ ...valid(), BILLING_ENC_KEY: randomBytes(16).toString('base64') })).toThrow(/BILLING_ENC_KEY/);
+      expect(() => loadEnv({ ...valid(), ADMIN_API_TOKEN: 'short' })).toThrow(/ADMIN_API_TOKEN/);
+      expect(() => loadEnv({ ...valid(), BILLING_JOB_INTERVAL_MS: '1000' })).toThrow();
+    });
+  });
+
   it('requires a 32+ char FORM_TOKEN_SECRET', () => {
     expect(() => loadEnv({ ...valid(), FORM_TOKEN_SECRET: 'short' })).toThrow(/FORM_TOKEN_SECRET/);
   });

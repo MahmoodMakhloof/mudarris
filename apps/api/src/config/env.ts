@@ -65,6 +65,20 @@ const schema = z
       .enum(['true', 'false'])
       .default('false')
       .transform((v) => v === 'true'),
+    /** Billing (Phase 6). `fake` is for dev/tests; `paymob` needs the PAYMOB_* set below. */
+    BILLING_GATEWAY: z.enum(['fake', 'paymob']).default('fake'),
+    PAYMOB_API_KEY: opt(z.string().min(1)),
+    PAYMOB_SECRET_KEY: opt(z.string().min(1)),
+    PAYMOB_PUBLIC_KEY: opt(z.string().min(1)),
+    PAYMOB_HMAC_SECRET: opt(z.string().min(1)),
+    PAYMOB_INTEGRATION_ID_CARD: opt(z.coerce.number().int().positive()),
+    PAYMOB_INTEGRATION_ID_WALLET: opt(z.coerce.number().int().positive()),
+    PAYMOB_INTEGRATION_ID_INSTAPAY: opt(z.coerce.number().int().positive()),
+    BILLING_ENC_KEY: opt(z.string().refine((v) => Buffer.from(v, 'base64').length === 32, 'BILLING_ENC_KEY must be base64 of 32 bytes')),
+    PUBLIC_BASE_URL: opt(z.string().min(1)),
+    ADMIN_API_TOKEN: opt(z.string().min(32, 'ADMIN_API_TOKEN must be at least 32 chars')),
+    BILLING_JOBS_ENABLED: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
+    BILLING_JOB_INTERVAL_MS: z.coerce.number().int().min(60_000).default(3_600_000),
   })
   .refine((e) => !e.TURNSTILE_ENABLED || !!e.TURNSTILE_SECRET, {
     message: 'TURNSTILE_SECRET is required when TURNSTILE_ENABLED=true',
@@ -87,6 +101,15 @@ const schema = z
             if (typeof o?.[k] !== 'string' || !o[k]) issue(`FCM_SERVICE_ACCOUNT_B64 JSON is missing ${k}`);
           }
         }
+      }
+    }
+    if (e.BILLING_GATEWAY === 'paymob') {
+      for (const k of [
+        'PAYMOB_API_KEY', 'PAYMOB_SECRET_KEY', 'PAYMOB_PUBLIC_KEY', 'PAYMOB_HMAC_SECRET',
+        'PAYMOB_INTEGRATION_ID_CARD', 'PAYMOB_INTEGRATION_ID_WALLET', 'PAYMOB_INTEGRATION_ID_INSTAPAY',
+        'BILLING_ENC_KEY', 'PUBLIC_BASE_URL',
+      ] as const) {
+        if (!e[k]) ctx.addIssue({ code: 'custom', path: [k], message: `${k} is required when BILLING_GATEWAY=paymob` });
       }
     }
     if (e.EMAIL_PROVIDER === 'resend' && !e.RESEND_API_KEY) {
