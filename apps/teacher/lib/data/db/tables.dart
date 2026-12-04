@@ -173,6 +173,8 @@ const List<FeedTableSpec> kFeedTables = [
       IndexColumn('status', 'status'),
     ],
   ),
+  // Schema v2. One row, `id` = tenant id: plan, status and limits for offline.
+  FeedTableSpec('tenant_billing_summary'),
 ];
 
 final Map<String, FeedTableSpec> _byEntity = {

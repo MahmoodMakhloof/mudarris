@@ -8,6 +8,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 import '../data/repos/access_codes_repository.dart';
 import '../data/repos/alerts_repository.dart';
 import '../data/repos/attendance_repository.dart';
+import '../data/repos/billing_repository.dart';
 import '../data/repos/exam_files_repository.dart';
 import '../data/repos/exam_results_repository.dart';
 import '../data/repos/exams_repository.dart';
@@ -41,6 +42,7 @@ class AppServices extends InheritedWidget {
     this.accessCodes,
     this.alerts,
     this.staff,
+    this.billing,
     this.scannerFactory,
     required super.child,
   });
@@ -60,6 +62,9 @@ class AppServices extends InheritedWidget {
   /// Staff management (online); null in tests without a network.
   final StaffAccess? staff;
 
+  /// Subscription and plans (online); null in tests without a network.
+  final BillingAccess? billing;
+
   /// The camera behind the door scanner; the real camera when null.
   final QrScannerFactory? scannerFactory;
 
@@ -77,6 +82,7 @@ class AppServices extends InheritedWidget {
       accessCodes != old.accessCodes ||
       alerts != old.alerts ||
       staff != old.staff ||
+      billing != old.billing ||
       scannerFactory != old.scannerFactory;
 }
 
@@ -99,6 +105,8 @@ class _NoSync implements SyncAccess {
   MoneyAccess? get money => null;
   @override
   RegistrationsAccess? get registrations => null;
+  @override
+  BillingSummaryAccess? get billingSummary => null;
   @override
   TemplatesAccess? get templates => null;
   @override
@@ -134,6 +142,7 @@ class TeacherApp extends StatelessWidget {
     this.accessCodes,
     this.alerts,
     this.staff,
+    this.billing,
     this.scannerFactory,
   });
 
@@ -145,6 +154,7 @@ class TeacherApp extends StatelessWidget {
   final AccessCodesAccess? accessCodes;
   final AlertsAccess? alerts;
   final StaffAccess? staff;
+  final BillingAccess? billing;
   final QrScannerFactory? scannerFactory;
 
   @override
@@ -184,6 +194,7 @@ class TeacherApp extends StatelessWidget {
           accessCodes: accessCodes,
           alerts: alerts,
           staff: staff,
+          billing: billing,
           scannerFactory: scannerFactory,
           child: w,
         );

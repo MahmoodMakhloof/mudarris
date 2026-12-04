@@ -8,6 +8,7 @@ import '../../core/md_confirm.dart';
 import '../../data/sync/command_specs.dart';
 import '../../data/sync/outbox.dart';
 import '../../data/sync/sync_engine.dart';
+import '../subscription/upgrade_sheet.dart';
 import 'sync_controls.dart';
 
 /// The Arabic message of a rejection [code]. Unknown codes (the set is open) fall
@@ -34,6 +35,8 @@ const Map<String, String> _messages = {
   'adjustment_not_open': 'تم البت في هذا التعديل بالفعل',
   'conflict_not_open': 'تم حل هذا التعارض بالفعل',
   'not_billable': 'لا يوجد ما يُحاسب عليه لهذا الشهر',
+  'plan_limit_reached': 'وصلت للحد الأقصى في باقتك',
+  'subscription_suspended': 'الاشتراك متوقف مؤقتًا',
 };
 
 /// Sync status: what is waiting, what was refused, what is parked and why nothing
@@ -299,6 +302,15 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
               ),
             ),
             const SizedBox(width: MdSpace.s3),
+            if (PlanLimitInfo.fromRejection(l.code) case final limit?) ...[
+              MdButton(
+                key: Key('limit-${l.commandId}'),
+                label: 'التفاصيل',
+                kind: MdButtonKind.ghost,
+                onPressed: () => UpgradeSheet.show(context, limit),
+              ),
+              const SizedBox(width: MdSpace.s2),
+            ],
             MdButton(
               label: 'تم',
               kind: MdButtonKind.ghost,

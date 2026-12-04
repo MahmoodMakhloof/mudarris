@@ -3,7 +3,7 @@ import 'package:sqflite_sqlcipher/sqflite.dart';
 import 'tables.dart';
 
 /// `PRAGMA user_version` of a tenant DB written by this build.
-const schemaVersion = 1;
+const schemaVersion = 2;
 
 String _feedTableDdl(FeedTableSpec s) {
   final cols = [
@@ -76,16 +76,19 @@ const List<String> _localDdl = [
   'CREATE TABLE local_prefs (key TEXT PRIMARY KEY, value TEXT)',
 ];
 
-/// Every statement of schema v1, in order. Generated from [kFeedTables] (P3-17).
+/// The table, its column indexes and the partial pending-command index of one feed table.
+List<String> _feedTableStatements(FeedTableSpec s) => [
+  _feedTableDdl(s),
+  for (final c in s.indexColumns)
+    'CREATE INDEX idx_${s.table}_${c.column} ON ${s.table} (${c.column})',
+  // Partial: only local projections carry a command id (P3-7, P3-8).
+  'CREATE INDEX idx_${s.table}_pending_cmd ON ${s.table} '
+      '($kPendingCommandColumn) WHERE $kPendingCommandColumn IS NOT NULL',
+];
+
+/// Every statement of the current schema, in order. Generated from [kFeedTables] (P3-17).
 List<String> schemaStatements() => [
-  for (final s in kFeedTables) ...[
-    _feedTableDdl(s),
-    for (final c in s.indexColumns)
-      'CREATE INDEX idx_${s.table}_${c.column} ON ${s.table} (${c.column})',
-    // Partial: only local projections carry a command id (P3-7, P3-8).
-    'CREATE INDEX idx_${s.table}_pending_cmd ON ${s.table} '
-        '($kPendingCommandColumn) WHERE $kPendingCommandColumn IS NOT NULL',
-  ],
+  for (final s in kFeedTables) ..._feedTableStatements(s),
   ..._localDdl,
 ];
 
@@ -98,9 +101,24 @@ Future<void> createSchema(Database db, int version) async {
   await batch.commit(noResult: true);
 }
 
-/// `onUpgrade` for every opener. v1 is the first version: nothing to migrate yet.
-/// Later versions add `if (from < N)` steps here, never edit v1's statements.
-Future<void> upgradeSchema(Database db, int from, int to) async {}
+/// `onUpgrade` for every opener. Each version adds an `if (from < N)` step here,
+/// never edits an earlier version's statements.
+///
+/// v2 adds the `tenant_billing_summary` feed table. The feed only sends a row when it
+/// changes, so the step also flags a feed reset: the next sync cycle pulls from cursor 0
+/// and the new table is filled without waiting for a billing change.
+Future<void> upgradeSchema(Database db, int from, int to) async {
+  if (from < 2) {
+    final spec = feedTableFor('tenant_billing_summary')!;
+    for (final sql in _feedTableStatements(spec)) {
+      await db.execute(sql);
+    }
+    await db.insert(LocalTables.syncState, {
+      'key': SyncStateKeys.needsReset,
+      'value': '1',
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+}
 
 /// The file was written by a newer build (`user_version` > [schemaVersion]).
 /// Never opened, never migrated down: the data stays as it is.

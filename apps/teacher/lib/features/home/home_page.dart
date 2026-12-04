@@ -7,6 +7,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
 import '../../data/repos/attendance_repository.dart';
+import '../../data/repos/billing_repository.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../../data/repos/profile_repository.dart';
@@ -16,6 +17,8 @@ import '../auth/auth_cubit.dart';
 import '../money/money_labels.dart';
 import '../money/money_routes.dart';
 import '../registrations/registrations_routes.dart';
+import '../subscription/billing_banner.dart';
+import '../subscription/subscription_routes.dart';
 import 'home_cubit.dart';
 
 const kHomeAttendanceRoute = '/more/attendance';
@@ -45,6 +48,8 @@ class HomePage extends StatefulWidget {
     required this.registrations,
     required this.onOpen,
     this.profile,
+    this.billingSummary,
+    this.billing,
     this.now,
   });
 
@@ -53,6 +58,12 @@ class HomePage extends StatefulWidget {
   final AttendanceAccess attendance;
   final RegistrationsAccess registrations;
   final ProfileAccess? profile;
+
+  /// The cached plan and status for the billing banner; no banner without it.
+  final BillingSummaryAccess? billingSummary;
+
+  /// The onboarding checklist source (owner only); no card without it.
+  final BillingAccess? billing;
   final DateTime Function()? now;
 
   /// Navigate to a route (a tab or a /more page).
@@ -112,6 +123,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             attendance: widget.attendance,
             registrations: widget.registrations,
             profile: widget.profile,
+            billingSummary: widget.billingSummary,
+            billing: widget.billing,
+            isOwner: claims.role == 'owner',
             now: widget.now,
           );
     return true;
@@ -207,6 +221,7 @@ class _HomeBody extends StatelessWidget {
           ),
           const SizedBox(height: MdSpace.s2),
         ],
+        ..._billingStrip(s, onOpen),
         if (s.showCollected)
           GestureDetector(
             key: const Key('hero:collected'),
@@ -271,6 +286,31 @@ class _HomeBody extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The billing banner and the onboarding checklist, each followed by a gap. Pay buttons
+/// are the owner's only (the server refuses everyone else); a trial banner is the
+/// owner's too (it is an invitation to subscribe).
+List<Widget> _billingStrip(HomeState s, void Function(String route) onOpen) {
+  final b = s.billing;
+  final open = s.isOwner && kBillingInAppCta
+      ? () => onOpen(kSubscriptionRoute)
+      : null;
+  final Widget? banner = switch (b?.status) {
+    SubStatus.trial when s.isOwner && s.trialDaysLeft != null =>
+      HomeBillingBanner.trial(daysLeft: s.trialDaysLeft!, onAction: open),
+    SubStatus.pastDue => HomeBillingBanner.pastDue(onAction: open),
+    SubStatus.suspended => HomeBillingBanner.suspended(onAction: open),
+    _ => null,
+  };
+  final o = s.onboarding;
+  return [
+    if (banner != null) ...[banner, const SizedBox(height: MdSpace.s3)],
+    if (o != null && !o.complete && o.items.isNotEmpty) ...[
+      OnboardingChecklistCard(onboarding: o),
+      const SizedBox(height: MdSpace.s3),
+    ],
+  ];
 }
 
 /// `3 غير مدفوعة` or, when some are truly past due, `3 غير مدفوعة · 1 متأخرة`.

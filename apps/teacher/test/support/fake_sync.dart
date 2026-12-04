@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:mudarris_teacher/app/sync_host.dart';
 import 'package:mudarris_teacher/data/repos/attendance_repository.dart';
+import 'package:mudarris_teacher/data/repos/billing_repository.dart';
 import 'package:mudarris_teacher/data/repos/exam_files_repository.dart';
 import 'package:mudarris_teacher/data/repos/exam_results_repository.dart';
 import 'package:mudarris_teacher/data/repos/exams_repository.dart';
@@ -120,6 +121,8 @@ class FakeSyncAccess implements SyncAccess {
   MoneyAccess? money;
   @override
   RegistrationsAccess? registrations;
+  @override
+  BillingSummaryAccess? billingSummary;
   @override
   TemplatesAccess? templates;
   @override

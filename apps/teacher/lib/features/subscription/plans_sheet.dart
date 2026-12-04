@@ -1,0 +1,214 @@
+import 'package:flutter/material.dart';
+import 'package:mudarris_api/mudarris_api.dart';
+import 'package:mudarris_design/mudarris_design.dart';
+
+import '../money/money_labels.dart';
+import 'billing_labels.dart';
+
+/// The plans the comparison sheet lists: the server's, or when they could not be loaded
+/// (offline) just the current plan from the cached summary limits.
+class PlanChoice {
+  const PlanChoice({
+    required this.code,
+    required this.name,
+    required this.maxStudents,
+    required this.maxAssistants,
+    this.priceMonth,
+    this.priceYear,
+  });
+
+  factory PlanChoice.fromInfo(PlanInfo p) => PlanChoice(
+    code: p.code,
+    name: p.nameAr,
+    maxStudents: p.maxStudents,
+    maxAssistants: p.maxAssistants,
+    priceMonth: p.priceMonth,
+    priceYear: p.priceYear,
+  );
+
+  final String code;
+  final String name;
+  final int? maxStudents;
+  final int maxAssistants;
+  final Money? priceMonth;
+  final Money? priceYear;
+}
+
+/// The plan list for the sheet (see [PlanChoice]).
+List<PlanChoice> planChoices(List<PlanInfo>? plans, BillingSummary? cached) {
+  if (plans != null && plans.isNotEmpty) {
+    return [for (final p in plans) PlanChoice.fromInfo(p)];
+  }
+  if (cached == null) return const [];
+  return [
+    PlanChoice(
+      code: cached.planCode,
+      name: planNameAr(cached.planCode),
+      maxStudents: cached.maxStudents,
+      maxAssistants: cached.maxAssistants,
+    ),
+  ];
+}
+
+/// Opens the plan comparison. [onPick] gets the chosen plan code and interval
+/// (`month` | `year`); the sheet is closed first. A null [onPick] is a status-only
+/// comparison (no buttons).
+Future<void> showPlansSheet(
+  BuildContext context, {
+  required List<PlanChoice> plans,
+  required String? currentPlan,
+  void Function(String planCode, String interval)? onPick,
+}) => showModalBottomSheet<void>(
+  context: context,
+  backgroundColor: MdColors.of(context).surfaceRaised,
+  barrierColor: MdColors.of(context).scrim,
+  isScrollControlled: true,
+  builder: (sheetContext) => PlansSheet(
+    plans: plans,
+    currentPlan: currentPlan,
+    onPick: onPick == null
+        ? null
+        : (code, interval) {
+            Navigator.of(sheetContext).pop();
+            onPick(code, interval);
+          },
+  ),
+);
+
+class PlansSheet extends StatefulWidget {
+  const PlansSheet({
+    super.key,
+    required this.plans,
+    required this.currentPlan,
+    this.onPick,
+  });
+
+  final List<PlanChoice> plans;
+  final String? currentPlan;
+  final void Function(String planCode, String interval)? onPick;
+
+  @override
+  State<PlansSheet> createState() => _PlansSheetState();
+}
+
+class _PlansSheetState extends State<PlansSheet> {
+  String _interval = 'month';
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MdColors.of(context);
+    return SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+        children: [
+          Text('الباقات', style: MdType.titleM.copyWith(color: c.text)),
+          const SizedBox(height: MdSpace.s3),
+          if (widget.plans.any((p) => p.priceYear != null))
+            Row(
+              children: [
+                Expanded(
+                  child: MdButton(
+                    key: const Key('intervalMonth'),
+                    label: 'شهري',
+                    kind: _interval == 'month'
+                        ? MdButtonKind.primary
+                        : MdButtonKind.ghost,
+                    onPressed: () => setState(() => _interval = 'month'),
+                  ),
+                ),
+                const SizedBox(width: MdSpace.s2),
+                Expanded(
+                  child: MdButton(
+                    key: const Key('intervalYear'),
+                    label: 'سنوي (شهرين هدية)',
+                    kind: _interval == 'year'
+                        ? MdButtonKind.primary
+                        : MdButtonKind.ghost,
+                    onPressed: () => setState(() => _interval = 'year'),
+                  ),
+                ),
+              ],
+            ),
+          const SizedBox(height: MdSpace.s3),
+          if (widget.plans.isEmpty)
+            const MdEmptyState(title: 'مفيش بيانات عن الباقات دلوقتي.'),
+          for (final p in widget.plans)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+              child: _PlanCard(
+                plan: p,
+                interval: _interval,
+                current: p.code == widget.currentPlan,
+                onPick: widget.onPick,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PlanCard extends StatelessWidget {
+  const _PlanCard({
+    required this.plan,
+    required this.interval,
+    required this.current,
+    required this.onPick,
+  });
+
+  final PlanChoice plan;
+  final String interval;
+  final bool current;
+  final void Function(String planCode, String interval)? onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MdColors.of(context);
+    final price = interval == 'year' ? plan.priceYear : plan.priceMonth;
+    return MdCard(
+      key: Key('plan:${plan.code}'),
+      padding: const EdgeInsetsDirectional.all(MdSpace.s3),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  plan.name,
+                  style: MdType.bodyStrong.copyWith(color: c.text),
+                ),
+              ),
+              if (current)
+                const MdPill(label: 'باقتك الحالية', tone: MdPillTone.gold),
+            ],
+          ),
+          const SizedBox(height: MdSpace.s1),
+          Text(
+            '${limitLabelAr(plan.maxStudents)} طالب · '
+            '${plan.maxAssistants} مساعد',
+            style: MdType.caption.copyWith(color: c.textMuted),
+          ),
+          if (price != null) ...[
+            const SizedBox(height: MdSpace.s1),
+            Text(
+              '${egp(price)} / ${interval == 'year' ? 'سنة' : 'شهر'}',
+              key: Key('price:${plan.code}'),
+              style: MdType.body.copyWith(color: c.text),
+            ),
+          ],
+          if (onPick != null && price != null && !current) ...[
+            const SizedBox(height: MdSpace.s2),
+            MdButton(
+              key: Key('pick:${plan.code}'),
+              label: 'اختار ${plan.name}',
+              expand: true,
+              onPressed: () => onPick!(plan.code, interval),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

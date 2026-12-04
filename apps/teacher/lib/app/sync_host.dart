@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../data/repos/attendance_repository.dart';
+import '../data/repos/billing_repository.dart';
 import '../data/repos/exam_files_repository.dart';
 import '../data/repos/exam_results_repository.dart';
 import '../data/repos/exams_repository.dart';
@@ -48,6 +49,9 @@ abstract class SyncAccess {
   /// Public sign-ups waiting for the teacher (null before a session exists).
   RegistrationsAccess? get registrations;
 
+  /// The cached plan, status and limits (null before a session exists).
+  BillingSummaryAccess? get billingSummary;
+
   /// Device-local WhatsApp templates (null before a session exists).
   TemplatesAccess? get templates;
 
@@ -86,6 +90,7 @@ class SyncSession {
     this.homework,
     this.money,
     this.registrations,
+    this.billingSummary,
     this.templates,
     this.questionBank,
     this.exams,
@@ -123,6 +128,9 @@ class SyncSession {
 
   /// The registrations repository of the same database and outbox.
   final RegistrationsAccess? registrations;
+
+  /// The cached billing summary of the same database.
+  final BillingSummaryAccess? billingSummary;
 
   /// The local WhatsApp templates of the same database.
   final TemplatesAccess? templates;
@@ -196,6 +204,8 @@ class SyncHost implements SyncAccess {
   MoneyAccess? get money => _session?.money;
   @override
   RegistrationsAccess? get registrations => _session?.registrations;
+  @override
+  BillingSummaryAccess? get billingSummary => _session?.billingSummary;
   @override
   TemplatesAccess? get templates => _session?.templates;
   @override

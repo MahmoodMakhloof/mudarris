@@ -12,6 +12,7 @@ import 'app/env.dart';
 import 'app/sync_host.dart';
 import 'data/repos/access_codes_repository.dart';
 import 'data/repos/alerts_repository.dart';
+import 'data/repos/billing_repository.dart';
 import 'data/repos/staff_repository.dart';
 import 'features/auth/auth_cubit.dart';
 import 'features/shell/recovery_notice.dart';
@@ -37,6 +38,7 @@ void main() {
       accessCodes: getIt<AccessCodesAccess>(),
       alerts: getIt<AlertsAccess>(),
       staff: getIt<StaffAccess>(),
+      billing: getIt<BillingAccess>(),
     ),
   );
 }

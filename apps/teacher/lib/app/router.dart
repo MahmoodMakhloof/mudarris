@@ -66,6 +66,7 @@ import '../features/students/student_detail_page.dart';
 import '../features/students/student_form_page.dart';
 import '../features/students/student_tabs.dart';
 import '../features/students/students_list_page.dart';
+import '../features/subscription/subscription_page.dart';
 import '../features/sync/sync_status_page.dart';
 import '../features/whatsapp/templates_page.dart';
 import '../l10n/gen/app_localizations.dart';
@@ -428,6 +429,10 @@ GoRouter buildRouter({required AuthCubit auth}) {
                     ],
                   ),
                   GoRoute(
+                    path: 'subscription',
+                    builder: (context, state) => _subscription(context),
+                  ),
+                  GoRoute(
                     path: 'whatsapp',
                     builder: (context, state) => _whatsappTemplates(context),
                   ),
@@ -718,6 +723,13 @@ Widget _convertRegistration(BuildContext context, String id) {
           profile: sync?.profile,
           registrationId: id,
         );
+}
+
+Widget _subscription(BuildContext context) {
+  final billing = AppServices.of(context).billing;
+  return billing == null
+      ? const _SyncUnavailable()
+      : SubscriptionPage(billing: billing);
 }
 
 Widget _staffList(BuildContext context) {
@@ -1023,6 +1035,8 @@ Widget _home(BuildContext context) {
     attendance: attendance,
     registrations: registrations,
     profile: sync?.profile,
+    billingSummary: sync?.billingSummary,
+    billing: AppServices.of(context).billing,
     onOpen: (route) =>
         route.startsWith('/more/') ? context.push(route) : context.go(route),
   );

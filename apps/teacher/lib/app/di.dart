@@ -9,6 +9,7 @@ import '../data/db/db_opener.dart';
 import '../data/repos/access_codes_repository.dart';
 import '../data/repos/alerts_repository.dart';
 import '../data/repos/attendance_repository.dart';
+import '../data/repos/billing_repository.dart';
 import '../data/repos/exam_files_repository.dart';
 import '../data/repos/exam_results_repository.dart';
 import '../data/repos/exams_repository.dart';
@@ -171,6 +172,10 @@ SyncSession buildSyncSession(
       outbox: outbox,
       changes: coordinator.status.map((_) {}),
     ),
+    billingSummary: BillingSummaryRepository(
+      db: db,
+      changes: coordinator.status.map((_) {}),
+    ),
     templates: TemplatesRepository(db: db),
     questionBank: QuestionBankRepository(
       db: db,
@@ -261,6 +266,12 @@ void configureDependencies() {
     )
     ..registerSingleton<AlertsAccess>(AlertsRepository(AlertsApi(clients.api)))
     ..registerSingleton<StaffAccess>(StaffRepository(StaffApi(clients.api)))
+    ..registerSingleton<BillingAccess>(
+      BillingRepository(
+        BillingApi(clients.api),
+        cached: () async => sync.billingSummary?.read(),
+      ),
+    )
     ..registerSingleton<RecoveryNoticeSource>(
       DbRecoveryNoticeStore(() => auth.database),
     )

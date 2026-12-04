@@ -1,0 +1,82 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:mudarris_api/mudarris_api.dart';
+
+import '../../app/permission_gate.dart';
+import '../../core/egypt_defaults.dart';
+import '../../core/tenant_clock.dart';
+import '../auth/auth_cubit.dart';
+
+/// Whether the signed-in user is the account owner. Checkout, auto-renew and cancel are
+/// owner only (the server answers 403 to anyone else); no session or no provider means
+/// not owner (fail closed).
+bool isOwnerOfContext(BuildContext context) {
+  try {
+    final claims = claimsOf(context.read<AuthCubit>().state);
+    return claims != null && claims.role == 'owner';
+  } on Object {
+    return false;
+  }
+}
+
+/// The Arabic plan name of a code; an unknown (newer) code shows as it is.
+String planNameAr(String code) => switch (code) {
+  'basic' => 'أساسي',
+  'pro' => 'محترف',
+  'center' => 'سنتر',
+  _ => code,
+};
+
+/// `120` or `بدون حد` for a null (unlimited) cap.
+String limitLabelAr(int? limit) => limit == null ? 'بدون حد' : '$limit';
+
+/// The badge text of a subscription status.
+String statusLabelAr(SubStatus s) => switch (s) {
+  SubStatus.trial => 'فترة تجريبية',
+  SubStatus.active => 'مفعّل',
+  SubStatus.pastDue => 'محتاج تجديد',
+  SubStatus.suspended => 'متوقف مؤقتًا',
+  SubStatus.cancelled => 'ملغي',
+  SubStatus.unknown => '—',
+};
+
+/// `باقي يوم` / `باقي يومين` / `باقي 5 أيام` (Western digits).
+String daysLeftAr(int days) {
+  if (days <= 0) return 'ينتهي النهارده';
+  if (days == 1) return 'باقي يوم';
+  if (days == 2) return 'باقي يومين';
+  if (days <= 10) return 'باقي $days أيام';
+  return 'باقي $days يوم';
+}
+
+/// The Arabic name of a limit resource of a plan-limit refusal.
+String resourceNameAr(String? resource) => switch (resource) {
+  'student' => 'الطلاب',
+  'assistant' => 'المساعدين',
+  'group' => 'المجموعات',
+  _ => 'الباقة',
+};
+
+/// `d/M/yyyy` of [d] on the Egyptian calendar (Western digits), never the device's zone.
+String dateLabel(DateTime d, {String zone = EgyptDefaults.timezone}) {
+  final l = tenantWallClock(zone, d);
+  return '${l.day}/${l.month}/${l.year}';
+}
+
+/// Calendar days from today to [end] on the tenant's calendar (never negative).
+int daysUntil(
+  DateTime end, {
+  String zone = EgyptDefaults.timezone,
+  DateTime? now,
+}) {
+  DateTime day(String ymd) {
+    final p = ymd.split('-').map(int.parse).toList();
+    return DateTime.utc(p[0], p[1], p[2]);
+  }
+
+  final n = day(
+    tenantToday(zone, now: now),
+  ).difference(day(tenantToday(zone, now: end)));
+  final d = -n.inDays;
+  return d < 0 ? 0 : d;
+}

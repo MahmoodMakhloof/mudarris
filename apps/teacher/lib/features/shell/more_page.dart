@@ -6,6 +6,7 @@ import '../../app/permission_gate.dart';
 import '../question_bank/question_bank_routes.dart';
 import '../registrations/registrations_routes.dart';
 import '../settings/logout_flow.dart';
+import '../subscription/subscription_routes.dart';
 import '../whatsapp/whatsapp_routes.dart';
 
 /// One entry under المزيد. [perm] null means everyone sees it.
@@ -81,6 +82,8 @@ const List<MoreEntry> kMoreEntries = [
     '/more/settings',
     perm: 'manage_settings',
   ),
+  // Every staff member reads the plan and usage; paying is the owner's (inside).
+  MoreEntry('الاشتراك', Icons.workspace_premium_outlined, kSubscriptionRoute),
   MoreEntry('حالة المزامنة', Icons.sync, '/sync'),
 ];
 

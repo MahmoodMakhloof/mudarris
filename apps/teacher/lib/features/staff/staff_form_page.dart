@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mudarris_api/mudarris_api.dart';
@@ -7,6 +9,7 @@ import '../../app/permission_gate.dart';
 import '../../data/repos/staff_repository.dart';
 import '../auth/auth_cubit.dart';
 import '../money/receipt_share.dart' show LinkLauncher;
+import '../subscription/upgrade_sheet.dart';
 import 'initial_password_sheet.dart';
 import 'staff_errors.dart';
 import 'staff_presets.dart';
@@ -252,6 +255,10 @@ class _FormBodyState extends State<_FormBody> {
           _error = staffErrorAr(e);
           _exists = !_editing && staffCreateConflict(e);
         });
+        // A full plan or a suspended subscription: explain and offer the upgrade.
+        // Nothing is queued here (staff calls are online), so nothing is dropped.
+        final limit = PlanLimitInfo.fromException(e);
+        if (limit != null) unawaited(UpgradeSheet.show(context, limit));
       }
     } finally {
       if (mounted) setState(() => _busy = false);

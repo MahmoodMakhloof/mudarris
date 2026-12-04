@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
+import '../subscription/subscription_routes.dart';
 import 'logout_flow.dart';
 import 'settings_widgets.dart';
 import 'staff_settings_entry.dart';
@@ -96,6 +97,12 @@ class SettingsPage extends StatelessWidget {
                 'للامتحانات على الشبكة المحلية',
                 Icons.wifi_lock_outlined,
                 '/more/settings/lan',
+              ),
+              _row(
+                'الاشتراك',
+                'الباقة والاستخدام والدفع',
+                Icons.workspace_premium_outlined,
+                kSubscriptionRoute,
               ),
               Padding(
                 padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),

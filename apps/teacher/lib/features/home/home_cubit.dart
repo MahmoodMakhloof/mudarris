@@ -6,10 +6,12 @@ import 'package:mudarris_api/mudarris_api.dart';
 import '../../core/egypt_defaults.dart';
 import '../../core/tenant_clock.dart';
 import '../../data/repos/attendance_repository.dart';
+import '../../data/repos/billing_repository.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../../data/repos/profile_repository.dart';
 import '../../data/repos/registrations_repository.dart';
+import '../subscription/billing_labels.dart';
 
 const _kViewGroups = 'view_groups';
 const _kViewStudents = 'view_students';
@@ -34,7 +36,23 @@ class HomeState {
     this.showRegistrations = false,
     this.showAttendance = false,
     this.loadFailed = false,
+    this.billing,
+    this.trialDaysLeft,
+    this.onboarding,
+    this.isOwner = false,
   });
+
+  /// The cached plan and status (null before the first pull or without a session).
+  final BillingSummary? billing;
+
+  /// Cairo calendar days until a trial ends; null when not on a trial.
+  final int? trialDaysLeft;
+
+  /// The onboarding milestones (owner only; null until loaded, offline or failed).
+  final Onboarding? onboarding;
+
+  /// The signed-in user is the account owner (the only one who may pay).
+  final bool isOwner;
 
   /// A feed errored; the figures that depend on it stay null.
   final bool loadFailed;
@@ -116,8 +134,14 @@ class HomeCubit extends Cubit<HomeState> {
     required AttendanceAccess attendance,
     required RegistrationsAccess registrations,
     ProfileAccess? profile,
+    BillingSummaryAccess? billingSummary,
+    BillingAccess? billing,
+    bool isOwner = false,
     DateTime Function()? now,
   }) : _perms = permissions,
+       _billingSummary = billingSummary,
+       _billing = billing,
+       _isOwner = isOwner,
        _groupsAccess = groups,
        _money = money,
        _attendance = attendance,
@@ -134,7 +158,12 @@ class HomeCubit extends Cubit<HomeState> {
   final AttendanceAccess _attendance;
   final RegistrationsAccess _registrations;
   final ProfileAccess? _profile;
+  final BillingSummaryAccess? _billingSummary;
+  final BillingAccess? _billing;
+  final bool _isOwner;
   final DateTime Function() _now;
+  BillingSummary? _summary;
+  Onboarding? _onboarding;
 
   late final bool _seeGroups = _perms.has(_kViewGroups);
   late final bool _seeInvoices = _perms.has(kViewInvoices);
@@ -214,8 +243,30 @@ class HomeCubit extends Cubit<HomeState> {
         _publish();
       });
     }
+    final summary = _billingSummary;
+    if (summary != null) {
+      _listen(summary.watch(), (s) {
+        _summary = s;
+        _publish();
+      });
+    }
+    unawaited(_loadOnboarding());
     _watchDay();
     _publish();
+  }
+
+  /// Owner only, online only: a failure just leaves the card out.
+  Future<void> _loadOnboarding() async {
+    final billing = _billing;
+    if (!_isOwner || billing == null) return;
+    try {
+      final o = await billing.onboarding();
+      if (isClosed) return;
+      _onboarding = o;
+      _publish();
+    } on Object {
+      // Offline or refused: no card.
+    }
   }
 
   void _listen<T>(Stream<T> s, void Function(T) onData) {
@@ -244,6 +295,7 @@ class HomeCubit extends Cubit<HomeState> {
     _conflicts = null;
     _registrationCount = null;
     _collected = null;
+    _summary = null;
     await _start();
   }
 
@@ -317,6 +369,7 @@ class HomeCubit extends Cubit<HomeState> {
     }
     // A session may have started since the last emission.
     _publish();
+    unawaited(_loadOnboarding());
   }
 
   void _publish() {
@@ -342,6 +395,10 @@ class HomeCubit extends Cubit<HomeState> {
         showRegistrations: _seeStudents,
         showAttendance: _seeAttendance,
         loadFailed: _failed,
+        billing: _summary,
+        isOwner: _isOwner,
+        onboarding: _isOwner ? _onboarding : null,
+        trialDaysLeft: _trialDaysLeft(),
         overdueCount: _seeInvoices ? _overdue : null,
         collectedThisMonth: _seeMoney ? _collected : null,
         unpaidCount: _seeInvoices ? _unpaid : null,
@@ -355,6 +412,13 @@ class HomeCubit extends Cubit<HomeState> {
             : null,
       ),
     );
+  }
+
+  int? _trialDaysLeft() {
+    final s = _summary;
+    final end = s?.trialEndsAt;
+    if (s == null || s.status != SubStatus.trial || end == null) return null;
+    return daysUntil(end, zone: _zone, now: _now());
   }
 
   @override
