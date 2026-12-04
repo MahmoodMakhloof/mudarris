@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import type Redis from 'ioredis';
+import { AdminModule } from './admin/admin.module';
 import { AuditModule } from './audit/audit.module';
 import { JwtGuard } from './auth/jwt.guard';
 import { AuthModule } from './auth/auth.module';
@@ -64,6 +65,7 @@ import { RateLimitModule } from './rate-limit/rate-limit.module';
     NotificationsModule,
     JobsModule,
     BillingModule,
+    AdminModule,
     SyncModule,
   ],
   controllers: [HealthController],

@@ -1,8 +1,9 @@
 import { Inject, Injectable, Logger, Optional, type OnModuleInit } from '@nestjs/common';
+import { apiError } from '../common/api-error';
 import { canonicalEgyptPhone } from '../common/egypt';
 import { ENV, type Env } from '../config/env.module';
 import { PaymentSucceededHooks, type PaymentSucceededEvent, type PaymentSucceededHook } from './payment-hooks';
-import type { Attribution, RefSource, ReferralRepo, RewardRow } from './referral.repo';
+import type { Attribution, RefSource, ReferralRepo, RewardRow, RewardStatus } from './referral.repo';
 import { SubscriptionService, type Trx } from './subscription.service';
 import { REFERRAL_REPO, SUBSCRIPTION_SERVICE_NOW } from './billing.tokens';
 
@@ -136,28 +137,58 @@ export class ReferralService implements PaymentSucceededHook, OnModuleInit {
         return;
       }
 
-      const first = await this.repo.firstGrantedAt(trx, r.referrerTenantId);
-      const used = await this.repo.grantedMonthsSince(trx, r.referrerTenantId, capWindowStart(first, now));
-      let referrerMonths = used + REWARD_MONTHS <= REFERRAL_CAP_MONTHS ? REWARD_MONTHS : 0;
-      // A cancelled tenant has no subscription to credit (applyCredit would refuse and the row would retry forever):
-      // skip that side, grant the other normally, record why, and finalize.
-      const referrerCancelled = (await this.subs.getForTenant(trx, r.referrerTenantId)).status === 'cancelled';
-      const referredCancelled = (await this.subs.getForTenant(trx, r.referredTenantId)).status === 'cancelled';
-      if (referrerCancelled) referrerMonths = 0;
-      for (const [side, tenantId, skipped] of [['referrer', r.referrerTenantId, referrerCancelled], ['referred', r.referredTenantId, referredCancelled]] as const) {
-        if (skipped) await this.repo.insertEvent(trx, { tenantId, type: 'referral_side_skipped', payload: { rewardId: r.id, side, reason: 'subscription_cancelled' } });
-      }
+      await this.grantReward(trx, r, now);
+    });
+  }
 
-      // The referred side is never capped. Each side's writes need that tenant's RLS context (summary change feed).
-      if (!referredCancelled) {
-        await this.repo.asTenant(trx, r.referredTenantId);
-        await this.subs.applyCredit(trx, r.referredTenantId, REWARD_MONTHS);
+  /** Credits both sides (referrer subject to the cap, referred never capped) and finalizes the row. Caller holds the locks. */
+  private async grantReward(trx: Trx, r: RewardRow, now: Date): Promise<{ status: RewardStatus; months: number }> {
+    const first = await this.repo.firstGrantedAt(trx, r.referrerTenantId);
+    const used = await this.repo.grantedMonthsSince(trx, r.referrerTenantId, capWindowStart(first, now));
+    let referrerMonths = used + REWARD_MONTHS <= REFERRAL_CAP_MONTHS ? REWARD_MONTHS : 0;
+    // A cancelled tenant has no subscription to credit (applyCredit would refuse and the row would retry forever):
+    // skip that side, grant the other normally, record why, and finalize.
+    const referrerCancelled = (await this.subs.getForTenant(trx, r.referrerTenantId)).status === 'cancelled';
+    const referredCancelled = (await this.subs.getForTenant(trx, r.referredTenantId)).status === 'cancelled';
+    if (referrerCancelled) referrerMonths = 0;
+    for (const [side, tenantId, skipped] of [['referrer', r.referrerTenantId, referrerCancelled], ['referred', r.referredTenantId, referredCancelled]] as const) {
+      if (skipped) await this.repo.insertEvent(trx, { tenantId, type: 'referral_side_skipped', payload: { rewardId: r.id, side, reason: 'subscription_cancelled' } });
+    }
+
+    // The referred side is never capped. Each side's writes need that tenant's RLS context (summary change feed).
+    if (!referredCancelled) {
+      await this.repo.asTenant(trx, r.referredTenantId);
+      await this.subs.applyCredit(trx, r.referredTenantId, REWARD_MONTHS);
+    }
+    if (referrerMonths > 0) {
+      await this.repo.asTenant(trx, r.referrerTenantId);
+      await this.subs.applyCredit(trx, r.referrerTenantId, referrerMonths);
+    }
+    await this.repo.updateReward(trx, r.id, referrerMonths > 0 ? { status: 'granted', months: referrerMonths, grantedAt: now } : { status: 'capped', months: 0, grantedAt: null });
+    return referrerMonths > 0 ? { status: 'granted', months: referrerMonths } : { status: 'capped', months: 0 };
+  }
+
+  /**
+   * Admin resolution of a `held_fraud` reward. `grant` credits both sides exactly as an automatic reward would
+   * (cap still applies to the referrer); `reject` leaves it unpaid. Resolved once per reward: any later call is
+   * 409 `reward_already_resolved` (or `reward_not_held` once the row left held_fraud). `record` runs in the same
+   * transaction (the audit row), so decision and audit commit together.
+   */
+  async resolveHeld(rewardId: string, decision: 'grant' | 'reject', record?: (trx: Trx, r: RewardRow) => Promise<void>): Promise<{ status: RewardStatus; months: number }> {
+    return this.repo.platform(async (trx) => {
+      const peek = await this.repo.lockReward(trx, rewardId);
+      if (!peek) throw apiError(404, 'reward_not_found');
+      if (peek.status !== 'held_fraud') throw apiError(409, 'reward_not_held');
+      await this.repo.lockReferrer(trx, peek.referrerTenantId);
+      const r = await this.repo.lockReward(trx, rewardId);
+      if (!r || r.status !== 'held_fraud') throw apiError(409, 'reward_not_held');
+      if (!(await this.repo.claimResolution(trx, r, decision))) throw apiError(409, 'reward_already_resolved');
+      let out: { status: RewardStatus; months: number } = { status: 'held_fraud', months: 0 };
+      if (decision === 'grant') {
+        out = await this.grantReward(trx, r, this.now());
       }
-      if (referrerMonths > 0) {
-        await this.repo.asTenant(trx, r.referrerTenantId);
-        await this.subs.applyCredit(trx, r.referrerTenantId, referrerMonths);
-      }
-      await this.repo.updateReward(trx, r.id, referrerMonths > 0 ? { status: 'granted', months: referrerMonths, grantedAt: now } : { status: 'capped', months: 0, grantedAt: null });
+      if (record) await record(trx, r);
+      return out;
     });
   }
 

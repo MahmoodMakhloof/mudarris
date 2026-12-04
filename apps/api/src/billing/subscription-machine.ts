@@ -82,6 +82,18 @@ export function addMonthsCairo(d: Date, months: number): Date {
   return fromCairoWall({ ...w, y, m: m + 1, d: Math.min(w.d, last) });
 }
 
+/** `days` Cairo calendar days later at the same Cairo time of day (DST-safe). */
+export function addDaysCairo(d: Date, days: number): Date {
+  const w = cairoWall(d);
+  return fromCairoWall({ ...w, d: w.d + days });
+}
+
+/** The end of the Cairo calendar day that is `days` after `d`'s day (Cairo midnight starting the next day). */
+export function endOfCairoDayPlus(d: Date, days: number): Date {
+  const w = cairoWall(d);
+  return fromCairoWall({ y: w.y, m: w.m, d: w.d + days + 1, h: 0, mi: 0, s: 0 });
+}
+
 /**
  * RULE (pinned): the trial ends at the END of Cairo calendar day cairoDay(createdAt) + TRIAL_DAYS,
  * i.e. at Cairo midnight starting day +TRIAL_DAYS+1. The creation day is not counted as one of the

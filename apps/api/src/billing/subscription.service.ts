@@ -4,7 +4,8 @@ import { apiError } from '../common/api-error';
 import type { DB } from '../db/schema';
 import type { PayMethod } from './payment-gateway';
 import { PLANS, planPrice, type BillingInterval, type PlanCode } from './plans';
-import { addMonthsCairo, onPaymentSuccess, onRenewalFailure, type SubState } from './subscription-machine';
+import { monthlyPiasters } from './mrr';
+import { addDaysCairo, addMonthsCairo, endOfCairoDayPlus, onPaymentSuccess, onRenewalFailure, type SubState } from './subscription-machine';
 
 export type Trx = Transaction<DB>;
 
@@ -178,6 +179,35 @@ export class SubscriptionService {
     return next;
   }
 
+  /**
+   * Admin: more trial days. RULE: only a tenant in `trial` (end moves `days` Cairo days later; from now if the
+   * stored end already passed but the job has not run) or one `suspended` that never paid (suspended after trial
+   * expiry: back to `trial`, ending the end of the Cairo day `days` from today). Anything else: 409
+   * `extend_trial_not_allowed` (a paid or cancelled subscription has no trial to extend).
+   */
+  async extendTrial(trx: Trx, tenantId: string, days: number): Promise<SubState> {
+    if (!Number.isInteger(days) || days <= 0) throw new Error('trial days must be a positive integer');
+    const rec = await this.mustLoad(trx, tenantId);
+    const s = rec.state;
+    const now = this.now();
+    let next: SubState;
+    if (s.status === 'trial') {
+      const end = s.trialEndsAt && s.trialEndsAt > now ? addDaysCairo(s.trialEndsAt, days) : endOfCairoDayPlus(now, days);
+      next = { ...s, trialEndsAt: end };
+    } else if (s.status === 'suspended' && !s.currentPeriodEnd) {
+      next = { ...s, status: 'trial', trialEndsAt: endOfCairoDayPlus(now, days) };
+    } else {
+      throw apiError(409, 'extend_trial_not_allowed');
+    }
+    await this.commit(trx, tenantId, next, 'trial_extended', { days, from: s.status, trialEndsAt: next.trialEndsAt!.toISOString() });
+    return next;
+  }
+
+  /** Monthly revenue of a state in piasters (active only), from the plan price list. */
+  private mrrOf(s: SubState): bigint {
+    return s.status === 'active' ? monthlyPiasters(this.price(s.planCode, s.interval), s.interval) : 0n;
+  }
+
   private async mustLoad(trx: Trx, tenantId: string): Promise<SubRecord> {
     const rec = await this.repo.load(trx, tenantId);
     if (!rec) throw apiError(404, 'subscription_not_found');
@@ -185,6 +215,13 @@ export class SubscriptionService {
   }
 
   private async commit(trx: Trx, tenantId: string, next: SubState, type: string, payload: Record<string, unknown>, opts?: SaveOpts): Promise<void> {
+    // MRR movement for the admin metrics: recorded only when this change moves the tenant's MRR.
+    const prev = (await this.repo.load(trx, tenantId))?.state;
+    if (prev) {
+      const before = this.mrrOf(prev);
+      const after = this.mrrOf(next);
+      if (before !== after) payload = { ...payload, mrrBefore: before.toString(), mrrAfter: after.toString() };
+    }
     await this.repo.save(trx, tenantId, next, opts);
     await this.repo.setTenantStatus(trx, tenantId, next.status);
     const u = await this.usage.count(trx, tenantId);

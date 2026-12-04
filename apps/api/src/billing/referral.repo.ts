@@ -58,6 +58,8 @@ export interface ReferralRepo {
   /** Successful first payments of referred tenants that have no reward row at all (the hook never got to insert one). */
   listUnrewarded(trx: Trx, limit: number): Promise<string[]>;
   rewardsOf(trx: Trx, referrerTenantId: string, limit: number): Promise<RewardRow[]>;
+  /** Admin resolution gate: records the decision once per reward (billing_events, unique provider_event_id). False when already resolved. */
+  claimResolution(trx: Trx, r: { id: string; referrerTenantId: string }, decision: 'grant' | 'reject'): Promise<boolean>;
   /** Append-only audit row (billing_events). */
   insertEvent(trx: Trx, e: { tenantId: string; type: string; payload: object }): Promise<void>;
 }
@@ -210,5 +212,15 @@ export class KyselyReferralRepo implements ReferralRepo {
 
   async insertEvent(trx: Trx, e: { tenantId: string; type: string; payload: object }): Promise<void> {
     await trx.insertInto('billing_events').values({ id: newId(), tenant_id: e.tenantId, type: e.type, payload: JSON.stringify(e.payload) }).execute();
+  }
+
+  async claimResolution(trx: Trx, r: { id: string; referrerTenantId: string }, decision: 'grant' | 'reject'): Promise<boolean> {
+    const row = await trx
+      .insertInto('billing_events')
+      .values({ id: newId(), tenant_id: r.referrerTenantId, type: 'referral_resolved', provider_event_id: `referral_resolved:${r.id}`, payload: JSON.stringify({ rewardId: r.id, decision }) })
+      .onConflict((oc) => oc.column('provider_event_id').doNothing())
+      .returning('id')
+      .executeTakeFirst();
+    return !!row;
   }
 }

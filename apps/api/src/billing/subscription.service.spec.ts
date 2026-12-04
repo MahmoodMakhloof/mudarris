@@ -183,3 +183,16 @@ describe('SubscriptionService', () => {
     await expect(svc(repo).getForTenant(trx, T)).rejects.toMatchObject({ status: 404 });
   });
 });
+
+describe('MRR movement events (admin metrics)', () => {
+  it('records mrrBefore/mrrAfter only when a change moves MRR: trial->active new, active->suspended churn, renewal none', async () => {
+    const repo = new MemRepo();
+    const svc = new SubscriptionService(repo, usage(10), () => NOW);
+    await svc.applyPayment(trx, T, { planCode: 'pro', interval: 'month', paidAt: NOW });
+    expect(repo.events.at(-1)!.payload).toMatchObject({ mrrBefore: '0', mrrAfter: '39900' });
+    await svc.applyPayment(trx, T, { planCode: 'pro', interval: 'month', paidAt: NOW });
+    expect(repo.events.at(-1)!.payload).not.toHaveProperty('mrrAfter');
+    await svc.suspend(trx, T, 'x');
+    expect(repo.events.at(-1)!.payload).toMatchObject({ mrrBefore: '39900', mrrAfter: '0' });
+  });
+});

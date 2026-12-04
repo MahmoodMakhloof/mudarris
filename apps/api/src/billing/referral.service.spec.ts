@@ -83,6 +83,8 @@ class MemRepo implements ReferralRepo {
     return out;
   }
   async rewardsOf(_t: Trx, ref: string) { return this.rewards.filter((r) => r.referrerTenantId === ref); }
+  resolved = new Set<string>();
+  async claimResolution(_t: Trx, r: { id: string }) { if (this.resolved.has(r.id)) return false; this.resolved.add(r.id); return true; }
   events: { tenantId: string; type: string; payload: object }[] = [];
   async insertEvent(_t: Trx, e: { tenantId: string; type: string; payload: object }) { this.events.push(e); }
 }
@@ -388,5 +390,44 @@ describe('summary and invite', () => {
     expect(await svc.joinRedirect('T-NOPE')).toBe('https://mudarris.online/signup');
     expect(await svc.joinRedirect(undefined)).toBe('https://mudarris.online/signup');
     expect(await svc.joinRedirect('x'.repeat(40))).toBe('https://mudarris.online/signup');
+  });
+});
+
+describe('admin resolution of held_fraud rewards', () => {
+  async function heldSetup() {
+    const s = setup();
+    s.repo.tenants.get('ref')!.emails = ['same@x.com'];
+    s.repo.tenants.get('new')!.emails = ['same@x.com'];
+    await s.svc.onFirstPayment('p1');
+    expect(s.repo.rewards[0].status).toBe('held_fraud');
+    return s;
+  }
+
+  it('grant credits both sides once and records in the same transaction; a second resolve is 409', async () => {
+    const { repo, subRepo, svc } = await heldSetup();
+    const record = jest.fn(async () => undefined);
+    const out = await svc.resolveHeld(repo.rewards[0].id, 'grant', record);
+    expect(out).toEqual({ status: 'granted', months: 1 });
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(subRepo.state('ref').currentPeriodEnd).toEqual(addMonthsCairo(END, 1));
+    expect(subRepo.state('new').currentPeriodEnd).toEqual(addMonthsCairo(NOW, 1));
+    await expect(svc.resolveHeld(repo.rewards[0].id, 'grant')).rejects.toMatchObject({ response: { code: 'reward_not_held' } });
+    expect(subRepo.state('ref').currentPeriodEnd).toEqual(addMonthsCairo(END, 1)); // not twice
+  });
+
+  it('reject credits nobody and cannot be resolved again (grant after reject is 409)', async () => {
+    const { repo, subRepo, svc } = await heldSetup();
+    expect(await svc.resolveHeld(repo.rewards[0].id, 'reject')).toEqual({ status: 'held_fraud', months: 0 });
+    expect(subRepo.state('ref').currentPeriodEnd).toEqual(END);
+    await expect(svc.resolveHeld(repo.rewards[0].id, 'grant')).rejects.toMatchObject({ response: { code: 'reward_already_resolved' } });
+    expect(subRepo.state('new').creditMonths).toBe(0);
+  });
+
+  it('a reward that is not held, or unknown, is refused', async () => {
+    const { repo, svc } = setup();
+    await svc.onFirstPayment('p1');
+    expect(repo.rewards[0].status).toBe('granted');
+    await expect(svc.resolveHeld(repo.rewards[0].id, 'grant')).rejects.toMatchObject({ response: { code: 'reward_not_held' } });
+    await expect(svc.resolveHeld('nope', 'grant')).rejects.toMatchObject({ response: { code: 'reward_not_found' } });
   });
 });
