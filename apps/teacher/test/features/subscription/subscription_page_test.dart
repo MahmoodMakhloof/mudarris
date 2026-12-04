@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mudarris_api/mudarris_api.dart';
@@ -38,6 +40,26 @@ void main() {
   }
 
   setUp(() => billing = FakeBillingAccess());
+
+  testWidgets('pull to refresh refetches the subscription', (tester) async {
+    await pump(tester);
+    final reads = billing.subscriptionReads;
+    // The same entry point a pull gesture reaches: the indicator's onRefresh.
+    unawaited(
+      tester.state<RefreshIndicatorState>(find.byType(RefreshIndicator)).show(),
+    );
+    await tester.pumpAndSettle();
+    expect(billing.subscriptionReads, greaterThan(reads));
+    expect(find.byType(RefreshIndicator), findsOneWidget);
+  });
+
+  testWidgets('trial with 0 days left reads as the last trial day', (
+    tester,
+  ) async {
+    billing.info = subscriptionJson(status: 'trial', daysLeft: 0);
+    await pump(tester);
+    expect(find.text('آخر يوم في الفترة التجريبية'), findsOneWidget);
+  });
 
   testWidgets('shows plan, status, usage bars with tones and the period', (
     tester,

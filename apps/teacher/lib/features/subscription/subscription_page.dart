@@ -146,182 +146,193 @@ class _ReadyBody extends StatelessWidget {
     final days = info?.daysLeft;
     final end = info?.currentPeriodEnd ?? summary?.currentPeriodEnd;
     final trialEnd = info?.trialEndsAt ?? summary?.trialEndsAt;
-    return ListView(
-      padding: const EdgeInsetsDirectional.all(MdSpace.s4),
-      children: [
-        if (s.offline) ...[
-          Text(
-            'مفيش اتصال بالإنترنت. دي آخر بيانات محفوظة على الجهاز.',
-            key: const Key('offlineNote'),
-            style: MdType.body.copyWith(color: c.warn),
-          ),
-          const SizedBox(height: MdSpace.s3),
-        ],
-        MdCard(
-          padding: const EdgeInsetsDirectional.all(MdSpace.s4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'باقة ${planNameAr(planCode)}',
-                      key: const Key('planName'),
-                      style: MdType.titleM.copyWith(color: c.text),
+    return RefreshIndicator(
+      onRefresh: cubit.refresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+        children: [
+          if (s.offline) ...[
+            Text(
+              'مفيش اتصال بالإنترنت. دي آخر بيانات محفوظة على الجهاز.',
+              key: const Key('offlineNote'),
+              style: MdType.body.copyWith(color: c.warn),
+            ),
+            const SizedBox(height: MdSpace.s3),
+          ],
+          MdCard(
+            padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'باقة ${planNameAr(planCode)}',
+                        key: const Key('planName'),
+                        style: MdType.titleM.copyWith(color: c.text),
+                      ),
                     ),
+                    MdPill(
+                      key: const Key('statusPill'),
+                      label: statusLabelAr(status),
+                      tone: switch (status) {
+                        SubStatus.active => MdPillTone.ok,
+                        SubStatus.trial => MdPillTone.goldOutline,
+                        SubStatus.pastDue ||
+                        SubStatus.suspended => MdPillTone.warn,
+                        _ => MdPillTone.neutral,
+                      },
+                    ),
+                  ],
+                ),
+                if (status == SubStatus.trial && trialEnd != null) ...[
+                  const SizedBox(height: MdSpace.s2),
+                  Text(
+                    days == null
+                        ? 'الفترة التجريبية تنتهي ${dateLabel(trialEnd)}'
+                        : trialDaysLeftAr(days),
+                    key: const Key('periodNote'),
+                    style: MdType.body.copyWith(color: c.textMuted),
                   ),
-                  MdPill(
-                    key: const Key('statusPill'),
-                    label: statusLabelAr(status),
-                    tone: switch (status) {
-                      SubStatus.active => MdPillTone.ok,
-                      SubStatus.trial => MdPillTone.goldOutline,
-                      SubStatus.pastDue ||
-                      SubStatus.suspended => MdPillTone.warn,
-                      _ => MdPillTone.neutral,
-                    },
+                ] else if (end != null) ...[
+                  const SizedBox(height: MdSpace.s2),
+                  Text(
+                    status == SubStatus.active
+                        ? 'ساري لحد ${dateLabel(end)}'
+                        : 'انتهى في ${dateLabel(end)}',
+                    key: const Key('periodNote'),
+                    style: MdType.body.copyWith(color: c.textMuted),
                   ),
                 ],
-              ),
-              if (status == SubStatus.trial && trialEnd != null) ...[
-                const SizedBox(height: MdSpace.s2),
-                Text(
-                  days == null
-                      ? 'الفترة التجريبية تنتهي ${dateLabel(trialEnd)}'
-                      : '${daysLeftAr(days)} في الفترة التجريبية',
-                  key: const Key('periodNote'),
-                  style: MdType.body.copyWith(color: c.textMuted),
-                ),
-              ] else if (end != null) ...[
-                const SizedBox(height: MdSpace.s2),
-                Text(
-                  status == SubStatus.active
-                      ? 'ساري لحد ${dateLabel(end)}'
-                      : 'انتهى في ${dateLabel(end)}',
-                  key: const Key('periodNote'),
-                  style: MdType.body.copyWith(color: c.textMuted),
-                ),
-              ],
-              if (info?.cancelAtPeriodEnd ??
-                  summary?.cancelAtPeriodEnd ??
-                  false)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(top: MdSpace.s1),
-                  child: Text(
-                    'التجديد الأوتوماتيك متوقف.',
-                    style: MdType.caption.copyWith(color: c.textMuted),
+                if (info?.cancelAtPeriodEnd ??
+                    summary?.cancelAtPeriodEnd ??
+                    false)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(top: MdSpace.s1),
+                    child: Text(
+                      'التجديد الأوتوماتيك متوقف.',
+                      style: MdType.caption.copyWith(color: c.textMuted),
+                    ),
                   ),
-                ),
-              if (status == SubStatus.suspended) ...[
-                const SizedBox(height: MdSpace.s2),
-                Text(
-                  'بياناتك كلها محفوظة. تقدر تتصفحها وتسجّل الحضور والمدفوعات، '
-                  'وإضافة جديد هترجع أول ما الاشتراك يتجدد.',
-                  key: const Key('suspendedNote'),
-                  style: MdType.body.copyWith(color: c.textMuted),
-                ),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: MdSpace.s3),
-        MdCard(
-          padding: const EdgeInsetsDirectional.all(MdSpace.s4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (info != null) ...[
-                UsageBar(
-                  key: const Key('usageStudents'),
-                  label: 'الطلاب',
-                  used: info.usage.students,
-                  limit: maxStudents,
-                ),
-                const SizedBox(height: MdSpace.s3),
-                UsageBar(
-                  key: const Key('usageAssistants'),
-                  label: 'المساعدين',
-                  used: info.usage.assistants,
-                  limit: maxAssistants,
-                ),
-              ] else ...[
-                // Offline: the cached limits only (usage needs the server).
-                Text(
-                  'حد الطلاب: ${limitLabelAr(maxStudents)}',
-                  key: const Key('limitStudents'),
-                  style: MdType.body.copyWith(color: c.text),
-                ),
-                const SizedBox(height: MdSpace.s1),
-                Text(
-                  'حد المساعدين: $maxAssistants',
-                  key: const Key('limitAssistants'),
-                  style: MdType.body.copyWith(color: c.text),
-                ),
-              ],
-            ],
-          ),
-        ),
-        if (s.notice != null) ...[
-          const SizedBox(height: MdSpace.s3),
-          Text(
-            s.notice!,
-            key: const Key('subNotice'),
-            style: MdType.body.copyWith(color: c.warn),
-          ),
-        ],
-        if (canPay) ...[
-          const SizedBox(height: MdSpace.s4),
-          MdButton(
-            key: const Key('upgradeButton'),
-            label: _ctaLabel(status),
-            expand: true,
-            loading: s.busy,
-            // Offline: nothing to pay with; the hint below says why.
-            onPressed: s.offline || s.busy
-                ? null
-                : () => showPlansSheet(
-                    context,
-                    plans: planChoices(s.plans, summary),
-                    currentPlan: planCode,
-                    status: status,
-                    currentInterval: info?.interval,
-                    onPick: cubit.checkout,
+                if (status == SubStatus.suspended) ...[
+                  const SizedBox(height: MdSpace.s2),
+                  Text(
+                    'بياناتك كلها محفوظة. تقدر تتصفحها وتسجّل الحضور والمدفوعات، '
+                    'وإضافة جديد هترجع أول ما الاشتراك يتجدد.',
+                    key: const Key('suspendedNote'),
+                    style: MdType.body.copyWith(color: c.textMuted),
                   ),
-          ),
-          if (s.offline)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(top: MdSpace.s2),
-              child: Text(
-                kOfflineCheckoutHintAr,
-                key: const Key('offlineHint'),
-                style: MdType.caption.copyWith(color: c.textMuted),
-              ),
+                ],
+              ],
             ),
-          if (_needsRenew(status) && planCode.isNotEmpty && !s.offline) ...[
-            const SizedBox(height: MdSpace.s2),
+          ),
+          const SizedBox(height: MdSpace.s3),
+          MdCard(
+            padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (info != null) ...[
+                  UsageBar(
+                    key: const Key('usageStudents'),
+                    label: 'الطلاب',
+                    used: info.usage.students,
+                    limit: maxStudents,
+                  ),
+                  const SizedBox(height: MdSpace.s3),
+                  UsageBar(
+                    key: const Key('usageAssistants'),
+                    label: 'المساعدين',
+                    used: info.usage.assistants,
+                    limit: maxAssistants,
+                  ),
+                ] else ...[
+                  // Offline: the cached limits only (usage needs the server).
+                  Text(
+                    'حد الطلاب: ${limitLabelAr(maxStudents)}',
+                    key: const Key('limitStudents'),
+                    style: MdType.body.copyWith(color: c.text),
+                  ),
+                  const SizedBox(height: MdSpace.s1),
+                  Text(
+                    'حد المساعدين: $maxAssistants',
+                    key: const Key('limitAssistants'),
+                    style: MdType.body.copyWith(color: c.text),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (s.notice != null) ...[
+            const SizedBox(height: MdSpace.s3),
+            Text(
+              s.notice!,
+              key: const Key('subNotice'),
+              style: MdType.body.copyWith(color: c.warn),
+            ),
+          ],
+          if (canPay) ...[
+            const SizedBox(height: MdSpace.s4),
             MdButton(
-              key: const Key('renewSamePlan'),
-              label: 'جدّد نفس الباقة (${planNameAr(planCode)})',
-              kind: MdButtonKind.ghost,
+              key: const Key('upgradeButton'),
+              label: _ctaLabel(status),
               expand: true,
-              onPressed: s.busy
+              loading: s.busy,
+              // Offline: nothing to pay with; the hint below says why.
+              onPressed: s.offline || s.busy
                   ? null
-                  : () => cubit.checkout(planCode, info?.interval ?? 'month'),
+                  : () => showPlansSheet(
+                      context,
+                      plans: planChoices(s.plans, summary),
+                      currentPlan: planCode,
+                      status: status,
+                      currentInterval: info?.interval,
+                      onPick: cubit.checkout,
+                    ),
+            ),
+            if (s.offline)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(top: MdSpace.s2),
+                child: Text(
+                  kOfflineCheckoutHintAr,
+                  key: const Key('offlineHint'),
+                  style: MdType.caption.copyWith(color: c.textMuted),
+                ),
+              ),
+            if (_needsRenew(status) && planCode.isNotEmpty && !s.offline) ...[
+              const SizedBox(height: MdSpace.s2),
+              MdButton(
+                key: const Key('renewSamePlan'),
+                label: 'جدّد نفس الباقة (${planNameAr(planCode)})',
+                kind: MdButtonKind.ghost,
+                expand: true,
+                onPressed: s.busy
+                    ? null
+                    : () => cubit.checkout(planCode, info?.interval ?? 'month'),
+              ),
+            ],
+          ],
+          if (canPay && info != null && !s.offline) ...[
+            const SizedBox(height: MdSpace.s4),
+            _AutoRenewRow(info: info, busy: s.busy),
+          ],
+          if (isOwner && !s.offline) ...[
+            const SizedBox(height: MdSpace.s4),
+            _PaymentsSection(
+              key: ValueKey('pay${s.refreshTick}'),
+              billing: billing,
+            ),
+            const SizedBox(height: MdSpace.s4),
+            _ReferralSection(
+              key: ValueKey('ref${s.refreshTick}'),
+              billing: billing,
+              open: open,
             ),
           ],
         ],
-        if (canPay && info != null && !s.offline) ...[
-          const SizedBox(height: MdSpace.s4),
-          _AutoRenewRow(info: info, busy: s.busy),
-        ],
-        if (isOwner && !s.offline) ...[
-          const SizedBox(height: MdSpace.s4),
-          _PaymentsSection(billing: billing),
-          const SizedBox(height: MdSpace.s4),
-          _ReferralSection(billing: billing, open: open),
-        ],
-      ],
+      ),
     );
   }
 
@@ -401,7 +412,7 @@ class _AutoRenewRow extends StatelessWidget {
 }
 
 class _PaymentsSection extends StatefulWidget {
-  const _PaymentsSection({required this.billing});
+  const _PaymentsSection({super.key, required this.billing});
   final BillingAccess billing;
 
   @override
@@ -449,7 +460,11 @@ class _PaymentsSectionState extends State<_PaymentsSection> {
 }
 
 class _ReferralSection extends StatefulWidget {
-  const _ReferralSection({required this.billing, required this.open});
+  const _ReferralSection({
+    super.key,
+    required this.billing,
+    required this.open,
+  });
   final BillingAccess billing;
   final UrlOpener open;
 

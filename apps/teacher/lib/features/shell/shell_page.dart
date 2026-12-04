@@ -5,7 +5,9 @@ import 'package:mudarris_design/mudarris_design.dart';
 import '../../app/sync_host.dart';
 import '../../data/repos/alerts_repository.dart';
 import '../alerts/alerts_bell.dart';
+import '../subscription/plan_rejection_watcher.dart';
 import '../sync/sync_badge.dart';
+import '../sync/sync_controls.dart';
 import 'recovery_notice.dart';
 
 const _tabs = [
@@ -54,11 +56,14 @@ class ShellPage extends StatelessWidget {
             ),
         ],
       ),
-      body: Column(
-        children: [
-          if (recovery != null) RecoveryBanner(source: recovery!),
-          Expanded(child: navigationShell),
-        ],
+      body: _withPlanWatcher(
+        controls,
+        Column(
+          children: [
+            if (recovery != null) RecoveryBanner(source: recovery!),
+            Expanded(child: navigationShell),
+          ],
+        ),
       ),
       bottomNavigationBar: MdBottomNav(
         items: _tabs,
@@ -71,6 +76,11 @@ class ShellPage extends StatelessWidget {
     );
   }
 }
+
+Widget _withPlanWatcher(SyncControls? controls, Widget child) =>
+    controls == null
+    ? child
+    : PlanRejectionWatcher(controls: controls, child: child);
 
 /// Shows the recovery notice while the flag is set; dismissing deletes the flag.
 class RecoveryBanner extends StatefulWidget {

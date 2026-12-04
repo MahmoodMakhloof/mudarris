@@ -9,6 +9,7 @@ import '../../core/egypt_defaults.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/profile_repository.dart';
 import '../settings/settings_widgets.dart';
+import '../subscription/upgrade_sheet.dart';
 import 'group_labels.dart';
 
 /// Creates a group, or edits [groupId] (the group is read from the local table).
@@ -19,6 +20,7 @@ class GroupFormPage extends StatefulWidget {
     required this.groups,
     this.profile,
     this.groupId,
+    this.planPreflight,
   });
 
   final GroupsAccess groups;
@@ -26,6 +28,9 @@ class GroupFormPage extends StatefulWidget {
   /// Supplies the default subject (the teacher's first one).
   final ProfileAccess? profile;
   final String? groupId;
+
+  /// Online check before a create is queued (suspended accounts only); non-null = refused.
+  final Future<PlanLimitInfo?> Function()? planPreflight;
 
   @override
   State<GroupFormPage> createState() => _GroupFormPageState();
@@ -86,6 +91,7 @@ class _GroupFormPageState extends State<GroupFormPage> {
                 groups: widget.groups,
                 group: _group,
                 subjects: _subjects,
+                planPreflight: widget.planPreflight,
               ),
       ),
     );
@@ -97,11 +103,13 @@ class _GroupForm extends StatefulWidget {
     required this.groups,
     required this.group,
     required this.subjects,
+    this.planPreflight,
   });
 
   final GroupsAccess groups;
   final GroupRow? group;
   final List<String> subjects;
+  final Future<PlanLimitInfo?> Function()? planPreflight;
 
   @override
   State<_GroupForm> createState() => _GroupFormState();
@@ -250,6 +258,11 @@ class _GroupFormState extends State<_GroupForm> {
     try {
       final g = widget.group;
       if (g == null) {
+        final refused = await widget.planPreflight?.call();
+        if (refused != null) {
+          if (mounted) await UpgradeSheet.show(context, refused);
+          return;
+        }
         await widget.groups.create(
           GroupDraft(
             name: name,

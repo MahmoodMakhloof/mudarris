@@ -66,6 +66,7 @@ import '../features/students/student_detail_page.dart';
 import '../features/students/student_form_page.dart';
 import '../features/students/student_tabs.dart';
 import '../features/students/students_list_page.dart';
+import '../features/subscription/plan_preflight.dart';
 import '../features/subscription/subscription_page.dart';
 import '../features/sync/sync_status_page.dart';
 import '../features/whatsapp/templates_page.dart';
@@ -722,6 +723,8 @@ Widget _convertRegistration(BuildContext context, String id) {
           groups: sync?.groups,
           profile: sync?.profile,
           registrationId: id,
+          planPreflight: () =>
+              planPreflight(AppServices.of(context).billing, 'student'),
         );
 }
 
@@ -961,7 +964,13 @@ Widget _groupForm(BuildContext context, String? id) {
   final groups = sync?.groups;
   return groups == null
       ? const _SyncUnavailable()
-      : GroupFormPage(groups: groups, profile: sync?.profile, groupId: id);
+      : GroupFormPage(
+          groups: groups,
+          profile: sync?.profile,
+          groupId: id,
+          planPreflight: () =>
+              planPreflight(AppServices.of(context).billing, 'group'),
+        );
 }
 
 Widget _studentForm(BuildContext context, String? id) {
@@ -973,6 +982,8 @@ Widget _studentForm(BuildContext context, String? id) {
           students: students,
           groups: sync?.groups,
           studentId: id,
+          planPreflight: () =>
+              planPreflight(AppServices.of(context).billing, 'student'),
         );
 }
 

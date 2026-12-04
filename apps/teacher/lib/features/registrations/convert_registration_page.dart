@@ -7,6 +7,7 @@ import '../../data/repos/profile_repository.dart';
 import '../../data/repos/registrations_repository.dart';
 import '../../data/repos/students_repository.dart';
 import '../students/student_form_page.dart';
+import '../subscription/upgrade_sheet.dart';
 
 /// Converts a registration: the student form, prefilled from the registration
 /// (name, phones, exemption reason). The teacher picks the group; saving queues
@@ -22,6 +23,7 @@ class ConvertRegistrationPage extends StatefulWidget {
     required this.registrationId,
     this.groups,
     this.profile,
+    this.planPreflight,
   });
 
   final RegistrationsAccess registrations;
@@ -29,6 +31,7 @@ class ConvertRegistrationPage extends StatefulWidget {
   final GroupsAccess? groups;
   final ProfileAccess? profile;
   final String registrationId;
+  final Future<PlanLimitInfo?> Function()? planPreflight;
 
   @override
   State<ConvertRegistrationPage> createState() =>
@@ -77,6 +80,7 @@ class _ConvertRegistrationPageState extends State<ConvertRegistrationPage> {
         groups: widget.groups,
         profile: widget.profile,
         title: 'تحويل لطالب',
+        planPreflight: widget.planPreflight,
         prefill: draftFromRegistration(r),
         onCreate: (draft) async {
           await widget.registrations.convert(r.id, draft);

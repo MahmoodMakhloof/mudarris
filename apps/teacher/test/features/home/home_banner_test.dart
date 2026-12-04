@@ -42,6 +42,8 @@ void main() {
 
     test('day phrasing', () {
       expect(daysLeftAr(0), 'ينتهي النهارده');
+      expect(trialDaysLeftAr(0), 'آخر يوم في الفترة التجريبية');
+      expect(trialDaysLeftAr(5), 'باقي 5 أيام في الفترة التجريبية');
       expect(daysLeftAr(1), 'باقي يوم');
       expect(daysLeftAr(2), 'باقي يومين');
       expect(daysLeftAr(5), 'باقي 5 أيام');

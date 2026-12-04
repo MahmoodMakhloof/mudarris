@@ -9,6 +9,7 @@ import '../../data/repos/money_repository.dart'
 import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
 import '../settings/settings_widgets.dart';
+import '../subscription/upgrade_sheet.dart';
 import 'private_schedule_editor.dart';
 import 'tabs/profile_tab.dart' show statusLabel;
 
@@ -24,6 +25,7 @@ class StudentFormPage extends StatefulWidget {
     this.prefill,
     this.onCreate,
     this.title,
+    this.planPreflight,
   });
 
   final StudentsAccess students;
@@ -40,6 +42,9 @@ class StudentFormPage extends StatefulWidget {
   /// queues its own command); the form is otherwise the same.
   final Future<void> Function(StudentDraft draft)? onCreate;
   final String? title;
+
+  /// Online check of the plan before a create is queued; non-null = refused (shows the upgrade sheet).
+  final Future<PlanLimitInfo?> Function()? planPreflight;
 
   @override
   State<StudentFormPage> createState() => _StudentFormPageState();
@@ -107,6 +112,7 @@ class _StudentFormPageState extends State<StudentFormPage> {
                 reasons: _reasons,
                 prefill: widget.prefill,
                 onCreate: widget.onCreate,
+                planPreflight: widget.planPreflight,
               ),
       ),
     );
@@ -121,6 +127,7 @@ class _StudentForm extends StatefulWidget {
     required this.reasons,
     this.prefill,
     this.onCreate,
+    this.planPreflight,
   });
 
   final StudentsAccess students;
@@ -129,6 +136,7 @@ class _StudentForm extends StatefulWidget {
   final List<ExemptionReason> reasons;
   final StudentDraft? prefill;
   final Future<void> Function(StudentDraft draft)? onCreate;
+  final Future<PlanLimitInfo?> Function()? planPreflight;
 
   @override
   State<_StudentForm> createState() => _StudentFormState();
@@ -272,6 +280,12 @@ class _StudentFormState extends State<_StudentForm> {
     try {
       final s = widget.student;
       if (s == null) {
+        // Online and the plan refuses: explain instead of queueing a create the server will remove.
+        final refused = await widget.planPreflight?.call();
+        if (refused != null) {
+          if (mounted) await UpgradeSheet.show(context, refused);
+          return;
+        }
         final draft = StudentDraft(
           name: name,
           phone: phone,

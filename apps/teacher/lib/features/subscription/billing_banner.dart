@@ -29,7 +29,7 @@ class HomeBillingBanner extends StatelessWidget {
   final VoidCallback? onAction;
 
   String get _title => switch (kind) {
-    HomeBannerKind.trial => '${daysLeftAr(daysLeft ?? 0)} في الفترة التجريبية',
+    HomeBannerKind.trial => trialDaysLeftAr(daysLeft ?? 0),
     HomeBannerKind.pastDue => 'اشتراكك محتاج تجديد',
     HomeBannerKind.suspended => 'الاشتراك متوقف مؤقتًا',
   };

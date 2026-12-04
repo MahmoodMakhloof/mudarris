@@ -10,11 +10,15 @@ void main() {
   late List<(Uri, LaunchMode)> opened;
   bool openResult = true;
 
-  SubscriptionCubit make({bool owner = true}) =>
-      SubscriptionCubit(billing, (url, {required mode}) async {
-        opened.add((url, mode));
-        return openResult;
-      }, isOwner: owner);
+  SubscriptionCubit make({bool owner = true}) => SubscriptionCubit(
+    billing,
+    (url, {required mode}) async {
+      opened.add((url, mode));
+      return openResult;
+    },
+    isOwner: owner,
+    repollDelays: const [Duration.zero, Duration.zero, Duration.zero],
+  );
 
   setUp(() {
     billing = FakeBillingAccess();
@@ -102,6 +106,53 @@ void main() {
         reads + 1,
         reason: 'only once per checkout',
       );
+    },
+  );
+
+  test('isOwner defaults to false (fail closed)', () async {
+    final c = SubscriptionCubit(billing, (url, {required mode}) async => true);
+    await c.load();
+    await c.checkout('pro', 'month');
+    expect(billing.calls, isEmpty);
+  });
+
+  test(
+    'after checkout, resume re-polls until the status or period changes',
+    () async {
+      final c = make();
+      await c.load();
+      await c.checkout('pro', 'month');
+      final reads = billing.subscriptionReads;
+      // the webhook has not landed yet: nothing changes -> the first read plus 3 re-polls
+      await c.onResumed();
+      expect(billing.subscriptionReads, reads + 4);
+
+      await c.checkout('pro', 'month');
+      final reads2 = billing.subscriptionReads;
+      var n = 0;
+      billing.onRead = () {
+        if (++n == 2) {
+        billing.info = subscriptionJson(status: 'active', plan: 'pro');
+      }
+      };
+      await c.onResumed();
+      expect(
+        billing.subscriptionReads,
+        reads2 + 2,
+        reason: 'stops once the plan changed',
+      );
+      expect((c.state as SubscriptionReady).info!.planCode, 'pro');
+    },
+  );
+
+  test(
+    'every load bumps refreshTick so payments and referral refetch',
+    () async {
+      final c = make();
+      await c.load();
+      final t1 = (c.state as SubscriptionReady).refreshTick;
+      await c.refresh();
+      expect((c.state as SubscriptionReady).refreshTick, greaterThan(t1));
     },
   );
 

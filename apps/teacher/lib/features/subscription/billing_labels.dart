@@ -49,6 +49,11 @@ String daysLeftAr(int days) {
   return 'باقي $days يوم';
 }
 
+/// Trial line: `آخر يوم في الفترة التجريبية` at 0 days, otherwise `باقي 5 أيام في الفترة التجريبية`.
+String trialDaysLeftAr(int days) => days <= 0
+    ? 'آخر يوم في الفترة التجريبية'
+    : '${daysLeftAr(days)} في الفترة التجريبية';
+
 /// The Arabic name of a limit resource of a plan-limit refusal.
 String resourceNameAr(String? resource) => switch (resource) {
   'student' => 'الطلاب',

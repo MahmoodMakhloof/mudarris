@@ -94,10 +94,12 @@ class FakeBillingAccess implements BillingAccess {
   Object? checkoutError;
   final calls = <String>[];
   int subscriptionReads = 0;
+  void Function()? onRead;
 
   @override
   Future<SubscriptionInfo> subscription() async {
     subscriptionReads++;
+    onRead?.call();
     if (subscriptionError != null) throw subscriptionError!;
     return SubscriptionInfo.fromJson(info);
   }
