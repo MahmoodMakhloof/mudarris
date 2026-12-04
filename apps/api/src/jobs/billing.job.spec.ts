@@ -47,7 +47,7 @@ function setup(state: Partial<SubState> = {}, o: { card?: boolean; students?: nu
   };
   const charges = () => gw.calls.filter((c) => c.method === 'chargeToken');
   const renewals = () => [...store.payments.values()].filter((p) => p.kind === 'renewal');
-  return { store, gw, repo, job, run, sent, alerts, charges, renewals };
+  return { store, gw, repo, job, webhook, run, sent, alerts, charges, renewals };
 }
 
 describe('BillingJob timeline (card + auto-renew)', () => {
@@ -217,8 +217,98 @@ describe('BillingJob scheduled downgrade', () => {
     await s.run('2027-01-10T11:00:00Z');
     expect(s.charges()[0].args).toMatchObject({ amountPiasters: 39900n });
     expect(s.repo.rec.state.planCode).toBe('pro');
-    expect(s.repo.events.map((e) => e.type)).toContain('plan_change_dropped');
+    expect(s.store.events.map((e) => e.type)).toContain('plan_change_dropped');
     expect(s.alerts.some((a) => a.dedupeKey.startsWith('billing|plan_change_dropped'))).toBe(true);
+  });
+});
+
+describe('BillingJob renewal plan resolution for links', () => {
+  it('wallet teacher with a scheduled downgrade gets a link at the downgrade price, and paying it applies the downgrade', async () => {
+    const s = setup({ paymentMethod: 'wallet' }, { card: false });
+    s.repo.scheduled = { planCode: 'basic', interval: 'month' };
+    await s.run('2027-01-07T08:00:00Z');
+    const p = s.renewals()[0];
+    expect(p.planCode).toBe('basic');
+    expect(p.amountEgp).toBe('199.00');
+    const create = s.gw.calls.find((c) => c.method === 'createIntention')!;
+    expect(create.args).toMatchObject({ amountPiasters: 19900n, planCode: 'basic' });
+    expect(s.sent[0].text).toContain('199.00');
+    // paying the link applies the scheduled plan
+    await s.webhook.handle(s.gw.webhookFor(p.id, { success: true, amount: 19900n }), {}, {});
+    expect(s.repo.rec.state.planCode).toBe('basic');
+    expect(s.repo.rec.state.status).toBe('active');
+  });
+
+  it('wallet teacher whose usage exceeds the downgrade target keeps the current plan price; dropped recorded once per period', async () => {
+    const s = setup({ paymentMethod: 'wallet' }, { card: false, students: 300 });
+    s.repo.scheduled = { planCode: 'basic', interval: 'month' };
+    await s.run('2027-01-07T08:00:00Z');
+    expect(s.renewals()[0].planCode).toBe('pro');
+    expect(s.renewals()[0].amountEgp).toBe('399.00');
+    await s.run('2027-01-10T11:00:00Z'); // expiry day, no card: update-payment link also at the current plan
+    await s.run('2027-01-13T09:00:00Z');
+    expect(s.store.events.filter((e) => e.type === 'plan_change_dropped')).toHaveLength(1);
+    expect(s.alerts.filter((a) => a.dedupeKey.startsWith('billing|plan_change_dropped'))).toHaveLength(1);
+    expect([...s.store.payments.values()].every((p) => p.planCode === 'pro')).toBe(true);
+  });
+
+  it('the update-payment link after a failed day-0 charge uses the scheduled downgrade price', async () => {
+    const s = setup({}, { card: false });
+    s.repo.scheduled = { planCode: 'basic', interval: 'month' };
+    await s.run('2027-01-10T11:00:00Z');
+    expect(s.renewals().every((p) => p.planCode === 'basic')).toBe(true);
+    expect(s.renewals().length).toBeGreaterThan(0);
+  });
+});
+
+describe('BillingJob in-flight charge guard', () => {
+  it('chargeToken throws -> next day no second charge, alert event; once reconcile settles the row as failed a later retry charges', async () => {
+    const s = setup();
+    s.gw.chargeToken = async (i) => { s.gw.calls.push({ method: 'chargeToken', args: i }); throw new Error('timeout'); };
+    const r1 = await s.run('2027-01-10T11:00:00Z');
+    expect(r1.failed).toHaveLength(1);
+    expect(s.charges()).toHaveLength(1);
+    const old = s.renewals()[0];
+    expect(old.status).toBe('pending');
+    expect(old.providerOrderId).toBe(`charge:${old.id}`);
+
+    await s.run('2027-01-11T09:00:00Z');
+    expect(s.charges()).toHaveLength(1);
+    expect(s.store.events.filter((e) => e.type === 'admin_alert' && e.payload.reason === 'charge_in_flight')).toHaveLength(1);
+    await s.run('2027-01-11T15:00:00Z');
+    expect(s.store.events.filter((e) => e.type === 'admin_alert')).toHaveLength(1);
+
+    // the gateway now says the old charge failed: reconcile settles it, state goes past_due (day 0 = 01-13)
+    s.gw.known.set(old.id, s.gw.parseWebhook(s.gw.webhookFor(old.id, { success: false, amount: 39900n, txnId: 'tx-old-f' })) as never);
+    s.gw.chargeToken = async (i) => { s.gw.calls.push({ method: 'chargeToken', args: i }); return { status: 'failed', providerTxnId: 'tx-n', error: 'declined' }; };
+    await s.run('2027-01-13T09:00:00Z');
+    expect(s.store.payments.get(old.id)!.status).toBe('failed');
+    expect(s.repo.rec.state.status).toBe('past_due');
+    await s.run('2027-01-16T09:00:00Z'); // day 3 retry
+    expect(s.charges()).toHaveLength(2);
+  });
+});
+
+describe('BillingJob day-3 reminder and reconcile ordering', () => {
+  it('day-3 failed retry also sends the payment-failed reminder', async () => {
+    const s = setup();
+    s.gw.nextChargeResult = { status: 'failed', providerTxnId: 'tx-f', error: 'declined' };
+    await s.run('2027-01-10T11:00:00Z');
+    const before = s.sent.length;
+    await s.run('2027-01-13T09:00:00Z');
+    expect(s.sent).toHaveLength(before + 1);
+    expect(s.sent.at(-1)!.subject).toContain('حدّث وسيلة الدفع');
+  });
+
+  it('a payment the gateway does not know is not re-queried within the hour, so newer rows are reached', async () => {
+    const s = setup({ status: 'suspended', currentPeriodEnd: null, trialEndsAt: null, paymentMethod: null }, { due: [] });
+    const mk = (id: string, minAgo: number): PaymentRow => ({ id, tenantId: T, subscriptionId: 'sub1', kind: 'initial', planCode: 'basic', interval: 'month', amountEgp: '199.00', status: 'pending', providerOrderId: `o-${id}`, providerTxnId: null, createdAt: new Date(at('2027-01-10T12:00:00Z').getTime() - minAgo * 60_000), checkoutUrl: 'https://x/y' });
+    s.store.payments.set('old', mk('old', 90));
+    await s.run('2027-01-10T12:00:00Z');
+    await s.run('2027-01-10T12:10:00Z');
+    expect(s.gw.calls.filter((c) => c.method === 'queryPayment' && c.args === 'old')).toHaveLength(1);
+    await s.run('2027-01-10T13:10:00Z');
+    expect(s.gw.calls.filter((c) => c.method === 'queryPayment' && c.args === 'old')).toHaveLength(2);
   });
 });
 

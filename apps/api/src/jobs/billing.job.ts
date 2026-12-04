@@ -42,9 +42,12 @@ interface Outcome {
   action: DunningAction;
   state: SubState;
   charge?: Charge;
+  /** The resolved renewal plan (what a charge or link is for). */
+  plan?: Plan;
   link?: { paymentId: string; plan: Plan };
   notify?: { kind: 'reminder' | 'failed' | 'lastDay' | 'suspended'; autoCharge?: boolean; needLink: boolean; plan: Plan; periodEnd?: Date };
-  planChangeDropped?: boolean;
+  /** Period key of a newly recorded plan_change_dropped (alert once per period). */
+  planChangeDropped?: string;
 }
 
 const empty = (): BillingJobResult => ({ trialsExpired: 0, charged: 0, reminded: 0, retried: 0, suspended: 0, reconciled: 0, failed: [] });
@@ -92,7 +95,7 @@ export class BillingJob {
   /** Pending payments: abandoned checkouts fail after 2 min; older ones are re-queried through the gateway. */
   async reconcilePending(now: Date, dryRun = false, res: BillingJobResult = empty()): Promise<BillingJobResult> {
     const rows = await this.store.platform((trx) =>
-      this.store.listPending(trx, { after: new Date(now.getTime() - RECONCILE_WINDOW_MS), before: new Date(now.getTime() - ABANDONED_AFTER_MS), limit: RECONCILE_BATCH }),
+      this.store.listPending(trx, { after: new Date(now.getTime() - RECONCILE_WINDOW_MS), before: new Date(now.getTime() - ABANDONED_AFTER_MS), limit: RECONCILE_BATCH, notCheckedSince: new Date(now.getTime() - 3_600_000) }),
     );
     for (const p of rows) {
       try {
@@ -105,10 +108,14 @@ export class BillingJob {
             continue;
           }
           const q = await this.gateway.queryPayment(p.id);
-          if (!q) continue;
+          if (!q) {
+            await this.store.platform((trx) => this.store.insertEvent(trx, { tenantId: p.tenantId, type: 'reconcile_checked', payload: { paymentId: p.id, at: now.toISOString() } }));
+            continue;
+          }
           // The tenant and payment come from our own row, never from the gateway's answer.
           const r = await this.webhook.applyTransaction({ ...q, paymentId: p.id }, now);
           if (r.status === 'processed') res.reconciled++;
+          else await this.store.platform((trx) => this.store.insertEvent(trx, { tenantId: p.tenantId, type: 'reconcile_checked', payload: { paymentId: p.id, at: now.toISOString() } }));
         }
       } catch (e) {
         res.failed.push(`payment ${p.id}: ${e instanceof Error ? e.message : 'error'}`);
@@ -128,15 +135,19 @@ export class BillingJob {
     let failedCharge = false;
     if (out.charge) failedCharge = !(await this.charge(tenantId, out.charge, now));
 
-    if (out.planChangeDropped) await this.alert(tenantId, now, `plan_change_dropped|${day}`, billingAlert.planChangeDropped());
+    if (out.planChangeDropped) await this.alert(tenantId, now, `plan_change_dropped|${out.planChangeDropped}`, billingAlert.planChangeDropped());
 
     const n = out.notify;
     if (!n && !failedCharge) return;
-    const plan = n?.plan ?? { planCode: out.state.planCode, interval: out.state.interval, amountEgp: planPrice(out.state.planCode, out.state.interval) };
+    const plan = n?.plan ?? out.plan ?? { planCode: out.state.planCode, interval: out.state.interval, amountEgp: planPrice(out.state.planCode, out.state.interval) };
     if (failedCharge && out.action === 'charge') {
       // Day 0 of the grace period: tell the owner to update the payment method (with a fresh link when we can make one).
       const url = await this.tryLink(tenantId, plan);
       await this.notify(tenantId, now, `payment_failed|${day}`, billingMail.paymentFailed({ planCode: plan.planCode, checkoutUrl: url }), billingAlert.paymentFailed());
+    } else if (failedCharge && out.action === 'retry') {
+      // Spec 5.3: day 3 is retry + reminder.
+      const url = await this.tryLink(tenantId, plan);
+      await this.notify(tenantId, now, `retry_failed|${day}`, billingMail.paymentFailed({ planCode: plan.planCode, checkoutUrl: url }), billingAlert.paymentFailed());
     } else if (failedCharge && out.action === 'final_retry') {
       const url = await this.tryLink(tenantId, plan);
       await this.notify(tenantId, now, `last_day|${day}`, billingMail.lastDay({ planCode: plan.planCode, checkoutUrl: url }), billingAlert.lastDay());
@@ -180,7 +191,6 @@ export class BillingJob {
       return { action, state };
     }
 
-    const cur: Plan = { planCode: state.planCode, interval: state.interval, amountEgp: planPrice(state.planCode, state.interval) };
     const card = await this.store.activeCard(trx, tenantId);
     const autoCharge = !!card && state.autoRenew;
 
@@ -196,16 +206,19 @@ export class BillingJob {
     const claimed = await this.store.insertEvent(trx, { tenantId, type: 'dunning_action', providerEventId: `dunning:${tenantId}:${action}:${day}`, payload: { action, day } });
     if (!claimed) return null;
 
+    // The one place that decides what this renewal costs; links and token charges both use it.
+    const { plan, dropped } = await this.renewalPlan(trx, tenantId, state);
+
     if (action === 'suspend') {
       await this.subs.suspend(trx, tenantId, 'grace_expired');
       res.suspended++;
-      return { action, state, notify: { kind: 'suspended', needLink: true, plan: cur } };
+      return { action, state, planChangeDropped: dropped, notify: { kind: 'suspended', needLink: true, plan } };
     }
 
     if (action === 'reminder') {
       res.reminded++;
-      const out: Outcome = { action, state, notify: { kind: 'reminder', autoCharge, needLink: !autoCharge, plan: cur, periodEnd: state.currentPeriodEnd! } };
-      if (!autoCharge) out.link = await this.newPayment(trx, tenantId, cur);
+      const out: Outcome = { action, state, planChangeDropped: dropped, notify: { kind: 'reminder', autoCharge, needLink: !autoCharge, plan, periodEnd: state.currentPeriodEnd! } };
+      if (!autoCharge) out.link = await this.newPayment(trx, tenantId, plan);
       return out;
     }
 
@@ -214,31 +227,47 @@ export class BillingJob {
       // Wallet/InstaPay (or auto-renew off, or no card): nothing to charge by token.
       if (action === 'charge') {
         await this.subs.markRenewalFailed(trx, tenantId, now);
-        return { action, state, notify: { kind: 'failed', needLink: true, plan: cur } };
+        return { action, state, planChangeDropped: dropped, notify: { kind: 'failed', needLink: true, plan } };
       }
-      if (action === 'final_retry') return { action, state, notify: { kind: 'lastDay', needLink: true, plan: cur } };
-      return { action, state };
+      if (action === 'retry') return { action, state, planChangeDropped: dropped, notify: { kind: 'failed', needLink: true, plan } };
+      return { action, state, planChangeDropped: dropped, notify: { kind: 'lastDay', needLink: true, plan } };
     }
 
-    const plan = await this.renewalPlan(trx, tenantId, state, cur);
-    const paymentId = (await this.newPayment(trx, tenantId, plan.plan)).paymentId;
-    if (plan.dropped) await this.repo.addEvent(trx, tenantId, 'plan_change_dropped', { reason: 'over_limit' });
+    // Never charge twice for one period: an earlier token charge of unknown outcome blocks a new one until reconcile settles it.
+    if (await this.store.hasInFlightCharge(trx, tenantId, new Date(now.getTime() - RECONCILE_WINDOW_MS))) {
+      await this.store.insertEvent(trx, {
+        tenantId, type: 'admin_alert', providerEventId: `admin_alert:charge_in_flight:${tenantId}:${day}`,
+        payload: { reason: 'charge_in_flight', action, day },
+      });
+      return null;
+    }
+
+    const paymentId = (await this.newPayment(trx, tenantId, plan)).paymentId;
     if (action === 'charge') res.charged++;
     else res.retried++;
     return {
-      action, state, planChangeDropped: plan.dropped,
-      charge: { paymentId, amountEgp: plan.plan.amountEgp, cardToken: card!.token, planCode: plan.plan.planCode, interval: plan.plan.interval },
+      action, state, planChangeDropped: dropped, plan,
+      charge: { paymentId, amountEgp: plan.amountEgp, cardToken: card!.token, planCode: plan.planCode, interval: plan.interval },
     };
   }
 
-  /** The scheduled downgrade applies at renewal unless usage now exceeds the target plan. */
-  private async renewalPlan(trx: Trx, tenantId: string, state: SubState, cur: Plan): Promise<{ plan: Plan; dropped: boolean }> {
+  /**
+   * The renewal plan/interval and price, for token charges and for links alike: the scheduled downgrade
+   * applies unless usage now exceeds the target plan, in which case the current plan renews and
+   * `plan_change_dropped` is recorded once per period (`dropped` is the period key only when newly recorded).
+   */
+  private async renewalPlan(trx: Trx, tenantId: string, state: SubState): Promise<{ plan: Plan; dropped?: string }> {
+    const cur: Plan = { planCode: state.planCode, interval: state.interval, amountEgp: planPrice(state.planCode, state.interval) };
     const change = await this.repo.scheduledChange(trx, tenantId);
-    if (!change || (change.planCode === state.planCode && change.interval === state.interval)) return { plan: cur, dropped: false };
+    if (!change || (change.planCode === state.planCode && change.interval === state.interval)) return { plan: cur };
     const limits = PLANS[change.planCode];
     const u = await this.usage.count(trx, tenantId);
-    if ((limits.maxStudents !== null && u.students > limits.maxStudents) || u.assistants > limits.maxAssistants) return { plan: cur, dropped: true };
-    return { plan: { planCode: change.planCode, interval: change.interval, amountEgp: planPrice(change.planCode, change.interval) }, dropped: false };
+    if ((limits.maxStudents !== null && u.students > limits.maxStudents) || u.assistants > limits.maxAssistants) {
+      const period = state.currentPeriodEnd?.toISOString() ?? 'none';
+      const fresh = await this.store.insertEvent(trx, { tenantId, type: 'plan_change_dropped', providerEventId: `plan_change_dropped:${tenantId}:${period}`, payload: { reason: 'over_limit', period } });
+      return { plan: cur, dropped: fresh ? period : undefined };
+    }
+    return { plan: { planCode: change.planCode, interval: change.interval, amountEgp: planPrice(change.planCode, change.interval) } };
   }
 
   private async newPayment(trx: Trx, tenantId: string, plan: Plan): Promise<{ paymentId: string; plan: Plan }> {

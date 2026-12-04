@@ -62,7 +62,9 @@ export interface BillingStore {
   activeCard(trx: Trx, tenantId: string): Promise<{ token: string; last4: string } | null>;
   hasSuccessfulPayment(trx: Trx, tenantId: string): Promise<boolean>;
   /** Pending payments created in (after, before], oldest first. */
-  listPending(trx: Trx, q: { after: Date; before: Date; limit: number }): Promise<PaymentRow[]>;
+  listPending(trx: Trx, q: { after: Date; before: Date; limit: number; notCheckedSince: Date }): Promise<PaymentRow[]>;
+  /** A renewal payment created after `since` that is still pending with a `charge:` provider order (a token charge of unknown outcome). */
+  hasInFlightCharge(trx: Trx, tenantId: string, since: Date): Promise<boolean>;
   ownerEmail(trx: Trx, tenantId: string): Promise<string | null>;
   /** Returns the new event id, or null when providerEventId already exists (idempotency gate). */
   insertEvent(trx: Trx, e: { tenantId: string | null; type: string; providerEventId?: string; payload: object }): Promise<string | null>;
@@ -190,11 +192,27 @@ export class KyselyBillingStore implements BillingStore {
     return !!r;
   }
 
-  async listPending(trx: Trx, q: { after: Date; before: Date; limit: number }): Promise<PaymentRow[]> {
+  async hasInFlightCharge(trx: Trx, tenantId: string, since: Date): Promise<boolean> {
+    const r = await trx
+      .selectFrom('billing_payments')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('kind', '=', 'renewal')
+      .where('status', '=', 'pending')
+      .where('provider_order_id', 'like', 'charge:%')
+      .where('created_at', '>', since)
+      .limit(1)
+      .executeTakeFirst();
+    return !!r;
+  }
+
+  async listPending(trx: Trx, q: { after: Date; before: Date; limit: number; notCheckedSince: Date }): Promise<PaymentRow[]> {
     const rows = await trx
       .selectFrom('billing_payments')
       .selectAll()
       .where('status', '=', 'pending')
+      // Rows the gateway already answered "unknown" for within the last hour are skipped, so they cannot starve newer ones.
+      .where(sql<boolean>`not exists (select 1 from billing_events e where e.type = 'reconcile_checked' and e.payload->>'paymentId' = billing_payments.id::text and e.created_at > ${q.notCheckedSince})`)
       .where('created_at', '>', q.after)
       .where('created_at', '<', q.before)
       .orderBy('created_at', 'asc')
