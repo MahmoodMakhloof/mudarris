@@ -2,9 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { newId } from '../common/ids';
 import { lockTenantSeq } from '../sync/sync-writer';
-import { planPrice, type PlanCode } from './plans';
+import type { PlanCode } from './plans';
 import type { SubState } from './subscription-machine';
-import type { PlanChange, SubRecord, SubscriptionRepo, SummaryRow, Trx, UsageCounter } from './subscription.service';
+import type { PlanChange, SaveOpts, SubRecord, SubscriptionRepo, SummaryRow, Trx, UsageCounter } from './subscription.service';
 
 const SCHEDULE_TYPES = ['plan_change_scheduled', 'plan_change_cleared'];
 
@@ -31,14 +31,13 @@ export class KyselySubscriptionRepo implements SubscriptionRepo {
     };
   }
 
-  async save(trx: Trx, tenantId: string, s: SubState, periodStart?: Date): Promise<void> {
+  async save(trx: Trx, tenantId: string, s: SubState, opts: SaveOpts = {}): Promise<void> {
     await trx
       .updateTable('subscriptions')
       .set({
         status: s.status,
         plan_code: s.planCode,
         interval: s.interval,
-        price_egp: s.status === 'trial' ? '0.00' : planPrice(s.planCode, s.interval),
         trial_ends_at: s.trialEndsAt,
         current_period_end: s.currentPeriodEnd,
         past_due_since: s.pastDueSince,
@@ -48,7 +47,9 @@ export class KyselySubscriptionRepo implements SubscriptionRepo {
         payment_method: s.paymentMethod,
         cancelled_at: s.status === 'cancelled' ? sql<Date>`coalesce(cancelled_at, now())` : null,
         // Only a payment starts a new period; other changes keep the start.
-        ...(periodStart ? { current_period_start: periodStart } : {}),
+        ...(opts.periodStart ? { current_period_start: opts.periodStart } : {}),
+        // price_egp is a snapshot written only when a payment is applied.
+        ...(opts.priceEgp !== undefined ? { price_egp: opts.priceEgp } : {}),
       })
       .where('tenant_id', '=', tenantId)
       .execute();

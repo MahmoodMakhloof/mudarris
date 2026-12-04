@@ -1,6 +1,6 @@
 import type { Transaction } from 'kysely';
 import type { DB } from '../db/schema';
-import { SubscriptionService, type SubscriptionRepo, type SubRecord, type UsageCounter, type SummaryRow } from './subscription.service';
+import { SubscriptionService, type SaveOpts, type SubscriptionRepo, type SubRecord, type UsageCounter, type SummaryRow } from './subscription.service';
 import { addMonthsCairo, type SubState } from './subscription-machine';
 
 const T = '11111111-1111-4111-8111-111111111111';
@@ -23,7 +23,11 @@ class MemRepo implements SubscriptionRepo {
     };
   }
   async load() { return this.rec; }
-  async save(_t: unknown, _tenant: string, state: SubState) { this.rec = { id: 'sub1', state }; }
+  price = '0.00';
+  async save(_t: unknown, _tenant: string, state: SubState, opts: SaveOpts = {}) {
+    this.rec = { id: 'sub1', state };
+    if (opts.priceEgp !== undefined) this.price = opts.priceEgp;
+  }
   async setTenantStatus(_t: unknown, _tenant: string, status: string) { this.tenantStatus = status; }
   async writeSummary(_t: unknown, _tenant: string, row: SummaryRow) { this.summary = row; }
   async addEvent(_t: unknown, _tenant: string, type: string, payload: Record<string, unknown>) { this.events.push({ type, payload }); }
@@ -57,13 +61,14 @@ describe('SubscriptionService', () => {
   });
 
   it('suspend and restore', async () => {
-    const repo = new MemRepo({ status: 'past_due', pastDueSince: NOW, currentPeriodEnd: new Date('2026-12-01T00:00:00Z') });
+    const repo = new MemRepo({ status: 'past_due', pastDueSince: new Date('2026-12-01T00:00:00Z'), currentPeriodEnd: new Date('2026-11-30T00:00:00Z') });
     await svc(repo).suspend(trx, T, 'dunning');
     expect(repo.tenantStatus).toBe('suspended');
+    expect(repo.rec!.state.pastDueSince).toEqual(new Date('2026-12-01T00:00:00Z'));
     expect(repo.events.at(-1)).toMatchObject({ type: 'suspended', payload: { reason: 'dunning' } });
     await svc(repo).restore(trx, T);
     expect(repo.rec!.state.status).toBe('past_due');
-    expect(repo.rec!.state.pastDueSince).toEqual(NOW);
+    expect(repo.rec!.state.pastDueSince).toEqual(NOW); // fresh grace, not the old 2026-12-01
   });
 
   it('restore returns to active while the period is still running', async () => {
@@ -129,6 +134,47 @@ describe('SubscriptionService', () => {
     const t = new MemRepo();
     await svc(t).applyCredit(trx, T, 2);
     expect(t.rec!.state.creditMonths).toBe(2);
+  });
+
+  it('suspending an unpaid trial keeps price 0.00; only a payment writes the price snapshot', async () => {
+    const repo = new MemRepo();
+    await svc(repo).suspend(trx, T, 'trial_expired');
+    expect(repo.price).toBe('0.00');
+    const priced = new SubscriptionService(repo, usage(1), () => NOW, () => '123.00');
+    await priced.applyPayment(trx, T, { planCode: 'pro', interval: 'month', paidAt: NOW });
+    expect(repo.price).toBe('123.00');
+    // list price changes later: other writes keep the snapshot
+    await new SubscriptionService(repo, usage(1), () => NOW, () => '999.00').setAutoRenew(trx, T, false);
+    await svc(repo).suspend(trx, T, 'x');
+    expect(repo.price).toBe('123.00');
+  });
+
+  it('a late renewal failure for an already-renewed period is a no-op', async () => {
+    const repo = new MemRepo({ status: 'active', currentPeriodEnd: new Date('2027-01-04T10:00:00Z') });
+    const before = repo.events.length;
+    const s = await svc(repo).markRenewalFailed(trx, T, NOW);
+    expect(s.status).toBe('active');
+    expect(repo.rec!.state.pastDueSince).toBeNull();
+    expect(repo.events.length).toBe(before);
+    expect(repo.tenantStatus).toBe('');
+  });
+
+  it('markRenewalFailed on a suspended subscription writes nothing', async () => {
+    const repo = new MemRepo({ status: 'suspended' });
+    await svc(repo).markRenewalFailed(trx, T, NOW);
+    expect(repo.events).toHaveLength(0);
+  });
+
+  it('status guards', async () => {
+    const cancelled = new MemRepo({ status: 'cancelled' });
+    expect((await svc(cancelled).suspend(trx, T, 'x')).status).toBe('cancelled');
+    await expect(svc(cancelled).applyCredit(trx, T, 1)).rejects.toMatchObject({ status: 409 });
+    await expect(svc(new MemRepo()).cancelAtPeriodEnd(trx, T)).rejects.toMatchObject({ status: 409 });
+    const a = new MemRepo({ status: 'active', currentPeriodEnd: new Date('2027-01-01T00:00:00Z') });
+    await svc(a).resume(trx, T);
+    expect(a.events).toHaveLength(0);
+    expect((await svc(a).restore(trx, T)).status).toBe('active');
+    expect(a.events).toHaveLength(0);
   });
 
   it('getForTenant throws not found without a subscription', async () => {

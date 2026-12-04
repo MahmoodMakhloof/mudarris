@@ -3,12 +3,14 @@ import type { Transaction } from 'kysely';
 import { apiError } from '../common/api-error';
 import type { DB } from '../db/schema';
 import type { PayMethod } from './payment-gateway';
-import { PLANS, type BillingInterval, type PlanCode } from './plans';
+import { PLANS, planPrice, type BillingInterval, type PlanCode } from './plans';
 import { addMonthsCairo, onPaymentSuccess, onRenewalFailure, type SubState } from './subscription-machine';
 
 export type Trx = Transaction<DB>;
 
 export interface SubRecord { id: string; state: SubState }
+
+export interface SaveOpts { periodStart?: Date; priceEgp?: string }
 
 export interface PlanChange { planCode: PlanCode; interval: BillingInterval }
 
@@ -32,7 +34,8 @@ export interface UsageCounter {
 /** Persistence port. The Kysely implementation lives in subscription.repo.ts. */
 export interface SubscriptionRepo {
   load(trx: Trx, tenantId: string): Promise<SubRecord | null>;
-  save(trx: Trx, tenantId: string, state: SubState, periodStart?: Date): Promise<void>;
+  /** price_egp (snapshot) and current_period_start are written only when given (a payment); otherwise kept. */
+  save(trx: Trx, tenantId: string, state: SubState, opts?: SaveOpts): Promise<void>;
   setTenantStatus(trx: Trx, tenantId: string, status: SubState['status']): Promise<void>;
   writeSummary(trx: Trx, tenantId: string, row: SummaryRow): Promise<void>;
   addEvent(trx: Trx, tenantId: string, type: string, payload: Record<string, unknown>): Promise<void>;
@@ -57,6 +60,7 @@ export class SubscriptionService {
     private readonly repo: SubscriptionRepo,
     private readonly usage: UsageCounter,
     private readonly now: () => Date = () => new Date(),
+    private readonly price: (plan: PlanCode, interval: BillingInterval) => string = planPrice,
   ) {}
 
   async getForTenant(trx: Trx, tenantId: string): Promise<SubState> {
@@ -74,19 +78,23 @@ export class SubscriptionService {
     if (await this.repo.scheduledChange(trx, tenantId)) await this.repo.addEvent(trx, tenantId, 'plan_change_cleared', {});
     await this.commit(trx, tenantId, next, 'payment_applied', {
       planCode: p.planCode, interval: p.interval, paidAt: p.paidAt.toISOString(), from: rec.state.status,
-    }, p.paidAt);
+    }, { periodStart: p.paidAt, priceEgp: this.price(p.planCode, p.interval) });
     return next;
   }
 
   async markRenewalFailed(trx: Trx, tenantId: string, now: Date): Promise<SubState> {
     const rec = await this.mustLoad(trx, tenantId);
+    // A late failure for an already-renewed period must not downgrade it.
+    if (rec.state.currentPeriodEnd && rec.state.currentPeriodEnd.getTime() > now.getTime()) return rec.state;
     const next = onRenewalFailure(rec.state, now);
+    if (next === rec.state || (next.status === rec.state.status && next.pastDueSince === rec.state.pastDueSince)) return rec.state;
     await this.commit(trx, tenantId, next, 'renewal_failed', { at: now.toISOString() });
     return next;
   }
 
   async suspend(trx: Trx, tenantId: string, reason: string): Promise<SubState> {
     const rec = await this.mustLoad(trx, tenantId);
+    if (rec.state.status === 'cancelled' || rec.state.status === 'suspended') return rec.state;
     const next: SubState = { ...rec.state, status: 'suspended' };
     await this.commit(trx, tenantId, next, 'suspended', { reason });
     return next;
@@ -96,6 +104,7 @@ export class SubscriptionService {
   async restore(trx: Trx, tenantId: string): Promise<SubState> {
     const rec = await this.mustLoad(trx, tenantId);
     const s = rec.state;
+    if (s.status !== 'suspended') return s;
     const now = this.now();
     let next: SubState;
     if (s.currentPeriodEnd && s.currentPeriodEnd > now) next = { ...s, status: 'active', pastDueSince: null };
@@ -114,6 +123,7 @@ export class SubscriptionService {
 
   async cancelAtPeriodEnd(trx: Trx, tenantId: string): Promise<SubState> {
     const rec = await this.mustLoad(trx, tenantId);
+    if (rec.state.status !== 'active') throw apiError(409, 'cancel_not_allowed');
     const next = { ...rec.state, cancelAtPeriodEnd: true };
     await this.commit(trx, tenantId, next, 'cancel_scheduled', {});
     return next;
@@ -121,6 +131,7 @@ export class SubscriptionService {
 
   async resume(trx: Trx, tenantId: string): Promise<SubState> {
     const rec = await this.mustLoad(trx, tenantId);
+    if (!rec.state.cancelAtPeriodEnd) return rec.state;
     const next = { ...rec.state, cancelAtPeriodEnd: false };
     await this.commit(trx, tenantId, next, 'resumed', {});
     return next;
@@ -149,6 +160,7 @@ export class SubscriptionService {
     if (!Number.isInteger(months) || months <= 0) throw new Error('credit months must be a positive integer');
     const rec = await this.mustLoad(trx, tenantId);
     const s = rec.state;
+    if (s.status === 'cancelled') throw apiError(409, 'subscription_cancelled');
     const next: SubState =
       s.status === 'active' && s.currentPeriodEnd
         ? { ...s, currentPeriodEnd: addMonthsCairo(s.currentPeriodEnd, months) }
@@ -163,8 +175,8 @@ export class SubscriptionService {
     return rec;
   }
 
-  private async commit(trx: Trx, tenantId: string, next: SubState, type: string, payload: Record<string, unknown>, periodStart?: Date): Promise<void> {
-    await this.repo.save(trx, tenantId, next, periodStart);
+  private async commit(trx: Trx, tenantId: string, next: SubState, type: string, payload: Record<string, unknown>, opts?: SaveOpts): Promise<void> {
+    await this.repo.save(trx, tenantId, next, opts);
     await this.repo.setTenantStatus(trx, tenantId, next.status);
     const u = await this.usage.count(trx, tenantId);
     const plan = PLANS[next.planCode];
