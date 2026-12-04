@@ -66,15 +66,15 @@ export class WebhookService {
    * The success/failure application path, shared with the billing job (token charges and reconcile):
    * idempotent per provider txn id, amount-checked, hooks run after commit. `at` overrides the clock.
    */
-  async applyTransaction(w: ParsedTransactionWebhook, at?: Date): Promise<WebhookResult> {
-    const out = await this.onTransaction(w, at ?? this.now());
+  async applyTransaction(w: ParsedTransactionWebhook, at?: Date, record?: (trx: Trx) => Promise<void>): Promise<WebhookResult> {
+    const out = await this.onTransaction(w, at ?? this.now(), record);
     if (out.succeeded) await this.hooks.run(out.succeeded);
     return out.result;
   }
 
   // ---------------------------------------------------------------- transaction callbacks
 
-  private async onTransaction(w: ParsedTransactionWebhook, at: Date): Promise<{ result: WebhookResult; succeeded?: PaymentSucceededEvent }> {
+  private async onTransaction(w: ParsedTransactionWebhook, at: Date, record?: (trx: Trx) => Promise<void>): Promise<{ result: WebhookResult; succeeded?: PaymentSucceededEvent }> {
     const known = isUuid(w.paymentId) ? await this.store.platform((trx) => this.store.findPayment(trx, w.paymentId, false)) : null;
     if (!known) {
       await this.store.platform((trx) =>
@@ -86,6 +86,15 @@ export class WebhookService {
     const tenantId = known.tenantId;
 
     return await this.store.forTenant(tenantId, async (trx) => {
+      const out = await this.settle(trx, w, at, known, tenantId);
+      // `record` (admin audit) commits or rolls back with the money change, and only when something was applied.
+      if (record && out.result.status === 'processed') await record(trx);
+      return out;
+    });
+  }
+
+  private async settle(trx: Trx, w: ParsedTransactionWebhook, at: Date, known: PaymentRow, tenantId: string): Promise<{ result: WebhookResult; succeeded?: PaymentSucceededEvent }> {
+    {
       const p = (await this.store.findPayment(trx, known.id, true))!;
       const gate = await this.store.insertEvent(trx, {
         tenantId,
@@ -119,7 +128,7 @@ export class WebhookService {
       if (w.cardToken) await this.storeCard(trx, p, w.cardToken);
       else await this.attachPendingCard(trx, p, w.providerOrderId);
       return { result: { status: 'processed' }, succeeded: { tenantId, paymentId: p.id, kind: p.kind, planCode: p.planCode, amountEgp: p.amountEgp } };
-    });
+    }
   }
 
   // ---------------------------------------------------------------- saved-card (token) callbacks

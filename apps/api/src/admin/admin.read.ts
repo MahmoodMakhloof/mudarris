@@ -2,7 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Kysely, sql } from 'kysely';
 import { KYSELY } from '../db/kysely';
 import type { DB } from '../db/schema';
-import type { MrrSub } from '../billing/mrr';
+import { monthlyPiasters, type MrrSub } from '../billing/mrr';
+import { PLANS } from '../billing/plans';
 import { withPlatform } from '../tenancy/with-platform';
 import type { FunnelRow, MrrEvent } from './admin-metrics.service';
 
@@ -24,6 +25,34 @@ export interface AdminReadRepo {
   listPayments(q: { status?: string; tenantId?: string; limit: number }): Promise<unknown[]>;
 }
 
+export interface TenantListDbRow {
+  id: string; slug: string | null; display_name: string; status: string; created_at: Date;
+  plan_code: 'basic' | 'pro' | 'center' | null; interval: 'month' | 'year' | null; price_egp: string | null; sub_status: string | null;
+  trial_ends_at: Date | null; current_period_end: Date | null; credit_months: number | null;
+  active_students: string | number; assistants: string | number; flagged_students: string | number; last_activity_at: Date | null;
+}
+
+/**
+ * List row mapping. mrrContributionPiasters: the subscription's price snapshot normalised exactly like mrrPiasters
+ * (active only, annual / 12 half-up), as a string. overLimit: any active student flagged (`over_limit_at`) or usage
+ * above the plan's limits (center students are unlimited). lastActivityAt: latest `sync_commands.received_at` for
+ * the tenant (every applied or rejected client command; sync_changes has no timestamp, and this is indexed by
+ * (tenant_id, received_at)), null if the tenant never synced.
+ */
+export function mapTenantListRow(r: TenantListDbRow) {
+  const students = Number(r.active_students);
+  const assistants = Number(r.assistants);
+  const plan = r.plan_code ? PLANS[r.plan_code] : null;
+  const overLimit = Number(r.flagged_students) > 0 || (!!plan && ((plan.maxStudents !== null && students > plan.maxStudents) || assistants > plan.maxAssistants));
+  const mrr = r.plan_code && r.interval && r.price_egp && r.sub_status === 'active' ? monthlyPiasters(r.price_egp, r.interval) : 0n;
+  return {
+    id: r.id, slug: r.slug, name: r.display_name, status: r.status, createdAt: r.created_at.toISOString(),
+    planCode: r.plan_code, interval: r.interval, priceEgp: r.price_egp, trialEndsAt: iso(r.trial_ends_at),
+    currentPeriodEnd: iso(r.current_period_end), creditMonths: r.credit_months,
+    activeStudents: students, assistants, mrrContributionPiasters: mrr.toString(), overLimit, lastActivityAt: iso(r.last_activity_at),
+  };
+}
+
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
@@ -36,7 +65,15 @@ export class KyselyAdminReadRepo implements AdminReadRepo {
       let query = trx
         .selectFrom('tenants as t')
         .leftJoin('subscriptions as s', 's.tenant_id', 't.id')
-        .select(['t.id', 't.slug', 't.display_name', 't.status', 't.created_at', 's.plan_code', 's.interval', 's.price_egp', 's.trial_ends_at', 's.current_period_end', 's.credit_months'])
+        .select((eb) => [
+          't.id', 't.slug', 't.display_name', 't.status', 't.created_at', 's.plan_code', 's.interval', 's.price_egp', 's.status as sub_status',
+          's.trial_ends_at', 's.current_period_end', 's.credit_months',
+          // One query: correlated subselects over the page's rows (indexed by tenant_id), no per-tenant round trips.
+          eb.selectFrom('students as st').select(sql<string>`count(*)`.as('n')).whereRef('st.tenant_id', '=', 't.id').where('st.status', '=', 'active').where('st.deleted_at', 'is', null).as('active_students'),
+          eb.selectFrom('students as st').select(sql<string>`count(*)`.as('n')).whereRef('st.tenant_id', '=', 't.id').where('st.status', '=', 'active').where('st.deleted_at', 'is', null).where('st.over_limit_at', 'is not', null).as('flagged_students'),
+          eb.selectFrom('memberships as m').select(sql<string>`count(*)`.as('n')).whereRef('m.tenant_id', '=', 't.id').where('m.status', '=', 'active').where('m.role', 'in', ['assistant', 'supervisor', 'cashier']).as('assistants'),
+          eb.selectFrom('sync_commands as c').select(sql<Date | null>`max(c.received_at)`.as('m')).whereRef('c.tenant_id', '=', 't.id').as('last_activity_at'),
+        ])
         .orderBy('t.created_at', 'desc')
         .orderBy('t.id')
         .limit(q.limit)
@@ -48,11 +85,7 @@ export class KyselyAdminReadRepo implements AdminReadRepo {
         query = query.where((eb) => eb.or([eb('t.display_name', 'ilike', like), eb('t.slug', 'ilike', like), eb(sql<string>`t.id::text`, '=', q.q!.toLowerCase())]));
       }
       const rows = await query.execute();
-      return rows.map((r) => ({
-        id: r.id, slug: r.slug, name: r.display_name, status: r.status, createdAt: r.created_at.toISOString(),
-        planCode: r.plan_code, interval: r.interval, priceEgp: r.price_egp, trialEndsAt: iso(r.trial_ends_at),
-        currentPeriodEnd: iso(r.current_period_end), creditMonths: r.credit_months,
-      }));
+      return rows.map((r) => mapTenantListRow(r as unknown as TenantListDbRow));
     });
   }
 

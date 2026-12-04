@@ -36,7 +36,9 @@ describe('admin API', () => {
   it('lists tenants, shows a detail without secrets, and filters', async () => {
     const t = await signup();
     const list = await request(app.getHttpServer()).get('/admin/tenants').query({ state: 'trial', plan: 'pro' }).set(auth).expect(200);
-    expect(list.body.tenants.some((x: { id: string }) => x.id === t)).toBe(true);
+    const row = list.body.tenants.find((x: { id: string }) => x.id === t);
+    expect(row).toMatchObject({ activeStudents: 0, assistants: 0, mrrContributionPiasters: '0', overLimit: false });
+    expect(row).toHaveProperty('lastActivityAt');
     const d = await request(app.getHttpServer()).get(`/admin/tenants/${t}`).set(auth).expect(200);
     expect(d.body.subscription.status).toBe('trial');
     expect(JSON.stringify(d.body)).not.toMatch(/provider_token|fingerprint|raw/);
@@ -45,12 +47,14 @@ describe('admin API', () => {
 
   it('extend-trial, grant-months, suspend and restore write audit rows with the reason', async () => {
     const t = await signup();
-    await request(app.getHttpServer()).post(`/admin/tenants/${t}/extend-trial`).set(auth).send({ days: 0 }).expect(400);
+    await request(app.getHttpServer()).post(`/admin/tenants/${t}/extend-trial`).set(auth).send({ days: 0, reason: 'x' }).expect(400);
+    await request(app.getHttpServer()).post(`/admin/tenants/${t}/extend-trial`).set(auth).send({ days: 3 }).expect(400);
+    await request(app.getHttpServer()).post(`/admin/tenants/${t}/suspend`).set(auth).send({}).expect(400);
     await request(app.getHttpServer()).post(`/admin/tenants/${t}/extend-trial`).set(auth).send({ days: 7, reason: 'promo' }).expect(200);
     await request(app.getHttpServer()).post(`/admin/tenants/${t}/grant-months`).set(auth).send({ months: 1 }).expect(400);
     await request(app.getHttpServer()).post(`/admin/tenants/${t}/grant-months`).set(auth).send({ months: 1, reason: 'beta' }).expect(200);
     await request(app.getHttpServer()).post(`/admin/tenants/${t}/suspend`).set(auth).send({ reason: 'abuse' }).expect(200);
-    await request(app.getHttpServer()).post(`/admin/tenants/${t}/restore`).set(auth).send({}).expect(200);
+    await request(app.getHttpServer()).post(`/admin/tenants/${t}/restore`).set(auth).send({ reason: 'resolved' }).expect(200);
     const { rows } = await db.owner.query(`select action, data->>'reason' as reason, actor_type from audit_log where tenant_id = $1 and action like 'admin.%' order by at`, [t]);
     expect(rows.map((r) => r.action)).toEqual(['admin.trial_extended', 'admin.months_granted', 'admin.tenant_suspended', 'admin.tenant_restored']);
     expect(rows[0]).toMatchObject({ reason: 'promo', actor_type: 'admin' });
@@ -75,12 +79,12 @@ describe('admin API', () => {
       return id;
     };
     const done = await mk('failed', null);
-    expect((await request(app.getHttpServer()).post(`/admin/billing/payments/${done}/reconcile`).set(auth).send({}).expect(200)).body.outcome).toBe('noop');
+    expect((await request(app.getHttpServer()).post(`/admin/billing/payments/${done}/reconcile`).set(auth).send({ reason: 'check' }).expect(200)).body.outcome).toBe('noop');
     const stuck = await mk('pending', 'charge:x');
     await request(app.getHttpServer()).post(`/admin/billing/payments/${stuck}/reconcile`).set(auth).send({ resolution: 'success' }).expect(400);
     const r = await request(app.getHttpServer()).post(`/admin/billing/payments/${stuck}/reconcile`).set(auth).send({ resolution: 'success', reason: 'bank statement' }).expect(200);
     expect(r.body).toMatchObject({ outcome: 'applied', paymentStatus: 'success' });
-    expect((await request(app.getHttpServer()).post(`/admin/billing/payments/${stuck}/reconcile`).set(auth).send({}).expect(200)).body.outcome).toBe('noop');
+    expect((await request(app.getHttpServer()).post(`/admin/billing/payments/${stuck}/reconcile`).set(auth).send({ reason: 'check' }).expect(200)).body.outcome).toBe('noop');
     const s = await db.owner.query('select status from subscriptions where tenant_id = $1', [t]);
     expect(s.rows[0].status).toBe('active');
   });

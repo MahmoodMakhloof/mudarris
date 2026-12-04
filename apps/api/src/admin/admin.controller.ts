@@ -11,7 +11,6 @@ import { ADMIN_READ_REPO, type AdminReadRepo } from './admin.read';
 import { AdminService } from './admin.service';
 
 const reason = z.string().trim().min(1).max(500);
-const optReason = z.string().trim().max(500).optional().transform((v) => v || null);
 const dateParam = z.string().refine((v) => !Number.isNaN(Date.parse(v)), 'must be a date').transform((v) => new Date(v));
 const page = (max: number, def: number) => z.coerce.number().int().min(1).max(max).default(def);
 
@@ -31,12 +30,11 @@ const paymentsQuery = z.object({
   limit: page(500, 100),
 }).strict();
 
-const reasonOnly = z.object({ reason: optReason }).strict();
-const extendBody = z.object({ days: z.number().int().min(1).max(90), reason: optReason }).strict();
+const reasonOnly = z.object({ reason }).strict();
+const extendBody = z.object({ days: z.number().int().min(1).max(90), reason }).strict();
 const grantBody = z.object({ months: z.number().int().min(1).max(24), reason }).strict();
 const resolveBody = z.object({ decision: z.enum(['grant', 'reject']), reason }).strict();
-const reconcileBody = z.object({ resolution: z.enum(['failed', 'success']).optional(), reason: z.string().trim().min(1).max(500).optional() }).strict()
-  .refine((b) => !b.resolution || !!b.reason, { message: 'reason: required with resolution' });
+const reconcileBody = z.object({ resolution: z.enum(['failed', 'success']).optional(), reason }).strict();
 
 /**
  * Platform admin API (no web UI yet). `@Public()` only skips the staff JWT/permission guards; AdminGuard then
@@ -70,13 +68,13 @@ export class AdminController {
   @Post('tenants/:id/suspend')
   @HttpCode(200)
   suspend(@Param('id') id: string, @Body() body: unknown) {
-    return this.admin.suspend(id, parseBody(reasonOnly, body ?? {}).reason);
+    return this.admin.suspend(id, parseBody(reasonOnly, body).reason);
   }
 
   @Post('tenants/:id/restore')
   @HttpCode(200)
   restore(@Param('id') id: string, @Body() body: unknown) {
-    return this.admin.restore(id, parseBody(reasonOnly, body ?? {}).reason);
+    return this.admin.restore(id, parseBody(reasonOnly, body).reason);
   }
 
   @Post('tenants/:id/extend-trial')
@@ -123,6 +121,6 @@ export class AdminController {
   @Post('billing/payments/:id/reconcile')
   @HttpCode(200)
   reconcile(@Param('id') id: string, @Body() body: unknown) {
-    return this.admin.reconcile(id, parseBody(reconcileBody, body ?? {}));
+    return this.admin.reconcile(id, parseBody(reconcileBody, body));
   }
 }

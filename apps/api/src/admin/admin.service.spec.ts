@@ -60,7 +60,7 @@ describe('grant-months', () => {
 describe('extend-trial', () => {
   it('rejects 0, negative, fractional and absurd days', async () => {
     const { svc } = setup();
-    for (const d of [0, -3, 1.5, 91]) await expect(svc.extendTrial(T, d, null)).rejects.toMatchObject({ response: { code: 'validation_failed' } });
+    for (const d of [0, -3, 1.5, 91]) await expect(svc.extendTrial(T, d, 'r')).rejects.toMatchObject({ response: { code: 'validation_failed' } });
   });
   it('a tenant in trial gets the end moved by N Cairo days and an audit row', async () => {
     const { svc, repo, audited } = setup({ status: 'trial', trialEndsAt: new Date('2026-12-10T22:00:00Z') });
@@ -71,7 +71,7 @@ describe('extend-trial', () => {
   });
   it('suspended after trial expiry (never paid) goes back to trial ending at the end of the Cairo day N days from today', async () => {
     const { svc, repo } = setup({ status: 'suspended', trialEndsAt: new Date('2026-11-30T22:00:00Z'), currentPeriodEnd: null });
-    const out = await svc.extendTrial(T, 14, null);
+    const out = await svc.extendTrial(T, 14, 'r');
     expect(repo.rec.state.status).toBe('trial');
     expect(out.trialEndsAt).toBe('2026-12-18T22:00:00.000Z'); // end of 2026-12-18 in Cairo (UTC+2)
   });
@@ -83,7 +83,7 @@ describe('extend-trial', () => {
       { status: 'suspended' as const, currentPeriodEnd: new Date('2026-12-01T00:00:00Z') },
     ]) {
       const { svc, audited } = setup(state);
-      await expect(svc.extendTrial(T, 5, null)).rejects.toMatchObject({ response: { code: 'extend_trial_not_allowed' } });
+      await expect(svc.extendTrial(T, 5, 'r')).rejects.toMatchObject({ response: { code: 'extend_trial_not_allowed' } });
       expect(audited).toHaveLength(0);
     }
   });
@@ -123,12 +123,12 @@ describe('resolve referral', () => {
 describe('reconcile', () => {
   it('a payment that is not pending is a no-op: no gateway call, no audit', async () => {
     const { svc, gw, audited } = setup({}, { status: 'success' });
-    expect(await svc.reconcile(P, {})).toEqual({ outcome: 'noop', paymentStatus: 'success' });
+    expect(await svc.reconcile(P, { reason: 'check' })).toEqual({ outcome: 'noop', paymentStatus: 'success' });
     expect(gw.calls.filter((c) => c.method === 'queryPayment')).toHaveLength(0);
     expect(audited).toHaveLength(0);
   });
   it('unknown payment id is 404', async () => {
-    await expect(setup().svc.reconcile('44444444-4444-4444-8444-444444444444', {})).rejects.toMatchObject({ response: { code: 'payment_not_found' } });
+    await expect(setup().svc.reconcile('44444444-4444-4444-8444-444444444444', { reason: 'check' })).rejects.toMatchObject({ response: { code: 'payment_not_found' } });
   });
   it('gateway knows the payment: its answer is applied (success activates), the explicit resolution is ignored', async () => {
     const { svc, gw, store, repo, audited } = setup();
@@ -141,12 +141,23 @@ describe('reconcile', () => {
   });
   it('gateway unknown and no resolution: reports unknown, writes nothing', async () => {
     const { svc, store, audited } = setup();
-    expect(await svc.reconcile(P, {})).toEqual({ outcome: 'unknown', paymentStatus: 'pending' });
+    expect(await svc.reconcile(P, { reason: 'check' })).toEqual({ outcome: 'unknown', paymentStatus: 'pending' });
     expect(store.payments.get(P)!.status).toBe('pending');
     expect(audited).toHaveLength(0);
   });
-  it('a resolution requires a reason', async () => {
-    await expect(setup().svc.reconcile(P, { resolution: 'success' })).rejects.toMatchObject({ response: { code: 'validation_failed' } });
+  it('reason is required on every path: gateway, noop, unknown and explicit resolution', async () => {
+    for (const mk of [setup(), setup({}, { status: 'success' })]) {
+      for (const reason of [undefined, '', '   ', 'x'.repeat(501)]) {
+        await expect(mk.svc.reconcile(P, { reason } as never)).rejects.toMatchObject({ response: { code: 'validation_failed' } });
+        await expect(mk.svc.reconcile(P, { resolution: 'success', reason } as never)).rejects.toMatchObject({ response: { code: 'validation_failed' } });
+      }
+      expect(mk.audited).toHaveLength(0);
+    }
+  });
+  it('the audit row is written inside the money transaction: an audit failure fails the call (nothing audited separately)', async () => {
+    const s = setup();
+    (s.svc as unknown as { audit: { record: () => Promise<void> } }).audit = { record: async () => { throw new Error('audit down'); } };
+    await expect(s.svc.reconcile(P, { resolution: 'success', reason: 'r' })).rejects.toThrow('audit down');
   });
   it('stuck charge: resolution=failed marks it failed and starts dunning on an expired renewal', async () => {
     const { svc, store, repo, audited } = setup({ status: 'active', currentPeriodEnd: new Date('2026-12-01T10:00:00Z') }, { kind: 'renewal', orderId: `charge:${P}` });
@@ -170,9 +181,21 @@ describe('reconcile', () => {
     expect(fired).toHaveLength(1);
   });
   it('concurrent double success resolution still activates once (idempotency gate)', async () => {
-    const { svc, repo, fired } = setup({}, { orderId: null });
+    const { svc, repo, fired, audited } = setup({}, { orderId: null });
     await Promise.all([svc.reconcile(P, { resolution: 'success', reason: 'a' }), svc.reconcile(P, { resolution: 'success', reason: 'b' })]);
     expect(repo.rec.state.status).toBe('active');
     expect(fired).toHaveLength(1);
+    expect(audited).toHaveLength(1); // the duplicate loser writes no audit row
+  });
+});
+
+describe('reason is mandatory on suspend, restore, extend-trial', () => {
+  it.each([undefined, '', '  ', 'x'.repeat(501)])('rejects reason %j with 400 and writes nothing', async (reason) => {
+    const { svc, audited, repo } = setup({ status: 'active', currentPeriodEnd: new Date('2027-01-01T00:00:00Z') });
+    await expect(svc.suspend(T, reason as never)).rejects.toMatchObject({ response: { code: 'validation_failed' } });
+    await expect(svc.restore(T, reason as never)).rejects.toMatchObject({ response: { code: 'validation_failed' } });
+    await expect(svc.extendTrial(T, 3, reason as never)).rejects.toMatchObject({ response: { code: 'validation_failed' } });
+    expect(audited).toHaveLength(0);
+    expect(repo.rec.state.status).toBe('active');
   });
 });

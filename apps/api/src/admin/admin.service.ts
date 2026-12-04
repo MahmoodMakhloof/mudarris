@@ -19,6 +19,12 @@ export interface ReconcileOutcome {
   webhook?: 'processed' | 'duplicate' | 'rejected';
 }
 
+function mustHaveReason(reason: unknown): string {
+  if (typeof reason !== 'string' || reason.trim() === '') throw apiError(400, 'validation_failed', 'reason: required');
+  if (reason.trim().length > 500) throw apiError(400, 'validation_failed', 'reason: at most 500 characters');
+  return reason.trim();
+}
+
 function mustBeTenantId(id: string): string {
   if (!isUuid(id)) throw apiError(404, 'tenant_not_found');
   return id;
@@ -40,7 +46,8 @@ export class AdminService {
     private readonly audit: AuditService,
   ) {}
 
-  async suspend(tenantId: string, reason: string | null) {
+  async suspend(tenantId: string, reason: string) {
+    reason = mustHaveReason(reason);
     mustBeTenantId(tenantId);
     return this.store.forTenant(tenantId, async (trx) => {
       const before = await this.subs.getForTenant(trx, tenantId);
@@ -52,7 +59,8 @@ export class AdminService {
     });
   }
 
-  async restore(tenantId: string, reason: string | null) {
+  async restore(tenantId: string, reason: string) {
+    reason = mustHaveReason(reason);
     mustBeTenantId(tenantId);
     return this.store.forTenant(tenantId, async (trx) => {
       const before = await this.subs.getForTenant(trx, tenantId);
@@ -65,8 +73,9 @@ export class AdminService {
   }
 
   /** Rule: see SubscriptionService.extendTrial (trial, or suspended-after-expiry back to trial; anything else 409). `days` is 1..90. */
-  async extendTrial(tenantId: string, days: number, reason: string | null) {
+  async extendTrial(tenantId: string, days: number, reason: string) {
     mustBeTenantId(tenantId);
+    reason = mustHaveReason(reason);
     if (!Number.isInteger(days) || days < 1 || days > 90) throw apiError(400, 'validation_failed', 'days: must be an integer from 1 to 90');
     return this.store.forTenant(tenantId, async (trx) => {
       const before = await this.subs.getForTenant(trx, tenantId);
@@ -82,30 +91,30 @@ export class AdminService {
   /** Free months: extends an active period, otherwise banks them for the next activation (SubscriptionService.applyCredit). Reason is mandatory. */
   async grantMonths(tenantId: string, months: number, reason: string) {
     mustBeTenantId(tenantId);
-    if (typeof reason !== 'string' || reason.trim() === '') throw apiError(400, 'validation_failed', 'reason: required');
+    reason = mustHaveReason(reason);
     if (!Number.isInteger(months) || months < 1 || months > 24) throw apiError(400, 'validation_failed', 'months: must be an integer from 1 to 24');
     return this.store.forTenant(tenantId, async (trx) => {
       const after = await this.subs.applyCredit(trx, tenantId, months);
-      await this.audit.record(trx, { tenantId, actorType: 'admin', actorId: null, action: 'admin.months_granted', entity: 'tenant', entityId: tenantId, data: { reason: reason.trim(), months } });
+      await this.audit.record(trx, { tenantId, actorType: 'admin', actorId: null, action: 'admin.months_granted', entity: 'tenant', entityId: tenantId, data: { reason, months } });
       return { status: after.status, creditMonths: after.creditMonths, currentPeriodEnd: after.currentPeriodEnd ? after.currentPeriodEnd.toISOString() : null };
     });
   }
 
   /** held_fraud only; one resolution per reward (409 afterwards). Reason is mandatory. */
   async resolveReferral(rewardId: string, decision: 'grant' | 'reject', reason: string) {
-    if (typeof reason !== 'string' || reason.trim() === '') throw apiError(400, 'validation_failed', 'reason: required');
+    reason = mustHaveReason(reason);
     if (!isUuid(rewardId)) throw apiError(404, 'reward_not_found');
     const out = await this.referral.resolveHeld(rewardId, decision, (trx, r) =>
       this.audit.record(trx, {
         tenantId: null, actorType: 'admin', actorId: null, action: 'admin.referral_resolved', entity: 'referral_reward', entityId: r.id,
-        data: { reason: reason.trim(), decision, referrerTenantId: r.referrerTenantId, referredTenantId: r.referredTenantId },
+        data: { reason, decision, referrerTenantId: r.referrerTenantId, referredTenantId: r.referredTenantId },
       }),
     );
     return { id: rewardId, decision, ...out };
   }
 
   /**
-   * Settles a stuck pending payment. Order: (1) not pending -> no-op, nothing written. (2) Ask the gateway; if it
+   * Settles a stuck pending payment (reason mandatory on every path). Order: (1) not pending -> no-op, nothing written. (2) Ask the gateway; if it
    * knows the payment, its answer is applied through WebhookService.applyTransaction (idempotent, amount-checked,
    * hooks) and any `resolution` is ignored. (3) Gateway has no record: without `resolution` the call reports
    * `unknown`; with `{resolution: 'failed'|'success', reason}` the admin's manual finding is applied through the
@@ -113,14 +122,13 @@ export class AdminService {
    * subscription exactly once (idempotency gate event + row lock) and a failure on a renewal starts dunning.
    * The synthetic success carries the stored amount, so it passes the amount check by construction.
    */
-  async reconcile(paymentId: string, body: { resolution?: ReconcileResolution; reason?: string | null }): Promise<ReconcileOutcome> {
+  async reconcile(paymentId: string, body: { resolution?: ReconcileResolution; reason: string }): Promise<ReconcileOutcome> {
     if (!isUuid(paymentId)) throw apiError(404, 'payment_not_found');
-    if (body.resolution && (!body.reason || body.reason.trim() === '')) throw apiError(400, 'validation_failed', 'reason: required with resolution');
+    const reason = mustHaveReason(body.reason);
     const p = await this.store.platform((trx) => this.store.findPayment(trx, paymentId, false));
     if (!p) throw apiError(404, 'payment_not_found');
     if (p.status !== 'pending') return { outcome: 'noop', paymentStatus: p.status };
 
-    const reason = body.reason?.trim() || null;
     let source: 'gateway' | 'admin';
     let txn: ParsedTransactionWebhook | null = await this.gateway.queryPayment(p.id);
     if (txn) {
@@ -138,11 +146,13 @@ export class AdminService {
       return { outcome: 'unknown', paymentStatus: p.status };
     }
 
-    const r = await this.webhook.applyTransaction(txn);
-    await this.store.forTenant(p.tenantId, (trx) =>
+    // The audit row is written inside the same transaction as the money change, and only when it applied: a
+    // duplicate result (a concurrent winner already settled it) writes no audit row (the winner's call did).
+    const resolution = source === 'admin' ? body.resolution : undefined;
+    const r = await this.webhook.applyTransaction(txn, undefined, (trx) =>
       this.audit.record(trx, {
         tenantId: p.tenantId, actorType: 'admin', actorId: null, action: 'admin.payment_reconciled', entity: 'billing_payment', entityId: p.id,
-        data: { reason, source, resolution: source === 'admin' ? body.resolution : undefined, result: r.status, paymentKind: p.kind },
+        data: { reason, source, resolution, result: 'processed', paymentKind: p.kind },
       }),
     );
     const now = await this.store.platform((trx) => this.store.findPayment(trx, p.id, false));
