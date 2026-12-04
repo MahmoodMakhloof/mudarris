@@ -38,7 +38,7 @@ describe('CommandRejection details', () => {
 describe('REST POST /students (StudentsService.create)', () => {
   function svc(assert: PlanLimitsService['assertCanCreate']) {
     const writer = { run: async (_t: string, fn: (trx: unknown) => Promise<unknown>) => ({ result: await fn({}) }) };
-    const s = new StudentsService({} as never, {} as never, writer as never, { assertCanCreate: assert } as never);
+    const s = new StudentsService({} as never, {} as never, writer as never, { assertCanCreate: assert } as never, { studentsChanged: async () => {} } as never);
     const create = jest.spyOn(s, 'createInTrx').mockResolvedValue({ id: 'i', name: 'n', cardCode: 'c' } as never);
     return { s, create };
   }

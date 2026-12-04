@@ -8,6 +8,7 @@ import { newId } from '../common/ids';
 import { ENV, Env } from '../config/env.module';
 import { KYSELY } from '../db/kysely';
 import type { DB } from '../db/schema';
+import { OnboardingService } from '../billing/onboarding.service';
 import { withTenant } from '../tenancy/with-tenant';
 import { decryptCode, encryptCode, formatCode, generateCode, hmacCode } from './codes';
 
@@ -18,6 +19,7 @@ export class AccessCodesService {
     @Inject(KYSELY) private readonly db: Kysely<DB>,
     @Inject(ENV) private readonly env: Env,
     private readonly audit: AuditService,
+    private readonly onboarding: OnboardingService,
   ) {}
 
   /** Inserts an active code for (student, scope); retries on the (astronomically rare) code_hmac collision. */
@@ -62,6 +64,8 @@ export class AccessCodesService {
         .execute();
       const out = { parent: '', student: '' };
       for (const r of rows) out[r.scope] = formatCode(decryptCode(r.code_enc, this.env.CODE_ENC_KEY));
+      // A teacher viewing/copying a code is the "shared" signal.
+      if (rows.length > 0) await this.onboarding.reachSafe(trx, tenantId, 'family_code_shared');
       return out;
     });
   }
@@ -110,6 +114,7 @@ export class AccessCodesService {
         entityId: studentId,
         data: { scope },
       });
+      await this.onboarding.reachSafe(trx, user.tid, 'family_code_shared');
       return { code: formatCode(code) };
     });
   }

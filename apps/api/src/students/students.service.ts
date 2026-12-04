@@ -1,3 +1,4 @@
+import { OnboardingService } from '../billing/onboarding.service';
 import { Inject, Injectable } from '@nestjs/common';
 import { Kysely, sql, Transaction } from 'kysely';
 import { AccessCodesService } from '../access-codes/access-codes.service';
@@ -73,6 +74,7 @@ export class StudentsService {
     private readonly codes: AccessCodesService,
     private readonly writer: SyncWriter,
     private readonly limits: PlanLimitsService,
+    private readonly onboarding: OnboardingService,
   ) {}
 
   /** Phase 1 REST create: server id and card code, through SyncWriter (tenant seq lock first, R6). */
@@ -82,7 +84,9 @@ export class StudentsService {
       await this.limits.assertCanCreate(trx, tenantId, 'student').catch((e: unknown) => {
         throw e instanceof PlanLimitError ? e.toHttp() : e;
       });
-      return this.createInTrx(trx, tenantId, { name });
+      const view = await this.createInTrx(trx, tenantId, { name });
+      await this.onboarding.studentsChanged(trx, tenantId);
+      return view;
     });
     return { id: result.id, name: result.name, cardCode: result.cardCode };
   }

@@ -9,6 +9,7 @@ import { newId } from '../common/ids';
 import { ENV, Env } from '../config/env.module';
 import { KYSELY } from '../db/kysely';
 import type { DB } from '../db/schema';
+import { OnboardingService } from '../billing/onboarding.service';
 import { withTenant } from '../tenancy/with-tenant';
 import type { FamilyContext } from './family-auth.guard';
 
@@ -18,6 +19,7 @@ export class FamilyService {
     @Inject(KYSELY) private readonly db: Kysely<DB>,
     @Inject(ENV) private readonly env: Env,
     private readonly audit: AuditService,
+    private readonly onboarding: OnboardingService,
   ) {}
 
   async redeem(rawCode: unknown, deviceName: string | null) {
@@ -51,6 +53,7 @@ export class FamilyService {
         entityId: hit.student_id,
         data: { scope: hit.scope, device_name: deviceName },
       });
+      await this.onboarding.reachSafe(trx, hit.tenant_id, 'family_code_redeemed');
       const view = await this.profile(trx, hit.tenant_id, hit.student_id, hit.scope);
       return { deviceToken: token, ...view };
     });

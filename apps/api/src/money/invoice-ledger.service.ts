@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { sql, type Transaction } from 'kysely';
+import { OnboardingService } from '../billing/onboarding.service';
 import { AuditService, type AuditAction } from '../audit/audit.service';
 import { addMonths, lastDayOfMonth } from '../common/dates';
 import { newId } from '../common/ids';
@@ -49,7 +50,10 @@ export const moneyOf = (r: { gross: string; discount: string; net: string; colle
  */
 @Injectable()
 export class InvoiceLedger {
-  constructor(private readonly audit: AuditService) {}
+  constructor(
+    private readonly audit: AuditService,
+    private readonly onboarding: OnboardingService,
+  ) {}
 
   /** Creates the (student, month) invoice from the current billing rules if it does not exist yet. */
   async ensureInvoice(
@@ -116,6 +120,7 @@ export class InvoiceLedger {
         after: { gross: amount.gross, discount: amount.discount, net: amount.net, collected: '0.00', status } satisfies InvoiceMoney,
       },
     });
+    await this.onboarding.reachSafe(trx, tenantId, 'invoices_issued');
     return { id, created: true };
   }
 

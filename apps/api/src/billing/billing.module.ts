@@ -18,6 +18,7 @@ import type { Kysely } from 'kysely';
 import type { DB } from '../db/schema';
 import { PaymobAdapter } from './paymob/paymob.adapter';
 import { PAYMENT_GATEWAY, type PaymentGateway } from './payment-gateway';
+import { OnboardingModule } from './onboarding.module';
 import { PaymentSucceededHooks } from './payment-hooks';
 import { KyselySubscriptionRepo, KyselyUsageCounter } from './subscription.repo';
 import { SUBSCRIPTION_REPO, SubscriptionService, USAGE_COUNTER, type SubscriptionRepo, type UsageCounter } from './subscription.service';
@@ -25,7 +26,7 @@ import { WebhookController } from './webhook.controller';
 import { WebhookService } from './webhook.service';
 
 @Module({
-  imports: [SyncModule, NotificationsModule],
+  imports: [SyncModule, NotificationsModule, OnboardingModule],
   controllers: [CheckoutController, WebhookController, ReferralController],
   providers: [
     { provide: BILLING_STORE, useClass: KyselyBillingStore },
@@ -65,6 +66,6 @@ import { WebhookService } from './webhook.service';
     CheckoutService,
     WebhookService,
   ],
-  exports: [ReferralService, WebhookService, BILLING_ENC_KEY_TOKEN, SubscriptionService, PlanLimitsService, StudentLimitGuard, PaymentSucceededHooks, PAYMENT_GATEWAY, BILLING_STORE, USAGE_COUNTER, SUBSCRIPTION_REPO],
+  exports: [OnboardingModule, ReferralService, WebhookService, BILLING_ENC_KEY_TOKEN, SubscriptionService, PlanLimitsService, StudentLimitGuard, PaymentSucceededHooks, PAYMENT_GATEWAY, BILLING_STORE, USAGE_COUNTER, SUBSCRIPTION_REPO],
 })
 export class BillingModule {}
