@@ -284,6 +284,8 @@ class _ReadyBody extends StatelessWidget {
                     context,
                     plans: planChoices(s.plans, summary),
                     currentPlan: planCode,
+                    status: status,
+                    currentInterval: info?.interval,
                     onPick: cubit.checkout,
                   ),
           ),

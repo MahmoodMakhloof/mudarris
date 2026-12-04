@@ -72,6 +72,57 @@ void main() {
     expect(opened.single.$2, LaunchMode.externalApplication);
   });
 
+  Future<void> openSheet(WidgetTester tester) async {
+    await tester.tap(find.byKey(const Key('upgradeButton')));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('trial on pro: the Pro button is enabled and buys pro', (
+    tester,
+  ) async {
+    billing.info = subscriptionJson(
+      status: 'trial',
+      plan: 'pro',
+      interval: null,
+    );
+    await pump(tester);
+    await openSheet(tester);
+    expect(find.byKey(const Key('pick:pro')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('pick:pro')));
+    await tester.pumpAndSettle();
+    expect(billing.calls, ['checkout:pro:month']);
+  });
+
+  testWidgets('past_due on basic can pick basic', (tester) async {
+    billing.info = subscriptionJson(status: 'past_due', plan: 'basic');
+    await pump(tester);
+    await openSheet(tester);
+    expect(find.byKey(const Key('pick:basic')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('pick:basic')));
+    await tester.pumpAndSettle();
+    expect(billing.calls, ['checkout:basic:month']);
+  });
+
+  testWidgets('active pro monthly hides pro monthly but allows pro yearly', (
+    tester,
+  ) async {
+    billing.info = subscriptionJson(
+      status: 'active',
+      plan: 'pro',
+      interval: 'month',
+    );
+    await pump(tester);
+    await openSheet(tester);
+    expect(find.byKey(const Key('pick:pro')), findsNothing);
+    expect(find.byKey(const Key('pick:basic')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('intervalYear')));
+    await tester.pump();
+    expect(find.byKey(const Key('pick:pro')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('pick:pro')));
+    await tester.pumpAndSettle();
+    expect(billing.calls, ['checkout:pro:year']);
+  });
+
   testWidgets('a non-owner reads the plan but gets no paying controls', (
     tester,
   ) async {

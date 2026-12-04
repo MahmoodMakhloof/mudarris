@@ -57,6 +57,8 @@ Future<void> showPlansSheet(
   BuildContext context, {
   required List<PlanChoice> plans,
   required String? currentPlan,
+  SubStatus status = SubStatus.unknown,
+  String? currentInterval,
   void Function(String planCode, String interval)? onPick,
 }) => showModalBottomSheet<void>(
   context: context,
@@ -66,6 +68,8 @@ Future<void> showPlansSheet(
   builder: (sheetContext) => PlansSheet(
     plans: plans,
     currentPlan: currentPlan,
+    status: status,
+    currentInterval: currentInterval,
     onPick: onPick == null
         ? null
         : (code, interval) {
@@ -80,11 +84,19 @@ class PlansSheet extends StatefulWidget {
     super.key,
     required this.plans,
     required this.currentPlan,
+    this.status = SubStatus.unknown,
+    this.currentInterval,
     this.onPick,
   });
 
   final List<PlanChoice> plans;
   final String? currentPlan;
+
+  /// The subscription status: only an `active` plan is "already bought".
+  final SubStatus status;
+
+  /// `month` / `year` of the paid period (null before the first payment).
+  final String? currentInterval;
   final void Function(String planCode, String interval)? onPick;
 
   @override
@@ -140,6 +152,14 @@ class _PlansSheetState extends State<PlansSheet> {
                 plan: p,
                 interval: _interval,
                 current: p.code == widget.currentPlan,
+                // Already bought only when active AND the same plan and interval;
+                // a trial (plan_code is pro), past_due, suspended or cancelled
+                // teacher can pick the current plan, and active monthly -> yearly
+                // on the same plan is an upgrade.
+                owned:
+                    widget.status == SubStatus.active &&
+                    p.code == widget.currentPlan &&
+                    _interval == widget.currentInterval,
                 onPick: widget.onPick,
               ),
             ),
@@ -154,12 +174,14 @@ class _PlanCard extends StatelessWidget {
     required this.plan,
     required this.interval,
     required this.current,
+    required this.owned,
     required this.onPick,
   });
 
   final PlanChoice plan;
   final String interval;
   final bool current;
+  final bool owned;
   final void Function(String planCode, String interval)? onPick;
 
   @override
@@ -198,7 +220,7 @@ class _PlanCard extends StatelessWidget {
               style: MdType.body.copyWith(color: c.text),
             ),
           ],
-          if (onPick != null && price != null && !current) ...[
+          if (onPick != null && price != null && !owned) ...[
             const SizedBox(height: MdSpace.s2),
             MdButton(
               key: Key('pick:${plan.code}'),
