@@ -1,5 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
-import { json, type RequestHandler } from 'express';
+import { json, raw, type RequestHandler } from 'express';
+import { MEDIA_BODY_LIMIT, MEDIA_TYPES } from './settings/profile-media.service';
 import type { Env } from './config/env';
 
 /**
@@ -12,7 +13,7 @@ export function applyProxySettings(app: INestApplication, env: Pick<Env, 'TRUST_
   }
 }
 
-/** POST /sync/commands carries up to 100 commands; everything else keeps the default 100 KB JSON limit. */
+/** POST /sync/commands carries up to 100 commands; everything else keeps the default 100 KB JSON limit (but see /profile/media). */
 export const SYNC_COMMANDS_BODY_LIMIT = '512kb';
 
 /**
@@ -34,4 +35,7 @@ export function applyBodyParsers(app: INestApplication): void {
   });
   const paymobWebhookBodyParser: RequestHandler = (req, res, next) => webhookParse(req, res, next);
   app.use('/billing/paymob/webhook', paymobWebhookBodyParser);
+  // Teacher logo/cover uploads: the raw image bytes (sniffed in ProfileMediaService). Other
+  // Content-Types are left unparsed here and rejected there as 415.
+  app.use('/profile/media', raw({ type: [...MEDIA_TYPES], limit: MEDIA_BODY_LIMIT }));
 }

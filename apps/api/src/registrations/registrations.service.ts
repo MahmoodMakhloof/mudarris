@@ -59,15 +59,19 @@ export class RegistrationsService {
   ) {}
 
   /** Slug -> tenant id (the tenants table is global, outside RLS); null when unknown. */
-  private async resolveTenant(slug: string): Promise<string | null> {
+  private async resolveTenant(slug: string): Promise<{ id: string; status: string } | null> {
     if (slug.length > 64) return null;
-    const t = await this.db.selectFrom('tenants').select('id').where('slug', '=', slug).executeTakeFirst();
-    return t?.id ?? null;
+    const t = await this.db.selectFrom('tenants').select(['id', 'status']).where('slug', '=', slug).executeTakeFirst();
+    return t ?? null;
   }
 
-  /** The profile of an open registration page; 404 when the slug is unknown or registration is closed. */
+  /**
+   * The profile of an open registration page; 404 when the slug is unknown, registration is closed
+   * or the tenant is suspended (same answer, so a suspension is not observable from outside).
+   */
   private async openProfile(slug: string) {
-    const tenantId = await this.resolveTenant(slug);
+    const tenant = await this.resolveTenant(slug);
+    const tenantId = tenant && tenant.status !== 'suspended' ? tenant.id : null;
     const profile = tenantId
       ? await withTenant(this.db, tenantId, (trx) =>
           trx

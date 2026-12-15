@@ -58,6 +58,25 @@ const APP_GRANTS: Record<string, string[]> = {
   onboarding_milestones: ['SELECT', 'INSERT'],
   lifecycle_events: ['SELECT', 'INSERT'],
   tenant_billing_summary: ['SELECT', 'INSERT', 'UPDATE'],
+  // Phase 5: global like tenants (owner_tenant_id, not tenant_id: the old-slug lookup is cross-tenant
+  // and unauthenticated, so no RLS and not in NOT_SYNCED). A re-hold is DELETE + INSERT, so no UPDATE.
+  tenant_slug_history: ['SELECT', 'INSERT', 'DELETE'],
+  // Phase 5: platform admins and their sessions, global (no tenant). Disabled/revoked, never deleted by the app.
+  // UPDATE only on the columns in APP_COLUMN_GRANTS (0035), never table-wide.
+  platform_admins: ['SELECT', 'INSERT'],
+  platform_admin_sessions: ['SELECT', 'INSERT'],
+};
+/**
+ * Column-level grants of mudarris_app (pg_attribute.attacl), as `table.column` -> privileges. Every column
+ * privilege the app role holds must be listed here, and nothing else (table-level grants are APP_GRANTS).
+ */
+const APP_COLUMN_GRANTS: Record<string, string[]> = {
+  // Phase 5 (0035): login only advances the TOTP step; status/password/secret change only as the owner.
+  'platform_admins.totp_last_step': ['UPDATE'],
+  // Refresh rotates the hash (keeping the previous one for reuse detection); logout/reuse revoke.
+  'platform_admin_sessions.prev_token_hash': ['UPDATE'],
+  'platform_admin_sessions.revoked_at': ['UPDATE'],
+  'platform_admin_sessions.token_hash': ['UPDATE'],
 };
 /** Tenant tables deliberately outside the change feed. Every other tenant table must be synced. */
 const NOT_SYNCED = ['memberships', 'access_codes', 'family_devices', 'audit_log', 'tenant_sync_state', 'sync_changes', 'sync_commands', 'lesson_aliases',
@@ -192,6 +211,21 @@ describe('migrations', () => {
     expect(actual).toEqual(expected);
   });
 
+  it('mudarris_app column privileges match APP_COLUMN_GRANTS exactly', async () => {
+    const { rows } = await db.owner.query(
+      `select c.relname || '.' || a.attname as col, array_agg(distinct x.privilege_type order by x.privilege_type) as privs
+       from pg_attribute a
+       join pg_class c on c.oid = a.attrelid
+       join pg_namespace n on n.oid = c.relnamespace
+       cross join lateral aclexplode(a.attacl) x
+       where n.nspname = 'public' and a.attacl is not null and x.grantee = 'mudarris_app'::regrole
+       group by 1 order by 1`,
+    );
+    const actual = Object.fromEntries(rows.map((r) => [r.col, [...r.privs].sort()]));
+    const expected = Object.fromEntries(Object.entries(APP_COLUMN_GRANTS).map(([c, p]) => [c, [...p].sort()]));
+    expect(actual).toEqual(expected);
+  });
+
   it('every SECURITY DEFINER function pins search_path, is not executable by PUBLIC, and is executable by mudarris_app', async () => {
     const { rows } = await db.owner.query(
       `select p.proname,
@@ -203,7 +237,12 @@ describe('migrations', () => {
        where n.nspname = 'public' and p.prosecdef
        order by p.proname`,
     );
-    expect(rows.map((r) => r.proname)).toEqual(expect.arrayContaining(['claim_notification_deliveries', 'prune_notifications', 'prune_push_token', 'prune_sync_commands', 'redeem_lookup']));
+    expect(rows.map((r) => r.proname)).toEqual(
+      expect.arrayContaining([
+        'admin_list_tenants', 'admin_platform_stats', 'admin_tenant_detail',
+        'claim_notification_deliveries', 'prune_notifications', 'prune_push_token', 'prune_sync_commands', 'redeem_lookup',
+      ]),
+    );
     for (const r of rows) {
       expect({ fn: r.proname, config: r.config, app: r.app_exec, pub: r.public_exec }).toEqual({
         fn: r.proname,
@@ -227,6 +266,16 @@ describe('migrations', () => {
     for (const r of rows) expect(r.roles).not.toContain('mudarris_app');
     const fns = await db.owner.query("select proname from pg_proc where prosecdef and proname in ('prune_sync_commands', 'prune_notifications') order by proname");
     expect(fns.rows.map((r) => r.proname)).toEqual(['prune_notifications', 'prune_sync_commands']);
+  });
+
+  it('platform admin reads: owner-only select policies, never for mudarris_app; the audit (tenant_id, at) index exists', async () => {
+    const { rows } = await db.owner.query(
+      `select tablename, cmd, roles::text as roles from pg_policies where policyname = 'admin_owner_select' order by tablename`,
+    );
+    expect(rows.map((r) => `${r.tablename}.${r.cmd}`)).toEqual(['audit_log.SELECT', 'groups.SELECT', 'pending_registrations.SELECT', 'students.SELECT']);
+    for (const r of rows) expect(r.roles).not.toContain('mudarris_app');
+    const idx = await db.owner.query(`select indexdef from pg_indexes where indexname = 'audit_log_tenant_created_idx'`);
+    expect(idx.rows[0]?.indexdef).toMatch(/\(tenant_id, at DESC\)/);
   });
 
   it('notifications is append-only for the app role: UPDATE and DELETE fail with 42501', async () => {

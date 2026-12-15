@@ -603,6 +603,8 @@ The teacher profile is one row per tenant; its id is the **tenant id**. Payload:
 | `slogan` | string or null, max 200 |
 | `bio` | string or null, max 2000 |
 | `registrationOpen` | boolean |
+| `accent` | teacher page accent: `champagne` (default), `sapphire`, `emerald`, `ruby`, `amethyst`, `teal`, `copper` or `graphite` (the `teacherAccents` of `packages/tokens/tokens.json`); anything else is `validation_failed` |
+| `pageShowSchedule` | boolean (default `true`): show group times on the public teacher page |
 | `dailySummaryEnabled` | boolean (default `true`): send the daily family summary |
 | `dailySummaryHour` | integer 0 to 23 (default `21`), tenant-local hour from which the daily summary is sent |
 | `quietHoursStart` | integer 0 to 23 or null; push quiet hours start (tenant-local hour) |
@@ -620,7 +622,10 @@ nested under `billing` (`billing.mode`, ...). Changing a billing field writes an
 Side effect: `siblingDiscountPercent`/`halfMonthThreshold` reprice the tenant's invoices (see Repricing).
 
 Result: `applied`, `entityId = tenantId`.
-Rejections: `validation_failed` (including honorific/gender mismatch and an incomplete or empty quiet-hours pair), `forbidden`, `not_found` (no profile row; should not happen).
+Rejections: `validation_failed` (including honorific/gender mismatch, an incomplete or empty quiet-hours pair, and an unknown `accent`), `forbidden`, `not_found` (no profile row; should not happen).
+
+The logo and cover are not command fields: they are uploaded over REST (see "Teacher page media"), and the
+feed carries only their versions (`logoVersion`, `coverVersion`).
 
 ### `teacher_link.set`
 
@@ -1463,7 +1468,7 @@ Entity names are table names. "View permission": the permission the user needs t
 | `question_bank` | `create_exams` | `id` | `id`, `subject`, `stage`, `gradeYear`, `term`, `lessonId`, `type`, `text`, `textAr`, `imageId`, `optionCount`, `options`, `optionsAr`, `optionsInImage`, `correctOptions`, `acceptedAnswers` (the answer key: only `create_exams` holders receive this entity), `explanation`, `explanationImageId`, `difficulty`, `tags`, `defaultMarks` (marks string), `timesUsed`, `deletedAt` (ISO or null), `updatedAt` |
 | `exams` | `view_exams` | `id` | `id`, `groupId`, `kind`, `title`, `subject`, `term`, `examDate`, `durationMinutes`, `shuffleQuestions`, `shuffleOptions`, `allowBack`, `questionsPerStudent`, `essaysPerStudent`, `participantStudentIds`, `smartStudents`, `bonusStudentIds`, `showWrongAnswersStudentIds`, `essayGraders`, `status` (`draft`/`ready`/`running`/`paused`/`finished`/`deleted`), `questionsHash`, `essaysHash` (sha256 hex or null; see "Exam question files"), `questionCount`, `essayCount`, `bonusCount`, `marksPool` (marks string), `createdAt`, `updatedAt`. Never question content or answer keys |
 | `exam_results` | `view_results` | natural-key id (`examResultId`) | `id`, `examId`, `studentId`, the winning submission's `source` (`online`/`paper`), `attempt`, `revision`, `status` (`in_progress`/`submitted`/`timed_out`/`blocked`), `answers` (in `questionId` order, each answer as sent plus `isCorrect`, `awardedMarks` (marks string), `feedback`, `gradedBy`, `gradedAt`; null for an answer outside the student's set; for a non-essay answer `isCorrect`, `awardedMarks` and `numericMarkedCorrect` are null until the exam is `finished`), `unknownAnswerIds`, `startedAt`, `submittedAt`, `timeTakenSeconds`, `blockedReason`, `tabSwitches`, `tabSwitchCount`, `offRoster`, `totalMarks`, `autoScore`, `essayScore`, `score`, `bonusEarned`, `manualBonus`, `bonus`, `effectiveScore` (marks strings; `effectiveScore` = score + bonus capped to 0..totalMarks), `percentage` (string `0.00`..`100.00`), `rank` (int or null), `essayState` (`none`/`pending`/`approved`), `essaysTotal`, `essaysGraded`, `approvedBy`, `approvedAt`, `familyVisible`, `familyVisibleAt` (first time visible), `updatedAt`. Never answer keys |
-| `teacher_profiles` | any staff | tenant id | `id`, `displayName`, `honorific`, `gender`, `subjects`, `gradesTaught`, `timezone`, `currency`, `contactPhone`, `slogan`, `bio`, `registrationOpen`, `dailySummaryEnabled`, `dailySummaryHour`, `quietHoursStart`, `quietHoursEnd` (int or null), `billing` { `mode`, `billDay`, `halfMonthThreshold`, `graceDays`, `siblingDiscountPercent` (decimal string, 2 places), `exemptionReasons` }, plus `id` (= the tenant id, same as the entry's `id`) |
+| `teacher_profiles` | any staff | tenant id | `id`, `displayName`, `honorific`, `gender`, `subjects`, `gradesTaught`, `timezone`, `currency`, `contactPhone`, `slogan`, `bio`, `registrationOpen`, `accent`, `pageShowSchedule`, `logoVersion`, `coverVersion` (16 lowercase hex, the `v` of the public media URL, or null when unset), `dailySummaryEnabled`, `dailySummaryHour`, `quietHoursStart`, `quietHoursEnd` (int or null), `billing` { `mode`, `billDay`, `halfMonthThreshold`, `graceDays`, `siblingDiscountPercent` (decimal string, 2 places), `exemptionReasons` }, plus `id` (= the tenant id, same as the entry's `id`) |
 | `teacher_links` | any staff | `id` | `id`, `platform`, `url`, `sortOrder` |
 | `attendance` | `view_attendance` | natural-key id | `id`, `studentId`, `groupId`, `date`, `status`, `notes`, `markedBy` |
 | `homework` | `view_homework` | natural-key id | `id`, `studentId`, `groupId`, `date`, `status`, `notes`, `markedBy` |
@@ -1516,7 +1521,8 @@ the teacher through the `pending_registrations` feed entity.
 
 `GET /public/t/:slug/registration-form` returns
 `{ "formToken": "...", "gradeYears": [grade keys offered], "exemptionReasons": [{key,label}], "turnstileSiteKeyRequired": bool }`.
-`404 not_found` if the slug is unknown or `registrationOpen` is false.
+`404 not_found` if the slug is unknown, `registrationOpen` is false or the tenant is suspended (both routes; the
+answer is the same, so a suspension is not visible from outside).
 
 `POST /public/t/:slug/registrations` (HTTP **202**, `{ "status": "received" }`) with body:
 
@@ -1545,6 +1551,72 @@ Anti-abuse:
 
 Env (server side): `FORM_TOKEN_SECRET` (at least 32 chars, required), `TURNSTILE_ENABLED` (default `false`),
 `TURNSTILE_SECRET` (required when enabled). See `docs/RUNBOOK.md`.
+
+## Teacher page media (logo and cover)
+
+REST, not commands: the bytes go over HTTP and the feed carries only a version. `kind` is `logo` or `cover`
+(anything else is `404 not_found`).
+
+`POST /profile/media/:kind` (`manage_settings`): the body is the raw image with `Content-Type` `image/png`,
+`image/jpeg` or `image/webp` (a body over 1536 KB is `413 payload_too_large`). Checks, in order:
+
+1. The magic bytes must be PNG, JPEG or WebP **and** equal the declared `Content-Type`, else
+   `415 unsupported_media` (SVG, HTML, GIF and mislabelled files never get in).
+2. Size and pixel dimensions, else `400 validation_failed`:
+
+| Kind | Max bytes | Dimensions |
+|---|---|---|
+| `logo` | 524288 (512 KB) | each side 128 to 4096 px |
+| `cover` | 1572864 (1.5 MB) | width at least 960, height at least 320, each side at most 6000 px |
+
+On success the object is stored under the tenant's prefix by its sha256, the profile row is updated through
+the change feed (`teacher_profiles` gets a new `logoVersion`/`coverVersion`), the change is audited
+(`settings.media_changed {kind, before, after}` with sha256 values) and the replaced object is deleted.
+Response `200 { "kind": "logo", "version": "<16 hex>" }`. The same bytes again change nothing.
+
+`DELETE /profile/media/:kind` (`manage_settings`): clears it (feed bump, audit, object deleted), `204`;
+`404 not_found` when none is set.
+
+`GET /public/t/:slug/media/:kind?v=<version>` (public): the image of the tenant whose **current** slug is
+`slug` (an old slug is not followed; `404` for an unknown slug or no media). Headers: the stored
+`Content-Type`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`,
+`Cross-Origin-Resource-Policy: cross-origin`, and `Cache-Control: public, max-age=31536000, immutable` when `v`
+equals the current version, else `public, max-age=60`. Build the URL from the feed's `logoVersion`/`coverVersion`.
+
+## Public teacher page and sitemap (public, unauthenticated)
+
+Read by the web app (`mudarris.online`), not by the Flutter apps. Slugs match `^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$`;
+the web lowercases before calling (the API never redirects).
+
+`GET /public/slug-available?slug=<s>` returns `{ "slug": "<s>", "available": bool, "reason": null | "invalid" |
+"reserved" | "taken" }`. `invalid`: fails the format (uppercase included); `reserved`: in
+`apps/api/src/settings/reserved-slugs.json`; `taken`: another tenant's current slug, or an old slug still held for
+its previous owner (90 days after a rename). 30 checks per minute per client IP (`429 rate_limited`).
+
+`GET /public/t/:slug` (no IP limit; the web's ISR cache fronts it). A slug failing the format is `404 not_found`
+without a database read. Otherwise:
+
+- the tenant's **current** slug: `200` with
+  `{ "kind": "page", slug, displayName, honorific, gender, subjects, gradesTaught, slogan, bio, contactPhone,
+  accent, logoUrl, coverUrl, links: [{platform, url}], registrationOpen, schedule, updatedAt }`;
+  - `logoUrl` / `coverUrl`: the site-relative `/api/public/t/<slug>/media/<kind>?v=<version>`, or `null`;
+  - `registrationOpen`: the profile's `registrationOpen` and the tenant is not suspended (a suspended tenant's
+    page is still served);
+  - `schedule`: `[]` when `pageShowSchedule` is false; else the `active` groups by `sortOrder`, then `name`, each
+    `{ name, subject, gradeYear, isOnline, slots }` where `slots` are the group's stored schedule items
+    `{ day, time, durationMinutes, location? }` (an item without a valid day, time and duration is left out). No prices, capacities, counts or ids;
+  - `updatedAt`: ISO time of the latest `updated_at` of the profile, its links and its groups;
+- an **old** slug (in the slug history, any age) of a tenant that still has a current slug:
+  `200 { "kind": "moved", "slug": "<current>" }` (the web answers a 308);
+- anything else: `404 not_found`.
+
+`GET /public/t/:slug/registration-form`, `POST /public/t/:slug/registrations` and
+`GET /public/t/:slug/media/:kind` are separate routes (above) and resolve the current slug only.
+
+`GET /public/sitemap` returns `{ "pages": [{ "slug", "updatedAt" }] }`: every tenant with a slug whose status
+is not `suspended`, ordered by slug, at most 50 000 entries. `updatedAt` is the page's `updatedAt`. The API
+serves a copy built at most 10 minutes earlier (one shared build for concurrent callers), so a new or renamed
+page can take up to 10 minutes to appear. 10 calls per minute per client IP (`429 rate_limited`).
 
 ## Quick reference for implementers
 

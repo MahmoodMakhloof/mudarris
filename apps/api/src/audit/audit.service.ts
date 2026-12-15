@@ -23,6 +23,7 @@ export const AUDIT_ACTIONS = [
   'lesson.deleted',
   'settings.billing_rules_changed',
   'settings.slug_changed',
+  'settings.media_changed',
   'pending_registration.converted',
   'pending_registration.dismissed',
   'teacher_link.deleted',
@@ -76,6 +77,11 @@ export const AUDIT_ACTIONS = [
   'admin.months_granted',
   'admin.referral_resolved',
   'admin.payment_reconciled',
+  // Phase 5 (platform admin; tenant null, actorType 'admin')
+  'admin.login',
+  'admin.login_failed',
+  'admin.token_reused',
+  'admin.tenant_status_changed',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

@@ -3,6 +3,7 @@ import { Kysely, sql } from 'kysely';
 import { AuditService } from '../audit/audit.service';
 import { apiError } from '../common/api-error';
 import { newId } from '../common/ids';
+import { ENV, type Env } from '../config/env.module';
 import { KYSELY } from '../db/kysely';
 import type { DB } from '../db/schema';
 import { newFamilyCode, newReferralCode } from '../billing/referral-code';
@@ -12,6 +13,8 @@ import { recordAttribution, resolveRef, type ResolvedRef } from '../billing/refe
 import { trialEndsAtFor } from '../billing/subscription-machine';
 import { lockTenantSeq } from '../sync/sync-writer';
 import { ALL_PERMISSIONS } from '../permissions/permission.enum';
+import { TURNSTILE_VERIFIER, type TurnstileVerifier } from '../registrations/turnstile';
+import { claimSlug } from '../settings/profile.service';
 import { withTenant } from '../tenancy/with-tenant';
 import { hashPassword, verifyPassword } from './passwords';
 import { IssuedTokens, membershipForUser, sha256, TokensService } from './tokens';
@@ -23,6 +26,8 @@ export interface SignupInput {
   teacherName: string;
   /** Referral/invite code from the join link (`T-…` or `fam_…`); stored as typed, resolved after the first payment. */
   ref?: string;
+  /** Page address to claim in the signup transaction (validated by the caller). */
+  slug?: string;
 }
 
 // A valid argon2id hash of a random string, verified against when the email is unknown
@@ -38,6 +43,8 @@ export class AuthService {
     @Inject(KYSELY) private readonly db: Kysely<DB>,
     private readonly tokens: TokensService,
     private readonly audit: AuditService,
+    @Inject(ENV) private readonly env: Env,
+    @Inject(TURNSTILE_VERIFIER) private readonly turnstile: TurnstileVerifier,
   ) {
     // Not injected: BillingModule -> SyncModule -> AuthModule would make a module cycle. The repo is stateless over `db`.
     this.referralRepo = new KyselyReferralRepo(db);
@@ -63,7 +70,20 @@ export class AuthService {
     return { accessToken: t.accessToken, refreshToken: t.refreshToken, user, tenant };
   }
 
-  async signup(input: SignupInput) {
+  /**
+   * Creates tenant, profile, owner user and membership in one transaction. Turnstile (when enabled)
+   * is checked before the argon2 hash (SignupThrottleGuard has already run), but ONLY when the caller passes
+   * `captcha` (the web route does; the in-app route cannot render Turnstile and passes none: Ruling P5-SIGNUP). With `slug`, claimSlug
+   * runs in the same READ COMMITTED transaction; slug_taken aborts it, so nothing is created.
+   */
+  async signup(input: SignupInput, captcha?: { turnstileToken?: string; ip: string }) {
+    if (
+      captcha &&
+      this.env.TURNSTILE_ENABLED &&
+      !(captcha.turnstileToken && (await this.turnstile.verify(captcha.turnstileToken, captcha.ip)))
+    ) {
+      throw apiError(403, 'captcha_failed', 'Captcha verification failed');
+    }
     const tenantId = newId();
     const userId = newId();
     const passwordHash = await hashPassword(input.password);
@@ -82,6 +102,8 @@ export class AuthService {
             .executeTakeFirst();
           if (inserted) break;
         }
+        // Same insert as PUT /profile/slug (history-hold rules). Its 409 slug_taken propagates and aborts this trx.
+        if (input.slug !== undefined) await claimSlug(trx, tenantId, input.slug);
         // Signup now writes a synced table (R6): take the tenant seq lock first. It can only follow the
         // tenants insert (tenant_sync_state references it); nobody else can see this tenant yet.
         await lockTenantSeq(trx, tenantId);
@@ -151,7 +173,8 @@ export class AuthService {
           { id: userId, email: input.email, displayName: input.displayName },
           { id: tenantId, displayName: input.teacherName },
         );
-      });
+        // claimSlug requires READ COMMITTED (explicit, so a changed DB default cannot weaken it).
+      }, { isolation: 'read committed' });
     } catch (e) {
       if (isUniqueViolation(e)) throw apiError(409, 'email_taken', 'Email is already registered');
       throw e;

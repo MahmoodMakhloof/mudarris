@@ -7,6 +7,7 @@ const valid = () => ({
   DATABASE_URL: 'postgres://u:p@localhost:5432/db',
   REDIS_URL: 'redis://localhost:6379',
   JWT_SECRET: 'x'.repeat(32),
+  ADMIN_JWT_SECRET: 'a'.repeat(32),
   CODE_PEPPER: 'p'.repeat(16),
   CODE_ENC_KEY: randomBytes(32).toString('base64'),
   FORM_TOKEN_SECRET: 'f'.repeat(32),
@@ -157,6 +158,13 @@ describe('loadEnv', () => {
     expect(() => loadEnv({ ...valid(), FORM_TOKEN_SECRET: 'short' })).toThrow(/FORM_TOKEN_SECRET/);
   });
 
+  it('requires a 32+ char ADMIN_JWT_SECRET that differs from JWT_SECRET', () => {
+    const rest: Record<string, string | undefined> = { ...valid(), ADMIN_JWT_SECRET: undefined };
+    expect(() => loadEnv(rest)).toThrow(/ADMIN_JWT_SECRET/);
+    expect(() => loadEnv({ ...valid(), ADMIN_JWT_SECRET: 'short' })).toThrow(/ADMIN_JWT_SECRET/);
+    expect(() => loadEnv({ ...valid(), ADMIN_JWT_SECRET: 'x'.repeat(32) })).toThrow(/ADMIN_JWT_SECRET must differ/);
+  });
+
   it('API env needs no owner credentials and does not expose them', () => {
     const env = loadEnv({ ...valid(), DATABASE_OWNER_URL: 'postgres://o', MUDARRIS_APP_PASSWORD: 'x' });
     expect(env).not.toHaveProperty('DATABASE_OWNER_URL');
@@ -186,5 +194,46 @@ describe('loadEnv', () => {
     expect(() => loadEnv({ ...prod, BILLING_GATEWAY: 'fake' })).toThrow(/BILLING_GATEWAY/);
     expect(() => loadEnv({ ...prod })).toThrow(/BILLING_GATEWAY/);
     expect(() => loadEnv({ ...valid(), BILLING_GATEWAY: 'fake' })).not.toThrow();
+  });
+
+  it('WEB_COOKIE_PATH_PREFIX: defaults to /api, accepts empty or a clean path, rejects junk', () => {
+    expect(loadEnv(valid()).WEB_COOKIE_PATH_PREFIX).toBe('/api');
+    expect(loadEnv({ ...valid(), WEB_COOKIE_PATH_PREFIX: '' }).WEB_COOKIE_PATH_PREFIX).toBe('');
+    expect(loadEnv({ ...valid(), WEB_COOKIE_PATH_PREFIX: '/v1/api' }).WEB_COOKIE_PATH_PREFIX).toBe('/v1/api');
+    for (const bad of ['api', '/api/', '/a;b', '/a b', '/a,b']) {
+      expect(() => loadEnv({ ...valid(), WEB_COOKIE_PATH_PREFIX: bad })).toThrow(/WEB_COOKIE_PATH_PREFIX/);
+    }
+  });
+
+  it('WEB_DEV_ORIGINS: a comma list of origins, empty by default, refused in production', () => {
+    expect(loadEnv(valid()).WEB_DEV_ORIGINS).toEqual([]);
+    expect(loadEnv({ ...valid(), WEB_DEV_ORIGINS: '' }).WEB_DEV_ORIGINS).toEqual([]);
+    expect(
+      loadEnv({ ...valid(), WEB_DEV_ORIGINS: 'http://localhost:3001, http://localhost:8080' }).WEB_DEV_ORIGINS,
+    ).toEqual(['http://localhost:3001', 'http://localhost:8080']);
+    for (const bad of ['localhost:3001', 'http://localhost:3001/', 'http://localhost/x', '*']) {
+      expect(() => loadEnv({ ...valid(), WEB_DEV_ORIGINS: bad })).toThrow(/WEB_DEV_ORIGINS/);
+    }
+    const prod = {
+      ...valid(),
+      NODE_ENV: 'production',
+      STORAGE_DRIVER: 's3',
+      S3_BUCKET: 'b',
+      S3_ACCESS_KEY_ID: 'k',
+      S3_SECRET_ACCESS_KEY: 's',
+      // Production refuses the fake billing gateway (Phase 6), so a valid production env carries a paymob config.
+      BILLING_GATEWAY: 'paymob',
+      PAYMOB_API_KEY: 'a',
+      PAYMOB_SECRET_KEY: 's',
+      PAYMOB_PUBLIC_KEY: 'p',
+      PAYMOB_HMAC_SECRET: 'h',
+      PAYMOB_INTEGRATION_ID_CARD: '1',
+      PAYMOB_INTEGRATION_ID_WALLET: '2',
+      PAYMOB_INTEGRATION_ID_INSTAPAY: '3',
+      BILLING_ENC_KEY: randomBytes(32).toString('base64'),
+      PUBLIC_BASE_URL: 'https://mudarris.online',
+    };
+    expect(loadEnv(prod).WEB_DEV_ORIGINS).toEqual([]);
+    expect(() => loadEnv({ ...prod, WEB_DEV_ORIGINS: 'http://localhost:3001' })).toThrow(/WEB_DEV_ORIGINS/);
   });
 });

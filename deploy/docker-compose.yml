@@ -51,6 +51,7 @@ services:
       DATABASE_URL: ${DATABASE_URL:?}
       REDIS_URL: ${REDIS_URL:?}
       JWT_SECRET: ${JWT_SECRET:?}
+      ADMIN_JWT_SECRET: ${ADMIN_JWT_SECRET:?}
       CODE_PEPPER: ${CODE_PEPPER:?}
       CODE_ENC_KEY: ${CODE_ENC_KEY:?}
       FORM_TOKEN_SECRET: ${FORM_TOKEN_SECRET:?}
@@ -70,6 +71,7 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       EMAIL_FROM: ${EMAIL_FROM:-مدرّس <no-reply@mudarris.online>}
       APP_WEB_URL: ${APP_WEB_URL:-https://mudarris.online}
+      WEB_COOKIE_PATH_PREFIX: ${WEB_COOKIE_PATH_PREFIX:-/api}
       TRUST_PROXY: ${TRUST_PROXY:-1}
       STORAGE_DRIVER: ${STORAGE_DRIVER:-s3}
       S3_ENDPOINT: ${S3_ENDPOINT:-}
@@ -85,6 +87,21 @@ services:
       redis:
         condition: service_healthy
 
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    image: mudarris-web:${WEB_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      # web -> api stays on the compose network; browsers reach the API through Caddy at ${APP_WEB_URL}/api.
+      API_INTERNAL_URL: http://api:3000
+      SITE_URL: ${APP_WEB_URL:-https://mudarris.online}
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+      DEMO_SLUG: ${DEMO_SLUG:-}
+    depends_on:
+      - api
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
@@ -93,12 +110,17 @@ services:
       - "${HTTPS_PORT:-443}:443"
     environment:
       API_DOMAIN: ${API_DOMAIN:-api.mudarris.online}
+      WEB_DOMAIN: ${WEB_DOMAIN:-mudarris.online}
+      WWW_DOMAIN: ${WWW_DOMAIN:-www.mudarris.online}
+      WEB_ORIGIN: ${WEB_ORIGIN:-https://mudarris.online}
     volumes:
+      - ./downloads:/srv/downloads:ro
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddydata:/data
       - caddyconfig:/config
     depends_on:
       - api
+      - web
 
 volumes:
   pgdata:

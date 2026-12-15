@@ -10,6 +10,8 @@ const schema = z
     DATABASE_POOL_MAX: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().positive().max(100).optional()),
     REDIS_URL: z.string().min(1),
     JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 chars'),
+    /** HS256 key of platform admin access tokens; must differ from JWT_SECRET (no token confusion). */
+    ADMIN_JWT_SECRET: z.string().min(32, 'ADMIN_JWT_SECRET must be at least 32 chars'),
     CODE_PEPPER: z.string().min(16, 'CODE_PEPPER must be at least 16 chars'),
     CODE_ENC_KEY: z
       .string()
@@ -52,6 +54,26 @@ const schema = z
       .string()
       .default('https://mudarris.online')
       .refine((v) => /^https:\/\/[^/\s]+(\/[^\s]*[^/\s])?$/.test(v), 'APP_WEB_URL must be an https URL without a trailing slash'),
+    /**
+     * Path the browser sees the API under (Caddy strips it): the web refresh cookie is scoped to
+     * `${WEB_COOKIE_PATH_PREFIX}/auth/web`. Empty = the API is served at the root.
+     */
+    WEB_COOKIE_PATH_PREFIX: z
+      .string()
+      .default('/api')
+      .refine((v) => /^(\/[A-Za-z0-9._~-]+)*$/.test(v), 'WEB_COOKIE_PATH_PREFIX must be empty or a path like /api'),
+    /**
+     * Extra web origins (comma list, e.g. http://localhost:3001) the CSRF guard accepts besides APP_WEB_URL.
+     * Dev only: refused when NODE_ENV=production.
+     */
+    WEB_DEV_ORIGINS: z
+      .string()
+      .default('')
+      .transform((v) => v.split(',').map((s) => s.trim()).filter(Boolean))
+      .refine(
+        (list) => list.every((o) => /^https?:\/\/[^/\s,]+$/.test(o)),
+        'WEB_DEV_ORIGINS must be a comma list of origins (scheme://host[:port], no path)',
+      ),
     NODE_ENV: z.string().optional(),
     /** Object storage for exam images/files. `memory` is in-process (dev/tests only; refused in production). */
     STORAGE_DRIVER: z.enum(['s3', 'memory']).default('memory'),
@@ -85,6 +107,9 @@ const schema = z
     path: ['TURNSTILE_SECRET'],
   })
   .superRefine((e, ctx) => {
+    if (e.ADMIN_JWT_SECRET === e.JWT_SECRET) {
+      ctx.addIssue({ code: 'custom', path: ['ADMIN_JWT_SECRET'], message: 'ADMIN_JWT_SECRET must differ from JWT_SECRET' });
+    }
     if (e.PUSH_PROVIDER === 'fcm') {
       const issue = (message: string) => ctx.addIssue({ code: 'custom', path: ['FCM_SERVICE_ACCOUNT_B64'], message });
       if (!e.FCM_SERVICE_ACCOUNT_B64) issue('FCM_SERVICE_ACCOUNT_B64 is required when PUSH_PROVIDER=fcm');
@@ -118,6 +143,9 @@ const schema = z
     }
     if (e.EMAIL_PROVIDER === 'resend' && !e.RESEND_API_KEY) {
       ctx.addIssue({ code: 'custom', path: ['RESEND_API_KEY'], message: 'RESEND_API_KEY is required when EMAIL_PROVIDER=resend' });
+    }
+    if (e.WEB_DEV_ORIGINS.length > 0 && e.NODE_ENV === 'production') {
+      ctx.addIssue({ code: 'custom', path: ['WEB_DEV_ORIGINS'], message: 'WEB_DEV_ORIGINS is not allowed in production' });
     }
     if (e.STORAGE_DRIVER === 'memory' && e.NODE_ENV === 'production') {
       ctx.addIssue({ code: 'custom', path: ['STORAGE_DRIVER'], message: 'STORAGE_DRIVER=memory is not allowed in production' });

@@ -52,12 +52,12 @@ export class AdminController {
     @Inject(ADMIN_READ_REPO) private readonly read: AdminReadRepo,
   ) {}
 
-  @Get('tenants')
+  @Get('billing/tenants')
   async tenants(@Query() query: unknown) {
     return { tenants: await this.read.listTenants(parseBody(tenantsQuery, query)) };
   }
 
-  @Get('tenants/:id')
+  @Get('billing/tenants/:id')
   async tenant(@Param('id') id: string) {
     if (!isUuid(id)) throw apiError(404, 'tenant_not_found');
     const t = await this.read.tenantDetail(id);

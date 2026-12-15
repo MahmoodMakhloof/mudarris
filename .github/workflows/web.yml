@@ -1,0 +1,45 @@
+name: web
+
+on:
+  push:
+    paths: ["apps/web/**", "apps/api/src/settings/**", "packages/**", "deploy/**", ".github/workflows/web.yml", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
+  pull_request:
+    paths: ["apps/web/**", "apps/api/src/settings/**", "packages/**", "deploy/**", ".github/workflows/web.yml", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: build tokens and brand
+        run: pnpm -C packages/tokens build && pnpm -C packages/brand build
+      - run: pnpm -C apps/web lint
+      - run: pnpm -C apps/web typecheck
+      - run: pnpm -C apps/web test
+      - run: pnpm -C apps/web build
+      - name: deploy files (static checks)
+        run: |
+          bash -n deploy/smoke.sh
+          cp deploy/.env.example deploy/.env
+          docker compose -f deploy/docker-compose.yml config -q
+          docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml config -q
+          rm deploy/.env
+      - name: e2e (Chromium headless shell only)
+        run: pnpm -C apps/web exec playwright install --only-shell chromium && pnpm -C apps/web e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report
+          retention-days: 7

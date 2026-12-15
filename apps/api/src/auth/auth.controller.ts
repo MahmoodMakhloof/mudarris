@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { parseBody } from '../common/validate';
+import { slugRule } from '../settings/profile.service';
 import { AuthService } from './auth.service';
 import { AuthenticatedOnly } from '../permissions/require-permission.decorator';
 import { AllowMustChangePassword } from './jwt.guard';
@@ -16,14 +17,20 @@ const deviceName = z.string().trim().max(200).optional();
 /** The rule for every new password (change-password and password reset). */
 export const newPasswordRule = z.string().min(8).max(200);
 
-const signupSchema = z.object({
+export const signupSchema = z.object({
   email,
   password: z.string().min(8).max(200),
   displayName: name,
   teacherName: name,
   ref: z.string().trim().min(1).max(40).optional(),
+  /** Terms acceptance is a sign-up rule: only the literal true passes. */
+  acceptTerms: z.literal(true),
+  /** Optional page address, same rule as PUT /profile/slug. */
+  slug: slugRule.optional(),
 });
-const loginSchema = z.object({ email, password: z.string().min(1).max(200), deviceName });
+/** Web signup adds the Turnstile token (required and verified only when TURNSTILE_ENABLED). The in-app route has none. */
+export const webSignupSchema = signupSchema.extend({ turnstileToken: z.string().max(4096).optional() });
+export const loginSchema = z.object({ email, password: z.string().min(1).max(200), deviceName });
 const tokenSchema = z.object({ refreshToken: z.string().min(1).max(200) });
 /** Logout may also name this device's FCM token, so the signed-out phone stops getting staff pushes. */
 const logoutSchema = tokenSchema.extend({ pushToken: z.string().min(1).max(4096).optional() });
@@ -41,7 +48,16 @@ export class AuthController {
   @Post('signup')
   @UseGuards(SignupThrottleGuard)
   signup(@Body() body: unknown) {
-    return this.auth.signup(parseBody(signupSchema, body));
+    // In-app signup: no Turnstile (Ruling P5-SIGNUP); SignupThrottleGuard is its abuse limit.
+    const b = parseBody(signupSchema, body);
+    return this.auth.signup({
+      email: b.email,
+      password: b.password,
+      displayName: b.displayName,
+      teacherName: b.teacherName,
+      slug: b.slug,
+      ref: b.ref,
+    });
   }
 
   @Public()

@@ -27,22 +27,22 @@ describe('admin API', () => {
   const signup = async () => (await request(app.getHttpServer()).post('/auth/signup').send({ email: `a-${randomUUID()}@x.com`, password: 'password123', displayName: 'Owner', teacherName: 'Teacher' }).expect(201)).body.tenant.id as string;
 
   it('401 without or with a wrong token; with ADMIN_API_TOKEN unset every admin route is 401 (never open)', async () => {
-    await request(app.getHttpServer()).get('/admin/tenants').expect(401);
-    await request(app.getHttpServer()).get('/admin/tenants').set('Authorization', 'Bearer nope').expect(401);
-    await request(open.getHttpServer()).get('/admin/tenants').set('Authorization', 'Bearer ').expect(401);
+    await request(app.getHttpServer()).get('/admin/billing/tenants').expect(401);
+    await request(app.getHttpServer()).get('/admin/billing/tenants').set('Authorization', 'Bearer nope').expect(401);
+    await request(open.getHttpServer()).get('/admin/billing/tenants').set('Authorization', 'Bearer ').expect(401);
     await request(open.getHttpServer()).get('/admin/metrics/mrr').set(auth).expect(401);
   });
 
   it('lists tenants, shows a detail without secrets, and filters', async () => {
     const t = await signup();
-    const list = await request(app.getHttpServer()).get('/admin/tenants').query({ state: 'trial', plan: 'pro' }).set(auth).expect(200);
+    const list = await request(app.getHttpServer()).get('/admin/billing/tenants').query({ state: 'trial', plan: 'pro' }).set(auth).expect(200);
     const row = list.body.tenants.find((x: { id: string }) => x.id === t);
     expect(row).toMatchObject({ activeStudents: 0, assistants: 0, mrrContributionPiasters: '0', overLimit: false });
     expect(row).toHaveProperty('lastActivityAt');
-    const d = await request(app.getHttpServer()).get(`/admin/tenants/${t}`).set(auth).expect(200);
+    const d = await request(app.getHttpServer()).get(`/admin/billing/tenants/${t}`).set(auth).expect(200);
     expect(d.body.subscription.status).toBe('trial');
     expect(JSON.stringify(d.body)).not.toMatch(/provider_token|fingerprint|raw/);
-    await request(app.getHttpServer()).get(`/admin/tenants/${randomUUID()}`).set(auth).expect(404);
+    await request(app.getHttpServer()).get(`/admin/billing/tenants/${randomUUID()}`).set(auth).expect(404);
   });
 
   it('extend-trial, grant-months, suspend and restore write audit rows with the reason', async () => {

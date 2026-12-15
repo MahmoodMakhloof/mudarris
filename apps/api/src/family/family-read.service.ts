@@ -3,6 +3,7 @@ import { Kysely, sql, type Transaction } from 'kysely';
 import { apiError } from '../common/api-error';
 import { CLOCK, type Clock } from '../common/clock';
 import { KYSELY } from '../db/kysely';
+import { ENV, type Env } from '../config/env.module';
 import type { DB } from '../db/schema';
 import { withTenant } from '../tenancy/with-tenant';
 import type { FamilyContext } from './family-auth.guard';
@@ -35,6 +36,7 @@ export class FamilyReadService {
     @Inject(KYSELY) private readonly db: Kysely<DB>,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(FAMILY_EXAMS_SOURCE) private readonly exams: FamilyExamsSource,
+    @Inject(ENV) private readonly env: Env,
   ) {}
 
   /** Exam results newest first, plus the last 10 graded percents (oldest first) for the trend chart. */
@@ -90,7 +92,7 @@ export class FamilyReadService {
       .orderBy('sort_order')
       .orderBy('platform')
       .execute();
-    return familyTeacherView(profile, slug ?? null, links);
+    return familyTeacherView(profile, slug ?? null, links, this.env.APP_WEB_URL);
   }
 
   /** One query (student left join group). Shared by /family/student and the home. */

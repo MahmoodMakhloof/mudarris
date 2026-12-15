@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { apiError } from '../common/api-error';
 import { OBJECT_STORE, TTL, UPLOAD_TYPES, type ObjectStore } from './object-store';
 
-const SEGMENT = /^[0-9a-f-]{36}$|^(questions|essays)-[0-9a-f]{64}\.json$/;
+const SEGMENT = /^[0-9a-f-]{36}$|^(questions|essays)-[0-9a-f]{64}\.json$|^(logo|cover)-[0-9a-f]{64}$/;
 
 /** A fixed signing time and lifetime for a signed GET (see stableGetWindow). */
 export interface GetWindow {
@@ -39,6 +39,27 @@ export class TenantStorage {
 
   answerPhotoKey(tenantId: string, examId: string, studentId: string, photoId: string): string {
     return this.build(tenantId, ['exams', examId, 'answers', studentId, photoId]);
+  }
+
+  /** Teacher page media (content-addressed): t/<tid>/brand/<kind>-<sha256>. */
+  brandKey(tenantId: string, kind: 'logo' | 'cover', sha256: string): string {
+    return this.build(tenantId, ['brand', `${kind}-${sha256}`]);
+  }
+
+  /** Writes the object (no head check: the caller stores sniffed bytes it just hashed). */
+  async put(tenantId: string, key: string, body: Buffer, contentType: string): Promise<void> {
+    this.assertKey(tenantId, key);
+    await this.store.put(key, body, contentType);
+  }
+
+  async get(tenantId: string, key: string): Promise<{ body: Buffer; contentType: string } | null> {
+    this.assertKey(tenantId, key);
+    return this.store.get(key);
+  }
+
+  async delete(tenantId: string, key: string): Promise<void> {
+    this.assertKey(tenantId, key);
+    await this.store.delete(key);
   }
 
   /** A signed GET valid TTL.get from now, or for `window` (a fixed signing time: the identical URL on every call). */
@@ -80,6 +101,6 @@ export class TenantStorage {
     const bad = () => new Error('storage key outside tenant prefix');
     if (!SEGMENT.test(tenantId) || !key.startsWith(prefix)) throw bad();
     const rest = key.slice(prefix.length).split('/');
-    if (rest.length === 0 || !rest.every((s) => s === 'qbank' || s === 'exams' || s === 'answers' || SEGMENT.test(s))) throw bad();
+    if (rest.length === 0 || !rest.every((s) => s === 'qbank' || s === 'exams' || s === 'answers' || s === 'brand' || SEGMENT.test(s))) throw bad();
   }
 }

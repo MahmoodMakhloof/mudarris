@@ -1,0 +1,63 @@
+import { expect, test } from '@playwright/test';
+import { mock } from './mock-api';
+import { settle } from './settle';
+
+test.describe('marketing', () => {
+  test('/ has the hero h1, a /signup primary CTA, the #features anchor and no foreign request', async ({ page }) => {
+    const foreign: string[] = [];
+    page.on('request', (r) => {
+      if (new URL(r.url()).host !== '127.0.0.1:3001') foreign.push(r.url());
+    });
+    const res = await page.goto('/');
+    expect(res?.status()).toBe(200);
+    await expect(page.locator('h1')).toHaveText('إدارة دروسك… بفخامة تليق بيك');
+    await expect(page.locator('main a[href="/signup"]').first()).toBeVisible();
+    await expect(page.locator('#features')).toHaveCount(1);
+    await expect(page.locator('details')).not.toHaveCount(0);
+    await settle(page);
+    expect(foreign).toEqual([]);
+  });
+
+  test('/pricing shows the coming-soon text', async ({ page }) => {
+    await page.goto('/pricing');
+    await expect(page.getByText('الأسعار هتتعلن قريب — ابدأ دلوقتي مجاناً')).toBeVisible();
+  });
+
+  test('/privacy and /terms are marked drafts', async ({ page }) => {
+    for (const p of ['/privacy', '/terms']) {
+      await page.goto(p);
+      await expect(page.getByRole('note')).toContainText('مسودة');
+    }
+  });
+
+  test('/download with only the teacher app in the manifest', async ({ page }) => {
+    await page.route('**/downloads/manifest.json', (route) =>
+      route.fulfill({
+        json: {
+          teacher: { version: '1.0.0', file: 'mudarris-teacher-1.0.0.apk', sha256: 'c'.repeat(64), bytes: 25_400_000, updatedAt: '2026-12-01T00:00:00Z' },
+        },
+      }),
+    );
+    await page.goto('/download');
+    const links = page.locator('a[href^="/downloads/"]');
+    await expect(links).toHaveCount(1);
+    await expect(links).toHaveAttribute('href', '/downloads/mudarris-teacher-1.0.0.apk');
+    await expect(page.getByText('قريباً', { exact: true })).toHaveCount(1);
+  });
+
+  test('/sitemap.xml includes the teacher pages from /public/sitemap', async ({ request }) => {
+    await mock.on('GET', '/public/sitemap', { body: { pages: [{ slug: 'ahmed-physics', updatedAt: '2026-11-30T10:00:00.000Z' }] } });
+    const res = await request.get('/sitemap.xml');
+    expect(res.status()).toBe(200);
+    const xml = await res.text();
+    expect(xml).toContain('/ahmed-physics</loc>');
+    expect(xml).toContain('/pricing</loc>');
+    await mock.reset();
+  });
+
+  test('/robots.txt disallows /admin and points at the sitemap', async ({ request }) => {
+    const txt = await (await request.get('/robots.txt')).text();
+    expect(txt).toContain('Disallow: /admin');
+    expect(txt).toContain('Sitemap: ');
+  });
+});

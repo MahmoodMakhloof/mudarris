@@ -1,5 +1,7 @@
 import type { Selectable } from 'kysely';
 import type { TeacherLinksTable, TeacherProfilesTable } from '../../db/schema';
+import { publicMediaPath } from '../../public/public-page.view';
+import { ACCENT_HEX } from '../../settings/accents';
 
 type TeacherProfileRow = Selectable<TeacherProfilesTable>;
 type LinkRow = Pick<Selectable<TeacherLinksTable>, 'platform' | 'url'>;
@@ -16,13 +18,14 @@ export interface FamilyTeacherView {
   bio: string | null;
   contactPhone: string | null;
   links: { platform: string; url: string }[];
-  /** Placeholder until Phase 5 adds the columns; keys are fixed now. */
-  branding: { logoUrl: null; accentColor: null };
+  /** logoUrl: absolute URL of the public logo (null without a logo or a slug); accentColor: `#RRGGBB` of the page accent. */
+  branding: { logoUrl: string | null; accentColor: string };
   timezone: string;
 }
 
 /** Public-facing teacher branding. Deliberately omits billing, registration, currency and tenant status. */
-export function familyTeacherView(p: TeacherProfileRow, slug: string | null, links: LinkRow[]): FamilyTeacherView {
+export function familyTeacherView(p: TeacherProfileRow, slug: string | null, links: LinkRow[], appWebUrl: string): FamilyTeacherView {
+  const logoPath = slug ? publicMediaPath(slug, 'logo', p.logo_sha256) : null;
   return {
     tenantId: p.tenant_id,
     slug,
@@ -35,7 +38,7 @@ export function familyTeacherView(p: TeacherProfileRow, slug: string | null, lin
     bio: p.bio,
     contactPhone: p.contact_phone,
     links: links.map((l) => ({ platform: l.platform, url: l.url })),
-    branding: { logoUrl: null, accentColor: null },
+    branding: { logoUrl: logoPath ? `${appWebUrl}${logoPath}` : null, accentColor: ACCENT_HEX[p.accent] },
     timezone: p.timezone,
   };
 }

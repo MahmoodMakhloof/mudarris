@@ -62,7 +62,7 @@ describe('GET /family/teacher', () => {
         { platform: 'facebook', url: 'https://facebook.com/x' },
         { platform: 'youtube', url: 'https://youtube.com/x' },
       ],
-      branding: { logoUrl: null, accentColor: null },
+      branding: { logoUrl: null, accentColor: '#C9A45C' },
       timezone: 'Africa/Cairo',
     };
     for (const scope of ['parent', 'student'] as const) {

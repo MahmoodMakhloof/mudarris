@@ -1,14 +1,39 @@
 import { Module } from '@nestjs/common';
+import { AuthModule } from '../auth/auth.module';
 import { BillingModule } from '../billing/billing.module';
+import { CLOCK } from '../common/clock';
+import { AdminAuthController } from './admin-auth.controller';
+import { AdminAuthService } from './admin-auth.service';
+import { AdminJwtGuard } from './admin-jwt.guard';
+import { AdminLoginThrottleGuard } from './admin-login-throttle.guard';
 import { AdminMetricsService } from './admin-metrics.service';
+import { AdminTenantsController } from './admin-tenants.controller';
+import { AdminTenantsService } from './admin-tenants.service';
 import { AdminController } from './admin.controller';
 import { AdminGuard } from './admin.guard';
 import { ADMIN_READ_REPO, KyselyAdminReadRepo } from './admin.read';
 import { AdminService } from './admin.service';
 
+/**
+ * Platform admin. Phase 5: admin identity (login, sessions, AdminJwtGuard) and the admin tenant pages
+ * (GET /admin/tenants*, /admin/stats). Phase 6: billing admin (ADMIN_API_TOKEN bearer, AdminGuard); its
+ * billing-flavoured tenant list/detail live under /admin/billing/tenants* so they do not shadow Phase 5's.
+ * Separate from staff auth on purpose.
+ */
 @Module({
-  imports: [BillingModule],
-  controllers: [AdminController],
-  providers: [AdminGuard, AdminService, AdminMetricsService, { provide: ADMIN_READ_REPO, useClass: KyselyAdminReadRepo }],
+  imports: [AuthModule, BillingModule],
+  controllers: [AdminAuthController, AdminTenantsController, AdminController],
+  providers: [
+    AdminAuthService,
+    AdminJwtGuard,
+    AdminLoginThrottleGuard,
+    AdminTenantsService,
+    { provide: CLOCK, useValue: () => Date.now() },
+    AdminGuard,
+    AdminService,
+    AdminMetricsService,
+    { provide: ADMIN_READ_REPO, useClass: KyselyAdminReadRepo },
+  ],
+  exports: [AdminAuthService, AdminJwtGuard],
 })
 export class AdminModule {}

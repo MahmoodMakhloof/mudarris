@@ -1,4 +1,4 @@
-import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import type { ObjectStore } from './object-store';
 
@@ -35,10 +35,26 @@ export class S3ObjectStore implements ObjectStore {
       const r = await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
       return { bytes: r.ContentLength ?? 0, contentType: r.ContentType ?? 'application/octet-stream' };
     } catch (err) {
-      const e = err as { name?: string; $metadata?: { httpStatusCode?: number } };
-      if (e.name === 'NotFound' || e.name === 'NoSuchKey' || e.$metadata?.httpStatusCode === 404) return null;
+      if (isNotFound(err)) return null;
       throw err;
     }
+  }
+
+  async get(key: string): Promise<{ body: Buffer; contentType: string } | null> {
+    try {
+      const r = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+      if (!r.Body) return null;
+      const body = Buffer.from(await r.Body.transformToByteArray());
+      return { body, contentType: r.ContentType ?? 'application/octet-stream' };
+    } catch (err) {
+      if (isNotFound(err)) return null;
+      throw err;
+    }
+  }
+
+  async delete(key: string): Promise<void> {
+    // S3 DeleteObject succeeds for a missing key.
+    await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
   }
 
   async presignGet(key: string, ttlSeconds: number, signedAt?: Date) {
@@ -56,4 +72,9 @@ export class S3ObjectStore implements ObjectStore {
     // The uploader's HTTP stack sets Content-Length from the body; it must equal the signed value.
     return { url, expiresAt: new Date(Date.now() + ttlSeconds * 1000), headers: { 'Content-Type': contentType } };
   }
+}
+
+function isNotFound(err: unknown): boolean {
+  const e = err as { name?: string; $metadata?: { httpStatusCode?: number } };
+  return e.name === 'NotFound' || e.name === 'NoSuchKey' || e.$metadata?.httpStatusCode === 404;
 }

@@ -235,6 +235,18 @@ describe('public registrations', () => {
     expect(await rows(a)).toHaveLength(0);
   });
 
+  it('404s on both routes when the tenant is suspended (registration open); restoring reopens it', async () => {
+    const a = await teacher('mr-ahmed');
+    await tdb.owner.query("update tenants set status = 'suspended' where id = $1", [a.tenantId]);
+    const form = await http().get('/public/t/mr-ahmed/registration-form');
+    expect(form.status).toBe(404);
+    expect(form.body.error.code).toBe('not_found');
+    expect((await submit('mr-ahmed', body(a))).status).toBe(404);
+    expect(await rows(a)).toHaveLength(0);
+    await tdb.owner.query("update tenants set status = 'active' where id = $1", [a.tenantId]);
+    expect((await http().get('/public/t/mr-ahmed/registration-form')).status).toBe(200);
+  });
+
   it('enforces Turnstile only when enabled', async () => {
     const a = await teacher('mr-ahmed');
     const { app: tApp } = await createTestApp(tdb, {
