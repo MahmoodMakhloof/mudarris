@@ -24,7 +24,7 @@ describe('admin API', () => {
   }, 120_000);
 
   const auth = { Authorization: `Bearer ${TOKEN}` };
-  const signup = async () => (await request(app.getHttpServer()).post('/auth/signup').send({ email: `a-${randomUUID()}@x.com`, password: 'password123', displayName: 'Owner', teacherName: 'Teacher' }).expect(201)).body.tenant.id as string;
+  const signup = async () => (await request(app.getHttpServer()).post('/auth/signup').send({ email: `a-${randomUUID()}@x.com`, password: 'password123', displayName: 'Owner', teacherName: 'Teacher', acceptTerms: true }).expect(201)).body.tenant.id as string;
 
   it('401 without or with a wrong token; with ADMIN_API_TOKEN unset every admin route is 401 (never open)', async () => {
     await request(app.getHttpServer()).get('/admin/billing/tenants').expect(401);

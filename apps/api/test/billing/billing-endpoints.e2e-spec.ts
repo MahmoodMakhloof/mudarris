@@ -16,7 +16,7 @@ describe('billing endpoints', () => {
     ({ app } = await createTestApp(db, { env: { BILLING_GATEWAY: 'fake' } }));
     const r = await request(app.getHttpServer())
       .post('/auth/signup')
-      .send({ email: `b-${randomUUID()}@x.com`, password: 'password123', displayName: 'Owner', teacherName: 'Teacher' })
+      .send({ email: `b-${randomUUID()}@x.com`, password: 'password123', displayName: 'Owner', teacherName: 'Teacher', acceptTerms: true })
       .expect(201);
     token = r.body.accessToken ?? r.body.tokens?.accessToken;
     tenantId = r.body.tenant.id;

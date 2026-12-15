@@ -256,7 +256,7 @@ describe('platform admin tenants (/admin/stats, /admin/tenants*)', () => {
     const r = await http().get('/admin/stats').set(bearer(token));
     expect(r.status).toBe(200);
     expect(r.body).toEqual({
-      tenantsByStatus: { trial: 1, active: 2, past_due: 0, suspended: 0 },
+      tenantsByStatus: { trial: 1, active: 2, past_due: 0, suspended: 0, cancelled: 0 },
       signups7d: 1,
       signups30d: 2,
       activeStudentsTotal: 4,

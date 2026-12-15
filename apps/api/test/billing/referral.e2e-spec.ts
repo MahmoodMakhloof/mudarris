@@ -20,7 +20,7 @@ describe('referrals', () => {
   }, 120_000);
 
   const signup = (email: string, ref?: string) =>
-    request(app.getHttpServer()).post('/auth/signup').send({ email, password: 'password123', displayName: 'Owner', teacherName: 'Teacher', ref });
+    request(app.getHttpServer()).post('/auth/signup').send({ email, password: 'password123', displayName: 'Owner', teacherName: 'Teacher', acceptTerms: true, ref });
 
   it('GET /join: a valid code redirects with ref, an unknown one without, both 302', async () => {
     const a = await signup(`r-${randomUUID()}@x.com`).expect(201);
