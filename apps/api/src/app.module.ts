@@ -52,7 +52,6 @@ import { RateLimitModule } from './rate-limit/rate-limit.module';
     AuditModule,
     EmailModule,
     AuthModule,
-    AdminModule,
     StaffModule,
     AccessCodesModule,
     StudentsModule,
