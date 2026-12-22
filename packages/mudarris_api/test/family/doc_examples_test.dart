@@ -26,6 +26,7 @@ final decoders = <String, Decoder>{
   'PUT /family/notification-preferences': (_, j) =>
       NotificationPrefs.fromJson(j),
   'GET /family/exam-lan/credentials': (_, j) => LanCredentials.fromJson(j),
+  'GET /family/invite-link': (_, j) => InviteLink.fromJson(j),
 };
 
 class Example {
