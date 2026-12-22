@@ -10,7 +10,9 @@ type SitemapResponse = { pages: { slug: string; updatedAt: string }[] };
 
 // Rendered per request (connection()), so an API outage at build time or once at runtime is never baked in. The API
 // read itself is data-cached for an hour (Next caches only 200s), on top of the API's own 10-minute memo, so the
-// API's 10/min/IP limit is never approached.
+// API's 10/min/IP limit is never approached. While the API is down Next keeps answering from the last good copy
+// of that read (checked on 16.4 with the API stopped), so the teacher pages stay listed; only a cold cache during
+// an outage (a fresh deploy) falls through to the catch below.
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   await connection();
   const base = siteUrl();

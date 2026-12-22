@@ -413,8 +413,12 @@ These DB-backed specs were written without a Postgres to run them on. They ran f
     pnpm test:e2e test/billing test/admin test/jobs/billing-job.e2e-spec.ts \
       test/sync/protocol-doc.e2e-spec.ts test/db/migrate.e2e-spec.ts
 
-Still not run anywhere: `test/storage/s3-contract.e2e-spec.ts` (skipped unless `S3_TEST_ENDPOINT` points at a MinIO), and
-everything in `PAYMOB_VERIFICATION.md` (needs the merchant sandbox).
+Still to run: `test/storage/s3-contract.e2e-spec.ts` against MinIO or the real bucket (it is skipped unless
+`S3_TEST_ENDPOINT` is set; an emulator run passed all but the signed Content-Length case, which the emulator does not
+enforce), and everything in `PAYMOB_VERIFICATION.md` (needs the merchant sandbox).
+
+    S3_TEST_ENDPOINT=https://<endpoint> S3_TEST_BUCKET=<bucket> S3_TEST_ACCESS_KEY_ID=<id> S3_TEST_SECRET_ACCESS_KEY=<secret> \
+      pnpm test:e2e test/storage/s3-contract.e2e-spec.ts
 
 ## Rollback
 Migrations are forward-only. Roll the code back by checking out the previous tag/commit and `up -d --build`

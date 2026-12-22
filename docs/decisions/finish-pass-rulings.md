@@ -62,6 +62,10 @@ The 18 API failures were all the phases disagreeing with each other, not flaky t
 - **F-SLUGCAP.** One teacher holds at most 3 old page addresses at a time (`MAX_HELD_SLUGS`); a rename away while
   3 holds are live is `409 slug_change_limit`, and taking back one of its own held addresses is always allowed.
   Cost if wrong: a teacher who renames four times inside 90 days must wait or go back to an old address.
+- **F-BIDI (a Phase 5 deferred item).** Direction overrides and isolates (U+202A-202E, U+2066-2069) are removed from
+  the profile's text fields, sign-up names and the public registration form when they are written, and from
+  everything `GET /public/t/:slug` returns (so text stored earlier, group names and places are covered too). LRM,
+  RLM, ALM and the joiners stay. Cost if wrong: a teacher who used an override on purpose loses it.
 - **F-S3.** The S3 client gives up on a bucket that does not answer: 3 s to connect, 10 s per request, 3 attempts
   (about half a minute at worst). `requestTimeout` alone only logs a warning in the current AWS SDK and keeps waiting;
   `throwOnRequestTimeout` is what ends the request, and a unit test holds it against a socket that never answers.
@@ -95,11 +99,25 @@ Nothing here can be done from a build machine. The earlier phase files list the 
 
 ## Deferred
 
-- The S3 contract test against MinIO (needs Docker; one e2e suite is skipped without it), the storage GC, and
-  refusing a signed PUT for an answer photo that already exists (Phase 2c "before launch").
-- Stripping bidi control characters from teacher-written text on the API side; negative caching of unknown slugs; a
-  stale-while-error fallback for the sitemap; Turnstile action binding (Phase 5 deferred).
-- Server-side pruning of `family_devices`, a group archive command and a clearable `maxStudents` (Phases 3 and 4).
+- The S3 contract test against MinIO or the real bucket (one e2e suite is skipped without `S3_TEST_ENDPOINT`). It
+  was run here against an S3 emulator (`s3rver`): put, head, get, delete, signed GET and its expiry pass; "a signed
+  PUT with the wrong Content-Length fails" does not, because the emulator does not check signed headers. That
+  one line is what limits upload size, so run the suite once against the real thing.
+- The storage GC (Phase 2c). It deletes files, so it waits for the contract run above and a real bucket.
+- Refusing a signed PUT for an answer photo that already exists (Phase 2c, T7-m3). The safe rule is narrower than
+  the note says: refuse only a photo id that a stored result already names, and list it beside `items` instead of
+  failing the batch. An object that merely exists must stay writable, because the app asks again after a failed
+  or unconfirmed upload (`photo_upload_queue.dart`), and it skips a whole batch of 50 on any error. It needs the
+  app side tested on a device, so it was not done here.
+- The sitemap fallback (Phase 5) needs no code: Next keeps answering from the last good copy of the API read
+  while the API is down (checked with the API stopped: the teacher pages stayed listed). Only a cold cache
+  during an outage lists the marketing pages alone.
+- Turnstile action binding (Phase 5). A mistake in it fails every sign-up and registration once Turnstile is on,
+  and it cannot be checked without a real widget: do it with the keys in hand.
+- Negative caching of unknown slugs (Phase 5): a load matter, nothing at launch size.
+- Server-side pruning of `family_devices` (P4-I6SERVER). Pruning by "not seen for N days" would also cut off a
+  parent who reads the notifications and never opens the app; it needs a rule that cannot do that.
+- A group archive command and a clearable `maxStudents` (Phase 3): they need screens in the teacher app.
 - The Flutter apps were verified through their test suites on GitHub (analyze and tests green for the teacher
   app, the family app, the kit and the API package) but not opened on a screen in this pass: the build machine
   could not download the Flutter SDK. Their remaining items are in the Phase 3 and Phase 4 files.
