@@ -56,10 +56,12 @@ const Set<String> kRestErrorCodes = {
   'billing_not_configured',
   'cancel_not_allowed',
   'checkout_in_progress',
+  'csrf_failed',
   'downgrade_over_limit',
   'extend_trial_not_allowed',
   'gateway_unavailable',
   'invalid_signature',
+  'no_change',
   'no_saved_card',
   'owner_email_missing',
   'payment_not_found',
@@ -71,6 +73,7 @@ const Set<String> kRestErrorCodes = {
   'subscription_cancelled',
   'subscription_not_found',
   'tenant_not_found',
+  'unsupported_media',
   'upgrade_requires_payment',
 };
 
@@ -127,10 +130,12 @@ const Map<String, String> kErrorMessagesAr = {
   'billing_not_configured': 'الدفع غير متاح دلوقتي. حاول بعدين.',
   'cancel_not_allowed': 'مفيش اشتراك فعّال يتلغي دلوقتي.',
   'checkout_in_progress': 'فيه عملية دفع شغّالة بالفعل. كمّلها أو استنى شوية.',
+  'csrf_failed': 'تعذّر التحقق من الطلب. حدّث الصفحة وحاول مرة أخرى.',
   'downgrade_over_limit': 'استخدامك الحالي أكبر من حدود الباقة دي.',
   'extend_trial_not_allowed': 'مش ممكن تمديد الفترة التجريبية دلوقتي.',
   'gateway_unavailable': 'بوابة الدفع مش متاحة دلوقتي. حاول بعد شوية.',
   'invalid_signature': 'التوقيع غير صحيح.',
+  'no_change': 'الحالة كما هي بالفعل. لا يوجد ما يتغيّر.',
   'no_saved_card': 'مفيش كارت محفوظ. ادفع مرة بالكارت الأول.',
   'owner_email_missing': 'لازم يكون فيه بريد إلكتروني للمالك قبل الدفع.',
   'payment_not_found': 'عملية الدفع غير موجودة.',
@@ -142,6 +147,7 @@ const Map<String, String> kErrorMessagesAr = {
   'subscription_cancelled': 'الاشتراك ملغي.',
   'subscription_not_found': 'الاشتراك غير موجود.',
   'tenant_not_found': 'الحساب غير موجود.',
+  'unsupported_media': 'نوع الصورة غير مدعوم. استخدم PNG أو JPEG أو WebP.',
   'upgrade_requires_payment': 'الترقية محتاجة دفع الأول.',
 };
 
