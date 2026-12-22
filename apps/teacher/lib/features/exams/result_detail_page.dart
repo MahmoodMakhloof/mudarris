@@ -208,7 +208,7 @@ class _ResultDetailPageState extends State<ResultDetailPage> {
               if (r.essaysTotal > 0)
                 _Line(
                   'المقالي المصحَّح',
-                  '${r.essaysGraded} / ${r.essaysTotal}',
+                  '${r.essaysGraded}/${r.essaysTotal}',
                 ),
             ],
           ),

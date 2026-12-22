@@ -126,18 +126,27 @@ class ChildSwitcher extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: MdType.titleM.copyWith(color: c.text),
                         ),
-                        Text(
-                          e.tenantName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: MdType.bodyS.copyWith(color: c.textMuted),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                e.tenantName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: MdType.bodyS.copyWith(
+                                  color: c.textMuted,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: MdSpace.s2),
+                            MdPill(
+                              label: modeLabel(e.scope),
+                              tone: MdPillTone.goldOutline,
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                  ),
-                  MdPill(
-                    label: modeLabel(e.scope),
-                    tone: MdPillTone.goldOutline,
                   ),
                   const SizedBox(width: MdSpace.s2),
                   Icon(Icons.expand_more, color: c.textMuted),

@@ -27,6 +27,7 @@ class ShellPage extends StatelessWidget {
     this.sync,
     this.recovery,
     this.alerts,
+    this.nested = false,
   });
 
   final StatefulNavigationShell navigationShell;
@@ -36,11 +37,17 @@ class ShellPage extends StatelessWidget {
   /// The staff alerts (online); no bell without it.
   final AlertsAccess? alerts;
 
+  /// A page inside a tab (a student, the attendance sheet) brings its own app
+  /// bar with the way back: the tab's bar and the notice step aside for it.
+  final bool nested;
+
   @override
   Widget build(BuildContext context) {
     final controls = sync?.controls;
     return Scaffold(
-      appBar: AppBar(
+      appBar: nested
+          ? null
+          : AppBar(
         title: Text(_tabs[navigationShell.currentIndex].label),
         actions: [
           if (alerts != null)
@@ -60,7 +67,7 @@ class ShellPage extends StatelessWidget {
         controls,
         Column(
           children: [
-            if (recovery != null) RecoveryBanner(source: recovery!),
+            if (recovery != null && !nested) RecoveryBanner(source: recovery!),
             Expanded(child: navigationShell),
           ],
         ),

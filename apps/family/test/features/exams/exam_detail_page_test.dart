@@ -76,7 +76,7 @@ void main() {
   testWidgets('detail shows score, percent and a row per answer', (t) async {
     await _open(t);
     expect(find.text(examAnswersTitle), findsOneWidget);
-    expect(find.text('17 / 20'), findsOneWidget);
+    expect(find.text('17/20'), findsOneWidget);
     expect(find.text('85%'), findsOneWidget);
     expect(find.text(examKindMcq), findsOneWidget);
     expect(find.text(examKindNumeric), findsOneWidget);
@@ -84,9 +84,9 @@ void main() {
     expect(find.byIcon(Icons.check_rounded), findsOneWidget);
     expect(find.byIcon(Icons.close_rounded), findsOneWidget);
     expect(find.text(examAwaitingGrading), findsOneWidget);
-    expect(find.text('2 / 2'), findsOneWidget);
-    expect(find.text('0 / 3'), findsOneWidget);
-    expect(find.text('— / 5'), findsOneWidget, reason: 'null marks: a dash');
+    expect(find.text('2/2'), findsOneWidget);
+    expect(find.text('0/3'), findsOneWidget);
+    expect(find.text('—/5'), findsOneWidget, reason: 'null marks: a dash');
   });
 
   testWidgets('essay_pending with a null score renders قيد التصحيح', (t) async {
@@ -233,7 +233,7 @@ void main() {
 
   testWidgets('student sees the same results and no money anywhere', (t) async {
     final (h, _) = await _open(t, scope: FamilyScope.student);
-    expect(find.text('17 / 20'), findsOneWidget);
+    expect(find.text('17/20'), findsOneWidget);
     expect(h.paths('/family/money'), isEmpty);
     expect(find.textContaining('ج.م'), findsNothing);
   });

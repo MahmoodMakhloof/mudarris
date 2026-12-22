@@ -68,7 +68,7 @@ void main() {
     await pump(tester);
     expect(find.text('باقة أساسي'), findsOneWidget);
     expect(find.text('مفعّل'), findsOneWidget);
-    expect(find.text('96 / 120'), findsOneWidget);
+    expect(find.text('96/120'), findsOneWidget);
     expect(find.byKey(const Key('usageFill:amber')), findsOneWidget);
     expect(
       find.byKey(const Key('usageFill:red')),

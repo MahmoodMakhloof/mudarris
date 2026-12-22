@@ -46,7 +46,7 @@ void main() {
       '$examsPath?limit=20',
     ], reason: 'first page has no before');
     expect(find.text('امتحان 1'), findsOneWidget);
-    expect(find.text('17 / 20'), findsOneWidget);
+    expect(find.text('17/20'), findsOneWidget);
     expect(find.text('85%'), findsOneWidget);
   });
 

@@ -256,6 +256,7 @@ GoRouter buildRouter({required AuthCubit auth}) {
               sync: services.sync,
               recovery: services.recovery,
               alerts: services.alerts,
+              nested: state.uri.pathSegments.length > 1,
             ),
           );
         },

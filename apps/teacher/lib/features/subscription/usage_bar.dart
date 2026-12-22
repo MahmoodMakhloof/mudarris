@@ -51,7 +51,7 @@ class UsageBar extends StatelessWidget {
                 child: Text(label, style: MdType.body.copyWith(color: c.text)),
               ),
               Text(
-                l == null ? '$used · بدون حد' : '$used / $l',
+                l == null ? '$used · بدون حد' : '$used/$l',
                 key: const Key('usageValue'),
                 style: MdType.bodyStrong.copyWith(
                   color: tone == UsageTone.normal ? c.text : fill,

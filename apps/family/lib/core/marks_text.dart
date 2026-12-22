@@ -18,7 +18,8 @@ class MarksText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Text('${marksLabel(score)} / ${marksLabel(total)}', style: style);
+      // No spaces: «17 / 20» is laid out right to left and reads «20 / 17».
+      Text('${marksLabel(score)}/${marksLabel(total)}', style: style);
 }
 
 /// `85` or `62.5` (Western digits, no trailing `.0`), without the `%`.

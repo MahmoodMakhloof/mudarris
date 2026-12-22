@@ -66,16 +66,16 @@ class InvoiceCard extends StatelessWidget {
           const SizedBox(height: MdSpace.s2),
           Row(
             children: [
-              Expanded(child: Text('الصافي ${egp(row.net)}', style: muted)),
-              Expanded(
-                child: Text(
+              _Amount(Text('الصافي ${egp(row.net)}', style: muted)),
+              _Amount(
+                Text(
                   'المحصّل ${egp(view.displayCollected)}',
                   key: const Key('displayCollected'),
                   style: muted,
                 ),
               ),
-              Expanded(
-                child: Text(
+              _Amount(
+                Text(
                   'المتبقي ${egp(view.displayRemaining)}',
                   key: const Key('displayRemaining'),
                   style: MdType.bodyStrong.copyWith(color: c.text),
@@ -122,7 +122,11 @@ class InvoiceCard extends StatelessWidget {
                     MdButton(
                       key: Key('collect:${row.id}'),
                       label: 'تحصيل',
-                      kind: MdButtonKind.secondary,
+                      // Paid in full: collecting is still possible (in advance),
+                      // but it is not what the card asks for.
+                      kind: view.displayRemaining.piastres > 0
+                          ? MdButtonKind.secondary
+                          : MdButtonKind.ghost,
                       onPressed: onCollect,
                     ),
                 ],
@@ -133,4 +137,24 @@ class InvoiceCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A third of the row: a long amount shrinks a little instead of breaking
+/// between the number and the currency.
+class _Amount extends StatelessWidget {
+  const _Amount(this.text);
+
+  final Text text;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: Padding(
+      padding: const EdgeInsetsDirectional.only(end: MdSpace.s2),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: text,
+      ),
+    ),
+  );
 }

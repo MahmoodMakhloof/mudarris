@@ -131,6 +131,7 @@ class _SignupPageState extends State<SignupPage> {
         ),
         Wrap(
           spacing: MdSpace.s2,
+          runSpacing: MdSpace.s2,
           children: [
             MdButton(
               key: const Key('termsLink'),

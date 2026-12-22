@@ -8,7 +8,6 @@ import 'package:mudarris_family/app/app.dart';
 import 'package:mudarris_family/app/di.dart';
 
 import '../features/exams/exam_fixtures.dart';
-import '../features/home/home_fixtures.dart';
 import '../features/month/month_harness.dart';
 import '../support/screen_shot.dart';
 

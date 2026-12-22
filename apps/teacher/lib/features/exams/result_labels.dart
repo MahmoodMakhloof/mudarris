@@ -29,7 +29,8 @@ String scoreLine(ExamResultRow r) {
   if (totalUnknown(r)) {
     return r.effectiveScore.hundredths > 0 ? r.effectiveScore.toWire() : '—';
   }
-  return '${r.effectiveScore.toWire()} / ${r.totalMarks.toWire()}';
+  // No spaces: «17 / 20» is laid out right to left and reads «20 / 17».
+  return '${r.effectiveScore.toWire()}/${r.totalMarks.toWire()}';
 }
 
 /// `7.50 / 10.00 · 75.00%`, without the percentage while the total is unknown.

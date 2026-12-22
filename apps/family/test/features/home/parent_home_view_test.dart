@@ -92,7 +92,7 @@ void main() {
   testWidgets('latest exam shows title, marks and percent', (t) async {
     await pump(t, parentHome());
     expect(find.text('اختبار الجبر'), findsOneWidget);
-    expect(find.textContaining('17 / 20'), findsOneWidget);
+    expect(find.textContaining('17/20'), findsOneWidget);
     expect(find.textContaining('85%'), findsOneWidget);
   });
 

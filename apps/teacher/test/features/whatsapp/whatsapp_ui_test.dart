@@ -115,7 +115,7 @@ void main() {
         send: const SendContext(
           kind: TemplateKind.examResult,
           examName: 'شهري',
-          score: '8 / 10',
+          score: '8/10',
         ),
       );
       final field = tester.widget<TextField>(
@@ -125,7 +125,7 @@ void main() {
         ),
       );
       expect(field.controller!.text, contains('شهري'));
-      expect(field.controller!.text, contains('8 / 10'));
+      expect(field.controller!.text, contains('8/10'));
     });
 
     testWidgets('an invalid phone shows the Arabic error and sends nothing', (

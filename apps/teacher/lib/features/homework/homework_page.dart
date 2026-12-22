@@ -213,14 +213,16 @@ class _StudentRow extends StatelessWidget {
           ),
           if (canMark) ...[
             const SizedBox(height: MdSpace.s2),
-            Row(
-              children: [
-                for (final s in kHomeworkStatuses)
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsetsDirectional.only(
-                        end: MdSpace.s2,
-                      ),
+            // Two by two: four in a row leave each about 60 px on a small
+            // phone, and the labels («لم يتم», «لم يُسلَّم») are cut to «لـ…».
+            for (var i = 0; i < kHomeworkStatuses.length; i += 2) ...[
+              if (i > 0) const SizedBox(height: MdSpace.s2),
+              Row(
+                children: [
+                  for (final (n, s)
+                      in kHomeworkStatuses.skip(i).take(2).indexed) ...[
+                    if (n > 0) const SizedBox(width: MdSpace.s2),
+                    Expanded(
                       child: MdButton(
                         key: Key('mark:${student.id}:${s.wire}'),
                         label: homeworkLabelAr(s),
@@ -230,9 +232,10 @@ class _StudentRow extends StatelessWidget {
                         onPressed: busy ? null : () => onTap(s),
                       ),
                     ),
-                  ),
-              ],
-            ),
+                  ],
+                ],
+              ),
+            ],
           ],
         ],
       ),

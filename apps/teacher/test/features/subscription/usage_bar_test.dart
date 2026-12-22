@@ -38,7 +38,7 @@ void main() {
 
     testWidgets('shows x / limit and the tone of the fill', (tester) async {
       await pump(tester, 96, 120);
-      expect(find.text('96 / 120'), findsOneWidget);
+      expect(find.text('96/120'), findsOneWidget);
       expect(find.byKey(const Key('usageFill:amber')), findsOneWidget);
       await pump(tester, 120, 120);
       expect(find.byKey(const Key('usageFill:red')), findsOneWidget);
