@@ -2,12 +2,13 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { AuthTitle, FormAlert, MSG, generalMessage, looksLikeEmail } from '@/components/auth/AuthUi';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
 import { ApiError } from '@/lib/api';
 import { login, logout } from '@/lib/session';
+import { useAdoptPrefilled } from '@/lib/use-adopt-prefilled';
 
 type Errors = { email?: string; password?: string; general?: string };
 
@@ -19,6 +20,11 @@ export function LoginForm({ next }: { next: string }) {
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState(false);
   const [mustChange, setMustChange] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  useAdoptPrefilled(form, (now) => {
+    setEmail(now.text('email'));
+    setPassword(now.text('password'));
+  });
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -58,7 +64,7 @@ export function LoginForm({ next }: { next: string }) {
   }
 
   return (
-    <form method="post" noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
+    <form ref={form} method="post" noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
       <AuthTitle lead="أهلاً بيك تاني.">تسجيل الدخول</AuthTitle>
       {errors.general && <FormAlert>{errors.general}</FormAlert>}
       <Field

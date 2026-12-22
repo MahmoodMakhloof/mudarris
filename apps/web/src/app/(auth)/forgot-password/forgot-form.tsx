@@ -1,11 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { AuthTitle, FormAlert, MSG, isRateLimited, looksLikeEmail } from '@/components/auth/AuthUi';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
 import { ApiError, clientFetch } from '@/lib/api';
+import { useAdoptPrefilled } from '@/lib/use-adopt-prefilled';
 
 const SENT = 'لو الإيميل متسجل هيوصلك لينك خلال دقايق';
 
@@ -16,6 +17,8 @@ export function ForgotForm() {
   const [general, setGeneral] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  useAdoptPrefilled(form, (now) => setEmail(now.text('email')));
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -57,7 +60,7 @@ export function ForgotForm() {
   }
 
   return (
-    <form method="post" noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
+    <form ref={form} method="post" noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
       <AuthTitle lead="اكتب الإيميل اللي سجلت بيه وهنبعتلك لينك تغيّر منه كلمة السر.">نسيت كلمة السر</AuthTitle>
       {general && <FormAlert>{general}</FormAlert>}
       <Field

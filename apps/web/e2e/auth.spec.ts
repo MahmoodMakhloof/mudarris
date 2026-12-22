@@ -126,6 +126,27 @@ test.describe('auth pages', () => {
     expect(post?.headers['x-mudarris-csrf']).toBe('1');
   });
 
+  test('login on a slow phone: what is typed before the scripts arrive is sent, not reported as empty', async ({ page }) => {
+    await mock.on('POST', '/auth/web/login', { body: { ...session, mustChangePassword: false } });
+    // Hold every script back: the server HTML is on screen and can be typed into, React has not taken over yet.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/_next/static/**/*.js', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto('/login', { waitUntil: 'commit' });
+    const submit = page.getByRole('button', { name: 'ادخل', exact: true });
+    await expect(submit).toBeDisabled();
+    await page.getByLabel('الإيميل').fill('sami@example.com');
+    await page.getByLabel('كلمة السر').fill('whatever1');
+    release();
+    await submit.click(); // waits for the button to be enabled, that is for hydration
+    await page.waitForURL((u) => u.pathname === '/dashboard');
+    const post = (await mock.calls()).find((c) => c.path === '/auth/web/login');
+    expect(post?.body).toMatchObject({ email: 'sami@example.com', password: 'whatever1' });
+  });
+
   test('login with mustChangePassword shows the message and links /forgot-password', async ({ page }) => {
     await mock.on('POST', '/auth/web/login', { body: { ...session, mustChangePassword: true } });
     await mock.on('POST', '/auth/web/logout', { status: 204 });

@@ -12,6 +12,7 @@ import { signup, type SignupInput } from '@/lib/session';
 import { SLUG_RE } from '@/lib/slug';
 import { SLUG_REASON, useSlugCheck } from '@/lib/use-slug-check';
 import { Turnstile, type TurnstileHandle } from '@/lib/turnstile';
+import { useAdoptPrefilled } from '@/lib/use-adopt-prefilled';
 
 const ERR = {
   name: 'اكتب اسمك',
@@ -46,6 +47,14 @@ export function SignupForm({ siteKey }: { siteKey: string }) {
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState(false);
   const { state: slugState, markTaken } = useSlugCheck(slug);
+  const form = useRef<HTMLFormElement>(null);
+  useAdoptPrefilled(form, (now) => {
+    setName(now.text('teacherName'));
+    setEmail(now.text('email'));
+    setPassword(now.text('password'));
+    setSlug(now.text('slug').toLowerCase().trim());
+    setTerms(now.checked('acceptTerms'));
+  });
 
   const onToken = useCallback((t: string) => setCaptcha(t), []);
   const onExpire = useCallback(() => setCaptcha(null), []);
@@ -112,7 +121,7 @@ export function SignupForm({ siteKey }: { siteKey: string }) {
     );
 
   return (
-    <form method="post" noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
+    <form ref={form} method="post" noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
       <AuthTitle lead="حسابك جاهز في دقيقة.">ابدأ مجاناً</AuthTitle>
       {errors.general && <FormAlert>{errors.general}</FormAlert>}
       <Field
