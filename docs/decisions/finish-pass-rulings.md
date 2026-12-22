@@ -102,6 +102,17 @@ The 18 API failures were all the phases disagreeing with each other, not flaky t
 - **F-AGENTS.** `next dev` writes `apps/web/AGENTS.md` (instructions for coding agents). It is not committed; the
   owner decides whether it belongs in the repository.
 
+- **F-ADMIN-BILLING.** The billing admin (subscriptions, payments, revenue, referral rewards) had API routes and no
+  screen, behind a shared token that named nobody. The admin site now has them: a subscription section on each
+  teacher's page, `/admin/billing` and `/admin/referrals`. The routes accept a signed-in admin as well as the token
+  (`AdminAnyGuard`), and every change is audited under that admin's id; the log shows the email. Cost if wrong: an
+  admin account can now change money states without the second secret; it already needs a password and a TOTP code.
+- **F-CASH.** A teacher who paid outside the gateway could only be given «free months», which left a trial as a trial,
+  showed no revenue and paid no referral reward. `POST /admin/tenants/:id/record-payment` (0038 adds the methods
+  `cash` and `bank_transfer`) records a real payment through the same path as a gateway one, at the list price, with
+  checkout's rules (`billing/plan-change.ts`, now shared). It works while payments are closed. The caller's payment id
+  makes a retry harmless. Cost if wrong: no discount or partial amount can be recorded, and there is no undo.
+
 ## Before launch (owner)
 
 Nothing here can be done from a build machine. The earlier phase files list the details.

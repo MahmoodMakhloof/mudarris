@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { memberStatusAr, pageWindow, roleAr } from '../src/app/admin/format';
+import { actionAr } from '../src/app/admin/audit-labels';
+import { egpAr, errorAr, memberStatusAr, methodAr, pageWindow, piastersAr, roleAr } from '../src/app/admin/format';
 
 describe('admin format helpers', () => {
   it('pageWindow slides with the current page and stays inside 1..pages', () => {
@@ -13,5 +15,27 @@ describe('admin format helpers', () => {
     expect(roleAr('assistant')).toBe('مساعد');
     expect(memberStatusAr('disabled')).toBe('موقوف');
     expect(roleAr('weird')).toBe('weird');
+  });
+  it('money: EGP strings and piasters, piastres shown only when there are any', () => {
+    expect(egpAr('3990.00')).toBe('3,990 ج');
+    expect(egpAr('199.5')).toBe('199.50 ج');
+    expect(egpAr(null)).toBe('—');
+    expect(piastersAr('1234500')).toBe('12,345 ج');
+    expect(piastersAr('33250')).toBe('332.50 ج');
+  });
+  it('codes without words of their own never break a page', () => {
+    expect(methodAr('cash')).toBe('كاش');
+    expect(methodAr('new_method')).toBe('new_method');
+    expect(methodAr(null)).toBe('—');
+    expect(actionAr('admin.payment_recorded')).toBe('تسجيل دفعة اشتراك');
+    expect(actionAr('never.seen')).toBeNull();
+    expect(errorAr('never_seen')).toBe('حصلت مشكلة، جرّب تاني.');
+  });
+  it('every action the API can write to the audit log has words', () => {
+    const src = readFileSync(new URL('../../api/src/audit/audit.service.ts', import.meta.url), 'utf8');
+    const list = src.slice(src.indexOf('AUDIT_ACTIONS = ['), src.indexOf('] as const'));
+    const actions = [...list.matchAll(/^\s*'([a-z_.]+)',$/gm)].map((m) => m[1]);
+    expect(actions.length).toBeGreaterThan(60);
+    expect(actions.filter((a) => actionAr(a) === null)).toEqual([]);
   });
 });
