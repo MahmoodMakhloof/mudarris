@@ -1,6 +1,6 @@
 # API_DOMAIN / WEB_DOMAIN / WWW_DOMAIN default to the production hosts (automatic TLS). WEB_ORIGIN is the https origin
-# the www host redirects to. Local run (explicit http:// disables TLS): API_DOMAIN=http://localhost:8081,
-# WEB_DOMAIN=http://localhost:8080, WWW_DOMAIN=http://www.localhost:8080, WEB_ORIGIN=http://localhost:8080.
+# the www host redirects to. Local run: api.mudarris.localhost, mudarris.localhost, www.mudarris.localhost and
+# https://mudarris.localhost. Caddy signs *.localhost with its own local CA (docs/RUNBOOK.md "Local stack").
 #
 # Headers: Next.js sets HSTS, CSP, Referrer-Policy etc. for the web routes (apps/web/src/lib/security-headers.ts).
 # Do NOT add Strict-Transport-Security or Content-Security-Policy to the web/www hosts, or browsers get duplicate headers.

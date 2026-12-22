@@ -128,9 +128,13 @@ token), which is fine for local compose and staging.
   editor's save calls `/web-api/revalidate`. After launch, check cache growth caused by unknown slugs (every distinct
   `/<random>` can store a cached 404): compare `docker compose exec web du -sh /app/apps/web/.next/server/app` after a day and
   after a crawl; if it grows without bound, restart `web` (it is stateless) and add a rate limit or `revalidate = 0` for 404s.
-- **Local stack:** `API_DOMAIN=http://localhost:8081 WEB_DOMAIN=http://localhost:8080 WWW_DOMAIN=http://www.localhost:8080 WEB_ORIGIN=http://localhost:8080 APP_WEB_URL=http://localhost:8080` with
-  `-f deploy/docker-compose.yml -f deploy/docker-compose.local.yml`.
-  The browser calls `/api` on the same origin, so no `WEB_DEV_ORIGINS` is needed (and the API refuses it in production).
+- **Local stack:** the same compose file, on `*.localhost` names. The API only accepts an https `APP_WEB_URL`, so it runs
+  with TLS: Caddy signs these names with its own local CA. In `deploy/.env` set `API_DOMAIN=api.mudarris.localhost`,
+  `WEB_DOMAIN=mudarris.localhost`, `WWW_DOMAIN=www.mudarris.localhost`, `WEB_ORIGIN`, `APP_WEB_URL` and `PUBLIC_BASE_URL` to
+  `https://mudarris.localhost`, and point `S3_*` at a bucket or a MinIO. Then
+  `docker compose -f deploy/docker-compose.yml cp caddy:/data/caddy/pki/authorities/local/root.crt ca.crt` and
+  `CURL_CA_BUNDLE=ca.crt WEB_BASE=https://mudarris.localhost deploy/smoke.sh https://api.mudarris.localhost`.
+  The `deploy` workflow does exactly this on every change (`.github/workflows/deploy.yml`).
 
 ### Publishing APKs
 No restart needed (Caddy serves `deploy/downloads/` read-only at `/downloads/*`).
@@ -397,6 +401,17 @@ A tenant in trial or suspended gets credit months instead of an immediate extens
 ### `BILLING_ENC_KEY` rotation
 Saved card tokens are AES-256-GCM encrypted with this key. There is no re-encrypt script. Rotating (or losing) the key makes every stored card undecryptable, so renewals cannot auto-charge: affected teachers must re-add a card by paying once through checkout (they get the normal reminders; subscriptions stay valid until their period ends). Only rotate after a suspected leak, announce it, and expect a wave of manual renewals. A missing key makes card-token callbacks fail with 500 `billing_not_configured` (Paymob retries) and logs at error level.
 
+### Before payments open (`BILLING_GATEWAY=off`)
+Production starts without Paymob: `off` needs no Paymob value. Checkout answers `503 payments_closed`, saved cards are not
+charged, webhooks are refused, and the billing job does not run, so no trial expires, nobody is suspended and no trial email
+goes out. Everything else works. The API logs a warning at boot while it is on.
+
+**When you switch to `paymob`, the first job run (2 minutes after boot) suspends every trial whose 30 days have already
+passed.** Give those teachers time first. List them, then call `POST /admin/tenants/<id>/extend-trial` (body
+`{"days":14,"reason":"payments opened"}`) for each one before changing the gateway:
+
+    select tenant_id, trial_ends_at from subscriptions where status = 'trial' and trial_ends_at <= now() + interval '14 days';
+
 ### Going live
 1. Complete every section of `docs/PAYMOB_VERIFICATION.md` on staging with sandbox keys, and record the sign-off.
 2. Generate `BILLING_ENC_KEY` (`openssl rand -base64 32`) and `ADMIN_API_TOKEN` (`openssl rand -hex 32`); put live Paymob values, `PUBLIC_BASE_URL` and the live callback URLs (dashboard) in place. Back up `deploy/.env`.
@@ -404,7 +419,8 @@ Saved card tokens are AES-256-GCM encrypted with this key. There is no re-encryp
 4. Only then set `BILLING_GATEWAY=paymob` and `up -d api`. The API refuses to boot if any Paymob key, integration id, `BILLING_ENC_KEY` or `PUBLIC_BASE_URL` is missing.
 5. Make one real low-value payment per method, confirm `billing_events` shows the full chain and the subscription extends once.
 6. Watch `billing:` log lines and `admin_alert` events for the first week.
-Going back: set `BILLING_GATEWAY=fake` only on non-production; in production disable jobs (`BILLING_JOBS_ENABLED=false`) instead and handle payments manually via the admin API.
+7. Publish the prices: `published: true` in `apps/web/src/content/pricing.ts` (the trial emails link to `/pricing`).
+Going back: set `BILLING_GATEWAY=off` (nothing is charged, expired or suspended while it is off). `fake` is refused in production.
 
 ### Tests that need a database
 These DB-backed specs were written without a Postgres to run them on. They ran for the first time on 2026-12-22

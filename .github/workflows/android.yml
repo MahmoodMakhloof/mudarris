@@ -1,0 +1,77 @@
+name: android
+
+# Release builds of both apps, and a picture of every main screen.
+# The release build is signed with a throwaway key made for the run: it proves the build, the R8 rules and the
+# signing config, and it is not an APK to publish (docs/RUNBOOK.md "Android signing").
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["apps/teacher/**", "apps/family/**", "packages/mudarris_*/**", ".github/workflows/android.yml"]
+  pull_request:
+    paths: ["apps/teacher/**", "apps/family/**", "packages/mudarris_*/**", ".github/workflows/android.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [teacher, family]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.38.9
+          cache: true
+      - name: build script tests
+        run: bash apps/${{ matrix.app }}/tool/build_release_test.sh
+      - name: throwaway signing key
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/ci.jks" -alias ci -keyalg RSA -keysize 2048 -validity 2 \
+            -storepass ci-only-pass -keypass ci-only-pass -dname "CN=CI throwaway"
+          printf 'storeFile=%s\nstorePassword=ci-only-pass\nkeyAlias=ci\nkeyPassword=ci-only-pass\n' "$RUNNER_TEMP/ci.jks" \
+            > apps/${{ matrix.app }}/android/key.properties
+      - name: release APK
+        run: MUDARRIS_FREE_GB=10 apps/${{ matrix.app }}/tool/build_release.sh
+      - name: check the APK
+        run: |
+          apk=$(ls dist/mudarris-${{ matrix.app }}-*-arm64.apk)
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" verify --print-certs "$apk" | head -3
+          "$tools/aapt2" dump badging "$apk" | grep -E "^package|^sdkVersion|targetSdkVersion|application-label:"
+          "$tools/aapt2" dump badging "$apk" | grep -q "application-debuggable" && { echo "debuggable release"; exit 1; }
+          du -h "$apk"
+
+  screens:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [teacher, family]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.38.9
+          cache: true
+      - run: flutter pub get
+        working-directory: apps/${{ matrix.app }}
+      - run: flutter test test/screens
+        working-directory: apps/${{ matrix.app }}
+        env:
+          SCREENS_DIR: ${{ github.workspace }}/screens
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens-${{ matrix.app }}
+          path: screens
+          retention-days: 14
