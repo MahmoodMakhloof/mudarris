@@ -35,7 +35,7 @@ const CHIP =
   'has-checked:border-surface-inverse has-checked:bg-surface-inverse has-checked:text-on-surface-inverse ' +
   'has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus';
 
-export function SignupForm({ siteKey }: { siteKey: string }) {
+export function SignupForm({ siteKey, referral }: { siteKey: string; referral?: string }) {
   const router = useRouter();
   const turnstile = useRef<TurnstileHandle>(null);
   const [name, setName] = useState('');
@@ -90,6 +90,7 @@ export function SignupForm({ siteKey }: { siteKey: string }) {
       ...(honorific ? { honorific } : {}),
       acceptTerms: true,
       ...(slug ? { slug } : {}),
+      ...(referral ? { ref: referral } : {}),
       ...(siteKey && captcha ? { turnstileToken: captcha } : {}),
     };
     try {

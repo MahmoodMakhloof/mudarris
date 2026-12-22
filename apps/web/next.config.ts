@@ -26,6 +26,11 @@ const nextConfig: NextConfig = {
   async headers() {
     return securityHeaders().map(({ source, headers }) => ({ source, headers }));
   },
+  async redirects() {
+    // The link teachers share (`PUBLIC_BASE_URL/join?ref=…`, API referral.service.ts). The query is carried over;
+    // the sign-up sends `ref` to the API, which ignores a code it does not know.
+    return [{ source: '/join', destination: '/signup', permanent: false }];
+  },
   async rewrites() {
     // Dev and e2e only: in production Caddy owns /api and strips the prefix.
     if (process.env.DEV_API_PROXY !== '1') return [];

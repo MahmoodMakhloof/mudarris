@@ -118,7 +118,7 @@ export class LifecycleJob {
       }
       if (!(await this.store.claim(trx, tenantId, due.kind, due.periodKey, now))) return 'dup' as const;
       const voice = await this.notifications.voice(trx);
-      const n = renderNudge(due.kind, { honorific: teacherRef(voice), gender: voice.gender === 'female' ? 'f' : 'm', daysLeft: due.daysLeft, milestonesDone, missingStep, plansUrl: `${this.baseUrl()}/plans`, importUrl: `${this.baseUrl()}/help/import`, referralLink });
+      const n = renderNudge(due.kind, { honorific: teacherRef(voice), gender: voice.gender === 'female' ? 'f' : 'm', daysLeft: due.daysLeft, milestonesDone, missingStep, plansUrl: `${this.baseUrl()}/pricing`, referralLink });
       await this.notifications.enqueue(trx, tenantId, { recipient: 'staff', kind: 'billing_notice', rendered: { title: n.title, body: n.body, containsMoney: false }, dedupeKey: `lifecycle|${due.kind}|${due.periodKey}` }, now, voice);
       return n;
     });

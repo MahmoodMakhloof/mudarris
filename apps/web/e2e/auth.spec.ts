@@ -76,6 +76,21 @@ test.describe('auth pages', () => {
     expect(foreign).toEqual([]);
   });
 
+  test('a shared /join link lands on /signup and the referral code is sent with the sign-up', async ({ page }) => {
+    await mock.on('POST', '/auth/web/signup', { status: 201, body: session });
+    await page.goto('/join?ref=T-ABC123');
+    await expect(page).toHaveURL(/\/signup\?ref=T-ABC123$/);
+    await page.getByLabel('اسمك زي ما هيظهر للطلاب').fill('سامي');
+    await page.getByText('مستر', { exact: true }).click();
+    await page.getByLabel('الإيميل').fill('sami@example.com');
+    await page.getByLabel('كلمة السر').fill('supersecret');
+    await page.getByRole('checkbox').check();
+    await page.getByRole('button', { name: 'أنشئ حسابي' }).click();
+    await page.waitForURL('**/dashboard?welcome=1');
+    const post = (await mock.calls()).find((c) => c.path === '/auth/web/signup');
+    expect(post?.body).toMatchObject({ ref: 'T-ABC123' });
+  });
+
   test('signup: slug taken shows «مستخدم»; email_taken lands on the email field', async ({ page }) => {
     await mock.on('GET', '/public/slug-available', { body: { slug: 'ahmed', available: false, reason: 'taken' } });
     await mock.on('POST', '/auth/web/signup', { status: 409, body: { error: { code: 'email_taken', message: 'Email is already registered' } } });

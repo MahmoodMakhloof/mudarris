@@ -54,6 +54,8 @@ export type SignupInput = {
   honorific?: Honorific;
   acceptTerms: true;
   slug?: string;
+  /** Referral code from the share link. */
+  ref?: string;
   turnstileToken?: string;
 };
 

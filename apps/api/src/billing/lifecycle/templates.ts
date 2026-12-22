@@ -23,7 +23,7 @@ export interface NudgeContext {
   plansUrl: string;
   checkoutUrl?: string;
   referralLink?: string;
-  /** Import guide (`${PUBLIC_BASE_URL}/help/import`, assumed web route). */
+  /** Import guide. Not sent today: there is neither an import feature nor a guide page. */
   importUrl?: string;
 }
 
