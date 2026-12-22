@@ -168,12 +168,13 @@ describe('platform admin tenants (/admin/stats, /admin/tenants*)', () => {
     expect(ev).toMatchObject({
       actorType: 'admin',
       actorId: admin.id,
+      actorEmail: `${admin.id}@admin.test`,
       action: 'admin.tenant_status_changed',
       entity: 'tenant',
       entityId: b.tenantId,
       data: { before: 'active', after: 'suspended', reason: 'unpaid invoices' },
     });
-    expect(Object.keys(ev).sort()).toEqual(['action', 'actorId', 'actorType', 'createdAt', 'data', 'entity', 'entityId', 'id']);
+    expect(Object.keys(ev).sort()).toEqual(['action', 'actorEmail', 'actorId', 'actorType', 'createdAt', 'data', 'entity', 'entityId', 'id']);
 
     const again = await http().post(`/admin/tenants/${b.tenantId}/status`).set(bearer(admin.token)).send({ status: 'suspended', reason: 'again' });
     expect([again.status, again.body.error.code]).toEqual([409, 'no_change']);

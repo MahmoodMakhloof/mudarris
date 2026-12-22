@@ -699,7 +699,8 @@ export interface InvoiceAdjustmentsTable {
 
 // ---- Phase 6 (billing / growth). Money columns are numeric(10,2) decimal strings. ----
 export type SubscriptionStatus = 'trial' | 'active' | 'past_due' | 'suspended' | 'cancelled';
-type PaymentMethod = 'card' | 'wallet' | 'instapay';
+/** cash and bank_transfer: recorded by a platform admin (0038), never by the gateway. */
+type PaymentMethod = 'card' | 'wallet' | 'instapay' | 'cash' | 'bank_transfer';
 type Nullable<T> = ColumnType<T | null, T | null | undefined, T | null>;
 
 export interface PlansTable {

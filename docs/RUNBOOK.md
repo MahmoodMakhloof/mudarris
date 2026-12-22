@@ -269,7 +269,7 @@ no CSRF header. Errors are the usual `{error:{code,message}}`; a query or body t
 | `GET /admin/stats` | `{tenantsByStatus:{trial,active,past_due,suspended}, signups7d, signups30d, activeStudentsTotal}` |
 | `GET /admin/tenants?q=&status=&page=1` | `{items:[{id, slug, displayName, status, createdAt, ownerEmail, staffCount, activeStudents, lastActivityAt}], total, page}`; 25 per page, newest first. `q` matches display name, slug or owner email (case-insensitive, `%` and `_` literal); `status` is one of the four statuses |
 | `GET /admin/tenants/:id` | the list fields plus `groupsActive, studentsTotal, familyDevices, pendingRegistrations, staff:[{email, role, status}]`; `404 not_found` |
-| `GET /admin/tenants/:id/audit?before=&limit=50` | `{items:[{id, createdAt, actorType, actorId, action, entity, entityId, data}], nextBefore}`, newest first; `limit` 1..100; pass `nextBefore` back as `before` (opaque `<ISO µs>~<id>`; a plain ISO timestamp also works); `nextBefore: null` on the last page. Keys in `data` that look like credentials (`password`, `secret`, `token`, `hash`, ...) or exam answer keys (`correctOptions`, `acceptedAnswers`) come back as `"[redacted]"` at any depth |
+| `GET /admin/tenants/:id/audit?before=&limit=50` | `{items:[{id, createdAt, actorType, actorId, actorEmail, action, entity, entityId, data}], nextBefore}`, newest first; `limit` 1..100; pass `nextBefore` back as `before` (opaque `<ISO µs>~<id>`; a plain ISO timestamp also works); `nextBefore: null` on the last page. `actorEmail` names the platform admin who acted (null for anyone else, and for the shared API token). Keys in `data` that look like credentials (`password`, `secret`, `token`, `hash`, ...) or exam answer keys (`correctOptions`, `acceptedAnswers`) come back as `"[redacted]"` at any depth |
 | `POST /admin/tenants/:id/status` | body `{status:'active'|'suspended', reason}` (reason 3..500 chars) → `200 {id, status}`; `409 no_change` if already in that status; `trial`/`past_due` are refused (`400`, billing owns them in Phase 6) |
 
 - **Suspend** is read-only with all data kept. In Phase 5 it closes the public registration form and submissions (404),
@@ -388,18 +388,23 @@ Types worth knowing: `webhook_received`, `webhook_unknown_order` (tenant NULL; c
 Payments: `billing_payments` (status `pending|success|failed|refunded`, `raw` scrubbed).
 
 ### Reconcile a stuck payment
-1. List: `GET /admin/billing/payments?...` (bearer, below) or `select * from billing_payments where status = 'pending' order by created_at`.
+1. List: the admin site, «الاشتراكات والمدفوعات» with the status «معلّقة» (its «راجع» button does step 2), `GET /admin/billing/payments?...` or `select * from billing_payments where status = 'pending' order by created_at`.
 2. Wait for the job (30 minutes), or force: `POST /admin/billing/payments/:id/reconcile` with `{ "reason": "..." }`. It asks the gateway; for a `charge:` payment the gateway cannot answer, check the Paymob dashboard by merchant order id and send `{ "resolution": "success" | "failed", "reason": "..." }` (reason mandatory; `resolution` is optional and only for payments the gateway cannot answer). The settlement and its audit row are one transaction.
 3. Never edit `billing_payments` or `subscriptions` by hand.
 
 ### Admin API
-All under `/admin`, header `Authorization: Bearer <ADMIN_API_TOKEN>` (constant-time; every route is 401 while the token is unset; throttled per IP). Rotate by editing `deploy/.env` and `up -d api`. Routes: `GET /admin/billing/tenants`, `GET /admin/billing/tenants/:id` (billing view; the plain `/admin/tenants*` reads are the Phase 5 admin pages, admin JWT), `POST /admin/tenants/:id/{suspend,restore,extend-trial,grant-months}`, `GET /admin/metrics/{mrr,funnel}`, `GET /admin/referrals`, `POST /admin/referrals/:id/resolve`, `GET /admin/billing/payments`, `POST /admin/billing/payments/:id/reconcile`. Every mutation requires `reason` (1..500 chars) and is audited.
+Day to day, use the admin site: a teacher's page has their subscription (record a payment, extend a trial, free months), `/admin/billing` has revenue, who to call and the payments, `/admin/referrals` the held rewards. Every change is audited under the admin who made it.
+
+The same routes take the shared token for scripts: header `Authorization: Bearer <ADMIN_API_TOKEN>` (constant-time; optional: without it only signed-in admins get in; throttled per IP; its changes are audited with no name). Rotate by editing `deploy/.env` and `up -d api`. Routes: `GET /admin/billing/tenants`, `GET /admin/billing/tenants/:id` (billing view; the plain `/admin/tenants*` reads are the Phase 5 admin pages, admin JWT), `GET /admin/billing/{settings,due}`, `POST /admin/tenants/:id/{suspend,restore,extend-trial,grant-months,record-payment}`, `GET /admin/metrics/{mrr,funnel}`, `GET /admin/referrals`, `POST /admin/referrals/:id/resolve`, `GET /admin/billing/payments`, `POST /admin/billing/payments/:id/reconcile`. Every mutation requires `reason` (1..500 chars) and is audited.
 
 ### Manual grant (beta teachers, goodwill)
     curl -X POST https://api.mudarris.online/admin/tenants/<tenant-id>/grant-months \
       -H "Authorization: Bearer $ADMIN_API_TOKEN" -H 'Content-Type: application/json' \
       -d '{"months": 3, "reason": "beta program"}'
 A tenant in trial or suspended gets credit months instead of an immediate extension; read the response. `extend-trial` takes `{ "days", "reason" }`.
+
+### A teacher who paid outside the site (cash, a transfer)
+On the teacher's page: «تسجيل دفعة». It works while online payments are closed, charges the plan's list price, follows checkout's rules (limits, no lower plan inside a paid period) and is a normal payment from there on: activation, MRR and the referral reward. The form carries one payment id, so pressing twice records one payment. By API: `POST /admin/tenants/<id>/record-payment` with `{ "paymentId": "<new uuid>", "planCode", "interval": "month"|"year", "method": "cash"|"bank_transfer"|"instapay"|"wallet", "reason" }`; keep the same `paymentId` when you retry. There is no undo: a payment recorded by mistake is corrected by suspending the teacher or by support, never by editing the tables.
 
 ### `BILLING_ENC_KEY` rotation
 Saved card tokens are AES-256-GCM encrypted with this key. There is no re-encrypt script. Rotating (or losing) the key makes every stored card undecryptable, so renewals cannot auto-charge: affected teachers must re-add a card by paying once through checkout (they get the normal reminders; subscriptions stay valid until their period ends). Only rotate after a suspected leak, announce it, and expect a wave of manual renewals. A missing key makes card-token callbacks fail with 500 `billing_not_configured` (Paymob retries) and logs at error level.
@@ -410,8 +415,9 @@ charged, webhooks are refused, and the billing job does not run, so no trial exp
 goes out. Everything else works. The API logs a warning at boot while it is on.
 
 **When you switch to `paymob`, the first job run (2 minutes after boot) suspends every trial whose 30 days have already
-passed.** Give those teachers time first. List them, then call `POST /admin/tenants/<id>/extend-trial` (body
-`{"days":14,"reason":"payments opened"}`) for each one before changing the gateway:
+passed**, and starts reminding (then suspending) those whose recorded payment ran out. Give them time first: `/admin/billing`
+lists both under «محتاجين متابعة», and each teacher's page has «مدّ التجربة» and «تسجيل دفعة». By hand:
+`POST /admin/tenants/<id>/extend-trial` (body `{"days":14,"reason":"payments opened"}`) for each of:
 
     select tenant_id, trial_ends_at from subscriptions where status = 'trial' and trial_ends_at <= now() + interval '14 days';
 

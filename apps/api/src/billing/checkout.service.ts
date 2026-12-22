@@ -3,11 +3,12 @@ import { z } from 'zod';
 import type { AccessClaims } from '../auth/tokens';
 import { apiError } from '../common/api-error';
 import { newId } from '../common/ids';
-import { BILLING_STORE, type BillingStore, type PaymentRow } from './billing.store';
+import { BILLING_STORE, type BillingStore } from './billing.store';
 import { paymentsClosed } from './closed.gateway';
 import { PAYMENT_GATEWAY, type PaymentGateway } from './payment-gateway';
-import { PLAN_CODES, PLANS, planPrice, type BillingInterval, type PlanCode } from './plans';
+import { PLAN_CODES, planPrice, type BillingInterval, type PlanCode } from './plans';
 import { toPiasters } from './piasters';
+import { assertPlanFits, paymentKind } from './plan-change';
 import { SUBSCRIPTION_SERVICE_NOW } from './billing.tokens';
 import { SubscriptionService, USAGE_COUNTER, type UsageCounter } from './subscription.service';
 
@@ -16,8 +17,6 @@ export const checkoutSchema = z.object({ planCode: z.enum(PLAN_CODES as [PlanCod
 
 /** A second checkout for the same plan within this window reuses the pending payment. */
 export const PENDING_REUSE_MS = 30 * 60_000;
-
-const RANK: Record<PlanCode, number> = { basic: 0, pro: 1, center: 2 };
 
 @Injectable()
 export class CheckoutService {
@@ -46,19 +45,8 @@ export class CheckoutService {
       const subscriptionId = await this.store.subscriptionId(trx, tenantId);
       if (!subscriptionId) throw apiError(404, 'subscription_not_found');
 
-      // Limits are students and assistants only; a target below current usage cannot be bought.
-      const limits = PLANS[planCode];
-      const u = await this.usage.count(trx, tenantId);
-      if ((limits.maxStudents !== null && u.students > limits.maxStudents) || u.assistants > limits.maxAssistants) {
-        throw apiError(409, 'plan_change_blocked');
-      }
-
-      let kind: PaymentRow['kind'] = 'initial';
-      if (state.status === 'active') {
-        if (RANK[planCode] < RANK[state.planCode]) throw apiError(409, 'plan_change_not_allowed');
-        const higher = RANK[planCode] > RANK[state.planCode] || (planCode === state.planCode && state.interval === 'month' && interval === 'year');
-        kind = higher ? 'upgrade' : 'renewal';
-      } else if (state.status === 'past_due') kind = 'renewal';
+      assertPlanFits(planCode, await this.usage.count(trx, tenantId));
+      const kind = paymentKind(state, planCode, interval);
 
       const existing = await this.store.findRecentPending(trx, { tenantId, planCode, interval, kind, since: new Date(this.now().getTime() - PENDING_REUSE_MS) });
       if (existing?.checkoutUrl) return { reuse: { checkoutUrl: existing.checkoutUrl, paymentId: existing.id } };

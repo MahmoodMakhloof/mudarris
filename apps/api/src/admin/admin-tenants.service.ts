@@ -187,12 +187,17 @@ export class AdminTenantsService {
     });
     const page = rows.slice(0, limit);
     const last = page[page.length - 1];
+    // Platform admins are few and global: name the one who acted, so the log reads as a person and not a uuid.
+    const adminIds = [...new Set(page.filter((r) => r.actor_type === 'admin' && r.actor_id).map((r) => r.actor_id!))];
+    const admins = adminIds.length ? await this.db.selectFrom('platform_admins').select(['id', 'email']).where('id', 'in', adminIds).execute() : [];
+    const adminEmail = new Map(admins.map((a) => [a.id, a.email]));
     return {
       items: page.map((r) => ({
         id: r.id,
         createdAt: iso(r.at as Date),
         actorType: r.actor_type,
         actorId: r.actor_id,
+        actorEmail: (r.actor_type === 'admin' && r.actor_id && adminEmail.get(r.actor_id)) || null,
         action: r.action,
         entity: r.entity,
         entityId: r.entity_id,
