@@ -491,7 +491,7 @@ Owner steps and the device checklists: [TEACHER_SMOKE.md](TEACHER_SMOKE.md) (tea
 - `ALTER ROLE ... PASSWORD` can appear in Postgres server logs if `log_statement` is `ddl` or `all`; keep it at `none`/`mod` or use a pre-hashed password.
 - WAL archiving / PITR (RPO is 24h with nightly dumps). Redis is persisted (AOF) but holds only rate-limit counters.
 
-- Slug rename squatting: a tenant can rename its slug repeatedly and hold old ones for 90 days each; add a cap on renames per period if abused.
+- Slug rename squatting is capped: one tenant holds at most 3 old slugs at a time (`MAX_HELD_SLUGS`); a further rename away is `409 slug_change_limit` until a hold expires (90 days), and taking back one of its own held slugs is always allowed.
 - Admin login lockout: the per-email throttle (5 / 10 min) also locks the real admin while someone hammers their email. Clear the key as
   documented under "Platform admin" after confirming the attempts were not theirs.
 - `mudarris_app` can reach the admin tables (platform_admins, platform_admin_sessions) at the grants listed under "Platform admin"; this

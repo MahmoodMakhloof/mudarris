@@ -51,6 +51,7 @@ const TEXT = {
   busyServer: 'السيرفر مشغول دلوقتي، جرّب تاني بعد شوية',
   slugTaken: 'الرابط ده مستخدم',
   slugReserved: 'الرابط ده محجوز',
+  slugLimit: 'غيّرت الرابط كذا مرة قريب. استنى شوية، أو ارجع لواحد من روابطك القديمة.',
   slugFailed: 'ما قدرناش نغيّر الرابط، جرّب تاني',
 } as const;
 
@@ -332,6 +333,8 @@ export function EditorClient({ welcome }: { welcome: boolean }) {
         setSlugError(TEXT.slugTaken);
       } else if (e instanceof ApiError && e.code === 'validation_failed') {
         setSlugError(/reserved/i.test(e.message) ? TEXT.slugReserved : SLUG_REASON.invalid);
+      } else if (e instanceof ApiError && e.code === 'slug_change_limit') {
+        setSlugError(TEXT.slugLimit);
       } else setSlugError(isRateLimited(e) ? MSG.rateLimited : TEXT.slugFailed);
     } finally {
       setRenaming(false);

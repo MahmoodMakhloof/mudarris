@@ -47,6 +47,7 @@ const Set<String> kRestErrorCodes = {
   'cursor_ahead',
   'email_taken',
   'slug_taken',
+  'slug_change_limit',
   'too_many_pending',
   'captcha_failed',
   'rate_limited',
@@ -121,6 +122,8 @@ const Map<String, String> kErrorMessagesAr = {
   'cursor_ahead': 'تجري إعادة المزامنة من البداية.',
   'email_taken': 'هذا البريد الإلكتروني مسجّل بالفعل.',
   'slug_taken': 'هذا الرابط مستخدم بالفعل. اختر رابطاً آخر.',
+  'slug_change_limit':
+      'غيّرت الرابط عدة مرات مؤخراً. انتظر قليلاً أو ارجع إلى أحد روابطك السابقة.',
   'too_many_pending': 'يوجد طلبات تسجيل كثيرة معلّقة لهذا الرقم.',
   'captcha_failed': 'فشل التحقق. حاول مرة أخرى.',
   'rate_limited': 'طلبات كثيرة. انتظر قليلاً ثم حاول مرة أخرى.',

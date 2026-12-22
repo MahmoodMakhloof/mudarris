@@ -74,6 +74,28 @@ describe('slug history (90-day hold) and GET /public/slug-available', () => {
     expect(await history()).toEqual([{ old_slug: 'mr-b', owner_tenant_id: a.tenantId }]);
   });
 
+  it('one tenant holds at most 3 old slugs: a 4th rename away is 409 slug_change_limit until a hold expires; reclaiming is always allowed', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    for (const s of ['mr-1a', 'mr-2a', 'mr-3a', 'mr-4a']) await setSlug(a.accessToken, s).expect(200);
+    // holds mr-1a, mr-2a, mr-3a; current mr-4a
+    const blocked = await setSlug(a.accessToken, 'mr-5a');
+    expect([blocked.status, blocked.body.error.code]).toEqual([409, 'slug_change_limit']);
+    // nothing changed
+    expect((await tdb.owner.query('select slug from tenants where id = $1', [a.tenantId])).rows[0].slug).toBe('mr-4a');
+    expect((await history()).map((h) => h.old_slug)).toEqual(['mr-1a', 'mr-2a', 'mr-3a']);
+    // going back to one of its own held addresses frees a hold, so it is allowed (and holds stay at 3)
+    await setSlug(a.accessToken, 'mr-2a').expect(200);
+    expect((await history()).map((h) => h.old_slug)).toEqual(['mr-1a', 'mr-3a', 'mr-4a']);
+    expect((await setSlug(a.accessToken, 'mr-5a')).status).toBe(409);
+    // an expired hold no longer counts
+    await tdb.owner.query("update tenant_slug_history set changed_at = now() - interval '91 days' where old_slug = 'mr-1a'");
+    await setSlug(a.accessToken, 'mr-5a').expect(200);
+    // another tenant is not affected by a's holds
+    const b = await signupTeacher(app, 'b@mail.com');
+    await setSlug(b.accessToken, 'mr-b').expect(200);
+    await setSlug(b.accessToken, 'mr-b2').expect(200);
+  });
+
   it('a re-held slug moves to the latest owner and restarts the hold', async () => {
     const a = await signupTeacher(app, 'a@mail.com');
     const b = await signupTeacher(app, 'b@mail.com');
