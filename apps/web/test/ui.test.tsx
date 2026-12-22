@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -47,6 +48,28 @@ describe('Button', () => {
     const a = screen.getByRole('link', { name: 'ابدأ' });
     expect(a.getAttribute('aria-busy')).toBe('true');
     expect(fireEvent.click(a)).toBe(false); // preventDefault called
+  });
+
+  it('a submit button is disabled in the server HTML (no native submit before hydration) and enabled on the client', () => {
+    const html = renderToString(<Button type="submit">ادخل</Button>);
+    expect(html).toMatch(/<button[^>]*\sdisabled=""/);
+    expect(html).toContain('data-hydrating="true"');
+    // A plain button has no form to submit: it is never held back.
+    expect(renderToString(<Button>حفظ</Button>)).not.toMatch(/\sdisabled=""/);
+
+    render(<Button type="submit">ادخل</Button>);
+    const b = screen.getByRole('button', { name: 'ادخل' }) as HTMLButtonElement;
+    expect(b.disabled).toBe(false);
+    expect(b.hasAttribute('data-hydrating')).toBe(false);
+  });
+
+  it('every form posts: a native submission must never put its fields in the URL', () => {
+    const forms = ['app/(auth)/login/login-form.tsx', 'app/(auth)/signup/signup-form.tsx', 'app/(auth)/forgot-password/forgot-form.tsx', 'app/(auth)/reset-password/reset-form.tsx', 'app/admin/login/login-form.tsx', 'app/[slug]/register/register-form.tsx', 'app/dashboard/editor-client.tsx'];
+    for (const f of forms) {
+      const src = readFileSync(join(__dirname, '../src', f), 'utf8');
+      const tags = [...src.matchAll(/<form\b[^>]*?>/gs)].map((m) => m[0]);
+      expect([f, tags.length > 0, tags.every((t) => /method="post"/.test(t))]).toEqual([f, true, true]);
+    }
   });
 });
 

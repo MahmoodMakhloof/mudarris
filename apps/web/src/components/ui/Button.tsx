@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, MouseEvent, ReactNode } from 'react';
+import { useHydrated } from '@/lib/use-hydrated';
 
 export type ButtonKind = 'primary' | 'secondary' | 'ghost' | 'danger' | 'accent';
 
@@ -22,6 +23,9 @@ const BASE =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ' +
   'disabled:opacity-40 disabled:cursor-not-allowed aria-busy:cursor-progress';
 
+// A submit button waiting for hydration is disabled but must not look disabled (it is ready within a moment).
+const HYDRATING = 'data-[hydrating]:opacity-100! data-[hydrating]:cursor-progress!';
+
 type Common = { kind?: ButtonKind; loading?: boolean; block?: boolean; children?: ReactNode };
 type AsButton = Common & Omit<ButtonHTMLAttributes<HTMLButtonElement>, keyof Common> & { href?: undefined };
 type AsLink = Common &
@@ -37,7 +41,8 @@ type AsLink = Common &
 
 export function Button(props: AsButton | AsLink) {
   const { kind = 'primary', loading = false, block = false, children, className, ...rest } = props;
-  const cls = [BASE, KIND[kind], block ? 'flex w-full' : '', className ?? ''].filter(Boolean).join(' ');
+  const hydrated = useHydrated();
+  const cls = [BASE, HYDRATING, KIND[kind], block ? 'flex w-full' : '', className ?? ''].filter(Boolean).join(' ');
   // The label stays in layout (transparent) while loading so the button keeps its width.
   const inner = (
     <>
@@ -75,8 +80,18 @@ export function Button(props: AsButton | AsLink) {
   }
 
   const { type = 'button', disabled, ...b } = rest as AsButton;
+  // Until React has hydrated there is no onSubmit handler: a click (or Enter) would be a native form submission,
+  // which puts every field, passwords included, in the page URL. A disabled default button blocks both.
+  const hydrating = type === 'submit' && !hydrated;
   return (
-    <button {...b} type={type} className={cls} disabled={disabled || loading} aria-busy={loading || undefined}>
+    <button
+      {...b}
+      type={type}
+      className={cls}
+      disabled={disabled || loading || hydrating}
+      data-hydrating={hydrating || undefined}
+      aria-busy={loading || undefined}
+    >
       {inner}
     </button>
   );

@@ -57,7 +57,7 @@ export function ForgotForm() {
   }
 
   return (
-    <form noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
+    <form method="post" noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
       <AuthTitle lead="اكتب الإيميل اللي سجلت بيه وهنبعتلك لينك تغيّر منه كلمة السر.">نسيت كلمة السر</AuthTitle>
       {general && <FormAlert>{general}</FormAlert>}
       <Field

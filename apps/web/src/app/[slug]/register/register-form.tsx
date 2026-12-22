@@ -293,7 +293,7 @@ export function RegisterForm({ slug, siteKey, teacher, closed }: Props) {
   }
 
   return (
-    <form noValidate onSubmit={onSubmit} className="relative flex flex-col gap-5">
+    <form method="post" noValidate onSubmit={onSubmit} className="relative flex flex-col gap-5">
       {errors.general && <FormAlert>{errors.general}</FormAlert>}
       <Field
         label="اسم الطالب رباعي"

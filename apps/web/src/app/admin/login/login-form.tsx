@@ -36,7 +36,7 @@ export function AdminLoginForm({ next }: { next: string }) {
   }
 
   return (
-    <form noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
+    <form method="post" noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
       <AuthTitle>دخول الإدارة</AuthTitle>
       {error && <FormAlert>{error}</FormAlert>}
       <Field label="الإيميل" name="email" type="email" autoComplete="username" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} />

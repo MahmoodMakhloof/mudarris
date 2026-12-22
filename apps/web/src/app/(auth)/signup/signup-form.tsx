@@ -97,7 +97,7 @@ export function SignupForm({ siteKey }: { siteKey: string }) {
     );
 
   return (
-    <form noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
+    <form method="post" noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
       <AuthTitle lead="حسابك جاهز في دقيقة.">ابدأ مجاناً</AuthTitle>
       {errors.general && <FormAlert>{errors.general}</FormAlert>}
       <Field

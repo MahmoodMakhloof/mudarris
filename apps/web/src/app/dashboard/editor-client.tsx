@@ -425,6 +425,7 @@ export function EditorClient({ welcome }: { welcome: boolean }) {
 
         <div className="grid gap-6 md:grid-cols-2 md:items-start">
           <form
+            method="post"
             noValidate
             className={`flex flex-col gap-5 ${showPreview ? 'max-md:hidden' : ''}`}
             onSubmit={(ev) => {

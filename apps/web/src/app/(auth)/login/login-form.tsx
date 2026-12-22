@@ -58,7 +58,7 @@ export function LoginForm({ next }: { next: string }) {
   }
 
   return (
-    <form noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
+    <form method="post" noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
       <AuthTitle lead="أهلاً بيك تاني.">تسجيل الدخول</AuthTitle>
       {errors.general && <FormAlert>{errors.general}</FormAlert>}
       <Field
