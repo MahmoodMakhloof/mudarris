@@ -106,6 +106,7 @@ export function SignupForm({ siteKey }: { siteKey: string }) {
         autoComplete="name"
         required
         maxLength={200}
+        hint="الاسم بس، من غير لقب: أستاذ أو مستر أو ميس بتختاره بعدين من صفحتك."
         value={name}
         onChange={(e) => setName(e.target.value)}
         error={errors.name}
@@ -144,7 +145,7 @@ export function SignupForm({ siteKey }: { siteKey: string }) {
           maxLength={32}
           placeholder="mr-sami"
           className="text-end"
-          hint={slug ? `mudarris.online/${slug}` : 'تقدر تختاره بعدين من الإعدادات'}
+          hint={slug ? <bdi dir="ltr">mudarris.online/{slug}</bdi> : 'تقدر تختاره بعدين من الإعدادات'}
           value={slug}
           onChange={(e) => setSlug(e.target.value.toLowerCase().trim())}
           error={errors.slug}

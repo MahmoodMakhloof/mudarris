@@ -100,6 +100,29 @@ describe('Field', () => {
     render(<Field label="x" name="x" />);
     expect(screen.getByLabelText('x').getAttribute('dir')).toBeNull();
   });
+
+  it('a password field can be shown and hidden again; the toggle never steals the label', () => {
+    render(<Field label="كلمة السر" name="password" type="password" />);
+    // exactly one element answers to the label: the input (the toggle is named by its verb only)
+    const input = screen.getByLabelText('كلمة السر') as HTMLInputElement;
+    expect(input.type).toBe('password');
+    const show = screen.getByRole('button', { name: 'إظهار' });
+    expect(show.getAttribute('type')).toBe('button'); // never submits the form
+    expect(show.getAttribute('aria-pressed')).toBe('false');
+    expect(show.getAttribute('aria-controls')).toBe(input.id);
+    fireEvent.click(show);
+    expect(input.type).toBe('text');
+    expect(input.getAttribute('dir')).toBe('ltr');
+    const hide = screen.getByRole('button', { name: 'إخفاء' });
+    expect(hide.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(hide);
+    expect(input.type).toBe('password');
+  });
+
+  it('only password fields get the toggle', () => {
+    render(<Field label="الإيميل" name="email" type="email" />);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
 });
 
 describe('Logo', () => {

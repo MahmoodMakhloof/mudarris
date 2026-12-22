@@ -294,6 +294,17 @@ export function EditorClient({ welcome }: { welcome: boolean }) {
       setErrors({});
       say(TEXT.saved);
       void revalidate();
+      // The server keeps the name without a typed title («مستر أحمد» is stored as «أحمد» with اللقب = مستر):
+      // after a name change, show what it actually stored.
+      if (form.displayName.trim() !== base.displayName) {
+        try {
+          const stored = formFromProfile(await authedFetch<ProfileDto>('/profile'));
+          setBase(stored);
+          setForm(stored);
+        } catch {
+          // The save itself succeeded; the next load shows the stored name.
+        }
+      }
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 401)) setErrors({ general: isRateLimited(e) ? MSG.rateLimited : generalMessage(e) });
     } finally {
@@ -434,26 +445,32 @@ export function EditorClient({ welcome }: { welcome: boolean }) {
             }}
           >
             <Section id="s-link" title="الرابط">
-              <Field
-                label="رابط صفحتك"
-                name="slug"
-                dir="ltr"
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                maxLength={32}
-                className="text-end"
-                hint={`${host}/${slugInput}`}
-                value={slugInput}
-                onChange={(ev) => {
-                  setSlugInput(ev.target.value.toLowerCase().trim());
-                  setSlugError(null);
-                }}
-                error={slugError ?? (slugDirty && slugInput && !SLUG_RE.test(slugInput) ? SLUG_REASON.invalid : undefined)}
-              />
-              <p aria-live="polite" className="min-h-5 text-xs leading-normal" data-testid="slug-status">
-                {slugStatus}
-              </p>
+              <div className="flex flex-col gap-2">
+                <Field
+                  label="رابط صفحتك"
+                  name="slug"
+                  dir="ltr"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  maxLength={32}
+                  className="text-end"
+                  hint={
+                    <bdi dir="ltr">
+                      {host}/{slugInput}
+                    </bdi>
+                  }
+                  value={slugInput}
+                  onChange={(ev) => {
+                    setSlugInput(ev.target.value.toLowerCase().trim());
+                    setSlugError(null);
+                  }}
+                  error={slugError ?? (slugDirty && slugInput && !SLUG_RE.test(slugInput) ? SLUG_REASON.invalid : undefined)}
+                />
+                <p aria-live="polite" className="min-h-5 text-xs leading-normal" data-testid="slug-status">
+                  {slugStatus}
+                </p>
+              </div>
               <div className="flex flex-wrap gap-2">
                 <Button kind="ghost" disabled={!slugDirty || !slugOk || renaming} onClick={() => setConfirmSlug(true)}>
                   غيّر الرابط
@@ -466,7 +483,16 @@ export function EditorClient({ welcome }: { welcome: boolean }) {
             </Section>
 
             <Section id="s-data" title="البيانات">
-              <Field label="اسمك" name="displayName" maxLength={LIMITS.displayName} autoComplete="off" value={form.displayName} onChange={(ev) => set('displayName', ev.target.value)} error={e.displayName} />
+              <Field
+                label="اسمك"
+                name="displayName"
+                maxLength={LIMITS.displayName}
+                autoComplete="off"
+                hint="الاسم بس، من غير لقب: اللقب اللي تحت بيتكتب قبله لوحده."
+                value={form.displayName}
+                onChange={(ev) => set('displayName', ev.target.value)}
+                error={e.displayName}
+              />
               <div className="flex flex-col gap-2">
                 <label htmlFor="f-honorific" className="text-[13px] leading-[1.6] font-semibold">
                   اللقب
@@ -510,6 +536,7 @@ export function EditorClient({ welcome }: { welcome: boolean }) {
                 autoComplete="off"
                 inputMode="tel"
                 placeholder="01012345678"
+                hint="بيظهر لكل اللي يفتح صفحتك. سيبه فاضي لو مش عايز تعرضه."
                 value={form.contactPhone}
                 onChange={(ev) => set('contactPhone', ev.target.value)}
                 error={e.contactPhone}

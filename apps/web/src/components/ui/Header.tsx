@@ -5,12 +5,13 @@ import { Logo } from './Logo';
 const NAV = [
   { href: '/#features', label: 'المميزات', hideOnMobile: true },
   { href: '/pricing', label: 'الأسعار', hideOnMobile: true },
+  { href: '/download', label: 'التطبيقات', hideOnMobile: true },
   { href: '/login', label: 'دخول', hideOnMobile: false },
 ] as const;
 
 export function Header() {
   return (
-    <header className="border-b border-hairline bg-bg">
+    <header className="sticky top-0 z-30 border-b border-hairline bg-bg">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-x-4 gap-y-3 px-4 py-3">
         <Link href="/" aria-label="الرئيسية" className="inline-flex min-h-11 items-center">
           <Logo variant="wordmark" size={36} />

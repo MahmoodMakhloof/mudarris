@@ -19,8 +19,11 @@ export function Hero({ hero }: { hero: HomeContent['hero'] }) {
     <section className="md-band-onyx md-hero-glow" aria-labelledby="hero-title">
       <div className={`${CONTAINER} grid items-center gap-12 py-14 md:py-24 lg:grid-cols-[1.15fr_1fr]`}>
         <div>
-          <Logo variant="wordmark" size={44} />
-          <p className="mt-8 text-[13px] font-medium text-gold-text">{hero.eyebrow}</p>
+          {/* On a phone the header wordmark is right above: repeating it only pushes the headline down. */}
+          <div className="max-sm:hidden">
+            <Logo variant="wordmark" size={44} />
+          </div>
+          <p className="text-[13px] font-medium text-gold-text sm:mt-8">{hero.eyebrow}</p>
           <h1 id="hero-title" className="mt-3 font-display text-[36px] leading-[1.25] font-bold sm:text-[44px] lg:text-[56px]">
             {hero.title}
           </h1>
