@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { contacts } from '@/components/teacher-page/TeacherPageView';
+import { willContact } from '@/lib/page-model';
 import { loadPublicPage, teacherName, type PublicPage } from '@/lib/public-page';
 import { RegisterForm } from './register-form';
 
@@ -55,7 +56,7 @@ export default async function RegisterPage({ params }: Props) {
             صفحة {name}
           </Link>
           <h1 className="font-display text-[28px] leading-[1.3] font-bold">التسجيل مع {name}</h1>
-          <p className="text-[15px] leading-[1.8] text-text-muted">املا البيانات وهيتواصل معاك يأكد المجموعة والميعاد.</p>
+          <p className="text-[15px] leading-[1.8] text-text-muted">املا البيانات و{willContact(page.gender)} المجموعة والميعاد.</p>
         </div>
         <div className="md-tp-card">
           {page.registrationOpen ? (

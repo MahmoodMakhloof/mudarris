@@ -4,7 +4,7 @@ import 'server-only';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { cache } from 'react';
 import { ApiError, serverGet } from './api-server';
-import { teacherName, safeHttpUrl, type Accent, type PublicMoved, type PublicPage, type PublicResult, type PublicScheduleGroup, type PublicSlot } from './page-model';
+import { teacherName, teacherNoun, safeHttpUrl, type Accent, type PublicMoved, type PublicPage, type PublicResult, type PublicScheduleGroup, type PublicSlot } from './page-model';
 import { SLUG_RE } from './slug';
 
 export { SLUG_RE, teacherName, safeHttpUrl };
@@ -50,7 +50,7 @@ export function teacherJsonLd(p: PublicPage, base: string): Record<string, unkno
     '@context': 'https://schema.org',
     '@type': 'Person',
     name: teacherName(p),
-    ...(p.subjects[0] ? { jobTitle: `مدرس ${p.subjects[0]}` } : {}),
+    ...(p.subjects[0] ? { jobTitle: `${teacherNoun(p.gender)} ${p.subjects[0]}` } : {}),
     url: `${base}/${p.slug}`,
     ...(p.logoUrl ? { image: `${base}${p.logoUrl}` } : {}),
     sameAs: p.links.map((l) => safeHttpUrl(l.url)).filter((u): u is string => u !== null),

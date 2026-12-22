@@ -7,6 +7,15 @@ export type Accent = 'champagne' | 'sapphire' | 'emerald' | 'ruby' | 'amethyst' 
 export type PublicSlot = { day: string; time: string; durationMinutes: number; location?: string };
 export type PublicScheduleGroup = { name: string; subject: string; gradeYear: string; isOnline: boolean; slots: PublicSlot[] };
 
+/**
+ * «هيتواصل معاك يأكد» for a man, «هتتواصل معاك تأكد» for a woman: the page talks about the teacher in the third
+ * person, and Arabic verbs carry the gender.
+ */
+export const willContact = (gender: 'male' | 'female'): string => (gender === 'female' ? 'هتتواصل معاك تأكد' : 'هيتواصل معاك يأكد');
+
+/** «مدرس» or «مدرسة», as in «مدرسة فيزياء». */
+export const teacherNoun = (gender: 'male' | 'female'): string => (gender === 'female' ? 'مدرسة' : 'مدرس');
+
 /** The `GET /public/t/:slug` page payload (API Task 3, public-page.view.ts). */
 export type PublicPage = {
   kind: 'page';

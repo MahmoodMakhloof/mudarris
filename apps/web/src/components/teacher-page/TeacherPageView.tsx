@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { Logo } from '@/components/ui/Logo';
 import { Pill } from '@/components/ui/Pill';
 import { formatSlot, gradeLabel, platformLabel, type Honorific } from '@/lib/labels';
-import { safeHttpUrl, teacherName, type PublicPage, type PublicScheduleGroup } from '@/lib/page-model';
+import { safeHttpUrl, teacherName, teacherNoun, willContact, type PublicPage, type PublicScheduleGroup } from '@/lib/page-model';
 
 // The public teacher page (layout: docs/brand/screens/teacher-page.html). Server-rendered; the only client island is
 // the register Button (a native <a>, P5-CSP-NAV).
@@ -191,7 +191,7 @@ export function TeacherPageView({ page, preview = false }: { page: PublicPage; p
             </span>
           )}
           <div className="md-tp-hero-text">
-            {page.subjects[0] && <p className="text-[13px] font-medium text-text-muted">مدرس {page.subjects.join(' و')}</p>}
+            {page.subjects[0] && <p className="text-[13px] font-medium text-text-muted">{teacherNoun(page.gender)} {page.subjects.join(' و')}</p>}
             <h1 className="font-display text-[30px] leading-[1.25] font-bold md:text-[40px]">{name}</h1>
             {page.slogan && <p className="md-tp-slogan text-[15px] text-text-muted">{page.slogan}</p>}
             <div className="md-tp-pills">
@@ -234,7 +234,7 @@ export function TeacherPageView({ page, preview = false }: { page: PublicPage; p
             {page.registrationOpen && (
               <section className="md-tp-card max-md:hidden" aria-labelledby="tp-reg">
                 <h2 className="md-tp-h" id="tp-reg">التسجيل مفتوح</h2>
-                <p className="mb-4 text-[13px] text-text-muted">املا الاستمارة وهيتواصل معاك يأكد المجموعة والميعاد.</p>
+                <p className="mb-4 text-[13px] text-text-muted">املا الاستمارة و{willContact(page.gender)} المجموعة والميعاد.</p>
                 {/* A full document navigation, never next/link: /<slug>/register has its own CSP (ruling P5-CSP-NAV). */}
                 <RegisterCta href={register} preview={preview} />
               </section>
