@@ -98,7 +98,8 @@ test('upload an 800x800 PNG as logo: POST /profile/media/logo with webp or jpeg,
 
 test('a slug that is taken shows «مستخدم» and cannot be applied', async ({ page }) => {
   await mock.on('GET', '/public/slug-available', { body: { slug: 'ahmed', available: false, reason: 'taken' } });
-  await page.getByLabel('رابط صفحتك').fill('ahmed');
+  // exact: the confirm dialog is labelled «نغيّر رابط صفحتك؟», which a substring match also picks up.
+  await page.getByLabel('رابط صفحتك', { exact: true }).fill('ahmed');
   await expect(page.getByTestId('slug-status')).toHaveText('مستخدم');
   await expect(page.getByRole('button', { name: 'غيّر الرابط' })).toBeDisabled();
 });
@@ -106,7 +107,7 @@ test('a slug that is taken shows «مستخدم» and cannot be applied', async 
 test('a slug that passes the check but is rejected on save (race) shows «مستخدم» on the field', async ({ page }) => {
   await mock.on('GET', '/public/slug-available', { body: { slug: 'ahmed', available: true, reason: null } });
   await mock.on('PUT', '/profile/slug', { status: 409, body: { error: { code: 'slug_taken', message: 'taken' } } });
-  await page.getByLabel('رابط صفحتك').fill('ahmed');
+  await page.getByLabel('رابط صفحتك', { exact: true }).fill('ahmed');
   await expect(page.getByTestId('slug-status')).toHaveText('✓ متاح');
   await page.getByRole('button', { name: 'غيّر الرابط' }).click();
   await page.getByRole('button', { name: 'أيوه، غيّره' }).click();

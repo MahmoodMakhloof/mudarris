@@ -55,7 +55,8 @@ test.describe('platform admin', () => {
     await page.getByLabel('كلمة السر').fill('pw-pw-pw-pw');
     await page.getByLabel(/كود التحقق/).fill('123456');
     await page.getByRole('button', { name: 'ادخل' }).click();
-    await expect(page.getByRole('alert')).toHaveText('بيانات الدخول غلط');
+    // Next's route announcer is also role="alert"; the strict locator still proves the form shows exactly one message.
+    await expect(page.locator('[role="alert"]:not(#__next-route-announcer__)')).toHaveText('بيانات الدخول غلط');
 
     await signedIn();
     await mock.on('POST', '/admin/auth/login', { body: { accessToken: token(), admin: { id: 'a1', email: 'owner@example.com' } } });
