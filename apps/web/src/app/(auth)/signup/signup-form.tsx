@@ -7,6 +7,7 @@ import { AuthTitle, FormAlert, MSG, generalMessage, looksLikeEmail } from '@/com
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
 import { ApiError } from '@/lib/api';
+import { HONORIFIC_LABELS, type Honorific } from '@/lib/labels';
 import { signup, type SignupInput } from '@/lib/session';
 import { SLUG_RE } from '@/lib/slug';
 import { SLUG_REASON, useSlugCheck } from '@/lib/use-slug-check';
@@ -14,6 +15,7 @@ import { Turnstile, type TurnstileHandle } from '@/lib/turnstile';
 
 const ERR = {
   name: 'اكتب اسمك',
+  honorific: 'اختار لقبك',
   emailTaken: 'الإيميل ده متسجل قبل كده',
   slugTaken: 'الرابط ده مستخدم، جرّب غيره',
   terms: 'لازم توافق على الشروط وسياسة الخصوصية',
@@ -22,7 +24,15 @@ const ERR = {
   validation: 'في بيانات ناقصة أو مش مظبوطة، راجعها وجرّب تاني',
 } as const;
 
-type Errors = Partial<Record<'name' | 'email' | 'password' | 'slug' | 'terms' | 'general', string>>;
+type Errors = Partial<Record<'name' | 'honorific' | 'email' | 'password' | 'slug' | 'terms' | 'general', string>>;
+
+// The page prints the title before the name, so it is asked for here and never guessed: nothing is preselected.
+const HONORIFICS = Object.keys(HONORIFIC_LABELS) as Honorific[];
+const CHIP =
+  'inline-flex min-h-12 cursor-pointer items-center justify-center rounded-md border border-hairline bg-surface px-2 ' +
+  'font-ui text-[15px] leading-[1.6] font-semibold text-text ' +
+  'has-checked:border-surface-inverse has-checked:bg-surface-inverse has-checked:text-on-surface-inverse ' +
+  'has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus';
 
 export function SignupForm({ siteKey }: { siteKey: string }) {
   const router = useRouter();
@@ -40,9 +50,10 @@ export function SignupForm({ siteKey }: { siteKey: string }) {
   const onToken = useCallback((t: string) => setCaptcha(t), []);
   const onExpire = useCallback(() => setCaptcha(null), []);
 
-  function validate(): Errors {
+  function validate(honorific: Honorific | null): Errors {
     const v: Errors = {};
     if (!name.trim()) v.name = ERR.name;
+    if (!honorific) v.honorific = ERR.honorific;
     if (!looksLikeEmail(email)) v.email = MSG.emailInvalid;
     if (password.length < 8) v.password = MSG.passwordShort;
     if (slug && !SLUG_RE.test(slug)) v.slug = SLUG_REASON.invalid;
@@ -52,9 +63,12 @@ export function SignupForm({ siteKey }: { siteKey: string }) {
     return v;
   }
 
-  async function onSubmit(e: FormEvent) {
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const v = validate();
+    // Read from the form itself, not from state: a chip tapped before the page finished loading still counts.
+    const picked = new FormData(e.currentTarget).get('honorific');
+    const honorific = HONORIFICS.find((h) => h === picked) ?? null;
+    const v = validate(honorific);
     setErrors(v);
     if (Object.keys(v).length > 0) return;
     setBusy(true);
@@ -64,6 +78,7 @@ export function SignupForm({ siteKey }: { siteKey: string }) {
       password,
       teacherName: display,
       displayName: display,
+      ...(honorific ? { honorific } : {}),
       acceptTerms: true,
       ...(slug ? { slug } : {}),
       ...(siteKey && captcha ? { turnstileToken: captcha } : {}),
@@ -106,11 +121,30 @@ export function SignupForm({ siteKey }: { siteKey: string }) {
         autoComplete="name"
         required
         maxLength={200}
-        hint="الاسم بس، من غير لقب: أستاذ أو مستر أو ميس بتختاره بعدين من صفحتك."
+        hint="الاسم بس، من غير لقب."
         value={name}
         onChange={(e) => setName(e.target.value)}
         error={errors.name}
       />
+      <fieldset className="flex flex-col gap-2" aria-describedby={errors.honorific ? 'su-honorific-hint su-honorific-error' : 'su-honorific-hint'}>
+        <legend className="mb-2 text-[13px] leading-[1.6] font-semibold">اللقب</legend>
+        <div className="grid grid-cols-4 gap-2">
+          {HONORIFICS.map((h) => (
+            <label key={h} className={CHIP}>
+              <input type="radio" name="honorific" value={h} onChange={() => setErrors((cur) => ({ ...cur, honorific: undefined }))} className="sr-only" />
+              {HONORIFIC_LABELS[h]}
+            </label>
+          ))}
+        </div>
+        <span id="su-honorific-hint" className="text-xs leading-normal text-text-muted">
+          بيتكتب قبل اسمك في صفحتك.
+        </span>
+        {errors.honorific && (
+          <span id="su-honorific-error" role="alert" className="text-xs leading-normal text-warn">
+            {errors.honorific}
+          </span>
+        )}
+      </fieldset>
       <Field
         label="الإيميل"
         name="email"
@@ -134,26 +168,29 @@ export function SignupForm({ siteKey }: { siteKey: string }) {
         onChange={(e) => setPassword(e.target.value)}
         error={errors.password}
       />
-      <div className="flex flex-col gap-2">
-        <Field
-          label="رابط صفحتك (اختياري)"
-          name="slug"
-          dir="ltr"
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          maxLength={32}
-          placeholder="mr-sami"
-          className="text-end"
-          hint={slug ? <bdi dir="ltr">mudarris.online/{slug}</bdi> : 'تقدر تختاره بعدين من الإعدادات'}
-          value={slug}
-          onChange={(e) => setSlug(e.target.value.toLowerCase().trim())}
-          error={errors.slug}
-        />
-        <p aria-live="polite" className="min-h-5 text-xs leading-normal" data-testid="slug-status">
-          {slugStatus}
-        </p>
-      </div>
+      <Field
+        label="رابط صفحتك (اختياري)"
+        name="slug"
+        dir="ltr"
+        autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        maxLength={32}
+        placeholder="mr-sami"
+        className="text-end"
+        // The availability note sits at the end of the address line: no empty row waiting for it.
+        hint={
+          <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+            {slug ? <bdi dir="ltr">mudarris.online/{slug}</bdi> : <span>تقدر تختاره بعدين من الإعدادات</span>}
+            <span aria-live="polite" data-testid="slug-status">
+              {slugStatus}
+            </span>
+          </span>
+        }
+        value={slug}
+        onChange={(e) => setSlug(e.target.value.toLowerCase().trim())}
+        error={errors.slug}
+      />
       <div className="flex flex-col gap-2">
         <label className="flex items-start gap-3 text-[14px] leading-[1.8]">
           <input

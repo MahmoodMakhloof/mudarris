@@ -44,6 +44,10 @@ test.describe('auth pages', () => {
     expect(res?.status()).toBe(200);
     expect(res?.headers()['content-security-policy']).toContain('https://challenges.cloudflare.com');
     await page.getByLabel('اسمك زي ما هيظهر للطلاب').fill('مستر سامي');
+    // exact: «أستاذ» is also the start of «أستاذة». The radio itself is visually hidden; its label is the chip.
+    await page.getByText('أستاذ', { exact: true }).click();
+    await expect(page.getByRole('radio', { name: 'أستاذ', exact: true })).toBeChecked();
+    await expect(page.getByRole('radio', { name: 'أستاذة' })).not.toBeChecked();
     await page.getByLabel('الإيميل').fill('sami@example.com');
     await page.getByLabel('كلمة السر').fill('supersecret');
     const slug = page.getByLabel(/رابط صفحتك/);
@@ -65,6 +69,7 @@ test.describe('auth pages', () => {
       password: 'supersecret',
       teacherName: 'مستر سامي',
       displayName: 'مستر سامي',
+      honorific: 'ustaz',
       acceptTerms: true,
       slug: 'mr-sami',
     }); // no turnstileToken: TURNSTILE_SITE_KEY is unset in e2e, so no widget and no script
@@ -79,6 +84,7 @@ test.describe('auth pages', () => {
     await expect(page.getByTestId('slug-status')).toHaveText('مستخدم');
     await page.getByLabel(/رابط صفحتك/).fill('');
     await page.getByLabel('اسمك زي ما هيظهر للطلاب').fill('أحمد');
+    await page.getByText('مستر', { exact: true }).click();
     await page.getByLabel('الإيميل').fill('a@example.com');
     await page.getByLabel('كلمة السر').fill('supersecret');
     await page.getByRole('checkbox').check();

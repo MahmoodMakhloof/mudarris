@@ -3,6 +3,7 @@
 // reuse-safe rotation); this module adds the teacher endpoints and `mdr_rt` cookie routes.
 import { createTokenSession } from './token-session';
 import { clientFetch } from './api';
+import type { Honorific } from './labels';
 
 const session = createTokenSession({
   lock: 'mdr-refresh',
@@ -49,6 +50,8 @@ export type SignupInput = {
   password: string;
   teacherName: string;
   displayName: string;
+  /** The title chosen on the form; it wins over one typed into the name. */
+  honorific?: Honorific;
   acceptTerms: true;
   slug?: string;
   turnstileToken?: string;

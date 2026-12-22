@@ -448,32 +448,33 @@ export function EditorClient({ welcome }: { welcome: boolean }) {
             }}
           >
             <Section id="s-link" title="الرابط">
-              <div className="flex flex-col gap-2">
-                <Field
-                  label="رابط صفحتك"
-                  name="slug"
-                  dir="ltr"
-                  autoComplete="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  maxLength={32}
-                  className="text-end"
-                  hint={
+              <Field
+                label="رابط صفحتك"
+                name="slug"
+                dir="ltr"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                maxLength={32}
+                className="text-end"
+                // The availability note sits at the end of the address line: no empty row waiting for it.
+                hint={
+                  <span className="flex flex-wrap items-baseline justify-between gap-x-3">
                     <bdi dir="ltr">
                       {host}/{slugInput}
                     </bdi>
-                  }
-                  value={slugInput}
-                  onChange={(ev) => {
-                    setSlugInput(ev.target.value.toLowerCase().trim());
-                    setSlugError(null);
-                  }}
-                  error={slugError ?? (slugDirty && slugInput && !SLUG_RE.test(slugInput) ? SLUG_REASON.invalid : undefined)}
-                />
-                <p aria-live="polite" className="min-h-5 text-xs leading-normal" data-testid="slug-status">
-                  {slugStatus}
-                </p>
-              </div>
+                    <span aria-live="polite" data-testid="slug-status">
+                      {slugStatus}
+                    </span>
+                  </span>
+                }
+                value={slugInput}
+                onChange={(ev) => {
+                  setSlugInput(ev.target.value.toLowerCase().trim());
+                  setSlugError(null);
+                }}
+                error={slugError ?? (slugDirty && slugInput && !SLUG_RE.test(slugInput) ? SLUG_REASON.invalid : undefined)}
+              />
               <div className="flex flex-wrap gap-2">
                 <Button kind="ghost" disabled={!slugDirty || !slugOk || renaming} onClick={() => setConfirmSlug(true)}>
                   غيّر الرابط
