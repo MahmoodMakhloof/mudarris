@@ -64,6 +64,10 @@
   "@authTeacherName": {
     "description": "Signup: the teacher name shown to families."
   },
+  "authTeacherNameHint": "الاسم فقط، بدون لقب",
+  "@authTeacherNameHint": {
+    "description": "Signup: placeholder of the teacher name field (the title is chosen separately)."
+  },
   "authAcceptTerms": "موافق على الشروط والأحكام وسياسة الخصوصية",
   "@authAcceptTerms": {
     "description": "Signup: the required terms checkbox."

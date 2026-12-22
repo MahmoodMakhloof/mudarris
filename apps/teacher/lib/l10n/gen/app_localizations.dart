@@ -194,6 +194,12 @@ abstract class AppLocalizations {
   /// **'اسم المدرّس كما يظهر لأولياء الأمور'**
   String get authTeacherName;
 
+  /// Signup: placeholder of the teacher name field (the title is chosen separately).
+  ///
+  /// In ar, this message translates to:
+  /// **'الاسم فقط، بدون لقب'**
+  String get authTeacherNameHint;
+
   /// Signup: the required terms checkbox.
   ///
   /// In ar, this message translates to:

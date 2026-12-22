@@ -57,6 +57,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get authTeacherName => 'اسم المدرّس كما يظهر لأولياء الأمور';
 
   @override
+  String get authTeacherNameHint => 'الاسم فقط، بدون لقب';
+
+  @override
   String get authAcceptTerms => 'موافق على الشروط والأحكام وسياسة الخصوصية';
 
   @override

@@ -16,6 +16,7 @@
   "authSignupSubtitle": "Create your centre's workspace",
   "authDisplayName": "Your name",
   "authTeacherName": "Teacher name shown to families",
+  "authTeacherNameHint": "Name only, no title",
   "authAcceptTerms": "I agree to the terms and the privacy policy",
   "authTermsLink": "Terms",
   "authPrivacyLink": "Privacy policy",
