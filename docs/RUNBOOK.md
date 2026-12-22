@@ -406,13 +406,15 @@ Saved card tokens are AES-256-GCM encrypted with this key. There is no re-encryp
 6. Watch `billing:` log lines and `admin_alert` events for the first week.
 Going back: set `BILLING_GATEWAY=fake` only on non-production; in production disable jobs (`BILLING_JOBS_ENABLED=false`) instead and handle payments manually via the admin API.
 
-### Owner-run tests before merge
-No Postgres in the build environment, so these DB-backed specs were written but never run. Run from `apps/api` with Postgres and Redis up (see "Running the tests"):
+### Tests that need a database
+These DB-backed specs were written without a Postgres to run them on. They ran for the first time on 2026-12-22
+(`docs/decisions/finish-pass-rulings.md`) and now run in the `api` workflow on every push, with the rest of the e2e suite:
 
     pnpm test:e2e test/billing test/admin test/jobs/billing-job.e2e-spec.ts \
       test/sync/protocol-doc.e2e-spec.ts test/db/migrate.e2e-spec.ts
 
-Files: `test/billing/billing-endpoints.e2e-spec.ts`, `limits.e2e-spec.ts`, `migration-0031.e2e-spec.ts`, `onboarding.e2e-spec.ts`, `referral.e2e-spec.ts`, `subscription.e2e-spec.ts`, `webhook.e2e-spec.ts`, `test/jobs/billing-job.e2e-spec.ts`, `test/admin/admin.e2e-spec.ts`, `test/sync/protocol-doc.e2e-spec.ts`, `test/db/migrate.e2e-spec.ts`. Also run the full `pnpm test:e2e` once.
+Still not run anywhere: `test/storage/s3-contract.e2e-spec.ts` (skipped unless `S3_TEST_ENDPOINT` points at a MinIO), and
+everything in `PAYMOB_VERIFICATION.md` (needs the merchant sandbox).
 
 ## Rollback
 Migrations are forward-only. Roll the code back by checking out the previous tag/commit and `up -d --build`

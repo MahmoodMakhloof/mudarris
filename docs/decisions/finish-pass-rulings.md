@@ -1,0 +1,96 @@
+# Finish pass (2026-12-22): rulings and what is left for the owner
+
+The seven phases were merged into `main` on 2026-12-15 without ever running together: GitHub Actions had not
+started yet, the build machines had no Postgres, and no browser could be installed. This pass ran everything
+for the first time, fixed what that showed, and closed the gaps a first walk through the product turned up.
+Branch: `claude/finish-and-polish`. Each ruling ends with what it costs if it is wrong.
+
+## What ran for the first time
+
+| Check | First result | Now |
+|---|---|---|
+| `api` workflow (lint, typecheck, build, migrate, unit, e2e on Postgres 17 + Redis) | 18 of 775 e2e tests failed | green |
+| `web` workflow (lint, typecheck, vitest, build, deploy file checks, Playwright) | 3 of 38 browser tests failed | green |
+| `flutter` workflow (Dart API package, kit, teacher app, family app) | 1 Dart drift test failed | green |
+| `design` workflow | green | green |
+| Manual end to end on a real API: sign up, edit the page, public page, registration form | not possible before | done locally (web + API + Postgres) |
+
+The 18 API failures were all the phases disagreeing with each other, not flaky tests:
+
+- Sign-up writes two feed rows since Phase 6 (`teacher_profiles`, then `tenant_billing_summary`); the Phase 2 specs
+  still counted one.
+- `GET /family/invite-link` (Phase 6) was missing from `FAMILY_API.md`, the isolation matrix and the Dart decoders.
+- `NOTIFICATIONS.md` did not name `plan_limit`, `billing`, `billing_notice`.
+- The public page limit test predated ruling P5-INTERNAL (no `X-Forwarded-For` means the web tier, not limited).
+- Two real bugs, below (F-REFERRAL, F-ETAG).
+
+## Rulings
+
+- **F-REFERRAL (bug).** `POST /admin/referrals/:id/resolve` always answered 500: `ON CONFLICT (provider_event_id)`
+  did not repeat the predicate of the partial unique index. Fixed in `referral.repo.ts`. Cost if wrong: none.
+- **F-ETAG (bug).** Express added its own weak `ETag` to every JSON body, so `GET /family/exam-lan/credentials`
+  (`no-store`, fresh nonces) carried one, against `FAMILY_API.md`. Express's automatic ETag is now off
+  (`applyHttpDefaults`); the family ETags from `FamilyEtagInterceptor` are the only ones. Cost if wrong: a client
+  that relied on the weak ETag of a non-family route loses its 304s (none does: only the family app sends
+  `If-None-Match`).
+- **F-HYDRATE (security).** A form submitted before React hydrates is a native GET of the page, with every field in
+  the URL: passwords on login, sign-up, reset and admin login, the phone on the registration form. Submit buttons
+  are now disabled in the server HTML and switch on at hydration, and every form declares `method="post"`.
+  Cost if wrong: with JavaScript off the buttons stay disabled (the forms never worked without it).
+- **F-TITLE.** Every surface prints `<honorific> <displayName>`, and teachers type their title into the name box, so
+  pages read «أستاذ أ. سامي». Sign-up and `profile.patch` peel one leading title off (`teacher-name.ts`): «أ.»/«أ/»
+  is dropped; a title word («مستر», «أستاذة», "Miss"...) becomes the honorific unless the patch sets one. «د.» and
+  «م/» are left alone (no honorific for them). Documented in `SYNC_PROTOCOL.md`. Cost if wrong: a teacher whose
+  real name starts with one of these words followed by a space loses that word; they can see it on their page and
+  there is no such common name.
+- **F-STATUS (bug, the Phase 5 deferred item).** `POST /admin/tenants/:id/status` wrote `tenants.status` directly:
+  the subscription row and the synced billing summary did not follow, and lifting a suspension made every teacher
+  `active`. It now goes through `SubscriptionService` like the billing admin routes: back to `active` while paid
+  time remains, to `trial` while the trial runs, otherwise a fresh `past_due` grace period; `active` on a teacher
+  who is not suspended is `409 no_change`. Cost if wrong: an admin who wanted to force `active` must grant time
+  with the billing admin routes instead.
+- **F-SLUGCAP.** One teacher holds at most 3 old page addresses at a time (`MAX_HELD_SLUGS`); a rename away while
+  3 holds are live is `409 slug_change_limit`, and taking back one of its own held addresses is always allowed.
+  Cost if wrong: a teacher who renames four times inside 90 days must wait or go back to an old address.
+- **F-S3.** The S3 client gives up on a bucket that does not answer: 3 s to connect, 10 s per request, 3 attempts
+  (about half a minute at worst). `requestTimeout` alone only logs a warning in the current AWS SDK and keeps waiting;
+  `throwOnRequestTimeout` is what ends the request, and a unit test holds it against a socket that never answers.
+  Cost if wrong: a slow but healthy bucket fails a transfer that needs more than 10 s (the largest object is 1.5 MB).
+- **F-PRICING.** The pricing page is built and pinned by a test to `apps/api/src/billing/plans.ts` (199 / 399 / 699,
+  yearly = 10 months, 30-day trial), but `published` stays `false`: the growth design marks the numbers as still to
+  be confirmed by the owner and the beta teachers. Cost if wrong: one boolean in `apps/web/src/content/pricing.ts`.
+- **F-WEB-UX.** Small things found by using the site on a phone: show/hide on password fields; the name fields say
+  "without a title"; the contact phone field says it is public; addresses in hints keep their left-to-right order;
+  the marketing header is sticky; the footer links the features and the apps page (nothing linked `/download`
+  before); the hero no longer repeats the wordmark on a phone. Cost if wrong: taste.
+- **F-APPNAME.** The teacher app's sign-up shows «الاسم فقط، بدون لقب» in the empty teacher name field. Nothing else
+  changed in the apps: F-TITLE is on the server, so both apps get it. Cost if wrong: one placeholder.
+- **F-AGENTS.** `next dev` writes `apps/web/AGENTS.md` (instructions for coding agents). It is not committed; the
+  owner decides whether it belongs in the repository.
+
+## Before launch (owner)
+
+Nothing here can be done from a build machine. The earlier phase files list the details.
+
+- **Server and DNS:** the VPS, three A records (apex, `www`, `api`), an S3 bucket with keys, a Turnstile widget.
+  Then the RUNBOOK VPS checklist and `deploy/smoke.sh`.
+- **Paymob:** a merchant account, then every section of `PAYMOB_VERIFICATION.md` against the sandbox. Nothing in
+  billing has met the real gateway yet.
+- **Firebase and Google Play:** the Firebase project for push, the Play developer account, and the device checks in
+  `TEACHER_SMOKE.md` and `FAMILY_SMOKE.md`. The Android keystore backed up offline.
+- **Words and numbers:** the legal text (privacy and terms are still marked drafts), the prices (then
+  `published: true`), the trust claims on the home page, the contact email, and the Egyptian/MSA copy dialect.
+
+## Deferred
+
+- The S3 contract test against MinIO (needs Docker; one e2e suite is skipped without it), the storage GC, and
+  refusing a signed PUT for an answer photo that already exists (Phase 2c "before launch").
+- Stripping bidi control characters from teacher-written text on the API side; negative caching of unknown slugs; a
+  stale-while-error fallback for the sitemap; Turnstile action binding (Phase 5 deferred).
+- Server-side pruning of `family_devices`, a group archive command and a clearable `maxStudents` (Phases 3 and 4).
+- The Flutter apps were verified through their test suites on GitHub (analyze and tests green for the teacher
+  app, the family app, the kit and the API package) but not opened on a screen in this pass: the build machine
+  could not download the Flutter SDK. Their remaining items are in the Phase 3 and Phase 4 files.
+- The teacher app's settings pages read the profile once per visit (`ProfileLoader`). After a name is saved with a
+  title in it, the page keeps showing the name as typed, and the old title selected, until it is opened again;
+  what is stored and what families see is already right.
