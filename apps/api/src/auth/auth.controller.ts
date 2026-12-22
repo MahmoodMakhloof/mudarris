@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
+import { stripBidiControls } from '../common/text';
 import { parseBody } from '../common/validate';
 import { slugRule } from '../settings/profile.service';
 import { HONORIFICS } from '../settings/teacher-name';
@@ -13,7 +14,7 @@ import { SignupThrottleGuard } from './signup-throttle.guard';
 import type { AccessClaims } from './tokens';
 
 const email = z.string().trim().toLowerCase().pipe(z.email());
-const name = z.string().trim().min(1).max(200);
+const name = z.string().overwrite(stripBidiControls).trim().min(1).max(200);
 const deviceName = z.string().trim().max(200).optional();
 /** The rule for every new password (change-password and password reset). */
 export const newPasswordRule = z.string().min(8).max(200);

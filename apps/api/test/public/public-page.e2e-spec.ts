@@ -215,6 +215,30 @@ describe('GET /public/t/:slug and GET /public/sitemap', () => {
     expect(r.body.schedule[0].slots).toEqual([{ day: 'sunday', time: '10:00', durationMinutes: 60 }]);
   });
 
+  it('direction overrides never reach the page: refused at the door for new text, removed on the way out for stored text', async () => {
+    const RLO = '\u202E';
+    const ISOLATE = '\u2067';
+    const a = await seedTeacher('a@mail.com', 'mr-bidi');
+    // new text: the profile command stores it clean
+    await applied(a.accessToken, [
+      cmd('profile.patch', { fields: { displayName: `${RLO}Sami${RLO}`, slogan: `good${ISOLATE} teacher`, bio: `bio ${RLO}moc.live`, subjects: [`${RLO}math`] } }),
+    ]);
+    const stored = await tdb.owner.query('select display_name, slogan, bio, subjects from teacher_profiles where tenant_id = $1', [a.tenantId]);
+    expect(stored.rows[0]).toEqual({ display_name: 'Sami', slogan: 'good teacher', bio: 'bio moc.live', subjects: ['math'] });
+
+    // text stored before this rule, and text from commands that do not filter (group names and places)
+    await tdb.owner.query('update teacher_profiles set display_name = $1, bio = $2 where tenant_id = $3', [`Sa${RLO}mi`, `${ISOLATE}old bio`, a.tenantId]);
+    await tdb.owner.query(
+      `update groups set name = $1, subject = $2, schedule = $3::jsonb where tenant_id = $4 and status = 'active'`,
+      [`Sat${RLO} group`, `${RLO}Math`, JSON.stringify([{ day: 'saturday', time: '16:00', durationMinutes: 90, location: `Hall${RLO} A` }]), a.tenantId],
+    );
+    const page = (await http().get('/public/t/mr-bidi')).body;
+    expect(page).toMatchObject({ displayName: 'Sami', bio: 'old bio', slogan: 'good teacher', subjects: ['math'] });
+    expect(page.schedule[0]).toMatchObject({ name: 'Sat group', subject: 'Math' });
+    expect(page.schedule[0].slots[0].location).toBe('Hall A');
+    expect(JSON.stringify(page)).not.toMatch(/[\u202A-\u202E\u2066-\u2069]/);
+  });
+
   it('the sitemap is memoised for 10 minutes and concurrent calls share one build', async () => {
     await seedTeacher('a@mail.com', 'aa-cache');
     const svc = app.get(PublicPageService);

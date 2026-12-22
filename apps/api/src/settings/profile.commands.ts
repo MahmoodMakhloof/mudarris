@@ -1,6 +1,7 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { z } from 'zod';
 import { canonicalEgyptPhone, GRADES } from '../common/egypt';
+import { stripBidiControls } from '../common/text';
 import { Permission } from '../permissions/permission.enum';
 import { CommandRegistry } from '../sync/commands/command.registry';
 import { CommandRejection } from '../sync/commands/command.types';
@@ -13,7 +14,7 @@ export { ACCENTS };
 
 const TIMEZONES = new Set<string>(Intl.supportedValuesOf('timeZone'));
 
-const text = (max: number) => z.string().trim().max(max);
+const text = (max: number) => z.string().overwrite(stripBidiControls).trim().max(max);
 
 const fieldsSchema = z
   .object({

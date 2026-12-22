@@ -139,6 +139,16 @@ describe('signup hardening: terms, slug at signup, Turnstile', () => {
     expect(await userExists('bad@mail.com')).toBe(false);
   });
 
+  it('direction overrides are dropped from the names; a name made only of them is empty', async () => {
+    const r = await signup(base('rlo@mail.com', { teacherName: '\u202Eمنى\u202C عادل', displayName: '\u2067Mona\u2069' }));
+    expect(r.status).toBe(201);
+    expect(r.body.tenant.displayName).toBe('منى عادل');
+    expect(r.body.user.displayName).toBe('Mona');
+    const empty = await signup(base('empty@mail.com', { teacherName: '\u202E \u202C' }));
+    expect(empty.status).toBe(400);
+    expect(await userExists('empty@mail.com')).toBe(false);
+  });
+
   it('a second signup with a taken slug -> 409 slug_taken, and nothing of it is created', async () => {
     expect((await signup(base('one@mail.com', { slug: 'mr-sami' }))).status).toBe(201);
     const before = await counts();

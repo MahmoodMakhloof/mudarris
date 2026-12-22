@@ -628,6 +628,11 @@ and a recognised title word also becomes the honorific when the patch sets neith
 applies the same rule to `teacherName`, and takes an optional `honorific` (the title chosen on the form) that
 wins over a typed one. A client that edits the name must show the value the feed returns, not the text it sent.
 
+**Direction overrides are removed from the text fields** (`displayName`, `subjects`, `slogan`, `bio`, exemption
+labels): U+202A to U+202E and U+2066 to U+2069, which can make text read as something other than what is stored.
+The plain marks (LRM, RLM, ALM) and the joiners are kept. Sign-up names and the public registration form follow
+the same rule, and `GET /public/t/:slug` removes them from everything it returns, group names and places included.
+
 Result: `applied`, `entityId = tenantId`.
 Rejections: `validation_failed` (including honorific/gender mismatch, an incomplete or empty quiet-hours pair, and an unknown `accent`), `forbidden`, `not_found` (no profile row; should not happen).
 

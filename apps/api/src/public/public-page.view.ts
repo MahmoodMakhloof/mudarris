@@ -1,4 +1,5 @@
 import type { Selectable } from 'kysely';
+import { stripBidiControls } from '../common/text';
 import type { GroupsTable, TeacherLinksTable, TeacherProfilesTable } from '../db/schema';
 import type { MediaKind } from '../settings/profile-media.service';
 
@@ -75,13 +76,14 @@ function slot(raw: unknown): PublicSlot | null {
     day: s.day,
     time: s.time,
     durationMinutes: s.durationMinutes,
-    ...(typeof s.location === 'string' ? { location: s.location } : {}),
+    ...(typeof s.location === 'string' ? { location: stripBidiControls(s.location) } : {}),
   };
 }
 
 /**
  * The public teacher page. An allow-list: no prices, capacities, counts, ids, billing or tenant status.
  * `groups` are the active ones in display order; they are dropped when the teacher hides the schedule.
+ * Every free-text value loses its direction overrides here (common/text.ts), whatever path stored it.
  */
 export function publicPageView(
   slug: string,
@@ -94,13 +96,13 @@ export function publicPageView(
   return {
     kind: 'page',
     slug,
-    displayName: p.display_name,
+    displayName: stripBidiControls(p.display_name),
     honorific: p.honorific,
     gender: p.gender,
-    subjects: p.subjects,
+    subjects: p.subjects.map(stripBidiControls),
     gradesTaught: p.grades_taught,
-    slogan: p.slogan,
-    bio: p.bio,
+    slogan: p.slogan === null ? null : stripBidiControls(p.slogan),
+    bio: p.bio === null ? null : stripBidiControls(p.bio),
     contactPhone: p.contact_phone,
     accent: p.accent,
     logoUrl: publicMediaPath(slug, 'logo', p.logo_sha256),
@@ -109,8 +111,8 @@ export function publicPageView(
     registrationOpen: p.registration_open && !tenantSuspended,
     schedule: p.page_show_schedule
       ? groups.map((g) => ({
-          name: g.name,
-          subject: g.subject,
+          name: stripBidiControls(g.name),
+          subject: stripBidiControls(g.subject),
           gradeYear: g.grade_year,
           isOnline: g.is_online,
           slots: (Array.isArray(g.schedule) ? g.schedule : []).map(slot).filter((x): x is PublicSlot => x !== null),
