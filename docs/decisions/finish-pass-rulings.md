@@ -47,6 +47,9 @@ The 18 API failures were all the phases disagreeing with each other, not flaky t
   as `honorific`; both sign-up routes accept it and it wins over a typed title. Before, every teacher who signed
   up on the website was «أستاذ» until they found the setting, so a woman's first page read «أستاذ هدى». The apps'
   sign-up is unchanged (their first-run screen already asks). Cost if wrong: one more tap at sign-up.
+- **F-GENDER.** The public page spoke of every teacher as a man: «مدرس فيزياء» above the name (and as `jobTitle` in
+  the page's JSON-LD), and «هيتواصل معاك يأكد» on the registration card and the registration page. They now follow
+  the profile's gender («مدرسة», «هتتواصل معاك تأكد»), like the success message already did. Cost if wrong: none.
 - **F-PREFILL (bug).** A form in the server HTML can be filled before its scripts arrive (a slow phone, a password
   manager, the browser restoring fields). React did not know: on submit it reported every field as empty, and on
   its next render it cleared them. Login, forgot-password, sign-up and the admin sign-in now take over what the
