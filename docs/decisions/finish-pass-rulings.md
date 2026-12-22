@@ -43,6 +43,16 @@ The 18 API failures were all the phases disagreeing with each other, not flaky t
   «م/» are left alone (no honorific for them). Documented in `SYNC_PROTOCOL.md`. Cost if wrong: a teacher whose
   real name starts with one of these words followed by a space loses that word; they can see it on their page and
   there is no such common name.
+- **F-SIGNUPTITLE.** The website's sign-up asks for the title (four chips, none preselected, required) and sends it
+  as `honorific`; both sign-up routes accept it and it wins over a typed title. Before, every teacher who signed
+  up on the website was «أستاذ» until they found the setting, so a woman's first page read «أستاذ هدى». The apps'
+  sign-up is unchanged (their first-run screen already asks). Cost if wrong: one more tap at sign-up.
+- **F-PREFILL (bug).** A form in the server HTML can be filled before its scripts arrive (a slow phone, a password
+  manager, the browser restoring fields). React did not know: on submit it reported every field as empty, and on
+  its next render it cleared them. Login, forgot-password, sign-up and the admin sign-in now take over what the
+  form already holds right after hydration (`use-adopt-prefilled.ts`); a browser test holds the scripts back to
+  prove it. The registration form and the editor are not affected (their fields appear after a client fetch).
+  Cost if wrong: none.
 - **F-STATUS (bug, the Phase 5 deferred item).** `POST /admin/tenants/:id/status` wrote `tenants.status` directly:
   the subscription row and the synced billing summary did not follow, and lifting a suspension made every teacher
   `active`. It now goes through `SubscriptionService` like the billing admin routes: back to `active` while paid
@@ -61,8 +71,10 @@ The 18 API failures were all the phases disagreeing with each other, not flaky t
   be confirmed by the owner and the beta teachers. Cost if wrong: one boolean in `apps/web/src/content/pricing.ts`.
 - **F-WEB-UX.** Small things found by using the site on a phone: show/hide on password fields; the name fields say
   "without a title"; the contact phone field says it is public; addresses in hints keep their left-to-right order;
-  the marketing header is sticky; the footer links the features and the apps page (nothing linked `/download`
-  before); the hero no longer repeats the wordmark on a phone. Cost if wrong: taste.
+  the address availability note sits on the address line instead of an empty row kept for it; the marketing
+  header is sticky; the footer links the features and the apps page (nothing linked `/download` before); the hero
+  no longer repeats the wordmark on a phone. The public teacher page is unchanged: its layout is the brand screen
+  (`docs/brand/screens/teacher-page.html`), including a page with nothing filled in yet. Cost if wrong: taste.
 - **F-APPNAME.** The teacher app's sign-up shows «الاسم فقط، بدون لقب» in the empty teacher name field. Nothing else
   changed in the apps: F-TITLE is on the server, so both apps get it. Cost if wrong: one placeholder.
 - **F-AGENTS.** `next dev` writes `apps/web/AGENTS.md` (instructions for coding agents). It is not committed; the
