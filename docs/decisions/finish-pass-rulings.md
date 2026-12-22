@@ -82,8 +82,23 @@ The 18 API failures were all the phases disagreeing with each other, not flaky t
   header is sticky; the footer links the features and the apps page (nothing linked `/download` before); the hero
   no longer repeats the wordmark on a phone. The public teacher page is unchanged: its layout is the brand screen
   (`docs/brand/screens/teacher-page.html`), including a page with nothing filled in yet. Cost if wrong: taste.
-- **F-APPNAME.** The teacher app's sign-up shows «الاسم فقط، بدون لقب» in the empty teacher name field. Nothing else
-  changed in the apps: F-TITLE is on the server, so both apps get it. Cost if wrong: one placeholder.
+- **F-APPNAME.** The teacher app's sign-up shows «الاسم فقط، بدون لقب» in the empty teacher name field. F-TITLE is on
+  the server, so both apps get it. Cost if wrong: one placeholder.
+- **F-DEPLOY (bugs).** The production stack had never been started, and it could not start: `docker-compose.yml` did not
+  pass the Phase 6 billing variables, and the image refuses the default `fake` gateway. The nightly backup could not run
+  either: `backup.sh` sourced `deploy/.env`, where `EMAIL_FROM=Name <address>` is a shell syntax error. The plain-http local
+  recipe could not boot (the API wants an https origin) and is replaced by `*.localhost`. The `deploy` workflow now builds,
+  starts, smokes, backs up and restores the real stack. Cost if wrong: none.
+- **F-PAYOFF.** `BILLING_GATEWAY=off` is how production runs before Paymob: `503 payments_closed` at checkout, no charge, no
+  webhook, and no billing job, so no trial expires. Cost if wrong: free use until `paymob` is set. Trials that ended
+  meanwhile are suspended by the first job run after the switch: extend them first (RUNBOOK "Before payments open").
+- **F-JOIN (bug).** The invite link the API hands out (`/join?ref=...`) was a 404 on the site, and `join` was free to claim as
+  a page address. It redirects to sign-up, which now sends the code. Trial emails link `/pricing` (there is no `/plans`) and
+  no longer offer an import guide: neither the guide nor an import feature exists. Cost if wrong: none.
+- **F-SCREENS.** Every main screen of both apps is rendered on a 360 px phone with the real fonts (`test/screens`, fails on
+  overflow; pictures in the `android` workflow). Fixed from the first look: homework buttons cut to «لـ…», two title bars on
+  nested pages (the sync badge therefore shows on the tab roots only), scores reading «20 / 17», amounts breaking before the
+  currency, the child's name squeezed out of the family header. Cost if wrong: taste.
 - **F-AGENTS.** `next dev` writes `apps/web/AGENTS.md` (instructions for coding agents). It is not committed; the
   owner decides whether it belongs in the repository.
 
@@ -102,10 +117,8 @@ Nothing here can be done from a build machine. The earlier phase files list the 
 
 ## Deferred
 
-- The S3 contract test against MinIO or the real bucket (one e2e suite is skipped without `S3_TEST_ENDPOINT`). It
-  was run here against an S3 emulator (`s3rver`): put, head, get, delete, signed GET and its expiry pass; "a signed
-  PUT with the wrong Content-Length fails" does not, because the emulator does not check signed headers. That
-  one line is what limits upload size, so run the suite once against the real thing.
+- One run of the S3 contract suite against the real bucket. It passes in CI on a real S3 server, signed Content-Length
+  included.
 - The storage GC (Phase 2c). It deletes files, so it waits for the contract run above and a real bucket.
 - Refusing a signed PUT for an answer photo that already exists (Phase 2c, T7-m3). The safe rule is narrower than
   the note says: refuse only a photo id that a stored result already names, and list it beside `items` instead of
@@ -121,9 +134,8 @@ Nothing here can be done from a build machine. The earlier phase files list the 
 - Server-side pruning of `family_devices` (P4-I6SERVER). Pruning by "not seen for N days" would also cut off a
   parent who reads the notifications and never opens the app; it needs a rule that cannot do that.
 - A group archive command and a clearable `maxStudents` (Phase 3): they need screens in the teacher app.
-- The Flutter apps were verified through their test suites on GitHub (analyze and tests green for the teacher
-  app, the family app, the kit and the API package) but not opened on a screen in this pass: the build machine
-  could not download the Flutter SDK. Their remaining items are in the Phase 3 and Phase 4 files.
+- The apps on a real device: both release APKs build in CI and the screens were reviewed as pictures, but push, camera, the
+  LAN exam and the keystore need the two SMOKE checklists.
 - The teacher app's settings pages read the profile once per visit (`ProfileLoader`). After a name is saved with a
   title in it, the page keeps showing the name as typed, and the old title selected, until it is opened again;
   what is stored and what families see is already right.

@@ -5,7 +5,9 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DEPLOY="$(dirname "$HERE")"
 COMPOSE=(docker compose -f "$DEPLOY/docker-compose.yml")
-set -a; . "$DEPLOY/.env"; set +a
+# Only the lines this script needs: the file is written for docker compose, and a value such as
+# EMAIL_FROM=Name <address> is a shell syntax error.
+set -a; . <(grep -E '^(RESTIC|AWS|POSTGRES)_[A-Z_]+=' "$DEPLOY/.env"); set +a
 : "${RESTIC_REPOSITORY:?}" "${RESTIC_PASSWORD:?}"
 
 MOUNT=()

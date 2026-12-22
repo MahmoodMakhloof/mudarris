@@ -153,10 +153,13 @@ Create the widget in the Cloudflare dashboard for the hostnames `mudarris.online
 (web), `TURNSTILE_SECRET` and `TURNSTILE_ENABLED=true` (API) in `deploy/.env`, then `docker compose -f deploy/docker-compose.yml up -d api web`.
 With Turnstile on, run the smoke as the pre-created smoke tenant (see above).
 
-### VPS checklist (not run on the dev Mac: disk, preflight C8)
+### VPS checklist
+The `deploy` workflow runs this on a throwaway machine for every change: images, first start, smoke, sign-up to public page,
+admin CLI, backup and restore, restart. On the VPS it is still needed once, for DNS, certificates, email and the bucket.
+
 1. `docker compose -f deploy/docker-compose.yml config -q` (fails on a missing variable).
 2. `docker compose -f deploy/docker-compose.yml up -d --build`; `docker compose ps` shows `web` healthy.
-3. `docker images mudarris-web` is under 250 MB; then `docker builder prune -f` if disk is tight.
+3. `docker images mudarris-web` is about 340 MB (the API about 315 MB); then `docker builder prune -f` if disk is tight.
 4. `WEB_BASE=https://mudarris.online deploy/smoke.sh https://api.mudarris.online` ends with `SMOKE PASSED`.
 5. Manual end to end: sign up at `/signup`; set slug, logo and accent in `/dashboard`; open `/<slug>` and register a student at
    `/<slug>/register`; see the pending registration in `GET /api/sync/changes` as the owner; request a reset and open the
@@ -429,9 +432,8 @@ These DB-backed specs were written without a Postgres to run them on. They ran f
     pnpm test:e2e test/billing test/admin test/jobs/billing-job.e2e-spec.ts \
       test/sync/protocol-doc.e2e-spec.ts test/db/migrate.e2e-spec.ts
 
-Still to run: `test/storage/s3-contract.e2e-spec.ts` against MinIO or the real bucket (it is skipped unless
-`S3_TEST_ENDPOINT` is set; an emulator run passed all but the signed Content-Length case, which the emulator does not
-enforce), and everything in `PAYMOB_VERIFICATION.md` (needs the merchant sandbox).
+The storage contract suite runs in the same workflow against an S3 server (versitygw). Run it once against the real bucket
+too, before the first exam; still to run at all is `PAYMOB_VERIFICATION.md` (needs the merchant sandbox).
 
     S3_TEST_ENDPOINT=https://<endpoint> S3_TEST_BUCKET=<bucket> S3_TEST_ACCESS_KEY_ID=<id> S3_TEST_SECRET_ACCESS_KEY=<secret> \
       pnpm test:e2e test/storage/s3-contract.e2e-spec.ts

@@ -70,7 +70,7 @@ jobs:
       - name: back up, then restore into a scratch database
         run: |
           deploy/backup/backup.sh
-          set -a; . deploy/.env; set +a
+          set -a; . <(grep -E '^(RESTIC|AWS|POSTGRES)_[A-Z_]+=' deploy/.env); set +a
           docker run --rm -v "$RESTIC_REPOSITORY:$RESTIC_REPOSITORY" -e RESTIC_REPOSITORY -e RESTIC_PASSWORD restic/restic \
             dump --tag pgdump latest /dump/mudarris.dump > "$RUNNER_TEMP/m.dump"
           $COMPOSE exec -T postgres createdb -U postgres mudarris_restore

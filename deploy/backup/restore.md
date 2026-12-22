@@ -5,7 +5,7 @@ All commands run from the repo root on the server. `deploy/.env` supplies `RESTI
 `RESTIC_PASSWORD` and (for S3) `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`.
 
 ```bash
-set -a; . deploy/.env; set +a
+set -a; . <(grep -E '^(RESTIC|AWS|POSTGRES)_[A-Z_]+=' deploy/.env); set +a
 COMPOSE="docker compose -f deploy/docker-compose.yml"
 # A local-directory repository (path starting with /) must be mounted into the restic container.
 MOUNT=""
