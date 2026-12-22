@@ -5,7 +5,7 @@ import { Test } from '@nestjs/testing';
 import { AppModule } from '../../src/app.module';
 import { type Env, loadEnv } from '../../src/config/env';
 import { ENV } from '../../src/config/env.module';
-import { applyBodyParsers, applyProxySettings } from '../../src/app.setup';
+import { applyBodyParsers, applyHttpDefaults, applyProxySettings } from '../../src/app.setup';
 import { EMAIL_SENDER } from '../../src/email/email-sender';
 import { PUSH_SENDER } from '../../src/notifications/push/push-sender';
 import { SyncModule } from '../../src/sync/sync.module';
@@ -48,6 +48,7 @@ export async function createTestApp(
   const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication();
   app.useWebSocketAdapter(new WsAdapter(app));
+  applyHttpDefaults(app);
   applyProxySettings(app, env);
   applyBodyParsers(app);
   await app.init();

@@ -218,7 +218,9 @@ export class KyselyReferralRepo implements ReferralRepo {
     const row = await trx
       .insertInto('billing_events')
       .values({ id: newId(), tenant_id: r.referrerTenantId, type: 'referral_resolved', provider_event_id: `referral_resolved:${r.id}`, payload: JSON.stringify({ rewardId: r.id, decision }) })
-      .onConflict((oc) => oc.column('provider_event_id').doNothing())
+      // The unique index on provider_event_id is partial (WHERE provider_event_id IS NOT NULL): Postgres only
+      // accepts it as the conflict arbiter when the same predicate is repeated here (as billing.store.ts does).
+      .onConflict((oc) => oc.column('provider_event_id').where('provider_event_id', 'is not', null).doNothing())
       .returning('id')
       .executeTakeFirst();
     return !!row;
