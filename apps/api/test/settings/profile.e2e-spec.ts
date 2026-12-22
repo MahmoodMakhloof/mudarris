@@ -107,6 +107,24 @@ describe('teacher profile, slug and links', () => {
     expect((await tdb.owner.query("select 1 from audit_log where action='settings.billing_rules_changed'")).rowCount).toBe(1);
   });
 
+  it('profile.patch: a title typed into displayName is taken off; a title word becomes the honorific unless the patch sets one', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const patch = async (fields: Record<string, unknown>) => {
+      const r = await postCommands(app, a.accessToken, [cmd('profile.patch', { fields })]);
+      expect(r.body.results[0]).toMatchObject({ status: 'applied' });
+      return (await profile(a.accessToken)).body;
+    };
+    // the bare abbreviation is dropped and decides nothing
+    expect(await patch({ displayName: 'أ. سامي عبد الله' })).toMatchObject({ displayName: 'سامي عبد الله', honorific: 'ustaz', gender: 'male' });
+    // a title word is adopted, with its gender
+    expect(await patch({ displayName: 'ميس منى' })).toMatchObject({ displayName: 'منى', honorific: 'miss', gender: 'female' });
+    expect(await patch({ displayName: 'Mr Ahmed' })).toMatchObject({ displayName: 'Ahmed', honorific: 'mister', gender: 'male' });
+    // an explicit honorific in the same patch wins; the typed title is still not stored in the name
+    expect(await patch({ displayName: 'مستر أحمد', honorific: 'ustaz' })).toMatchObject({ displayName: 'أحمد', honorific: 'ustaz', gender: 'male' });
+    // a plain name changes nothing else
+    expect(await patch({ displayName: 'مسعود علي' })).toMatchObject({ displayName: 'مسعود علي', honorific: 'ustaz' });
+  });
+
   it('profile.patch rejects invalid values', async () => {
     const a = await signupTeacher(app, 'a@mail.com');
     const bad = [

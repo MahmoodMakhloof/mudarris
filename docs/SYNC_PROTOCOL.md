@@ -621,6 +621,13 @@ nested under `billing` (`billing.mode`, ...). Changing a billing field writes an
 
 Side effect: `siblingDiscountPercent`/`halfMonthThreshold` reprice the tenant's invoices (see Repricing).
 
+**A title typed into `displayName` is not stored in the name.** Every surface prints `<honorific> <displayName>`, so
+the server peels one leading title off (`apps/api/src/settings/teacher-name.ts`): «أ. سامي» is stored as «سامي»,
+and a recognised title word also becomes the honorific when the patch sets neither `honorific` nor `gender`
+(«مستر أحمد» -> `mister` + «أحمد», «أستاذة منى» -> `ustaza` + «منى», "Miss Mona" -> `miss` + "Mona"). Sign-up
+applies the same rule to `teacherName`. A client that edits the name must show the value the feed returns, not
+the text it sent.
+
 Result: `applied`, `entityId = tenantId`.
 Rejections: `validation_failed` (including honorific/gender mismatch, an incomplete or empty quiet-hours pair, and an unknown `accent`), `forbidden`, `not_found` (no profile row; should not happen).
 

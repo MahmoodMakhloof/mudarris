@@ -15,6 +15,7 @@ import { lockTenantSeq } from '../sync/sync-writer';
 import { ALL_PERMISSIONS } from '../permissions/permission.enum';
 import { TURNSTILE_VERIFIER, type TurnstileVerifier } from '../registrations/turnstile';
 import { claimSlug } from '../settings/profile.service';
+import { GENDER_OF_HONORIFIC, splitTeacherName } from '../settings/teacher-name';
 import { withTenant } from '../tenancy/with-tenant';
 import { hashPassword, verifyPassword } from './passwords';
 import { IssuedTokens, membershipForUser, sha256, TokensService } from './tokens';
@@ -86,6 +87,8 @@ export class AuthService {
     }
     const tenantId = newId();
     const userId = newId();
+    // «أ. سامي» / «مستر أحمد»: the title is the profile's honorific, not part of the name (teacher-name.ts).
+    const teacher = splitTeacherName(input.teacherName);
     const passwordHash = await hashPassword(input.password);
     const resolvedRef = await this.resolveSignupRef(input.ref);
     try {
@@ -96,7 +99,7 @@ export class AuthService {
           if (attempt >= 10) throw new Error('could not allocate a referral code');
           const inserted = await trx
             .insertInto('tenants')
-            .values({ id: tenantId, slug: null, display_name: input.teacherName, referral_code: newReferralCode() })
+            .values({ id: tenantId, slug: null, display_name: teacher.name, referral_code: newReferralCode() })
             .onConflict((oc) => oc.column('referral_code').doNothing())
             .returning('id')
             .executeTakeFirst();
@@ -107,7 +110,14 @@ export class AuthService {
         // Signup now writes a synced table (R6): take the tenant seq lock first. It can only follow the
         // tenants insert (tenant_sync_state references it); nobody else can see this tenant yet.
         await lockTenantSeq(trx, tenantId);
-        await trx.insertInto('teacher_profiles').values({ tenant_id: tenantId, display_name: input.teacherName }).execute();
+        await trx
+          .insertInto('teacher_profiles')
+          .values({
+            tenant_id: tenantId,
+            display_name: teacher.name,
+            ...(teacher.honorific ? { honorific: teacher.honorific, gender: GENDER_OF_HONORIFIC[teacher.honorific] } : {}),
+          })
+          .execute();
         await trx
           .insertInto('staff_users')
           .values({ id: userId, email: input.email, password_hash: passwordHash, display_name: input.displayName })
@@ -171,7 +181,7 @@ export class AuthService {
         return this.session(
           t,
           { id: userId, email: input.email, displayName: input.displayName },
-          { id: tenantId, displayName: input.teacherName },
+          { id: tenantId, displayName: teacher.name },
         );
         // claimSlug requires READ COMMITTED (explicit, so a changed DB default cannot weaken it).
       }, { isolation: 'read committed' });

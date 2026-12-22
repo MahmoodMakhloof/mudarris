@@ -93,6 +93,26 @@ describe('signup hardening: terms, slug at signup, Turnstile', () => {
     expect(t.rows[0].slug).toBeNull();
   });
 
+  it('a title typed into the teacher name becomes the honorific and never stays in the name', async () => {
+    const profileOf = async (r: { body: { accessToken: string } }) =>
+      (await request(app.getHttpServer()).get('/profile').set({ Authorization: `Bearer ${r.body.accessToken}` })).body;
+    // base() signs up as "Mr Sami"
+    const mr = await signup(base('mr@mail.com'));
+    expect(mr.body.tenant.displayName).toBe('Sami');
+    expect(await profileOf(mr)).toMatchObject({ displayName: 'Sami', honorific: 'mister', gender: 'male' });
+
+    const miss = await signup(base('miss@mail.com', { teacherName: 'ميس منى' }));
+    expect(await profileOf(miss)).toMatchObject({ displayName: 'منى', honorific: 'miss', gender: 'female' });
+
+    // «أ.» is written by men and women alike: it is dropped and the default honorific stays
+    const abbr = await signup(base('abbr@mail.com', { teacherName: 'أ. سامي عبد الله' }));
+    expect(abbr.body.tenant.displayName).toBe('سامي عبد الله');
+    expect(await profileOf(abbr)).toMatchObject({ displayName: 'سامي عبد الله', honorific: 'ustaz', gender: 'male' });
+
+    const plain = await signup(base('plain@mail.com', { teacherName: 'مسعود علي' }));
+    expect(await profileOf(plain)).toMatchObject({ displayName: 'مسعود علي', honorific: 'ustaz' });
+  });
+
   it('a second signup with a taken slug -> 409 slug_taken, and nothing of it is created', async () => {
     expect((await signup(base('one@mail.com', { slug: 'mr-sami' }))).status).toBe(201);
     const before = await counts();

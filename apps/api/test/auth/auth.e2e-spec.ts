@@ -54,7 +54,7 @@ describe('staff auth', () => {
     expect(res.body.accessToken).toEqual(expect.any(String));
     expect(res.body.refreshToken).toEqual(expect.any(String));
     expect(res.body.user).toEqual({ id: expect.any(String), email: 'ahmed@mail.com', displayName: 'Ahmed' });
-    expect(res.body.tenant).toEqual({ id: expect.any(String), displayName: 'Mr Ahmed' });
+    expect(res.body.tenant).toEqual({ id: expect.any(String), displayName: 'Ahmed' }); // the typed title became the honorific
     const t = await tdb.owner.query('select status from tenants where id=$1', [res.body.tenant.id]);
     expect(t.rows[0].status).toBe('trial');
     const m = await tdb.owner.query('select role, permissions from memberships where user_id=$1', [res.body.user.id]);
@@ -85,7 +85,7 @@ describe('staff auth', () => {
     const ok = await login('ahmed@mail.com', 'secret123');
     expect(ok.status).toBe(200);
     expect(ok.body.mustChangePassword).toBe(false);
-    expect(ok.body.tenant.displayName).toBe('Mr Ahmed');
+    expect(ok.body.tenant.displayName).toBe('Ahmed');
     const bad = await login('ahmed@mail.com', 'wrongpass1');
     const unknown = await login('nobody@mail.com', 'secret123');
     expect(bad.status).toBe(401);
