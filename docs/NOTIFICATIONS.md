@@ -17,6 +17,9 @@ Notifications are **not** feed entities (`docs/SYNC_PROTOCOL.md`): they are read
 | `exam_result` | family | `both` | no | `school` | a result becomes family-visible, or its visible grade changes |
 | `daily_summary` | family | `parent` and `student` (separate rows) | parent row only | `school` | once per day per student with activity |
 | `pending_registration` | staff | none (permission `view_students`) | no | `staff` | a public registration arrives |
+| `plan_limit` | staff | none (permission `manage_settings`) | no | `staff` | a student is created over the plan's student limit (at most once per Cairo day) |
+| `billing` | staff | none (permission `manage_settings`) | no | `staff` | the subscription needs action: see "Billing alerts" |
+| `billing_notice` | staff | none (permission `manage_settings`) | no | `staff` | a lifecycle nudge is due: see "Billing alerts" |
 
 - Audience: `parent` = parent devices only, `student` = student devices only, `both` = either.
 - **Money rule.** A student device never receives, lists or can mute money. For family rows a DB CHECK enforces it
@@ -46,6 +49,21 @@ be announced again.
 - **An exam line is keyed on the result's first visibility** (`familyVisibleAt`), not on later grade changes.
 - A result that becomes visible after that day's summary was sent never appears in a summary; the `exam_result` push
   covers it.
+
+### Billing alerts (Phase 6)
+
+Three staff kinds, all gated by `manage_settings` (the owner always sees them) and none of them carrying an amount:
+
+- `plan_limit`: written by the command that created a student beyond the plan's limit (the student is kept and
+  flagged `overLimitAt`). Dedupe key `plan_limit|<Cairo day>`, so one alert per day however many students go over.
+- `billing`: written by the billing job when a renewal is coming up, a charge failed, the grace period is on its
+  last day, the subscription was suspended, the saved card can no longer be used, or a pending plan change was
+  dropped because the tenant no longer fits the plan. Each is deduped per event (per Cairo day for the ones that can
+  repeat). The renewal-reminder, payment-failed, last-day and suspended alerts are also emailed to the owner; a mail
+  failure never undoes the state change.
+- `billing_notice`: the lifecycle nudges (`trial_d1`, `trial_d7`, `trial_d25`, `trial_d29`, `trial_expired`,
+  `renewal_m3`, `past_due_d0`, `past_due_d3`, `past_due_d5`, `winback_d7`, `winback_d30`), each sent once per kind
+  and period. `trial_d7` is skipped for a tenant that finished the onboarding checklist.
 
 ## Push payload
 
@@ -91,7 +109,8 @@ key is `400`. Response `200`:
 ```
 
 Newest first (`createdAt`, then `id`). The owner sees every staff alert; others see the kinds whose permission they
-hold (`pending_registration` needs `view_students`). `next` is the `before` for the following page, or `null`.
+hold (`pending_registration` needs `view_students`; `plan_limit`, `billing` and `billing_notice` need
+`manage_settings`). `next` is the `before` for the following page, or `null`.
 
 ### `POST /alerts/seen`
 

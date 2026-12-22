@@ -36,7 +36,7 @@ Marks are not money: exam `score`, `totalMarks`, `marks` and `maxMarks` are deci
 
 Scope rules by route:
 
-- `GET /family/money` is parent-only. A student token gets `403 forbidden_scope`.
+- `GET /family/money` and `GET /family/invite-link` are parent-only. A student token gets `403 forbidden_scope`.
 - The student home carries `subscription` (`state` plus `month`, no amount) instead of the parent `money` block. `state` is one of `overdue | due | paid | none`: `overdue` when any live invoice is past its grace, `due` when the earliest unpaid invoice up to the current month is still inside its grace, `paid` when invoices exist and none is owed, `none` when there is no live invoice or only future-month unpaid ones. A student device uses it only to remind the parent.
 - Teacher notes on attendance and homework (`notes`) are **parent scope only**; the key is absent in student scope.
 - Never exposed to either scope: staff ids, payment internals (reopen and voided events, notes, timestamps beyond the shown date), the invoice pricing snapshot, money conflicts and adjustment proposals, phones, parent contact data, discount fields, family id, card code, billing rules and the tenant status.
@@ -119,7 +119,7 @@ All errors use `{ "error": { "code": "...", "message": "..." } }`.
 | Status | `code` | When |
 |---|---|---|
 | 401 | `unauthorized` | Any authentication failure (see above). Drop the key. |
-| 403 | `forbidden_scope` | A student token on a parent-only route (`/family/money`). |
+| 403 | `forbidden_scope` | A student token on a parent-only route (`/family/money`, `/family/invite-link`). |
 | 404 | `not_found` | Unknown exam id, or an id that belongs to someone else (byte-identical to a random uuid, a malformed id included). `POST /family/notifications/seen` with an `upTo` that is not one of this device's visible notifications (another student's, another tenant's, a parent-only one for a student token, or unknown). |
 | 404 | `invalid_code` | `POST /family/redeem` with a wrong, expired or malformed code. |
 | 400 | `validation_failed` | Unknown query key, bad `month`, bad `limit` or `before` (on `/family/notifications`, a `before` that is not a visible notification id); on `POST /family/redeem`, a `deviceName` that is not a string of 1 to 100 characters after trimming; a write body with an unknown key or a bad value (`token` not a 1-4096 char string, `mutedKinds` with an unknown, duplicate or, for a student, unavailable kind, `upTo` not a uuid). |
@@ -729,6 +729,25 @@ Response (parent):
     }
   ],
   "gradedPaperUrls": []
+}
+```
+## GET /family/invite-link
+
+Scope: parent
+
+Student scope: `403 forbidden_scope`. «ادعُ مدرس تاني»: the ready-to-share text and the join link that carry this
+teacher's public family invite code (`fam_` plus 6 characters). The payload holds no student, device, access-code or
+name data, so it is safe to hand to the system share sheet as is. `404 not_found` when the teacher has no invite
+link. No query keys. The link is stable for the teacher, so the usual ETag caching applies.
+
+Nullable: none
+
+Response (parent):
+
+```json
+{
+  "text": "جرّب تطبيق مدرّس — ولي الأمر بيتابع كل مدرّسي ابنه في تطبيق واحد: https://mudarris.online/join?ref=fam_8KQ3ZX",
+  "url": "https://mudarris.online/join?ref=fam_8KQ3ZX"
 }
 ```
 ## POST /family/redeem
