@@ -168,7 +168,7 @@ Both share `AuthService` (same rotation, reuse detection, revocation, login thro
 
 | Route | Body | Answer |
 |---|---|---|
-| `POST /auth/web/signup` | the `/auth/signup` body (`acceptTerms`, `slug`, `turnstileToken`) | `201 {accessToken, user, tenant}` + cookie |
+| `POST /auth/web/signup` | the `/auth/signup` body (`acceptTerms`, `slug`, `honorific`) plus `turnstileToken` | `201 {accessToken, user, tenant}` + cookie |
 | `POST /auth/web/login` | `{email, password}` (device name `web`, login throttle 10/min/IP, 5/min/email) | `200 {accessToken, user, tenant, mustChangePassword}` + cookie |
 | `POST /auth/web/refresh` | none; reads the cookie | `200 {accessToken}` + rotated cookie; missing/invalid/reused cookie: `401 unauthorized` + cleared cookie |
 | `POST /auth/web/logout` | none; reads the cookie | `204` + cleared cookie; revokes the refresh family; idempotent |

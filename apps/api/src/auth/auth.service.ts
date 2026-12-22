@@ -15,7 +15,7 @@ import { lockTenantSeq } from '../sync/sync-writer';
 import { ALL_PERMISSIONS } from '../permissions/permission.enum';
 import { TURNSTILE_VERIFIER, type TurnstileVerifier } from '../registrations/turnstile';
 import { claimSlug } from '../settings/profile.service';
-import { GENDER_OF_HONORIFIC, splitTeacherName } from '../settings/teacher-name';
+import { GENDER_OF_HONORIFIC, splitTeacherName, type Honorific } from '../settings/teacher-name';
 import { withTenant } from '../tenancy/with-tenant';
 import { hashPassword, verifyPassword } from './passwords';
 import { IssuedTokens, membershipForUser, sha256, TokensService } from './tokens';
@@ -25,6 +25,8 @@ export interface SignupInput {
   password: string;
   displayName: string;
   teacherName: string;
+  /** The title chosen on the form; without it a title typed into teacherName is used, else the column default. */
+  honorific?: Honorific;
   /** Referral/invite code from the join link (`T-…` or `fam_…`); stored as typed, resolved after the first payment. */
   ref?: string;
   /** Page address to claim in the signup transaction (validated by the caller). */
@@ -89,6 +91,7 @@ export class AuthService {
     const userId = newId();
     // «أ. سامي» / «مستر أحمد»: the title is the profile's honorific, not part of the name (teacher-name.ts).
     const teacher = splitTeacherName(input.teacherName);
+    const honorific = input.honorific ?? teacher.honorific;
     const passwordHash = await hashPassword(input.password);
     const resolvedRef = await this.resolveSignupRef(input.ref);
     try {
@@ -115,7 +118,7 @@ export class AuthService {
           .values({
             tenant_id: tenantId,
             display_name: teacher.name,
-            ...(teacher.honorific ? { honorific: teacher.honorific, gender: GENDER_OF_HONORIFIC[teacher.honorific] } : {}),
+            ...(honorific ? { honorific, gender: GENDER_OF_HONORIFIC[honorific] } : {}),
           })
           .execute();
         await trx

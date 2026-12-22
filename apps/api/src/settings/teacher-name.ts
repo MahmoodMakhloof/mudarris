@@ -1,4 +1,5 @@
-export type Honorific = 'mister' | 'ustaz' | 'miss' | 'ustaza';
+export const HONORIFICS = ['mister', 'ustaz', 'miss', 'ustaza'] as const;
+export type Honorific = (typeof HONORIFICS)[number];
 
 export const GENDER_OF_HONORIFIC: Readonly<Record<Honorific, 'male' | 'female'>> = {
   mister: 'male',
