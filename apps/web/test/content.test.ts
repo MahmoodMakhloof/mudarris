@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { cleanup, render, screen } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -61,10 +63,36 @@ describe('home copy', () => {
 });
 
 describe('pricing', () => {
-  it('is unpublished with no trial length and no plans yet', () => {
+  it('stays unpublished until the owner confirms the numbers', () => {
     expect(pricing.published).toBe(false);
-    expect(pricing.trialDays).toBeNull();
-    expect(pricing.plans).toEqual([]);
+  });
+
+  it('the prepared plans and trial length equal the API catalogue (apps/api/src/billing/plans.ts)', () => {
+    const src = readFileSync(join(__dirname, '../../api/src/billing/plans.ts'), 'utf8');
+    const catalogue = [...src.matchAll(/^\s+(\w+): \{ nameAr: '([^']+)', priceMonthEgp: '(\d+)\.00', priceYearEgp: '(\d+)\.00', maxStudents: (null|\d+), maxAssistants: (\d+) \}/gm)].map(
+      (m) => ({ key: m[1], name: m[2], priceEgpMonthly: Number(m[3]), priceEgpYearly: Number(m[4]), limits: { students: m[5] === 'null' ? null : Number(m[5]), assistants: Number(m[6]) } }),
+    );
+    expect(catalogue.map((p) => p.key)).toEqual(['basic', 'pro', 'center']);
+    expect(pricing.plans.map(({ key, name, priceEgpMonthly, priceEgpYearly, limits }) => ({ key, name, priceEgpMonthly, priceEgpYearly, limits }))).toEqual(catalogue);
+    expect(pricing.trialDays).toBe(Number(/TRIAL_DAYS = (\d+)/.exec(src)![1]));
+    // the trial runs with Pro limits: that is the plan the page recommends
+    expect(pricing.plans.filter((p) => p.recommended).map((p) => p.key)).toEqual(['pro']);
+  });
+
+  it('once published, the real plans render: three cards, yearly prices, Arabic counts, one recommended', () => {
+    const { container } = render(createElement(PricingView, { pricing: { ...pricing, published: true } }));
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['أساسي', 'محترف', 'سنتر', 'في كل الباقات']);
+    expect([...container.querySelectorAll('.md-gold-number')].map((n) => n.textContent)).toEqual(['199', '399', '699']);
+    for (const t of ['أو 1,990 ج في السنة · شهرين هدية', 'أو 3,990 ج في السنة · شهرين هدية', 'أو 6,990 ج في السنة · شهرين هدية']) expect(screen.getByText(t)).toBeTruthy();
+    for (const t of ['لحد 120 طالب', 'لحد 400 طالب', 'طلاب من غير حد', 'مساعد واحد', '5 مساعدين', '15 مساعد']) expect(screen.getByText(t)).toBeTruthy();
+    expect(screen.getByText('30 يوم تجربة مجانية')).toBeTruthy();
+    expect(screen.getByText(pricing.trialNote!)).toBeTruthy();
+    expect(container.querySelectorAll('[data-recommended]')).toHaveLength(1);
+    expect(container.querySelector('[data-recommended]')?.textContent).toContain('محترف');
+    expect(screen.getByText(pricing.lead)).toBeTruthy();
+    expect(screen.queryByText(pricing.leadSoon)).toBeNull();
+    // every card leads to sign-up
+    expect(screen.getAllByRole('link', { name: 'ابدأ مجاناً' }).map((a) => a.getAttribute('href'))).toEqual(['/signup', '/signup', '/signup']);
   });
 
   it('the page shows the coming-soon block with sign-up and contact links', () => {
