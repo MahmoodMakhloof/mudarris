@@ -163,7 +163,7 @@ describe('POST /sync/commands', () => {
 
     const feed = await http().get('/sync/changes?after=0').set(bearer(a.accessToken));
     expect(r.body.seq).toBe(feed.body.next);
-    expect(r.body.seq).toBe(3); // 1 = signup profile, 2 = student insert, 3 = patch
+    expect(r.body.seq).toBe(4); // 1 = signup profile, 2 = signup billing summary, 3 = student insert, 4 = patch
   });
 
   it('rejects unknown types, invalid payloads and unknown ids per command (stored)', async () => {
@@ -225,7 +225,7 @@ describe('POST /sync/commands', () => {
     expect(await nameOf(a.accessToken, s1)).toBe('One!');
     expect(await nameOf(a.accessToken, s2)).toBe('Two');
     expect((await counts(a.tenantId)).commands).toBe(1);
-    expect(r.body.seq).toBe(4);
+    expect(r.body.seq).toBe(5); // 2 signup rows + 2 student inserts + the one applied patch
   });
 
   it('validates the envelope: not an object, 0 or 101 commands, non-object entries, bad commandIds -> 400; 401 without a token', async () => {

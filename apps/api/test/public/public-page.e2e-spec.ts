@@ -246,10 +246,15 @@ describe('GET /public/t/:slug and GET /public/sitemap', () => {
   });
 
   it('the 301st page call and the 301st media call in a minute from one IP are 429 rate_limited (envelope)', async () => {
-    for (let i = 0; i < 300; i++) await http().get('/public/t/no-such-slug');
-    const page = await http().get('/public/t/no-such-slug');
+    // Ruling P5-INTERNAL: a page call without X-Forwarded-For comes from the web tier inside the compose network and
+    // is not limited; anything that passed Caddy carries the header and is. Both halves are asserted here.
+    const viaCaddy = { 'X-Forwarded-For': '203.0.113.7' };
+    for (let i = 0; i < 300; i++) await http().get('/public/t/no-such-slug').set(viaCaddy);
+    const page = await http().get('/public/t/no-such-slug').set(viaCaddy);
     expect([page.status, page.body.error?.code]).toEqual([429, 'rate_limited']);
     expect(typeof page.body.error.message).toBe('string');
+    const internal = await http().get('/public/t/no-such-slug');
+    expect([internal.status, internal.body.error?.code]).toEqual([404, 'not_found']);
     for (let i = 0; i < 300; i++) await http().get('/public/t/no-such-slug/media/logo');
     const media = await http().get('/public/t/no-such-slug/media/logo');
     expect([media.status, media.body.error?.code]).toEqual([429, 'rate_limited']);

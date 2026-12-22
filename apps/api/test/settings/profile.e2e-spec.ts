@@ -84,6 +84,7 @@ describe('teacher profile, slug and links', () => {
     const feed = await http().get('/sync/changes?after=0').set(bearer(a.accessToken));
     expect(feed.body.changes).toEqual([
       expect.objectContaining({ entity: 'teacher_profiles', id: a.tenantId, op: 'upsert', data: expect.objectContaining({ displayName: 'Teacher' }) }),
+      expect.objectContaining({ entity: 'tenant_billing_summary', id: a.tenantId, op: 'upsert', data: expect.objectContaining({ status: 'trial' }) }),
     ]);
   });
 

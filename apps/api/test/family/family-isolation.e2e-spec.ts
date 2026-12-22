@@ -15,7 +15,9 @@ import { invoiceOf, seedBillableStudent } from '../support/money';
 import { cmd, postCommands, signupTeacher } from '../support/sync';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const FAMILY_GET_ROUTES = ['/family/me', '/family/home', '/family/teacher', '/family/student', '/family/attendance', '/family/homework', '/family/money', '/family/exams', '/family/notifications', '/family/notification-preferences'];
+const FAMILY_GET_ROUTES = ['/family/me', '/family/home', '/family/teacher', '/family/student', '/family/attendance', '/family/homework', '/family/money', '/family/exams', '/family/notifications', '/family/notification-preferences', '/family/invite-link'];
+// Parent-scope only: a student-scope token gets 403 forbidden_scope.
+const PARENT_ONLY_ROUTES = new Set(['/family/money', '/family/invite-link']);
 const MONTH_ROUTES = ['/family/home', '/family/attendance', '/family/homework', '/family/money'];
 
 const examOf = (n: number): FamilyExamResultSummary => ({
@@ -142,8 +144,8 @@ describe('family scope and isolation matrix', () => {
     const f = await fixture();
     for (const route of FAMILY_GET_ROUTES) {
       const r = await familyGet(app, f.aStudent, route);
-      expect(r.status).toBe(route === '/family/money' ? 403 : 200);
-      if (route === '/family/money') expect(r.body.error.code).toBe('forbidden_scope');
+      expect([route, r.status]).toEqual([route, PARENT_ONLY_ROUTES.has(route) ? 403 : 200]);
+      if (PARENT_ONLY_ROUTES.has(route)) expect(r.body.error.code).toBe('forbidden_scope');
       expect([route, amountLeaks(r.body, AMOUNT_KEYS, { rootIsExam: route === '/family/exams' })]).toEqual([route, []]);
     }
     for (const route of [`/family/exams/${f.aExam}`, '/family/home']) {
@@ -175,7 +177,7 @@ describe('family scope and isolation matrix', () => {
       const routes = [...FAMILY_GET_ROUTES, `/family/exams/${f.aExam}`, '/family/attendance?month=2026-12', '/family/homework?month=2026-12'];
       for (const route of routes) {
         const r = await familyGet(app, token, route);
-        const ok = who === 'student' && route === '/family/money' ? 403 : 200;
+        const ok = who === 'student' && PARENT_ONLY_ROUTES.has(route) ? 403 : 200;
         expect(`${who} ${route} ${r.status} ${JSON.stringify(r.body).slice(0, 200)}`).toContain(` ${ok} `);
         for (const x of deepStrings(r.body)) if (UUID_RE.test(x)) seen.add(x);
         if (route === '/family/attendance') {
