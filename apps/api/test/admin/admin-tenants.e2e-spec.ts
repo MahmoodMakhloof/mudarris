@@ -66,7 +66,13 @@ describe('platform admin tenants (/admin/stats, /admin/tenants*)', () => {
     await student(a.tenantId, 'inactive');
     await student(a.tenantId, 'active', true);
     await student(b.tenantId);
+    // A and B are paying teachers with 20 days of their period left: the subscription row says so too
+    // (tenants.status only mirrors it, and suspend/restore go through the subscription).
     await tdb.owner.query("update tenants set status = 'active' where id = any($1)", [[a.tenantId, b.tenantId]]);
+    await tdb.owner.query(
+      "update subscriptions set status = 'active', current_period_start = now() - interval '10 days', current_period_end = now() + interval '20 days' where tenant_id = any($1)",
+      [[a.tenantId, b.tenantId]],
+    );
     return { a, b, c };
   }
 
@@ -176,6 +182,34 @@ describe('platform admin tenants (/admin/stats, /admin/tenants*)', () => {
     expect([restored.status, restored.body]).toEqual([200, { id: b.tenantId, status: 'active' }]);
     expect((await http().get(`/admin/tenants/${b.tenantId}`).set(bearer(admin.token))).body.status).toBe('active');
     expect((await http().get('/public/t/ms-nour/registration-form')).status).toBe(200);
+  });
+
+  it('lifting a suspension returns the teacher to what the subscription says: trial stays trial, a lapsed period is past_due', async () => {
+    const admin = await adminToken();
+    const { a, c } = await seed();
+    const post = (id: string, status: string) =>
+      http().post(`/admin/tenants/${id}/status`).set(bearer(admin.token)).send({ status, reason: 'checking the subscription' });
+    const stored = async (id: string) =>
+      (await tdb.owner.query('select t.status as tenant, s.status as sub, (select status from tenant_billing_summary where tenant_id = t.id) as summary from tenants t join subscriptions s on s.tenant_id = t.id where t.id = $1', [id])).rows[0];
+
+    // "active" only lifts a suspension: a teacher who is not suspended is left alone (it used to turn a trial into active).
+    const notSuspended = await post(c.tenantId, 'active');
+    expect([notSuspended.status, notSuspended.body.error.code]).toEqual([409, 'no_change']);
+    expect(await stored(c.tenantId)).toEqual({ tenant: 'trial', sub: 'trial', summary: 'trial' });
+
+    // C is in its trial: suspended, then back to trial; the three stores move together.
+    expect((await post(c.tenantId, 'suspended')).body).toEqual({ id: c.tenantId, status: 'suspended' });
+    expect(await stored(c.tenantId)).toEqual({ tenant: 'suspended', sub: 'suspended', summary: 'suspended' });
+    expect((await post(c.tenantId, 'active')).body).toEqual({ id: c.tenantId, status: 'trial' });
+    expect(await stored(c.tenantId)).toEqual({ tenant: 'trial', sub: 'trial', summary: 'trial' });
+
+    // A's paid period ran out while suspended: lifting the suspension starts a past_due grace period, not a free "active".
+    expect((await post(a.tenantId, 'suspended')).body.status).toBe('suspended');
+    await tdb.owner.query("update subscriptions set current_period_end = now() - interval '1 day' where tenant_id = $1", [a.tenantId]);
+    expect((await post(a.tenantId, 'active')).body).toEqual({ id: a.tenantId, status: 'past_due' });
+    expect(await stored(a.tenantId)).toEqual({ tenant: 'past_due', sub: 'past_due', summary: 'past_due' });
+    const audit = await http().get(`/admin/tenants/${a.tenantId}/audit`).set(bearer(admin.token));
+    expect(audit.body.items[0]).toMatchObject({ action: 'admin.tenant_status_changed', data: { before: 'suspended', after: 'past_due' } });
   });
 
   it('POST /admin/tenants/:id/status validates status and reason; unknown tenant is 404', async () => {

@@ -130,15 +130,18 @@ export function TenantDetail({ id }: { id: string }) {
     setBusy(true);
     setFormError(null);
     try {
-      await adminFetch(`/admin/tenants/${id}/status`, { method: 'POST', body: JSON.stringify({ status: target, reason: trimmed }) });
-      setT({ ...t, status: target });
+      // Lifting a suspension does not always mean "active": the API answers with the status the subscription
+      // puts the teacher back in (active, trial, or a fresh past-due grace period).
+      const r = await adminFetch<{ status?: TenantStatus }>(`/admin/tenants/${id}/status`, { method: 'POST', body: JSON.stringify({ status: target, reason: trimmed }) });
+      setT({ ...t, status: r.status ?? target });
       setDialog(false);
       setReason('');
       void loadAudit(null);
     } catch (e) {
       if (e instanceof ApiError && e.code === 'no_change') {
         setFormError('الحالة دي متسجّلة بالفعل');
-        setT({ ...t, status: target });
+        // Someone else changed it first: show what is stored now.
+        adminFetch<Detail>(`/admin/tenants/${id}`).then(setT, () => {});
       } else if (e instanceof ApiError && e.status === 400) setFormError('السبب لازم يكون من 3 لـ 500 حرف');
       else if (!(e instanceof ApiError && e.status === 401)) setFormError('حصلت مشكلة، جرّب تاني');
     } finally {
