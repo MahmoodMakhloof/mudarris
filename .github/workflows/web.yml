@@ -1,6 +1,7 @@
 name: web
 
 on:
+  workflow_dispatch:
   push:
     paths: ["apps/web/**", "apps/api/src/settings/**", "packages/**", "deploy/**", ".github/workflows/web.yml", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
   pull_request:
