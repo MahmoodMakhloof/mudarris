@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { loadEnv, loadMigrateEnv } from './env';
+import { ENV_KEYS, loadEnv, loadMigrateEnv } from './env';
 
 const valid = () => ({
   DATABASE_URL: 'postgres://u:p@localhost:5432/db',
@@ -154,6 +154,49 @@ describe('loadEnv', () => {
     });
   });
 
+  // The production stack only gives the API what deploy/docker-compose.yml lists. Phase 6 added the billing
+  // variables to the API and not to that list, so the image (NODE_ENV=production) refused to start.
+  describe('deploy files', () => {
+    const root = join(__dirname, '../../../..');
+    const compose = readFileSync(join(root, 'deploy/docker-compose.yml'), 'utf8');
+    const example = readFileSync(join(root, 'deploy/.env.example'), 'utf8');
+    /** The `api:` service block, up to the next service. */
+    const apiBlock = /\n {2}api:\n([\s\S]*?)\n {2}[a-z]+:\n/.exec(compose)![1];
+    const passed = new Set([...apiBlock.matchAll(/^ {6}([A-Z][A-Z0-9_]+):/gm)].map((m) => m[1]));
+    const documented = new Set([...example.matchAll(/^#? ?([A-Z][A-Z0-9_]+)=/gm)].map((m) => m[1]));
+    /** Not for the production stack: set by the image, refused in production, or one API per Redis. */
+    const NOT_PASSED = new Set(['NODE_ENV', 'WEB_DEV_ORIGINS', 'RATE_LIMIT_PREFIX']);
+
+    it('the compose file passes every variable the API reads', () => {
+      expect(passed.size).toBeGreaterThan(30);
+      expect(ENV_KEYS.filter((k) => !NOT_PASSED.has(k) && !passed.has(k))).toEqual([]);
+    });
+
+    it('the compose file passes nothing the API does not read', () => {
+      expect([...passed].filter((k) => !ENV_KEYS.includes(k))).toEqual([]);
+    });
+
+    it('deploy/.env.example names every variable the compose file substitutes', () => {
+      const used = new Set([...compose.matchAll(/\$\{([A-Z][A-Z0-9_]+)/g)].map((m) => m[1]));
+      /** Image tags: optional, defaulted in the compose file. */
+      const optional = new Set(['API_TAG', 'WEB_TAG']);
+      expect([...used].filter((k) => !optional.has(k) && !documented.has(k))).toEqual([]);
+    });
+
+    it('the example boots in production once its placeholders are real values', () => {
+      const env: Record<string, string> = { NODE_ENV: 'production' };
+      for (const l of example.split('\n')) {
+        const m = /^([A-Z][A-Z0-9_]+)=(.*)$/.exec(l);
+        if (m && ENV_KEYS.includes(m[1])) env[m[1]] = m[2];
+      }
+      // the placeholders an owner replaces with generated secrets
+      Object.assign(env, valid(), { NODE_ENV: 'production', STORAGE_DRIVER: env.STORAGE_DRIVER, BILLING_GATEWAY: env.BILLING_GATEWAY });
+      const e = loadEnv(env);
+      expect(e.BILLING_GATEWAY).toBe('off');
+      expect(e.STORAGE_DRIVER).toBe('s3');
+    });
+  });
+
   it('requires a 32+ char FORM_TOKEN_SECRET', () => {
     expect(() => loadEnv({ ...valid(), FORM_TOKEN_SECRET: 'short' })).toThrow(/FORM_TOKEN_SECRET/);
   });
@@ -194,6 +237,12 @@ describe('loadEnv', () => {
     expect(() => loadEnv({ ...prod, BILLING_GATEWAY: 'fake' })).toThrow(/BILLING_GATEWAY/);
     expect(() => loadEnv({ ...prod })).toThrow(/BILLING_GATEWAY/);
     expect(() => loadEnv({ ...valid(), BILLING_GATEWAY: 'fake' })).not.toThrow();
+  });
+
+  it('production boots without any Paymob value when payments are closed (BILLING_GATEWAY=off)', () => {
+    const prod = { ...valid(), NODE_ENV: 'production', STORAGE_DRIVER: 's3', S3_BUCKET: 'b', S3_ACCESS_KEY_ID: 'k', S3_SECRET_ACCESS_KEY: 's' };
+    expect(loadEnv({ ...prod, BILLING_GATEWAY: 'off' }).BILLING_GATEWAY).toBe('off');
+    expect(() => loadEnv({ ...prod, BILLING_GATEWAY: 'closed' })).toThrow(/BILLING_GATEWAY/);
   });
 
   it('WEB_COOKIE_PATH_PREFIX: defaults to /api, accepts empty or a clean path, rejects junk', () => {

@@ -11,6 +11,7 @@ import { BILLING_STORE, KyselyBillingStore } from './billing.store';
 import { BILLING_ENC_KEY_TOKEN, REFERRAL_REPO, SUBSCRIPTION_SERVICE_NOW } from './billing.tokens';
 import { CheckoutController } from './checkout.controller';
 import { CheckoutService } from './checkout.service';
+import { ClosedGateway } from './closed.gateway';
 import { FakeGateway } from './fake.gateway';
 import { KyselyReferralRepo } from './referral.repo';
 import { ReferralController } from './referral.controller';
@@ -53,7 +54,9 @@ import { WebhookService } from './webhook.service';
               hmacSecret: env.PAYMOB_HMAC_SECRET!,
               integrationIds: { card: env.PAYMOB_INTEGRATION_ID_CARD!, wallet: env.PAYMOB_INTEGRATION_ID_WALLET!, instapay: env.PAYMOB_INTEGRATION_ID_INSTAPAY! },
             })
-          : new FakeGateway(),
+          : env.BILLING_GATEWAY === 'off'
+            ? new ClosedGateway()
+            : new FakeGateway(),
     },
     {
       provide: SubscriptionService,

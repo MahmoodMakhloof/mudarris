@@ -4,6 +4,7 @@ import type { AccessClaims } from '../auth/tokens';
 import { apiError } from '../common/api-error';
 import { newId } from '../common/ids';
 import { BILLING_STORE, type BillingStore, type PaymentRow } from './billing.store';
+import { paymentsClosed } from './closed.gateway';
 import { PAYMENT_GATEWAY, type PaymentGateway } from './payment-gateway';
 import { PLAN_CODES, PLANS, planPrice, type BillingInterval, type PlanCode } from './plans';
 import { toPiasters } from './piasters';
@@ -30,6 +31,8 @@ export class CheckoutService {
 
   async start(actor: AccessClaims, body: { planCode: PlanCode; interval: BillingInterval }): Promise<{ checkoutUrl: string; paymentId: string }> {
     if (actor.role !== 'owner') throw apiError(403, 'forbidden');
+    // BILLING_GATEWAY=off: say so before anything is written (no payment row, no lock).
+    if (paymentsClosed(this.gateway)) throw apiError(503, 'payments_closed', 'Payments are not open yet');
     const parsed = checkoutSchema.safeParse(body);
     if (!parsed.success) throw apiError(400, 'validation_failed', parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '));
     const { planCode, interval } = parsed.data;

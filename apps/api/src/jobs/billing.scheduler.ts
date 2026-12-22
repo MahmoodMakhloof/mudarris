@@ -11,11 +11,15 @@ const BOOT_DELAY_MS = 120_000;
 /**
  * Runs the billing job in-process when BILLING_JOBS_ENABLED, every BILLING_JOB_INTERVAL_MS (hourly).
  * The job gates daily actions on the Cairo day and billing_events dedupe, so a tick never double-acts.
+ *
+ * With BILLING_GATEWAY=off it never runs: a trial that expired would have no way to pay, so while payments
+ * are closed nothing expires, nobody is reminded and nobody is suspended.
  */
 @Injectable()
 export class BillingScheduler implements OnApplicationBootstrap, OnModuleDestroy, OnApplicationShutdown {
   private readonly logger = new Logger(BillingScheduler.name);
   private readonly runner: IntervalRunner;
+  private readonly paymentsClosed: boolean;
 
   constructor(
     @Inject(ENV) env: Env,
@@ -23,9 +27,10 @@ export class BillingScheduler implements OnApplicationBootstrap, OnModuleDestroy
     private readonly job: BillingJob,
     private readonly lifecycle: LifecycleJob,
   ) {
+    this.paymentsClosed = env.BILLING_GATEWAY === 'off';
     this.runner = new IntervalRunner({
       name: 'billing job',
-      enabled: env.BILLING_JOBS_ENABLED,
+      enabled: env.BILLING_JOBS_ENABLED && env.BILLING_GATEWAY !== 'off',
       intervalMs: env.BILLING_JOB_INTERVAL_MS,
       bootDelayMs: BOOT_DELAY_MS,
       run: () => this.runOnce(),
@@ -34,6 +39,9 @@ export class BillingScheduler implements OnApplicationBootstrap, OnModuleDestroy
   }
 
   onApplicationBootstrap(): void {
+    if (this.paymentsClosed) {
+      this.logger.warn('billing: payments are closed (BILLING_GATEWAY=off): the billing job does not run and no trial expires');
+    }
     this.runner.start();
   }
 
