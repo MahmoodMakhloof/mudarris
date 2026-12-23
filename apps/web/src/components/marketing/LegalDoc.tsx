@@ -2,7 +2,7 @@ import { draftBanner, type LegalDocContent } from '@/content/legal';
 
 export function LegalDoc({ doc }: { doc: LegalDocContent }) {
   return (
-    <article className="mx-auto w-full max-w-3xl px-4 py-14 sm:px-6 md:py-20">
+    <article className="mx-auto w-full max-w-3xl px-5 py-14 md:py-20">
       {doc.draft && (
         <p role="note" className="mb-8 rounded-[var(--md-radius-md)] border border-hairline bg-surface px-4 py-3 text-[14px] text-text-muted">
           {draftBanner}

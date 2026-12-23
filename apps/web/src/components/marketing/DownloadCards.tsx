@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Pill } from '@/components/ui/Pill';
 import { download } from '@/content/download';
+import { Icon } from './Icons';
 
 type Build = { version: string; file: string; sha256: string; bytes: number; updatedAt: string };
 type Manifest = { teacher?: Build; family?: Build };
@@ -55,19 +56,26 @@ export function DownloadCards() {
         const raw = manifest?.[key];
         const build = valid(raw) ? raw : null;
         return (
-          <li key={key} className="flex flex-col rounded-card border border-hairline bg-surface p-6">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="text-[22px] font-bold">{app.name}</h2>
-              {manifest !== undefined && !build && <Pill tone="neutral">{download.soon}</Pill>}
+          <li key={key} className="md-app flex flex-col rounded-[28px] border border-hairline bg-surface p-6 md:p-9">
+            <div className="flex items-center gap-4">
+              <span data-accent={app.accent} className="md-tile">
+                <Icon name={app.icon} size={32} stroke={1.9} />
+              </span>
+              <h2>{app.name}</h2>
+              {manifest !== undefined && !build && (
+                <span className="ms-auto">
+                  <Pill tone="neutral">{download.soon}</Pill>
+                </span>
+              )}
             </div>
-            <p className="mt-2 flex-1 text-[15px] leading-[1.8] text-text-muted">{app.body}</p>
+            <p className="mt-5 flex-1 text-[18px] leading-[1.8] text-text-muted">{app.body}</p>
             {manifest === undefined && <p className="mt-6 text-[14px] text-text-muted">{download.loading}</p>}
             {build && (
               <div className="mt-6">
                 <a
                   href={`/downloads/${build.file}`}
                   download
-                  className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-primary px-6 text-[15px] font-semibold text-on-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                  className="md-cta inline-flex w-full items-center justify-center bg-primary font-semibold text-on-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                 >
                   {`${download.button} ${app.name}`}
                 </a>

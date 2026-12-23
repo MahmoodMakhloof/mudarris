@@ -1,124 +1,250 @@
 // Home page copy (the owner may edit any string). Arabic only: Latin is allowed just for QR and LAN
-// (test/content.test.ts). Links live in the page, not here. `icon`, `section`, `shot` and `href` are identifiers, not
-// copy. Every claim here is something the apps do today; no numbers of users, ratings or testimonials.
+// (test/content.test.ts). `icon`, `accent`, `scene`, `id` and `href` are identifiers, not copy. Every claim here is
+// something the apps do today; no numbers of users, ratings or testimonials. The people, sums and marks in the scenes are
+// made up, and the page says so.
+import type { IconName } from '@/components/marketing/Icons';
 
-export type FeatureIcon = 'qr' | 'invoice' | 'exam' | 'team' | 'page' | 'card';
-/** The section colours of the apps (packages/tokens). */
-export type Section = 'attendance' | 'money' | 'exam' | 'homework' | 'message' | 'info';
+/** A solid colour of the site: the apps' group colours (packages/tokens), plus amber and ink. */
+export type Accent = 'green' | 'blue' | 'cyan' | 'violet' | 'pink' | 'orange' | 'amber' | 'ink';
+
+export type SceneKey = 'door' | 'absence' | 'payment' | 'exam' | 'family' | 'close';
+
+/** One hour of the day: a full-width band with the clock, what happens then, and the app doing it. */
+export type Scene = {
+  scene: SceneKey;
+  id: string;
+  accent: Accent;
+  time: string;
+  part: string;
+  /** Its name in the strip of hours. */
+  tab: string;
+  title: string;
+  body?: string;
+  /** What the moving picture shows, for people who do not see it. */
+  alt?: string;
+  more?: { label: string; href: string };
+};
+
+export type TilePoint = { icon: IconName; accent: Accent; title: string; body: string };
 
 export type HomeContent = {
-  hero: { title: string; subtitle: string; primaryCta: string; demoCta: string; facts: string[]; shotAlt: string; familyAlt: string };
-  live: { title: string; lead: string; group: string; hint: string; states: { present: string; late: string; absent: string; none: string }; students: string[]; allPresent: string; reset: string };
-  showcase: { title: string; lead: string; more: string; items: { section: Section; shot: string; alt: string; title: string; body: string; points: string[]; href: string }[] };
-  features: { title: string; lead: string; items: { icon: FeatureIcon; section: Section; title: string; body: string }[] };
-  steps: { title: string; items: { title: string; body: string }[] };
-  family: { title: string; body: string; points: string[]; alt: string; more: string };
-  trust: { title: string; lead: string; points: { title: string; body: string }[] };
+  hero: {
+    title: string;
+    subtitle: string;
+    primaryCta: string;
+    dayCta: string;
+    note: string;
+    shotAlt: string;
+    chips: { icon: IconName; accent: Accent; title: string; note: string }[];
+  };
+  day: {
+    label: string;
+    scenes: Scene[];
+    door: { title: string; of: string; card: string; code: string; pm: string; students: { name: string; code: number; came: string }[] };
+    absence: { present: string; late: string; absent: string; students: { name: string; state: 'present' | 'late' | 'absent' }[]; note: { title: string; body: string; at: string } };
+    payment: {
+      name: string;
+      invoice: string;
+      total: number;
+      paid: number;
+      left: string;
+      settled: string;
+      paidLabel: string;
+      leftLabel: string;
+      currency: string;
+      ways: { icon: IconName; label: string }[];
+      collect: string;
+      collected: string;
+    };
+    exam: { title: string; offline: string; marked: string; question: string; handedIn: string; of: string; students: { name: string; mark: number }[] };
+    family: { shotAlt: string; notes: { title: string; body: string; at: string }[] };
+    close: { totals: { accent: Accent; value: number; unit?: string; label: string }[]; note: string; cta: string };
+  };
+  setup: { title: string; lead: string; shotAlt: string; steps: { title: string; body: string }[]; demoCta: string };
+  trust: { title: string; points: TilePoint[] };
   faq: { title: string; items: { q: string; a: string }[] };
   finalCta: { title: string; body: string; cta: string };
 };
 
 export const home: HomeContent = {
   hero: {
-    title: 'شغل دروسك كله متظبط في تطبيق واحد',
-    subtitle: 'برنامج لإدارة الدروس الخصوصية والسنتر: حضور بالـQR، فواتير ودفعات جزئية، امتحانات من غير نت، وتطبيق يتابع منه ولي الأمر.',
+    title: 'يوم السنتر كله على موبايلك',
+    subtitle: 'برنامج لإدارة الدروس الخصوصية والسنتر: الحضور والفلوس والامتحانات ومتابعة ولي الأمر، من أول كارت لآخر جنيه.',
     primaryCta: 'ابدأ مجاناً',
-    demoCta: 'شوف صفحة مدرس',
-    facts: ['شغّال من غير نت', 'من غير كارت بنك', 'بياناتك ليك لوحدك'],
+    dayCta: 'شوف اليوم ماشي إزاي',
+    note: 'من غير كارت بنك، وشغّال والنت قاطع.',
     shotAlt: 'الشاشة الرئيسية في تطبيق المدرس: تحصيل الشهر والحصة الجاية',
-    familyAlt: 'تطبيق الأسرة: آخر امتحان وحضور الشهر',
+    chips: [
+      { icon: 'check', accent: 'cyan', title: 'سلمى وائل حضرت', note: 'الساعة 3:52' },
+      { icon: 'cash', accent: 'amber', title: 'اتحصّل 150 ج', note: 'من عمر حسام' },
+      { icon: 'trophy', accent: 'pink', title: 'يوسف جاب 18 من 20', note: 'ولي أمره شافها' },
+    ],
   },
-  live: {
-    title: 'جرّب الحضور بنفسك',
-    lead: 'دي نفس الشاشة اللي في التطبيق. لمسة واحدة لكل طالب، والأرقام بتتحسب قدامك.',
-    group: 'تالتة ثانوي، السبت والتلات',
-    hint: 'أسماء تجريبية، ومفيش حاجة بتتسجّل.',
-    states: { present: 'حاضر', late: 'متأخر', absent: 'غائب', none: 'لم يُسجَّل' },
-    students: ['يوسف أحمد', 'مريم خالد', 'عمر حسام', 'سلمى وائل', 'كريم مصطفى'],
-    allPresent: 'الكل حاضر',
-    reset: 'من الأول',
-  },
-  showcase: {
-    title: 'كل حاجة ليها مكانها ولونها',
-    lead: 'صور من التطبيق نفسه، ببيانات تجريبية.',
-    more: 'اعرف أكتر',
-    items: [
+  day: {
+    label: 'ساعات اليوم',
+    scenes: [
       {
-        section: 'money',
-        shot: 'collect',
-        alt: 'شاشة تحصيل دفعة: المتبقي والمبلغ وطريقة الدفع',
-        title: 'تعرف مين دفع ومين عليه كام',
-        body: 'كل دفعة بتتسجّل مرة واحدة، حتى لو مساعدينك شغالين على كذا موبايل في نفس الوقت.',
-        points: ['دفعات جزئية والباقي محسوب لوحده', 'كاش وإنستا باي ومحفظة', 'إيصال على واتساب بضغطة'],
-        href: '/features/payments',
+        scene: 'door',
+        id: 'attendance',
+        accent: 'cyan',
+        time: '3:50',
+        part: 'العصر',
+        tab: 'الحضور',
+        title: 'الطلاب على الباب، والحضور بيتسجّل لوحده',
+        body: 'المساعد يمسح كارت كل طالب، والاسم يطلع قدامه. اللي نسي الكارت يكتب كوده، ومفيش حد بينده أسامي.',
+        alt: 'مسح كروت الطلاب واحد ورا التاني، وكل اسم بيظهر معاه إنه حضر',
+        more: { label: 'تسجيل الحضور بالتفصيل', href: '/features/attendance' },
       },
       {
-        section: 'attendance',
-        shot: 'groups',
-        alt: 'جدول الأسبوع وكل مجموعة بلونها',
-        title: 'أسبوعك كله قدامك',
-        body: 'كل مجموعة ليها لون بتشوفه في الجدول وفي الحضور وعند كل طالب، فتعرفها من غير ما تقرا.',
-        points: ['الحصة الجاية أول ما تفتح', 'حضور بمسح كارت الطالب', 'شغّال والنت قاطع'],
-        href: '/features/attendance',
+        scene: 'absence',
+        id: 'absence',
+        accent: 'blue',
+        time: '4:15',
+        part: 'العصر',
+        tab: 'الغياب',
+        title: 'مروان مجاش، ووالدته عرفت من غير ما تتصل',
+        body: 'الغياب بيوصل لولي الأمر إشعار في تطبيق الأسرة. من غير ما تبعت رسالة ولا تعمل مكالمة.',
+        alt: 'قايمة الحصة وفيها طالب غائب، وإشعار الغياب عند ولي أمره',
       },
       {
-        section: 'exam',
-        shot: 'student',
-        alt: 'ملف الطالب: الحضور والمتبقي ومستوى الدرجات',
-        title: 'ملف كامل لكل طالب',
-        body: 'حضوره وواجبه وحسابه ودرجاته في صفحة واحدة، ومستواه من امتحان للتاني.',
-        points: ['امتحانات على شبكة السنتر أو ورقي', 'تصحيح وترتيب أوتوماتيك', 'بنك أسئلة بتبنيه مرة وتستخدمه كل سنة'],
-        href: '/features/exams',
+        scene: 'payment',
+        id: 'payments',
+        accent: 'amber',
+        time: '6:10',
+        part: 'المغرب',
+        tab: 'التحصيل',
+        title: 'مين دفع، ومين باقي عليه، وكام بالظبط',
+        body: 'الطالب يدفع جزء النهارده وجزء بعدين، والباقي محسوب لوحده. ولو اتنين مساعدين حصّلوا في نفس الوقت، مفيش دفعة بتتحسب مرتين.',
+        alt: 'فاتورة عليها باقي 150 جنيه، وبعد التحصيل بقت مسددة',
+        more: { label: 'الحسابات والتحصيل بالتفصيل', href: '/features/payments' },
       },
+      {
+        scene: 'exam',
+        id: 'exams',
+        accent: 'violet',
+        time: '8:00',
+        part: 'بالليل',
+        tab: 'الامتحان',
+        title: 'امتحان على موبايلات الطلاب، والنت مقطوع',
+        body: 'جهازك هو السيرفر على شبكة السنتر، وبتشوف كل طالب وصل لأنهي سؤال. وأول ما تتوصّل بالنت، التصحيح والترتيب بيطلعوا لوحدهم.',
+        alt: 'الطلاب بيحلّوا من غير نت، وبعدها الدرجات والترتيب ظهروا',
+        more: { label: 'الامتحانات بالتفصيل', href: '/features/exams' },
+      },
+      {
+        scene: 'family',
+        id: 'family',
+        accent: 'pink',
+        time: '10:00',
+        part: 'بالليل',
+        tab: 'ولي الأمر',
+        title: 'ولي الأمر شاف كل حاجة، ونام مطمّن',
+        body: 'يمسح كود الكارت مرة واحدة، من غير حساب ولا باسورد، ويتابع ابنه عندك في تطبيق بلونك وشعارك انت.',
+        more: { label: 'تطبيق الأسرة بالتفصيل', href: '/features/family-app' },
+      },
+      { scene: 'close', id: 'day-end', accent: 'ink', time: '11:00', part: 'بالليل', tab: 'آخر اليوم', title: 'اليوم اتقفل، والكشكول لسه فاضي' },
     ],
+    door: {
+      title: 'مسح كارت الحضور',
+      of: 'من 28',
+      card: 'كارت الطالب',
+      code: 'كود',
+      pm: 'م',
+      students: [
+        { name: 'سلمى وائل', code: 1051, came: 'حاضرة' },
+        { name: 'كريم مصطفى', code: 1052, came: 'حاضر' },
+        { name: 'نور علاء', code: 1058, came: 'حاضرة' },
+        { name: 'جنى محمود', code: 1060, came: 'حاضرة' },
+      ],
+    },
+    absence: {
+      present: 'حاضر',
+      late: 'متأخر',
+      absent: 'غائب',
+      students: [
+        { name: 'يوسف أحمد', state: 'present' },
+        { name: 'مريم خالد', state: 'present' },
+        { name: 'مروان سمير', state: 'absent' },
+        { name: 'كريم مصطفى', state: 'late' },
+        { name: 'حبيبة سامح', state: 'present' },
+      ],
+      note: { title: 'مروان مجاش حصة النهارده', body: 'تالتة ثانوي، حصة 4:00 م، مستر أحمد حسن', at: 'الآن' },
+    },
+    payment: {
+      name: 'عمر حسام',
+      invoice: 'فاتورة ديسمبر، 450 ج',
+      total: 450,
+      paid: 300,
+      left: 'ج باقي',
+      settled: 'ج، الفاتورة مسددة',
+      paidLabel: 'مدفوع',
+      leftLabel: 'باقي',
+      currency: 'ج',
+      ways: [
+        { icon: 'cash', label: 'كاش' },
+        { icon: 'transfer', label: 'إنستا باي' },
+        { icon: 'phone', label: 'محفظة' },
+      ],
+      collect: 'تحصيل 150 ج',
+      collected: 'اتحصّلت، وولي الأمر اتبلّغ',
+    },
+    exam: {
+      title: 'امتحان الفصل التالت',
+      offline: 'من غير نت',
+      marked: 'اتصحّح',
+      question: 'سؤال',
+      handedIn: 'سلّم',
+      of: 'من 20',
+      students: [
+        { name: 'مريم خالد', mark: 20 },
+        { name: 'جنى محمود', mark: 19 },
+        { name: 'نور علاء', mark: 19 },
+        { name: 'يوسف أحمد', mark: 18 },
+        { name: 'سلمى وائل', mark: 17 },
+      ],
+    },
+    family: {
+      shotAlt: 'تطبيق الأسرة: درجة آخر امتحان والحضور والواجب والحساب',
+      notes: [
+        { title: 'نتيجة امتحان الشهر', body: 'يوسف جاب 18 من 20، وترتيبه الرابع', at: '9:58 م' },
+        { title: 'الواجب متسلّم', body: 'واجب الفصل التالت كامل', at: '4:20 م' },
+        { title: 'يوسف وصل الحصة', body: 'حضر الساعة 3:54 م، سنتر النور', at: '3:54 م' },
+      ],
+    },
+    close: {
+      totals: [
+        { accent: 'cyan', value: 128, label: 'طالب حضر' },
+        { accent: 'amber', value: 6450, unit: 'ج', label: 'اتحصّلت' },
+        { accent: 'violet', value: 62, label: 'ورقة اتصحّحت' },
+      ],
+      note: 'أرقام يوم تجريبي.',
+      cta: 'ابدأ يومك الجاي كده',
+    },
   },
-  features: {
-    title: 'كل اللي محتاجه في الدرس',
-    lead: 'من أول ما الطالب يسجّل لحد ما ولي الأمر يشوف نتيجته.',
-    items: [
-      { icon: 'qr', section: 'attendance', title: 'حضور بالـQR', body: 'كل طالب له كارت بكود. امسح وخلاص، والحضور متسجل حتى من غير نت.' },
-      { icon: 'invoice', section: 'money', title: 'فواتير ودفعات جزئية', body: 'فواتير شهرية أو بالحصة، خصومات للإخوة، ودفعات على أكتر من مرة.' },
-      { icon: 'exam', section: 'exam', title: 'امتحانات على شبكة السنتر', body: 'امتحان على شبكة LAN من جهازك من غير نت، أو امتحان ورقي، وتصحيح للمقالي.' },
-      { icon: 'team', section: 'info', title: 'مساعدينك بصلاحيات', body: 'كل مساعد بحسابه، وانت اللي بتحدد يعمل إيه ويشوف إيه، وكل حاجة متسجلة باسم اللي عملها.' },
-      { icon: 'page', section: 'homework', title: 'صفحتك على مدرِس', body: 'صفحة باسمك فيها مواعيد مجموعاتك ووسائل التواصل واستمارة تسجيل، والطلبات بتوصلك على طول.' },
-      { icon: 'card', section: 'message', title: 'كروت ورسايل جاهزة', body: 'اطبع كروت الطلاب، وابعت لأولياء الأمور رسايل جاهزة من موبايلك بضغطة.' },
+  setup: {
+    title: 'بتجهّز مرة، واليوم يمشي كده على طول',
+    lead: 'من الموبايل، خطوة ورا التانية.',
+    shotAlt: 'جدول الأسبوع في تطبيق المدرس، وكل مجموعة بلونها',
+    steps: [
+      { title: 'اعمل حسابك', body: 'سجّل بإيميلك، وتاخد صفحة باسمك فيها مواعيدك واستمارة تسجيل، وطلبات الطلاب الجداد بتوصلك على طول.' },
+      { title: 'ضيف مجموعاتك وطلابك', body: 'المواعيد والأسعار مرة واحدة، وكل مجموعة ليها لون تعرفها بيه. وادعي مساعدينك، وكل واحد بصلاحياته.' },
+      { title: 'اطبع الكروت وابعت الأكواد', body: 'التطبيق بيطلّع كارت لكل طالب جاهز للطباعة، وولي الأمر يمسح الكود ويتابع.' },
     ],
-  },
-  steps: {
-    title: 'تبدأ في 3 خطوات',
-    items: [
-      { title: 'اعمل حسابك', body: 'سجّل بإيميلك واختار رابط صفحتك، وفي دقايق حسابك جاهز.' },
-      { title: 'ضيف مجموعاتك وطلابك', body: 'من تطبيق المدرس ضيف المجموعات والمواعيد والطلاب، وادعي مساعدينك.' },
-      { title: 'اطبع الكروت وابعت الأكواد', body: 'كل طالب ياخد كارته، وولي الأمر يمسح الكود ويتابع من تطبيق الأسرة.' },
-    ],
-  },
-  family: {
-    title: 'ولي الأمر مطمّن وانت مرتاح',
-    body: 'من غير حسابات ولا باسوردات: ولي الأمر بيمسح الكود اللي على كارت ابنه، ويشوف كل حاجة تخصه عندك انت بس.',
-    points: [
-      'الحضور والواجب والدرجات والفواتير أول بأول',
-      'إشعار أول ما ابنه يحضر أو تنزل نتيجة',
-      'الطالب له كود لوحده يشوف بيه من غير المبالغ',
-      'التطبيق بيظهر بلونك وشعارك انت',
-    ],
-    alt: 'تطبيق الأسرة بلون المدرس: درجة آخر امتحان والحضور والواجب والحساب',
-    more: 'تطبيق الأسرة بالتفصيل',
+    demoCta: 'شوف صفحة مدرس',
   },
   trust: {
-    title: 'بياناتك ليك لوحدك',
-    lead: 'إحنا عارفين إن بيانات طلابك وفلوسك أغلى حاجة عندك.',
+    title: 'وبيانات طلابك؟ ليك لوحدك.',
     points: [
-      { title: 'محدش يشوف بياناتك', body: 'بيانات كل مدرس معزولة تماماً، ومفيش مدرس تاني يقدر يشوف أي حاجة منها، حتى لو نفس الطالب بيدرس عند الاتنين.' },
-      { title: 'كود ولي الأمر عندك انت بس', body: 'الكود بيفتح بيانات الطالب ده عندك انت وبس، وتقدر تغيّره في أي وقت فيقفل على أي موبايل قديم.' },
-      { title: 'مفيش دفعة بتضيع', body: 'سجّل في السنتر والنت قاطع، وأول ما يرجع كل حاجة بتتزامن من غير ما دفعة تضيع أو تتكرر.' },
-      { title: 'كل حاجة باسم اللي عملها', body: 'كل دفعة وكل تعديل متسجّل عليه مين عمله وإمتى، وكل مساعد بيشوف اللي انت سمحت بيه بس.' },
+      { icon: 'shield', accent: 'green', title: 'محدش يشوف بياناتك', body: 'بيانات كل مدرس معزولة. حتى لو نفس الطالب عند مدرس تاني، كل واحد شايف اللي عنده بس.' },
+      { icon: 'person', accent: 'blue', title: 'كل حاجة باسم اللي عملها', body: 'انت اللي بتحدد كل مساعد يشوف إيه ويعمل إيه، وكل دفعة متسجّل عليها مين حصّلها وإمتى.' },
+      { icon: 'offline', accent: 'orange', title: 'النت يقطع والشغل يكمّل', body: 'سجّل عادي، وأول ما النت يرجع كل حاجة بتتزامن من غير ما حاجة تضيع أو تتكرر.' },
+      { icon: 'key', accent: 'pink', title: 'كود ولي الأمر في إيدك', body: 'الكود بيفتح بيانات طالب واحد عندك انت. غيّره في أي وقت، فيقفل على أي موبايل قديم.' },
     ],
   },
   faq: {
-    title: 'أسئلة بتتسأل كتير',
+    title: 'أسئلة قبل ما تبدأ',
     items: [
-      { q: 'لازم يكون فيه نت في السنتر؟', a: 'لأ. تطبيق المدرس شغال من غير نت، وبيزامن كل حاجة أول ما النت يرجع.' },
-      { q: 'ولي الأمر محتاج يعمل حساب أو باسورد؟', a: 'لأ. بيمسح الكود اللي على كارت ابنه من تطبيق الأسرة وخلاص، ولو عنده أكتر من ابن أو أكتر من مدرس بيضيفهم كلهم في نفس التطبيق.' },
+      { q: 'لازم يكون فيه نت في السنتر؟', a: 'لأ. تطبيق المدرس شغّال من غير نت، وبيزامن كل حاجة أول ما النت يرجع.' },
+      { q: 'ولي الأمر محتاج يعمل حساب؟', a: 'لأ. بيمسح الكود اللي على كارت ابنه من تطبيق الأسرة وخلاص. ولو عنده أكتر من ابن أو أكتر من مدرس، كلهم في نفس التطبيق.' },
       { q: 'أقدر أضيف مساعدين؟', a: 'أيوه، كل مساعد بحساب لوحده، وانت بتحدد صلاحياته: حضور بس، أو تحصيل، أو امتحانات، أو كله.' },
       { q: 'امتحانات شبكة السنتر بتشتغل إزاي؟', a: 'جهازك بيبقى سيرفر الامتحان على شبكة LAN في السنتر، والطلاب بيدخلوا بكود الكارت من موبايلاتهم من غير نت.' },
       { q: 'التطبيقات على آيفون؟', a: 'حالياً تطبيق المدرس وتطبيق الأسرة على أندرويد، وصفحتك على مدرِس شغالة على أي موبايل.' },

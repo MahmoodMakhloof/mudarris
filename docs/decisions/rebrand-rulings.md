@@ -16,7 +16,15 @@ clean one with colours that tell things apart and motion. Each ruling ends with 
 - **R-ACCENTS.** The teacher accents are renamed and there are nine: green, blue, cyan, violet, pink, orange, brown, navy,
   slate. Migration `0039` maps the stored ones, and the apps still read the old names. Cost if wrong: a mapping.
 - **R-MOTION.** Things move to show what changed (the attendance thumb, the money split, a recorded payment's tick) and
-  once on arrival; reduced motion turns it off. Cost if wrong: taste.
+  once on arrival; on the website the scenes run while they are watched; reduced motion turns it all off. Cost if wrong: taste.
+- **R-DAY.** The owner rejected the first website of this identity and picked this one from three designs: the home page is
+  one working day at a centre, from the door at 3:50 to closing at 11:00. Each hour is a full-width band of one solid
+  colour with a running clock and the app doing that hour's work; a strip of the hours stays on top. Each feature page
+  takes the colour of its hour. Copy in `content/home.ts`, scenes in `components/marketing/day`, styles in
+  `components/marketing/marketing.css`. The server sends every scene finished, so the page is whole without scripts and
+  still under reduced motion. The people, sums and marks are made up and the page says so. Cost if wrong: these files.
+- **R-SHARE.** Home and each feature page have their own picture for shared links (`public/share`), photographed from the
+  page's own top band by `scripts/share-images.mjs`; run it again when a top band changes. Cost if wrong: a stale preview.
 - **R-SHOTS.** The pictures on the website are the real apps over made-up data, drawn by
   `test/screens/site_shots_test.dart` in each app. Redraw them when those screens change. The site says they are sample data.
   Cost if wrong: an outdated picture.

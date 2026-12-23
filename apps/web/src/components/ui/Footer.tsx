@@ -24,19 +24,19 @@ const GROUPS = [
 
 export function Footer({ year = new Date().getFullYear() }: { year?: number }) {
   return (
-    <footer className="border-t border-hairline bg-bg text-[14px] text-text-muted">
-      <div className="mx-auto grid max-w-6xl gap-8 px-4 py-12 sm:grid-cols-2 sm:px-6 lg:grid-cols-[1.4fr_1.6fr_1fr_1fr]">
-        <div>
-          <Logo variant="lockup" size={36} />
+    <footer className="md-foot bg-surface text-[15px] text-text-muted">
+      <div className="md-wrap grid grid-cols-2 gap-x-6 gap-y-10 py-14 lg:grid-cols-[1.4fr_1.6fr_1fr_1fr]">
+        <div className="max-lg:col-span-2">
+          <Logo variant="lockup" size={40} />
           <p className="mt-4 max-w-[30ch] leading-[1.8]">إدارة الدروس والحضور والحسابات، ومتابعة ولي الأمر.</p>
         </div>
-        {GROUPS.map((g) => (
-          <nav key={g.title} aria-label={g.title}>
-            <h2 className="text-[14px] font-bold text-text">{g.title}</h2>
+        {GROUPS.map((g, i) => (
+          <nav key={g.title} aria-label={g.title} className={i === 0 ? 'max-sm:col-span-2' : undefined}>
+            <h2 className="text-[15px] font-bold text-text">{g.title}</h2>
             <ul className="mt-1">
               {g.links.map((l) => (
                 <li key={l.href}>
-                  <Link href={l.href} className="inline-flex min-h-11 items-center hover:text-text">
+                  <Link href={l.href} prefetch={false} className="inline-flex min-h-11 items-center hover:text-text">
                     {l.label}
                   </Link>
                 </li>
@@ -45,7 +45,9 @@ export function Footer({ year = new Date().getFullYear() }: { year?: number }) {
           </nav>
         ))}
       </div>
-      <p className="mx-auto max-w-6xl border-t border-hairline px-4 py-5 text-[13px] sm:px-6">© {year} مدرِس، صُنع في مصر</p>
+      <div className="md-wrap">
+        <p className="border-t border-hairline py-6 text-[14px]">© {year} مدرِس، صُنع في مصر</p>
+      </div>
     </footer>
   );
 }

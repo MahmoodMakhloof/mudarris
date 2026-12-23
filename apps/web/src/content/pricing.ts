@@ -33,7 +33,7 @@ export type PricingContent = {
   lead: string;
   /** Lead shown while `published` is false (must not promise a plan shape). */
   leadSoon: string;
-  comingSoon: { title: string; body: string };
+  comingSoon: { title: string; body: string; included: string };
   cta: string;
   contact: { label: string; href: string };
   plan: {
@@ -103,8 +103,9 @@ export const pricing: PricingContent = {
   lead: 'كل مميزات مدرِس في كل الباقات. الفرق في عدد الطلاب والمساعدين بس.',
   leadSoon: 'ابدأ بمدرِس دلوقتي مجاناً، والأسعار والباقات هتتعلن قريب.',
   comingSoon: {
-    title: 'الأسعار هتتعلن قريب — ابدأ دلوقتي مجاناً',
+    title: 'الأسعار هتتعلن قريب. ابدأ دلوقتي مجاناً',
     body: 'بنظبط الباقات عشان تناسب المدرس اللي شغال لوحده ومع مساعدينه. سجّل دلوقتي وجرّب كل حاجة، ولو عندك سؤال كلّمنا.',
+    included: 'اللي هتلاقيه من أول يوم',
   },
   cta: 'ابدأ مجاناً',
   // OWNER: confirm the public contact address before launch.

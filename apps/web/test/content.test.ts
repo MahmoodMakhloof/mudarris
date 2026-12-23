@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { featurePages } from '@/content/features';
+import { attendanceDemo, featurePages, featurePagesCopy } from '@/content/features';
 import { home } from '@/content/home';
 import { privacy, terms } from '@/content/legal';
 import { pricing } from '@/content/pricing';
@@ -14,6 +14,7 @@ import { PricingView } from '@/components/marketing/PricingView';
 import { LegalDoc } from '@/components/marketing/LegalDoc';
 import { DownloadCards } from '@/components/marketing/DownloadCards';
 import { appJsonLd, faqJsonLd, graph, organizationJsonLd } from '@/lib/jsonld';
+import { marketingMetadata } from '@/lib/site';
 import robots from '@/app/robots';
 
 afterEach(() => {
@@ -23,7 +24,7 @@ afterEach(() => {
 });
 
 // Keys whose values are identifiers, not copy (an icon name picked by the component).
-const NON_COPY_KEYS = new Set(['icon', 'section', 'shot', 'href', 'slug']);
+const NON_COPY_KEYS = new Set(['icon', 'accent', 'scene', 'id', 'state', 'shot', 'href', 'slug']);
 const LATIN_ALLOWED = ['QR', 'MUDARRIS', 'LAN'];
 
 function strings(v: unknown, path = 'home'): { path: string; value: string }[] {
@@ -36,18 +37,34 @@ function strings(v: unknown, path = 'home'): { path: string; value: string }[] {
 
 describe('home copy', () => {
   it('has every section, in page order', () => {
-    expect(Object.keys(home)).toEqual(['hero', 'live', 'showcase', 'features', 'steps', 'family', 'trust', 'faq', 'finalCta']);
+    expect(Object.keys(home)).toEqual(['hero', 'day', 'setup', 'trust', 'faq', 'finalCta']);
   });
 
-  it('says what the product is in the first two lines, and links every showcase row to its own page', () => {
-    expect(home.hero.title).toBe('شغل دروسك كله متظبط في تطبيق واحد');
-    for (const w of ['الدروس الخصوصية', 'السنتر', 'حضور', 'فواتير', 'امتحانات', 'ولي الأمر']) expect(home.hero.subtitle).toContain(w);
-    const pages = featurePages.map((f) => `/features/${f.slug}`);
-    for (const s of home.showcase.items) expect(pages).toContain(s.href);
+  it('says what the product is in the first two lines', () => {
+    expect(home.hero.title).toBe('يوم السنتر كله على موبايلك');
+    for (const w of ['الدروس الخصوصية', 'السنتر', 'الحضور', 'الفلوس', 'الامتحانات', 'ولي الأمر']) expect(home.hero.subtitle).toContain(w);
     expect(home.hero.primaryCta).toBe('ابدأ مجاناً');
-    expect(home.hero.demoCta).toBe('شوف صفحة مدرس');
-    expect(home.features.items).toHaveLength(6);
-    expect(home.steps.items).toHaveLength(3);
+    expect(home.setup.demoCta).toBe('شوف صفحة مدرس');
+    expect(home.setup.steps).toHaveLength(3);
+  });
+
+  it('the day runs forward, one hour per scene, and leads to every feature page in that page’s colour', () => {
+    const { scenes } = home.day;
+    const minutes = scenes.map((s) => s.time.split(':').reduce((h, m) => h * 60 + Number(m), 0));
+    expect(minutes).toEqual([...minutes].sort((a, b) => a - b));
+    expect(new Set(scenes.map((s) => s.id)).size).toBe(scenes.length);
+    const linked = scenes.flatMap((s) => (s.more ? [[s.more.href, s.accent]] : []));
+    expect(linked).toEqual(featurePages.map((f) => [`/features/${f.slug}`, f.accent]));
+  });
+
+  it('the made-up numbers of the day agree with each other', () => {
+    const { payment, exam, absence } = home.day;
+    expect(payment.collect).toContain(String(payment.total - payment.paid));
+    expect(payment.invoice).toContain(String(payment.total));
+    const marks = exam.students.map((s) => s.mark);
+    expect(marks).toEqual([...marks].sort((a, b) => b - a));
+    // the student who is away is the one the notice names
+    expect(absence.note.title).toContain(absence.students.find((s) => s.state === 'absent')!.name.split(' ')[0]);
   });
 
   it('trust says one teacher never sees another teacher’s data', () => {
@@ -55,7 +72,7 @@ describe('home copy', () => {
   });
 
   it('every string is non-empty and Arabic (Latin only for QR, MUDARRIS, LAN)', () => {
-    const all = [...strings(home), ...strings(featurePages, 'features')];
+    const all = [...strings(home), ...strings(featurePages, 'features'), ...strings(featurePagesCopy, 'copy'), ...strings(attendanceDemo, 'demo')];
     expect(all.length).toBeGreaterThan(100);
     const bad = all.filter(({ value }) => {
       if (value.trim() === '') return true;
@@ -76,8 +93,15 @@ describe('feature pages', () => {
     }
   });
 
+  it('home and each of them has its own picture for shared links', () => {
+    for (const name of ['home', ...featurePages.map((f) => f.slug)]) {
+      const image = marketingMetadata({ title: 't', description: 'd', path: '/', share: name }).openGraph?.images as { url: string }[];
+      expect(existsSync(join(__dirname, '../public', image[0].url)), name).toBe(true);
+    }
+  });
+
   it('every picture the copy names is in public/app', () => {
-    for (const shot of ['home', 'family-home', ...home.showcase.items.map((s) => s.shot), ...featurePages.map((f) => f.shot)])
+    for (const shot of ['home', 'family-home', 'groups', ...featurePages.map((f) => f.shot)])
       expect(existsSync(join(__dirname, `../public/app/${shot}.webp`)), shot).toBe(true);
   });
 });
@@ -93,14 +117,14 @@ describe('structured data', () => {
 
 describe('attendance demo', () => {
   it('marks, unmarks and marks the rest, and the counts follow', () => {
-    const { container } = render(createElement(AttendanceDemo, { live: home.live }));
+    const { container } = render(createElement(AttendanceDemo, { live: attendanceDemo }));
     const counts = () => [...container.querySelectorAll('.md-key-number')].map((n) => n.textContent);
     expect(counts()).toEqual(['1', '0', '0', '4']);
     fireEvent.click(within(screen.getByRole('group', { name: 'مريم خالد' })).getByRole('button', { name: 'متأخر' }));
     expect(counts()).toEqual(['1', '1', '0', '3']);
-    fireEvent.click(screen.getByRole('button', { name: home.live.allPresent }));
+    fireEvent.click(screen.getByRole('button', { name: attendanceDemo.allPresent }));
     expect(counts()).toEqual(['4', '1', '0', '0']);
-    fireEvent.click(screen.getByRole('button', { name: home.live.reset }));
+    fireEvent.click(screen.getByRole('button', { name: attendanceDemo.reset }));
     expect(counts()).toEqual(['0', '0', '0', '5']);
   });
 });
@@ -133,18 +157,17 @@ describe('pricing', () => {
     expect(container.querySelectorAll('[data-recommended]')).toHaveLength(1);
     expect(container.querySelector('[data-recommended]')?.textContent).toContain('محترف');
     expect(screen.getByText(pricing.lead)).toBeTruthy();
-    expect(screen.queryByText(pricing.leadSoon)).toBeNull();
+    expect(screen.queryByText(pricing.comingSoon.body)).toBeNull();
     // every card leads to sign-up
     expect(screen.getAllByRole('link', { name: 'ابدأ مجاناً' }).map((a) => a.getAttribute('href'))).toEqual(['/signup', '/signup', '/signup']);
   });
 
   it('the page shows the coming-soon block with sign-up and contact links', () => {
     render(createElement(PricingPage));
-    expect(screen.getByText('الأسعار هتتعلن قريب — ابدأ دلوقتي مجاناً')).toBeTruthy();
-    // unpublished: the lead must not promise a single-plan shape
-    expect(screen.getByText(pricing.leadSoon)).toBeTruthy();
-    expect(screen.queryByText(pricing.lead)).toBeNull();
-    expect(screen.getByRole('link', { name: 'ابدأ مجاناً' }).getAttribute('href')).toBe('/signup');
+    expect(screen.getByRole('heading', { level: 1, name: 'الأسعار هتتعلن قريب. ابدأ دلوقتي مجاناً' })).toBeTruthy();
+    // unpublished: nothing on the page may promise plans or their shape
+    for (const t of [pricing.lead, pricing.included!.title]) expect(screen.queryByText(t)).toBeNull();
+    expect(within(screen.getByRole('main')).getByRole('link', { name: 'ابدأ مجاناً' }).getAttribute('href')).toBe('/signup');
     expect(screen.getByRole('link', { name: pricing.contact.label }).getAttribute('href')).toBe(pricing.contact.href);
   });
 
@@ -161,7 +184,7 @@ describe('pricing', () => {
     );
     expect(screen.getByRole('heading', { name: 'المدرس' })).toBeTruthy();
     expect(container.querySelector('.md-key-number')?.textContent).toBe('1,500');
-    expect(screen.queryByText('الأسعار هتتعلن قريب — ابدأ دلوقتي مجاناً')).toBeNull();
+    expect(screen.queryByText(pricing.comingSoon.title)).toBeNull();
   });
 });
 

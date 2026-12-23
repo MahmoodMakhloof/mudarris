@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import type { HomeContent } from '@/content/home';
+import type { attendanceDemo } from '@/content/features';
 import { Icon } from './Icons';
 
 type State = 'present' | 'late' | 'absent';
@@ -12,7 +12,7 @@ const STATES: { key: State; icon: 'check' | 'clock' | 'close'; fill: string; on:
 ];
 
 /** The app's attendance screen in miniature. Nothing is sent or saved: the names are made up. */
-export function AttendanceDemo({ live }: { live: HomeContent['live'] }) {
+export function AttendanceDemo({ live }: { live: typeof attendanceDemo }) {
   const [marks, setMarks] = useState<(State | null)[]>(() => live.students.map((_, i) => (i === 0 ? 'present' : null)));
   const count = (s: State | null) => marks.filter((m) => m === s).length;
   const legend = [...STATES.map((s) => ({ key: s.key as string, label: live.states[s.key], fill: s.fill, n: count(s.key) })), { key: 'none', label: live.states.none, fill: 'var(--md-outline)', n: count(null) }];
@@ -70,7 +70,7 @@ export function AttendanceDemo({ live }: { live: HomeContent['live'] }) {
         <button
           type="button"
           onClick={() => setMarks((m) => (done ? m.map(() => null) : m.map((v) => v ?? 'present')))}
-          className="min-h-11 cursor-pointer rounded-md bg-primary-soft px-5 text-[15px] font-semibold text-primary-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          className="min-h-12 cursor-pointer rounded-md bg-primary-soft px-5 text-[15px] font-semibold text-primary-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
         >
           {done ? live.reset : live.allPresent}
         </button>
