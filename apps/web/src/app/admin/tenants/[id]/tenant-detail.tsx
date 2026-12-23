@@ -170,7 +170,7 @@ export function TenantDetail({ id }: { id: string }) {
       <Card className="flex flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="font-display text-[24px] font-bold">{t.displayName}</h1>
+            <h1 className="text-[24px] font-bold">{t.displayName}</h1>
             <Pill tone={STATUS_TONE[t.status]} data-testid="status-pill">
               {STATUS_LABEL[t.status]}
             </Pill>
@@ -212,7 +212,7 @@ export function TenantDetail({ id }: { id: string }) {
       />
 
       <Card className="flex flex-col gap-3">
-        <h2 className="font-display text-[20px] font-bold">الفريق</h2>
+        <h2 className="text-[20px] font-bold">الفريق</h2>
         <ul className="flex flex-col">
           {t.staff.map((s) => (
             <li key={s.email} className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline py-2 text-[14px] last:border-0">
@@ -226,7 +226,7 @@ export function TenantDetail({ id }: { id: string }) {
       </Card>
 
       <Card className="flex flex-col gap-3">
-        <h2 className="font-display text-[20px] font-bold">سجل النشاط</h2>
+        <h2 className="text-[20px] font-bold">سجل النشاط</h2>
         {audit.length === 0 && !auditBusy && !auditError && <p className="text-text-muted">مفيش نشاط لسه</p>}
         <ul>
           {audit.map((a) => (

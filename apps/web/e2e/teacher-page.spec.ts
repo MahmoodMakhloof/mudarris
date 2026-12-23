@@ -13,7 +13,7 @@ const page = (slug: string, over: Record<string, unknown> = {}) => ({
   slogan: 'الفيزيا مش حفظ… الفيزيا فهم.',
   bio: 'بكالوريوس علوم.\nمدرّس أول.',
   contactPhone: '01012345678',
-  accent: 'sapphire',
+  accent: 'blue',
   logoUrl: null,
   coverUrl: null,
   links: [{ platform: 'facebook', url: 'https://facebook.com/mr.sami' }],
@@ -49,7 +49,7 @@ test.describe('teacher page', () => {
     const res = await p.goto('/mr-sami');
     expect(res?.status()).toBe(200);
     await expect(p.locator('h1')).toHaveText('مستر سامي');
-    await expect(p.locator('main')).toHaveAttribute('data-accent', 'sapphire');
+    await expect(p.locator('main')).toHaveAttribute('data-accent', 'blue');
     await expect(p.locator('a[href="/mr-sami/register"]').filter({ visible: true })).toHaveText('سجّل دلوقتي');
     await expect(p.locator('a[href="https://wa.me/201012345678"]')).toHaveCount(1);
     await expect(p.locator('meta[property="og:image"]')).toHaveAttribute('content', /\/og\/mr-sami\?v=[0-9a-f]{8}$/);

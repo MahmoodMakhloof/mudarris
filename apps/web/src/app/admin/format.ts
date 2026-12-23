@@ -15,7 +15,7 @@ export const dateTimeAr = (iso: string) => DATETIME.format(new Date(iso));
 
 export type TenantStatus = 'trial' | 'active' | 'past_due' | 'suspended' | 'cancelled';
 export const STATUS_LABEL: Record<TenantStatus, string> = { active: 'نشط', trial: 'تجريبي', past_due: 'متأخر في الدفع', suspended: 'موقوف', cancelled: 'ملغي' };
-export const STATUS_TONE = { active: 'ok', trial: 'goldOutline', past_due: 'warn', suspended: 'inverse', cancelled: 'neutral' } as const;
+export const STATUS_TONE = { active: 'ok', trial: 'info', past_due: 'warn', suspended: 'inverse', cancelled: 'neutral' } as const;
 
 /** Staff roles (memberships.role) and membership statuses, in Arabic. Unknown values show as-is. */
 export const ROLE_LABEL: Record<string, string> = { owner: 'المالك', supervisor: 'مشرف', cashier: 'كاشير', assistant: 'مساعد' };
@@ -49,11 +49,11 @@ export const paymentKindAr = label({ initial: 'أول اشتراك', renewal: '�
 
 export type PaymentStatus = 'pending' | 'success' | 'failed' | 'refunded';
 export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = { pending: 'معلّقة', success: 'اتدفعت', failed: 'فشلت', refunded: 'مرتجعة' };
-export const PAYMENT_STATUS_TONE = { pending: 'goldOutline', success: 'ok', failed: 'warn', refunded: 'neutral' } as const;
+export const PAYMENT_STATUS_TONE = { pending: 'caution', success: 'ok', failed: 'warn', refunded: 'neutral' } as const;
 
 export type RewardStatus = 'pending' | 'granted' | 'held_fraud' | 'capped';
 export const REWARD_STATUS_LABEL: Record<RewardStatus, string> = { pending: 'مستنية', granted: 'اتصرفت', held_fraud: 'موقوفة للمراجعة', capped: 'عدّى الحد' };
-export const REWARD_STATUS_TONE = { pending: 'neutral', granted: 'ok', held_fraud: 'warn', capped: 'goldOutline' } as const;
+export const REWARD_STATUS_TONE = { pending: 'neutral', granted: 'ok', held_fraud: 'warn', capped: 'info' } as const;
 export const referralSourceAr = label({ teacher: 'معلّم', family: 'ولي أمر', page: 'صفحة معلّم' });
 
 /** What to tell the admin when a billing action is refused. */

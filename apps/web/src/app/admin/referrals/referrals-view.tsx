@@ -70,7 +70,7 @@ export function ReferralsView() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-[24px] font-bold">مكافآت الإحالة</h1>
+          <h1 className="text-[24px] font-bold">مكافآت الإحالة</h1>
           <p className="text-[14px] text-text-muted">شهر هدية للمعلّم اللي رشّح وللي اترشّح، بعد أول دفعة.</p>
         </div>
         <div className="min-w-44">

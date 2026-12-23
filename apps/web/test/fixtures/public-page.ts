@@ -13,7 +13,7 @@ export function pageFixture(over: Partial<PublicPage> = {}): PublicPage {
     slogan: 'الفيزيا مش حفظ… الفيزيا فهم.',
     bio: 'سطر أول\nسطر تاني',
     contactPhone: '01012345678',
-    accent: 'sapphire',
+    accent: 'blue',
     logoUrl: '/api/public/t/mr-sami/media/logo?v=0123456789abcdef',
     coverUrl: null,
     links: [

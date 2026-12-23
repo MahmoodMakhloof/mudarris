@@ -13,7 +13,7 @@ const page = (slug: string, over: Record<string, unknown> = {}) => ({
   slogan: null,
   bio: null,
   contactPhone: '01012345678',
-  accent: 'sapphire',
+  accent: 'blue',
   logoUrl: null,
   coverUrl: null,
   links: [],

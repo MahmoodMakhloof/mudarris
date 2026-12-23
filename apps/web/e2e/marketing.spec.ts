@@ -10,12 +10,22 @@ test.describe('marketing', () => {
     });
     const res = await page.goto('/');
     expect(res?.status()).toBe(200);
-    await expect(page.locator('h1')).toHaveText('إدارة دروسك… بفخامة تليق بيك');
+    await expect(page.locator('h1')).toHaveText('شغل دروسك كله متظبط في تطبيق واحد');
     await expect(page.locator('main a[href="/signup"]').first()).toBeVisible();
     await expect(page.locator('#features')).toHaveCount(1);
     await expect(page.locator('details')).not.toHaveCount(0);
     await settle(page);
     expect(foreign).toEqual([]);
+  });
+
+  test('a feature page is reachable from home, has its own canonical and structured data, and an unknown one is a 404', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('main a[href="/features/payments"]').click();
+    await expect(page).toHaveURL(/\/features\/payments$/);
+    await expect(page.locator('h1')).toHaveText('حسابات الدروس من غير دفتر');
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/features\/payments$/);
+    expect(await page.locator('script[type="application/ld+json"]').textContent()).toContain('BreadcrumbList');
+    expect((await page.goto('/features/nope'))?.status()).toBe(404);
   });
 
   test('/pricing shows the coming-soon text', async ({ page }) => {

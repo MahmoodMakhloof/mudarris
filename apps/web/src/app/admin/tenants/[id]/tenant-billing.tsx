@@ -155,7 +155,7 @@ export function TenantBilling({ id, status, onChanged }: { id: string; status: T
   return (
     <Card as="section" aria-label="الاشتراك" className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-[20px] font-bold">الاشتراك</h2>
+        <h2 className="text-[20px] font-bold">الاشتراك</h2>
         {s && (
           <div className="flex flex-wrap gap-2">
             {s.status !== 'cancelled' && <Button onClick={() => setAction('pay')}>تسجيل دفعة</Button>}

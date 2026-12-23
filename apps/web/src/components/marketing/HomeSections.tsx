@@ -1,8 +1,9 @@
+import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
-import { GoldNumber } from '@/components/ui/GoldNumber';
-import { Logo } from '@/components/ui/Logo';
-import { Pill } from '@/components/ui/Pill';
+import { KeyNumber } from '@/components/ui/KeyNumber';
 import type { HomeContent } from '@/content/home';
+import { AppShot, Tile, sectionTint } from './AppShot';
+import { AttendanceDemo } from './AttendanceDemo';
 import { DemoCta } from './DemoCta';
 import { Icon } from './Icons';
 
@@ -10,86 +11,103 @@ import { Icon } from './Icons';
 // alignment stay logical (ps/pe/ms/me, text-start).
 export const CONTAINER = 'mx-auto w-full max-w-6xl px-4 sm:px-6';
 const SECTION = 'py-16 md:py-24';
-const H2 = 'font-display text-[28px] leading-[1.3] font-bold md:text-[36px]';
-const LEAD = 'mt-3 max-w-2xl text-[16px] leading-[1.8] text-text-muted';
+const H2 = 'text-[28px] leading-[1.35] font-bold text-balance md:text-[38px]';
+const LEAD = 'mt-3 max-w-2xl text-[16px] leading-[1.8] text-text-muted md:text-[17px]';
 const CTA = 'min-h-12 px-6';
+
+export function Points({ items }: { items: string[] }) {
+  return (
+    <ul className="mt-6 flex flex-col gap-3">
+      {items.map((p) => (
+        <li key={p} className="flex items-start gap-3 text-[15px] leading-[1.7] md:text-[16px]">
+          <Icon name="check" size={20} className="mt-[3px] shrink-0 text-ok" />
+          <span>{p}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export function Hero({ hero }: { hero: HomeContent['hero'] }) {
   return (
-    <section className="md-band-onyx md-hero-glow" aria-labelledby="hero-title">
-      <div className={`${CONTAINER} grid items-center gap-12 py-14 md:py-24 lg:grid-cols-[1.15fr_1fr]`}>
+    <section className="overflow-hidden" aria-labelledby="hero-title">
+      <div className={`${CONTAINER} grid items-center gap-12 pt-10 pb-16 md:pt-16 md:pb-24 lg:grid-cols-[1.1fr_1fr]`}>
         <div>
-          {/* On a phone the header wordmark is right above: repeating it only pushes the headline down. */}
-          <div className="max-sm:hidden">
-            <Logo variant="wordmark" size={44} />
-          </div>
-          <p className="text-[13px] font-medium text-gold-text sm:mt-8">{hero.eyebrow}</p>
-          <h1 id="hero-title" className="mt-3 font-display text-[36px] leading-[1.25] font-bold sm:text-[44px] lg:text-[56px]">
+          <h1 id="hero-title" className="text-[36px] leading-[1.3] font-bold text-balance sm:text-[46px] lg:text-[56px]">
             {hero.title}
           </h1>
-          <p className="mt-5 max-w-[40ch] text-[16px] leading-[1.85] text-text-muted md:text-[18px]">{hero.subtitle}</p>
+          <p className="mt-5 max-w-[46ch] text-[16px] leading-[1.85] text-text-muted md:text-[18px]">{hero.subtitle}</p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Button native href="/signup" className={CTA}>
               {hero.primaryCta}
             </Button>
             <DemoCta label={hero.demoCta} className={CTA} />
           </div>
-          <p className="mt-5 text-[13px] text-text-muted">{hero.note}</p>
+          <ul className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-[14px] font-medium">
+            {hero.facts.map((f) => (
+              <li key={f} className="inline-flex items-center gap-2">
+                <Icon name="check" size={18} className="text-ok" />
+                {f}
+              </li>
+            ))}
+          </ul>
         </div>
-        <HeroPreview preview={hero.preview} />
+        <div className="md-pair mx-auto w-full max-w-[460px]">
+          <div className="md-pair__back">
+            <AppShot shot="family-home" alt={hero.familyAlt} eager />
+          </div>
+          <div className="md-pair__front">
+            <AppShot shot="home" alt={hero.shotAlt} eager />
+          </div>
+        </div>
       </div>
     </section>
   );
 }
 
-// An illustration of the teacher app's home (decorative; the copy above carries the message).
-function HeroPreview({ preview }: { preview: HomeContent['hero']['preview'] }) {
+export function LiveAttendance({ live }: { live: HomeContent['live'] }) {
   return (
-    <div aria-hidden="true" className="mx-auto w-full max-w-md">
-      <div className="rounded-[var(--md-radius-xxl)] border border-hairline bg-surface p-5 shadow-[var(--md-shadow-raised)] md:p-6">
-        <p className="text-[13px] text-text-muted">{preview.label}</p>
-        <p className="mt-1 flex items-baseline gap-2">
-          <GoldNumber value={preview.amount} className="text-[44px] leading-[1.1]" />
-          <span className="font-display text-[20px] text-gold-text">{preview.unit}</span>
-        </p>
-        <div className="md-progress mt-4">
-          <span style={{ width: `${preview.progress}%` }} />
+    <section className={`${SECTION} border-y border-hairline bg-surface`} aria-labelledby="live-title">
+      <div className={`${CONTAINER} grid items-center gap-10 lg:grid-cols-[1fr_1.1fr]`}>
+        <div>
+          <h2 id="live-title" className={H2}>
+            {live.title}
+          </h2>
+          <p className={LEAD}>{live.lead}</p>
         </div>
-        <p className="mt-2 text-[12px] text-text-muted">{preview.progressLabel}</p>
-        <ul className="mt-5 flex flex-col gap-3">
-          {preview.rows.map((r) => (
-            <li key={r.title} className="flex items-center justify-between gap-3 rounded-[var(--md-radius-md)] border border-hairline p-3">
-              <span className="min-w-0">
-                <span className="block text-[14px] font-semibold">{r.title}</span>
-                <span className="block truncate text-[12px] text-text-muted">{r.meta}</span>
-              </span>
-              <Pill tone="ok">{r.status}</Pill>
-            </li>
-          ))}
-        </ul>
+        <AttendanceDemo live={live} />
       </div>
-    </div>
+    </section>
   );
 }
 
-export function Pillars({ pillars }: { pillars: HomeContent['pillars'] }) {
+export function Showcase({ showcase }: { showcase: HomeContent['showcase'] }) {
   return (
-    <section className={SECTION} aria-labelledby="pillars-title">
+    <section className={SECTION} aria-labelledby="showcase-title">
       <div className={CONTAINER}>
-        <h2 id="pillars-title" className={H2}>
-          {pillars.title}
+        <h2 id="showcase-title" className={H2}>
+          {showcase.title}
         </h2>
-        <p className={LEAD}>{pillars.lead}</p>
-        <ol className="mt-10 grid gap-4 md:grid-cols-3 md:gap-6">
-          {pillars.items.map((p, i) => (
-            <li key={p.title} className="flex flex-col rounded-card border border-hairline bg-surface p-6 shadow-[var(--md-shadow-card)]">
-              <span className="font-display text-[15px] font-bold text-text-muted">{`0${i + 1}`}</span>
-              <h3 className="mt-3 font-display text-[22px] leading-[1.35] font-bold">{p.title}</h3>
-              <p className="mt-3 flex-1 text-[15px] leading-[1.8] text-text-muted">{p.body}</p>
-              <p className="mt-5 border-t border-hairline pt-4 text-[14px] leading-[1.7] font-medium">{p.proof}</p>
-            </li>
+        <p className={LEAD}>{showcase.lead}</p>
+        <div className="mt-10 grid gap-6">
+          {showcase.items.map((s, i) => (
+            <article key={s.title} className="grid items-center gap-8 overflow-hidden rounded-[var(--md-radius-xxl)] px-6 pt-8 md:grid-cols-2 md:gap-12 md:px-14 md:pt-0" style={{ background: sectionTint(s.section).background }}>
+              <div className={`md:py-14 ${i % 2 ? 'md:order-last' : ''}`}>
+                <h3 className="text-[24px] leading-[1.4] font-bold md:text-[30px]">{s.title}</h3>
+                <p className="mt-3 text-[16px] leading-[1.85]">{s.body}</p>
+                <Points items={s.points} />
+                <Link href={s.href} className="mt-6 inline-flex min-h-11 items-center font-semibold underline underline-offset-4" style={{ color: `var(--md-${s.section})` }}>
+                  {showcase.more}
+                  <span className="sr-only">: {s.title}</span>
+                </Link>
+              </div>
+              {/* The phone is cut by the card's bottom edge: the top of each screen is what the text is about. */}
+              <div className="mx-auto h-[380px] w-full max-w-[280px] md:h-[500px] md:max-w-[300px] md:pt-12">
+                <AppShot shot={s.shot} alt={s.alt} />
+              </div>
+            </article>
           ))}
-        </ol>
+        </div>
       </div>
     </section>
   );
@@ -103,14 +121,16 @@ export function Features({ features }: { features: HomeContent['features'] }) {
           {features.title}
         </h2>
         <p className={LEAD}>{features.lead}</p>
-        <ul className="mt-10 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="mt-10 grid gap-x-10 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">
           {features.items.map((f) => (
-            <li key={f.title}>
-              <span className="inline-flex size-12 items-center justify-center rounded-[var(--md-radius-md)] border border-hairline bg-bg text-text">
+            <li key={f.title} className="flex gap-4">
+              <Tile section={f.section}>
                 <Icon name={f.icon} />
-              </span>
-              <h3 className="mt-4 font-display text-[18px] leading-[1.4] font-bold">{f.title}</h3>
-              <p className="mt-2 text-[15px] leading-[1.8] text-text-muted">{f.body}</p>
+              </Tile>
+              <div>
+                <h3 className="text-[18px] leading-[1.4] font-bold">{f.title}</h3>
+                <p className="mt-1.5 text-[15px] leading-[1.8] text-text-muted">{f.body}</p>
+              </div>
             </li>
           ))}
         </ul>
@@ -128,11 +148,13 @@ export function Steps({ steps }: { steps: HomeContent['steps'] }) {
         </h2>
         <ol className="mt-10 grid gap-8 md:grid-cols-3">
           {steps.items.map((s, i) => (
-            <li key={s.title} className="flex gap-4 md:flex-col">
-              <GoldNumber value={i + 1} className="text-[48px] leading-none" />
+            <li key={s.title} className="flex gap-4">
+              <span className="inline-flex size-12 shrink-0 items-center justify-center rounded-md bg-primary text-[22px] text-on-primary">
+                <KeyNumber value={i + 1} />
+              </span>
               <div>
-                <h3 className="font-display text-[20px] leading-[1.4] font-bold">{s.title}</h3>
-                <p className="mt-2 text-[15px] leading-[1.8] text-text-muted">{s.body}</p>
+                <h3 className="text-[19px] leading-[1.4] font-bold">{s.title}</h3>
+                <p className="mt-1.5 text-[15px] leading-[1.8] text-text-muted">{s.body}</p>
               </div>
             </li>
           ))}
@@ -142,57 +164,21 @@ export function Steps({ steps }: { steps: HomeContent['steps'] }) {
   );
 }
 
-export function FamilyShowcase({ family }: { family: HomeContent['familyShowcase'] }) {
-  const p = family.preview;
+export function FamilyShowcase({ family }: { family: HomeContent['family'] }) {
   return (
-    <section className="pb-16 md:pb-24" aria-labelledby="family-title">
-      <div className={CONTAINER}>
-        <div className="md-band-onyx grid items-center gap-10 rounded-[var(--md-radius-xxl)] p-6 sm:p-10 lg:grid-cols-[1.1fr_1fr] lg:p-14">
-          <div>
-            <Pill tone="gold">{family.eyebrow}</Pill>
-            <h2 id="family-title" className={`${H2} mt-4`}>
-              {family.title}
-            </h2>
-            <p className="mt-4 text-[16px] leading-[1.85] text-text-muted">{family.body}</p>
-            <ul className="mt-6 flex flex-col gap-3">
-              {family.points.map((pt) => (
-                <li key={pt} className="flex items-start gap-3 text-[15px] leading-[1.7]">
-                  <Icon name="check" size={20} className="mt-[3px] shrink-0 text-gold-text" />
-                  <span>{pt}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-          {/* Phone mock of the Family app (decorative; the caption says it is an illustration). */}
-          <div className="mx-auto w-full max-w-[320px]">
-            <div aria-hidden="true" className="rounded-[36px] border border-hairline p-2.5">
-              <div className="rounded-[28px] bg-surface p-4">
-                <div className="flex items-center justify-between">
-                  <span className="font-display text-[18px] font-bold">{p.child}</span>
-                  <Pill tone="inverse">{p.teacher}</Pill>
-                </div>
-                <div className="mt-4 grid grid-cols-2 gap-3">
-                  {p.stats.map((s) => (
-                    <div key={s.label} className="rounded-[var(--md-radius-md)] border border-hairline p-3">
-                      <p className="text-[12px] text-text-muted">{s.label}</p>
-                      <GoldNumber value={s.value} className="mt-1 block text-[24px] leading-[1.2]" />
-                      <p className="mt-1 text-[11px] text-text-muted">{s.sub}</p>
-                    </div>
-                  ))}
-                </div>
-                <div className="mt-3 flex items-center justify-between rounded-[var(--md-radius-md)] border border-hairline p-3">
-                  <span>
-                    <span className="block text-[12px] text-text-muted">{p.invoice.label}</span>
-                    <span className="block font-display text-[18px] font-bold">{p.invoice.amount}</span>
-                  </span>
-                  <Pill tone="ok">{p.invoice.status}</Pill>
-                </div>
-                <p className="mt-3 rounded-[var(--md-radius-md)] bg-[color-mix(in_srgb,var(--md-brand-ivory)_8%,transparent)] p-3 text-[13px]">{p.notice}</p>
-              </div>
-            </div>
-          <p className="mt-3 text-center text-[12px] text-text-muted">{p.caption}</p>
-          </div>
+    <section className={`${SECTION} border-y border-hairline bg-surface`} aria-labelledby="family-title">
+      <div className={`${CONTAINER} grid items-center gap-12 lg:grid-cols-[1.1fr_1fr]`}>
+        <div>
+          <h2 id="family-title" className={H2}>
+            {family.title}
+          </h2>
+          <p className={LEAD}>{family.body}</p>
+          <Points items={family.points} />
+          <Link href="/features/family-app" className="mt-6 inline-flex min-h-11 items-center font-semibold text-primary-text underline underline-offset-4">
+            {family.more}
+          </Link>
         </div>
+        <AppShot shot="family-home" alt={family.alt} className="mx-auto w-full max-w-[290px]" />
       </div>
     </section>
   );
@@ -200,21 +186,21 @@ export function FamilyShowcase({ family }: { family: HomeContent['familyShowcase
 
 export function Trust({ trust }: { trust: HomeContent['trust'] }) {
   return (
-    <section className={`${SECTION} border-y border-hairline bg-surface`} aria-labelledby="trust-title">
-      <div className={`${CONTAINER} grid gap-10 lg:grid-cols-[1fr_1.6fr]`}>
+    <section className={SECTION} aria-labelledby="trust-title">
+      <div className={`${CONTAINER} grid gap-10 lg:grid-cols-[1fr_1.7fr]`}>
         <div>
-          <span className="inline-flex size-12 items-center justify-center rounded-[var(--md-radius-md)] border border-hairline bg-bg">
+          <Tile section="attendance">
             <Icon name="shield" />
-          </span>
+          </Tile>
           <h2 id="trust-title" className={`${H2} mt-4`}>
             {trust.title}
           </h2>
           <p className={LEAD}>{trust.lead}</p>
         </div>
-        <ul className="grid gap-6 sm:grid-cols-2">
+        <ul className="grid gap-x-10 gap-y-8 sm:grid-cols-2">
           {trust.points.map((t) => (
-            <li key={t.title} className="border-s-2 border-hairline ps-4">
-              <h3 className="font-display text-[18px] leading-[1.4] font-bold">{t.title}</h3>
+            <li key={t.title}>
+              <h3 className="text-[18px] leading-[1.4] font-bold">{t.title}</h3>
               <p className="mt-2 text-[15px] leading-[1.8] text-text-muted">{t.body}</p>
             </li>
           ))}
@@ -226,7 +212,7 @@ export function Trust({ trust }: { trust: HomeContent['trust'] }) {
 
 export function Faq({ faq }: { faq: HomeContent['faq'] }) {
   return (
-    <section className={SECTION} aria-labelledby="faq-title">
+    <section className={`${SECTION} border-t border-hairline bg-surface`} aria-labelledby="faq-title">
       <div className="mx-auto w-full max-w-3xl px-4 sm:px-6">
         <h2 id="faq-title" className={H2}>
           {faq.title}
@@ -249,18 +235,17 @@ export function Faq({ faq }: { faq: HomeContent['faq'] }) {
 
 export function FinalCta({ cta }: { cta: HomeContent['finalCta'] }) {
   return (
-    <section className="pb-16 md:pb-24" aria-labelledby="final-title">
-      <div className={CONTAINER}>
-        <div className="md-band-onyx md-hero-glow flex flex-col items-center rounded-[var(--md-radius-xxl)] px-6 py-14 text-center md:py-20">
-          <Logo variant="icon" size={56} />
-          <h2 id="final-title" className={`${H2} mt-6 max-w-xl`}>
+    <section className="md-band-green" aria-labelledby="final-title">
+      <div className={`${CONTAINER} flex flex-wrap items-center justify-between gap-8 py-14 md:py-20`}>
+        <div>
+          <h2 id="final-title" className={H2}>
             {cta.title}
           </h2>
-          <p className="mt-3 max-w-lg text-[16px] leading-[1.8] text-text-muted">{cta.body}</p>
-          <Button native href="/signup" className={`${CTA} mt-8`}>
-            {cta.cta}
-          </Button>
+          <p className={LEAD}>{cta.body}</p>
         </div>
+        <Button native href="/signup" className="min-h-13 px-8 text-[17px]">
+          {cta.cta}
+        </Button>
       </div>
     </section>
   );

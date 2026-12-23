@@ -49,7 +49,7 @@ export function Dialog({ open, onClose, title, children, actions }: { open: bool
       className="m-auto w-[min(100%,360px)] p-0 bg-surface-raised text-text border border-hairline rounded-[var(--md-radius-xxl)] shadow-[var(--md-shadow-raised)] backdrop:bg-scrim"
     >
       <div className="p-6">
-        <h2 id={titleId} className="font-display text-[22px] leading-[1.3] font-bold">
+        <h2 id={titleId} className="text-[22px] leading-[1.3] font-bold">
           {title}
         </h2>
         <div className="my-3 text-[15px] leading-[1.6] text-text-muted">{children}</div>

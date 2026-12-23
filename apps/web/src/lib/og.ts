@@ -59,9 +59,9 @@ function runPath(shaped: Shaped, right: number, baseline: number, maxWidth: numb
 }
 
 const LOCKUP_H = 52;
-/** The dark lockup (light artwork for the onyx ground), nested at the bottom-left. */
+/** The lockup, nested at the bottom-left. */
 function lockup(): string {
-  const art = LOGO_SVGS.lockup.dark;
+  const art = LOGO_SVGS.lockup.light;
   const vb = /viewBox="([-\d.\s]+)"/.exec(art)?.[1];
   if (!vb) return '';
   const [, , w, h] = vb.trim().split(/\s+/).map(Number) as [number, number, number, number];
@@ -94,25 +94,24 @@ export function capOgText({ name, subjects }: { name: string; subjects: string[]
 export async function buildTeacherOgSvg(page: PublicPage): Promise<string> {
   const text = capOgText({ name: teacherName(page), subjects: page.subjects });
   if (NEEDS_BIDI.test(text.name) || NEEDS_BIDI.test(text.subjects)) throw new OgGlyphError('mixed-direction text needs bidi');
-  const name = fit(font('ElMessiri-Bold.ttf'), text.name, NAME.size, NAME.min, NAME.maxWidth);
+  const name = fit(font('IBMPlexSansArabic-Bold.ttf'), text.name, NAME.size, NAME.min, NAME.maxWidth);
   if (name.shaped.missing > 0) throw new OgGlyphError('name has glyphs the brand font lacks');
 
   let subjects = '';
   if (text.subjects) {
     const sub = fit(font('IBMPlexSansArabic-SemiBold.ttf'), text.subjects, SUB.size, SUB.min, SUB.maxWidth);
-    if (sub.shaped.missing === 0) subjects = runPath(sub.shaped, SUB.right, SUB.baseline, SUB.maxWidth, tokens.brand.champagne);
+    if (sub.shaped.missing === 0) subjects = runPath(sub.shaped, SUB.right, SUB.baseline, SUB.maxWidth, tokens.color.light.textMuted);
   }
 
-  const bg = tokens.gradient.onyxRadial;
-  const stops = bg.stops.map(([c, o]) => `<stop offset="${o}" stop-color="${c}"/>`).join('');
-  const frame = tokens.brand.champagne;
+  // White page, a band in the teacher's own colour down the right edge, their name in ink.
+  const accent = tokens.teacherAccents[page.accent]?.color ?? tokens.brand.green;
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${OG_W}" height="${OG_H}" viewBox="0 0 ${OG_W} ${OG_H}">`,
-    `<defs><radialGradient id="og-bg" cx="${bg.cx}" cy="${bg.cy}" r="${bg.r}">${stops}</radialGradient></defs>`,
-    `<rect width="${OG_W}" height="${OG_H}" fill="url(#og-bg)"/>`,
-    `<rect x="24" y="24" width="${OG_W - 48}" height="${OG_H - 48}" rx="20" fill="none" stroke="${frame}" stroke-opacity="0.55" stroke-width="1.5"/>`,
+    `<rect width="${OG_W}" height="${OG_H}" fill="${tokens.brand.paper}"/>`,
+    `<rect x="${OG_W - 40}" width="40" height="${OG_H}" fill="${accent}"/>`,
+    `<rect x="${NAME.right - 88}" y="${NAME.baseline - 128}" width="88" height="10" rx="5" fill="${accent}"/>`,
     `<g data-name-size="${name.size}" data-name-width="${Math.min(name.shaped.advance, NAME.maxWidth)}">`,
-    runPath(name.shaped, NAME.right, NAME.baseline, NAME.maxWidth, tokens.color.dark.text),
+    runPath(name.shaped, NAME.right, NAME.baseline, NAME.maxWidth, tokens.brand.ink),
     `</g>`,
     subjects,
     lockup(),

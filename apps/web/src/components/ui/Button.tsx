@@ -6,11 +6,11 @@ import { useHydrated } from '@/lib/use-hydrated';
 
 export type ButtonKind = 'primary' | 'secondary' | 'ghost' | 'danger' | 'accent';
 
-// Mirrors .md-btn / .md-btn--{secondary,ghost,danger} in docs/brand/components.html.
+// The same weights as MdButton in packages/mudarris_design.
 const KIND: Record<ButtonKind, string> = {
-  primary: 'bg-gold text-on-gold border-transparent',
-  secondary: 'bg-surface-inverse text-on-surface-inverse border-transparent',
-  ghost: 'bg-transparent text-text border-hairline',
+  primary: 'bg-primary text-on-primary border-transparent hover:bg-[color-mix(in_srgb,var(--md-primary)_90%,var(--md-text))]',
+  secondary: 'bg-primary-soft text-primary-text border-transparent',
+  ghost: 'bg-surface text-text border-outline hover:bg-surface-sunken',
   danger: 'bg-warn-soft text-warn border-transparent',
   /** The teacher accent; only inside `/<slug>` (data-accent). */
   accent: 'bg-accent text-on-accent border-transparent',
@@ -19,7 +19,7 @@ const KIND: Record<ButtonKind, string> = {
 const BASE =
   'relative inline-flex min-h-12 min-w-16 items-center justify-center gap-2 px-5 ' +
   'rounded-md border font-ui text-[15px] leading-[1.6] font-semibold tracking-normal no-underline cursor-pointer ' +
-  'transition-opacity [transition-duration:var(--md-motion-fast)] [transition-timing-function:var(--md-easing)] ' +
+  'transition-colors [transition-duration:var(--md-motion-fast)] [transition-timing-function:var(--md-easing)] ' +
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ' +
   'disabled:opacity-40 disabled:cursor-not-allowed aria-busy:cursor-progress';
 

@@ -32,7 +32,7 @@ const HONORIFICS = Object.keys(HONORIFIC_LABELS) as Honorific[];
 const CHIP =
   'inline-flex min-h-12 cursor-pointer items-center justify-center rounded-md border border-hairline bg-surface px-2 ' +
   'font-ui text-[15px] leading-[1.6] font-semibold text-text ' +
-  'has-checked:border-surface-inverse has-checked:bg-surface-inverse has-checked:text-on-surface-inverse ' +
+  'has-checked:border-primary has-checked:bg-primary has-checked:text-on-primary ' +
   'has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus';
 
 export function SignupForm({ siteKey, referral }: { siteKey: string; referral?: string }) {
@@ -210,7 +210,7 @@ export function SignupForm({ siteKey, referral }: { siteKey: string; referral?: 
             onChange={(e) => setTerms(e.target.checked)}
             aria-invalid={errors.terms ? true : undefined}
             aria-describedby={errors.terms ? 'terms-error' : undefined}
-            className="mt-1 size-5 shrink-0 accent-gold"
+            className="mt-1 size-5 shrink-0 accent-primary"
           />
           <span>
             موافق على{' '}

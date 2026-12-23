@@ -26,7 +26,7 @@ function Closed({ page }: { page: PublicPage }) {
   const links = contacts(page);
   return (
     <div className="flex flex-col gap-4">
-      <h2 className="font-display text-[22px] leading-[1.4] font-bold">التسجيل مقفول دلوقتي</h2>
+      <h2 className="text-[22px] leading-[1.4] font-bold">التسجيل مقفول دلوقتي</h2>
       <p className="text-[15px] leading-[1.8] text-text-muted">
         {links.length > 0 ? `تقدر تتواصل مع ${teacherName(page)} مباشرة:` : 'جرّب تاني بعدين.'}
       </p>
@@ -55,7 +55,7 @@ export default async function RegisterPage({ params }: Props) {
           <Link href={`/${page.slug}`} className="inline-flex min-h-11 items-center text-[14px] font-semibold text-text-muted underline underline-offset-4">
             صفحة {name}
           </Link>
-          <h1 className="font-display text-[28px] leading-[1.3] font-bold">التسجيل مع {name}</h1>
+          <h1 className="text-[28px] leading-[1.3] font-bold">التسجيل مع {name}</h1>
           <p className="text-[15px] leading-[1.8] text-text-muted">املا البيانات و{willContact(page.gender)} المجموعة والميعاد.</p>
         </div>
         <div className="md-tp-card">

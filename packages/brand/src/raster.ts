@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
 import { Resvg } from '@resvg/resvg-js';
 import { MARK_D } from './geometry';
+import { round2, shapeToPaths, translatePath } from './shape';
 import { BRAND, fitPath, LAUNCHER_BACKGROUND, svgDoc } from './svg';
 
 export type Size = { width: number; height?: number };
@@ -105,18 +106,24 @@ export function notificationSvg(): string {
   return svgDoc('0 0 24 24', [`<path d="${fitPath(MARK_D, 20, 12, 12)}" fill="#FFFFFF"/>`]);
 }
 
-/** Default Open Graph card: the white word on the brand green. */
+const OG_TAGLINE = 'الحضور والحسابات والامتحانات ومتابعة ولي الأمر';
+const OG_FONT = new URL('../../mudarris_design/fonts/IBMPlexSansArabic-SemiBold.ttf', import.meta.url);
+
+/** Default Open Graph card: the white word on the brand green, and under it one line on what the product does. */
 export function ogSvg(wordmarkDark: string): string {
   const vb = /viewBox="([^"]+)"/.exec(wordmarkDark)![1]!;
   const [, , w, h] = vb.split(' ').map(Number) as [number, number, number, number];
   const inner = wordmarkDark.split('\n').slice(1, -2).join('\n'); // drop <svg>, </svg> and the trailing ''
-  const width = 640;
+  const width = 480;
+  const line = shapeToPaths(OG_FONT, OG_TAGLINE, 44);
+  const lineD = translatePath(line.glyphs.map((g) => g.d).filter(Boolean).join(' '), round2((1200 - line.advance) / 2), 500);
   const height = (width * h) / w;
   return svgDoc('0 0 1200 630', [
     `<rect x="0" y="0" width="1200" height="630" fill="${LAUNCHER_BACKGROUND}"/>`,
-    `<svg x="${(1200 - width) / 2}" y="${((630 - height) / 2).toFixed(2)}" width="${width}" height="${height.toFixed(2)}" viewBox="${vb}">`,
+    `<svg x="${(1200 - width) / 2}" y="${(255 - height / 2).toFixed(2)}" width="${width}" height="${height.toFixed(2)}" viewBox="${vb}">`,
     inner,
     '</svg>',
+    `<path d="${lineD}" fill="${BRAND.paper}"/>`,
   ]);
 }
 

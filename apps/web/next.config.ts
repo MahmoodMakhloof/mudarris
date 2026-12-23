@@ -19,7 +19,6 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     '/og/**': [
       '../../packages/mudarris_design/fonts/*.ttf',
-      '../../packages/brand/fonts/*.ttf',
       '../../node_modules/.pnpm/harfbuzzjs@*/node_modules/harfbuzzjs/dist/*.wasm',
     ],
   },

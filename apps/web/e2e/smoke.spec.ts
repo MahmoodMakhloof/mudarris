@@ -38,9 +38,7 @@ test.describe('smoke', () => {
       const first = (stack: string) => stack.split(',')[0].trim().replace(/^["']|["']$/g, '');
       return {
         plexVar: root.getPropertyValue('--font-plex').trim(),
-        messiriVar: root.getPropertyValue('--font-el-messiri').trim(),
         plexFamily: first(root.getPropertyValue('--font-plex')),
-        messiriFamily: first(root.getPropertyValue('--font-el-messiri')),
         body: getComputedStyle(document.body).fontFamily,
         bodyFirst: first(getComputedStyle(document.body).fontFamily),
         h1: getComputedStyle(document.querySelector('h1')!).fontFamily,
@@ -52,14 +50,11 @@ test.describe('smoke', () => {
       };
     });
     expect(f.plexVar).not.toBe('');
-    expect(f.messiriVar).not.toBe('');
     // The next/font family comes first, then the token fallback stack.
     expect(f.bodyFirst).toBe(f.plexFamily);
     expect(f.bodyFirst).not.toBe('IBM Plex Sans Arabic');
     expect(f.body).toContain('IBM Plex Sans Arabic');
-    expect(f.h1First).toBe(f.messiriFamily);
-    expect(f.h1First).not.toBe('El Messiri');
-    expect(f.h1).toContain('El Messiri');
+    expect(f.h1First).toBe(f.plexFamily);
     expect(f.bodyFaces).toBeGreaterThan(0);
     expect(f.h1Faces).toBeGreaterThan(0);
     expect(['normal', '0px']).toContain(f.letterSpacing);
@@ -74,7 +69,7 @@ test.describe('smoke', () => {
     await page.goto('/');
     await settle(page);
     expect(external).toEqual([]);
-    for (const p of ['/favicon.ico', '/favicon.svg', '/icon-180.png', '/og-default-1200x630.png', '/brand/wordmark-light.svg']) {
+    for (const p of ['/favicon.ico', '/favicon.svg', '/icon-180.png', '/og-default-1200x630.png', '/brand/wordmark-light.svg', '/manifest.webmanifest', '/app/home.webp']) {
       expect((await request.get(p)).status(), p).toBe(200);
     }
   });

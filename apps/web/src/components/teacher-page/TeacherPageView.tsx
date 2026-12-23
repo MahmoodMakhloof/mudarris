@@ -6,7 +6,7 @@ import { Pill } from '@/components/ui/Pill';
 import { formatSlot, gradeLabel, platformLabel, type Honorific } from '@/lib/labels';
 import { safeHttpUrl, teacherName, teacherNoun, willContact, type PublicPage, type PublicScheduleGroup } from '@/lib/page-model';
 
-// The public teacher page (layout: docs/brand/screens/teacher-page.html). Server-rendered; the only client island is
+// The public teacher page. Server-rendered; the only client island is
 // the register Button (a native <a>, P5-CSP-NAV).
 // The teacher accent is a fill only (P0-ACCENT): cover band, monogram, CTA and tinted pills; never text or a border.
 // `preview` (the editor, Task 14) renders every link inert.
@@ -186,13 +186,13 @@ export function TeacherPageView({ page, preview = false }: { page: PublicPage; p
             // eslint-disable-next-line @next/next/no-img-element -- same-origin API media
             <img src={page.logoUrl} alt={`لوجو ${name}`} width={96} height={96} className="md-tp-logo object-cover" />
           ) : (
-            <span className="md-tp-logo md-tp-logo--mono font-display" data-monogram aria-hidden="true">
+            <span className="md-tp-logo md-tp-logo--mono" data-monogram aria-hidden="true">
               {monogram}
             </span>
           )}
           <div className="md-tp-hero-text">
             {page.subjects[0] && <p className="text-[13px] font-medium text-text-muted">{teacherNoun(page.gender)} {page.subjects.join(' و')}</p>}
-            <h1 className="font-display text-[30px] leading-[1.25] font-bold md:text-[40px]">{name}</h1>
+            <h1 className="text-[30px] leading-[1.25] font-bold md:text-[40px]">{name}</h1>
             {page.slogan && <p className="md-tp-slogan text-[15px] text-text-muted">{page.slogan}</p>}
             <div className="md-tp-pills">
               {page.subjects.map((s, i) => (

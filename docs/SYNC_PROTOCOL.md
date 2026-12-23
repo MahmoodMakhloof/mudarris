@@ -603,7 +603,7 @@ The teacher profile is one row per tenant; its id is the **tenant id**. Payload:
 | `slogan` | string or null, max 200 |
 | `bio` | string or null, max 2000 |
 | `registrationOpen` | boolean |
-| `accent` | teacher page accent: `champagne` (default), `sapphire`, `emerald`, `ruby`, `amethyst`, `teal`, `copper` or `graphite` (the `teacherAccents` of `packages/tokens/tokens.json`); anything else is `validation_failed` |
+| `accent` | teacher page accent: `green` (default), `blue`, `cyan`, `violet`, `pink`, `orange`, `brown`, `navy` or `slate` (the `teacherAccents` of `packages/tokens/tokens.json`); anything else is `validation_failed` |
 | `pageShowSchedule` | boolean (default `true`): show group times on the public teacher page |
 | `dailySummaryEnabled` | boolean (default `true`): send the daily family summary |
 | `dailySummaryHour` | integer 0 to 23 (default `21`), tenant-local hour from which the daily summary is sent |

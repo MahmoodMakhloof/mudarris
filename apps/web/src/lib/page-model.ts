@@ -3,7 +3,7 @@
 // reaches a client bundle.
 import { HONORIFIC_LABELS, type Honorific } from './labels';
 
-export type Accent = 'champagne' | 'sapphire' | 'emerald' | 'ruby' | 'amethyst' | 'teal' | 'copper' | 'graphite';
+export type Accent = 'green' | 'blue' | 'cyan' | 'violet' | 'pink' | 'orange' | 'brown' | 'navy' | 'slate';
 export type PublicSlot = { day: string; time: string; durationMinutes: number; location?: string };
 export type PublicScheduleGroup = { name: string; subject: string; gradeYear: string; isOnline: boolean; slots: PublicSlot[] };
 

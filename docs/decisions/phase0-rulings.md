@@ -3,7 +3,7 @@
 This phase executed docs/superpowers/plans/2026-12-02-mudarris-phase0-brand-tokens.md autonomously with SDD on 2026-12-02. The owner should review these rulings.
 
 ## For the owner to look at
-- Key screens, light and dark: `docs/brand/screens/index.html`. Component sheet: `docs/brand/components.html`. Open both in a browser.
+- (Historical: `docs/brand/` was removed by the rebrand, see `rebrand-rulings.md`.) Key screens, light and dark: `docs/brand/screens/index.html`. Component sheet: `docs/brand/components.html`. Open both in a browser.
 - Logo SVG and PNG set: `packages/brand/assets/`. Wordmark and lockups: `packages/brand/assets/svg/wordmark-*.svg` and `lockup-*.svg`.
 - The shadda on the Play icon takes about 50% of the width. One constant changes it if you want it bigger.
 - The Arabic accent names are my wording: شمبانيا، سفير، زمرد، جمشت، نحاس، جرافيت، بترولي، ياقوت أحمر.

@@ -26,7 +26,7 @@ const PROFILE = {
   slogan: 'الفيزيا فهم',
   bio: 'نبذة',
   registrationOpen: true,
-  accent: 'sapphire',
+  accent: 'blue',
   pageShowSchedule: false,
   logoVersion: null,
   coverVersion: null,
@@ -211,12 +211,12 @@ describe('EditorClient: preview and leaving', () => {
   it('the preview updates the accent immediately', async () => {
     const { container } = await ready();
     const preview = () => container.querySelector('[data-testid="preview"] main[data-accent]')!;
-    expect(preview().getAttribute('data-accent')).toBe('sapphire');
+    expect(preview().getAttribute('data-accent')).toBe('blue');
     const group = screen.getByRole('radiogroup', { name: 'لون الصفحة' });
-    expect(within(group).getAllByRole('radio')).toHaveLength(8);
-    fireEvent.click(within(group).getByRole('radio', { name: 'أحمر' }));
-    expect(preview().getAttribute('data-accent')).toBe('ruby');
-    expect(within(group).getByRole('radio', { name: 'أحمر' }).getAttribute('aria-checked')).toBe('true');
+    expect(within(group).getAllByRole('radio')).toHaveLength(9);
+    fireEvent.click(within(group).getByRole('radio', { name: 'وردي' }));
+    expect(preview().getAttribute('data-accent')).toBe('pink');
+    expect(within(group).getByRole('radio', { name: 'وردي' }).getAttribute('aria-checked')).toBe('true');
   });
 
   it('the preview reflects typed text, inert (no live links)', async () => {

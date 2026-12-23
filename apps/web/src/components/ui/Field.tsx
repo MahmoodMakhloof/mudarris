@@ -33,7 +33,7 @@ export function Field({ label, name, error, hint, id, type = 'text', className, 
       aria-invalid={error ? true : undefined}
       aria-describedby={describedBy}
       className={[
-        'w-full min-h-12 px-4 rounded-md border border-hairline bg-surface text-text',
+        'w-full min-h-12 px-4 rounded-md border border-outline bg-surface text-text',
         'font-ui text-[15px] tracking-normal placeholder:text-text-muted placeholder:opacity-100',
         'focus-visible:outline-none focus-visible:border-focus focus-visible:shadow-[0_0_0_1px_var(--md-focus)]',
         'aria-invalid:border-warn',

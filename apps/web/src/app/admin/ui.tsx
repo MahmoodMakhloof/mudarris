@@ -10,7 +10,7 @@ import { errorAr } from './format';
 /** Shared by every admin action: the reason goes to the audit log. */
 export const REASON_MIN = 3;
 export const REASON_MAX = 500;
-const CONTROL = 'w-full rounded-md border border-hairline bg-surface text-[15px] text-text focus-visible:outline-2 focus-visible:outline-focus';
+const CONTROL = 'w-full rounded-md border border-outline bg-surface text-[15px] text-text focus-visible:outline-2 focus-visible:outline-focus';
 
 export function Alert({ children }: { children: ReactNode }) {
   return (
@@ -141,7 +141,7 @@ export function Table({ head, minWidth, empty, children }: { head: string[]; min
     <div className="overflow-x-auto rounded-card border border-hairline bg-surface">
       <table className={`w-full ${minWidth} border-collapse text-start text-[14px]`}>
         <thead>
-          <tr className="border-b border-hairline text-text-muted">
+          <tr className="border-b border-hairline bg-surface-sunken text-[13px] text-text-muted">
             {head.map((h) => (
               <th key={h} scope="col" className="px-3 py-3 text-start font-semibold">
                 {h}
@@ -165,6 +165,6 @@ export function Table({ head, minWidth, empty, children }: { head: string[]; min
 }
 export const rowCls = 'border-b border-hairline last:border-0';
 export const cellCls = 'px-3 py-3';
-export const linkCls = 'font-semibold text-text underline underline-offset-4';
+export const linkCls = 'font-semibold text-primary-text underline underline-offset-4';
 /** A small in-table action, still a 44px target. */
-export const rowButtonCls = 'min-h-11 cursor-pointer rounded-md border border-hairline bg-surface px-3 text-[14px] font-semibold text-text focus-visible:outline-2 focus-visible:outline-focus';
+export const rowButtonCls = 'min-h-11 cursor-pointer rounded-md bg-primary-soft px-3 text-[14px] font-semibold text-primary-text focus-visible:outline-2 focus-visible:outline-focus';

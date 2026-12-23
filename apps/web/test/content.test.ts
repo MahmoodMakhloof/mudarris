@@ -1,16 +1,19 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { featurePages } from '@/content/features';
 import { home } from '@/content/home';
 import { privacy, terms } from '@/content/legal';
 import { pricing } from '@/content/pricing';
 import PricingPage from '@/app/(marketing)/pricing/page';
+import { AttendanceDemo } from '@/components/marketing/AttendanceDemo';
 import { PricingView } from '@/components/marketing/PricingView';
 import { LegalDoc } from '@/components/marketing/LegalDoc';
 import { DownloadCards } from '@/components/marketing/DownloadCards';
+import { appJsonLd, faqJsonLd, graph, organizationJsonLd } from '@/lib/jsonld';
 import robots from '@/app/robots';
 
 afterEach(() => {
@@ -20,7 +23,7 @@ afterEach(() => {
 });
 
 // Keys whose values are identifiers, not copy (an icon name picked by the component).
-const NON_COPY_KEYS = new Set(['icon']);
+const NON_COPY_KEYS = new Set(['icon', 'section', 'shot', 'href', 'slug']);
 const LATIN_ALLOWED = ['QR', 'MUDARRIS', 'LAN'];
 
 function strings(v: unknown, path = 'home'): { path: string; value: string }[] {
@@ -33,15 +36,16 @@ function strings(v: unknown, path = 'home'): { path: string; value: string }[] {
 
 describe('home copy', () => {
   it('has every section, in page order', () => {
-    expect(Object.keys(home)).toEqual(['hero', 'pillars', 'features', 'steps', 'familyShowcase', 'trust', 'faq', 'finalCta']);
+    expect(Object.keys(home)).toEqual(['hero', 'live', 'showcase', 'features', 'steps', 'family', 'trust', 'faq', 'finalCta']);
   });
 
-  it('uses the approved hero and pillar copy', () => {
-    expect(home.hero.title).toBe('إدارة دروسك… بفخامة تليق بيك');
-    expect(home.hero.subtitle).toBe('حضور بالـQR، فواتير ودفعات جزئية، امتحانات على شبكة السنتر، وتطبيق لولي الأمر باسمك وشعارك.');
+  it('says what the product is in the first two lines, and links every showcase row to its own page', () => {
+    expect(home.hero.title).toBe('شغل دروسك كله متظبط في تطبيق واحد');
+    for (const w of ['الدروس الخصوصية', 'السنتر', 'حضور', 'فواتير', 'امتحانات', 'ولي الأمر']) expect(home.hero.subtitle).toContain(w);
+    const pages = featurePages.map((f) => `/features/${f.slug}`);
+    for (const s of home.showcase.items) expect(pages).toContain(s.href);
     expect(home.hero.primaryCta).toBe('ابدأ مجاناً');
     expect(home.hero.demoCta).toBe('شوف صفحة مدرس');
-    expect(home.pillars.items.map((p) => p.title)).toEqual(['فلوسك مضبوطة', 'وقتك محفوظ', 'صورتك قدّام أولياء الأمور']);
     expect(home.features.items).toHaveLength(6);
     expect(home.steps.items).toHaveLength(3);
   });
@@ -51,14 +55,53 @@ describe('home copy', () => {
   });
 
   it('every string is non-empty and Arabic (Latin only for QR, MUDARRIS, LAN)', () => {
-    const all = strings(home);
-    expect(all.length).toBeGreaterThan(40);
+    const all = [...strings(home), ...strings(featurePages, 'features')];
+    expect(all.length).toBeGreaterThan(100);
     const bad = all.filter(({ value }) => {
       if (value.trim() === '') return true;
       const stripped = LATIN_ALLOWED.reduce((s, w) => s.replaceAll(w, ''), value);
       return /[A-Za-z]/.test(stripped);
     });
     expect(bad).toEqual([]);
+  });
+});
+
+describe('feature pages', () => {
+  it('each has its own title, description and heading, sized for a search result', () => {
+    for (const key of ['slug', 'metaTitle', 'description', 'title'] as const) expect(new Set(featurePages.map((f) => f[key])).size).toBe(featurePages.length);
+    for (const f of featurePages) {
+      expect(f.metaTitle.length).toBeLessThanOrEqual(50);
+      expect(f.description.length).toBeGreaterThan(70);
+      expect(f.description.length).toBeLessThanOrEqual(160);
+    }
+  });
+
+  it('every picture the copy names is in public/app', () => {
+    for (const shot of ['home', 'family-home', ...home.showcase.items.map((s) => s.shot), ...featurePages.map((f) => f.shot)])
+      expect(existsSync(join(__dirname, `../public/app/${shot}.webp`)), shot).toBe(true);
+  });
+});
+
+describe('structured data', () => {
+  it('says only what the page says: no rating, no price', () => {
+    const json = JSON.stringify(graph(organizationJsonLd('https://x.test'), appJsonLd('https://x.test', home.hero.subtitle), faqJsonLd(home.faq.items)));
+    expect(json).not.toMatch(/aggregateRating|"review"|"offers"|"price"/);
+    expect(json).toContain('"@type":"FAQPage"');
+    expect(json).toContain(home.faq.items[0].q);
+  });
+});
+
+describe('attendance demo', () => {
+  it('marks, unmarks and marks the rest, and the counts follow', () => {
+    const { container } = render(createElement(AttendanceDemo, { live: home.live }));
+    const counts = () => [...container.querySelectorAll('.md-key-number')].map((n) => n.textContent);
+    expect(counts()).toEqual(['1', '0', '0', '4']);
+    fireEvent.click(within(screen.getByRole('group', { name: 'مريم خالد' })).getByRole('button', { name: 'متأخر' }));
+    expect(counts()).toEqual(['1', '1', '0', '3']);
+    fireEvent.click(screen.getByRole('button', { name: home.live.allPresent }));
+    expect(counts()).toEqual(['4', '1', '0', '0']);
+    fireEvent.click(screen.getByRole('button', { name: home.live.reset }));
+    expect(counts()).toEqual(['0', '0', '0', '5']);
   });
 });
 
@@ -82,7 +125,7 @@ describe('pricing', () => {
   it('once published, the real plans render: three cards, yearly prices, Arabic counts, one recommended', () => {
     const { container } = render(createElement(PricingView, { pricing: { ...pricing, published: true } }));
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['أساسي', 'محترف', 'سنتر', 'في كل الباقات']);
-    expect([...container.querySelectorAll('.md-gold-number')].map((n) => n.textContent)).toEqual(['199', '399', '699']);
+    expect([...container.querySelectorAll('.md-key-number')].map((n) => n.textContent)).toEqual(['199', '399', '699']);
     for (const t of ['أو 1,990 ج في السنة · شهرين هدية', 'أو 3,990 ج في السنة · شهرين هدية', 'أو 6,990 ج في السنة · شهرين هدية']) expect(screen.getByText(t)).toBeTruthy();
     for (const t of ['لحد 120 طالب', 'لحد 400 طالب', 'طلاب من غير حد', 'مساعد واحد', '5 مساعدين', '15 مساعد']) expect(screen.getByText(t)).toBeTruthy();
     expect(screen.getByText('30 يوم تجربة مجانية')).toBeTruthy();
@@ -105,7 +148,7 @@ describe('pricing', () => {
     expect(screen.getByRole('link', { name: pricing.contact.label }).getAttribute('href')).toBe(pricing.contact.href);
   });
 
-  it('published plans render cards with gold prices and no coming-soon text', () => {
+  it('published plans render cards with prices and no coming-soon text', () => {
     const { container } = render(
       createElement(PricingView, {
         pricing: {
@@ -117,7 +160,7 @@ describe('pricing', () => {
       }),
     );
     expect(screen.getByRole('heading', { name: 'المدرس' })).toBeTruthy();
-    expect(container.querySelector('.md-gold-number')?.textContent).toBe('1,500');
+    expect(container.querySelector('.md-key-number')?.textContent).toBe('1,500');
     expect(screen.queryByText('الأسعار هتتعلن قريب — ابدأ دلوقتي مجاناً')).toBeNull();
   });
 });

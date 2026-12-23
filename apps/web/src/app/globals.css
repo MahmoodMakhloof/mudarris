@@ -1,10 +1,9 @@
 @import "tailwindcss";
 @import "@mudarris/tokens/tokens.css";
 
-/* next/font/local sets --font-el-messiri / --font-plex on <html> (preflight C12). Put them in front of the
-   token stacks; `html:root` outranks tokens.css's `:root`, so this wins regardless of source order. */
+/* next/font/local sets --font-plex on <html> (preflight C12). Put it in front of the token stack; `html:root`
+   outranks tokens.css's `:root`, so this wins regardless of source order. */
 html:root {
-  --md-font-display: var(--font-el-messiri), "El Messiri", serif;
   --md-font-ui: var(--font-plex), "IBM Plex Sans Arabic", system-ui, sans-serif;
 }
 
@@ -29,100 +28,90 @@ body {
 :root[data-theme="dark"] .md-logo__art--light { display: none; }
 :root[data-theme="dark"] .md-logo__art--dark { display: inline-flex; }
 
-/* GoldNumber: champagne gradient text, flat gold where background-clip:text is unsupported. */
-.md-gold-number { color: var(--md-gold-text); }
-@supports (-webkit-background-clip: text) or (background-clip: text) {
-  .md-gold-number {
-    background: var(--md-gradient-champagne);
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-    color: transparent;
-  }
-}
-@supports not ((-webkit-background-clip: text) or (background-clip: text)) {
-  .md-gold-number { color: var(--md-gold); }
-}
+.md-key-number { font-variant-numeric: tabular-nums; }
 
 /* ---- Marketing (src/components/marketing) ---- */
 
-/* Onyx band: the hero, the family-app card and the closing CTA. It stays onyx in both themes, so it re-points the
-   theme tokens locally (brand constants only) and every primitive inside reads correctly on the dark surface. */
-.md-band-onyx {
-  --md-text: var(--md-brand-ivory);
-  --md-text-muted: color-mix(in srgb, var(--md-brand-ivory) 66%, transparent);
-  --md-hairline: color-mix(in srgb, var(--md-brand-ivory) 13%, transparent);
-  --md-surface: color-mix(in srgb, var(--md-brand-ivory) 5%, transparent);
-  --md-surface-inverse: var(--md-brand-ivory);
-  --md-on-surface-inverse: var(--md-brand-onyx);
-  --md-gold-text: var(--md-brand-champagne-light);
-  --md-focus: var(--md-brand-champagne-light);
-  --md-ok: color-mix(in srgb, var(--md-brand-ok) 45%, var(--md-brand-ivory));
-  --md-ok-soft: color-mix(in srgb, var(--md-brand-ok) 24%, transparent);
+/* The green band: the closing call. It keeps its green in both themes, so it re-points the theme tokens locally and
+   every primitive inside reads on it. */
+.md-band-green {
+  --md-text: var(--md-brand-paper);
+  --md-text-muted: color-mix(in srgb, var(--md-brand-paper) 88%, var(--md-brand-green));
+  --md-hairline: color-mix(in srgb, var(--md-brand-paper) 22%, transparent);
+  --md-outline: color-mix(in srgb, var(--md-brand-paper) 40%, transparent);
+  --md-surface: transparent;
+  --md-surface-sunken: color-mix(in srgb, var(--md-brand-paper) 12%, transparent);
+  --md-primary: var(--md-brand-paper);
+  --md-on-primary: var(--md-brand-green);
+  --md-focus: var(--md-brand-paper);
   color-scheme: dark;
-  background: var(--md-gradient-onyx-radial);
+  background: var(--md-brand-green);
   color: var(--md-text);
 }
-.md-band-onyx .md-logo__art--light { display: none; }
-.md-band-onyx .md-logo__art--dark { display: inline-flex; }
+.md-band-green .md-logo__art--light { display: none; }
+.md-band-green .md-logo__art--dark { display: inline-flex; }
 
-/* A faint champagne glow behind the hero copy (no image request). */
-.md-hero-glow { position: relative; isolation: isolate; overflow: hidden; }
-.md-hero-glow::before {
-  content: "";
-  position: absolute;
-  inset-block-start: -40%;
-  inset-inline-start: -10%;
-  inline-size: 70%;
-  block-size: 120%;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--md-brand-champagne) 16%, transparent), transparent);
-  z-index: -1;
-  pointer-events: none;
+/* A picture of the real app in a plain phone frame. */
+.md-phone {
+  border: 8px solid var(--md-brand-ink);
+  border-radius: 38px;
+  overflow: hidden;
+  background: var(--md-brand-page);
+  box-shadow: var(--md-shadow-raised);
 }
+:root[data-theme="dark"] .md-phone { border-color: var(--md-outline); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .md-phone { border-color: var(--md-outline); }
+}
+.md-phone > img { display: block; inline-size: 100%; block-size: auto; }
 
-.md-progress { block-size: 6px; border-radius: var(--md-radius-pill); background: var(--md-hairline); overflow: hidden; }
-.md-progress > span { display: block; block-size: 100%; border-radius: inherit; background: var(--md-gradient-progress); }
+/* The hero pair: the family app's phone stands behind the teacher's and steps out from it once. */
+.md-pair { position: relative; }
+.md-pair__back { position: absolute; inset-inline-end: 0; inset-block-start: 56px; inline-size: 52%; }
+.md-pair__front { position: relative; inline-size: 60%; z-index: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .md-pair__back { animation: md-step-out 900ms cubic-bezier(0.2, 0.85, 0.25, 1) 250ms backwards; }
+}
+@keyframes md-step-out { from { transform: translateX(34%); opacity: 0; } }
+
+/* Live attendance: the thumb slides under the chosen state and takes its colour (MdToggle in the app). */
+.md-toggle { position: relative; display: flex; padding: 3px; border-radius: var(--md-radius-md); background: var(--md-surface-sunken); }
+.md-toggle__thumb {
+  position: absolute; inset-block: 3px; inset-inline-start: 3px; inline-size: 44px; border-radius: 9px;
+  transition: inset-inline-start 280ms cubic-bezier(0.3, 1.25, 0.5, 1), background-color 280ms, opacity 140ms;
+}
+.md-toggle button { position: relative; inline-size: 44px; block-size: 44px; border-radius: 9px; display: grid; place-items: center; cursor: pointer; color: var(--md-text-muted); }
+.md-toggle button:focus-visible { outline: 2px solid var(--md-focus); outline-offset: 1px; }
+.md-stack { display: flex; gap: 3px; block-size: 10px; }
+.md-stack > span { flex-basis: 0; min-inline-size: 0; border-radius: 5px; transition: flex-grow 700ms cubic-bezier(0.2, 0.85, 0.25, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .md-toggle__thumb, .md-stack > span { transition: none; }
+}
 
 .md-faq summary { list-style: none; }
 .md-faq summary::-webkit-details-marker { display: none; }
 
-/* Inverse Card (components.html:96-98): hairline edge in dark, muted ivory caption/note. */
-:root[data-theme="dark"] .md-card-inverse { border-color: var(--md-hairline); }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .md-card-inverse { border-color: var(--md-hairline); }
-}
-.md-card-inverse .md-card__caption,
-.md-card-inverse .md-card__note { color: color-mix(in srgb, var(--md-brand-ivory) 66%, transparent); }
-
-/* ---- Public teacher page /<slug> (src/components/teacher-page; docs/brand/screens/teacher-page.html) ----
+/* ---- Public teacher page /<slug> (src/components/teacher-page) ----
    The teacher accent (data-accent on <main>) is a fill only (P0-ACCENT): cover band, monogram, CTA, tinted pills. */
 .md-tp-cover { display: block; inline-size: 100%; aspect-ratio: 3 / 1; max-block-size: 260px; }
-.md-tp-cover--fill { position: relative; background: var(--md-accent); overflow: hidden; }
-.md-tp-cover--fill::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(circle at 80% 0%, color-mix(in srgb, var(--md-on-accent) 22%, transparent) 0%, transparent 60%),
-    linear-gradient(180deg, transparent 40%, color-mix(in srgb, var(--md-brand-onyx) 35%, transparent) 100%);
-}
+.md-tp-cover--fill { background: var(--md-accent); max-block-size: 150px; }
 .md-tp-hero { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--md-space-2); margin-block-start: -48px; }
 .md-tp-logo {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
   inline-size: 96px; block-size: 96px; border-radius: 28px;
   background: var(--md-surface); border: 4px solid var(--md-bg); box-shadow: var(--md-shadow-raised);
 }
-.md-tp-logo--mono { background: var(--md-accent); color: var(--md-on-accent); font-size: 44px; font-weight: 700; line-height: 1; }
+.md-tp-logo--mono { background: color-mix(in srgb, var(--md-accent) 16%, var(--md-surface)); color: var(--md-text); font-size: 44px; font-weight: 700; line-height: 1; }
 .md-tp-slogan { max-inline-size: 40ch; }
 .md-tp-pills { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--md-space-2); margin-block-start: var(--md-space-2); }
 .md-tp-pill-accent {
-  display: inline-block; padding: 3px 12px; border-radius: var(--md-radius-pill);
+  display: inline-block; padding: 4px 11px; border-radius: var(--md-radius-sm);
   background: color-mix(in srgb, var(--md-accent) 16%, var(--md-surface)); color: var(--md-text);
   font-size: 12px; font-weight: 600; line-height: 1.4;
 }
 .md-tp-grid { display: grid; gap: var(--md-space-4); margin-block: var(--md-space-6); }
-.md-tp-card { background: var(--md-surface); border: 1px solid var(--md-hairline); border-radius: var(--md-radius-lg); padding: var(--md-space-5); box-shadow: var(--md-shadow-card); }
-.md-tp-h { font-family: var(--md-font-display); font-size: 18px; line-height: 1.4; font-weight: 700; margin-block-end: var(--md-space-3); }
+.md-tp-card { background: var(--md-surface); border: 1px solid var(--md-hairline); border-radius: var(--md-radius-lg); padding: var(--md-space-5); }
+.md-tp-h { font-size: 18px; line-height: 1.4; font-weight: 700; margin-block-end: var(--md-space-3); }
 .md-tp-sched { inline-size: 100%; border-collapse: collapse; font-size: 13px; }
 .md-tp-sched th { text-align: start; color: var(--md-text-muted); font-weight: 500; font-size: 12px; padding-block-end: var(--md-space-2); }
 .md-tp-sched td { padding-block: 10px; padding-inline-end: var(--md-space-3); border-block-start: 1px solid var(--md-hairline); vertical-align: top; }
@@ -131,7 +120,7 @@ body {
 .md-tp-contacts { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: var(--md-space-2); }
 .md-tp-contact { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--md-text); text-decoration: none; font-size: 11px; font-weight: 500; min-block-size: 44px; }
 .md-tp-contact__ico {
-  display: inline-flex; align-items: center; justify-content: center; inline-size: 48px; block-size: 48px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center; inline-size: 48px; block-size: 48px; border-radius: 14px;
   border: 1px solid var(--md-hairline); background: color-mix(in srgb, var(--md-accent) 10%, var(--md-surface)); color: var(--md-text);
 }
 a.md-tp-contact:focus-visible { outline: 2px solid var(--md-focus); outline-offset: 2px; border-radius: var(--md-radius-sm); }

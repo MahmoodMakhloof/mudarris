@@ -15,7 +15,7 @@ const PROFILE = {
   slogan: 'الفيزيا فهم',
   bio: null,
   registrationOpen: true,
-  accent: 'sapphire',
+  accent: 'blue',
   pageShowSchedule: false,
   logoVersion: null,
   coverVersion: null,

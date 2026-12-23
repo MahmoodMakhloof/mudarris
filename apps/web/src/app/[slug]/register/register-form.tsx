@@ -257,7 +257,7 @@ export function RegisterForm({ slug, siteKey, teacher, closed }: Props) {
   if (phase === 'done') {
     return (
       <div role="status" className="flex flex-col items-start gap-4">
-        <p className="font-display text-[22px] leading-[1.4] font-bold">
+        <p className="text-[22px] leading-[1.4] font-bold">
           وصلنا طلبك ✓ — {teacher.name} {teacher.gender === 'female' ? 'هتتواصل' : 'هيتواصل'} معاك
         </p>
         <Button kind="ghost" onClick={another}>

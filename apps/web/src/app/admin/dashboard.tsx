@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Card } from '@/components/ui/Card';
-import { GoldNumber } from '@/components/ui/GoldNumber';
+import { KeyNumber } from '@/components/ui/KeyNumber';
 import { Pill } from '@/components/ui/Pill';
 import { adminFetch } from '@/lib/admin-session';
 import { ApiError } from '@/lib/api';
@@ -31,7 +31,7 @@ function Tile({ label, value }: { label: string; value: number | undefined }) {
     <Card className="flex flex-col gap-1">
       <span className="text-[13px] text-text-muted">{label}</span>
       {/* No stats yet (loading or failed): a dash, never a misleading 0. */}
-      {value === undefined ? <span className="text-[32px] leading-[1.2] text-text-muted">—</span> : <GoldNumber value={value} className="text-[32px] leading-[1.2]" />}
+      {value === undefined ? <span className="text-[32px] leading-[1.2] text-text-muted">—</span> : <KeyNumber value={value} className="text-[32px] leading-[1.2]" />}
     </Card>
   );
 }
@@ -119,7 +119,7 @@ export function AdminDashboard() {
       </section>
 
       <section className="flex flex-col gap-4">
-        <h1 className="font-display text-[24px] font-bold">المعلّمين</h1>
+        <h1 className="text-[24px] font-bold">المعلّمين</h1>
         <div className="flex flex-wrap gap-3">
           <input
             type="search"
@@ -206,7 +206,7 @@ export function AdminDashboard() {
                 aria-current={n === page ? 'page' : undefined}
                 aria-label={`صفحة ${n}`}
                 onClick={() => setPage(n)}
-                className={`${fieldCls} min-w-11 cursor-pointer ${n === page ? 'border-gold font-bold' : ''}`}
+                className={`${fieldCls} min-w-11 cursor-pointer ${n === page ? 'border-primary font-bold' : ''}`}
               >
                 {n}
               </button>

@@ -55,9 +55,9 @@ export function DownloadCards() {
         const raw = manifest?.[key];
         const build = valid(raw) ? raw : null;
         return (
-          <li key={key} className="flex flex-col rounded-card border border-hairline bg-surface p-6 shadow-[var(--md-shadow-card)]">
+          <li key={key} className="flex flex-col rounded-card border border-hairline bg-surface p-6">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="font-display text-[22px] font-bold">{app.name}</h2>
+              <h2 className="text-[22px] font-bold">{app.name}</h2>
               {manifest !== undefined && !build && <Pill tone="neutral">{download.soon}</Pill>}
             </div>
             <p className="mt-2 flex-1 text-[15px] leading-[1.8] text-text-muted">{app.body}</p>
@@ -67,7 +67,7 @@ export function DownloadCards() {
                 <a
                   href={`/downloads/${build.file}`}
                   download
-                  className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-gold px-6 text-[15px] font-semibold text-on-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                  className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-primary px-6 text-[15px] font-semibold text-on-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                 >
                   {`${download.button} ${app.name}`}
                 </a>

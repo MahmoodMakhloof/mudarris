@@ -1,9 +1,10 @@
 import type { MetadataRoute } from 'next';
 import { connection } from 'next/server';
+import { featurePages } from '@/content/features';
 import { serverGet } from '@/lib/api-server';
 import { siteUrl } from '@/lib/site';
 
-const STATIC_PATHS = ['/', '/pricing', '/download', '/privacy', '/terms'] as const;
+const STATIC_PATHS = ['/', ...featurePages.map((f) => `/features/${f.slug}`), '/pricing', '/download', '/privacy', '/terms'];
 const SLUG = /^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/;
 
 type SitemapResponse = { pages: { slug: string; updatedAt: string }[] };

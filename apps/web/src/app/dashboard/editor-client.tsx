@@ -34,14 +34,15 @@ import { MediaUpload } from './media-upload';
 const MANAGE_SETTINGS = 'manage_settings';
 
 const ACCENT_NAMES: Record<Accent, string> = {
-  champagne: 'شمبانيا',
-  sapphire: 'أزرق',
-  emerald: 'أخضر',
-  ruby: 'أحمر',
-  amethyst: 'بنفسجي',
-  teal: 'فيروزي',
-  copper: 'نحاسي',
-  graphite: 'رمادي',
+  green: 'أخضر',
+  blue: 'أزرق',
+  cyan: 'فيروزي',
+  violet: 'بنفسجي',
+  pink: 'وردي',
+  orange: 'برتقالي',
+  brown: 'بني',
+  navy: 'كحلي',
+  slate: 'رمادي',
 };
 
 const TEXT = {
@@ -81,8 +82,8 @@ async function revalidate(previous?: string): Promise<void> {
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-5 rounded-card border border-hairline bg-surface p-5 shadow-[var(--md-shadow-card)]">
-      <h2 id={id} className="font-display text-[20px] leading-[1.4] font-bold">
+    <section aria-labelledby={id} className="flex flex-col gap-5 rounded-card border border-hairline bg-surface p-5">
+      <h2 id={id} className="text-[20px] leading-[1.4] font-bold">
         {title}
       </h2>
       {children}
@@ -124,7 +125,7 @@ function TextArea({ label, name, value, max, rows, error, onChange }: { label: s
 function Toggle({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <label className="flex min-h-12 items-start gap-3 text-[15px] leading-[1.8]">
-      <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-2 size-5 shrink-0 accent-[var(--md-gold)]" />
+      <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-2 size-5 shrink-0 accent-[var(--md-primary)]" />
       <span className="flex flex-col">
         <span className="font-semibold">{label}</span>
         {hint && <span className="text-xs leading-normal text-text-muted">{hint}</span>}
@@ -380,7 +381,7 @@ export function EditorClient({ welcome }: { welcome: boolean }) {
         {header}
         <div className="mx-auto max-w-xl px-4 py-16 text-center">
           {phase === 'loading' && <p className="text-text-muted">بنحمّل صفحتك…</p>}
-          {phase === 'forbidden' && <p className="font-display text-[22px] font-bold">الصفحة دي لصاحب الحساب بس</p>}
+          {phase === 'forbidden' && <p className="text-[22px] font-bold">الصفحة دي لصاحب الحساب بس</p>}
           {phase === 'error' && (
             <div className="flex flex-col items-center gap-4">
               <p>{MSG.generic}</p>
@@ -419,7 +420,7 @@ export function EditorClient({ welcome }: { welcome: boolean }) {
       {header}
       <div className="mx-auto max-w-6xl px-4 py-6">
         <div className="mb-4 flex items-center justify-between gap-3">
-          <h1 className="font-display text-[28px] leading-[1.3] font-bold">صفحتك</h1>
+          <h1 className="text-[28px] leading-[1.3] font-bold">صفحتك</h1>
           <div className="md:hidden">
             <Button kind="ghost" aria-pressed={showPreview} onClick={() => setShowPreview((v) => !v)}>
               {showPreview ? 'رجوع للتعديل' : 'معاينة'}
@@ -428,8 +429,8 @@ export function EditorClient({ welcome }: { welcome: boolean }) {
         </div>
 
         {welcome && (
-          <div role="status" className="mb-6 flex flex-col gap-3 rounded-card border border-hairline bg-surface p-5 shadow-[var(--md-shadow-card)]">
-            <h2 className="font-display text-[22px] font-bold">أهلاً بيك في مدرّس</h2>
+          <div role="status" className="mb-6 flex flex-col gap-3 rounded-card border border-hairline bg-surface p-5">
+            <h2 className="text-[22px] font-bold">أهلاً بيك في مدرّس</h2>
             <p className="text-[15px] leading-[1.8] text-text-muted">صفحتك اتعملت. عدّل بياناتك من هنا، وحمّل التطبيق عشان تدير مجموعاتك وطلابك.</p>
             <div>
               <Button href="/download">حمّل التطبيق</Button>
@@ -522,7 +523,7 @@ export function EditorClient({ welcome }: { welcome: boolean }) {
                     <label key={g} className="flex min-h-11 items-center gap-2 text-[14px]">
                       <input
                         type="checkbox"
-                        className="size-5 accent-[var(--md-gold)]"
+                        className="size-5 accent-[var(--md-primary)]"
                         checked={form.gradesTaught.includes(g)}
                         onChange={(ev) => set('gradesTaught', GRADES.filter((x) => (x === g ? ev.target.checked : form.gradesTaught.includes(x))))}
                       />

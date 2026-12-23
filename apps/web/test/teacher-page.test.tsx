@@ -109,8 +109,8 @@ describe('TeacherPageView', () => {
   });
 
   it('an accent sets data-accent on <main>', () => {
-    const { container } = render(<TeacherPageView page={pageFixture({ accent: 'ruby' })} />);
-    expect(container.querySelector('main')?.getAttribute('data-accent')).toBe('ruby');
+    const { container } = render(<TeacherPageView page={pageFixture({ accent: 'pink' })} />);
+    expect(container.querySelector('main')?.getAttribute('data-accent')).toBe('pink');
   });
 
   it('logo image, or a monogram fallback', () => {

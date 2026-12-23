@@ -4,7 +4,7 @@ import { canonicalEgyptPhone } from '@/lib/egypt';
 import { GRADE_LABELS, PLATFORM_LABELS, type Grade, type Honorific, type Platform } from '@/lib/labels';
 import type { Accent, PublicPage } from '@/lib/page-model';
 
-export const ACCENTS: readonly Accent[] = ['champagne', 'sapphire', 'emerald', 'ruby', 'amethyst', 'teal', 'copper', 'graphite'];
+export const ACCENTS: readonly Accent[] = ['green', 'blue', 'cyan', 'violet', 'pink', 'orange', 'brown', 'navy', 'slate'];
 export const GRADES = Object.keys(GRADE_LABELS) as Grade[];
 export const PLATFORMS = Object.keys(PLATFORM_LABELS) as Platform[];
 export const LIMITS = { displayName: 200, slogan: 200, bio: 2000, subjects: 30, subject: 60, url: 500 } as const;

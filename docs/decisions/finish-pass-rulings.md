@@ -81,7 +81,7 @@ The 18 API failures were all the phases disagreeing with each other, not flaky t
   the address availability note sits on the address line instead of an empty row kept for it; the marketing
   header is sticky; the footer links the features and the apps page (nothing linked `/download` before); the hero
   no longer repeats the wordmark on a phone. The public teacher page is unchanged: its layout is the brand screen
-  (`docs/brand/screens/teacher-page.html`), including a page with nothing filled in yet. Cost if wrong: taste.
+  (the Phase 0 mockup, removed with the old identity), including a page with nothing filled in yet. Cost if wrong: taste.
 - **F-APPNAME.** The teacher app's sign-up shows «الاسم فقط، بدون لقب» in the empty teacher name field. F-TITLE is on
   the server, so both apps get it. Cost if wrong: one placeholder.
 - **F-DEPLOY (bugs).** The production stack had never been started, and it could not start: `docker-compose.yml` did not

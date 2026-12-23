@@ -11,7 +11,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Field } from '@/components/ui/Field';
 import { Footer } from '@/components/ui/Footer';
-import { GoldNumber } from '@/components/ui/GoldNumber';
+import { KeyNumber } from '@/components/ui/KeyNumber';
 import { Header } from '@/components/ui/Header';
 import { Logo } from '@/components/ui/Logo';
 import { Pill } from '@/components/ui/Pill';
@@ -133,9 +133,9 @@ describe('Logo', () => {
   });
 });
 
-describe('Card, Pill, GoldNumber, EmptyState', () => {
+describe('Card, Pill, KeyNumber, EmptyState', () => {
   it('Card renders as the requested element', () => {
-    render(<Card as="section" inverse>محتوى</Card>);
+    render(<Card as="section">محتوى</Card>);
     expect(screen.getByText('محتوى').tagName).toBe('SECTION');
   });
 
@@ -144,16 +144,14 @@ describe('Card, Pill, GoldNumber, EmptyState', () => {
     expect(screen.getByText('مدفوع')).toBeTruthy();
   });
 
-  it('GoldNumber formats with Western digits', () => {
-    render(<GoldNumber value={12500} />);
+  it('KeyNumber formats with Western digits', () => {
+    render(<KeyNumber value={12500} />);
     expect(screen.getByText('12,500')).toBeTruthy();
   });
 
-  it('globals.css gives GoldNumber the champagne clip with a gold fallback', () => {
+  it('globals.css keeps the digits of a KeyNumber one width', () => {
     const css = readFileSync(join(__dirname, '../src/app/globals.css'), 'utf8');
-    expect(css).toContain('var(--md-gradient-champagne)');
-    expect(css).toContain('-webkit-background-clip: text');
-    expect(css).toMatch(/@supports not[^{]*background-clip[^{]*\{[^}]*\{[^}]*var\(--md-gold\)/s);
+    expect(css).toMatch(/\.md-key-number \{[^}]*tabular-nums/);
   });
 
   it('EmptyState shows title, body and action', () => {

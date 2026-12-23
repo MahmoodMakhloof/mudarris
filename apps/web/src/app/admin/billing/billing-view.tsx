@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
-import { GoldNumber } from '@/components/ui/GoldNumber';
+import { KeyNumber } from '@/components/ui/KeyNumber';
 import { Pill } from '@/components/ui/Pill';
 import { adminFetch } from '@/lib/admin-session';
 import { ApiError } from '@/lib/api';
@@ -34,7 +34,7 @@ function Tile({ label, value }: { label: string; value: string | number | undefi
   return (
     <Card className="flex flex-col gap-1">
       <span className="text-[13px] text-text-muted">{label}</span>
-      {value === undefined ? <span className="text-[28px] leading-[1.3] text-text-muted">—</span> : <GoldNumber value={value} className="text-[28px] leading-[1.3]" />}
+      {value === undefined ? <span className="text-[28px] leading-[1.3] text-text-muted">—</span> : <KeyNumber value={value} className="text-[28px] leading-[1.3]" />}
     </Card>
   );
 }
@@ -110,7 +110,7 @@ export function BillingView() {
 
   return (
     <div className="flex flex-col gap-8">
-      <h1 className="font-display text-[24px] font-bold">الاشتراكات والمدفوعات</h1>
+      <h1 className="text-[24px] font-bold">الاشتراكات والمدفوعات</h1>
       {failed && <Alert>جزء من البيانات محمّلش، حدّث الصفحة</Alert>}
       {open === false && (
         <Card as="section" aria-label="حالة الدفع" className="flex flex-col gap-1">
@@ -128,7 +128,7 @@ export function BillingView() {
 
       <section className="flex flex-col gap-4">
         <div>
-          <h2 className="font-display text-[20px] font-bold">محتاجين متابعة</h2>
+          <h2 className="text-[20px] font-bold">محتاجين متابعة</h2>
           <p className="text-[14px] text-text-muted">تجربة أو اشتراك خلص، أو هيخلص خلال أسبوع.</p>
         </div>
         <Table head={['المعلّم', 'بيخلص', 'الحالة', 'الباقة']} minWidth="min-w-[520px]" empty={due?.length === 0}>
@@ -157,7 +157,7 @@ export function BillingView() {
 
       <section className="flex flex-col gap-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <h2 className="font-display text-[20px] font-bold">المدفوعات</h2>
+          <h2 className="text-[20px] font-bold">المدفوعات</h2>
           <div className="min-w-44">
             <SelectField
               label="حالة الدفعة"
@@ -212,7 +212,7 @@ export function BillingView() {
 
       <section className="flex flex-col gap-4">
         <div>
-          <h2 className="font-display text-[20px] font-bold">من التسجيل للاشتراك</h2>
+          <h2 className="text-[20px] font-bold">من التسجيل للاشتراك</h2>
           <p className="text-[14px] text-text-muted">المعلّمين اللي سجّلوا آخر 90 يوم، وصلوا لفين.</p>
         </div>
         <Card>
@@ -233,7 +233,7 @@ export function BillingView() {
                       </span>
                     </div>
                     <div aria-hidden="true" className="h-2 overflow-hidden rounded-pill bg-hairline">
-                      <div className="h-2 rounded-pill bg-gold" style={{ width: `${share}%` }} />
+                      <div className="h-2 rounded-pill bg-primary" style={{ width: `${share}%` }} />
                     </div>
                   </li>
                 );
