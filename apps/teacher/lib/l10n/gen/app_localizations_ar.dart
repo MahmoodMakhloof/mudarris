@@ -48,8 +48,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get authSignupTitle => 'حساب جديد';
 
   @override
-  String get authSignupSubtitle =>
-      'هذا حساب المدرس، وتضيف مساعديك من داخل التطبيق.';
+  String get authSignupSubtitle => 'حساب المدرس، وتضيف مساعديك من داخله.';
 
   @override
   String get authDisplayName => 'اسمك';

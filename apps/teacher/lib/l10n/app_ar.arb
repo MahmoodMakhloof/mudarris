@@ -52,7 +52,7 @@
   "@authSignupTitle": {
     "description": "Signup screen title."
   },
-  "authSignupSubtitle": "هذا حساب المدرس، وتضيف مساعديك من داخل التطبيق.",
+  "authSignupSubtitle": "حساب المدرس، وتضيف مساعديك من داخله.",
   "@authSignupSubtitle": {
     "description": "Signup screen subtitle."
   },
