@@ -13,8 +13,8 @@ abstract final class MdTheme {
   /// The UI family, package-qualified (`packages/mudarris_design/...`) so it
   /// resolves in consumer apps, where this package's fonts are registered.
   static final _uiFont = MdType.body.fontFamily;
-  static const _buttonHeight = 48.0;
-  static const _focusWidth = 1.5;
+  static const _buttonHeight = 54.0;
+  static const _focusWidth = 2.0;
 
   static ThemeData light({MdAccent? accent}) =>
       _build(Brightness.light, mdLight, accent);
@@ -78,9 +78,9 @@ abstract final class MdTheme {
       labelSmall: MdType.label.copyWith(color: c.text),
     );
 
-    OutlineInputBorder inputBorder(Color color, [double width = 1]) =>
+    OutlineInputBorder inputBorder(Color color, [double width = 1.5]) =>
         OutlineInputBorder(
-          borderRadius: BorderRadius.circular(MdRadius.md),
+          borderRadius: BorderRadius.circular(MdRadius.lg),
           borderSide: BorderSide(color: color, width: width),
         );
 
@@ -99,8 +99,7 @@ abstract final class MdTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(MdRadius.lg),
-          side: BorderSide(color: c.hairline),
+          borderRadius: BorderRadius.circular(MdRadius.paper),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -120,9 +119,9 @@ abstract final class MdTheme {
           backgroundColor: c.primary,
           foregroundColor: c.onPrimary,
           minimumSize: const Size(64, _buttonHeight),
-          textStyle: MdType.bodyStrong,
+          textStyle: MdType.titleM,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(MdRadius.md),
+            borderRadius: BorderRadius.circular(MdRadius.lg),
           ),
         ),
       ),
@@ -132,16 +131,16 @@ abstract final class MdTheme {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
-        titleTextStyle: MdType.titleL.copyWith(color: c.text),
+        titleTextStyle: MdType.headline.copyWith(color: c.text),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: c.text,
           minimumSize: const Size(64, _buttonHeight),
-          textStyle: MdType.bodyStrong,
-          side: BorderSide(color: c.outline),
+          textStyle: MdType.titleM,
+          side: BorderSide(color: c.outline, width: 1.5),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(MdRadius.md),
+            borderRadius: BorderRadius.circular(MdRadius.lg),
           ),
         ),
       ),
@@ -168,15 +167,19 @@ abstract final class MdTheme {
                 : c.hairline,
           ),
         ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(MdRadius.lg),
+        ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: c.primary,
         foregroundColor: c.onPrimary,
-        elevation: 2,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(MdRadius.xl),
-        ),
+        elevation: 6,
+        focusElevation: 6,
+        hoverElevation: 6,
+        highlightElevation: 8,
+        extendedTextStyle: MdType.titleM,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: c.surfaceRaised,
@@ -185,20 +188,18 @@ abstract final class MdTheme {
         dragHandleColor: c.outline,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
-            top: Radius.circular(MdRadius.xxl),
+            top: Radius.circular(MdRadius.sheet),
           ),
         ),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: c.surfaceInverse,
-        contentTextStyle: MdType.body.copyWith(color: c.onSurfaceInverse),
+        contentTextStyle: MdType.bodyStrong.copyWith(color: c.onSurfaceInverse),
         actionTextColor: brightness == Brightness.light
             ? MdPalette.greenLight
             : MdPalette.green,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(MdRadius.lg),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(color: c.primary),
       pageTransitionsTheme: const PageTransitionsTheme(

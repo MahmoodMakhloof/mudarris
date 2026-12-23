@@ -39,8 +39,8 @@ export const tokens = {
       "idle": "#C6CFCB",
       "attendance": "#07697F",
       "attendanceSoft": "#E0F4FA",
-      "money": "#0B7A5C",
-      "moneySoft": "#E3F4EE",
+      "money": "#8A5A00",
+      "moneySoft": "#FFF3D6",
       "exam": "#6F49C6",
       "examSoft": "#F0EDFD",
       "homework": "#A3460A",
@@ -80,8 +80,8 @@ export const tokens = {
       "idle": "#4A5A54",
       "attendance": "#7DCAE5",
       "attendanceSoft": "#112F38",
-      "money": "#6FD6B1",
-      "moneySoft": "#133329",
+      "money": "#F7CB5E",
+      "moneySoft": "#352A0E",
       "exam": "#BFB4F0",
       "examSoft": "#292144",
       "homework": "#F0B38F",
@@ -96,42 +96,62 @@ export const tokens = {
   },
   "font": {
     "ui": {
-      "family": "IBM Plex Sans Arabic",
+      "family": "Zain",
       "weights": [
         400,
-        500,
-        600,
-        700
+        700,
+        800
       ]
     }
   },
   "type": {
+    "clock": {
+      "size": 88,
+      "lineHeight": 1,
+      "letterSpacing": 0,
+      "weight": 800,
+      "font": "ui"
+    },
+    "hero": {
+      "size": 56,
+      "lineHeight": 1.15,
+      "letterSpacing": 0,
+      "weight": 800,
+      "font": "ui"
+    },
     "displayXl": {
       "size": 40,
       "lineHeight": 1.2,
       "letterSpacing": 0,
-      "weight": 700,
+      "weight": 800,
       "font": "ui"
     },
     "displayL": {
       "size": 32,
       "lineHeight": 1.3,
       "letterSpacing": 0,
-      "weight": 700,
+      "weight": 800,
+      "font": "ui"
+    },
+    "headline": {
+      "size": 26,
+      "lineHeight": 1.35,
+      "letterSpacing": 0,
+      "weight": 800,
       "font": "ui"
     },
     "titleL": {
       "size": 20,
       "lineHeight": 1.4,
       "letterSpacing": 0,
-      "weight": 700,
+      "weight": 800,
       "font": "ui"
     },
     "titleM": {
       "size": 17,
       "lineHeight": 1.4,
       "letterSpacing": 0,
-      "weight": 600,
+      "weight": 700,
       "font": "ui"
     },
     "bodyL": {
@@ -152,7 +172,7 @@ export const tokens = {
       "size": 15,
       "lineHeight": 1.6,
       "letterSpacing": 0,
-      "weight": 600,
+      "weight": 700,
       "font": "ui"
     },
     "bodyS": {
@@ -173,7 +193,7 @@ export const tokens = {
       "size": 12,
       "lineHeight": 1.4,
       "letterSpacing": 0,
-      "weight": 500,
+      "weight": 700,
       "font": "ui"
     }
   },
@@ -184,6 +204,8 @@ export const tokens = {
     "lg": 14,
     "xl": 16,
     "xxl": 20,
+    "paper": 24,
+    "sheet": 28,
     "pill": 999
   },
   "space": {
@@ -249,6 +271,40 @@ export const tokens = {
     },
     "slate": {
       "color": "#4A5E69",
+      "on": "#FFFFFF"
+    }
+  },
+  "sections": {
+    "home": {
+      "color": "#0B7A5C",
+      "on": "#FFFFFF"
+    },
+    "people": {
+      "color": "#255FCF",
+      "on": "#FFFFFF"
+    },
+    "attendance": {
+      "color": "#097995",
+      "on": "#FFFFFF"
+    },
+    "money": {
+      "color": "#F6B40E",
+      "on": "#111917"
+    },
+    "exam": {
+      "color": "#6F49C6",
+      "on": "#FFFFFF"
+    },
+    "homework": {
+      "color": "#BF540C",
+      "on": "#FFFFFF"
+    },
+    "message": {
+      "color": "#BC2C74",
+      "on": "#FFFFFF"
+    },
+    "info": {
+      "color": "#111917",
       "on": "#FFFFFF"
     }
   }

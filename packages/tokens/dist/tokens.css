@@ -29,8 +29,8 @@
   --md-idle: #C6CFCB;
   --md-attendance: #07697F;
   --md-attendance-soft: #E0F4FA;
-  --md-money: #0B7A5C;
-  --md-money-soft: #E3F4EE;
+  --md-money: #8A5A00;
+  --md-money-soft: #FFF3D6;
   --md-exam: #6F49C6;
   --md-exam-soft: #F0EDFD;
   --md-homework: #A3460A;
@@ -51,13 +51,15 @@
   --md-brand-green: #0B7A5C;
   --md-brand-green-light: #8FE0C4;
   --md-brand-green-soft: #E3F4EE;
-  --md-font-ui: "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --md-font-ui: "Zain", system-ui, sans-serif;
   --md-radius-xs: 6px;
   --md-radius-sm: 8px;
   --md-radius-md: 12px;
   --md-radius-lg: 14px;
   --md-radius-xl: 16px;
   --md-radius-xxl: 20px;
+  --md-radius-paper: 24px;
+  --md-radius-sheet: 28px;
   --md-radius-pill: 999px;
   --md-space-0: 0;
   --md-space-1: 4px;
@@ -108,8 +110,8 @@
     --md-idle: #4A5A54;
     --md-attendance: #7DCAE5;
     --md-attendance-soft: #112F38;
-    --md-money: #6FD6B1;
-    --md-money-soft: #133329;
+    --md-money: #F7CB5E;
+    --md-money-soft: #352A0E;
     --md-exam: #BFB4F0;
     --md-exam-soft: #292144;
     --md-homework: #F0B38F;
@@ -152,8 +154,8 @@
   --md-idle: #4A5A54;
   --md-attendance: #7DCAE5;
   --md-attendance-soft: #112F38;
-  --md-money: #6FD6B1;
-  --md-money-soft: #133329;
+  --md-money: #F7CB5E;
+  --md-money-soft: #352A0E;
   --md-exam: #BFB4F0;
   --md-exam-soft: #292144;
   --md-homework: #F0B38F;
@@ -251,38 +253,61 @@
   --radius-lg: var(--md-radius-lg);
   --radius-xl: var(--md-radius-xl);
   --radius-xxl: var(--md-radius-xxl);
+  --radius-paper: var(--md-radius-paper);
+  --radius-sheet: var(--md-radius-sheet);
   --radius-pill: var(--md-radius-pill);
   --radius-card: var(--md-radius-lg);
   --font-ui: var(--md-font-ui);
 }
 
+.md-type-clock {
+  font-family: var(--md-font-ui);
+  font-size: 88px;
+  line-height: 1;
+  letter-spacing: 0;
+  font-weight: 800;
+}
+.md-type-hero {
+  font-family: var(--md-font-ui);
+  font-size: 56px;
+  line-height: 1.15;
+  letter-spacing: 0;
+  font-weight: 800;
+}
 .md-type-display-xl {
   font-family: var(--md-font-ui);
   font-size: 40px;
   line-height: 1.2;
   letter-spacing: 0;
-  font-weight: 700;
+  font-weight: 800;
 }
 .md-type-display-l {
   font-family: var(--md-font-ui);
   font-size: 32px;
   line-height: 1.3;
   letter-spacing: 0;
-  font-weight: 700;
+  font-weight: 800;
+}
+.md-type-headline {
+  font-family: var(--md-font-ui);
+  font-size: 26px;
+  line-height: 1.35;
+  letter-spacing: 0;
+  font-weight: 800;
 }
 .md-type-title-l {
   font-family: var(--md-font-ui);
   font-size: 20px;
   line-height: 1.4;
   letter-spacing: 0;
-  font-weight: 700;
+  font-weight: 800;
 }
 .md-type-title-m {
   font-family: var(--md-font-ui);
   font-size: 17px;
   line-height: 1.4;
   letter-spacing: 0;
-  font-weight: 600;
+  font-weight: 700;
 }
 .md-type-body-l {
   font-family: var(--md-font-ui);
@@ -303,7 +328,7 @@
   font-size: 15px;
   line-height: 1.6;
   letter-spacing: 0;
-  font-weight: 600;
+  font-weight: 700;
 }
 .md-type-body-s {
   font-family: var(--md-font-ui);
@@ -324,5 +349,5 @@
   font-size: 12px;
   line-height: 1.4;
   letter-spacing: 0;
-  font-weight: 500;
+  font-weight: 700;
 }

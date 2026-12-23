@@ -25,7 +25,13 @@ class MdPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = MdColors.of(context);
+    final c = switch (tone) {
+      // A state keeps its own colours on a band; the quiet tones take the band's.
+      MdPillTone.ok ||
+      MdPillTone.caution ||
+      MdPillTone.warn => MdColors.of(context).paper,
+      _ => MdColors.of(context),
+    };
     final (Color fill, Color ink, Color? dot) = switch (tone) {
       MdPillTone.neutral => (c.surfaceSunken, c.text, null),
       MdPillTone.ok => (c.okSoft, c.ok, c.ok),
@@ -39,18 +45,18 @@ class MdPill extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: fill,
-        borderRadius: BorderRadius.circular(MdRadius.sm),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Padding(
         padding: const EdgeInsetsDirectional.symmetric(
-          horizontal: 9,
-          vertical: 4,
+          horizontal: 11,
+          vertical: 5,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[
-              Icon(icon, size: 14, color: ink),
+              Icon(icon, size: 16, color: ink),
               const SizedBox(width: 5),
             ] else if (dot != null) ...[
               Container(
@@ -65,9 +71,10 @@ class MdPill extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: MdType.label.copyWith(
+                style: MdType.bodyS.copyWith(
                   color: ink,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
+                  height: 1.4,
                 ),
               ),
             ),

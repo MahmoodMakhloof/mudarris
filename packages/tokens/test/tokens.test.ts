@@ -24,7 +24,7 @@ describe('tokens', () => {
   });
 
   it('has all top-level keys', () => {
-    for (const k of ['color','brand','font','type','radius','space','shadow','motion','teacherAccents'])
+    for (const k of ['color','brand','font','type','radius','space','shadow','motion','teacherAccents','sections'])
       expect(tokens).toHaveProperty(k);
   });
 
@@ -66,6 +66,15 @@ describe('tokens', () => {
 
   it.each(Object.entries(tokens.teacherAccents))('accent %s >= 4.5', (_k, v: any) => {
     expect(contrastRatio(v.on, v.color)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(Object.entries(tokens.sections))('section %s >= 4.5', (_k, v: any) => {
+    expect(contrastRatio(v.on, v.color)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('every section has its own colour', () => {
+    const colours = Object.values<any>(tokens.sections).map((v) => v.color);
+    expect(new Set(colours).size).toBe(colours.length);
   });
 
   // Green, amber and red always mean a state (present, late, absent), so a group is never amber or red.

@@ -502,6 +502,70 @@
     "type": {
       "type": "object",
       "properties": {
+        "clock": {
+          "type": "object",
+          "properties": {
+            "size": {
+              "type": "number"
+            },
+            "lineHeight": {
+              "type": "number"
+            },
+            "letterSpacing": {
+              "type": "number",
+              "const": 0,
+              "$comment": "Arabic: 0 keeps cursive joins and ligatures (ruling P0-LS)."
+            },
+            "weight": {
+              "type": "integer"
+            },
+            "font": {
+              "enum": [
+                "ui"
+              ]
+            }
+          },
+          "required": [
+            "size",
+            "lineHeight",
+            "letterSpacing",
+            "weight",
+            "font"
+          ],
+          "additionalProperties": false
+        },
+        "hero": {
+          "type": "object",
+          "properties": {
+            "size": {
+              "type": "number"
+            },
+            "lineHeight": {
+              "type": "number"
+            },
+            "letterSpacing": {
+              "type": "number",
+              "const": 0,
+              "$comment": "Arabic: 0 keeps cursive joins and ligatures (ruling P0-LS)."
+            },
+            "weight": {
+              "type": "integer"
+            },
+            "font": {
+              "enum": [
+                "ui"
+              ]
+            }
+          },
+          "required": [
+            "size",
+            "lineHeight",
+            "letterSpacing",
+            "weight",
+            "font"
+          ],
+          "additionalProperties": false
+        },
         "displayXl": {
           "type": "object",
           "properties": {
@@ -535,6 +599,38 @@
           "additionalProperties": false
         },
         "displayL": {
+          "type": "object",
+          "properties": {
+            "size": {
+              "type": "number"
+            },
+            "lineHeight": {
+              "type": "number"
+            },
+            "letterSpacing": {
+              "type": "number",
+              "const": 0,
+              "$comment": "Arabic: 0 keeps cursive joins and ligatures (ruling P0-LS)."
+            },
+            "weight": {
+              "type": "integer"
+            },
+            "font": {
+              "enum": [
+                "ui"
+              ]
+            }
+          },
+          "required": [
+            "size",
+            "lineHeight",
+            "letterSpacing",
+            "weight",
+            "font"
+          ],
+          "additionalProperties": false
+        },
+        "headline": {
           "type": "object",
           "properties": {
             "size": {
@@ -824,8 +920,11 @@
         }
       },
       "required": [
+        "clock",
+        "hero",
         "displayXl",
         "displayL",
+        "headline",
         "titleL",
         "titleM",
         "bodyL",
@@ -858,6 +957,12 @@
         "xxl": {
           "type": "number"
         },
+        "paper": {
+          "type": "number"
+        },
+        "sheet": {
+          "type": "number"
+        },
         "pill": {
           "type": "number"
         }
@@ -869,6 +974,8 @@
         "lg",
         "xl",
         "xxl",
+        "paper",
+        "sheet",
         "pill"
       ],
       "additionalProperties": false
@@ -1150,6 +1257,166 @@
           }
         }
       }
+    },
+    "sections": {
+      "type": "object",
+      "required": [
+        "home",
+        "people",
+        "attendance",
+        "money",
+        "exam",
+        "homework",
+        "message",
+        "info"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "home": {
+          "type": "object",
+          "required": [
+            "color",
+            "on"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "type": "string",
+              "pattern": "^#[0-9A-F]{6}([0-9A-F]{2})?$"
+            },
+            "on": {
+              "type": "string",
+              "pattern": "^#[0-9A-F]{6}([0-9A-F]{2})?$"
+            }
+          }
+        },
+        "people": {
+          "type": "object",
+          "required": [
+            "color",
+            "on"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "type": "string",
+              "pattern": "^#[0-9A-F]{6}([0-9A-F]{2})?$"
+            },
+            "on": {
+              "type": "string",
+              "pattern": "^#[0-9A-F]{6}([0-9A-F]{2})?$"
+            }
+          }
+        },
+        "attendance": {
+          "type": "object",
+          "required": [
+            "color",
+            "on"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "type": "string",
+              "pattern": "^#[0-9A-F]{6}([0-9A-F]{2})?$"
+            },
+            "on": {
+              "type": "string",
+              "pattern": "^#[0-9A-F]{6}([0-9A-F]{2})?$"
+            }
+          }
+        },
+        "money": {
+          "type": "object",
+          "required": [
+            "color",
+            "on"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "type": "string",
+              "pattern": "^#[0-9A-F]{6}([0-9A-F]{2})?$"
+            },
+            "on": {
+              "type": "string",
+              "pattern": "^#[0-9A-F]{6}([0-9A-F]{2})?$"
+            }
+          }
+        },
+        "exam": {
+          "type": "object",
+          "required": [
+            "color",
+            "on"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "type": "string",
+              "pattern": "^#[0-9A-F]{6}([0-9A-F]{2})?$"
+            },
+            "on": {
+              "type": "string",
+              "pattern": "^#[0-9A-F]{6}([0-9A-F]{2})?$"
+            }
+          }
+        },
+        "homework": {
+          "type": "object",
+          "required": [
+            "color",
+            "on"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "type": "string",
+              "pattern": "^#[0-9A-F]{6}([0-9A-F]{2})?$"
+            },
+            "on": {
+              "type": "string",
+              "pattern": "^#[0-9A-F]{6}([0-9A-F]{2})?$"
+            }
+          }
+        },
+        "message": {
+          "type": "object",
+          "required": [
+            "color",
+            "on"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "type": "string",
+              "pattern": "^#[0-9A-F]{6}([0-9A-F]{2})?$"
+            },
+            "on": {
+              "type": "string",
+              "pattern": "^#[0-9A-F]{6}([0-9A-F]{2})?$"
+            }
+          }
+        },
+        "info": {
+          "type": "object",
+          "required": [
+            "color",
+            "on"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "type": "string",
+              "pattern": "^#[0-9A-F]{6}([0-9A-F]{2})?$"
+            },
+            "on": {
+              "type": "string",
+              "pattern": "^#[0-9A-F]{6}([0-9A-F]{2})?$"
+            }
+          }
+        }
+      }
     }
   },
   "required": [
@@ -1161,6 +1428,7 @@
     "space",
     "shadow",
     "motion",
-    "teacherAccents"
+    "teacherAccents",
+    "sections"
   ]
 }

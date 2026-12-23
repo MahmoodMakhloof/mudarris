@@ -41,7 +41,7 @@ class MdStatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = MdColors.of(context);
+    final c = MdColors.of(context).paper;
     final muted = MdType.caption.copyWith(color: c.textMuted);
     return MdCard(
       child: Column(
@@ -63,7 +63,7 @@ class MdStatCard extends StatelessWidget {
                   caption,
                   style: MdType.bodyS.copyWith(
                     color: c.textMuted,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
               ),
@@ -79,7 +79,8 @@ class MdStatCard extends StatelessWidget {
             alignment: AlignmentDirectional.centerStart,
             child: MdRollingText(
               value,
-              style: MdType.displayL.copyWith(color: c.text),
+              smallUnit: true,
+              style: MdType.displayXl.copyWith(color: c.text),
             ),
           ),
           if (segments != null) ...[

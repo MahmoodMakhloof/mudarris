@@ -224,30 +224,283 @@ void main() {
       expect(calls, [2]);
     });
 
-    testWidgets('active item is the primary, the rest are muted', (
+    testWidgets('the open page stands on a solid block of its section', (
       tester,
     ) async {
-      Color labelColor(WidgetTester t) =>
-          t.widget<Text>(find.text('الرئيسية')).style!.color!;
+      const colored = [
+        MdNavItem(icon: Icons.home_outlined, label: 'الرئيسية'),
+        MdNavItem(
+          icon: Icons.receipt_long_outlined,
+          label: 'الفواتير',
+          section: MdSection.money,
+        ),
+      ];
+      Color label(String text) =>
+          tester.widget<Text>(find.text(text)).style!.color!;
+      Color? block() =>
+          (tester
+                      .widget<AnimatedContainer>(find.byType(AnimatedContainer))
+                      .decoration
+                  as BoxDecoration?)
+              ?.color;
 
-      await tester.pumpWidget(
-        _wrap(MdBottomNav(items: items, index: 0, onChanged: (_) {})),
-      );
-      expect(labelColor(tester), mdLight.primaryText);
-      expect(
-        tester.widget<Text>(find.text('الطلاب')).style!.color,
-        mdLight.textMuted,
-      );
+      for (final theme in [MdTheme.light(), MdTheme.dark()]) {
+        for (final (i, section) in [
+          (0, MdSection.home),
+          (1, MdSection.money),
+        ]) {
+          await tester.pumpWidget(
+            _wrap(
+              MdBottomNav(items: colored, index: i, onChanged: (_) {}),
+              theme: theme,
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(block(), section.color);
+          expect(label(colored[i].label), section.on);
+          expect(
+            label(colored[1 - i].label),
+            theme.extension<MdColors>()!.textMuted,
+          );
+        }
+      }
+    });
 
+    testWidgets('one colour for every block: a teacher\'s own', (tester) async {
       await tester.pumpWidget(
         _wrap(
-          MdBottomNav(items: items, index: 0, onChanged: (_) {}),
-          theme: MdTheme.dark(),
+          MdBottomNav(
+            items: items,
+            index: 1,
+            color: MdAccent.pink.color,
+            onChanged: (_) {},
+          ),
         ),
       );
-      await tester.pumpAndSettle();
-      expect(labelColor(tester), mdDark.primaryText);
+      final block = tester.widget<AnimatedContainer>(
+        find.byType(AnimatedContainer),
+      );
+      expect((block.decoration! as BoxDecoration).color, MdAccent.pink.color);
     });
+  });
+
+  group('bands', () {
+    MdColors at(WidgetTester t, String text) =>
+        MdColors.of(t.element(find.text(text)));
+
+    testWidgets('words on a band take its colour; paper on it keeps its own', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _wrap(
+          const MdBand(
+            section: MdSection.attendance,
+            overlap: MdCard(raised: true, child: Text('الأعداد')),
+            child: Column(
+              children: [
+                Text('الحصة'),
+                MdCard(child: Text('ورقة')),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(at(tester, 'الحصة').text, MdSection.attendance.on);
+      expect(at(tester, 'الحصة').surface, MdSection.attendance.color);
+      // The main button turns round on a band: paper, with the band's colour on it.
+      expect(at(tester, 'الحصة').primary, MdPalette.paper);
+      expect(at(tester, 'الحصة').onPrimary, MdSection.attendance.color);
+      for (final paper in ['ورقة', 'الأعداد']) {
+        expect(at(tester, paper).text, mdLight.text, reason: paper);
+        expect(at(tester, paper).surface, mdLight.surface, reason: paper);
+        expect(at(tester, paper).primary, mdLight.primary, reason: paper);
+      }
+    });
+
+    testWidgets('a group\'s own colour, and a tap', (tester) async {
+      var taps = 0;
+      await tester.pumpWidget(
+        _wrap(
+          MdBand(
+            color: MdAccent.pink.color,
+            onTap: () => taps++,
+            child: const Text('المجموعة'),
+          ),
+        ),
+      );
+      expect(at(tester, 'المجموعة').surface, MdAccent.pink.color);
+      await tester.tap(find.text('المجموعة'));
+      expect(taps, 1);
+    });
+
+    testWidgets('MdBlock: dark words on the money colour, a state, a tap', (
+      tester,
+    ) async {
+      var taps = 0;
+      await tester.pumpWidget(
+        _wrap(
+          MdBlock(
+            section: MdSection.money,
+            label: 'المتبقي',
+            value: const Text('300 ج.م'),
+            note: 'آخر موعد: 5 يناير',
+            trailing: const MdPill(label: 'متأخر', tone: MdPillTone.warn),
+            below: const SizedBox(key: Key('bar'), height: 9),
+            onTap: () => taps++,
+          ),
+        ),
+      );
+      for (final text in ['المتبقي', '300 ج.م', 'آخر موعد: 5 يناير']) {
+        expect(at(tester, text).text, MdSection.money.on, reason: text);
+      }
+      // A state keeps its own colours on any block.
+      expect(
+        tester.widget<Text>(find.text('متأخر')).style!.color,
+        mdLight.warn,
+      );
+      expect(find.byKey(const Key('bar')), findsOneWidget);
+      await tester.tap(find.text('300 ج.م'));
+      expect(taps, 1);
+    });
+
+    testWidgets('two blocks side by side end at the same line', (tester) async {
+      Widget block(String key, String note) => Expanded(
+        child: MdBlock(
+          stretch: true,
+          label: key,
+          value: const Text('7 من 8'),
+          note: note,
+          below: SizedBox(key: Key(key), height: 9),
+        ),
+      );
+      await tester.pumpWidget(
+        _wrap(
+          SizedBox(
+            width: 300,
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  block('الحضور', 'كله'),
+                  block('الواجب', '2 لم يُسلَّم، 1 لم يتم، 1 متأخر، 3 ناقص'),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(
+        tester.getBottomLeft(find.byKey(const Key('الحضور'))).dy,
+        tester.getBottomLeft(find.byKey(const Key('الواجب'))).dy,
+      );
+    });
+
+    testWidgets('MdStrip shares the width, and scrolls when it has to', (
+      tester,
+    ) async {
+      final taps = <String>[];
+      Widget strip(int n) => _wrap(
+        SizedBox(
+          width: 360,
+          child: MdStrip(
+            items: [
+              for (var i = 0; i < n; i++)
+                MdStripItem(
+                  top: '$i',
+                  label: 'حصة $i',
+                  color: MdSection.people.color,
+                  onTap: () => taps.add('$i'),
+                ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpWidget(strip(3));
+      await tester.pumpAndSettle();
+      expect(find.byType(SingleChildScrollView), findsNothing);
+      expect(tester.getSize(find.byType(MdStripBlock).first).width, 120);
+      await tester.tap(find.text('حصة 1'));
+      expect(taps, ['1']);
+
+      await tester.pumpWidget(strip(6));
+      await tester.pumpAndSettle();
+      expect(find.byType(SingleChildScrollView), findsOneWidget);
+    });
+  });
+
+  group('MdAppBar', () {
+    testWidgets('a way back only where there is one, in the page\'s colour', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MdTheme.light(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              appBar: const MdAppBar(
+                title: 'الحسابات',
+                section: MdSection.money,
+                large: true,
+              ),
+              body: TextButton(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => const Scaffold(
+                      appBar: MdAppBar(
+                        title: 'المتأخرات',
+                        section: MdSection.money,
+                      ),
+                    ),
+                  ),
+                ),
+                child: const Text('افتح'),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(MdHeaderButton), findsNothing);
+      expect(
+        tester.widget<AppBar>(find.byType(AppBar)).backgroundColor,
+        MdSection.money.color,
+      );
+      await tester.tap(find.text('افتح'));
+      await tester.pumpAndSettle();
+      expect(find.text('المتأخرات'), findsOneWidget);
+      await tester.tap(find.byType(MdHeaderButton));
+      await tester.pumpAndSettle();
+      expect(find.text('الحسابات'), findsOneWidget);
+    });
+
+    testWidgets('ink is a shade above the page in the dark theme', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MdTheme.dark(),
+          home: const Scaffold(appBar: MdAppBar(title: 'الإعدادات')),
+        ),
+      );
+      final bar = tester.widget<AppBar>(find.byType(AppBar));
+      expect(bar.backgroundColor, mdDark.outline);
+      expect(bar.backgroundColor, isNot(mdDark.bg));
+    });
+  });
+
+  testWidgets('MdSearchField says what is typed, and clears in one tap', (
+    tester,
+  ) async {
+    final said = <String>[];
+    await tester.pumpWidget(
+      _wrap(MdSearchField(hint: 'الاسم أو الموبايل', onChanged: said.add)),
+    );
+    expect(find.byKey(const Key('clearSearch')), findsNothing);
+    await tester.enterText(find.byType(TextField), 'أحمد');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('clearSearch')));
+    await tester.pump();
+    expect(said, ['أحمد', '']);
+    expect(find.byKey(const Key('clearSearch')), findsNothing);
   });
 
   group('showMdDialog', () {
@@ -291,7 +544,7 @@ void main() {
       await tester.pumpWidget(
         _wrap(const MdEmptyState(title: 'مفيش طلاب لسه')),
       );
-      expect(tester.getSize(find.byType(MdMark)), const Size.square(56));
+      expect(tester.getSize(find.byType(MdMark)), const Size.square(72));
       await tester.pumpWidget(
         _wrap(
           const MdEmptyState(
@@ -304,7 +557,7 @@ void main() {
       expect(find.byType(MdMark), findsNothing);
       expect(
         tester.widget<Icon>(find.byIcon(Icons.receipt_long_outlined)).color,
-        mdLight.money,
+        MdSection.money.on,
       );
     });
 
@@ -405,12 +658,18 @@ void main() {
       );
       expect(inside.surface, MdAccent.blue.color);
       expect(inside.text, const Color(0xFFFFFFFF));
-      expect(inside.primary, mdLight.primary);
+      // The main button turns round: paper, with the card's colour on it.
+      expect(inside.primary, MdPalette.paper);
+      expect(inside.onPrimary, MdAccent.blue.color);
     });
 
     test('MdAvatar takes the first letter, skipping a title', () {
       expect(MdAvatar.initial('يوسف أحمد'), 'ي');
       expect(MdAvatar.initial('أ/ محمود حسن'), 'م');
+      expect(MdAvatar.initial('أ. سامي'), 'س');
+      expect(MdAvatar.initial('د.هالة'), 'ه');
+      expect(MdAvatar.initial('مستر أحمد'), 'م');
+      expect(MdAvatar.initial('أ'), 'أ');
       expect(MdAvatar.initial('  '), '؟');
     });
 

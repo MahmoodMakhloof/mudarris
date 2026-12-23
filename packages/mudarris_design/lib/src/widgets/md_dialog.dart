@@ -40,7 +40,7 @@ class MdDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = MdColors.of(context);
+    final c = MdColors.of(context).paper;
     return Semantics(
       scopesRoute: true,
       namesRoute: true,
@@ -49,8 +49,8 @@ class MdDialog extends StatelessWidget {
       child: Material(
         color: c.surfaceRaised,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(MdRadius.xl),
-          side: BorderSide(color: c.hairline),
+          borderRadius: BorderRadius.circular(MdRadius.paper),
+          side: c.isDark ? BorderSide(color: c.hairline) : BorderSide.none,
         ),
         child: Padding(
           padding: const EdgeInsetsDirectional.all(MdSpace.s6),
@@ -58,7 +58,7 @@ class MdDialog extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(title, style: MdType.titleL.copyWith(color: c.text)),
+              Text(title, style: MdType.headline.copyWith(color: c.text)),
               if (body != null) ...[
                 const SizedBox(height: MdSpace.s2),
                 Text(body!, style: MdType.body.copyWith(color: c.textMuted)),

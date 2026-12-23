@@ -21,13 +21,15 @@ class MdAvatar extends StatelessWidget {
   /// White circle with the letter in [color], for a coloured header.
   final bool solid;
 
-  /// The first letter of the first name, without a title such as «أ/».
+  /// The first letter of the first name, without a title such as «أ/» or «د.».
   static String initial(String name) {
-    final words = name.trim().split(RegExp(r'[\s/]+'));
-    final word = words.length > 1 && words.first.characters.length <= 1
+    final words = name.trim().split(RegExp(r'[\s/.]+'))
+      ..removeWhere((w) => w.isEmpty);
+    if (words.isEmpty) return '؟';
+    final word = words.length > 1 && words.first.characters.length == 1
         ? words[1]
         : words.first;
-    return word.isEmpty ? '؟' : word.characters.first;
+    return word.characters.first;
   }
 
   @override
@@ -58,7 +60,7 @@ class MdAvatar extends StatelessWidget {
   }
 }
 
-/// The rounded tile behind an icon that names a section, tinted in its colour.
+/// The solid tile behind an icon that names a section, as on the website.
 class MdIconTile extends StatelessWidget {
   const MdIconTile(
     this.icon, {
@@ -66,6 +68,7 @@ class MdIconTile extends StatelessWidget {
     this.section = MdSection.info,
     this.color,
     this.size = 44,
+    this.quiet = false,
   });
 
   final IconData icon;
@@ -75,21 +78,26 @@ class MdIconTile extends StatelessWidget {
   final Color? color;
   final double size;
 
+  /// Grey: read, or done with.
+  final bool quiet;
+
   @override
   Widget build(BuildContext context) {
-    final c = MdColors.of(context);
-    final (ink, fill) = color == null
-        ? c.section(section)
-        : (c.ink(color!), c.tint(color!));
+    final c = MdColors.of(context).paper;
+    final (fill, ink) = quiet
+        ? (c.surfaceSunken, c.textMuted)
+        : color == null
+        ? c.solid(section)
+        : (color!, const Color(0xFFFFFFFF));
     return Container(
       width: size,
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: fill,
-        borderRadius: BorderRadius.circular(size * 0.28),
+        borderRadius: BorderRadius.circular(size * 0.31),
       ),
-      child: Icon(icon, size: size * 0.48, color: ink),
+      child: Icon(icon, size: size * 0.5, color: ink),
     );
   }
 }
@@ -120,7 +128,7 @@ class MdColorTile extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 4),
     decoration: BoxDecoration(
       color: color,
-      borderRadius: BorderRadius.circular(MdRadius.md),
+      borderRadius: BorderRadius.circular(MdRadius.lg),
     ),
     child: FittedBox(
       fit: BoxFit.scaleDown,
@@ -129,9 +137,57 @@ class MdColorTile extends StatelessWidget {
         maxLines: 1,
         style: MdType.bodyStrong.copyWith(
           color: on,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w800,
         ),
       ),
     ),
   );
+}
+
+/// A day on a solid tile of a section's colour: the day of the month in figures over the month's name.
+class MdDateTile extends StatelessWidget {
+  const MdDateTile({
+    super.key,
+    required this.day,
+    required this.month,
+    this.section = MdSection.info,
+    this.size = 52,
+  });
+
+  final String day;
+  final String month;
+  final MdSection section;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final (fill, on) = MdColors.of(context).paper.solid(section);
+    Widget line(String text, double size, double height) => FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        text,
+        maxLines: 1,
+        textScaler: TextScaler.noScaling,
+        style: MdType.titleL.copyWith(
+          color: on,
+          fontSize: size,
+          height: height,
+        ),
+      ),
+    );
+    return Container(
+      width: size,
+      height: size,
+      padding: const EdgeInsets.symmetric(horizontal: 3),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(size * 0.29),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [line(day, size * 0.44, 1.1), line(month, size * 0.21, 1.4)],
+      ),
+    );
+  }
 }

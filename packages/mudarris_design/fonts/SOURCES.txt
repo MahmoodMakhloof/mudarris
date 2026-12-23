@@ -1,14 +1,18 @@
-Font provenance (all fonts: SIL Open Font License 1.1, see *-OFL.txt).
-No runtime font fetching: these files are bundled via pubspec.yaml.
+Font provenance (SIL Open Font License 1.1, see *-OFL.txt).
+No runtime font fetching: the apps bundle these files via pubspec.yaml, the website through next/font/local.
 
-IBM Plex Sans Arabic — static TTFs copied unchanged from
-  https://github.com/google/fonts/tree/main/ofl/ibmplexsansarabic
-  (folder at commit 702964cf46bd1bf33d0745d24bbaac33edf8b8af)
-  Regular 400, Medium 500, SemiBold 600, Bold 700.
-  OFL.txt -> IBMPlexSansArabic-OFL.txt
+Zain 2.000, by Zain and Boutros — as published, unchanged
+  https://github.com/google/fonts/tree/main/ofl/zain (taken 2026-12-23)
+  - Zain-{Regular,Bold,ExtraBold}.ttf: weights 400, 700 and 800. The family has no 500 or 600.
+  - Zain-{Regular,Bold,ExtraBold}-web.woff2: the same three, Arabic and Latin only (28 KB each)
+      pyftsubset ... --layout-features='*' --no-hinting --flavor=woff2 --unicodes=U+0020-007E,U+00A0-00FF,
+        U+0600-06FF,U+200C-200F,U+2010-2026,U+2030,U+2039-203A,U+20AC,U+2212,U+2215,U+FDFC   (fontTools 4.67.0)
+  OFL.txt -> Zain-OFL.txt
 
 SHA-256:
-  6f611412270a132bbac838da9259d4c68569b4175f3b3b8fa3fa36a30b56dab9  IBMPlexSansArabic-Regular.ttf
-  b8363ab9f733dfa4f8e96b8b2102c24b5cf4110fb96d1d3d9a9412f6fb49cf74  IBMPlexSansArabic-Medium.ttf
-  597bd5502e5997be4414e4c9c88834b30ff3784250c84f20bce2b20e53ebd467  IBMPlexSansArabic-SemiBold.ttf
-  691e0c891a38637ae6bbdb69700f8042cb0724a137bee615068ffdb92244f61f  IBMPlexSansArabic-Bold.ttf
+  2a2b8af3804039c7f500c43f581a4145012728bc3109ef15d48371700f5e1f63  Zain-Regular.ttf
+  4dc98e7b1a9cac93bde1907271472ba9cf43ae5212e942cafe59a6d341f052e3  Zain-Bold.ttf
+  1f28878c4fd73456c1b2fc0fe334767f397c51cd227376b30dc9412732e74abf  Zain-ExtraBold.ttf
+  2cf4f035095821c5221f97c4d64aa67f1495eb9a1d7c3d4ff518eaa1a3b7c1f8  Zain-Regular-web.woff2
+  69815beedc9a9dc0b064aaabec48370af9d840baf7af34b3486f1e266aca3c7c  Zain-Bold-web.woff2
+  debe3e53c057db6a2b7ee554802d9279cc938aa3f4e82feb1692072f9abfb639  Zain-ExtraBold-web.woff2

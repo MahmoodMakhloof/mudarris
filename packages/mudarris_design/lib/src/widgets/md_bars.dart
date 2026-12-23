@@ -15,7 +15,7 @@ class MdStackedBar extends StatelessWidget {
   const MdStackedBar({
     super.key,
     required this.segments,
-    this.height = 10,
+    this.height = 14,
     this.semanticsLabel,
   });
 
@@ -27,9 +27,7 @@ class MdStackedBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final values = [
-      for (final e in segments) math.max(0, e.value).toDouble(),
-    ];
+    final values = [for (final e in segments) math.max(0, e.value).toDouble()];
     final total = values.fold<double>(0, (s, v) => s + v);
     return Semantics(
       label: semanticsLabel,
@@ -81,7 +79,7 @@ class _StackPainter extends CustomPainter {
   final Color track;
   final bool rtl;
 
-  static const _gap = 3.0;
+  static const _gap = 4.0;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -129,7 +127,7 @@ class MdProgressBar extends StatelessWidget {
     required this.value,
     this.color,
     this.track,
-    this.height = 8,
+    this.height = 12,
   });
 
   final double value;
@@ -217,8 +215,8 @@ class MdColumnChart extends StatelessWidget {
                               ? c.ink(color)
                               : c.textMuted,
                           fontWeight: i == columns.length - 1
-                              ? FontWeight.w700
-                              : FontWeight.w500,
+                              ? FontWeight.w800
+                              : FontWeight.w400,
                         ),
                       ),
                     const SizedBox(height: 3),

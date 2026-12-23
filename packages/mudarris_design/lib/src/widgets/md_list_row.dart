@@ -4,7 +4,7 @@ import '../md_colors.dart';
 import '../tokens.g.dart';
 import 'md_list_group.dart';
 
-/// A row; bordered on its own, plain inside an [MdListGroup]: optional [leading], a title with an optional subtitle on
+/// A row; a sheet of paper on its own, plain inside an [MdListGroup]: optional [leading], a title with an optional subtitle on
 /// the start side, and [trailing] (usually an `MdPill`) on the end side.
 class MdListRow extends StatelessWidget {
   const MdListRow({
@@ -24,32 +24,32 @@ class MdListRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = MdColors.of(context);
-    final grouped = MdListGroup.contains(context);
-    final radius = grouped
-        ? BorderRadius.zero
-        : BorderRadius.circular(MdRadius.lg);
+    if (!MdListGroup.contains(context)) {
+      return MdListGroup(children: [_row(context)]);
+    }
+    return _row(context);
+  }
+
+  Widget _row(BuildContext context) {
+    final c = MdColors.of(context).paper;
+    const radius = BorderRadius.zero;
     return Material(
       type: MaterialType.transparency,
       child: Ink(
-        decoration: BoxDecoration(
-          color: c.surface,
-          borderRadius: radius,
-          border: grouped ? null : Border.all(color: c.hairline),
-        ),
+        color: c.surface,
         child: InkWell(
           onTap: onTap,
           borderRadius: radius,
           child: Padding(
             padding: const EdgeInsetsDirectional.symmetric(
-              horizontal: 14,
-              vertical: 11,
+              horizontal: 16,
+              vertical: 12,
             ),
             child: IconTheme.merge(
               data: IconThemeData(color: c.text),
               child: Row(
                 children: [
-                  if (leading != null) ...[leading!, const SizedBox(width: 12)],
+                  if (leading != null) ...[leading!, const SizedBox(width: 14)],
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -57,16 +57,19 @@ class MdListRow extends StatelessWidget {
                       children: [
                         Text(
                           title,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: MdType.bodyStrong.copyWith(color: c.text),
+                          style: MdType.titleM.copyWith(
+                            color: c.text,
+                            height: 1.25,
+                          ),
                         ),
                         if (subtitle != null)
                           Text(
                             subtitle!,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: MdType.caption.copyWith(color: c.textMuted),
+                            style: MdType.bodyS.copyWith(color: c.textMuted),
                           ),
                       ],
                     ),

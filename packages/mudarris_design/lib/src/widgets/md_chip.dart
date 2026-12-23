@@ -26,7 +26,7 @@ class MdChip extends StatelessWidget {
     final fill = color ?? c.primary;
     const white = Color(0xFFFFFFFF);
     final on = color == null ? c.onPrimary : white;
-    final radius = BorderRadius.circular(11);
+    final radius = BorderRadius.circular(MdRadius.lg);
     return Semantics(
       button: true,
       selected: selected,
@@ -37,11 +37,14 @@ class MdChip extends StatelessWidget {
           onTap: onTap,
           child: AnimatedContainer(
             duration: mdDuration(context, const Duration(milliseconds: 220)),
-            constraints: const BoxConstraints(minHeight: 42),
-            padding: const EdgeInsetsDirectional.symmetric(horizontal: 13),
+            constraints: const BoxConstraints(minHeight: 46),
+            padding: const EdgeInsetsDirectional.symmetric(horizontal: 15),
             decoration: BoxDecoration(
               color: selected ? fill : c.surface,
-              border: Border.all(color: selected ? fill : c.hairline),
+              border: Border.all(
+                color: selected ? fill : c.outline,
+                width: 1.5,
+              ),
               borderRadius: radius,
             ),
             child: Row(
@@ -49,11 +52,11 @@ class MdChip extends StatelessWidget {
               children: [
                 if (color != null) ...[
                   Container(
-                    width: 10,
-                    height: 10,
+                    width: 12,
+                    height: 12,
                     decoration: BoxDecoration(
                       color: selected ? white : color,
-                      borderRadius: BorderRadius.circular(3),
+                      borderRadius: BorderRadius.circular(4),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -61,9 +64,9 @@ class MdChip extends StatelessWidget {
                 Text(
                   label,
                   maxLines: 1,
-                  style: MdType.bodyS.copyWith(
+                  style: MdType.body.copyWith(
                     color: selected ? on : c.text,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ],

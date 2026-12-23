@@ -14,6 +14,7 @@ class MdColors extends ThemeExtension<MdColors> {
     required this.set,
     required this.accent,
     required this.onAccent,
+    this.under,
   });
 
   /// Builds colours from a generated set. Without [accent], the accent pair
@@ -37,6 +38,12 @@ class MdColors extends ThemeExtension<MdColors> {
   final MdColorSet set;
   final Color accent;
   final Color onAccent;
+
+  /// The page's own colours, kept while a solid band or card replaces them; null on the page itself.
+  final MdColors? under;
+
+  /// The colours of white paper, wherever it lies: the page's own, also on a band.
+  MdColors get paper => under ?? this;
 
   Color get bg => set.bg;
   Color get surface => set.surface;
@@ -80,8 +87,10 @@ class MdColors extends ThemeExtension<MdColors> {
 
   bool get isDark => bg.computeLuminance() < 0.2;
 
-  /// The solid and the tint of a section of the app.
+  /// A section as text or an icon on paper, and its tint. Its solid is [solid].
   (Color, Color) section(MdSection s) => switch (s) {
+    MdSection.home => (primaryText, primarySoft),
+    MdSection.people => (ink(s.color), tint(s.color)),
     MdSection.attendance => (attendance, attendanceSoft),
     MdSection.money => (money, moneySoft),
     MdSection.exam => (exam, examSoft),
@@ -90,26 +99,52 @@ class MdColors extends ThemeExtension<MdColors> {
     MdSection.info => (info, infoSoft),
   };
 
-  /// A tint of [solid] (a group or teacher colour) for a tile behind an icon.
-  Color tint(Color solid) =>
-      Color.alphaBlend(solid.withValues(alpha: isDark ? 0.28 : 0.11), surface);
+  /// A section's solid and what reads on it: its band, its tile and its block in the navigation. Ink is the dark page
+  /// itself, so in the dark theme it is a shade above it.
+  (Color, Color) solid(MdSection s) =>
+      s == MdSection.info && isDark ? (outline, text) : (s.color, s.on);
 
-  /// [solid] as text or an icon on [surface] or on its own [tint]: a shade
+  /// A tint of [hue] (a group or teacher colour) for what sits quietly on paper.
+  Color tint(Color hue) =>
+      Color.alphaBlend(hue.withValues(alpha: isDark ? 0.28 : 0.11), surface);
+
+  /// A stronger tint of [hue], for the bars beside the one in the solid colour.
+  Color tint2(Color hue) =>
+      Color.alphaBlend(hue.withValues(alpha: isDark ? 0.6 : 0.45), surface);
+
+  /// [hue] as text or an icon on [surface] or on its own [tint]: a shade
   /// darker in light mode, much lighter in dark mode, so it always reads.
-  Color ink(Color solid) => isDark
-      ? Color.lerp(solid, const Color(0xFFFFFFFF), 0.62)!
-      : Color.lerp(solid, const Color(0xFF000000), 0.12)!;
+  Color ink(Color hue) => isDark
+      ? Color.lerp(hue, const Color(0xFFFFFFFF), 0.62)!
+      : Color.lerp(hue, const Color(0xFF000000), 0.12)!;
 
-  /// These colours for content that sits on the solid [fill].
-  MdColors onSolid(Color fill, Color on) => copyWith(
-    set: set.copyWith(
-      surface: fill,
-      text: on,
-      textMuted: on,
-      hairline: on.withValues(alpha: 0.24),
-      outline: on.withValues(alpha: 0.4),
-    ),
-  );
+  /// These colours for content that sits on the solid [fill]: every word in [on] (no lighter shade reads on all of
+  /// them), and the main button turned round, paper with the band's colour on it.
+  MdColors onSolid(Color fill, Color on) {
+    Color over(double a) => Color.alphaBlend(on.withValues(alpha: a), fill);
+    final light = fill.computeLuminance() > 0.4;
+    return MdColors(
+      accent: accent,
+      onAccent: onAccent,
+      under: paper,
+      set: set.copyWith(
+        bg: fill,
+        surface: fill,
+        surfaceRaised: fill,
+        surfaceSunken: over(0.16),
+        text: on,
+        textMuted: on,
+        hairline: on.withValues(alpha: 0.26),
+        outline: on.withValues(alpha: 0.45),
+        primary: light ? MdPalette.ink : MdPalette.paper,
+        onPrimary: light ? MdPalette.paper : fill,
+        primaryText: on,
+        primarySoft: over(0.16),
+        idle: on.withValues(alpha: 0.45),
+        focus: on,
+      ),
+    );
+  }
 
   @override
   MdColors copyWith({MdColorSet? set, Color? accent, Color? onAccent}) =>
@@ -117,6 +152,7 @@ class MdColors extends ThemeExtension<MdColors> {
         set: set ?? this.set,
         accent: accent ?? this.accent,
         onAccent: onAccent ?? this.onAccent,
+        under: under,
       );
 
   @override
@@ -126,10 +162,7 @@ class MdColors extends ThemeExtension<MdColors> {
       set: MdColorSet.lerp(set, other.set, t),
       accent: Color.lerp(accent, other.accent, t)!,
       onAccent: Color.lerp(onAccent, other.onAccent, t)!,
+      under: t < 0.5 ? under : other.under,
     );
   }
 }
-
-/// The parts of the app. Each keeps one colour everywhere: on its icon, its tab
-/// and its charts. Never on a state, which is green, amber or red.
-enum MdSection { attendance, money, exam, homework, message, info }
