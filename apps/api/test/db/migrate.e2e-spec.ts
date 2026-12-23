@@ -198,6 +198,11 @@ describe('migrations', () => {
     expect((await db.owner.query('select name from students where id = $1', [id])).rows).toEqual([{ name: 'renamed' }]);
   });
 
+  it('one attendance mark finds a student\'s phones by index, not by reading every family phone (0040)', async () => {
+    const { rows } = await db.owner.query("select indexdef from pg_indexes where indexname = 'family_devices_access_code_idx'");
+    expect(rows[0]?.indexdef).toMatch(/ON public\.family_devices USING btree \(tenant_id, access_code_id\)/);
+  });
+
   it('mudarris_app table privileges match the allow-list exactly', async () => {
     const { rows } = await db.owner.query(
       `select c.relname, array(select p from unnest($1::text[]) p where has_table_privilege('mudarris_app', c.oid, p)) as privs
