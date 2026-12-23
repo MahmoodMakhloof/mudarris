@@ -77,6 +77,7 @@ export const AUDIT_ACTIONS = [
   'admin.months_granted',
   'admin.referral_resolved',
   'admin.payment_reconciled',
+  'admin.payment_recorded',
   // Phase 5 (platform admin; tenant null, actorType 'admin')
   'admin.login',
   'admin.login_failed',

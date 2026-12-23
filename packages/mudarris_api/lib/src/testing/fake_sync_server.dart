@@ -843,7 +843,7 @@ class FakeSyncServer {
 
   Map<String, dynamic> _defaultProfile() => {
     'id': tenantId,
-    'displayName': 'المدرّس',
+    'displayName': 'المدرس',
     'honorific': 'ustaz',
     'gender': 'male',
     'subjects': <String>[],

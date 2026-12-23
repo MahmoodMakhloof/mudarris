@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
+import 'package:mudarris_kit/mudarris_kit.dart';
 import 'package:mudarris_teacher/data/repos/groups_repository.dart';
 import 'package:mudarris_teacher/features/home/home_page.dart';
 
@@ -60,7 +61,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('owner sees the gold number, every tile and the groups', (
+  testWidgets('owner sees the month total, every tile and the groups', (
     tester,
   ) async {
     await pump(tester, 'owner', const []);
@@ -87,7 +88,7 @@ void main() {
       '/more/unpaid/conflicts',
       '/more/registrations',
       '/more/attendance',
-      '/more/attendance',
+      '/more/attendance?group=$_g1',
     ]);
   });
 
@@ -95,7 +96,7 @@ void main() {
     tester,
   ) async {
     await pump(tester, 'assistant', const ['view_groups', 'view_invoices']);
-    // No view_payments: no gold money number, no conflicts tile.
+    // No view_payments: no money total, no conflicts tile.
     expect(find.byKey(const Key('hero:collected')), findsNothing);
     expect(find.byKey(const Key('tile:conflicts')), findsNothing);
     expect(find.textContaining('ج.م'), findsNothing);
@@ -193,5 +194,58 @@ void main() {
   testWidgets('groups count uses the Arabic plural', (tester) async {
     await pump(tester, 'owner', const []);
     expect(find.text('مجموعة واحدة'), findsOneWidget);
+  });
+
+  testWidgets('the next class is the solid card, with when it starts', (
+    tester,
+  ) async {
+    await pump(tester, 'owner', const []);
+    expect(find.text('الحصة الجاية'), findsOneWidget);
+    expect(find.text('تسجيل الحضور'), findsOneWidget);
+    final hue = groupAccent(groups.entries.first.group.color, _g1).color;
+    expect(
+      find.byWidgetPredicate((w) => w is MdCard && w.fill == hue),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the month splits into paid, part paid and unpaid', (
+    tester,
+  ) async {
+    await pump(tester, 'owner', const []);
+    expect(find.text('مسدد جزئيًا (1)'), findsOneWidget);
+    expect(find.text('غير مسدد (0)'), findsOneWidget);
+  });
+
+  testWidgets('a payment landing says how much came in', (tester) async {
+    await pump(tester, 'owner', const []);
+    money.views = [invoiceView(_s1, '2026-12', collected: '200.00')];
+    money.notify();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('+80'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text('+80'), findsNothing);
+  });
+
+  testWidgets('shortcuts follow the permissions', (tester) async {
+    await pump(tester, 'owner', const []);
+    await tester.tap(find.byKey(const Key('quick:/more/attendance/scan')));
+    expect(opened.last, '/more/attendance/scan');
+    await pump(tester, 'assistant', const ['view_exams']);
+    expect(find.byKey(const Key('quick:/more/exams')), findsOneWidget);
+    expect(
+      find.byKey(const Key('quick:/more/attendance/scan')),
+      findsNothing,
+    );
+  });
+
+  test('startsInLabel uses the Arabic plural', () {
+    expect(startsInLabel(-5), 'شغّالة دلوقتي');
+    expect(startsInLabel(5), 'بعد 5 دقائق');
+    expect(startsInLabel(20), 'بعد 20 دقيقة');
+    expect(startsInLabel(60), 'بعد ساعة');
+    expect(startsInLabel(118), 'بعد ساعتين');
+    expect(startsInLabel(300), 'بعد 5 ساعات');
   });
 }

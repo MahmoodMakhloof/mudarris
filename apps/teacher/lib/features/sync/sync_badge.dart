@@ -3,7 +3,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../data/sync/sync_engine.dart';
 
-/// The app-bar sync indicator: a gold dot while sending, a brick dot when
+/// The app-bar sync indicator: a green dot while sending, a red dot when
 /// something needs attention (unacknowledged rejections, quarantined commands, a
 /// blocked queue, an app update), and the number of pending commands.
 class SyncBadge extends StatelessWidget {
@@ -33,9 +33,9 @@ class SyncBadge extends StatelessWidget {
             : attention
             ? const Key('sync-dot-brick')
             : s.sending
-            ? const Key('sync-dot-gold')
+            ? const Key('sync-dot-sending')
             : null;
-        final dotColor = attention ? c.warn : c.gold;
+        final dotColor = attention ? c.warn : c.primary;
         return Semantics(
           button: true,
           label: 'حالة المزامنة',

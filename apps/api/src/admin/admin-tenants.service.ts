@@ -2,6 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Kysely, sql } from 'kysely';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service';
+import { BILLING_STORE, type BillingStore } from '../billing/billing.store';
+import { SubscriptionService } from '../billing/subscription.service';
 import { apiError } from '../common/api-error';
 import { UUID_RE } from '../common/uuid';
 import { parseBody } from '../common/validate';
@@ -109,6 +111,8 @@ export class AdminTenantsService {
   constructor(
     @Inject(KYSELY) private readonly db: Kysely<DB>,
     private readonly audit: AuditService,
+    @Inject(BILLING_STORE) private readonly store: BillingStore,
+    private readonly subs: SubscriptionService,
   ) {}
 
   async stats() {
@@ -183,12 +187,17 @@ export class AdminTenantsService {
     });
     const page = rows.slice(0, limit);
     const last = page[page.length - 1];
+    // Platform admins are few and global: name the one who acted, so the log reads as a person and not a uuid.
+    const adminIds = [...new Set(page.filter((r) => r.actor_type === 'admin' && r.actor_id).map((r) => r.actor_id!))];
+    const admins = adminIds.length ? await this.db.selectFrom('platform_admins').select(['id', 'email']).where('id', 'in', adminIds).execute() : [];
+    const adminEmail = new Map(admins.map((a) => [a.id, a.email]));
     return {
       items: page.map((r) => ({
         id: r.id,
         createdAt: iso(r.at as Date),
         actorType: r.actor_type,
         actorId: r.actor_id,
+        actorEmail: (r.actor_type === 'admin' && r.actor_id && adminEmail.get(r.actor_id)) || null,
         action: r.action,
         entity: r.entity,
         entityId: r.entity_id,
@@ -199,17 +208,27 @@ export class AdminTenantsService {
   }
 
   /**
-   * Suspend (read-only, data kept; in Phase 5 it closes registration and the public form) or restore.
-   * `tenants` is a global table outside the change feed, so this is a plain update (no SyncWriter); it runs in
-   * withTenant(id) so the audit row is written under the tenant's RLS context in the same transaction.
+   * Suspend (read-only, data kept; closes registration and the public form) or lift a suspension.
+   *
+   * Goes through SubscriptionService, the single writer of `tenants.status`, the subscription row and the synced
+   * billing summary. A plain `tenants.status` update left the three out of step, and lifting a suspension made
+   * every tenant `active` whatever its subscription was. `status: 'active'` therefore means "lift the
+   * suspension": the tenant goes back to `active` while paid time remains, to `trial` while the trial runs, and
+   * otherwise into a fresh `past_due` grace period. The response carries the status it ended up in.
+   * The audit row is written in the same transaction (store.forTenant: platform bypass plus the tenant context).
    */
   async setStatus(adminId: string, id: string, body: unknown) {
     const b = parseBody(statusBodySchema, body);
-    return withTenant(this.db, id, async (trx) => {
-      const cur = await trx.selectFrom('tenants').select('status').where('id', '=', id).forUpdate().executeTakeFirst();
-      if (!cur) throw notFound();
-      if (cur.status === b.status) throw apiError(409, 'no_change', `Tenant is already ${b.status}`);
-      await trx.updateTable('tenants').set({ status: b.status }).where('id', '=', id).execute();
+    await this.assertTenant(id);
+    return this.store.forTenant(id, async (trx) => {
+      const before = await this.subs.getForTenant(trx, id);
+      const suspend = b.status === 'suspended';
+      if (suspend ? before.status === 'suspended' : before.status !== 'suspended') {
+        throw apiError(409, 'no_change', suspend ? 'Tenant is already suspended' : 'Tenant is not suspended');
+      }
+      const after = suspend ? await this.subs.suspend(trx, id, 'admin') : await this.subs.restore(trx, id);
+      // A cancelled subscription is not suspended on top (SubscriptionService.suspend leaves it alone).
+      if (after.status === before.status) throw apiError(409, 'no_change', `Tenant stays ${after.status}`);
       await this.audit.record(trx, {
         tenantId: id,
         actorType: 'admin',
@@ -217,9 +236,9 @@ export class AdminTenantsService {
         action: 'admin.tenant_status_changed',
         entity: 'tenant',
         entityId: id,
-        data: { before: cur.status, after: b.status, reason: b.reason },
+        data: { before: before.status, after: after.status, reason: b.reason },
       });
-      return { id, status: b.status };
+      return { id, status: after.status };
     });
   }
 

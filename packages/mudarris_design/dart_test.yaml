@@ -1,5 +1,5 @@
-# Golden tests are rendered on macOS and compared locally only; CI runs
+# Golden tests are rendered on Linux and compared locally only; CI runs
 # `flutter test --exclude-tags golden` (preflight C3).
 tags:
   golden:
-    description: Pixel goldens rendered on macOS. Run locally; excluded in CI.
+    description: Pixel goldens rendered on Linux. Run locally; excluded in CI.

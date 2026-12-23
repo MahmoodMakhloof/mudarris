@@ -44,7 +44,28 @@ describe('TeacherPageView', () => {
     expect(container.textContent).toContain('فيزياء');
     expect(container.querySelector('a[href="/mr-sami/register"]')?.textContent).toContain('سجّل دلوقتي');
     expect(container.querySelector('a[href="/"]')).not.toBeNull();
-    expect(container.textContent).toContain('صفحة على مدرّس');
+    expect(container.textContent).toContain('صفحة على مدرِس');
+  });
+
+  it('the registration card speaks of a woman teacher in the feminine', () => {
+    const man = render(<TeacherPageView page={pageFixture()} />);
+    expect(man.container.textContent).toContain('املا الاستمارة وهيتواصل معاك يأكد المجموعة والميعاد.');
+    cleanup();
+    const woman = render(<TeacherPageView page={pageFixture({ honorific: 'miss', gender: 'female' })} />);
+    expect(woman.container.textContent).toContain('املا الاستمارة وهتتواصل معاك تأكد المجموعة والميعاد.');
+    expect(woman.container.textContent).not.toContain('هيتواصل');
+  });
+
+  it('the line above the name is «مدرس» for a man and «مدرسة» for a woman, in the page and in its JSON-LD', () => {
+    const line = (page: Parameters<typeof TeacherPageView>[0]['page']) => {
+      const { container } = render(<TeacherPageView page={page} />);
+      const text = container.querySelector('h1')?.previousElementSibling?.textContent;
+      cleanup();
+      return text;
+    };
+    expect(line(pageFixture())).toBe('مدرس فيزياء');
+    expect(line(pageFixture({ honorific: 'ustaza', gender: 'female' }))).toBe('مدرسة فيزياء');
+    expect(teacherJsonLd(pageFixture({ honorific: 'ustaza', gender: 'female' }), 'https://mudarris.online')).toMatchObject({ name: 'أستاذة سامي', jobTitle: 'مدرسة فيزياء' });
   });
 
   it('with registrationOpen:false there is no register link', () => {
@@ -88,8 +109,8 @@ describe('TeacherPageView', () => {
   });
 
   it('an accent sets data-accent on <main>', () => {
-    const { container } = render(<TeacherPageView page={pageFixture({ accent: 'ruby' })} />);
-    expect(container.querySelector('main')?.getAttribute('data-accent')).toBe('ruby');
+    const { container } = render(<TeacherPageView page={pageFixture({ accent: 'pink' })} />);
+    expect(container.querySelector('main')?.getAttribute('data-accent')).toBe('pink');
   });
 
   it('logo image, or a monogram fallback', () => {

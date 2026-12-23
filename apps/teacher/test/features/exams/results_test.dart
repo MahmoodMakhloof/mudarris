@@ -108,7 +108,7 @@ void main() {
       final first = tester.getTopLeft(find.text('أحمد علي')).dy;
       final second = tester.getTopLeft(find.text('منى سعيد')).dy;
       expect(first, lessThan(second));
-      expect(find.textContaining('9.00 / 10.00'), findsOneWidget);
+      expect(find.textContaining('9.00/10.00'), findsOneWidget);
       expect(find.textContaining('الترتيب 1'), findsOneWidget);
       expect(find.text('قيد المزامنة'), findsOneWidget);
     });
@@ -250,7 +250,7 @@ void main() {
     testWidgets('shows the totals', (tester) async {
       await pumpDetail(tester);
       expect(find.text('أحمد علي'), findsOneWidget);
-      expect(find.text('9.00 / 10.00'), findsOneWidget);
+      expect(find.text('9.00/10.00'), findsOneWidget);
       expect(find.text('90.00%'), findsNothing);
       expect(find.text('80.00%'), findsOneWidget);
     });
@@ -421,7 +421,7 @@ void main() {
       await tester.tap(find.text('الامتحانات'));
       await tester.pumpAndSettle();
       expect(find.text('امتحان الشهر'), findsOneWidget);
-      expect(find.textContaining('9.00 / 10.00'), findsOneWidget);
+      expect(find.textContaining('9.00/10.00'), findsOneWidget);
     });
 
     testWidgets('no results is an empty state', (tester) async {
@@ -761,13 +761,13 @@ void _followUps() {
       expect(resultSummaryLine(row(eff: '7.50')), '7.50');
       expect(
         resultSummaryLine(row(total: '10.00', eff: '7.50', pct: '75.00')),
-        '7.50 / 10.00 · 75.00%',
+        '7.50/10.00 · 75.00%',
       );
       expect(
         resultSummaryLine(
           row(source: 'online', total: '10.00', eff: '0.00', pct: '0.00'),
         ),
-        '0.00 / 10.00 · 0.00%',
+        '0.00/10.00 · 0.00%',
       );
     });
   });

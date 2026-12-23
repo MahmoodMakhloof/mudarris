@@ -87,3 +87,11 @@ String longDate(String iso) {
   final p = _parse(iso);
   return p == null ? iso : '${weekdayOf(iso)} ${fullDate(iso)}';
 }
+
+/// `16:00` -> `4:00 م` (Western digits).
+String time12(String hhmm) {
+  final p = hhmm.split(':');
+  final h = int.tryParse(p.first);
+  if (h == null || p.length < 2) return hhmm;
+  return '${h % 12 == 0 ? 12 : h % 12}:${p[1]} ${h < 12 ? 'ص' : 'م'}';
+}

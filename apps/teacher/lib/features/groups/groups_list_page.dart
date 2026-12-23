@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
+import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/permission_gate.dart';
 import '../../core/egypt_defaults.dart';
 import '../../data/repos/groups_repository.dart';
 import 'group_labels.dart';
+import 'week_timetable.dart';
 
 /// The Groups tab: the list needs `view_groups`; adding and editing need
 /// `edit_groups` (fails closed).
@@ -46,6 +48,7 @@ class GroupsListPage extends StatelessWidget {
             if (list.isEmpty) {
               return Center(
                 child: MdEmptyState(
+                  icon: Icons.layers_outlined,
                   title: 'لا توجد مجموعات بعد',
                   body: canEdit ? 'أضف أول مجموعة لتبدأ.' : null,
                   action: canEdit
@@ -60,23 +63,32 @@ class GroupsListPage extends StatelessWidget {
             return ListView(
               padding: const EdgeInsetsDirectional.fromSTEB(
                 MdSpace.s4,
-                MdSpace.s4,
+                MdSpace.s1,
                 MdSpace.s4,
                 MdSpace.s16 * 2,
               ),
               children: [
-                for (final e in list)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(
-                      bottom: MdSpace.s2,
-                    ),
-                    child: GroupTile(
-                      entry: e,
-                      onTap: canEdit && e.group.status == GroupStatus.active
-                          ? () => context.push('/groups/${e.group.id}')
-                          : null,
-                    ),
-                  ),
+                WeekTimetable(
+                  groups: [
+                    for (final e in list)
+                      if (e.group.status == GroupStatus.active) e.group,
+                  ],
+                  onOpen: canEdit
+                      ? (g) => context.push('/groups/${g.id}')
+                      : null,
+                ),
+                const SizedBox(height: MdSpace.s3),
+                MdListGroup(
+                  children: [
+                    for (final e in list)
+                      GroupTile(
+                        entry: e,
+                        onTap: canEdit && e.group.status == GroupStatus.active
+                            ? () => context.push('/groups/${e.group.id}')
+                            : null,
+                      ),
+                  ],
+                ),
               ],
             );
           },
@@ -97,7 +109,8 @@ class GroupsListPage extends StatelessWidget {
   }
 }
 
-/// One group row: colour dot, name, grade, schedule, price and state pills.
+/// One group row: its grade on a tile in its colour, name, schedule, price and
+/// state pills.
 class GroupTile extends StatelessWidget {
   const GroupTile({super.key, required this.entry, this.onTap});
 
@@ -108,33 +121,37 @@ class GroupTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final g = entry.group;
     final c = MdColors.of(context);
-    final dot = hexToColor(g.color) ?? c.hairline;
+    final hue = groupAccent(g.color, g.id);
+    final archived = g.status == GroupStatus.archived;
     final price = g.billingMode == BillingMode.perSession
         ? g.pricePerSession
         : g.pricePerMonth;
     final unit = g.billingMode == BillingMode.perSession ? 'للحصة' : 'شهريًا';
     final parts = [
-      EgyptDefaults.grades[g.gradeYear] ?? g.gradeYear,
       if (g.schedule.isNotEmpty) scheduleSummary(g.schedule),
       if (price != null)
         '${price.display()} ${EgyptDefaults.currencyLabel} $unit',
     ];
+    final pills = [
+      if (g.isOnline) const MdPill(label: 'أونلاين', tone: MdPillTone.info),
+      if (archived) const MdPill(label: 'مؤرشفة'),
+      if (entry.pending)
+        const MdPill(label: 'قيد المزامنة', tone: MdPillTone.caution),
+    ];
     return MdListRow(
       title: g.name,
-      subtitle: parts.join(' · '),
-      leading: DecoratedBox(
-        decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
-        child: const SizedBox.square(dimension: 14),
+      subtitle: parts.isEmpty
+          ? EgyptDefaults.grades[g.gradeYear] ?? g.gradeYear
+          : parts.join('، '),
+      leading: MdColorTile(
+        EgyptDefaults.gradeShort(g.gradeYear),
+        color: archived ? c.idle : hue.color,
+        on: archived ? c.text : hue.on,
+        width: 46,
       ),
-      trailing: Wrap(
-        spacing: MdSpace.s1,
-        children: [
-          if (g.isOnline) const MdPill(label: 'أونلاين'),
-          if (g.status == GroupStatus.archived) const MdPill(label: 'مؤرشفة'),
-          if (entry.pending)
-            const MdPill(label: 'قيد المزامنة', tone: MdPillTone.gold),
-        ],
-      ),
+      trailing: pills.isEmpty
+          ? null
+          : Wrap(spacing: MdSpace.s1, children: pills),
       onTap: onTap,
     );
   }

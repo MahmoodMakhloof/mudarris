@@ -151,7 +151,7 @@ class _StaffAlertsPageState extends State<StaffAlertsPage> {
                     : Icon(
                         Icons.notifications_active,
                         key: Key('unseen:${a.id}'),
-                        color: c.gold,
+                        color: c.primary,
                       ),
                 onTap: () {
                   final route = alertRoute(a, can: can);

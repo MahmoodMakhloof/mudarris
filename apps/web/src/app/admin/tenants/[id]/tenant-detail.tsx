@@ -8,7 +8,10 @@ import { Dialog } from '@/components/ui/Dialog';
 import { Pill } from '@/components/ui/Pill';
 import { adminFetch } from '@/lib/admin-session';
 import { ApiError } from '@/lib/api';
+import { actionAr } from '../../audit-labels';
 import { STATUS_LABEL, STATUS_TONE, dateAr, dateTimeAr, memberStatusAr, relativeAr, roleAr, type TenantStatus } from '../../format';
+import { REASON_MAX, REASON_MIN } from '../../ui';
+import { TenantBilling } from './tenant-billing';
 
 type Detail = {
   id: string;
@@ -26,12 +29,10 @@ type Detail = {
   pendingRegistrations: number;
   staff: { email: string; role: string; status: string }[];
 };
-type AuditItem = { id: string; createdAt: string; actorType: string; actorId: string | null; action: string; entity: string | null; entityId: string | null; data: unknown };
+type AuditItem = { id: string; createdAt: string; actorType: string; actorId: string | null; actorEmail?: string | null; action: string; entity: string | null; entityId: string | null; data: unknown };
 type AuditPage = { items: AuditItem[]; nextBefore: string | null };
 
 const ACTOR: Record<string, string> = { staff: 'مساعد/معلّم', family: 'ولي أمر', system: 'النظام', admin: 'الإدارة' };
-export const REASON_MIN = 3;
-export const REASON_MAX = 500;
 
 function Stat({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -44,13 +45,25 @@ function Stat({ label, children }: { label: string; children: React.ReactNode })
 
 function AuditRow({ item }: { item: AuditItem }) {
   const [open, setOpen] = useState(false);
+  const label = actionAr(item.action);
   return (
     <li className="flex flex-col gap-2 border-b border-hairline py-3 last:border-0">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px]">
-        <span className="font-semibold" dir="ltr">
-          {item.action}
-        </span>
-        <span className="text-text-muted">{ACTOR[item.actorType] ?? item.actorType}</span>
+        {label ? (
+          <span className="font-semibold">{label}</span>
+        ) : (
+          <span className="font-semibold" dir="ltr">
+            {item.action}
+          </span>
+        )}
+        {/* An admin is named; the shared API token has no name, so it stays «الإدارة». */}
+        {item.actorEmail ? (
+          <span className="text-text-muted" dir="ltr">
+            {item.actorEmail}
+          </span>
+        ) : (
+          <span className="text-text-muted">{ACTOR[item.actorType] ?? item.actorType}</span>
+        )}
         <time dateTime={item.createdAt} className="text-text-muted">
           {dateTimeAr(item.createdAt)}
         </time>
@@ -130,15 +143,18 @@ export function TenantDetail({ id }: { id: string }) {
     setBusy(true);
     setFormError(null);
     try {
-      await adminFetch(`/admin/tenants/${id}/status`, { method: 'POST', body: JSON.stringify({ status: target, reason: trimmed }) });
-      setT({ ...t, status: target });
+      // Lifting a suspension does not always mean "active": the API answers with the status the subscription
+      // puts the teacher back in (active, trial, or a fresh past-due grace period).
+      const r = await adminFetch<{ status?: TenantStatus }>(`/admin/tenants/${id}/status`, { method: 'POST', body: JSON.stringify({ status: target, reason: trimmed }) });
+      setT({ ...t, status: r.status ?? target });
       setDialog(false);
       setReason('');
       void loadAudit(null);
     } catch (e) {
       if (e instanceof ApiError && e.code === 'no_change') {
         setFormError('الحالة دي متسجّلة بالفعل');
-        setT({ ...t, status: target });
+        // Someone else changed it first: show what is stored now.
+        adminFetch<Detail>(`/admin/tenants/${id}`).then(setT, () => {});
       } else if (e instanceof ApiError && e.status === 400) setFormError('السبب لازم يكون من 3 لـ 500 حرف');
       else if (!(e instanceof ApiError && e.status === 401)) setFormError('حصلت مشكلة، جرّب تاني');
     } finally {
@@ -154,20 +170,23 @@ export function TenantDetail({ id }: { id: string }) {
       <Card className="flex flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="font-display text-[24px] font-bold">{t.displayName}</h1>
+            <h1 className="text-[24px] font-bold">{t.displayName}</h1>
             <Pill tone={STATUS_TONE[t.status]} data-testid="status-pill">
               {STATUS_LABEL[t.status]}
             </Pill>
           </div>
-          <Button
-            kind={target === 'suspended' ? 'danger' : 'primary'}
-            onClick={() => {
-              setFormError(null);
-              setDialog(true);
-            }}
-          >
-            {target === 'suspended' ? 'إيقاف' : 'تفعيل'}
-          </Button>
+          {/* A cancelled subscription is already closed: there is nothing to suspend. */}
+          {t.status !== 'cancelled' && (
+            <Button
+              kind={target === 'suspended' ? 'danger' : 'primary'}
+              onClick={() => {
+                setFormError(null);
+                setDialog(true);
+              }}
+            >
+              {target === 'suspended' ? 'إيقاف' : 'رفع الإيقاف'}
+            </Button>
+          )}
         </div>
         <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">
           <Stat label="الرابط"><span dir="ltr">{t.slug ?? '—'}</span></Stat>
@@ -183,8 +202,17 @@ export function TenantDetail({ id }: { id: string }) {
         </dl>
       </Card>
 
+      <TenantBilling
+        id={id}
+        status={t.status}
+        onChanged={(status) => {
+          setT({ ...t, status });
+          void loadAudit(null);
+        }}
+      />
+
       <Card className="flex flex-col gap-3">
-        <h2 className="font-display text-[20px] font-bold">الفريق</h2>
+        <h2 className="text-[20px] font-bold">الفريق</h2>
         <ul className="flex flex-col">
           {t.staff.map((s) => (
             <li key={s.email} className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline py-2 text-[14px] last:border-0">
@@ -198,7 +226,7 @@ export function TenantDetail({ id }: { id: string }) {
       </Card>
 
       <Card className="flex flex-col gap-3">
-        <h2 className="font-display text-[20px] font-bold">سجل النشاط</h2>
+        <h2 className="text-[20px] font-bold">سجل النشاط</h2>
         {audit.length === 0 && !auditBusy && !auditError && <p className="text-text-muted">مفيش نشاط لسه</p>}
         <ul>
           {audit.map((a) => (
@@ -220,11 +248,11 @@ export function TenantDetail({ id }: { id: string }) {
       <Dialog
         open={dialog}
         onClose={closeDialog}
-        title={target === 'suspended' ? 'إيقاف المعلّم' : 'تفعيل المعلّم'}
+        title={target === 'suspended' ? 'إيقاف المعلّم' : 'رفع الإيقاف'}
         actions={
           <>
             <Button kind={target === 'suspended' ? 'danger' : 'primary'} loading={busy} disabled={!valid} onClick={() => void submit()}>
-              {target === 'suspended' ? 'أوقف' : 'فعّل'}
+              {target === 'suspended' ? 'أوقف' : 'ارفع الإيقاف'}
             </Button>
             <Button kind="ghost" onClick={closeDialog}>
               إلغاء
@@ -233,7 +261,7 @@ export function TenantDetail({ id }: { id: string }) {
         }
       >
         <div className="flex flex-col gap-3">
-          {target === 'active' && <p>التفعيل بيرجّع الحالة «نشط» دايماً، حتى لو كان المعلّم تجريبي أو متأخر في الدفع قبل الإيقاف.</p>}
+          {target === 'active' && <p>الحساب بيرجع لحالة اشتراكه: نشط لو لسه في مدة مدفوعة، أو تجريبي لو التجربة لسه شغالة، أو متأخر في الدفع.</p>}
           <label htmlFor="status-reason" className="text-[13px] font-semibold text-text">
             السبب (من 3 لـ 500 حرف)
           </label>

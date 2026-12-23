@@ -86,15 +86,13 @@ void main() {
   });
 
   group('B-I3: one helper each', () {
-    testWidgets('home latest exam percent uses the shared tone and format', (
+    testWidgets('home latest exam percent uses the shared format', (
       t,
     ) async {
       await t.pumpWidget(_host(LatestExamCard(_exam(percent: 85))));
-      expect(_hasPill(t, '85%', MdPillTone.ok), isTrue);
+      expect(find.text('85%'), findsOneWidget);
       await t.pumpWidget(_host(LatestExamCard(_exam(percent: 72.5))));
-      expect(_hasPill(t, '72.5%', MdPillTone.gold), isTrue);
-      await t.pumpWidget(_host(LatestExamCard(_exam(percent: 40))));
-      expect(_hasPill(t, '40%', MdPillTone.warn), isTrue);
+      expect(find.text('72.5%'), findsOneWidget);
     });
 
     testWidgets('the home money card uses the shared invoicePill', (t) async {

@@ -131,11 +131,11 @@ void main() {
       await open(tester);
       await tester.tap(find.byKey(const Key('nextDay')));
       await tester.pumpAndSettle();
-      expect(find.text('2026-12-05'), findsOneWidget);
+      expect(find.byKey(const Key('date:2026-12-05')), findsOneWidget);
       await tester.tap(find.byKey(const Key('nextDay')));
       await tester.pumpAndSettle();
       expect(find.text('لا يمكن التسجيل لتاريخ بعد الغد'), findsOneWidget);
-      expect(find.text('2026-12-05'), findsOneWidget);
+      expect(find.byKey(const Key('date:2026-12-05')), findsOneWidget);
       expect(hw.marked, isEmpty);
     });
 
@@ -185,7 +185,7 @@ void main() {
       await tester.tap(find.byKey(const Key('mark:$_s1:done')));
       await tester.pumpAndSettle();
       expect(hw.marked.single.$3, '2026-12-05');
-      expect(find.text('2026-12-05'), findsOneWidget);
+      expect(find.byKey(const Key('date:2026-12-05')), findsOneWidget);
     });
 
     testWidgets('a past midnight makes the old tomorrow+1 refusal move too', (
@@ -291,7 +291,7 @@ void main() {
         app(Builder(builder: (c) => homeworkTab.builder(c, ctx(a)))),
       );
       await tester.pumpAndSettle();
-      expect(find.text('2026-12-02'), findsOneWidget);
+      expect(find.text('الأربعاء 2 ديسمبر'), findsOneWidget);
       expect(find.byKey(const Key('count:not_done')), findsOneWidget);
       await tester.tap(find.byKey(const Key('today:late')));
       await tester.pumpAndSettle();

@@ -1,12 +1,13 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { AuthTitle, FormAlert, MSG, generalMessage, isRateLimited } from '@/components/auth/AuthUi';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
 import { ApiError } from '@/lib/api';
 import { adminLogin } from '@/lib/admin-session';
+import { useAdoptPrefilled } from '@/lib/use-adopt-prefilled';
 
 /** One message for every login failure: never reveal which of password / code was wrong. */
 export const ADMIN_LOGIN_FAILED = 'بيانات الدخول غلط';
@@ -18,6 +19,12 @@ export function AdminLoginForm({ next }: { next: string }) {
   const [totp, setTotp] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  useAdoptPrefilled(form, (now) => {
+    setEmail(now.text('email'));
+    setPassword(now.text('password'));
+    setTotp(now.text('totp').replace(/\D/g, ''));
+  });
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -36,7 +43,7 @@ export function AdminLoginForm({ next }: { next: string }) {
   }
 
   return (
-    <form noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
+    <form ref={form} method="post" noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
       <AuthTitle>دخول الإدارة</AuthTitle>
       {error && <FormAlert>{error}</FormAlert>}
       <Field label="الإيميل" name="email" type="email" autoComplete="username" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} />

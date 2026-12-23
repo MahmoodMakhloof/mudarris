@@ -1,5 +1,3 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" role="img" aria-label="مدرّس">
-<!-- v0: engineering master, designer may refine -->
-<defs><radialGradient id="mdr-onyx" cx="0.3" cy="0.2" r="1"><stop offset="0" stop-color="#26262A"/><stop offset="1" stop-color="#0A0A0B"/></radialGradient></defs>
-<rect x="0" y="0" width="108" height="108" fill="url(#mdr-onyx)"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" role="img" aria-label="مدرِس">
+<rect x="0" y="0" width="108" height="108" fill="#0B7A5C"/>
 </svg>

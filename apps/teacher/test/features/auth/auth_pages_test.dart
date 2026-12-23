@@ -285,5 +285,16 @@ void main() {
         'https://mudarris.online/privacy',
       ]);
     });
+
+    testWidgets('the empty teacher name field says the title is not part of it', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_app(cubit, const SignupPage()));
+      await tester.pump();
+      expect(find.text('الاسم فقط، بدون لقب'), findsOneWidget);
+    });
   });
 }

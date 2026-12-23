@@ -10,7 +10,7 @@ export const privacy: LegalDocContent = {
   title: 'سياسة الخصوصية',
   draft: true,
   updated: '2026-12-02',
-  intro: 'الصفحة دي بتشرح إزاي مدرّس بيتعامل مع بياناتك وبيانات طلابك.',
+  intro: 'الصفحة دي بتشرح إزاي مدرِس بيتعامل مع بياناتك وبيانات طلابك.',
   sections: [
     {
       title: 'البيانات اللي بنجمعها',
@@ -38,7 +38,7 @@ export const terms: LegalDocContent = {
   title: 'شروط الاستخدام',
   draft: true,
   updated: '2026-12-02',
-  intro: 'باستخدامك لمدرّس انت موافق على الشروط دي.',
+  intro: 'باستخدامك لمدرِس انت موافق على الشروط دي.',
   sections: [
     {
       title: 'الحساب',

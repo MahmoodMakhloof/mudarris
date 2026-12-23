@@ -39,7 +39,7 @@ class Boot {
   final KeyEntry studentEntry;
 }
 
-/// One child «عمر أحمد» with a parent entry (teacher A, sapphire) and a
+/// One child «عمر أحمد» with a parent entry (teacher A, blue) and a
 /// student entry (teacher B, ruby).
 Future<Boot> boot(WidgetTester tester, {bool studentOnly = false}) async {
   final fake = FakeFamilyApi();
@@ -48,7 +48,7 @@ Future<Boot> boot(WidgetTester tester, {bool studentOnly = false}) async {
     studentName: 'عمر أحمد',
     tenantId: 'tA',
     tenantName: 'أ. سامي',
-    bodies: {'/family/teacher': teacherBody('tA', 'أ. سامي', 'sapphire')},
+    bodies: {'/family/teacher': teacherBody('tA', 'أ. سامي', 'blue')},
   );
   final studentCode = fake.issueCode(
     FamilyScope.student,
@@ -88,6 +88,8 @@ Future<void> settle(WidgetTester t) async {
     );
     await t.pump(const Duration(milliseconds: 100));
   }
+  // The teacher's colour has cross-faded in.
+  await t.pump(const Duration(milliseconds: 500));
 }
 
 MdColors colorsIn(WidgetTester t) =>
@@ -111,7 +113,19 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(colorsIn(t).accent, const Color(0xFF2B4C8C)); // teacher A sapphire
+    expect(colorsIn(t).accent, const Color(0xFF255FCF)); // teacher A: blue
+  });
+
+  testWidgets('a chip per teacher switches in one tap', (t) async {
+    final b = await boot(t);
+    await t.pumpWidget(FamilyApp(router: b.router));
+    b.router.go('/child/${b.groupId}');
+    await settle(t);
+    expect(find.byType(MdChip), findsNWidgets(2));
+    await t.tap(find.byKey(Key('teacher-chip-${b.studentEntry.entryId}')));
+    await settle(t);
+    expect(colorsIn(t).accent, MdAccent.pink.color);
+    expect(find.text(tabAccounts), findsNothing);
   });
 
   testWidgets('a student entry shows no الحسابات, never asks for money, '
@@ -132,9 +146,9 @@ void main() {
     expect(find.text(tabAccounts), findsNothing);
     expect(find.text(tabExamNow), findsOneWidget);
     expect(colorsIn(t).accent, isNot(before));
-    expect(colorsIn(t).accent, MdAccent.ruby.color);
-    // The platform gold never follows the teacher: Phase 0's constant.
-    expect(colorsIn(t).gold, const Color(0xFFC9A45C));
+    expect(colorsIn(t).accent, MdAccent.pink.color);
+    // The brand green never follows the teacher.
+    expect(colorsIn(t).primary, mdLight.primary);
     expect(
       b.fake.requests.where((r) => r.path.startsWith('/family/money')),
       isEmpty,
@@ -146,7 +160,7 @@ void main() {
     await t.tap(find.byKey(Key('entry-chip-${b.parentEntry.entryId}')));
     await settle(t);
     expect(find.text(tabAccounts), findsOneWidget);
-    expect(colorsIn(t).accent, const Color(0xFF2B4C8C));
+    expect(colorsIn(t).accent, const Color(0xFF255FCF));
   });
 
   testWidgets('a student-only child never requests money', (t) async {

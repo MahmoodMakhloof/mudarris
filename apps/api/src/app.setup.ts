@@ -13,6 +13,15 @@ export function applyProxySettings(app: INestApplication, env: Pick<Env, 'TRUST_
   }
 }
 
+/**
+ * Express adds its own weak ETag (`W/"…"`) to every JSON body by default. The API's only ETags are the explicit
+ * family ones (FamilyEtagInterceptor, docs/FAMILY_API.md "Caching"): a `no-store` response such as
+ * GET /family/exam-lan/credentials, and every PUT/POST/DELETE, must carry none.
+ */
+export function applyHttpDefaults(app: INestApplication): void {
+  (app.getHttpAdapter().getInstance() as { set(k: string, v: unknown): void }).set('etag', false);
+}
+
 /** POST /sync/commands carries up to 100 commands; everything else keeps the default 100 KB JSON limit (but see /profile/media). */
 export const SYNC_COMMANDS_BODY_LIMIT = '512kb';
 

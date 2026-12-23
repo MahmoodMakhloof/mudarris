@@ -1,6 +1,6 @@
 {
   "@@locale": "ar",
-  "appTitle": "مدرّس",
+  "appTitle": "مدرِس",
   "@appTitle": {
     "description": "App name shown in the task switcher and the title bar."
   },
@@ -12,7 +12,7 @@
   "@authLoginTitle": {
     "description": "Login screen title."
   },
-  "authLoginSubtitle": "أهلاً بك في مدرّس",
+  "authLoginSubtitle": "أهلاً بك في مدرِس",
   "@authLoginSubtitle": {
     "description": "Login screen subtitle."
   },
@@ -60,9 +60,13 @@
   "@authDisplayName": {
     "description": "Signup: the user's own name."
   },
-  "authTeacherName": "اسم المدرّس كما يظهر لأولياء الأمور",
+  "authTeacherName": "اسم المدرس كما يظهر لأولياء الأمور",
   "@authTeacherName": {
     "description": "Signup: the teacher name shown to families."
+  },
+  "authTeacherNameHint": "الاسم فقط، بدون لقب",
+  "@authTeacherNameHint": {
+    "description": "Signup: placeholder of the teacher name field (the title is chosen separately)."
   },
   "authAcceptTerms": "موافق على الشروط والأحكام وسياسة الخصوصية",
   "@authAcceptTerms": {

@@ -1,11 +1,14 @@
+import type { IconName } from '@/components/marketing/Icons';
+import type { Accent } from './home';
+
 // Download page copy. The build files themselves come from /downloads/manifest.json at runtime.
 
 export const download = {
-  title: 'حمّل تطبيقات مدرّس',
+  title: 'حمّل تطبيقات مدرِس',
   lead: 'تطبيق للمدرس ومساعدينه، وتطبيق للأسرة يتابع منه ولي الأمر والطالب.',
   apps: {
-    teacher: { name: 'تطبيق المدرس', body: 'للمدرس والمساعدين: الطلاب والحضور والتحصيل والامتحانات، شغال من غير نت.' },
-    family: { name: 'تطبيق الأسرة', body: 'لولي الأمر والطالب: امسح كود الكارت وتابع الحضور والدرجات والفواتير.' },
+    teacher: { icon: 'phone' as IconName, accent: 'green' as Accent, name: 'تطبيق المدرس', body: 'للمدرس والمساعدين: الطلاب والحضور والتحصيل والامتحانات، شغال من غير نت.' },
+    family: { icon: 'family' as IconName, accent: 'pink' as Accent, name: 'تطبيق الأسرة', body: 'لولي الأمر والطالب: امسح كود الكارت وتابع الحضور والدرجات والفواتير.' },
   },
   button: 'تحميل',
   soon: 'قريباً',

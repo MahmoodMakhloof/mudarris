@@ -1,48 +1,37 @@
-// Pure SVG string helpers (no I/O, no WASM, no clipping): part of the root entry.
+// Pure SVG string helpers (no I/O): part of the root entry.
 
-import { ARIA_LABEL, DESIGNER_NOTE, ICON_COLORS } from './palette';
+import { ARIA_LABEL } from './palette';
 
 export const fmt = (n: number): string => {
   const r = Math.round(n * 100) / 100;
   return Object.is(r, -0) ? '0' : String(r);
 };
 
-/** A rounded rectangle as an absolute path (arcs for the corners). */
-export function roundedRectPath(x: number, y: number, w: number, h: number, r: number): string {
-  const [x0, y0, x1, y1] = [x, y, x + w, y + h];
-  const a = `A${fmt(r)} ${fmt(r)} 0 0 1`;
-  return [
-    `M${fmt(x0 + r)} ${fmt(y0)}`,
-    `L${fmt(x1 - r)} ${fmt(y0)}`,
-    `${a} ${fmt(x1)} ${fmt(y0 + r)}`,
-    `L${fmt(x1)} ${fmt(y1 - r)}`,
-    `${a} ${fmt(x1 - r)} ${fmt(y1)}`,
-    `L${fmt(x0 + r)} ${fmt(y1)}`,
-    `${a} ${fmt(x0)} ${fmt(y1 - r)}`,
-    `L${fmt(x0)} ${fmt(y0 + r)}`,
-    `${a} ${fmt(x0 + r)} ${fmt(y0)}`,
-    'Z',
-  ].join(' ');
+export type BBox = { x: number; y: number; w: number; h: number };
+
+/** Every coordinate pair of an absolute M/L/Z path. */
+function pairs(d: string): [number, number][] {
+  if (/[^MLZ0-9.\s,-]/.test(d)) throw new Error('svg: expected an absolute M/L/Z path');
+  const n = (d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
+  return Array.from({ length: n.length / 2 }, (_, i) => [n[2 * i]!, n[2 * i + 1]!]);
 }
 
-export const champGradient = (): string =>
-  `<linearGradient id="mdr-champ" x1="0" y1="0" x2="1" y2="1">${ICON_COLORS.champagneStops
-    .map(([c, o]) => `<stop offset="${o}" stop-color="${c}"/>`)
-    .join('')}</linearGradient>`;
+export function pathBBox(d: string): BBox {
+  const p = pairs(d);
+  const xs = p.map(([x]) => x);
+  const ys = p.map(([, y]) => y);
+  const [x, y] = [Math.min(...xs), Math.min(...ys)];
+  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+}
 
-export const onyxGradient = (): string => {
-  const g = ICON_COLORS.onyxRadial;
-  return `<radialGradient id="mdr-onyx" cx="${g.cx}" cy="${g.cy}" r="${g.r}">${g.stops
-    .map(([c, o]) => `<stop offset="${o}" stop-color="${c}"/>`)
-    .join('')}</radialGradient>`;
-};
+/** Scale an outline uniformly so its bbox is `width` wide and centred on (cx, cy). */
+export function fitPath(d: string, width: number, cx: number, cy: number): string {
+  const b = pathBBox(d);
+  const s = width / b.w;
+  return d.replace(/(-?\d+(?:\.\d+)?)[ ,](-?\d+(?:\.\d+)?)/g, (_, x: string, y: string) =>
+    `${fmt((Number(x) - b.x - b.w / 2) * s + cx)} ${fmt((Number(y) - b.y - b.h / 2) * s + cy)}`);
+}
 
-export function svgDoc(viewBox: string, body: string[], defs: string[] = []): string {
-  const lines = [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" role="img" aria-label="${ARIA_LABEL}">`,
-    DESIGNER_NOTE,
-  ];
-  if (defs.length) lines.push(`<defs>${defs.join('')}</defs>`);
-  lines.push(...body, '</svg>', '');
-  return lines.join('\n');
+export function svgDoc(viewBox: string, body: string[]): string {
+  return [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" role="img" aria-label="${ARIA_LABEL}">`, ...body, '</svg>', ''].join('\n');
 }

@@ -2,7 +2,8 @@ import type { PlanCode } from './plans';
 
 export const PAYMENT_GATEWAY = Symbol('PAYMENT_GATEWAY');
 
-export type PayMethod = 'card' | 'wallet' | 'instapay';
+/** The gateway reports the first three; `cash` and `bank_transfer` come only from a payment an admin recorded. */
+export type PayMethod = 'card' | 'wallet' | 'instapay' | 'cash' | 'bank_transfer';
 
 export interface ParsedCardToken {
   token: string;

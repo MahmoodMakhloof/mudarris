@@ -142,6 +142,15 @@ describe('public registrations', () => {
     expect(await rows(a)).toHaveLength(1);
   });
 
+  it('direction overrides are dropped from the name and the area before they are stored', async () => {
+    const a = await teacher('mr-ahmed');
+    const r = await submit('mr-ahmed', body(a, { name: 'Yousef Ahmed \u202EAli\u202C', areaName: '\u2067Nasr\u2069 City' }));
+    expect(r.status).toBe(202);
+    expect(await rows(a)).toMatchObject([{ name: 'Yousef Ahmed Ali', area_name: 'Nasr City' }]);
+    // nothing but overrides and spaces is an empty name
+    expect((await submit('mr-ahmed', body(a, { name: '\u202E \u202C \u2066\u2069' }))).status).toBe(400);
+  });
+
   it('answers bots with 202 and stores nothing', async () => {
     const a = await teacher('mr-ahmed');
     expect((await submit('mr-ahmed', body(a, { website: 'x' }))).status).toBe(202);

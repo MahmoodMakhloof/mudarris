@@ -1,23 +1,33 @@
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
+import Redis from 'ioredis';
 import request from 'supertest';
 import { ReferralService } from '../../src/billing/referral.service';
+import { loadEnv } from '../../src/config/env';
 import { createTestApp } from '../support/app';
 import { createTestDb, TestDb } from '../support/db';
 
-/** Written, owner-run (needs Postgres + Redis). */
 describe('referrals', () => {
   let db: TestDb;
   let app: INestApplication;
+  let redis: Redis;
+  let prefix: string;
 
   beforeAll(async () => {
     db = await createTestDb();
-    ({ app } = await createTestApp(db, { env: { BILLING_GATEWAY: 'fake', PUBLIC_BASE_URL: 'https://mudarris.test' } }));
+    ({ app, rateLimitPrefix: prefix } = await createTestApp(db, { env: { BILLING_GATEWAY: 'fake', PUBLIC_BASE_URL: 'https://mudarris.test' } }));
+    redis = new Redis(loadEnv().REDIS_URL);
   }, 120_000);
   afterAll(async () => {
     await app?.close();
+    await redis?.quit();
     await db?.destroy();
   }, 120_000);
+  // The cases sign up more teachers from one IP than the signup throttle allows in a window: reset it per case.
+  beforeEach(async () => {
+    const keys = await redis.keys(`${prefix}:*`);
+    if (keys.length) await redis.del(...keys);
+  });
 
   const signup = (email: string, ref?: string) =>
     request(app.getHttpServer()).post('/auth/signup').send({ email, password: 'password123', displayName: 'Owner', teacherName: 'Teacher', acceptTerms: true, ref });

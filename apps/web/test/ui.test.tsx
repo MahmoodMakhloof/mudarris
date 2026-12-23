@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -10,7 +11,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Field } from '@/components/ui/Field';
 import { Footer } from '@/components/ui/Footer';
-import { GoldNumber } from '@/components/ui/GoldNumber';
+import { KeyNumber } from '@/components/ui/KeyNumber';
 import { Header } from '@/components/ui/Header';
 import { Logo } from '@/components/ui/Logo';
 import { Pill } from '@/components/ui/Pill';
@@ -48,6 +49,28 @@ describe('Button', () => {
     expect(a.getAttribute('aria-busy')).toBe('true');
     expect(fireEvent.click(a)).toBe(false); // preventDefault called
   });
+
+  it('a submit button is disabled in the server HTML (no native submit before hydration) and enabled on the client', () => {
+    const html = renderToString(<Button type="submit">ادخل</Button>);
+    expect(html).toMatch(/<button[^>]*\sdisabled=""/);
+    expect(html).toContain('data-hydrating="true"');
+    // A plain button has no form to submit: it is never held back.
+    expect(renderToString(<Button>حفظ</Button>)).not.toMatch(/\sdisabled=""/);
+
+    render(<Button type="submit">ادخل</Button>);
+    const b = screen.getByRole('button', { name: 'ادخل' }) as HTMLButtonElement;
+    expect(b.disabled).toBe(false);
+    expect(b.hasAttribute('data-hydrating')).toBe(false);
+  });
+
+  it('every form posts: a native submission must never put its fields in the URL', () => {
+    const forms = ['app/(auth)/login/login-form.tsx', 'app/(auth)/signup/signup-form.tsx', 'app/(auth)/forgot-password/forgot-form.tsx', 'app/(auth)/reset-password/reset-form.tsx', 'app/admin/login/login-form.tsx', 'app/[slug]/register/register-form.tsx', 'app/dashboard/editor-client.tsx'];
+    for (const f of forms) {
+      const src = readFileSync(join(__dirname, '../src', f), 'utf8');
+      const tags = [...src.matchAll(/<form\b[^>]*?>/gs)].map((m) => m[0]);
+      expect([f, tags.length > 0, tags.every((t) => /method="post"/.test(t))]).toEqual([f, true, true]);
+    }
+  });
 });
 
 describe('Field', () => {
@@ -77,19 +100,42 @@ describe('Field', () => {
     render(<Field label="x" name="x" />);
     expect(screen.getByLabelText('x').getAttribute('dir')).toBeNull();
   });
+
+  it('a password field can be shown and hidden again; the toggle never steals the label', () => {
+    render(<Field label="كلمة السر" name="password" type="password" />);
+    // exactly one element answers to the label: the input (the toggle is named by its verb only)
+    const input = screen.getByLabelText('كلمة السر') as HTMLInputElement;
+    expect(input.type).toBe('password');
+    const show = screen.getByRole('button', { name: 'إظهار' });
+    expect(show.getAttribute('type')).toBe('button'); // never submits the form
+    expect(show.getAttribute('aria-pressed')).toBe('false');
+    expect(show.getAttribute('aria-controls')).toBe(input.id);
+    fireEvent.click(show);
+    expect(input.type).toBe('text');
+    expect(input.getAttribute('dir')).toBe('ltr');
+    const hide = screen.getByRole('button', { name: 'إخفاء' });
+    expect(hide.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(hide);
+    expect(input.type).toBe('password');
+  });
+
+  it('only password fields get the toggle', () => {
+    render(<Field label="الإيميل" name="email" type="email" />);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
 });
 
 describe('Logo', () => {
   it.each(['wordmark', 'icon', 'lockup'] as const)('%s has role=img and the Arabic name', (variant) => {
     const { container } = render(<Logo variant={variant} size={32} />);
-    expect(screen.getByRole('img', { name: 'مدرّس' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'مدرِس' })).toBeTruthy();
     expect(container.querySelector('svg')).not.toBeNull();
   });
 });
 
-describe('Card, Pill, GoldNumber, EmptyState', () => {
+describe('Card, Pill, KeyNumber, EmptyState', () => {
   it('Card renders as the requested element', () => {
-    render(<Card as="section" inverse>محتوى</Card>);
+    render(<Card as="section">محتوى</Card>);
     expect(screen.getByText('محتوى').tagName).toBe('SECTION');
   });
 
@@ -98,16 +144,14 @@ describe('Card, Pill, GoldNumber, EmptyState', () => {
     expect(screen.getByText('مدفوع')).toBeTruthy();
   });
 
-  it('GoldNumber formats with Western digits', () => {
-    render(<GoldNumber value={12500} />);
+  it('KeyNumber formats with Western digits', () => {
+    render(<KeyNumber value={12500} />);
     expect(screen.getByText('12,500')).toBeTruthy();
   });
 
-  it('globals.css gives GoldNumber the champagne clip with a gold fallback', () => {
+  it('globals.css keeps the digits of a KeyNumber one width', () => {
     const css = readFileSync(join(__dirname, '../src/app/globals.css'), 'utf8');
-    expect(css).toContain('var(--md-gradient-champagne)');
-    expect(css).toContain('-webkit-background-clip: text');
-    expect(css).toMatch(/@supports not[^{]*background-clip[^{]*\{[^}]*\{[^}]*var\(--md-gold\)/s);
+    expect(css).toMatch(/\.md-key-number \{[^}]*tabular-nums/);
   });
 
   it('EmptyState shows title, body and action', () => {
@@ -121,7 +165,7 @@ describe('Card, Pill, GoldNumber, EmptyState', () => {
 describe('Header and Footer', () => {
   it('Header has logo, nav and the primary CTA', () => {
     render(<Header />);
-    expect(screen.getByRole('img', { name: 'مدرّس' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'مدرِس' })).toBeTruthy();
     for (const t of ['المميزات', 'الأسعار', 'دخول']) expect(screen.getByRole('link', { name: t })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'ابدأ مجاناً' }).getAttribute('href')).toBe('/signup');
   });

@@ -183,7 +183,7 @@ void main() {
 
   testWidgets('starting shows a splash', (tester) async {
     await pump(tester, const AuthStarting(), settle: false);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(MdMark), findsOneWidget);
     expect(location(), '/splash');
   });
 
@@ -590,7 +590,7 @@ void main() {
       expect(find.byType(HomePage), findsOneWidget);
     });
 
-    testWidgets('the gold number switches to the invoices tab', (tester) async {
+    testWidgets('the month total switches to the invoices tab', (tester) async {
       await pumpHome(tester);
       await tester.tap(find.byKey(const Key('hero:collected')));
       await tester.pumpAndSettle();

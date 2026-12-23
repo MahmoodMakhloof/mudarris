@@ -86,7 +86,7 @@ export function ResetForm() {
   }
 
   return (
-    <form noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
+    <form method="post" noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
       <AuthTitle lead="اختار كلمة سر جديدة، 8 حروف على الأقل.">كلمة سر جديدة</AuthTitle>
       {errors.general && <FormAlert>{errors.general}</FormAlert>}
       <Field

@@ -30,12 +30,7 @@ Map<String, Object?> _december({bool notes = false}) => monthJson(
 );
 
 Color? _dot(WidgetTester t, String date) {
-  final c = t.widget<Container>(
-    find.descendant(
-      of: find.byKey(Key('dot-$date')),
-      matching: find.byType(Container),
-    ),
-  );
+  final c = t.widget<Container>(find.byKey(Key('dot-$date')));
   return (c.decoration as BoxDecoration).color;
 }
 
@@ -69,8 +64,8 @@ void main() {
     expect(find.text(attendancePresent), findsWidgets);
     final c = MdColors.of(t.element(find.byKey(const Key('dot-2026-12-08'))));
     expect(_dot(t, '2026-12-08'), c.ok);
-    expect(_dot(t, '2026-12-05'), c.goldText);
-    expect(_dot(t, '2026-12-01'), c.warn);
+    expect(_dot(t, '2026-12-05'), c.cautionFill);
+    expect(_dot(t, '2026-12-01'), c.warnFill);
   });
 
   testWidgets('next is disabled at the server month plus 2, prev walks back', (

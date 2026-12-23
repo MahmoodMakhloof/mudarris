@@ -10,8 +10,7 @@ enum AmountSize {
   /// Card totals (`MdType.titleM`).
   title,
 
-  /// The one key number on a screen: champagne [MdGoldText] at
-  /// `MdType.displayL`.
+  /// The one key number on a screen: a [MdRollingText] at `MdType.displayL`.
   hero,
 }
 
@@ -32,7 +31,7 @@ class AmountText extends StatelessWidget {
   final AmountSize size;
   final bool hidden;
 
-  /// Overrides the theme text colour (not the gold hero gradient).
+  /// Overrides the theme text colour.
   final Color? color;
 
   /// The currency suffix.
@@ -77,15 +76,12 @@ class AmountText extends StatelessWidget {
     return Semantics(label: spoken, excludeSemantics: true, child: painted);
   }
 
-  Widget _paint(BuildContext context, String text, TextStyle style) =>
-      size == AmountSize.hero
-      ? MdGoldText(text, style: style)
-      : Text(
-          text,
-          maxLines: 1,
-          softWrap: false,
-          style: style.copyWith(color: color ?? MdColors.of(context).text),
-        );
+  Widget _paint(BuildContext context, String text, TextStyle style) {
+    final ink = style.copyWith(color: color ?? MdColors.of(context).text);
+    return size == AmountSize.hero
+        ? MdRollingText(text, style: ink)
+        : Text(text, maxLines: 1, softWrap: false, style: ink);
+  }
 
   /// Large amounts shrink to fit rather than clip or overflow.
   Widget _fit(Widget child) => FittedBox(

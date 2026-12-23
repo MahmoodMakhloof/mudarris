@@ -153,7 +153,7 @@ export interface TeacherProfilesTable {
   quiet_hours_start: number | null;
   quiet_hours_end: number | null;
   /** Phase 5: teacher page accent (one of ACCENTS) and whether the public page shows group times. */
-  accent: Generated<'champagne' | 'sapphire' | 'emerald' | 'ruby' | 'amethyst' | 'teal' | 'copper' | 'graphite'>;
+  accent: Generated<'green' | 'blue' | 'cyan' | 'violet' | 'pink' | 'orange' | 'brown' | 'navy' | 'slate'>;
   page_show_schedule: Generated<boolean>;
   /** Phase 5: logo/cover objects (TenantStorage.brandKey); sha256 hex and sniffed type, both set or both null. */
   logo_sha256: string | null;
@@ -699,7 +699,8 @@ export interface InvoiceAdjustmentsTable {
 
 // ---- Phase 6 (billing / growth). Money columns are numeric(10,2) decimal strings. ----
 export type SubscriptionStatus = 'trial' | 'active' | 'past_due' | 'suspended' | 'cancelled';
-type PaymentMethod = 'card' | 'wallet' | 'instapay';
+/** cash and bank_transfer: recorded by a platform admin (0038), never by the gateway. */
+type PaymentMethod = 'card' | 'wallet' | 'instapay' | 'cash' | 'bank_transfer';
 type Nullable<T> = ColumnType<T | null, T | null | undefined, T | null>;
 
 export interface PlansTable {

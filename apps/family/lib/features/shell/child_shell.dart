@@ -35,10 +35,10 @@ String tabLabel(ShellTab t) => switch (t) {
 
 IconData tabIcon(ShellTab t) => switch (t) {
   ShellTab.home => Icons.home_outlined,
-  ShellTab.attendance => Icons.event_available_outlined,
+  ShellTab.attendance => Icons.fact_check_outlined,
   ShellTab.homework => Icons.assignment_outlined,
   ShellTab.accounts => Icons.account_balance_wallet_outlined,
-  ShellTab.exams => Icons.menu_book_outlined,
+  ShellTab.exams => Icons.quiz_outlined,
   ShellTab.examNow => Icons.bolt_outlined,
 };
 
@@ -141,8 +141,9 @@ class _ChildShellState extends State<ChildShell> {
           final notice = getIt.isRegistered<RecoveryNotice>()
               ? getIt<RecoveryNotice>()
               : null;
-          return Theme(
+          return AnimatedTheme(
             data: theme,
+            duration: mdDuration(context, const Duration(milliseconds: 450)),
             child: Builder(
               builder: (context) => Scaffold(
                 body: SafeArea(
@@ -179,6 +180,7 @@ class _ChildShellState extends State<ChildShell> {
                           ),
                         ],
                       ),
+                      const TeacherChips(),
                       Expanded(
                         child: KeyedSubtree(
                           key: ValueKey('${entry.entryId}/${tab.name}'),
@@ -200,6 +202,7 @@ class _ChildShellState extends State<ChildShell> {
                   ),
                 ),
                 bottomNavigationBar: MdBottomNav(
+                  color: teacherAccent(brand).color,
                   items: [
                     for (final t in tabs)
                       MdNavItem(icon: tabIcon(t), label: tabLabel(t)),

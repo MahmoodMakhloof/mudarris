@@ -12,27 +12,27 @@ TeacherBrand brand({String? accent, String? logo}) => TeacherBrand.fromJson({
 
 void main() {
   for (final b in Brightness.values) {
-    test('sapphire accent only moves secondary/accent ($b)', () {
+    test('blue accent only moves secondary/accent ($b)', () {
       final base = teacherTheme(b, brand());
-      final t = teacherTheme(b, brand(accent: 'sapphire'));
-      expect(t.extension<MdColors>()!.accent, const Color(0xFF2B4C8C));
-      expect(t.colorScheme.secondary, const Color(0xFF2B4C8C));
+      final t = teacherTheme(b, brand(accent: 'blue'));
+      expect(t.extension<MdColors>()!.accent, const Color(0xFF255FCF));
+      expect(t.colorScheme.secondary, const Color(0xFF255FCF));
       expect(t.colorScheme.primary, base.colorScheme.primary);
       expect(t.scaffoldBackgroundColor, base.scaffoldBackgroundColor);
       expect(t.colorScheme.surface, base.colorScheme.surface);
     });
   }
 
-  test('null accent is Phase 0 gold and the default theme', () {
+  test('null accent is the brand green and the default theme', () {
     final t = teacherTheme(Brightness.light, brand());
-    expect(t.colorScheme.primary, const Color(0xFFC9A45C));
-    expect(t.extension<MdColors>()!.accent, const Color(0xFFC9A45C));
+    expect(t.colorScheme.primary, const Color(0xFF0B7A5C));
+    expect(t.extension<MdColors>()!.accent, const Color(0xFF0B7A5C));
     expect(t.scaffoldBackgroundColor, MdTheme.light().scaffoldBackgroundColor);
   });
 
   test('hex accent maps to the nearest curated accent', () {
-    final t = teacherTheme(Brightness.light, brand(accent: '#2B4C8D'));
-    expect(t.extension<MdColors>()!.accent, const Color(0xFF2B4C8C));
+    final t = teacherTheme(Brightness.light, brand(accent: '#255FD0'));
+    expect(t.extension<MdColors>()!.accent, const Color(0xFF255FCF));
   });
 
   testWidgets('avatar: monogram without a logo, image with one', (

@@ -12,7 +12,7 @@ import 'package:mudarris_family/data/keyring_store.dart';
 import '../support/ffi_db_opener.dart';
 
 const _text =
-    'عايز تجرّب مدرّس؟ سجّل من هنا https://mudarris.online/join?ref=fam_abc';
+    'عايز تجرّب مدرِس؟ سجّل من هنا https://mudarris.online/join?ref=fam_abc';
 const _body = {
   'text': _text,
   'url': 'https://mudarris.online/join?ref=fam_abc',

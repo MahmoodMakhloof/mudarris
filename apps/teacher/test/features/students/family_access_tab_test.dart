@@ -70,7 +70,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('كود العائلة'), findsNothing);
+    expect(find.text('العائلة'), findsNothing);
   });
 
   testWidgets('shows both codes and the devices', (tester) async {
@@ -152,9 +152,9 @@ void main() {
       router.go('/students/$_id');
       await tester.pumpAndSettle();
       // The tab bar scrolls: the last tab can be off screen with six tabs.
-      await tester.ensureVisible(find.text('كود العائلة'));
+      await tester.ensureVisible(find.text('العائلة'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('كود العائلة'));
+      await tester.tap(find.text('العائلة'));
       await tester.pumpAndSettle();
     }
 

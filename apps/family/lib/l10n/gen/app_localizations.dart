@@ -101,7 +101,7 @@ abstract class AppLocalizations {
   /// App name shown in the task switcher and the title bar.
   ///
   /// In ar, this message translates to:
-  /// **'مدرّس للعائلة'**
+  /// **'مدرِس للعائلة'**
   String get appTitle;
 
   /// Placeholder text on the stub routes until their tasks replace them.
@@ -113,7 +113,7 @@ abstract class AppLocalizations {
   /// No description provided for @welcomeTitle.
   ///
   /// In ar, this message translates to:
-  /// **'أهلًا بيك في مدرّس'**
+  /// **'أهلًا بيك في مدرِس'**
   String get welcomeTitle;
 
   /// No description provided for @welcomeBody.

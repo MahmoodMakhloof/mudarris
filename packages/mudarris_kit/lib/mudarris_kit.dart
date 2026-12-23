@@ -1,4 +1,4 @@
-/// App-level Mudarris («مدرّس») widgets on top of `mudarris_design` that need
+/// App-level Mudarris («مدرِس») widgets on top of `mudarris_design` that need
 /// `mudarris_api` types: amounts, digit-normalising text controllers, status
 /// pill tones, the stale-data banner, skeletons and branding accents.
 ///

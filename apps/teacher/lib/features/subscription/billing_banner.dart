@@ -61,7 +61,7 @@ class HomeBillingBanner extends StatelessWidget {
         children: [
           Icon(
             warn ? Icons.info_outline : Icons.hourglass_bottom_outlined,
-            color: warn ? c.warn : c.goldText,
+            color: warn ? c.warn : c.primaryText,
           ),
           const SizedBox(width: MdSpace.s3),
           Expanded(
@@ -137,7 +137,7 @@ class OnboardingChecklistCard extends StatelessWidget {
               MdPill(
                 key: const Key('checklistCount'),
                 label: '${onboarding.doneCount}/${onboarding.items.length}',
-                tone: MdPillTone.goldOutline,
+                tone: MdPillTone.soft,
               ),
             ],
           ),

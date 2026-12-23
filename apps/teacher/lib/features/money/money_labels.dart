@@ -1,25 +1,11 @@
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
+import '../../core/day_label.dart';
 import '../../data/repos/money_repository.dart' show CollectInputError;
 
 /// `1,250.50 ج.م`, western digits.
 String egp(Money m) => '${m.display()} ج.م';
-
-const _months = [
-  'يناير',
-  'فبراير',
-  'مارس',
-  'أبريل',
-  'مايو',
-  'يونيو',
-  'يوليو',
-  'أغسطس',
-  'سبتمبر',
-  'أكتوبر',
-  'نوفمبر',
-  'ديسمبر',
-];
 
 /// `2026-12` -> `ديسمبر 2026` (the input is returned when it is not a month).
 String monthLabelAr(String month) {
@@ -27,7 +13,7 @@ String monthLabelAr(String month) {
   if (m == null) return month;
   final i = int.parse(m.group(2)!);
   if (i < 1 || i > 12) return month;
-  return '${_months[i - 1]} ${m.group(1)}';
+  return '${kMonthsAr[i - 1]} ${m.group(1)}';
 }
 
 /// [month] moved by [by] months (`2026-12` + 1 = `2027-01`).
@@ -49,7 +35,7 @@ String invoiceStatusAr(InvoiceStatus s) => switch (s) {
 
 MdPillTone invoiceStatusTone(InvoiceStatus s) => switch (s) {
   InvoiceStatus.paid => MdPillTone.ok,
-  InvoiceStatus.partial => MdPillTone.gold,
+  InvoiceStatus.partial => MdPillTone.caution,
   InvoiceStatus.pending => MdPillTone.warn,
   InvoiceStatus.cancelled || InvoiceStatus.unknown => MdPillTone.neutral,
 };

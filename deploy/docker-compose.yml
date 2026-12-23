@@ -69,7 +69,7 @@ services:
       RETENTION_JOB_INTERVAL_MS: ${RETENTION_JOB_INTERVAL_MS:-21600000}
       EMAIL_PROVIDER: ${EMAIL_PROVIDER:-log}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
-      EMAIL_FROM: ${EMAIL_FROM:-مدرّس <no-reply@mudarris.online>}
+      EMAIL_FROM: ${EMAIL_FROM:-مدرِس <no-reply@mudarris.online>}
       APP_WEB_URL: ${APP_WEB_URL:-https://mudarris.online}
       WEB_COOKIE_PATH_PREFIX: ${WEB_COOKIE_PATH_PREFIX:-/api}
       TRUST_PROXY: ${TRUST_PROXY:-1}
@@ -80,6 +80,22 @@ services:
       S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?}
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?}
       S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
+      # Billing. No default on purpose: `off` (no payments yet) or `paymob` is a choice the owner makes.
+      # The image runs with NODE_ENV=production, where the API refuses the dev-only `fake` gateway.
+      BILLING_GATEWAY: ${BILLING_GATEWAY:?set to off or paymob in deploy/.env}
+      PAYMOB_API_KEY: ${PAYMOB_API_KEY:-}
+      PAYMOB_SECRET_KEY: ${PAYMOB_SECRET_KEY:-}
+      PAYMOB_PUBLIC_KEY: ${PAYMOB_PUBLIC_KEY:-}
+      PAYMOB_HMAC_SECRET: ${PAYMOB_HMAC_SECRET:-}
+      PAYMOB_INTEGRATION_ID_CARD: ${PAYMOB_INTEGRATION_ID_CARD:-}
+      PAYMOB_INTEGRATION_ID_WALLET: ${PAYMOB_INTEGRATION_ID_WALLET:-}
+      PAYMOB_INTEGRATION_ID_INSTAPAY: ${PAYMOB_INTEGRATION_ID_INSTAPAY:-}
+      BILLING_ENC_KEY: ${BILLING_ENC_KEY:-}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-https://mudarris.online}
+      ADMIN_API_TOKEN: ${ADMIN_API_TOKEN:-}
+      BILLING_JOBS_ENABLED: ${BILLING_JOBS_ENABLED:-true}
+      BILLING_JOB_INTERVAL_MS: ${BILLING_JOB_INTERVAL_MS:-3600000}
+      DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-}
       PORT: "3000"
     depends_on:
       migrate:

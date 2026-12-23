@@ -19,6 +19,8 @@ export const slugRule = z
   .refine((s) => !RESERVED_SLUGS.includes(s), 'this address is reserved');
 /** Days an old slug stays reserved for its previous owner after a rename. */
 export const SLUG_HOLD_DAYS = 90;
+/** Old slugs one tenant may hold at the same time; a further rename waits until a hold expires. */
+export const MAX_HELD_SLUGS = 3;
 
 /** SQL: true while a history row's hold is live. */
 const holdLive = sql<boolean>`changed_at > now() - make_interval(days => ${SLUG_HOLD_DAYS})`;
@@ -43,6 +45,15 @@ export type SlugUnavailableReason = 'invalid' | 'reserved' | 'taken';
 export async function claimSlug(trx: Transaction<DB>, tenantId: string, slug: string): Promise<{ before: string | null }> {
   const { slug: before } = await trx.selectFrom('tenants').select('slug').where('id', '=', tenantId).forUpdate().executeTakeFirstOrThrow();
   if (before === slug) return { before };
+  // Every rename away from an address holds it for SLUG_HOLD_DAYS. Without a cap one account could park any
+  // number of addresses by renaming in a loop. Taking back one of its own held addresses frees a hold, so that
+  // is always allowed. (Signup has no previous slug and never reaches this.)
+  if (before !== null) {
+    const holds = await trx.selectFrom('tenant_slug_history').select('old_slug').where('owner_tenant_id', '=', tenantId).where(holdLive).execute();
+    if (holds.length >= MAX_HELD_SLUGS && !holds.some((h) => h.old_slug === slug)) {
+      throw apiError(409, 'slug_change_limit', `At most ${MAX_HELD_SLUGS} previous addresses can be held at a time`);
+    }
+  }
   try {
     // Savepoint-free: a unique violation aborts the tx, which we abandon by throwing.
     await trx.updateTable('tenants').set({ slug }).where('id', '=', tenantId).execute();

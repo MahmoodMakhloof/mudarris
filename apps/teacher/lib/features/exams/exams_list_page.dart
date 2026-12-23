@@ -97,6 +97,10 @@ class _ExamTiles extends StatelessWidget {
               Padding(
                 padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
                 child: MdListRow(
+                  leading: const MdIconTile(
+                    Icons.quiz_outlined,
+                    section: MdSection.exam,
+                  ),
                   title: e.exam.title,
                   subtitle: [
                     ?names[e.exam.groupId],
@@ -115,7 +119,7 @@ class _ExamTiles extends StatelessWidget {
                       if (e.pending)
                         const MdPill(
                           label: 'قيد المزامنة',
-                          tone: MdPillTone.gold,
+                          tone: MdPillTone.caution,
                         ),
                     ],
                   ),

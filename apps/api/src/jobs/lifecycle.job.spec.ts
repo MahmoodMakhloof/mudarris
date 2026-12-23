@@ -80,7 +80,8 @@ describe('LifecycleJob content', () => {
     await s.job.runOnce(at('2027-01-02T08:00:00Z'));
     expect(s.sent[0].text).toContain('ميس أحمد');
     expect(s.sent[0].text).toContain('ابدأي');
-    expect(s.sent[0].text).toContain('/help/import');
+    // no import feature exists yet, so the welcome email must not link a guide that is a 404
+    expect(s.sent[0].text).not.toContain('/help/import');
   });
 
   it('winback loads the referral link and carries the offer', async () => {

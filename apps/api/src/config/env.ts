@@ -48,7 +48,7 @@ const schema = z
     RETENTION_JOB_INTERVAL_MS: z.coerce.number().int().min(60_000).default(21_600_000),
     EMAIL_PROVIDER: z.enum(['resend', 'log']).default('log'),
     RESEND_API_KEY: opt(z.string().min(1)),
-    EMAIL_FROM: z.string().min(1).default('مدرّس <no-reply@mudarris.online>'),
+    EMAIL_FROM: z.string().min(1).default('مدرِس <no-reply@mudarris.online>'),
     /** Public web app base URL (password-reset links): https, no trailing slash. */
     APP_WEB_URL: z
       .string()
@@ -87,8 +87,13 @@ const schema = z
       .enum(['true', 'false'])
       .default('false')
       .transform((v) => v === 'true'),
-    /** Billing (Phase 6). `fake` is for dev/tests; `paymob` needs the PAYMOB_* set below. */
-    BILLING_GATEWAY: z.enum(['fake', 'paymob']).default('fake'),
+    /**
+     * Billing (Phase 6). `paymob` is the live gateway and needs the PAYMOB_* set below. `off` takes no payment
+     * at all: checkout answers 503 payments_closed and the billing job does not run, so no trial expires and
+     * nobody is suspended. It is how production runs before the Paymob account exists. `fake` is for dev and
+     * tests only (refused in production).
+     */
+    BILLING_GATEWAY: z.enum(['fake', 'paymob', 'off']).default('fake'),
     PAYMOB_API_KEY: opt(z.string().min(1)),
     PAYMOB_SECRET_KEY: opt(z.string().min(1)),
     PAYMOB_PUBLIC_KEY: opt(z.string().min(1)),
@@ -130,7 +135,7 @@ const schema = z
     }
     if (e.BILLING_GATEWAY === 'fake' && e.NODE_ENV === 'production') {
       // The fake gateway's HMAC secret is public: a teacher could forge a "paid" callback for a free subscription.
-      ctx.addIssue({ code: 'custom', path: ['BILLING_GATEWAY'], message: 'BILLING_GATEWAY=fake is not allowed in production (set BILLING_GATEWAY=paymob)' });
+      ctx.addIssue({ code: 'custom', path: ['BILLING_GATEWAY'], message: 'BILLING_GATEWAY=fake is not allowed in production (set BILLING_GATEWAY=paymob, or off until payments open)' });
     }
     if (e.BILLING_GATEWAY === 'paymob') {
       for (const k of [
@@ -158,6 +163,9 @@ const schema = z
   });
 
 export type Env = z.infer<typeof schema>;
+
+/** Every variable the API reads (deploy/docker-compose.yml must pass each one on: env.spec.ts checks it). */
+export const ENV_KEYS: readonly string[] = Object.keys(schema.shape);
 
 /** Validates process.env (after loading a local .env if present). Throws on invalid config. */
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {

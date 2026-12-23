@@ -603,7 +603,7 @@ The teacher profile is one row per tenant; its id is the **tenant id**. Payload:
 | `slogan` | string or null, max 200 |
 | `bio` | string or null, max 2000 |
 | `registrationOpen` | boolean |
-| `accent` | teacher page accent: `champagne` (default), `sapphire`, `emerald`, `ruby`, `amethyst`, `teal`, `copper` or `graphite` (the `teacherAccents` of `packages/tokens/tokens.json`); anything else is `validation_failed` |
+| `accent` | teacher page accent: `green` (default), `blue`, `cyan`, `violet`, `pink`, `orange`, `brown`, `navy` or `slate` (the `teacherAccents` of `packages/tokens/tokens.json`); anything else is `validation_failed` |
 | `pageShowSchedule` | boolean (default `true`): show group times on the public teacher page |
 | `dailySummaryEnabled` | boolean (default `true`): send the daily family summary |
 | `dailySummaryHour` | integer 0 to 23 (default `21`), tenant-local hour from which the daily summary is sent |
@@ -620,6 +620,18 @@ Note the asymmetry: billing fields are sent flat here (`billingMode`, `billDay`,
 nested under `billing` (`billing.mode`, ...). Changing a billing field writes an audit entry.
 
 Side effect: `siblingDiscountPercent`/`halfMonthThreshold` reprice the tenant's invoices (see Repricing).
+
+**A title typed into `displayName` is not stored in the name.** Every surface prints `<honorific> <displayName>`, so
+the server peels one leading title off (`apps/api/src/settings/teacher-name.ts`): «أ. سامي» is stored as «سامي»,
+and a recognised title word also becomes the honorific when the patch sets neither `honorific` nor `gender`
+(«مستر أحمد» -> `mister` + «أحمد», «أستاذة منى» -> `ustaza` + «منى», "Miss Mona" -> `miss` + "Mona"). Sign-up
+applies the same rule to `teacherName`, and takes an optional `honorific` (the title chosen on the form) that
+wins over a typed one. A client that edits the name must show the value the feed returns, not the text it sent.
+
+**Direction overrides are removed from the text fields** (`displayName`, `subjects`, `slogan`, `bio`, exemption
+labels): U+202A to U+202E and U+2066 to U+2069, which can make text read as something other than what is stored.
+The plain marks (LRM, RLM, ALM) and the joiners are kept. Sign-up names and the public registration form follow
+the same rule, and `GET /public/t/:slug` removes them from everything it returns, group names and places included.
 
 Result: `applied`, `entityId = tenantId`.
 Rejections: `validation_failed` (including honorific/gender mismatch, an incomplete or empty quiet-hours pair, and an unknown `accent`), `forbidden`, `not_found` (no profile row; should not happen).

@@ -111,7 +111,7 @@ describe('web session cookie routes (/auth/web/*)', () => {
       expect(r.body).toEqual({
         accessToken: expect.any(String),
         user: { id: expect.any(String), email: 'sami@mail.com', displayName: 'Sami' },
-        tenant: { id: expect.any(String), displayName: 'Mr Sami' },
+        tenant: { id: expect.any(String), displayName: 'Sami' },
         mustChangePassword: false,
       });
       expect(r.headers['cache-control']).toBe('no-store');
@@ -182,7 +182,7 @@ describe('web session cookie routes (/auth/web/*)', () => {
       expect(r.body).toEqual({
         accessToken: expect.any(String),
         user: { id: expect.any(String), email: 'sami@mail.com', displayName: 'Sami' },
-        tenant: { id: expect.any(String), displayName: 'Mr Sami' },
+        tenant: { id: expect.any(String), displayName: 'Sami' },
       });
       expect(r.headers['cache-control']).toBe('no-store');
       // The cookie from signup is a live session.

@@ -122,7 +122,7 @@ class _InvoicesPageState extends State<InvoicesPage> {
                       key: const Key('prevMonth'),
                       tooltip: 'الشهر السابق',
                       onPressed: () => _shift(-1),
-                      icon: const Icon(Icons.chevron_right),
+                      icon: const Icon(Icons.chevron_left_rounded),
                     ),
                     Expanded(
                       child: Text(
@@ -136,7 +136,7 @@ class _InvoicesPageState extends State<InvoicesPage> {
                       key: const Key('nextMonth'),
                       tooltip: 'الشهر التالي',
                       onPressed: () => _shift(1),
-                      icon: const Icon(Icons.chevron_left),
+                      icon: const Icon(Icons.chevron_right_rounded),
                     ),
                   ],
                 ),
@@ -144,16 +144,11 @@ class _InvoicesPageState extends State<InvoicesPage> {
                   spacing: MdSpace.s2,
                   children: [
                     for (final f in InvoiceFilter.values)
-                      InkWell(
+                      MdChip(
                         key: Key('filter:${f.name}'),
-                        borderRadius: BorderRadius.circular(MdRadius.pill),
+                        label: _filterLabel(f),
+                        selected: _filter == f,
                         onTap: () => setState(() => _filter = f),
-                        child: MdPill(
-                          label: _filterLabel(f),
-                          tone: _filter == f
-                              ? MdPillTone.gold
-                              : MdPillTone.neutral,
-                        ),
                       ),
                     if (widget.onOpenUnpaid != null)
                       InkWell(
@@ -162,7 +157,7 @@ class _InvoicesPageState extends State<InvoicesPage> {
                         onTap: widget.onOpenUnpaid,
                         child: const MdPill(
                           label: 'المتأخرات',
-                          tone: MdPillTone.goldOutline,
+                          tone: MdPillTone.soft,
                         ),
                       ),
                   ],

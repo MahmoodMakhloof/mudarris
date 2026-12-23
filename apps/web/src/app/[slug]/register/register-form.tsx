@@ -257,7 +257,7 @@ export function RegisterForm({ slug, siteKey, teacher, closed }: Props) {
   if (phase === 'done') {
     return (
       <div role="status" className="flex flex-col items-start gap-4">
-        <p className="font-display text-[22px] leading-[1.4] font-bold">
+        <p className="text-[22px] leading-[1.4] font-bold">
           وصلنا طلبك ✓ — {teacher.name} {teacher.gender === 'female' ? 'هتتواصل' : 'هيتواصل'} معاك
         </p>
         <Button kind="ghost" onClick={another}>
@@ -293,7 +293,7 @@ export function RegisterForm({ slug, siteKey, teacher, closed }: Props) {
   }
 
   return (
-    <form noValidate onSubmit={onSubmit} className="relative flex flex-col gap-5">
+    <form method="post" noValidate onSubmit={onSubmit} className="relative flex flex-col gap-5">
       {errors.general && <FormAlert>{errors.general}</FormAlert>}
       <Field
         label="اسم الطالب رباعي"

@@ -114,7 +114,7 @@ class ChildSwitcher extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  TeacherAvatar(brandOrPlaceholder(state, e), size: 36),
+                  MdAvatar(name: g.displayName, color: c.accent, size: 42),
                   const SizedBox(width: MdSpace.s3),
                   Expanded(
                     child: Column(
@@ -126,18 +126,27 @@ class ChildSwitcher extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: MdType.titleM.copyWith(color: c.text),
                         ),
-                        Text(
-                          e.tenantName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: MdType.bodyS.copyWith(color: c.textMuted),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                e.tenantName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: MdType.bodyS.copyWith(
+                                  color: c.textMuted,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: MdSpace.s2),
+                            MdPill(
+                              label: modeLabel(e.scope),
+                              tone: MdPillTone.soft,
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                  ),
-                  MdPill(
-                    label: modeLabel(e.scope),
-                    tone: MdPillTone.goldOutline,
                   ),
                   const SizedBox(width: MdSpace.s2),
                   Icon(Icons.expand_more, color: c.textMuted),
@@ -146,6 +155,35 @@ class ChildSwitcher extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// One chip per teacher of the selected child, each in the teacher's colour;
+/// nothing for a child with a single teacher.
+class TeacherChips extends StatelessWidget {
+  const TeacherChips({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<ShellCubit>().state;
+    final g = state.group;
+    if (g == null || g.entries.length < 2) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+      child: MdChipBar(
+        children: [
+          for (final e in g.entries)
+            MdChip(
+              key: Key('teacher-chip-${e.entryId}'),
+              label: e.tenantName,
+              color: teacherAccent(brandOrPlaceholder(state, e)).color,
+              selected: e.entryId == state.entry?.entryId,
+              onTap: () =>
+                  context.read<ShellCubit>().selectEntry(g.groupId, e.entryId),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -313,20 +351,21 @@ class _EntryChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
-    final fill = selected ? c.surfaceInverse : c.surface;
-    final ink = selected ? c.onSurfaceInverse : c.text;
+    final hue = teacherAccent(brand);
+    final fill = selected ? c.tint(hue.color) : c.surface;
+    final ink = selected ? c.ink(hue.color) : c.text;
     return Semantics(
       button: true,
       selected: selected,
       child: Material(
         color: fill,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(MdRadius.pill),
-          side: BorderSide(color: selected ? c.gold : c.hairline),
+          borderRadius: BorderRadius.circular(MdRadius.md),
+          side: BorderSide(color: selected ? hue.color : c.hairline),
         ),
         child: InkWell(
           key: Key('entry-chip-${entry.entryId}'),
-          customBorder: const StadiumBorder(),
+          borderRadius: BorderRadius.circular(MdRadius.md),
           onTap: onTap,
           // 48 dp tap target; the content stays centred in it.
           child: ConstrainedBox(

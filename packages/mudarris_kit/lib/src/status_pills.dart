@@ -6,7 +6,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 /// date) and pass the string here. Unknown values are neutral.
 MdPillTone invoiceTone(String status) => switch (status) {
   'paid' => MdPillTone.ok,
-  'partial' => MdPillTone.gold,
+  'partial' => MdPillTone.caution,
   'pending' => MdPillTone.neutral,
   'overdue' => MdPillTone.warn,
   'cancelled' => MdPillTone.neutral,
@@ -17,7 +17,7 @@ MdPillTone invoiceTone(String status) => switch (status) {
 /// neutral.
 MdPillTone attendanceTone(String status) => switch (status) {
   'present' => MdPillTone.ok,
-  'late' => MdPillTone.gold,
+  'late' => MdPillTone.caution,
   'absent' => MdPillTone.warn,
   _ => MdPillTone.neutral,
 };

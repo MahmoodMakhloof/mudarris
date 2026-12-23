@@ -3,11 +3,12 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Card } from '@/components/ui/Card';
-import { GoldNumber } from '@/components/ui/GoldNumber';
+import { KeyNumber } from '@/components/ui/KeyNumber';
 import { Pill } from '@/components/ui/Pill';
 import { adminFetch } from '@/lib/admin-session';
 import { ApiError } from '@/lib/api';
 import { STATUS_LABEL, STATUS_TONE, dateAr, pageWindow, relativeAr, type TenantStatus } from './format';
+import { Select } from './ui';
 
 const PAGE_SIZE = 25;
 const STATUSES: TenantStatus[] = ['active', 'trial', 'past_due', 'suspended', 'cancelled'];
@@ -30,7 +31,7 @@ function Tile({ label, value }: { label: string; value: number | undefined }) {
     <Card className="flex flex-col gap-1">
       <span className="text-[13px] text-text-muted">{label}</span>
       {/* No stats yet (loading or failed): a dash, never a misleading 0. */}
-      {value === undefined ? <span className="text-[32px] leading-[1.2] text-text-muted">—</span> : <GoldNumber value={value} className="text-[32px] leading-[1.2]" />}
+      {value === undefined ? <span className="text-[32px] leading-[1.2] text-text-muted">—</span> : <KeyNumber value={value} className="text-[32px] leading-[1.2]" />}
     </Card>
   );
 }
@@ -118,7 +119,7 @@ export function AdminDashboard() {
       </section>
 
       <section className="flex flex-col gap-4">
-        <h1 className="font-display text-[24px] font-bold">المعلّمين</h1>
+        <h1 className="text-[24px] font-bold">المعلّمين</h1>
         <div className="flex flex-wrap gap-3">
           <input
             type="search"
@@ -128,22 +129,23 @@ export function AdminDashboard() {
             onChange={(e) => setQ(e.target.value)}
             className={`${fieldCls} min-w-64 flex-1`}
           />
-          <select
-            aria-label="الحالة"
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value);
-              setPage(1);
-            }}
-            className={fieldCls}
-          >
-            <option value="">كل الحالات</option>
-            {STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {STATUS_LABEL[s]}
-              </option>
-            ))}
-          </select>
+          <div className="min-w-40">
+            <Select
+              aria-label="الحالة"
+              value={status}
+              onChange={(e) => {
+                setStatus(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">كل الحالات</option>
+              {STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {STATUS_LABEL[s]}
+                </option>
+              ))}
+            </Select>
+          </div>
         </div>
         {error && (
           <p role="alert" className="rounded-md bg-warn-soft px-4 py-3 text-warn">
@@ -204,7 +206,7 @@ export function AdminDashboard() {
                 aria-current={n === page ? 'page' : undefined}
                 aria-label={`صفحة ${n}`}
                 onClick={() => setPage(n)}
-                className={`${fieldCls} min-w-11 cursor-pointer ${n === page ? 'border-gold font-bold' : ''}`}
+                className={`${fieldCls} min-w-11 cursor-pointer ${n === page ? 'border-primary font-bold' : ''}`}
               >
                 {n}
               </button>

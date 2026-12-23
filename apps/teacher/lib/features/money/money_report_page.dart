@@ -122,7 +122,7 @@ class _ReportBodyState extends State<_ReportBody> {
               key: const Key('reportPrev'),
               tooltip: 'الشهر السابق',
               onPressed: () => _shift(-1),
-              icon: const Icon(Icons.chevron_right),
+              icon: const Icon(Icons.chevron_left_rounded),
             ),
             Expanded(
               child: Text(
@@ -136,7 +136,7 @@ class _ReportBodyState extends State<_ReportBody> {
               key: const Key('reportNext'),
               tooltip: 'الشهر التالي',
               onPressed: () => _shift(1),
-              icon: const Icon(Icons.chevron_left),
+              icon: const Icon(Icons.chevron_right_rounded),
             ),
           ],
         ),

@@ -25,10 +25,10 @@ const escapeHtml = (s: string) =>
 
 /** The Arabic reset email (RTL html plus plain text). Pure; the link is the only secret in it. */
 export function resetEmail(to: string, displayName: string, link: string): EmailMessage {
-  const subject = 'إعادة تعيين كلمة المرور — مدرّس';
+  const subject = 'إعادة تعيين كلمة المرور — مدرِس';
   const lines = [
     `مرحبًا ${displayName}،`,
-    'وصلنا طلب لإعادة تعيين كلمة المرور لحسابك على مدرّس.',
+    'وصلنا طلب لإعادة تعيين كلمة المرور لحسابك على مدرِس.',
     'لتعيين كلمة مرور جديدة افتح الرابط التالي. الرابط صالح لمدة 30 دقيقة ولمرة واحدة فقط:',
     link,
     'إذا لم تطلب إعادة تعيين كلمة المرور، يمكنك تجاهل هذه الرسالة، ولن تتغير كلمة المرور.',

@@ -14,6 +14,16 @@ import '../../data/scope_recheck.dart';
 import 'notification_links.dart';
 import 'notifications_cubit.dart';
 
+/// The section a notification belongs to, for its colour.
+MdSection kindSection(FamilyNotificationKind k) => switch (k) {
+  FamilyNotificationKind.attendancePresent => MdSection.attendance,
+  FamilyNotificationKind.attendanceAbsent => MdSection.attendance,
+  FamilyNotificationKind.homework => MdSection.homework,
+  FamilyNotificationKind.paymentRecorded => MdSection.money,
+  FamilyNotificationKind.examResult => MdSection.exam,
+  _ => MdSection.info,
+};
+
 IconData kindIcon(FamilyNotificationKind k) => switch (k) {
   FamilyNotificationKind.attendancePresent => Icons.event_available_outlined,
   FamilyNotificationKind.attendanceAbsent => Icons.event_busy_outlined,
@@ -192,7 +202,11 @@ class _Tile extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(kindIcon(n.kind), color: c.goldText),
+            MdIconTile(
+              kindIcon(n.kind),
+              section: kindSection(n.kind),
+              size: 40,
+            ),
             const SizedBox(width: MdSpace.s3),
             Expanded(
               child: Column(
@@ -219,7 +233,7 @@ class _Tile extends StatelessWidget {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       if (item.fresh)
-                        const MdPill(label: inboxNew, tone: MdPillTone.gold),
+                        const MdPill(label: inboxNew, tone: MdPillTone.primary),
                       if (showKey) ...[
                         MdPill(label: item.entry.studentName),
                         MdPill(label: item.entry.tenantName),
@@ -227,7 +241,7 @@ class _Tile extends StatelessWidget {
                         // key at one teacher: the mode tells the rows apart.
                         MdPill(
                           label: _modeLabel(item.entry.scope),
-                          tone: MdPillTone.goldOutline,
+                          tone: MdPillTone.soft,
                         ),
                       ],
                       if (at != null)

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
+import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/permission_gate.dart';
 import '../../data/repos/groups_repository.dart';
@@ -25,6 +26,7 @@ class _StudentsListPageState extends State<StudentsListPage> {
   String? _groupId;
   StudentStatus? _status;
   late Stream<List<StudentEntry>> _stream = _open();
+  late final _groups = widget.groups?.watchAll();
 
   Stream<List<StudentEntry>> _open() =>
       widget.students.watch(groupId: _groupId, query: _query, status: _status);
@@ -45,24 +47,43 @@ class _StudentsListPageState extends State<StudentsListPage> {
       );
     }
     final canEdit = context.can(kEditStudents);
+    return StreamBuilder<List<GroupEntry>>(
+      stream: _groups,
+      builder: (context, snap) =>
+          _page(context, canEdit, snap.data ?? const <GroupEntry>[]),
+    );
+  }
+
+  Widget _page(BuildContext context, bool canEdit, List<GroupEntry> groups) {
+    final hue = {
+      for (final g in groups)
+        g.group.id: groupAccent(g.group.color, g.group.id).color,
+    };
+    final groupName = {for (final g in groups) g.group.id: g.group.name};
+    final c = MdColors.of(context);
     return Stack(
       children: [
         Column(
           children: [
             Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(
-                MdSpace.s4,
-                MdSpace.s4,
-                MdSpace.s4,
-                MdSpace.s2,
-              ),
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 8, 0),
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: MdTextField(
+                    child: TextField(
                       key: const Key('search'),
-                      label: 'بحث بالاسم أو الموبايل أو كود البطاقة',
+                      style: MdType.body.copyWith(color: c.text),
+                      decoration: InputDecoration(
+                        hintText: 'ابحث بالاسم أو الموبايل أو الكود',
+                        prefixIcon: Icon(
+                          Icons.search_rounded,
+                          color: c.textMuted,
+                        ),
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 13,
+                        ),
+                      ),
                       onChanged: (v) => _refilter(() => _query = v),
                     ),
                   ),
@@ -70,70 +91,39 @@ class _StudentsListPageState extends State<StudentsListPage> {
                     key: const Key('printCards'),
                     tooltip: 'طباعة بطاقات الطلاب',
                     onPressed: () => context.push('/students/print-cards'),
-                    icon: const Icon(Icons.print_outlined),
+                    icon: Icon(Icons.print_outlined, color: c.textMuted),
                   ),
                 ],
               ),
             ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsetsDirectional.symmetric(
-                horizontal: MdSpace.s4,
-              ),
-              child: Row(
-                children: [
-                  for (final s in const [
-                    StudentStatus.active,
-                    StudentStatus.inactive,
-                    StudentStatus.suspended,
-                  ])
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(
-                        end: MdSpace.s2,
-                      ),
-                      child: FilterChip(
-                        key: Key('filterStatus:${s.wire}'),
-                        label: Text(statusLabel(s)),
-                        selected: _status == s,
-                        onSelected: (on) =>
-                            _refilter(() => _status = on ? s : null),
-                      ),
+            const SizedBox(height: 10),
+            MdChipBar(
+              children: [
+                for (final g in groups)
+                  MdChip(
+                    key: Key('filterGroup:${g.group.id}'),
+                    label: g.group.name,
+                    color: hue[g.group.id],
+                    selected: _groupId == g.group.id,
+                    onTap: () => _refilter(
+                      () =>
+                          _groupId = _groupId == g.group.id ? null : g.group.id,
                     ),
-                ],
-              ),
+                  ),
+                for (final s in const [
+                  StudentStatus.active,
+                  StudentStatus.inactive,
+                  StudentStatus.suspended,
+                ])
+                  MdChip(
+                    key: Key('filterStatus:${s.wire}'),
+                    label: statusLabel(s),
+                    selected: _status == s,
+                    onTap: () =>
+                        _refilter(() => _status = _status == s ? null : s),
+                  ),
+              ],
             ),
-            if (widget.groups != null)
-              StreamBuilder<List<GroupEntry>>(
-                stream: widget.groups!.watchAll(),
-                builder: (context, snap) {
-                  final groups = snap.data ?? const <GroupEntry>[];
-                  if (groups.isEmpty) return const SizedBox.shrink();
-                  return SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsetsDirectional.symmetric(
-                      horizontal: MdSpace.s4,
-                    ),
-                    child: Row(
-                      children: [
-                        for (final g in groups)
-                          Padding(
-                            padding: const EdgeInsetsDirectional.only(
-                              end: MdSpace.s2,
-                            ),
-                            child: FilterChip(
-                              key: Key('filterGroup:${g.group.id}'),
-                              label: Text(g.group.name),
-                              selected: _groupId == g.group.id,
-                              onSelected: (on) => _refilter(
-                                () => _groupId = on ? g.group.id : null,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  );
-                },
-              ),
             Expanded(
               child: StreamBuilder<List<StudentEntry>>(
                 stream: _stream,
@@ -157,6 +147,7 @@ class _StudentsListPageState extends State<StudentsListPage> {
                         _status != null;
                     return Center(
                       child: MdEmptyState(
+                        icon: Icons.people_outline_rounded,
                         title: filtering
                             ? 'لا يوجد طلاب مطابقون'
                             : 'لا يوجد طلاب بعد',
@@ -172,49 +163,54 @@ class _StudentsListPageState extends State<StudentsListPage> {
                       ),
                     );
                   }
-                  return ListView(
+                  return ListView.builder(
                     padding: const EdgeInsetsDirectional.fromSTEB(
                       MdSpace.s4,
                       MdSpace.s3,
                       MdSpace.s4,
                       MdSpace.s16 * 2,
                     ),
-                    children: [
-                      for (final e in list)
-                        Padding(
-                          padding: const EdgeInsetsDirectional.only(
-                            bottom: MdSpace.s2,
+                    itemCount: list.length,
+                    itemBuilder: (context, i) {
+                      final e = list[i];
+                      final s = e.student;
+                      final pills = [
+                        if (s.status != StudentStatus.active)
+                          MdPill(
+                            label: statusLabel(s.status),
+                            tone: MdPillTone.warn,
                           ),
-                          child: MdListRow(
-                            key: Key('student:${e.student.id}'),
-                            title: e.student.name,
-                            subtitle: e.student.phone ?? e.student.parentPhone,
-                            trailing: Wrap(
-                              spacing: MdSpace.s1,
-                              children: [
-                                if (e.student.status != StudentStatus.active)
-                                  MdPill(
-                                    label: statusLabel(e.student.status),
-                                    tone: MdPillTone.warn,
-                                  ),
-                                if (e.student.isOverLimit)
-                                  MdPill(
-                                    key: Key('overLimit:${e.student.id}'),
-                                    label: 'أُنشئ بعد تجاوز الحد',
-                                    tone: MdPillTone.warn,
-                                  ),
-                                if (e.pending)
-                                  const MdPill(
-                                    label: 'قيد المزامنة',
-                                    tone: MdPillTone.gold,
-                                  ),
-                              ],
-                            ),
-                            onTap: () =>
-                                context.push('/students/${e.student.id}'),
+                        if (s.isOverLimit)
+                          MdPill(
+                            key: Key('overLimit:${s.id}'),
+                            label: 'أُنشئ بعد تجاوز الحد',
+                            tone: MdPillTone.warn,
                           ),
+                        if (e.pending)
+                          const MdPill(
+                            label: 'قيد المزامنة',
+                            tone: MdPillTone.caution,
+                          ),
+                      ];
+                      return MdListGroup.item(
+                        index: i,
+                        count: list.length,
+                        child: MdListRow(
+                          key: Key('student:${s.id}'),
+                          title: s.name,
+                          subtitle:
+                              groupName[s.groupId] ?? s.phone ?? s.parentPhone,
+                          leading: MdAvatar(
+                            name: s.name,
+                            color: hue[s.groupId] ?? MdAccent.slate.color,
+                          ),
+                          trailing: pills.isEmpty
+                              ? null
+                              : Wrap(spacing: MdSpace.s1, children: pills),
+                          onTap: () => context.push('/students/${s.id}'),
                         ),
-                    ],
+                      );
+                    },
                   );
                 },
               ),

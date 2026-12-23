@@ -20,6 +20,14 @@ const row = (i: number) => ({
 const detail = { ...row(0), groupsActive: 3, studentsTotal: 40, familyDevices: 12, pendingRegistrations: 1, staff: [{ email: 't0@example.com', role: 'owner', status: 'active' }] };
 const auditItem = (n: number) => ({ id: `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, '0')}`, createdAt: '2026-12-01T10:00:00.000Z', actorType: 'staff', actorId: null, action: `student.created.${n}`, entity: 'student', entityId: null, data: { name: 'سر الطالب' } });
 
+const billing = (o: object = {}) => ({
+  subscription: { planCode: 'pro', interval: 'month', priceEgp: '399.00', status: 'trial', trialEndsAt: '2026-12-31T21:59:59.000Z', currentPeriodEnd: null, creditMonths: 0, paymentMethod: null, ...o },
+  usage: { students: 40, assistants: 1 },
+  payments: [],
+});
+const payment = { id: 'bbbbbbbb-0000-4000-8000-000000000001', tenantId: TENANT_ID, tenantName: 'معلم 0', kind: 'initial', planCode: 'pro', interval: 'month', amountEgp: '399.00', status: 'pending', method: null, createdAt: '2026-12-20T10:00:00.000Z', paidAt: null };
+const referral = { id: 'cccccccc-0000-4000-8000-000000000001', referrerTenantId: TENANT_ID, referrerName: 'معلم 0', referredTenantId: '00000000-0000-4000-8000-000000000001', referredName: 'معلم 1', source: 'teacher', status: 'held_fraud', months: 0, createdAt: '2026-12-20T10:00:00.000Z', resolution: null };
+
 async function signedIn() {
   await mock.on('POST', '/admin/auth/refresh', { body: { accessToken: token() } });
   await mock.on('GET', '/admin/stats', { body: { tenantsByStatus: { active: 7, trial: 2, past_due: 1, suspended: 0 }, signups7d: 4, signups30d: 15, activeStudentsTotal: 321 } });
@@ -27,6 +35,13 @@ async function signedIn() {
     body: { items: Array.from({ length: 25 }, (_, i) => row(i)), total: 60, page: 1 },
   });
   await mock.on('GET', `/admin/tenants/${TENANT_ID}`, { body: detail });
+  await mock.on('GET', `/admin/billing/tenants/${TENANT_ID}`, { body: billing() });
+  await mock.on('GET', '/admin/billing/settings', { body: { paymentsOpen: false } });
+  await mock.on('GET', '/admin/metrics/mrr', { body: { mrrPiasters: '1234500', activeSubscriptions: 31, newMrr: '79800', churnedMrr: '19900' } });
+  await mock.on('GET', '/admin/metrics/funnel', { body: { signups: 40, milestones: [{ key: 'group_created', count: 30 }], paid: 10 } });
+  await mock.on('GET', '/admin/billing/due', { body: { due: [{ tenantId: TENANT_ID, tenantName: 'معلم 0', status: 'trial', planCode: 'pro', interval: 'month', priceEgp: '399.00', endsAt: '2026-12-20T10:00:00.000Z' }] } });
+  await mock.on('GET', '/admin/billing/payments', { body: { payments: [payment] } });
+  await mock.on('GET', '/admin/referrals', { body: { referrals: [referral] } });
   await mock.on('GET', `/admin/tenants/${TENANT_ID}/audit`, { body: { items: [auditItem(1), auditItem(2)], nextBefore: '2026-12-01T10:00:00.123456Z~aaaaaaaa-0000-4000-8000-000000000002' } });
 }
 
@@ -55,7 +70,8 @@ test.describe('platform admin', () => {
     await page.getByLabel('كلمة السر').fill('pw-pw-pw-pw');
     await page.getByLabel(/كود التحقق/).fill('123456');
     await page.getByRole('button', { name: 'ادخل' }).click();
-    await expect(page.getByRole('alert')).toHaveText('بيانات الدخول غلط');
+    // Next's route announcer is also role="alert"; the strict locator still proves the form shows exactly one message.
+    await expect(page.locator('[role="alert"]:not(#__next-route-announcer__)')).toHaveText('بيانات الدخول غلط');
 
     await signedIn();
     await mock.on('POST', '/admin/auth/login', { body: { accessToken: token(), admin: { id: 'a1', email: 'owner@example.com' } } });
@@ -104,5 +120,88 @@ test.describe('platform admin', () => {
     await expect
       .poll(async () => (await mock.calls()).some((c) => c.path.includes('before=2026-12-01T10%3A00%3A00.123456Z~aaaaaaaa-0000-4000-8000-000000000002')))
       .toBe(true);
+  });
+
+  test('recording a cash payment sends the plan, the method and one payment id; the teacher becomes active', async ({ page }) => {
+    await signedIn();
+    await mock.on('POST', `/admin/tenants/${TENANT_ID}/record-payment`, { status: 409, body: { error: { code: 'plan_change_blocked', message: 'x' } } });
+    await page.goto(`/admin/tenants/${TENANT_ID}`);
+    const section = page.getByRole('region', { name: 'الاشتراك' });
+    await expect(section.getByText('40 من 400')).toBeVisible();
+    await section.getByRole('button', { name: 'تسجيل دفعة' }).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByLabel('المدة').selectOption('year');
+    await expect(dlg.getByText('المبلغ اللي هيتسجل: 3,990 ج')).toBeVisible();
+    await expect(dlg.getByRole('button', { name: 'سجّل الدفعة' })).toBeDisabled();
+    await dlg.getByLabel(/السبب/).fill('دفع كاش في السنتر');
+    await dlg.getByRole('button', { name: 'سجّل الدفعة' }).click();
+    // A refusal is told in words and the form stays as it was filled.
+    await expect(dlg.getByRole('alert')).toHaveText('عدد الطلاب أو المساعدين أكبر من حدود الباقة دي.');
+
+    await mock.on('POST', `/admin/tenants/${TENANT_ID}/record-payment`, { body: { outcome: 'recorded', status: 'active' } });
+    await mock.on('GET', `/admin/billing/tenants/${TENANT_ID}`, { body: { ...billing({ status: 'active', interval: 'year', priceEgp: '3990.00', currentPeriodEnd: '2027-12-23T10:00:00.000Z' }), payments: [{ ...payment, status: 'success', method: 'cash', interval: 'year', amountEgp: '3990.00', paidAt: '2026-12-23T10:00:00.000Z' }] } });
+    await dlg.getByRole('button', { name: 'سجّل الدفعة' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByTestId('status-pill')).toHaveText('نشط');
+    await expect(section.getByRole('row', { name: /كاش/ })).toContainText('3,990 ج');
+    const posts = (await mock.calls()).filter((c) => c.path.endsWith('/record-payment')).map((c) => c.body as Record<string, string>);
+    expect(posts).toHaveLength(2);
+    expect(posts[1]).toEqual({ paymentId: expect.stringMatching(/^[0-9a-f-]{36}$/), planCode: 'pro', interval: 'year', method: 'cash', reason: 'دفع كاش في السنتر' });
+    // Pressed again after a lost or refused answer: the same id, so the API can never record it twice.
+    expect(posts[0].paymentId).toBe(posts[1].paymentId);
+  });
+
+  test('extending a trial needs days from 1 to 90', async ({ page }) => {
+    await signedIn();
+    await mock.on('POST', `/admin/tenants/${TENANT_ID}/extend-trial`, { body: { status: 'trial', trialEndsAt: '2027-01-14T21:59:59.000Z' } });
+    await page.goto(`/admin/tenants/${TENANT_ID}`);
+    await page.getByRole('button', { name: 'مدّ التجربة' }).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByLabel(/السبب/).fill('طلب وقت زيادة');
+    await dlg.getByLabel(/عدد الأيام/).fill('91');
+    await expect(dlg.getByRole('button', { name: 'مدّ التجربة' })).toBeDisabled();
+    await dlg.getByLabel(/عدد الأيام/).fill('10');
+    await dlg.getByRole('button', { name: 'مدّ التجربة' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect((await mock.calls()).find((c) => c.path.endsWith('/extend-trial'))?.body).toEqual({ days: 10, reason: 'طلب وقت زيادة' });
+  });
+
+  test('billing page: revenue, who to call, and a stuck payment asks the gateway before the admin decides', async ({ page }) => {
+    await signedIn();
+    const reconcile = `/admin/billing/payments/${payment.id}/reconcile`;
+    await mock.on('POST', reconcile, { body: { outcome: 'unknown', paymentStatus: 'pending' } });
+    await page.goto('/admin');
+    await page.getByRole('link', { name: 'الاشتراكات والمدفوعات' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'الاشتراكات والمدفوعات' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'الاشتراكات والمدفوعات' })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByText('الدفع الأونلاين لسه مقفول')).toBeVisible();
+    await expect(page.getByText('12,345 ج')).toBeVisible();
+    await expect(page.getByText('(25%)')).toBeVisible();
+    await page.getByRole('button', { name: 'راجع' }).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByLabel(/السبب/).fill('المدرس بيقول إنه دفع');
+    await dlg.getByRole('button', { name: 'اسأل بوابة الدفع' }).click();
+    await dlg.getByLabel('النتيجة').selectOption('failed');
+    await expect(dlg.getByRole('alert')).toHaveCount(0);
+    await mock.on('POST', reconcile, { body: { outcome: 'applied', paymentStatus: 'failed' } });
+    await dlg.getByRole('button', { name: 'سجّل النتيجة' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const posts = (await mock.calls()).filter((c) => c.path === reconcile).map((c) => c.body);
+    expect(posts).toEqual([{ reason: 'المدرس بيقول إنه دفع' }, { resolution: 'failed', reason: 'المدرس بيقول إنه دفع' }]);
+  });
+
+  test('a held referral reward is rejected with a reason', async ({ page }) => {
+    await signedIn();
+    await mock.on('POST', `/admin/referrals/${referral.id}/resolve`, { body: { id: referral.id, decision: 'reject', status: 'held_fraud', months: 0 } });
+    await page.goto('/admin/referrals');
+    await page.getByRole('button', { name: 'راجع' }).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByLabel('القرار').selectOption('reject');
+    await dlg.getByLabel(/السبب/).fill('نفس رقم الموبايل');
+    await mock.on('GET', '/admin/referrals', { body: { referrals: [{ ...referral, resolution: 'reject' }] } });
+    await dlg.getByRole('button', { name: 'ارفض المكافأة' }).click();
+    await expect(page.getByText('مرفوضة')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'راجع' })).toHaveCount(0);
+    expect((await mock.calls()).find((c) => c.path.endsWith('/resolve'))?.body).toEqual({ decision: 'reject', reason: 'نفس رقم الموبايل' });
   });
 });

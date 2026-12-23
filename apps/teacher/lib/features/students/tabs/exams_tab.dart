@@ -14,6 +14,8 @@ import '../student_tabs.dart';
 /// opening a result also needs `view_exams` (the exams section).
 final StudentTab examsTab = StudentTab(
   id: 'exams',
+  icon: Icons.quiz_outlined,
+  section: MdSection.exam,
   title: 'الامتحانات',
   permission: kViewResults,
   builder: (context, ctx) => ExamsTab(ctx: ctx),
@@ -62,40 +64,96 @@ class ExamsTab extends StatelessWidget {
             return ListView(
               padding: const EdgeInsetsDirectional.all(MdSpace.s4),
               children: [
-                for (final e in list)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(
-                      bottom: MdSpace.s2,
-                    ),
-                    child: MdListRow(
-                      key: Key('studentResult:${e.row.examId}'),
-                      title: titles[e.row.examId] ?? 'امتحان',
-                      subtitle:
-                          '${resultSummaryLine(e.row)}'
-                          '${e.row.rank == null ? '' : ' · الترتيب ${e.row.rank}'}',
-                      onTap: canOpen
-                          ? () => context.push<void>(
-                              examResultRoute(e.row.examId, ctx.student.id),
-                            )
-                          : null,
-                      trailing: Wrap(
-                        spacing: MdSpace.s1,
-                        children: [
-                          MdPill(
-                            label: resultStatusLabel(e.row.status),
-                            tone: resultStatusTone(e.row.status),
-                          ),
-                          if (e.row.essayState == EssayState.pending)
-                            const MdPill(label: 'مقالي', tone: MdPillTone.warn),
-                        ],
+                if (_scored(list).length > 1) ...[
+                  _Progress(results: _scored(list), titles: titles),
+                  const SizedBox(height: MdSpace.s3),
+                ],
+                MdListGroup(
+                  children: [
+                    for (final e in list)
+                      MdListRow(
+                        key: Key('studentResult:${e.row.examId}'),
+                        title: titles[e.row.examId] ?? 'امتحان',
+                        subtitle:
+                            '${resultSummaryLine(e.row)}'
+                            '${e.row.rank == null ? '' : ' · الترتيب ${e.row.rank}'}',
+                        onTap: canOpen
+                            ? () => context.push<void>(
+                                examResultRoute(e.row.examId, ctx.student.id),
+                              )
+                            : null,
+                        trailing: Wrap(
+                          spacing: MdSpace.s1,
+                          children: [
+                            MdPill(
+                              label: resultStatusLabel(e.row.status),
+                              tone: resultStatusTone(e.row.status),
+                            ),
+                            if (e.row.essayState == EssayState.pending)
+                              const MdPill(
+                                label: 'مقالي',
+                                tone: MdPillTone.warn,
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ),
+                  ],
+                ),
               ],
             );
           },
         );
       },
+    );
+  }
+}
+
+/// The last six results with a known total, oldest first.
+List<ExamResultRow> _scored(List<ResultEntry> newestFirst) => [
+  for (final e in newestFirst)
+    if (!totalUnknown(e.row)) e.row,
+].take(6).toList().reversed.toList();
+
+/// The student's level over their last exams, in percent.
+class _Progress extends StatelessWidget {
+  const _Progress({required this.results, required this.titles});
+
+  final List<ExamResultRow> results;
+  final Map<String, String> titles;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MdColors.of(context);
+    return MdCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'مستوى الدرجات',
+            style: MdType.bodyStrong.copyWith(color: c.text),
+          ),
+          Text(
+            'آخر ${results.length} امتحانات، من 100',
+            style: MdType.caption.copyWith(color: c.textMuted),
+          ),
+          const SizedBox(height: MdSpace.s3),
+          MdColumnChart(
+            height: 96,
+            color: MdAccent.violet.color,
+            semanticsLabel:
+                'الدرجات من الأقدم للأحدث: '
+                '${results.map(percentShort).join('، ')}',
+            columns: [
+              for (final r in results)
+                (
+                  label: titles[r.examId] ?? 'امتحان',
+                  fraction: r.percentage.hundredths / 10000,
+                  value: percentShort(r).replaceAll('%', ''),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

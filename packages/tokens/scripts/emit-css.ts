@@ -11,13 +11,7 @@ function colorVars(map: Record<string, string>, indent: string): string[] {
 }
 
 function fontStack(t: Tokens, key: string): string {
-  const fallback = key === 'display' ? 'serif' : 'system-ui, sans-serif';
-  return `"${t.font[key].family}", ${fallback}`;
-}
-
-function gradient(g: { angle: number; stops: [string, number][] }): string {
-  const stops = g.stops.map(([c, p]) => `${c} ${r2(p * 100)}%`).join(', ');
-  return `linear-gradient(${g.angle}deg, ${stops})`;
+  return `"${t.font[key].family}", system-ui, sans-serif`;
 }
 
 export function emitCss(t: Tokens): string {
@@ -31,15 +25,6 @@ export function emitCss(t: Tokens): string {
   root.push(`  --md-accent: ${defaultAccent.color};`);
   root.push(`  --md-on-accent: ${defaultAccent.on};`);
   for (const [k, v] of Object.entries(t.brand)) root.push(`  --md-brand-${kebab(k)}: ${v};`);
-  root.push(`  --md-gradient-champagne: ${gradient(t.gradient.champagne)};`);
-  root.push(`  --md-gradient-progress: ${gradient(t.gradient.progress)};`);
-  const oR = t.gradient.onyxRadial;
-  root.push(
-    `  --md-gradient-onyx-radial: radial-gradient(circle at ${r2(oR.cx * 100)}% ${r2(oR.cy * 100)}%, ${oR.stops
-      .map(([c, p]: [string, number]) => `${c} ${r2(p * 100)}%`)
-      .join(', ')});`,
-  );
-  root.push(`  --md-font-display: ${fontStack(t, 'display')};`);
   root.push(`  --md-font-ui: ${fontStack(t, 'ui')};`);
   for (const [k, v] of Object.entries<number>(t.radius)) root.push(`  --md-radius-${kebab(k)}: ${px(v)};`);
   for (const [k, v] of Object.entries<number>(t.space)) root.push(`  --md-space-${k}: ${px(v)};`);
@@ -81,7 +66,6 @@ export function emitCss(t: Tokens): string {
   theme.push('  --color-on-accent: var(--md-on-accent);');
   for (const k of Object.keys(t.radius)) theme.push(`  --radius-${kebab(k)}: var(--md-radius-${kebab(k)});`);
   theme.push('  --radius-card: var(--md-radius-lg);');
-  theme.push('  --font-display: var(--md-font-display);');
   theme.push('  --font-ui: var(--md-font-ui);');
   theme.push('}');
   out.push(theme.join('\n'));

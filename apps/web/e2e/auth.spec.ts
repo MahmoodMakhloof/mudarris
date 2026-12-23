@@ -44,6 +44,10 @@ test.describe('auth pages', () => {
     expect(res?.status()).toBe(200);
     expect(res?.headers()['content-security-policy']).toContain('https://challenges.cloudflare.com');
     await page.getByLabel('اسمك زي ما هيظهر للطلاب').fill('مستر سامي');
+    // exact: «أستاذ» is also the start of «أستاذة». The radio itself is visually hidden; its label is the chip.
+    await page.getByText('أستاذ', { exact: true }).click();
+    await expect(page.getByRole('radio', { name: 'أستاذ', exact: true })).toBeChecked();
+    await expect(page.getByRole('radio', { name: 'أستاذة' })).not.toBeChecked();
     await page.getByLabel('الإيميل').fill('sami@example.com');
     await page.getByLabel('كلمة السر').fill('supersecret');
     const slug = page.getByLabel(/رابط صفحتك/);
@@ -65,10 +69,26 @@ test.describe('auth pages', () => {
       password: 'supersecret',
       teacherName: 'مستر سامي',
       displayName: 'مستر سامي',
+      honorific: 'ustaz',
       acceptTerms: true,
       slug: 'mr-sami',
     }); // no turnstileToken: TURNSTILE_SITE_KEY is unset in e2e, so no widget and no script
     expect(foreign).toEqual([]);
+  });
+
+  test('a shared /join link lands on /signup and the referral code is sent with the sign-up', async ({ page }) => {
+    await mock.on('POST', '/auth/web/signup', { status: 201, body: session });
+    await page.goto('/join?ref=T-ABC123');
+    await expect(page).toHaveURL(/\/signup\?ref=T-ABC123$/);
+    await page.getByLabel('اسمك زي ما هيظهر للطلاب').fill('سامي');
+    await page.getByText('مستر', { exact: true }).click();
+    await page.getByLabel('الإيميل').fill('sami@example.com');
+    await page.getByLabel('كلمة السر').fill('supersecret');
+    await page.getByRole('checkbox').check();
+    await page.getByRole('button', { name: 'أنشئ حسابي' }).click();
+    await page.waitForURL('**/dashboard?welcome=1');
+    const post = (await mock.calls()).find((c) => c.path === '/auth/web/signup');
+    expect(post?.body).toMatchObject({ ref: 'T-ABC123' });
   });
 
   test('signup: slug taken shows «مستخدم»; email_taken lands on the email field', async ({ page }) => {
@@ -79,6 +99,7 @@ test.describe('auth pages', () => {
     await expect(page.getByTestId('slug-status')).toHaveText('مستخدم');
     await page.getByLabel(/رابط صفحتك/).fill('');
     await page.getByLabel('اسمك زي ما هيظهر للطلاب').fill('أحمد');
+    await page.getByText('مستر', { exact: true }).click();
     await page.getByLabel('الإيميل').fill('a@example.com');
     await page.getByLabel('كلمة السر').fill('supersecret');
     await page.getByRole('checkbox').check();
@@ -118,6 +139,27 @@ test.describe('auth pages', () => {
     expect(new URL(page.url()).host).toBe(LOCAL_HOST);
     const post = (await mock.calls()).find((c) => c.path === '/auth/web/login');
     expect(post?.headers['x-mudarris-csrf']).toBe('1');
+  });
+
+  test('login on a slow phone: what is typed before the scripts arrive is sent, not reported as empty', async ({ page }) => {
+    await mock.on('POST', '/auth/web/login', { body: { ...session, mustChangePassword: false } });
+    // Hold every script back: the server HTML is on screen and can be typed into, React has not taken over yet.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/_next/static/**/*.js', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto('/login', { waitUntil: 'commit' });
+    const submit = page.getByRole('button', { name: 'ادخل', exact: true });
+    await expect(submit).toBeDisabled();
+    await page.getByLabel('الإيميل').fill('sami@example.com');
+    await page.getByLabel('كلمة السر').fill('whatever1');
+    release();
+    await submit.click(); // waits for the button to be enabled, that is for hydration
+    await page.waitForURL((u) => u.pathname === '/dashboard');
+    const post = (await mock.calls()).find((c) => c.path === '/auth/web/login');
+    expect(post?.body).toMatchObject({ email: 'sami@example.com', password: 'whatever1' });
   });
 
   test('login with mustChangePassword shows the message and links /forgot-password', async ({ page }) => {

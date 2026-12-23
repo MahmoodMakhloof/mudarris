@@ -5,7 +5,7 @@ import { register } from 'node:module';
 register(
   'data:text/javascript,' +
     encodeURIComponent(`
-const BANNED = /^(harfbuzzjs|polygon-clipping|svg-path-properties|@resvg\\/resvg-js|node:fs|fs)$/;
+const BANNED = /^(harfbuzzjs|@resvg\\/resvg-js|node:fs|fs)$/;
 export async function resolve(spec, ctx, next) {
   if (BANNED.test(spec)) throw new Error('blocked import: ' + spec);
   return next(spec, ctx);

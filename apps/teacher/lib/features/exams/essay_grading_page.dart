@@ -374,7 +374,7 @@ class _GradeCardState extends State<_GradeCard> {
               if (widget.entry.pending)
                 const Padding(
                   padding: EdgeInsetsDirectional.only(start: MdSpace.s1),
-                  child: MdPill(label: 'قيد المزامنة', tone: MdPillTone.gold),
+                  child: MdPill(label: 'قيد المزامنة', tone: MdPillTone.caution),
                 ),
             ],
           ),

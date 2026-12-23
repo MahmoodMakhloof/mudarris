@@ -73,10 +73,10 @@ describe('access codes & family devices', () => {
       expect(r.status).toBe(200);
       expect(r.body.scope).toBe('parent');
       expect(r.body.student).toEqual({ id: s.id, name: 'Omar' });
-      expect(r.body.tenant).toEqual({ id: a.tenant.id, displayName: 'Mr T' });
+      expect(r.body.tenant).toEqual({ id: a.tenant.id, displayName: 'T' });
       const me = await http().get('/family/me').set(family(r.body.deviceToken));
       expect(me.status).toBe(200);
-      expect(me.body).toEqual({ scope: 'parent', student: { id: s.id, name: 'Omar' }, tenant: { id: a.tenant.id, displayName: 'Mr T' } });
+      expect(me.body).toEqual({ scope: 'parent', student: { id: s.id, name: 'Omar' }, tenant: { id: a.tenant.id, displayName: 'T' } });
     }
     const st = await redeem(c.student);
     expect(st.body.scope).toBe('student');

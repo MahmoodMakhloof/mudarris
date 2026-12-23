@@ -9,13 +9,13 @@ class AppLocalizationsAr extends AppLocalizations {
   AppLocalizationsAr([String locale = 'ar']) : super(locale);
 
   @override
-  String get appTitle => 'مدرّس للعائلة';
+  String get appTitle => 'مدرِس للعائلة';
 
   @override
   String get comingSoon => 'قريبًا';
 
   @override
-  String get welcomeTitle => 'أهلًا بيك في مدرّس';
+  String get welcomeTitle => 'أهلًا بيك في مدرِس';
 
   @override
   String get welcomeBody =>

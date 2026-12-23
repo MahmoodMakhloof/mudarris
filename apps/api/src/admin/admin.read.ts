@@ -12,7 +12,7 @@ export const ADMIN_READ_REPO = Symbol('ADMIN_READ_REPO');
 export interface TenantListQuery { plan?: string; state?: string; q?: string; limit: number; offset: number }
 
 /**
- * Admin reads. Everything runs under withPlatform (server-side, behind AdminGuard). Never selects card tokens,
+ * Admin reads. Everything runs under withPlatform (server-side, behind AdminAnyGuard). Never selects card tokens,
  * fingerprints, payment `raw` or billing_events payloads (they can hold webhook bodies and encrypted tokens).
  */
 export interface AdminReadRepo {
@@ -23,6 +23,8 @@ export interface AdminReadRepo {
   funnelRows(from: Date, to: Date): Promise<FunnelRow[]>;
   listReferrals(q: { status?: string; limit: number }): Promise<unknown[]>;
   listPayments(q: { status?: string; tenantId?: string; limit: number }): Promise<unknown[]>;
+  /** Trials and paid periods already over, or over within `days`, soonest first (at most 200). */
+  listDue(days: number): Promise<unknown[]>;
 }
 
 export interface TenantListDbRow {
@@ -192,6 +194,25 @@ export class KyselyAdminReadRepo implements AdminReadRepo {
       return rows.map((p) => ({
         id: p.id, tenantId: p.tenant_id, tenantName: p.display_name, kind: p.kind, planCode: p.plan_code, interval: p.interval, amountEgp: p.amount_egp,
         status: p.status, method: p.method, error: p.error, providerOrderId: p.provider_order_id, createdAt: p.created_at.toISOString(), paidAt: iso(p.paid_at),
+      }));
+    });
+  }
+
+  listDue(days: number): Promise<unknown[]> {
+    return withPlatform(this.db, async (trx) => {
+      const { rows } = await sql<{
+        id: string; display_name: string; slug: string | null; status: string; plan_code: string; interval: string; price_egp: string; ends_at: Date;
+      }>`
+        select t.id, t.display_name, t.slug, s.status, s.plan_code, s.interval, s.price_egp,
+          case when s.status = 'trial' then s.trial_ends_at else s.current_period_end end as ends_at
+        from subscriptions s
+        join tenants t on t.id = s.tenant_id
+        where (s.status = 'trial' and s.trial_ends_at <= now() + make_interval(days => ${days}))
+           or (s.status in ('active', 'past_due') and s.current_period_end <= now() + make_interval(days => ${days}))
+        order by ends_at, t.id
+        limit 200`.execute(trx);
+      return rows.map((r) => ({
+        tenantId: r.id, tenantName: r.display_name, slug: r.slug, status: r.status, planCode: r.plan_code, interval: r.interval, priceEgp: r.price_egp, endsAt: r.ends_at.toISOString(),
       }));
     });
   }

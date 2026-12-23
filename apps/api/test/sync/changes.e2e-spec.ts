@@ -63,12 +63,13 @@ describe('GET /sync/changes', () => {
 
     const all = await feed(a.accessToken, 'after=0');
     expect(all.status).toBe(200);
-    // seq 1 is the default teacher profile written at signup
-    expect(all.body.changes.map((c: { seq: number }) => c.seq)).toEqual([1, 2, 3, 4]);
+    // signup writes two rows: seq 1 is the default teacher profile, seq 2 the billing summary (Phase 6)
+    expect(all.body.changes.map((c: { seq: number }) => c.seq)).toEqual([1, 2, 3, 4, 5]);
     expect(all.body.changes[0]).toMatchObject({ entity: 'teacher_profiles', id: a.tenantId });
-    expect(all.body.changes.slice(1).map((c: { id: string }) => c.id)).toEqual(ids);
-    expect(all.body.changes[1]).toMatchObject({ entity: 'students', op: 'upsert', data: { id: ids[0], name: 'S1' } });
-    expect(all.body).toMatchObject({ next: 4, hasMore: false });
+    expect(all.body.changes[1]).toMatchObject({ entity: 'tenant_billing_summary', id: a.tenantId });
+    expect(all.body.changes.slice(2).map((c: { id: string }) => c.id)).toEqual(ids);
+    expect(all.body.changes[2]).toMatchObject({ entity: 'students', op: 'upsert', data: { id: ids[0], name: 'S1' } });
+    expect(all.body).toMatchObject({ next: 5, hasMore: false });
     expect(all.body.permsKey).toMatch(/^[0-9a-f]{16}$/);
 
     const p1 = await feed(a.accessToken, 'after=0&limit=2');
@@ -76,13 +77,16 @@ describe('GET /sync/changes', () => {
     expect(p1.body).toMatchObject({ hasMore: true, next: 2 });
     const p2 = await feed(a.accessToken, 'after=2&limit=2');
     expect(p2.body.changes).toHaveLength(2);
-    expect(p2.body).toMatchObject({ hasMore: false, next: 4 });
+    expect(p2.body).toMatchObject({ hasMore: true, next: 4 });
+    const p3 = await feed(a.accessToken, 'after=4&limit=2');
+    expect(p3.body.changes).toHaveLength(1);
+    expect(p3.body).toMatchObject({ hasMore: false, next: 5 });
 
     await tdb.owner.query("update students set name='S1b' where id=$1", [ids[0]]);
     const after = await feed(a.accessToken, 'after=0');
-    expect(after.body.changes.map((c: { id: string }) => c.id)).toEqual([a.tenantId, ids[1], ids[2], ids[0]]);
-    expect(after.body.changes[3].data.name).toBe('S1b');
-    expect(after.body.next).toBe(5);
+    expect(after.body.changes.map((c: { id: string }) => c.id)).toEqual([a.tenantId, a.tenantId, ids[1], ids[2], ids[0]]);
+    expect(after.body.changes[4].data.name).toBe('S1b');
+    expect(after.body.next).toBe(6);
   });
 
   it('isolates tenants, rejects a cursor ahead of head, and validates the query', async () => {
@@ -90,14 +94,18 @@ describe('GET /sync/changes', () => {
     const b = await signupTeacher(app, 'b@mail.com');
     for (const n of ['S1', 'S2', 'S3']) await addStudent(a.accessToken, n);
     const fb = await feed(b.accessToken, 'after=0');
-    // b sees only its own signup profile, none of a's students
-    expect(fb.body).toMatchObject({ next: 1, hasMore: false });
-    expect(fb.body.changes.map((c: { entity: string; id: string }) => [c.entity, c.id])).toEqual([['teacher_profiles', b.tenantId]]);
+    // b sees only its own signup rows (profile, billing summary), none of a's students
+    expect(fb.body).toMatchObject({ next: 2, hasMore: false });
+    expect(fb.body.changes.map((c: { entity: string; id: string }) => [c.entity, c.id])).toEqual([
+      ['teacher_profiles', b.tenantId],
+      ['tenant_billing_summary', b.tenantId],
+    ]);
 
     const ahead = await feed(a.accessToken, 'after=99');
     expect(ahead.status).toBe(409);
     expect(ahead.body.error.code).toBe('cursor_ahead');
-    expect((await feed(a.accessToken, 'after=4')).status).toBe(200);
+    // a cursor exactly at the head (2 signup rows + 3 students) is fine
+    expect((await feed(a.accessToken, 'after=5')).status).toBe(200);
     for (const qs of ['after=-1', 'after=0&limit=1001', 'after=0&limit=0', 'after=abc']) {
       const r = await feed(a.accessToken, qs);
       expect([qs, r.status, r.body.error?.code]).toEqual([qs, 400, 'validation_failed']);
@@ -112,11 +120,11 @@ describe('GET /sync/changes', () => {
 
     const s = await feed(staffToken, 'after=0');
     expect(s.status).toBe(200);
-    // students are hidden from this staff; the profile (permission null) is not
-    expect(s.body).toMatchObject({ next: 4, hasMore: false });
-    expect(s.body.changes.map((c: { entity: string }) => c.entity)).toEqual(['teacher_profiles']);
+    // students are hidden from this staff; the profile and the billing summary (permission null) are not
+    expect(s.body).toMatchObject({ next: 5, hasMore: false });
+    expect(s.body.changes.map((c: { entity: string }) => c.entity)).toEqual(['teacher_profiles', 'tenant_billing_summary']);
     const o = await feed(owner.accessToken, 'after=0');
-    expect(o.body.changes).toHaveLength(4);
+    expect(o.body.changes).toHaveLength(5);
     expect(s.body.permsKey).not.toBe(o.body.permsKey);
   });
 
@@ -134,18 +142,19 @@ describe('GET /sync/changes', () => {
       );
       await c.query("insert into students(id, tenant_id, name, card_code) values (gen_random_uuid(), $1, 'Late', 'LATECODE')", [a.tenantId]);
 
-      const during = await feed(a.accessToken, 'after=4');
+      // head is 5 here: 2 signup rows + 3 students
+      const during = await feed(a.accessToken, 'after=5');
       expect(during.status).toBe(200);
-      expect(during.body).toMatchObject({ changes: [], next: 4 });
+      expect(during.body).toMatchObject({ changes: [], next: 5 });
 
       await c.query('commit');
     } finally {
       c.release();
     }
-    const done = await feed(a.accessToken, 'after=4');
+    const done = await feed(a.accessToken, 'after=5');
     expect(done.body.changes).toHaveLength(1);
-    expect(done.body.changes[0]).toMatchObject({ seq: 5, data: { name: 'Late' } });
-    expect(done.body.next).toBe(5);
+    expect(done.body.changes[0]).toMatchObject({ seq: 6, data: { name: 'Late' } });
+    expect(done.body.next).toBe(6);
   });
 
   it('pages past a hidden entity type: non-final next is the last returned seq, next page returns the rest', async () => {
@@ -155,8 +164,8 @@ describe('GET /sync/changes', () => {
       permission: Permission.ManageBackup,
       load: async (_trx, ids) => new Map(ids.map((id) => [id, { id }])),
     });
+    // seq 1 = profile, 2 = billing summary (both from signup), 3 = S1, then two hidden rows at 4 and 5
     await addStudent(owner.accessToken, 'S1');
-    await addStudent(owner.accessToken, 'S2');
     await tdb.owner.query(
       "insert into sync_changes(tenant_id, seq, entity, entity_id, op) values ($1,4,'hidden_things',gen_random_uuid(),'upsert'),($1,5,'hidden_things',gen_random_uuid(),'upsert')",
       [owner.tenantId],

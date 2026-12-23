@@ -132,7 +132,7 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
       children: [
         if (st.updateRequired)
           const _Notice(
-            'يلزم تحديث التطبيق لمتابعة المزامنة. حدّث مدرّس من المتجر.',
+            'يلزم تحديث التطبيق لمتابعة المزامنة. حدّث مدرِس من المتجر.',
             tone: _Tone.warn,
           ),
         if (st.blockedPermanent)
@@ -214,7 +214,7 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
                 ),
                 if (money) ...[
                   const SizedBox(height: MdSpace.s1),
-                  const MdPill(label: 'دفعة مالية', tone: MdPillTone.gold),
+                  const MdPill(label: 'دفعة مالية', tone: MdPillTone.caution),
                 ],
                 if (q.detail != null) ...[
                   const SizedBox(height: MdSpace.s1),
@@ -259,7 +259,7 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
       child: DecoratedBox(
         key: Key('quarantine-highlight-${q.commandId}'),
         decoration: BoxDecoration(
-          border: Border.all(color: c.gold, width: 2),
+          border: Border.all(color: c.primary, width: 2),
           borderRadius: BorderRadius.circular(MdRadius.lg),
         ),
         child: row,

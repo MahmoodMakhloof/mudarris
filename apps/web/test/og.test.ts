@@ -30,9 +30,9 @@ describe('renderTeacherOg', () => {
     expect(await sha()).toBe(await sha());
   });
 
-  it('draws the name: the name region has bright pixels, and differs without the name', async () => {
-    // Name baseline y=300, right edge x=1104: scan the band above it for the ivory text colour.
-    const bright = (svg: string) => {
+  it('draws the name: the name region has dark pixels, and differs without the name', async () => {
+    // Name baseline y=300, right edge x=1104: scan the band above it for the ink text colour.
+    const dark = (svg: string) => {
       const img = new Resvg(svg, { font: { loadSystemFonts: false } }).render();
       const px = img.pixels;
       let n = 0;
@@ -41,7 +41,7 @@ describe('renderTeacherOg', () => {
       for (let y = 200; y < 330; y++)
         for (let x = 96; x < 1110; x++) {
           const i = (y * img.width + x) * 4;
-          if (px[i]! > 180 && px[i + 1]! > 170 && px[i + 2]! > 150) {
+          if (px[i]! < 60 && px[i + 1]! < 60 && px[i + 2]! < 60) {
             n++;
             minX = Math.min(minX, x);
             maxX = Math.max(maxX, x);
@@ -49,7 +49,7 @@ describe('renderTeacherOg', () => {
         }
       return { n, minX, maxX };
     };
-    const withName = bright(await buildTeacherOgSvg(pageFixture()));
+    const withName = dark(await buildTeacherOgSvg(pageFixture()));
     expect(withName.n).toBeGreaterThan(500);
     expect(withName.maxX).toBeGreaterThan(1080); // right-aligned at 1104
     expect(withName.maxX).toBeLessThanOrEqual(1105);
@@ -73,8 +73,8 @@ describe('renderTeacherOg', () => {
   it('colours come from @mudarris/tokens', async () => {
     const { tokens } = await import('@mudarris/tokens');
     const svg = await buildTeacherOgSvg(pageFixture());
-    expect(svg).toContain(tokens.color.dark.text);
-    expect(svg).toContain(tokens.brand.champagne);
+    expect(svg).toContain(tokens.brand.ink);
+    expect(svg).toContain(tokens.teacherAccents.blue.color);
   });
 });
 

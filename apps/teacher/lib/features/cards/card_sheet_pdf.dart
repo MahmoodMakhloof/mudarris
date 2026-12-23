@@ -120,7 +120,7 @@ const _fontDir = 'packages/mudarris_design/fonts/';
 
 /// An A4 portrait sheet of [cards], [kCardsPerPage] to a page, as PDF bytes.
 ///
-/// Arabic text uses the bundled El Messiri and IBM Plex Sans Arabic, right to
+/// Arabic text uses the bundled IBM Plex Sans Arabic, right to
 /// left; the codes are Latin in Courier. QR codes are drawn as vectors.
 /// [compress] only exists so tests can read the Latin text out of the bytes.
 Future<Uint8List> buildCardSheet(
@@ -132,7 +132,6 @@ Future<Uint8List> buildCardSheet(
   if (cards.isEmpty) throw ArgumentError('no cards to print');
   final load = loadAsset ?? rootBundle.load;
   final fonts = _Fonts(
-    title: pw.Font.ttf(await load('${_fontDir}ElMessiri-Bold.ttf')),
     body: pw.Font.ttf(await load('${_fontDir}IBMPlexSansArabic-Regular.ttf')),
     bold: pw.Font.ttf(await load('${_fontDir}IBMPlexSansArabic-Bold.ttf')),
     mono: pw.Font.courier(),
@@ -179,14 +178,8 @@ Future<Uint8List> buildCardSheet(
 }
 
 class _Fonts {
-  const _Fonts({
-    required this.title,
-    required this.body,
-    required this.bold,
-    required this.mono,
-  });
+  const _Fonts({required this.body, required this.bold, required this.mono});
 
-  final pw.Font title;
   final pw.Font body;
   final pw.Font bold;
   final pw.Font mono;
@@ -228,11 +221,10 @@ pw.Widget _code(String text, _Fonts f, double size, PdfColor ink) => pw.Text(
 );
 
 pw.Widget _card(StudentCard c, _Fonts f, TeacherCopy copy) {
-  final onyx = _pdfColor(MdPalette.onyx);
-  final ivory = _pdfColor(MdPalette.ivory);
-  final champagne = _pdfColor(MdPalette.champagne);
+  final ink = _pdfColor(MdPalette.ink);
+  final green = _pdfColor(MdPalette.green);
   final paper = _pdfColor(MdPalette.paper);
-  final hairline = _pdfColor(MdPalette.hairline);
+  final hairline = _pdfColor(MdPalette.line);
   final muted = _pdfColor(MdPalette.muted);
 
   final parent = c.parentCode == null
@@ -251,9 +243,9 @@ pw.Widget _card(StudentCard c, _Fonts f, TeacherCopy copy) {
   }) => pw.Column(
     mainAxisSize: pw.MainAxisSize.min,
     children: [
-      _qr(data, size, onyx),
+      _qr(data, size, ink),
       pw.SizedBox(height: 0.8 * _mm),
-      if (caption != null) _arabic(caption, f.body, 5.5, onyx),
+      if (caption != null) _arabic(caption, f.body, 5.5, ink),
       _code(codeText, f, 5.5, muted),
     ],
   );
@@ -272,18 +264,18 @@ pw.Widget _card(StudentCard c, _Fonts f, TeacherCopy copy) {
           pw.Container(
             width: 85 * _mm,
             height: 11 * _mm,
-            color: onyx,
+            color: green,
             padding: const pw.EdgeInsets.symmetric(horizontal: 3 * _mm),
             child: pw.Column(
               mainAxisAlignment: pw.MainAxisAlignment.center,
               children: [
-                _arabic(copy.titleWithName, f.title, 9, champagne),
-                if (c.subject.isNotEmpty) _arabic(c.subject, f.body, 7, ivory),
+                _arabic(copy.titleWithName, f.bold, 9, paper),
+                if (c.subject.isNotEmpty) _arabic(c.subject, f.body, 7, paper),
               ],
             ),
           ),
           pw.SizedBox(height: 1.5 * _mm),
-          _arabic(c.name, f.bold, 10, onyx),
+          _arabic(c.name, f.bold, 10, ink),
           if (c.groupName.isNotEmpty) _arabic(c.groupName, f.body, 7.5, muted),
           pw.SizedBox(height: 1.5 * _mm),
           pw.Row(

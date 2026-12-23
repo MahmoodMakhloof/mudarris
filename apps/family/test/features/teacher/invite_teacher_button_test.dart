@@ -19,7 +19,7 @@ class _Opener implements UrlOpener {
 }
 
 const _text =
-    'عايز تجرّب مدرّس؟ سجّل من هنا https://mudarris.online/join?ref=fam_abc';
+    'عايز تجرّب مدرِس؟ سجّل من هنا https://mudarris.online/join?ref=fam_abc';
 
 Future<(MonthHarness, _Opener)> _open(
   WidgetTester t, {

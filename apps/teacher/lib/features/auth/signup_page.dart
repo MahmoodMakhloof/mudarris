@@ -94,6 +94,9 @@ class _SignupPageState extends State<SignupPage> {
         gap,
         MdTextField(
           label: l10n.authTeacherName,
+          // The server keeps a typed title out of the name and makes it the honorific
+          // (SYNC_PROTOCOL.md, profile.patch): the placeholder only says what is expected.
+          hint: l10n.authTeacherNameHint,
           controller: _teacher,
           error: _errors['teacher'],
           textInputAction: TextInputAction.next,
@@ -128,6 +131,7 @@ class _SignupPageState extends State<SignupPage> {
         ),
         Wrap(
           spacing: MdSpace.s2,
+          runSpacing: MdSpace.s2,
           children: [
             MdButton(
               key: const Key('termsLink'),

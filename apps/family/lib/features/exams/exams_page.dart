@@ -102,7 +102,11 @@ class _Loaded extends StatelessWidget {
         padding: const EdgeInsetsDirectional.all(MdSpace.s4),
         children: [
           ?banner,
-          const MdEmptyState(title: examsEmpty),
+          const MdEmptyState(
+            title: examsEmpty,
+            icon: Icons.quiz_outlined,
+            section: MdSection.exam,
+          ),
         ],
       );
     }

@@ -93,6 +93,62 @@ describe('signup hardening: terms, slug at signup, Turnstile', () => {
     expect(t.rows[0].slug).toBeNull();
   });
 
+  it('a title typed into the teacher name becomes the honorific and never stays in the name', async () => {
+    const profileOf = async (r: { body: { accessToken: string } }) =>
+      (await request(app.getHttpServer()).get('/profile').set({ Authorization: `Bearer ${r.body.accessToken}` })).body;
+    // base() signs up as "Mr Sami"
+    const mr = await signup(base('mr@mail.com'));
+    expect(mr.body.tenant.displayName).toBe('Sami');
+    expect(await profileOf(mr)).toMatchObject({ displayName: 'Sami', honorific: 'mister', gender: 'male' });
+
+    const miss = await signup(base('miss@mail.com', { teacherName: 'ميس منى' }));
+    expect(await profileOf(miss)).toMatchObject({ displayName: 'منى', honorific: 'miss', gender: 'female' });
+
+    // «أ.» is written by men and women alike: it is dropped and the default honorific stays
+    const abbr = await signup(base('abbr@mail.com', { teacherName: 'أ. سامي عبد الله' }));
+    expect(abbr.body.tenant.displayName).toBe('سامي عبد الله');
+    expect(await profileOf(abbr)).toMatchObject({ displayName: 'سامي عبد الله', honorific: 'ustaz', gender: 'male' });
+
+    const plain = await signup(base('plain@mail.com', { teacherName: 'مسعود علي' }));
+    expect(await profileOf(plain)).toMatchObject({ displayName: 'مسعود علي', honorific: 'ustaz' });
+  });
+
+  it('a title chosen on the form is stored with its gender, and wins over one typed into the name', async () => {
+    const profileOf = async (r: { body: { accessToken: string } }) =>
+      (await request(app.getHttpServer()).get('/profile').set({ Authorization: `Bearer ${r.body.accessToken}` })).body;
+    // the website's route
+    const chosen = await webSignup(base('huda@mail.com', { teacherName: 'هدى سمير', honorific: 'miss' }));
+    expect(chosen.status).toBe(201);
+    expect(await profileOf(chosen)).toMatchObject({ displayName: 'هدى سمير', honorific: 'miss', gender: 'female' });
+
+    // typed «مستر», chose «أستاذ»: the choice stands and the typed title still leaves the name
+    const both = await webSignup(base('both@mail.com', { teacherName: 'مستر أحمد حسن', honorific: 'ustaz' }));
+    expect(both.body.tenant.displayName).toBe('أحمد حسن');
+    expect(await profileOf(both)).toMatchObject({ displayName: 'أحمد حسن', honorific: 'ustaz', gender: 'male' });
+
+    // the in-app route takes it too
+    const inApp = await signup(base('app@mail.com', { teacherName: 'منى', honorific: 'ustaza' }));
+    expect(inApp.status).toBe(201);
+    expect(await profileOf(inApp)).toMatchObject({ displayName: 'منى', honorific: 'ustaza', gender: 'female' });
+
+    for (const send of [signup, webSignup]) {
+      const bad = await send(base('bad@mail.com', { honorific: 'doctor' }));
+      expect(bad.status).toBe(400);
+      expect(bad.body.error.code).toBe('validation_failed');
+    }
+    expect(await userExists('bad@mail.com')).toBe(false);
+  });
+
+  it('direction overrides are dropped from the names; a name made only of them is empty', async () => {
+    const r = await signup(base('rlo@mail.com', { teacherName: '\u202Eمنى\u202C عادل', displayName: '\u2067Mona\u2069' }));
+    expect(r.status).toBe(201);
+    expect(r.body.tenant.displayName).toBe('منى عادل');
+    expect(r.body.user.displayName).toBe('Mona');
+    const empty = await signup(base('empty@mail.com', { teacherName: '\u202E \u202C' }));
+    expect(empty.status).toBe(400);
+    expect(await userExists('empty@mail.com')).toBe(false);
+  });
+
   it('a second signup with a taken slug -> 409 slug_taken, and nothing of it is created', async () => {
     expect((await signup(base('one@mail.com', { slug: 'mr-sami' }))).status).toBe(201);
     const before = await counts();

@@ -22,12 +22,10 @@ class StudentHomeView extends StatelessWidget {
       children: [
         ?banner,
         DateHeader(home.today),
-        TeacherHero(teacher: home.teacher, student: home.student),
-        _SubscriptionCard(home.subscription),
-        GroupCard(home.student),
-        AttendanceCard(home.attendance),
-        HomeworkCard(home.homework),
         LatestExamCard(home.latestExam),
+        MonthCards(attendance: home.attendance, homework: home.homework),
+        _SubscriptionCard(home.subscription),
+        TeacherCard(teacher: home.teacher, student: home.student),
       ],
     );
   }
@@ -41,7 +39,7 @@ class _SubscriptionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final (label, tone) = switch (sub.state) {
       FamilySubscriptionState.overdue => (subOverdue, MdPillTone.warn),
-      FamilySubscriptionState.due => (subDue, MdPillTone.gold),
+      FamilySubscriptionState.due => (subDue, MdPillTone.caution),
       FamilySubscriptionState.paid => (subPaid, MdPillTone.ok),
       // `none` and anything unknown: nothing to remind about.
       _ => (null, MdPillTone.neutral),
@@ -52,11 +50,17 @@ class _SubscriptionCard extends StatelessWidget {
     return MdCard(
       child: Row(
         children: [
+          const MdIconTile(
+            Icons.account_balance_wallet_outlined,
+            section: MdSection.money,
+            size: 38,
+          ),
+          const SizedBox(width: MdSpace.s3),
           Expanded(
             child: Text(
               month == null
                   ? homeSubscription
-                  : '$homeSubscription · ${monthYear(month)}',
+                  : '$homeSubscription، ${monthYear(month)}',
               style: MdType.bodyStrong.copyWith(color: c.text),
             ),
           ),

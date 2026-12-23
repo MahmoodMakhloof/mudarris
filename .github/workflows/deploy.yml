@@ -1,0 +1,90 @@
+name: deploy
+
+# The production stack, for real: both images built from their Dockerfiles, started with deploy/docker-compose.yml
+# from an empty database behind Caddy with TLS, then the smoke script, the page checks and a backup and restore.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["apps/api/**", "apps/web/**", "packages/tokens/**", "packages/brand/**", "deploy/**", ".github/workflows/deploy.yml", "pnpm-lock.yaml"]
+  pull_request:
+    paths: ["apps/api/**", "apps/web/**", "packages/tokens/**", "packages/brand/**", "deploy/**", ".github/workflows/deploy.yml", "pnpm-lock.yaml"]
+
+permissions:
+  contents: read
+
+jobs:
+  stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      COMPOSE: docker compose -f deploy/docker-compose.yml
+    steps:
+      - uses: actions/checkout@v4
+      - name: deploy/.env from the example, with generated secrets
+        run: |
+          hex() { openssl rand -hex 32; }
+          PG=$(hex); APP=$(hex)
+          cp deploy/.env.example deploy/.env
+          set_() { sed -i "s|^$1=.*|$1=$2|" deploy/.env; grep -q "^$1=" deploy/.env || { echo "$1 is not in .env.example"; exit 1; }; }
+          set_ POSTGRES_PASSWORD "$PG"
+          set_ MUDARRIS_APP_PASSWORD "$APP"
+          set_ DATABASE_OWNER_URL "postgres://postgres:$PG@postgres:5432/mudarris"
+          set_ DATABASE_URL "postgres://mudarris_app:$APP@postgres:5432/mudarris"
+          for k in JWT_SECRET ADMIN_JWT_SECRET CODE_PEPPER FORM_TOKEN_SECRET RESTIC_PASSWORD; do set_ $k "$(hex)"; done
+          set_ CODE_ENC_KEY "$(openssl rand -base64 32)"
+          set_ API_DOMAIN api.mudarris.localhost
+          set_ WEB_DOMAIN mudarris.localhost
+          set_ WWW_DOMAIN www.mudarris.localhost
+          for k in WEB_ORIGIN APP_WEB_URL PUBLIC_BASE_URL; do set_ $k https://mudarris.localhost; done
+          set_ S3_ENDPOINT http://s3:7070
+          set_ S3_ACCESS_KEY_ID s3-ci-key
+          set_ S3_SECRET_ACCESS_KEY s3-ci-secret
+          set_ S3_FORCE_PATH_STYLE true
+          set_ RESTIC_REPOSITORY "$RUNNER_TEMP/restic"
+          mkdir -p "$RUNNER_TEMP/restic"
+      - run: $COMPOSE config -q
+      - run: $COMPOSE build
+      - name: start
+        run: |
+          $COMPOSE up -d --wait --wait-timeout 180 api web caddy
+          mkdir -p "$RUNNER_TEMP/s3"
+          docker run -d --name s3 --network deploy_default -p 7070:7070 -v "$RUNNER_TEMP/s3:/data" \
+            -e ROOT_ACCESS_KEY=s3-ci-key -e ROOT_SECRET_KEY=s3-ci-secret versity/versitygw:latest --port :7070 posix /data
+          curl -sS -o /dev/null --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:7070/ || { docker logs s3; exit 1; }
+          AWS_ACCESS_KEY_ID=s3-ci-key AWS_SECRET_ACCESS_KEY=s3-ci-secret AWS_DEFAULT_REGION=us-east-1 \
+            aws --endpoint-url http://127.0.0.1:7070 s3 mb s3://mudarris-exams
+          $COMPOSE ps
+          docker images --format '{{.Repository}} {{.Size}}' | grep mudarris
+      - name: trust Caddy's local CA
+        run: |
+          for h in mudarris www.mudarris api.mudarris; do echo "127.0.0.1 $h.localhost" | sudo tee -a /etc/hosts >/dev/null; done
+          for i in $(seq 1 30); do $COMPOSE cp caddy:/data/caddy/pki/authorities/local/root.crt ca.crt && break; sleep 1; done
+          echo "CURL_CA_BUNDLE=$PWD/ca.crt" >> "$GITHUB_ENV"
+      - name: smoke
+        run: WEB_BASE=https://mudarris.localhost deploy/smoke.sh https://api.mudarris.localhost
+      - name: a teacher signs up on the site, uploads a logo, and the page is public
+        run: bash deploy/ci-pages.sh https://mudarris.localhost
+      - name: create an admin with the CLI
+        run: $COMPOSE run --rm -e ADMIN_PASSWORD="ci-$(openssl rand -hex 12)" api node dist/admin/create-admin.js admin@example.com | sed -E 's/(secret|otpauth).*/\1 …/I'
+      - name: back up, then restore into a scratch database
+        run: |
+          deploy/backup/backup.sh
+          set -a; . <(grep -E '^(RESTIC|AWS|POSTGRES)_[A-Z_]+=' deploy/.env); set +a
+          docker run --rm -v "$RESTIC_REPOSITORY:$RESTIC_REPOSITORY" -e RESTIC_REPOSITORY -e RESTIC_PASSWORD restic/restic \
+            dump --tag pgdump latest /dump/mudarris.dump > "$RUNNER_TEMP/m.dump"
+          $COMPOSE exec -T postgres createdb -U postgres mudarris_restore
+          $COMPOSE exec -T postgres pg_restore -U postgres -d mudarris_restore --no-owner --exit-on-error < "$RUNNER_TEMP/m.dump"
+          for t in tenants staff_users students; do
+            a=$($COMPOSE exec -T postgres psql -U postgres -d mudarris -Atc "select count(*) from $t")
+            b=$($COMPOSE exec -T postgres psql -U postgres -d mudarris_restore -Atc "select count(*) from $t")
+            echo "$t: live $a, restored $b"; [ "$a" = "$b" ] && [ "$a" -gt 0 ]
+          done
+      - name: everything survives a restart
+        run: |
+          $COMPOSE restart
+          $COMPOSE up -d --wait --wait-timeout 180 api web caddy
+          curl -fsS --retry 20 --retry-delay 2 --retry-all-errors https://mudarris.localhost/api/health
+      - name: logs
+        if: failure()
+        run: $COMPOSE ps -a; $COMPOSE logs --tail 80

@@ -167,25 +167,17 @@ class _MonthRow extends StatelessWidget {
             runSpacing: MdSpace.s2,
             children: [
               for (final p in presets)
-                InkWell(
+                MdChip(
                   key: Key('cal:$month:$p'),
-                  borderRadius: BorderRadius.circular(MdRadius.pill),
+                  label: percentLabelAr(p),
+                  selected: percent == p,
                   onTap: busy ? null : () => onSet(p),
-                  child: MdPill(
-                    label: percentLabelAr(p),
-                    tone: percent == p ? MdPillTone.gold : MdPillTone.neutral,
-                  ),
                 ),
-              InkWell(
+              MdChip(
                 key: Key('cal:$month:custom'),
-                borderRadius: BorderRadius.circular(MdRadius.pill),
+                label: presets.contains(percent) ? 'نسبة أخرى' : '$percent%',
+                selected: !presets.contains(percent),
                 onTap: busy ? null : onCustom,
-                child: MdPill(
-                  label: presets.contains(percent) ? 'نسبة أخرى' : '$percent%',
-                  tone: presets.contains(percent)
-                      ? MdPillTone.neutral
-                      : MdPillTone.gold,
-                ),
               ),
             ],
           ),

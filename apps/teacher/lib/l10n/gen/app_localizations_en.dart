@@ -57,6 +57,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authTeacherName => 'Teacher name shown to families';
 
   @override
+  String get authTeacherNameHint => 'Name only, no title';
+
+  @override
   String get authAcceptTerms => 'I agree to the terms and the privacy policy';
 
   @override

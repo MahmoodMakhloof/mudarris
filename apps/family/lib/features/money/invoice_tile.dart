@@ -8,7 +8,7 @@ import '../../core/labels.dart';
 
 (String, MdPillTone) invoicePill(FamilyInvoice i) => switch (i.status) {
   FamilyInvoiceStatus.paid => (invoicePaid, MdPillTone.ok),
-  FamilyInvoiceStatus.partial => (invoicePartial, MdPillTone.gold),
+  FamilyInvoiceStatus.partial => (invoicePartial, MdPillTone.caution),
   FamilyInvoiceStatus.pending => (invoicePending, MdPillTone.neutral),
   FamilyInvoiceStatus.overdue => (invoiceOverdue, MdPillTone.warn),
   FamilyInvoiceStatus.cancelled => (invoiceCancelled, MdPillTone.neutral),
@@ -22,6 +22,30 @@ String? cancelReasonLabel(FamilyCancelReason? r) => switch (r) {
   FamilyCancelReason.noSessions => cancelNoSessions,
   _ => null,
 };
+
+/// How much of the invoice is paid: green, then what is left in amber, or red
+/// once it is overdue.
+class InvoiceBar extends StatelessWidget {
+  const InvoiceBar(this.invoice, {super.key});
+  final FamilyInvoice invoice;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MdColors.of(context);
+    return MdStackedBar(
+      height: 9,
+      segments: [
+        (value: invoice.paid.piastres, color: c.ok),
+        (
+          value: invoice.remaining.piastres,
+          color: invoice.status == FamilyInvoiceStatus.overdue
+              ? c.warnFill
+              : c.cautionFill,
+        ),
+      ],
+    );
+  }
+}
 
 /// One invoice: month, status pill, paid of net, remaining and pay-by date. A
 /// cancelled invoice is muted and carries its reason.
@@ -69,7 +93,9 @@ class InvoiceTile extends StatelessWidget {
             ],
           ),
           if (!cancelled) ...[
-            const SizedBox(height: MdSpace.s1),
+            const SizedBox(height: MdSpace.s2),
+            InvoiceBar(i),
+            const SizedBox(height: MdSpace.s2),
             Row(
               children: [
                 Text('$moneyRemaining ', style: muted),

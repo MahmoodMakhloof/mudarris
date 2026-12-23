@@ -340,7 +340,7 @@ void main() {
       final text = Uri.splitQueryString(u.query)['text']!;
       expect(
         text,
-        'كود متابعة أحمد مع ${copy.titleWithName}: ABCD-EFGH-JKMN\nحمّل تطبيق مدرّس للعائلة وامسح الكود أو اكتبه.',
+        'كود متابعة أحمد مع ${copy.titleWithName}: ABCD-EFGH-JKMN\nحمّل تطبيق مدرِس للعائلة وامسح الكود أو اكتبه.',
       );
     });
 

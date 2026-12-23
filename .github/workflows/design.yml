@@ -1,10 +1,11 @@
 name: design
 
 on:
+  workflow_dispatch:
   push:
-    paths: ["packages/**", "docs/brand/**", ".github/workflows/design.yml", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
+    paths: ["packages/**", ".github/workflows/design.yml", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
   pull_request:
-    paths: ["packages/**", "docs/brand/**", ".github/workflows/design.yml", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
+    paths: ["packages/**", ".github/workflows/design.yml", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
 
 jobs:
   node:
@@ -33,7 +34,7 @@ jobs:
       - name: pub get
         working-directory: packages/mudarris_design
         run: flutter pub get
-      # Golden tests are tagged `golden` (macOS-rendered) and excluded here (preflight C3).
+      # Golden tests are tagged `golden` (font rendering differs between machines) and excluded here (preflight C3).
       - name: test
         working-directory: packages/mudarris_design
         run: flutter test --exclude-tags golden

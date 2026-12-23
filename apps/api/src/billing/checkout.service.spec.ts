@@ -1,5 +1,6 @@
 import type { AccessClaims } from '../auth/tokens';
 import { CheckoutService, PENDING_REUSE_MS } from './checkout.service';
+import { ClosedGateway } from './closed.gateway';
 import { FakeGateway } from './fake.gateway';
 import { MemBillingStore, MemSubRepo, usage } from './mem-billing.testkit';
 import { SubscriptionService } from './subscription.service';
@@ -73,6 +74,17 @@ describe('CheckoutService', () => {
     const { svc, store } = setup({}, usage(130));
     await expect(svc.start(owner, { planCode: 'basic', interval: 'month' })).rejects.toMatchObject({ status: 409, response: { code: 'plan_change_blocked' } });
     expect(store.payments.size).toBe(0);
+  });
+
+  it('payments closed (BILLING_GATEWAY=off): 503 payments_closed for the owner, and nothing is written', async () => {
+    const store = new MemBillingStore();
+    const u = usage(10);
+    const subs = new SubscriptionService(new MemSubRepo({}), u, () => NOW);
+    const svc = new CheckoutService(store, new ClosedGateway(), subs, u, () => NOW);
+    await expect(svc.start(owner, { planCode: 'basic', interval: 'month' })).rejects.toMatchObject({ status: 503, response: { code: 'payments_closed' } });
+    expect(store.payments.size).toBe(0);
+    // still owner-only first: an assistant learns nothing about the gateway
+    await expect(svc.start({ ...owner, role: 'cashier' }, { planCode: 'basic', interval: 'month' })).rejects.toMatchObject({ status: 403 });
   });
 
   it('a gateway failure marks the payment failed and answers 502', async () => {

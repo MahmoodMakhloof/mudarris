@@ -3,6 +3,7 @@ import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../../app/permission_gate.dart';
+import '../../../core/day_label.dart';
 import '../../../data/repos/homework_repository.dart';
 import '../../homework/homework_labels.dart';
 import '../student_tabs.dart';
@@ -11,6 +12,8 @@ import '../student_tabs.dart';
 /// `view_homework`; the quick mark needs `mark_homework` (fail closed).
 final StudentTab homeworkTab = StudentTab(
   id: 'homework',
+  icon: Icons.assignment_outlined,
+  section: MdSection.homework,
   title: 'الواجب',
   permission: kViewHomework,
   builder: (context, ctx) => HomeworkTab(ctx: ctx),
@@ -120,17 +123,18 @@ class _HomeworkTabState extends State<HomeworkTab> {
             const SizedBox(height: MdSpace.s4),
             if (list.isEmpty)
               const MdEmptyState(title: 'لا يوجد واجب مسجّل بعد'),
-            for (final e in list)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
-                child: MdListRow(
-                  title: e.row.date,
-                  trailing: MdPill(
-                    label: homeworkLabelAr(e.row.status),
-                    tone: homeworkTone(e.row.status),
+            MdListGroup(
+              children: [
+                for (final e in list)
+                  MdListRow(
+                    title: dayLabelAr(e.row.date),
+                    trailing: MdPill(
+                      label: homeworkLabelAr(e.row.status),
+                      tone: homeworkTone(e.row.status),
+                    ),
                   ),
-                ),
-              ),
+              ],
+            ),
           ],
         );
       },

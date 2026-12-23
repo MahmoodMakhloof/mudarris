@@ -2,16 +2,26 @@ import 'package:flutter/widgets.dart';
 
 import '../md_colors.dart';
 import '../tokens.g.dart';
-import 'md_shadda_mark.dart';
+import 'md_avatar.dart';
+import 'md_mark.dart';
 
-/// A centred empty state: the 48 px shadda mark, a title, optional body and
+/// A centred empty state: an icon of the section (or the mark), a title, optional body and
 /// an optional action (usually an `MdButton`).
 class MdEmptyState extends StatelessWidget {
-  const MdEmptyState({super.key, required this.title, this.body, this.action});
+  const MdEmptyState({
+    super.key,
+    required this.title,
+    this.body,
+    this.action,
+    this.icon,
+    this.section = MdSection.info,
+  });
 
   final String title;
   final String? body;
   final Widget? action;
+  final IconData? icon;
+  final MdSection section;
 
   @override
   Widget build(BuildContext context) {
@@ -24,7 +34,10 @@ class MdEmptyState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const MdShaddaMark(size: 48),
+          if (icon == null)
+            const MdMark(size: 56, tile: true)
+          else
+            MdIconTile(icon!, section: section, size: 56),
           const SizedBox(height: MdSpace.s3),
           Text(
             title,

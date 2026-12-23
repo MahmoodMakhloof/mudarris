@@ -23,7 +23,7 @@ export const billingMail = {
     const how = a.autoCharge
       ? 'هيتم خصم المبلغ تلقائيًا من بطاقتك المحفوظة.'
       : 'ادفع من الرابط تحت عشان اشتراكك يتجدد من غير انقطاع.';
-    return mail('اشتراكك في مدرّس هيتجدد قريب', [`اشتراكك في خطة ${planName(a.planCode)} ينتهي يوم ${when}.`, `قيمة التجديد ${a.amountEgp} ج.م. ${how}`], a.autoCharge ? undefined : a.checkoutUrl);
+    return mail('اشتراكك في مدرِس هيتجدد قريب', [`اشتراكك في خطة ${planName(a.planCode)} ينتهي يوم ${when}.`, `قيمة التجديد ${a.amountEgp} ج.م. ${how}`], a.autoCharge ? undefined : a.checkoutUrl);
   },
   paymentFailed(a: { planCode: PlanCode; checkoutUrl?: string }): Mail {
     return mail('تعذّر تجديد اشتراكك، حدّث وسيلة الدفع', [

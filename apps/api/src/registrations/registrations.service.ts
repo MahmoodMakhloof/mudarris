@@ -5,6 +5,7 @@ import { apiError } from '../common/api-error';
 import { CLOCK, type Clock } from '../common/clock';
 import { canonicalEgyptPhone, GRADES } from '../common/egypt';
 import { newId } from '../common/ids';
+import { stripBidiControls } from '../common/text';
 import { parseBody } from '../common/validate';
 import { ENV, type Env } from '../config/env.module';
 import { KYSELY } from '../db/kysely';
@@ -30,7 +31,7 @@ const phone = z.string().transform((s, ctx) => {
 const cpLen = (min: number, max: number) =>
   z.string().refine((s) => [...s].length >= min && [...s].length <= max, `must be ${min}-${max} characters`);
 
-const spaces = (s: string) => s.trim().replace(/\s+/g, ' ');
+const spaces = (s: string) => stripBidiControls(s).trim().replace(/\s+/g, ' ');
 
 const submitSchema = z.object({
   name: z.string().transform(spaces).pipe(cpLen(5, 80)),
@@ -38,7 +39,7 @@ const submitSchema = z.object({
   phone: z.union([phone, z.literal('').transform(() => null), z.null()]).optional(),
   parentPhone: phone,
   areaName: z.string().transform(spaces).pipe(cpLen(2, 60)),
-  exemptionReason: z.string().trim().max(100).nullable().optional(),
+  exemptionReason: z.string().overwrite(stripBidiControls).trim().max(100).nullable().optional(),
   formToken: z.string().max(512),
   website: z.string().max(500).nullish(),
   turnstileToken: z.string().max(4096).nullish(),

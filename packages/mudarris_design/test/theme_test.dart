@@ -4,51 +4,47 @@ import 'package:mudarris_design/mudarris_design.dart';
 
 void main() {
   group('MdTheme', () {
-    test('light scaffold is ivory', () {
-      expect(MdTheme.light().scaffoldBackgroundColor, const Color(0xFFFAF7F0));
+    test('light scaffold is the pale page', () {
+      expect(MdTheme.light().scaffoldBackgroundColor, const Color(0xFFF5F7F6));
     });
 
-    test('dark scaffold is onyx', () {
-      expect(MdTheme.dark().scaffoldBackgroundColor, const Color(0xFF0A0A0B));
+    test('dark scaffold is dark', () {
+      expect(MdTheme.dark().scaffoldBackgroundColor, const Color(0xFF0D1412));
     });
 
-    test('light primary is the solid gold', () {
-      expect(MdTheme.light().colorScheme.primary, const Color(0xFFC9A45C));
+    test('light primary is the brand green', () {
+      expect(MdTheme.light().colorScheme.primary, const Color(0xFF0B7A5C));
     });
 
-    test('accent overrides MdColors.accent but gold stays primary', () {
-      final theme = MdTheme.light(accent: MdAccent.sapphire);
-      expect(theme.extension<MdColors>()!.accent, const Color(0xFF2B4C8C));
+    test('accent overrides MdColors.accent but green stays primary', () {
+      final theme = MdTheme.light(accent: MdAccent.blue);
+      expect(theme.extension<MdColors>()!.accent, const Color(0xFF255FCF));
       expect(theme.extension<MdColors>()!.onAccent, const Color(0xFFFFFFFF));
-      expect(theme.colorScheme.secondary, const Color(0xFF2B4C8C));
-      expect(theme.colorScheme.primary, const Color(0xFFC9A45C));
+      expect(theme.colorScheme.secondary, const Color(0xFF255FCF));
+      expect(theme.colorScheme.primary, const Color(0xFF0B7A5C));
     });
 
     // Final review C1: fonts declared in this package's pubspec register in
     // consumer apps as `packages/mudarris_design/<Family>`; bare names fall
     // back to the platform font in the Teacher and Family apps.
-    const display = 'packages/mudarris_design/ElMessiri';
     const ui = 'packages/mudarris_design/IBMPlexSansArabic';
 
     test('MdType families are package-qualified', () {
       expect(MdType.body.fontFamily, ui);
-      expect(MdType.displayXl.fontFamily, display);
+      expect(MdType.displayXl.fontFamily, ui);
       expect(MdType.label.fontFamily, ui);
     });
 
-    test(
-      'display text uses El Messiri, body and labels IBM Plex Sans Arabic',
-      () {
-        for (final theme in [MdTheme.light(), MdTheme.dark()]) {
-          final t = theme.textTheme;
-          expect(t.displayLarge!.fontFamily, display);
-          expect(t.bodyMedium!.fontFamily, ui);
-          // labelLarge is not built from MdType: it inherits ThemeData.fontFamily.
-          expect(t.labelLarge!.fontFamily, ui);
-          expect(theme.primaryTextTheme.labelLarge!.fontFamily, ui);
-        }
-      },
-    );
+    test('every slot uses IBM Plex Sans Arabic', () {
+      for (final theme in [MdTheme.light(), MdTheme.dark()]) {
+        final t = theme.textTheme;
+        expect(t.displayLarge!.fontFamily, ui);
+        expect(t.bodyMedium!.fontFamily, ui);
+        // labelLarge is not built from MdType: it inherits ThemeData.fontFamily.
+        expect(t.labelLarge!.fontFamily, ui);
+        expect(theme.primaryTextTheme.labelLarge!.fontFamily, ui);
+      }
+    });
 
     test('material 3 and colour scheme mapping', () {
       for (final (theme, c) in [
@@ -56,7 +52,7 @@ void main() {
         (MdTheme.dark(), mdDark),
       ]) {
         expect(theme.useMaterial3, isTrue);
-        expect(theme.colorScheme.onPrimary, c.onGold);
+        expect(theme.colorScheme.onPrimary, c.onPrimary);
         expect(theme.colorScheme.surface, c.surface);
         expect(theme.colorScheme.onSurface, c.text);
         expect(theme.colorScheme.outlineVariant, c.hairline);
@@ -70,19 +66,19 @@ void main() {
       final theme = MdTheme.light();
       final card = theme.cardTheme.shape! as RoundedRectangleBorder;
       expect(card.borderRadius, BorderRadius.circular(MdRadius.lg));
-      expect(card.side, const BorderSide(color: Color(0xFFECE6DA)));
+      expect(card.side, BorderSide(color: mdLight.hairline));
       expect(theme.cardTheme.elevation, 0);
 
       final input = theme.inputDecorationTheme;
       final enabled = input.enabledBorder! as OutlineInputBorder;
       final focused = input.focusedBorder! as OutlineInputBorder;
       expect(enabled.borderRadius, BorderRadius.circular(MdRadius.md));
-      expect(enabled.borderSide.color, const Color(0xFFECE6DA));
+      expect(enabled.borderSide.color, mdLight.outline);
       expect(focused.borderSide.width, 1.5);
 
       final style = theme.filledButtonTheme.style!;
-      expect(style.backgroundColor!.resolve({}), const Color(0xFFC9A45C));
-      expect(style.foregroundColor!.resolve({}), mdLight.onGold);
+      expect(style.backgroundColor!.resolve({}), const Color(0xFF0B7A5C));
+      expect(style.foregroundColor!.resolve({}), mdLight.onPrimary);
       expect(style.minimumSize!.resolve({})!.height, 48);
       final shape = style.shape!.resolve({})! as RoundedRectangleBorder;
       expect(shape.borderRadius, BorderRadius.circular(MdRadius.md));
@@ -92,11 +88,11 @@ void main() {
   group('MdColors', () {
     test('lerp at t=1 returns the target', () {
       final a = MdColors.fromSet(mdLight);
-      final b = MdColors.fromSet(mdDark, accent: MdAccent.ruby);
+      final b = MdColors.fromSet(mdDark, accent: MdAccent.pink);
       final r = a.lerp(b, 1);
       expect(r.bg, b.bg);
       expect(r.text, b.text);
-      expect(r.gold, b.gold);
+      expect(r.primary, b.primary);
       expect(r.accent, b.accent);
       expect(r.onAccent, b.onAccent);
       expect(r.scrim, b.scrim);

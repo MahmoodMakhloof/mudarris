@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_api/testing.dart';
+import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_family/app/app.dart';
 import 'package:mudarris_family/app/di.dart';
 import 'package:mudarris_family/core/labels.dart';
@@ -300,7 +301,7 @@ void main() {
     );
     await _boot(t, [_s(FamilyScope.parent, 'عمر', 'أ. سامي', 0)]);
     await _open(t, '/settings/about');
-    expect(find.text('مدرّس'), findsOneWidget);
+    expect(find.byType(MdLogo), findsOneWidget);
     expect(
       find.text(
         'لا يوجد حساب ولا كلمة مرور. كل كود يفتح بيانات طالب واحد عند مدرس واحد فقط.',

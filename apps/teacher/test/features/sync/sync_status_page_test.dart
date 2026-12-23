@@ -230,7 +230,7 @@ void main() {
         SyncSnapshot(status: status(updateRequired: true)),
       );
       expect(
-        find.text('يلزم تحديث التطبيق لمتابعة المزامنة. حدّث مدرّس من المتجر.'),
+        find.text('يلزم تحديث التطبيق لمتابعة المزامنة. حدّث مدرِس من المتجر.'),
         findsOneWidget,
       );
     });
@@ -392,9 +392,9 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets('gold dot while sending', (tester) async {
+    testWidgets('green dot while sending', (tester) async {
       await pumpBadge(tester, status(sending: true));
-      expect(find.byKey(const Key('sync-dot-gold')), findsOneWidget);
+      expect(find.byKey(const Key('sync-dot-sending')), findsOneWidget);
       expect(find.byKey(const Key('sync-dot-brick')), findsNothing);
     });
 
@@ -417,7 +417,7 @@ void main() {
 
     testWidgets('nothing to say: no dot, no number', (tester) async {
       await pumpBadge(tester, status());
-      expect(find.byKey(const Key('sync-dot-gold')), findsNothing);
+      expect(find.byKey(const Key('sync-dot-sending')), findsNothing);
       expect(find.byKey(const Key('sync-dot-brick')), findsNothing);
       expect(find.text('0'), findsNothing);
     });

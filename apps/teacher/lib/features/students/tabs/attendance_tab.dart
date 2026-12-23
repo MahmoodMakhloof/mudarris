@@ -3,6 +3,7 @@ import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../../app/permission_gate.dart';
+import '../../../core/day_label.dart';
 import '../../../data/repos/attendance_repository.dart';
 import '../../attendance/attendance_labels.dart';
 import '../student_tabs.dart';
@@ -11,6 +12,8 @@ import '../student_tabs.dart';
 /// `view_attendance`; the quick mark needs `mark_attendance` (fail closed).
 final StudentTab attendanceTab = StudentTab(
   id: 'attendance',
+  icon: Icons.fact_check_outlined,
+  section: MdSection.attendance,
   title: 'الحضور',
   permission: kViewAttendance,
   builder: (context, ctx) => AttendanceTab(ctx: ctx),
@@ -120,17 +123,18 @@ class _AttendanceTabState extends State<AttendanceTab> {
             const SizedBox(height: MdSpace.s4),
             if (list.isEmpty)
               const MdEmptyState(title: 'لا يوجد حضور مسجّل بعد'),
-            for (final e in list)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
-                child: MdListRow(
-                  title: e.row.date,
-                  trailing: MdPill(
-                    label: statusLabelAr(e.row.status),
-                    tone: statusTone(e.row.status),
+            MdListGroup(
+              children: [
+                for (final e in list)
+                  MdListRow(
+                    title: dayLabelAr(e.row.date),
+                    trailing: MdPill(
+                      label: statusLabelAr(e.row.status),
+                      tone: statusTone(e.row.status),
+                    ),
                   ),
-                ),
-              ),
+              ],
+            ),
           ],
         );
       },

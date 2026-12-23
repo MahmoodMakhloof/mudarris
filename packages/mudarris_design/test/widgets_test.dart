@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -54,8 +56,9 @@ void main() {
       expect(opacity.opacity, 0.4);
     });
 
-    testWidgets('a loading button is not dimmed, even without onPressed',
-        (tester) async {
+    testWidgets('a loading button is not dimmed, even without onPressed', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         _wrap(const MdButton(label: 'إرسال', loading: true)),
       );
@@ -100,7 +103,7 @@ void main() {
       expect(tester.getSize(find.byType(MdButton)).width, 300);
     });
 
-    testWidgets('primary is gold on onGold, danger is warn on warnSoft', (
+    testWidgets('primary is white on green, danger is warn on warnSoft', (
       tester,
     ) async {
       await tester.pumpWidget(
@@ -128,31 +131,10 @@ void main() {
       Color ink(String label) =>
           tester.widget<Text>(find.text(label)).style!.color!;
 
-      expect(fill('أساسي'), mdLight.gold);
-      expect(ink('أساسي'), mdLight.onGold);
+      expect(fill('أساسي'), mdLight.primary);
+      expect(ink('أساسي'), mdLight.onPrimary);
       expect(fill('حذف'), mdLight.warnSoft);
       expect(ink('حذف'), mdLight.warn);
-    });
-
-    testWidgets('secondary is onyx in light and ivory in dark', (tester) async {
-      Color fill() => tester
-          .widget<Material>(
-            find
-                .ancestor(
-                  of: find.text('ثانوي'),
-                  matching: find.byType(Material),
-                )
-                .first,
-          )
-          .color!;
-      const button = MdButton(label: 'ثانوي', kind: MdButtonKind.secondary);
-
-      await tester.pumpWidget(_wrap(button));
-      expect(fill(), MdPalette.onyx);
-
-      await tester.pumpWidget(_wrap(button, theme: MdTheme.dark()));
-      await tester.pumpAndSettle();
-      expect(fill(), MdPalette.ivory);
     });
   });
 
@@ -242,7 +224,7 @@ void main() {
       expect(calls, [2]);
     });
 
-    testWidgets('active item is onyx in light and gold in dark', (
+    testWidgets('active item is the primary, the rest are muted', (
       tester,
     ) async {
       Color labelColor(WidgetTester t) =>
@@ -251,7 +233,7 @@ void main() {
       await tester.pumpWidget(
         _wrap(MdBottomNav(items: items, index: 0, onChanged: (_) {})),
       );
-      expect(labelColor(tester), mdLight.text);
+      expect(labelColor(tester), mdLight.primaryText);
       expect(
         tester.widget<Text>(find.text('الطلاب')).style!.color,
         mdLight.textMuted,
@@ -264,7 +246,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(labelColor(tester), mdDark.gold);
+      expect(labelColor(tester), mdDark.primaryText);
     });
   });
 
@@ -303,70 +285,133 @@ void main() {
   });
 
   group('misc', () {
-    testWidgets('MdEmptyState shows a 48 px shadda mark', (tester) async {
+    testWidgets('MdEmptyState shows the mark, or the icon of its section', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         _wrap(const MdEmptyState(title: 'مفيش طلاب لسه')),
       );
-      expect(tester.getSize(find.byType(MdShaddaMark)), const Size.square(48));
+      expect(tester.getSize(find.byType(MdMark)), const Size.square(56));
+      await tester.pumpWidget(
+        _wrap(
+          const MdEmptyState(
+            title: 'مفيش فواتير',
+            icon: Icons.receipt_long_outlined,
+            section: MdSection.money,
+          ),
+        ),
+      );
+      expect(find.byType(MdMark), findsNothing);
+      expect(
+        tester.widget<Icon>(find.byIcon(Icons.receipt_long_outlined)).color,
+        mdLight.money,
+      );
     });
 
-    testWidgets('MdShaddaMark paints the brand shadda path, not a placeholder', (
+    test('MdMark draws the geometry of packages/brand', () {
+      final src = File('../brand/src/geometry.ts').readAsStringSync();
+      expect(
+        src,
+        contains(
+          'ring: { cx: 60, cy: 47, r: 16.75 }, '
+          'line: { x0: 60, x1: 14, y: 63.75 }, width: 14.5',
+        ),
+      );
+      expect(src, contains('r: 22.5'));
+      final own = File('lib/src/widgets/md_mark.dart').readAsStringSync();
+      expect(own, contains('ring = (cx: 60.0, cy: 47.0, r: 16.75)'));
+      expect(own, contains('line = (x0: 60.0, x1: 14.0, y: 63.75)'));
+      expect(own, contains('stroke = 14.5'));
+      expect(own, contains('tileRadius = 22.5'));
+    });
+
+    testWidgets('MdRollingText rolls to a new value and ends as plain text', (
       tester,
     ) async {
-      await tester.pumpWidget(_wrap(const MdShaddaMark(size: 100)));
-      final paint = tester.renderObject(
-        find.descendant(
-          of: find.byType(MdShaddaMark),
-          matching: find.byType(CustomPaint),
-        ),
+      Color ink() => tester.widget<Text>(find.byType(Text)).style!.color!;
+      const style = TextStyle(color: Color(0xFF111917), fontSize: 30);
+      await tester.pumpWidget(
+        _wrap(const MdRollingText('48,250 ج', style: style)),
       );
-      expect(paint, paintsExactlyCountTimes(#drawCircle, 0));
-      // The mark is fitted to the box width: the left and right tips are
-      // inked, the box corners and the gap under the middle cusp are not.
-      expect(
-        paint,
-        paints..path(
-          includes: const [Offset(50, 40)],
-          excludes: const [Offset(1, 1), Offset(99, 99), Offset(50, 60)],
-        ),
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('48,250 ج'), findsOneWidget);
+      expect(ink().a, 0, reason: 'the painted digits are rolling');
+      await tester.pumpAndSettle();
+      expect(ink().a, 1);
+
+      await tester.pumpWidget(
+        _wrap(const MdRollingText('48,400 ج', style: style)),
       );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('48,400 ج'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
     });
 
-    test('mdShaddaPath is the outlined brand mark (absolute M/L/Z only)', () {
-      expect(mdShaddaPath, startsWith('M'));
-      expect(mdShaddaPath, endsWith('Z'));
-      expect(mdShaddaPath, isNot(contains(RegExp('[^MLZ0-9. -]'))));
-    });
-
-    testWidgets('MdGoldText paints through a ShaderMask', (tester) async {
-      await tester.pumpWidget(_wrap(const MdGoldText('48,250 ج')));
-      expect(
-        find.ancestor(
-          of: find.text('48,250 ج'),
-          matching: find.byType(ShaderMask),
-        ),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('MdStatCard renders the value in gold text with progress', (
+    testWidgets('MdRollingText does not move when motion is reduced', (
       tester,
     ) async {
       await tester.pumpWidget(
         _wrap(
-          const MdStatCard(
-            caption: 'تحصيل نوفمبر',
+          const MediaQuery(
+            data: MediaQueryData(disableAnimations: true),
+            child: MdRollingText('120'),
+          ),
+        ),
+      );
+      expect(tester.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets('MdStatCard shows its value, badge, parts and footer', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _wrap(
+          MdStatCard(
+            caption: 'تحصيل ديسمبر',
             value: '48,250 ج',
-            badge: '82% من المتوقع',
-            progress: 0.82,
-            footerStart: '37 فاتورة متأخرة',
+            badge: '82%',
+            segments: [
+              (value: 112, color: mdLight.ok),
+              (value: 12, color: mdLight.cautionFill),
+              (value: 0, color: mdLight.warnFill),
+            ],
+            footerStart: '18 فاتورة متأخرة',
             footerEnd: '10,600 ج متبقي',
           ),
         ),
       );
-      expect(find.widgetWithText(MdGoldText, '48,250 ج'), findsOneWidget);
-      expect(find.text('82% من المتوقع'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(MdRollingText, '48,250 ج'), findsOneWidget);
+      expect(find.text('82%'), findsOneWidget);
       expect(find.text('10,600 ج متبقي'), findsOneWidget);
+      expect(find.byType(MdStackedBar), findsOneWidget);
+    });
+
+    testWidgets('MdCard with a fill themes what is inside it', (tester) async {
+      late MdColors inside;
+      await tester.pumpWidget(
+        _wrap(
+          MdCard(
+            fill: MdAccent.blue.color,
+            child: Builder(
+              builder: (context) {
+                inside = MdColors.of(context);
+                return const Text('الحصة الجاية');
+              },
+            ),
+          ),
+        ),
+      );
+      expect(inside.surface, MdAccent.blue.color);
+      expect(inside.text, const Color(0xFFFFFFFF));
+      expect(inside.primary, mdLight.primary);
+    });
+
+    test('MdAvatar takes the first letter, skipping a title', () {
+      expect(MdAvatar.initial('يوسف أحمد'), 'ي');
+      expect(MdAvatar.initial('أ/ محمود حسن'), 'م');
+      expect(MdAvatar.initial('  '), '؟');
     });
 
     testWidgets('MdTextField shows label, hint and error', (tester) async {

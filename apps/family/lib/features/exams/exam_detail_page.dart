@@ -292,7 +292,7 @@ class _AnswerRow extends StatelessWidget {
             verdict,
             const SizedBox(width: MdSpace.s3),
             Text(
-              '${_marks(a.marks)} / ${_marks(a.maxMarks)}',
+              '${_marks(a.marks)}/${_marks(a.maxMarks)}',
               style: MdType.bodyStrong.copyWith(color: c.text),
             ),
           ],

@@ -17,14 +17,8 @@ class AboutPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsetsDirectional.all(MdSpace.s6),
         children: [
-          const Center(child: MdShaddaMark(size: 72)),
+          const Center(child: MdLogo(height: 56)),
           const SizedBox(height: MdSpace.s4),
-          Text(
-            aboutName,
-            textAlign: TextAlign.center,
-            style: MdType.titleL.copyWith(color: c.text),
-          ),
-          const SizedBox(height: MdSpace.s2),
           FutureBuilder<PackageInfo>(
             future: PackageInfo.fromPlatform(),
             builder: (context, snap) {

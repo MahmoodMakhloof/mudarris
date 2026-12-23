@@ -5,7 +5,7 @@ import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../core/dates.dart';
 import '../../core/labels.dart';
-import '../money/invoice_tile.dart' show invoicePill;
+import '../money/invoice_tile.dart' show InvoiceBar, invoicePill;
 import 'home_sections.dart';
 
 /// The parent home: everything the student sees plus the money card.
@@ -21,12 +21,10 @@ class ParentHomeView extends StatelessWidget {
       children: [
         ?banner,
         DateHeader(home.today),
-        TeacherHero(teacher: home.teacher, student: home.student),
-        MoneyCard(home.money),
-        GroupCard(home.student),
-        AttendanceCard(home.attendance),
-        HomeworkCard(home.homework),
         LatestExamCard(home.latestExam),
+        MonthCards(attendance: home.attendance, homework: home.homework),
+        MoneyCard(home.money),
+        TeacherCard(teacher: home.teacher, student: home.student),
       ],
     );
   }
@@ -67,6 +65,12 @@ class MoneyCard extends StatelessWidget {
         children: [
           Row(
             children: [
+              const MdIconTile(
+                Icons.account_balance_wallet_outlined,
+                section: MdSection.money,
+                size: 38,
+              ),
+              const SizedBox(width: MdSpace.s3),
               Expanded(
                 child: Text(
                   moneyTitle,
@@ -93,8 +97,10 @@ class MoneyCard extends StatelessWidget {
               style: MdType.body.copyWith(color: c.textMuted),
             )
           else ...[
-            Text('${monthYear(inv.month)} · $moneyRemaining', style: muted),
+            Text('${monthYear(inv.month)}، $moneyRemaining', style: muted),
             AmountText(inv.remaining, size: AmountSize.hero),
+            const SizedBox(height: MdSpace.s2),
+            InvoiceBar(inv),
             const SizedBox(height: MdSpace.s1),
             Text('$moneyPayBy: ${fullDate(inv.payBy)}', style: muted),
           ],

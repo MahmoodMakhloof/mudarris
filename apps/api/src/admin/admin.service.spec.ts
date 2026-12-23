@@ -24,7 +24,7 @@ function setup(state: ConstructorParameters<typeof MemSubRepo>[0] = {}, payment:
   const webhook = new WebhookService(gw, store, subs, audit, hooks, Buffer.alloc(32, 7), () => NOW);
   const resolveHeld = jest.fn();
   const referral = { resolveHeld } as unknown as ReferralService;
-  const svc = new AdminService(store, subs, referral, webhook, gw, audit);
+  const svc = new AdminService(store, subs, referral, webhook, gw, audit, usage(10));
   store.payments.set(P, {
     id: P, tenantId: T, subscriptionId: 'sub1', kind: payment.kind ?? 'initial', planCode: 'basic', interval: 'month', amountEgp: '199.00',
     status: payment.status ?? 'pending', providerOrderId: payment.orderId === undefined ? `fake-order-${P}` : payment.orderId, providerTxnId: null, createdAt: new Date(NOW.getTime() - 3_600_000), checkoutUrl: null,
@@ -54,6 +54,30 @@ describe('grant-months', () => {
   });
   it('unknown tenant id shape is 404', async () => {
     await expect(setup().svc.grantMonths('nope', 1, 'x')).rejects.toMatchObject({ response: { code: 'tenant_not_found' } });
+  });
+});
+
+describe('record-payment', () => {
+  const pay = { paymentId: '44444444-4444-4444-8444-444444444444', planCode: 'pro' as const, interval: 'month' as const, method: 'cash' as const, reason: 'paid in cash' };
+  it('activates a trial, runs the payment hooks once and audits the admin; a repeat changes nothing', async () => {
+    const { svc, repo, audited, fired } = setup({ status: 'trial', trialEndsAt: new Date('2026-12-10T22:00:00Z') });
+    const out = await svc.recordPayment(T, pay, 'admin-1');
+    expect(out).toMatchObject({ outcome: 'recorded', status: 'active', amountEgp: '399.00' });
+    const end = repo.rec.state.currentPeriodEnd;
+    expect((await svc.recordPayment(T, pay, 'admin-1')).outcome).toBe('noop');
+    expect(repo.rec.state.currentPeriodEnd).toEqual(end);
+    expect(fired).toHaveLength(1);
+    expect(audited).toMatchObject([{ action: 'admin.payment_recorded', actorId: 'admin-1', data: { reason: 'paid in cash', method: 'cash', amountEgp: '399.00' } }]);
+  });
+  it('refuses a lower plan inside a paid period, and a reused id for another sale', async () => {
+    const { svc, audited } = setup({ status: 'active', planCode: 'pro', interval: 'month', currentPeriodEnd: new Date('2027-01-01T00:00:00Z') });
+    await expect(svc.recordPayment(T, { ...pay, planCode: 'basic' })).rejects.toMatchObject({ response: { code: 'plan_change_not_allowed' } });
+    await svc.recordPayment(T, pay);
+    await expect(svc.recordPayment(T, { ...pay, interval: 'year' })).rejects.toMatchObject({ response: { code: 'conflict' } });
+    expect(audited).toHaveLength(1);
+  });
+  it('needs a reason', async () => {
+    await expect(setup().svc.recordPayment(T, { ...pay, reason: ' ' })).rejects.toMatchObject({ response: { code: 'validation_failed' } });
   });
 });
 

@@ -30,7 +30,7 @@ export function looksLikeEmail(v: string): boolean {
 export function AuthTitle({ children, lead }: { children: ReactNode; lead?: ReactNode }) {
   return (
     <div className="mb-6 flex flex-col gap-2">
-      <h1 className="font-display text-[28px] leading-[1.3] font-bold">{children}</h1>
+      <h1 className="text-[28px] leading-[1.3] font-bold">{children}</h1>
       {lead && <p className="text-[15px] leading-[1.8] text-text-muted">{lead}</p>}
     </div>
   );

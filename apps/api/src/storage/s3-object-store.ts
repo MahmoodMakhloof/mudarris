@@ -9,7 +9,20 @@ export interface S3Config {
   accessKeyId: string;
   secretAccessKey: string;
   forcePathStyle: boolean;
+  /** Tests shorten these; production uses the constants below. */
+  connectTimeoutMs?: number;
+  requestTimeoutMs?: number;
+  maxAttempts?: number;
 }
+
+/**
+ * The objects are small (the largest is a 1.5 MB cover image): these are generous for a healthy bucket and short
+ * for a dead one. Worst case for one call: about 10 s when the bucket does not accept the connection, about 31 s
+ * when it accepts and then stalls (three attempts and their backoff).
+ */
+export const S3_CONNECT_TIMEOUT_MS = 3_000;
+export const S3_REQUEST_TIMEOUT_MS = 10_000;
+export const S3_MAX_ATTEMPTS = 3;
 
 export class S3ObjectStore implements ObjectStore {
   private readonly client: S3Client;
@@ -23,6 +36,15 @@ export class S3ObjectStore implements ObjectStore {
       forcePathStyle: cfg.forcePathStyle,
       credentials: { accessKeyId: cfg.accessKeyId, secretAccessKey: cfg.secretAccessKey },
       requestChecksumCalculation: 'WHEN_REQUIRED',
+      // A stalled bucket must not hold an API request open: by default the SDK waits for ever. A timed-out
+      // attempt is retried like any other transient failure.
+      maxAttempts: cfg.maxAttempts ?? S3_MAX_ATTEMPTS,
+      requestHandler: {
+        connectionTimeout: cfg.connectTimeoutMs ?? S3_CONNECT_TIMEOUT_MS,
+        requestTimeout: cfg.requestTimeoutMs ?? S3_REQUEST_TIMEOUT_MS,
+        // Without this the handler only logs a warning when requestTimeout passes, and keeps waiting.
+        throwOnRequestTimeout: true,
+      },
     });
   }
 

@@ -145,32 +145,22 @@ class _UnpaidPageState extends State<UnpaidPage> {
                   spacing: MdSpace.s2,
                   runSpacing: MdSpace.s2,
                   children: [
-                    InkWell(
+                    MdChip(
                       key: const Key('scope:overdue'),
-                      borderRadius: BorderRadius.circular(MdRadius.pill),
+                      label: 'المتأخرة فقط',
+                      selected: _scope == UnpaidScope.overdue,
                       onTap: () => setState(
                         () => _scope = _scope == UnpaidScope.overdue
                             ? UnpaidScope.all
                             : UnpaidScope.overdue,
                       ),
-                      child: MdPill(
-                        label: 'المتأخرة فقط',
-                        tone: _scope == UnpaidScope.overdue
-                            ? MdPillTone.gold
-                            : MdPillTone.neutral,
-                      ),
                     ),
                     for (final s in UnpaidSort.values)
-                      InkWell(
+                      MdChip(
                         key: Key('sort:${s.name}'),
-                        borderRadius: BorderRadius.circular(MdRadius.pill),
+                        label: 'ترتيب: ${_sortLabel(s)}',
+                        selected: _sort == s,
                         onTap: () => setState(() => _sort = s),
-                        child: MdPill(
-                          label: 'ترتيب: ${_sortLabel(s)}',
-                          tone: _sort == s
-                              ? MdPillTone.goldOutline
-                              : MdPillTone.neutral,
-                        ),
                       ),
                   ],
                 ),
@@ -256,7 +246,7 @@ class _ReviewLinks extends StatelessWidget {
                 child: MdPill(
                   label: 'تعديلات مقترحة (${snap.data?.length ?? 0})',
                   tone: (snap.data?.isNotEmpty ?? false)
-                      ? MdPillTone.gold
+                      ? MdPillTone.caution
                       : MdPillTone.neutral,
                 ),
               ),

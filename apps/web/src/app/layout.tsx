@@ -1,21 +1,12 @@
 import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
+import { tokens } from '@mudarris/tokens';
 import type { ReactNode } from 'react';
 import { siteUrl } from '@/lib/site';
 import './globals.css';
 
 // Self-hosted from packages/mudarris_design/fonts (no third-party font requests).
 // next/font/local names the family after the const, so keep these names distinctive.
-const elMessiri = localFont({
-  src: [
-    { path: '../../../../packages/mudarris_design/fonts/ElMessiri-SemiBold.ttf', weight: '600', style: 'normal' },
-    { path: '../../../../packages/mudarris_design/fonts/ElMessiri-Bold.ttf', weight: '700', style: 'normal' },
-  ],
-  variable: '--font-el-messiri',
-  display: 'swap',
-  preload: false,
-});
-
 const plexArabic = localFont({
   src: [
     { path: '../../../../packages/mudarris_design/fonts/IBMPlexSansArabic-Regular.ttf', weight: '400', style: 'normal' },
@@ -29,8 +20,10 @@ const plexArabic = localFont({
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
-  title: { default: 'مدرّس', template: '%s · مدرّس' },
-  applicationName: 'مدرّس',
+  title: { default: 'مدرِس', template: '%s · مدرِس' },
+  applicationName: 'مدرِس',
+  manifest: '/manifest.webmanifest',
+  formatDetection: { telephone: false },
   icons: {
     icon: [
       { url: '/favicon.ico', sizes: 'any' },
@@ -41,20 +34,25 @@ export const metadata: Metadata = {
     apple: [{ url: '/icon-180.png', sizes: '180x180' }],
   },
   openGraph: {
-    siteName: 'مدرّس',
+    siteName: 'مدرِس',
     locale: 'ar_EG',
     type: 'website',
-    images: [{ url: '/og-default-1200x630.png', width: 1200, height: 630 }],
+    images: [{ url: '/og-default-1200x630.png', width: 1200, height: 630, alt: 'مدرِس: إدارة الدروس والحضور والحسابات' }],
   },
+  twitter: { card: 'summary_large_image', images: ['/og-default-1200x630.png'] },
 };
 
 export const viewport: Viewport = {
   colorScheme: 'light dark',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: tokens.color.light.bg },
+    { media: '(prefers-color-scheme: dark)', color: tokens.color.dark.bg },
+  ],
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="ar" dir="rtl" className={`${elMessiri.variable} ${plexArabic.variable}`}>
+    <html lang="ar" dir="rtl" className={plexArabic.variable}>
       <body>{children}</body>
     </html>
   );

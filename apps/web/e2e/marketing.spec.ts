@@ -3,24 +3,39 @@ import { mock } from './mock-api';
 import { settle } from './settle';
 
 test.describe('marketing', () => {
-  test('/ has the hero h1, a /signup primary CTA, the #features anchor and no foreign request', async ({ page }) => {
+  test('/ has the hero h1, a /signup primary CTA, a strip that leads to every hour, and no foreign request', async ({ page }) => {
     const foreign: string[] = [];
     page.on('request', (r) => {
       if (new URL(r.url()).host !== '127.0.0.1:3001') foreign.push(r.url());
     });
     const res = await page.goto('/');
     expect(res?.status()).toBe(200);
-    await expect(page.locator('h1')).toHaveText('إدارة دروسك… بفخامة تليق بيك');
+    await expect(page.locator('h1')).toHaveText('يوم السنتر كله على موبايلك');
     await expect(page.locator('main a[href="/signup"]').first()).toBeVisible();
     await expect(page.locator('#features')).toHaveCount(1);
     await expect(page.locator('details')).not.toHaveCount(0);
+    const hours = page.locator('#features nav a');
+    await expect(hours).toHaveCount(6);
+    for (const href of await hours.evaluateAll((as) => as.map((a) => a.getAttribute('href')!))) await expect(page.locator(href)).toHaveCount(1);
+    await hours.nth(3).click();
+    await expect(hours.nth(3)).toHaveAttribute('aria-current', 'location');
     await settle(page);
     expect(foreign).toEqual([]);
   });
 
+  test('a feature page is reachable from home, has its own canonical and structured data, and an unknown one is a 404', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('main a[href="/features/payments"]').click();
+    await expect(page).toHaveURL(/\/features\/payments$/);
+    await expect(page.locator('h1')).toHaveText('حسابات الدروس من غير دفتر');
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/features\/payments$/);
+    expect(await page.locator('script[type="application/ld+json"]').textContent()).toContain('BreadcrumbList');
+    expect((await page.goto('/features/nope'))?.status()).toBe(404);
+  });
+
   test('/pricing shows the coming-soon text', async ({ page }) => {
     await page.goto('/pricing');
-    await expect(page.getByText('الأسعار هتتعلن قريب — ابدأ دلوقتي مجاناً')).toBeVisible();
+    await expect(page.locator('h1')).toHaveText('الأسعار هتتعلن قريب. ابدأ دلوقتي مجاناً');
   });
 
   test('/privacy and /terms are marked drafts', async ({ page }) => {

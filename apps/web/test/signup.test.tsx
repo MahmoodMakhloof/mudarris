@@ -35,6 +35,7 @@ function reply(status: number, body?: unknown) {
 
 function fillValid() {
   fireEvent.change(screen.getByLabelText('اسمك زي ما هيظهر للطلاب'), { target: { value: 'سامي' } });
+  fireEvent.click(screen.getByRole('radio', { name: 'مستر' }));
   fireEvent.change(screen.getByLabelText('الإيميل'), { target: { value: 's@example.com' } });
   fireEvent.change(screen.getByLabelText('كلمة السر'), { target: { value: 'supersecret' } });
   fireEvent.click(screen.getByRole('checkbox'));
@@ -76,7 +77,7 @@ describe('SignupForm', () => {
     submit();
     await waitFor(() => expect(push).toHaveBeenCalledWith('/dashboard?welcome=1'));
     const body = JSON.parse((f.mock.calls[0][1] as RequestInit).body as string);
-    expect(body).toMatchObject({ turnstileToken: 'cf-token', acceptTerms: true, teacherName: 'سامي', displayName: 'سامي' });
+    expect(body).toMatchObject({ turnstileToken: 'cf-token', acceptTerms: true, teacherName: 'سامي', displayName: 'سامي', honorific: 'mister' });
     expect(body).not.toHaveProperty('slug');
     expect(resets).not.toHaveBeenCalled();
   });
@@ -86,12 +87,33 @@ describe('SignupForm', () => {
     render(<SignupForm siteKey="" />);
     expect(screen.queryByRole('button', { name: 'solve' })).toBeNull();
     fireEvent.change(screen.getByLabelText('اسمك زي ما هيظهر للطلاب'), { target: { value: 'سامي' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'أستاذ' }));
     fireEvent.change(screen.getByLabelText('الإيميل'), { target: { value: 's@example.com' } });
     fireEvent.change(screen.getByLabelText('كلمة السر'), { target: { value: 'supersecret' } });
     fireEvent.click(screen.getByRole('checkbox'));
     submit();
     await waitFor(() => expect(push).toHaveBeenCalled());
     expect(JSON.parse((f.mock.calls[0][1] as RequestInit).body as string)).not.toHaveProperty('turnstileToken');
+  });
+
+  it('the title is asked for and never guessed: none is preselected, and without one nothing is sent', async () => {
+    const f = reply(201, { accessToken: 'a.b.c', user: { id: 'u' }, tenant: { id: 't' } });
+    render(<SignupForm siteKey="" />);
+    const radios = screen.getAllByRole('radio') as HTMLInputElement[];
+    expect(radios.map((r) => r.value)).toEqual(['mister', 'ustaz', 'miss', 'ustaza']);
+    expect(radios.some((r) => r.checked)).toBe(false);
+    fireEvent.change(screen.getByLabelText('اسمك زي ما هيظهر للطلاب'), { target: { value: 'هدى سمير' } });
+    fireEvent.change(screen.getByLabelText('الإيميل'), { target: { value: 'h@example.com' } });
+    fireEvent.change(screen.getByLabelText('كلمة السر'), { target: { value: 'supersecret' } });
+    fireEvent.click(screen.getByRole('checkbox'));
+    submit();
+    await screen.findByText('اختار لقبك');
+    expect(f).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'مس' }));
+    submit();
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/dashboard?welcome=1'));
+    expect(JSON.parse((f.mock.calls[0][1] as RequestInit).body as string)).toMatchObject({ teacherName: 'هدى سمير', honorific: 'miss' });
   });
 
   it('unticked terms and a short password send nothing', async () => {

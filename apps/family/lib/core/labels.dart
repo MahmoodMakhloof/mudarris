@@ -62,7 +62,12 @@ const dismissLabel = 'إغلاق';
 // Home (Task 9).
 const homeAttendance = 'الحضور هذا الشهر';
 const homeHomework = 'الواجب هذا الشهر';
-const homeLastDays = 'آخر الأيام';
+const homeNoSessions = 'مفيش حصص الشهر ده لسه';
+const homeAllPresent = 'حضر كل الحصص';
+const homeAllDone = 'كل الواجب اتسلّم';
+const homeOf = 'من';
+const homePercent = 'النسبة';
+const homeNextTimes = 'المواعيد';
 const homeGroupTitle = 'المجموعة';
 const homeScheduleTitle = 'المواعيد';
 const homeLatestExam = 'آخر امتحان';
@@ -109,7 +114,7 @@ const monthPrev = 'الشهر السابق';
 const monthNext = 'الشهر التالي';
 const monthEmpty = 'لا توجد سجلات في هذا الشهر';
 const monthLoadFailed = 'تعذر تحميل السجل';
-const monthTeacherNote = 'ملاحظة المدرّس';
+const monthTeacherNote = 'ملاحظة المدرس';
 const monthWeekdayInitials = ['س', 'ح', 'ن', 'ث', 'ر', 'خ', 'ج'];
 
 // Money page (parent only).
@@ -234,7 +239,6 @@ const keyRemoveFailed = 'تعذرت الإزالة. حاول مرة أخرى.';
 const lostPhoneHelp =
     'في حالة تغيير الهاتف: امسح الكروت مرة أخرى أو اطلب من كل مدرس إرسال الكود.';
 const aboutTitle = 'عن التطبيق';
-const aboutName = 'مدرّس';
 const aboutVersionLabel = 'الإصدار';
 const aboutPrivacy =
     'لا يوجد حساب ولا كلمة مرور. كل كود يفتح بيانات طالب واحد عند مدرس واحد فقط.';

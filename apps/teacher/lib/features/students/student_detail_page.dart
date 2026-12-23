@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
+import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/permission_gate.dart';
 import '../../core/teacher_copy.dart';
@@ -16,7 +17,9 @@ import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
 import '../whatsapp/send_sheet.dart';
 import '../whatsapp/templates_repository.dart';
+import 'student_header.dart';
 import 'student_tabs.dart';
+import 'tabs/profile_tab.dart' show statusLabel;
 
 /// The tab host of one student. It shows the tabs of [tabs] the user may see
 /// (each tab's `permission`; fails closed) and owns edit and delete.
@@ -58,6 +61,7 @@ class StudentDetailPage extends StatefulWidget {
 
 class _StudentDetailPageState extends State<StudentDetailPage> {
   TeacherCopy? _copy;
+  late final _groups = widget.groups?.watchAll();
   late final Stream<StudentEntry?> _stream = widget.students.watchOne(
     widget.studentId,
   );
@@ -137,100 +141,208 @@ class _StudentDetailPageState extends State<StudentDetailPage> {
       builder: (context, snap) {
         final entry = snap.data;
         final s = entry?.student;
-        return Scaffold(
-          appBar: AppBar(
-            title: Text(s?.name ?? 'الطالب'),
-            actions: [
-              if (s != null && context.can(kSendWhatsapp))
-                IconButton(
-                  key: const Key('whatsappStudent'),
-                  tooltip: 'رسالة واتساب',
-                  icon: const Icon(Icons.chat_outlined),
-                  onPressed: () => showSendSheet(
-                    context,
-                    canSend: true,
-                    studentId: s.id,
-                    send: const SendContext(kind: TemplateKind.absence),
-                    launch: widget.launch,
-                  ),
+        final Widget? problem = !canView || visible.isEmpty
+            ? const MdEmptyState(
+                title: 'غير متاح',
+                body: 'ليس لديك صلاحية عرض بيانات الطالب.',
+              )
+            : snap.hasError
+            ? const MdEmptyState(title: 'تعذّر تحميل بيانات الطالب')
+            : snap.connectionState == ConnectionState.waiting &&
+                  snap.data == null
+            ? const CircularProgressIndicator()
+            : s == null
+            ? const MdEmptyState(title: 'الطالب غير موجود')
+            : null;
+        if (problem != null) {
+          return Scaffold(
+            appBar: AppBar(title: Text(s?.name ?? 'الطالب')),
+            body: Center(child: problem),
+          );
+        }
+        final ctx = StudentTabContext(
+          student: s!,
+          students: widget.students,
+          groups: widget.groups,
+          attendance: widget.attendance,
+          homework: widget.homework,
+          money: widget.money,
+          examResults: widget.examResults,
+          exams: widget.exams,
+          accessCodes: widget.accessCodes,
+          copy: _copy,
+          launch: widget.launch,
+        );
+        return StreamBuilder<List<GroupEntry>>(
+          stream: _groups,
+          builder: (context, groups) {
+            GroupRow? group;
+            for (final e in groups.data ?? const <GroupEntry>[]) {
+              if (e.group.id == s.groupId) group = e.group;
+            }
+            final hue = group == null
+                ? MdAccent.slate
+                : groupAccent(group.color, group.id);
+            return Scaffold(
+              body: _Body(
+                key: ValueKey(visible.map((t) => t.id).join(',')),
+                tabs: visible,
+                ctx: ctx,
+                header: MdHeader(
+                  title: 'الطالب',
+                  color: hue.color,
+                  on: hue.on,
+                  actions: [
+                    if (canEdit)
+                      MdHeaderButton(
+                        key: const Key('editStudent'),
+                        tooltip: 'تعديل',
+                        icon: Icons.edit_outlined,
+                        onTap: () => context.push('/students/${s.id}/edit'),
+                      ),
+                    if (canDelete)
+                      MdHeaderButton(
+                        key: const Key('deleteStudent'),
+                        tooltip: 'حذف',
+                        icon: Icons.delete_outline_rounded,
+                        onTap: () => _delete(s),
+                      ),
+                  ],
+                  below: _Who(student: s, group: group, hue: hue),
                 ),
-              if (s != null && canEdit)
-                IconButton(
-                  key: const Key('editStudent'),
-                  tooltip: 'تعديل',
-                  icon: const Icon(Icons.edit_outlined),
-                  onPressed: () => context.push('/students/${s.id}/edit'),
-                ),
-              if (s != null && canDelete)
-                IconButton(
-                  key: const Key('deleteStudent'),
-                  tooltip: 'حذف',
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: () => _delete(s),
-                ),
-            ],
-          ),
-          body: !canView || visible.isEmpty
-              ? const Center(
-                  child: MdEmptyState(
-                    title: 'غير متاح',
-                    body: 'ليس لديك صلاحية عرض بيانات الطالب.',
-                  ),
-                )
-              : snap.hasError
-              ? const Center(
-                  child: MdEmptyState(title: 'تعذّر تحميل بيانات الطالب'),
-                )
-              : snap.connectionState == ConnectionState.waiting &&
-                    snap.data == null
-              ? const Center(child: CircularProgressIndicator())
-              : s == null
-              ? const Center(child: MdEmptyState(title: 'الطالب غير موجود'))
-              : _Tabs(
-                  key: ValueKey(visible.map((t) => t.id).join(',')),
-                  tabs: visible,
-                  ctx: StudentTabContext(
-                    student: s,
-                    students: widget.students,
-                    groups: widget.groups,
-                    attendance: widget.attendance,
-                    homework: widget.homework,
-                    money: widget.money,
-                    examResults: widget.examResults,
-                    exams: widget.exams,
-                    accessCodes: widget.accessCodes,
-                    copy: _copy,
-                    launch: widget.launch,
-                  ),
-                ),
+                onMessage: context.can(kSendWhatsapp)
+                    ? () => showSendSheet(
+                        context,
+                        canSend: true,
+                        studentId: s.id,
+                        send: const SendContext(kind: TemplateKind.absence),
+                        launch: widget.launch,
+                      )
+                    : null,
+              ),
+            );
+          },
         );
       },
     );
   }
 }
 
-class _Tabs extends StatelessWidget {
-  const _Tabs({super.key, required this.tabs, required this.ctx});
+class _Who extends StatelessWidget {
+  const _Who({required this.student, required this.group, required this.hue});
+
+  final StudentRow student;
+  final GroupRow? group;
+  final MdAccent hue;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      MdAvatar(name: student.name, color: hue.color, size: 56, solid: true),
+      const SizedBox(width: 14),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              student.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: MdType.titleL.copyWith(color: hue.on, height: 1.3),
+            ),
+            Text(
+              group?.name ?? 'بدون مجموعة',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: MdType.bodyS.copyWith(color: hue.on),
+            ),
+          ],
+        ),
+      ),
+      if (student.status != StudentStatus.active)
+        MdPill(label: statusLabel(student.status), tone: MdPillTone.warn),
+    ],
+  );
+}
+
+class _Body extends StatelessWidget {
+  const _Body({
+    super.key,
+    required this.tabs,
+    required this.ctx,
+    required this.header,
+    required this.onMessage,
+  });
 
   final List<StudentTab> tabs;
   final StudentTabContext ctx;
+  final Widget header;
+  final VoidCallback? onMessage;
 
   @override
-  Widget build(BuildContext context) => DefaultTabController(
-    length: tabs.length,
-    child: Column(
-      children: [
-        if (tabs.length > 1)
-          TabBar(
-            isScrollable: true,
-            tabs: [for (final t in tabs) Tab(text: t.title)],
+  Widget build(BuildContext context) {
+    final c = MdColors.of(context);
+    return DefaultTabController(
+      length: tabs.length,
+      child: NestedScrollView(
+        headerSliverBuilder: (context, _) => [
+          SliverToBoxAdapter(child: header),
+          SliverToBoxAdapter(
+            child: ColoredBox(
+              color: c.surface,
+              child: StudentSummary(ctx: ctx, onMessage: onMessage),
+            ),
           ),
-        Expanded(
-          child: TabBarView(
-            children: [for (final t in tabs) t.builder(context, ctx)],
-          ),
+          if (tabs.length > 1)
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: _PinnedTabs(
+                color: c.surface,
+                line: c.hairline,
+                child: MdSectionTabs(
+                  tabs: [
+                    for (final t in tabs)
+                      (label: t.title, icon: t.icon, section: t.section),
+                  ],
+                ),
+              ),
+            ),
+        ],
+        body: TabBarView(
+          children: [for (final t in tabs) t.builder(context, ctx)],
         ),
-      ],
+      ),
+    );
+  }
+}
+
+class _PinnedTabs extends SliverPersistentHeaderDelegate {
+  const _PinnedTabs({
+    required this.child,
+    required this.color,
+    required this.line,
+  });
+
+  final Widget child;
+  final Color color;
+  final Color line;
+
+  @override
+  double get minExtent => 80;
+  @override
+  double get maxExtent => 80;
+
+  @override
+  Widget build(BuildContext context, double shrink, bool overlaps) => Container(
+    padding: const EdgeInsetsDirectional.fromSTEB(10, 9, 10, 8),
+    decoration: BoxDecoration(
+      color: color,
+      border: Border(bottom: BorderSide(color: line)),
     ),
+    child: child,
   );
+
+  @override
+  bool shouldRebuild(_PinnedTabs old) =>
+      old.child != child || old.color != color || old.line != line;
 }

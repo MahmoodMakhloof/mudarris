@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
+import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_teacher/app/app.dart';
 import 'package:mudarris_teacher/app/router.dart';
 import 'package:mudarris_teacher/data/repos/groups_repository.dart';
@@ -67,8 +68,6 @@ void main() {
         '٢٥٠',
       );
       await tester.tap(find.text('الصف الثالث الثانوي'));
-      await tester.tap(find.byKey(const Key('color:#1F6B52')));
-      await tester.pump();
       await tester.tap(find.byKey(const Key('save')));
       await tester.pumpAndSettle();
       final d = groups.created.single;
@@ -77,7 +76,18 @@ void main() {
       expect(d.stage, 'secondary');
       expect(d.gradeYear, '3rd_secondary');
       expect(d.pricePerMonth, const Money(25000));
-      expect(d.color, '#1F6B52');
+      expect(d.color, kGroupPalette.first, reason: 'no choice made');
+    });
+
+    test('a new group takes the first colour no other group has', () {
+      GroupRow g(String id, String? color) =>
+          GroupRow.fromJson(groupJson(id, color: color!));
+      expect(nextGroupColor(const []), kGroupPalette[0]);
+      expect(
+        nextGroupColor([g('a', kGroupPalette[0]), g('b', kGroupPalette[1])]),
+        kGroupPalette[2],
+      );
+      expect(kGroupPalette, isNot(contains(colorToHex(MdAccent.green.color))));
     });
 
     testWidgets('renders with an empty profile table (no default subject)', (

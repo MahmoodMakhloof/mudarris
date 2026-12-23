@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
+import 'package:mudarris_kit/mudarris_kit.dart';
 
+import '../../core/day_label.dart';
 import '../../core/tenant_clock.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/session_support.dart';
@@ -21,6 +23,9 @@ abstract class SessionBoardState<W extends StatefulWidget, E> extends State<W>
 
   /// `YYYY-MM-DD`; the tenant's today when null.
   String? get initialDate;
+
+  /// The group to open on; the first one when null or gone.
+  String? get initialGroupId => null;
 
   Future<String> readToday();
   Stream<List<E>> watchMarks(String groupId, String date);
@@ -56,7 +61,11 @@ abstract class SessionBoardState<W extends StatefulWidget, E> extends State<W>
       if (!mounted) return;
       setState(() => groups = active);
       if (groupId == null || !active.any((g) => g.id == groupId)) {
-        if (active.isNotEmpty) selectGroup(active.first.id);
+        if (active.isEmpty) return;
+        final wanted = groupId == null ? initialGroupId : null;
+        selectGroup(
+          active.any((g) => g.id == wanted) ? wanted! : active.first.id,
+        );
       }
     });
     readToday().then((t) {
@@ -188,61 +197,74 @@ abstract class SessionBoardState<W extends StatefulWidget, E> extends State<W>
     }
   }
 
+  GroupRow? get group {
+    for (final g in groups) {
+      if (g.id == groupId) return g;
+    }
+    return null;
+  }
+
   /// The group pills, the day stepper and the date error of the board.
-  List<Widget> buildFilters(BuildContext context) {
+  List<Widget> buildFilters(BuildContext context) => [
+    buildGroupChips(),
+    const SizedBox(height: MdSpace.s3),
+    buildDayStepper(context),
+    if (dateError != null) buildDateError(context),
+  ];
+
+  Widget buildGroupChips() => MdChipBar(
+    children: [
+      for (final g in groups)
+        MdChip(
+          key: Key('group:${g.id}'),
+          label: g.name,
+          selected: g.id == groupId,
+          color: groupAccent(g.color, g.id).color,
+          onTap: () => selectGroup(g.id),
+        ),
+    ],
+  );
+
+  Widget buildDayStepper(BuildContext context) {
     final c = MdColors.of(context);
-    return [
-      Wrap(
-        spacing: MdSpace.s2,
-        runSpacing: MdSpace.s2,
-        children: [
-          for (final g in groups)
-            InkWell(
-              key: Key('group:${g.id}'),
-              borderRadius: BorderRadius.circular(MdRadius.lg),
-              onTap: () => selectGroup(g.id),
-              child: MdPill(
-                label: g.name,
-                tone: g.id == groupId ? MdPillTone.gold : MdPillTone.neutral,
-              ),
-            ),
-        ],
-      ),
-      const SizedBox(height: MdSpace.s3),
-      Row(
-        children: [
-          IconButton(
-            key: const Key('prevDay'),
-            tooltip: 'اليوم السابق',
-            icon: const Icon(Icons.chevron_right),
-            onPressed: () => step(-1),
-          ),
-          Expanded(
-            child: Text(
-              date ?? '',
-              textAlign: TextAlign.center,
-              textDirection: TextDirection.ltr,
-              style: MdType.titleM.copyWith(color: c.text),
-            ),
-          ),
-          IconButton(
-            key: const Key('nextDay'),
-            tooltip: 'اليوم التالي',
-            icon: const Icon(Icons.chevron_left),
-            onPressed: () => step(1),
-          ),
-        ],
-      ),
-      if (dateError != null)
-        Padding(
-          padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+    final d = date;
+    return Row(
+      children: [
+        IconButton(
+          key: const Key('prevDay'),
+          tooltip: 'اليوم السابق',
+          icon: Icon(Icons.chevron_left_rounded, color: c.text),
+          onPressed: () => step(-1),
+        ),
+        Expanded(
           child: Text(
-            dateError!,
-            key: const Key('dateError'),
+            d == null
+                ? ''
+                : d == today
+                ? 'النهارده، ${dayLabelAr(d)}'
+                : dayLabelAr(d),
+            key: Key('date:$d'),
             textAlign: TextAlign.center,
-            style: MdType.caption.copyWith(color: c.warn),
+            style: MdType.bodyStrong.copyWith(color: c.text),
           ),
         ),
-    ];
+        IconButton(
+          key: const Key('nextDay'),
+          tooltip: 'اليوم التالي',
+          icon: Icon(Icons.chevron_right_rounded, color: c.text),
+          onPressed: () => step(1),
+        ),
+      ],
+    );
   }
+
+  Widget buildDateError(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+    child: Text(
+      dateError!,
+      key: const Key('dateError'),
+      textAlign: TextAlign.center,
+      style: MdType.caption.copyWith(color: MdColors.of(context).warn),
+    ),
+  );
 }

@@ -1,7 +1,9 @@
 import { Body, Controller, Get, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
+import { stripBidiControls } from '../common/text';
 import { parseBody } from '../common/validate';
 import { slugRule } from '../settings/profile.service';
+import { HONORIFICS } from '../settings/teacher-name';
 import { AuthService } from './auth.service';
 import { AuthenticatedOnly } from '../permissions/require-permission.decorator';
 import { AllowMustChangePassword } from './jwt.guard';
@@ -12,7 +14,7 @@ import { SignupThrottleGuard } from './signup-throttle.guard';
 import type { AccessClaims } from './tokens';
 
 const email = z.string().trim().toLowerCase().pipe(z.email());
-const name = z.string().trim().min(1).max(200);
+const name = z.string().overwrite(stripBidiControls).trim().min(1).max(200);
 const deviceName = z.string().trim().max(200).optional();
 /** The rule for every new password (change-password and password reset). */
 export const newPasswordRule = z.string().min(8).max(200);
@@ -27,6 +29,8 @@ export const signupSchema = z.object({
   acceptTerms: z.literal(true),
   /** Optional page address, same rule as PUT /profile/slug. */
   slug: slugRule.optional(),
+  /** Optional title, chosen on the form. It wins over a title typed into teacherName; the gender follows it. */
+  honorific: z.enum(HONORIFICS).optional(),
 });
 /** Web signup adds the Turnstile token (required and verified only when TURNSTILE_ENABLED). The in-app route has none. */
 export const webSignupSchema = signupSchema.extend({ turnstileToken: z.string().max(4096).optional() });
@@ -55,6 +59,7 @@ export class AuthController {
       password: b.password,
       displayName: b.displayName,
       teacherName: b.teacherName,
+      honorific: b.honorific,
       slug: b.slug,
       ref: b.ref,
     });

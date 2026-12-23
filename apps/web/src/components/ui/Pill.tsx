@@ -1,14 +1,18 @@
 import type { HTMLAttributes } from 'react';
 
-export type PillTone = 'neutral' | 'ok' | 'warn' | 'gold' | 'goldOutline' | 'inverse';
+/** `ok`, `caution` and `warn` are states and carry a dot; `primary` and `soft` are labels. */
+export type PillTone = 'neutral' | 'ok' | 'caution' | 'warn' | 'info' | 'soft' | 'primary' | 'inverse';
 
+const DOT = "before:me-1.5 before:inline-block before:size-[7px] before:rounded-pill before:align-middle before:content-['']";
 const TONE: Record<PillTone, string> = {
-  neutral: 'border-transparent bg-hairline text-text',
-  ok: 'border-transparent bg-ok-soft text-ok',
-  warn: 'border-transparent bg-warn-soft text-warn',
-  gold: 'border-transparent bg-[image:var(--md-gradient-champagne)] text-on-gold font-semibold',
-  goldOutline: 'bg-transparent border-gold text-gold-text',
-  inverse: 'border-transparent bg-surface-inverse text-on-surface-inverse font-semibold',
+  neutral: 'bg-surface-sunken text-text',
+  ok: `bg-ok-soft text-ok before:bg-ok ${DOT}`,
+  caution: `bg-caution-soft text-caution before:bg-caution-fill ${DOT}`,
+  warn: `bg-warn-soft text-warn before:bg-warn-fill ${DOT}`,
+  info: 'bg-info-soft text-info',
+  soft: 'bg-primary-soft text-primary-text',
+  primary: 'bg-primary text-on-primary',
+  inverse: 'bg-surface-inverse text-on-surface-inverse',
 };
 
 export function Pill({ tone = 'neutral', className, ...rest }: HTMLAttributes<HTMLSpanElement> & { tone?: PillTone }) {
@@ -16,7 +20,7 @@ export function Pill({ tone = 'neutral', className, ...rest }: HTMLAttributes<HT
     <span
       {...rest}
       className={[
-        'inline-block px-[10px] py-[3px] rounded-pill border text-[11px] leading-[1.4] font-medium tracking-normal whitespace-nowrap',
+        'inline-block px-[9px] py-1 rounded-sm text-[12px] leading-[1.4] font-semibold tracking-normal whitespace-nowrap',
         TONE[tone],
         className ?? '',
       ]

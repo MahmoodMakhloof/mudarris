@@ -1,18 +1,20 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { z } from 'zod';
 import { canonicalEgyptPhone, GRADES } from '../common/egypt';
+import { stripBidiControls } from '../common/text';
 import { Permission } from '../permissions/permission.enum';
 import { CommandRegistry } from '../sync/commands/command.registry';
 import { CommandRejection } from '../sync/commands/command.types';
 import { FeedRegistry } from '../sync/feed.registry';
 import { ACCENTS } from './accents';
 import { BILLING_FIELDS, ProfileService } from './profile.service';
+import { GENDER_OF_HONORIFIC, splitTeacherName } from './teacher-name';
 
 export { ACCENTS };
 
 const TIMEZONES = new Set<string>(Intl.supportedValuesOf('timeZone'));
 
-const text = (max: number) => z.string().trim().max(max);
+const text = (max: number) => z.string().overwrite(stripBidiControls).trim().max(max);
 
 const fieldsSchema = z
   .object({
@@ -106,8 +108,12 @@ export class ProfileCommands implements OnModuleInit {
           .executeTakeFirst();
         if (!cur) throw new CommandRejection('not_found', 'Profile not found');
 
-        const honorific = fields.honorific ?? cur.honorific;
-        const gender = fields.gender ?? cur.gender;
+        // A title typed into the name («أ. سامي», «مستر أحمد») belongs to `honorific`: it is taken off the stored
+        // name, and a recognised title word is adopted as the honorific unless this patch sets one itself.
+        const typedName = fields.displayName !== undefined ? splitTeacherName(fields.displayName) : undefined;
+        const adopted = fields.honorific === undefined && fields.gender === undefined ? typedName?.honorific : undefined;
+        const honorific = fields.honorific ?? adopted ?? cur.honorific;
+        const gender = fields.gender ?? (adopted ? GENDER_OF_HONORIFIC[adopted] : cur.gender);
         if ((honorific === 'mister' || honorific === 'ustaz') !== (gender === 'male')) {
           throw new CommandRejection('validation_failed', 'honorific and gender do not match');
         }
@@ -124,6 +130,11 @@ export class ProfileCommands implements OnModuleInit {
           const v = fields[key as keyof typeof fields];
           if (v === undefined) continue;
           set[col] = col === 'exemption_reasons' ? JSON.stringify(v) : v;
+        }
+        if (typedName) set.display_name = typedName.name;
+        if (adopted) {
+          set.honorific = adopted;
+          set.gender = GENDER_OF_HONORIFIC[adopted];
         }
         const updated = await ctx.trx
           .updateTable('teacher_profiles')

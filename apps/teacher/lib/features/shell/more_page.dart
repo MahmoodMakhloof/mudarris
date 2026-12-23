@@ -11,12 +11,19 @@ import '../whatsapp/whatsapp_routes.dart';
 
 /// One entry under المزيد. [perm] null means everyone sees it.
 class MoreEntry {
-  const MoreEntry(this.title, this.icon, this.route, {this.perm});
+  const MoreEntry(
+    this.title,
+    this.icon,
+    this.route, {
+    this.perm,
+    this.section = MdSection.info,
+  });
 
   final String title;
   final IconData icon;
   final String route;
   final String? perm;
+  final MdSection section;
 }
 
 /// The entries of المزيد. Destinations other than the sync status page are
@@ -27,6 +34,7 @@ const List<MoreEntry> kMoreEntries = [
     Icons.fact_check_outlined,
     '/more/attendance',
     perm: 'view_attendance',
+    section: MdSection.attendance,
   ),
   MoreEntry(
     'طلبات التسجيل',
@@ -39,30 +47,35 @@ const List<MoreEntry> kMoreEntries = [
     Icons.assignment_outlined,
     '/more/homework',
     perm: 'view_homework',
+    section: MdSection.homework,
   ),
   MoreEntry(
     'المتأخرات',
     Icons.money_off_outlined,
     '/more/unpaid',
     perm: 'view_invoices',
+    section: MdSection.money,
   ),
   MoreEntry(
     'الامتحانات',
     Icons.quiz_outlined,
     '/more/exams',
     perm: 'view_exams',
+    section: MdSection.exam,
   ),
   MoreEntry(
     'بنك الأسئلة',
     Icons.library_books_outlined,
     kQuestionBankRoute,
     perm: 'create_exams',
+    section: MdSection.exam,
   ),
   MoreEntry(
     'قوالب واتساب',
     Icons.chat_outlined,
     kWhatsAppRoute,
     perm: kWhatsAppPermission,
+    section: MdSection.message,
   ),
   MoreEntry(
     'التقارير',
@@ -83,40 +96,84 @@ const List<MoreEntry> kMoreEntries = [
     perm: 'manage_settings',
   ),
   // Every staff member reads the plan and usage; paying is the owner's (inside).
-  MoreEntry('الاشتراك', Icons.workspace_premium_outlined, kSubscriptionRoute),
+  MoreEntry(
+    'الاشتراك',
+    Icons.workspace_premium_outlined,
+    kSubscriptionRoute,
+    section: MdSection.money,
+  ),
   MoreEntry('حالة المزامنة', Icons.sync, '/sync'),
 ];
 
+/// المزيد: every section as a tile in its own colour, three to a row.
 class MorePage extends StatelessWidget {
   const MorePage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+    return GridView(
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 20),
+      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 150,
+        mainAxisExtent: 76 + MediaQuery.textScalerOf(context).scale(40),
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 10,
+      ),
       children: [
         for (final e in kMoreEntries)
-          _gate(
-            e.perm,
-            Padding(
-              padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
-              child: MdListRow(
-                title: e.title,
-                leading: Icon(e.icon, color: MdColors.of(context).textMuted),
-                onTap: () => context.push(e.route),
-              ),
+          if (e.perm == null || context.can(e.perm!))
+            _MoreTile(
+              title: e.title,
+              icon: e.icon,
+              section: e.section,
+              onTap: () => context.push(e.route),
             ),
-          ),
         // Every signed-in role may log out (ruling P3-LOGOUT).
-        MdListRow(
+        _MoreTile(
           title: 'تسجيل الخروج',
-          leading: Icon(Icons.logout, color: MdColors.of(context).textMuted),
+          icon: Icons.logout_rounded,
+          section: MdSection.info,
           onTap: () => showLogoutFlow(context),
         ),
       ],
     );
   }
+}
 
-  Widget _gate(String? perm, Widget child) =>
-      perm == null ? child : PermissionGate(perm: perm, child: child);
+class _MoreTile extends StatelessWidget {
+  const _MoreTile({
+    required this.title,
+    required this.icon,
+    required this.section,
+    required this.onTap,
+  });
+
+  final String title;
+  final IconData icon;
+  final MdSection section;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: MdCard(
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: 6),
+      onTap: onTap,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(child: MdIconTile(icon, section: section, size: 48)),
+          const SizedBox(height: 8),
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: MdType.bodyS.copyWith(fontWeight: FontWeight.w500),
+          ),
+        ],
+      ),
+    ),
+  );
 }

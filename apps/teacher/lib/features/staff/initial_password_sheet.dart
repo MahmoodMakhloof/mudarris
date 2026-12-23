@@ -9,8 +9,8 @@ import '../money/receipt_share.dart' show LinkLauncher, launchExternal;
 
 /// The message the owner sends the new assistant.
 String initialPasswordShareText(String email, String password) =>
-    'تم إضافتك مساعدًا في مدرّس. البريد: $email كلمة المرور المؤقتة: $password '
-    'حمّل تطبيق مدرّس وسجّل الدخول، وسيُطلب منك تغيير كلمة المرور.';
+    'تم إضافتك مساعدًا في مدرِس. البريد: $email كلمة المرور المؤقتة: $password '
+    'حمّل تطبيق مدرِس وسجّل الدخول، وسيُطلب منك تغيير كلمة المرور.';
 
 /// The wa.me link of the message: to `20` followed by [phone] without its leading 0.
 /// Null without a valid phone: the temporary password is never put in a link that

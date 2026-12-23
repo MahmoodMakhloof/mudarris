@@ -76,7 +76,7 @@ describe('teacher page fields and media (logo/cover)', () => {
     expect(r.body).toEqual({ kind: 'logo', version: expect.stringMatching(/^[0-9a-f]{16}$/) });
 
     const p = (await http().get('/profile').set(bearer(a.accessToken))).body;
-    expect(p).toMatchObject({ accent: 'champagne', pageShowSchedule: true, logoVersion: r.body.version, coverVersion: null });
+    expect(p).toMatchObject({ accent: 'green', pageShowSchedule: true, logoVersion: r.body.version, coverVersion: null });
 
     const feed = await http().get('/sync/changes?after=0').set(bearer(a.accessToken));
     const change = feed.body.changes.find((c: { entity: string }) => c.entity === 'teacher_profiles');
@@ -186,12 +186,12 @@ describe('teacher page fields and media (logo/cover)', () => {
 
   it('profile.patch sets accent and pageShowSchedule; an unknown accent is validation_failed', async () => {
     const a = await signupTeacher(app, 'a@mail.com');
-    const ok = await postCommands(app, a.accessToken, [cmd('profile.patch', { fields: { accent: 'ruby', pageShowSchedule: false } })]);
+    const ok = await postCommands(app, a.accessToken, [cmd('profile.patch', { fields: { accent: 'pink', pageShowSchedule: false } })]);
     expect(ok.body.results[0].status).toBe('applied');
     const p = (await http().get('/profile').set(bearer(a.accessToken))).body;
-    expect(p).toMatchObject({ accent: 'ruby', pageShowSchedule: false });
+    expect(p).toMatchObject({ accent: 'pink', pageShowSchedule: false });
     const bad = await postCommands(app, a.accessToken, [
-      cmd('profile.patch', { fields: { accent: 'pink' } }),
+      cmd('profile.patch', { fields: { accent: 'champagne' } }),
       cmd('profile.patch', { fields: { pageShowSchedule: 'no' } }),
     ]);
     expect(bad.body.results.map((x) => [x.status, x.code])).toEqual([
@@ -209,6 +209,6 @@ describe('teacher page fields and media (logo/cover)', () => {
     await expect(
       tdb.owner.query("update teacher_profiles set cover_sha256 = repeat('a', 64), cover_type = 'image/gif' where tenant_id=$1", [a.tenantId]),
     ).rejects.toThrow();
-    await expect(tdb.owner.query("update teacher_profiles set accent = 'pink' where tenant_id=$1", [a.tenantId])).rejects.toThrow();
+    await expect(tdb.owner.query("update teacher_profiles set accent = 'champagne' where tenant_id=$1", [a.tenantId])).rejects.toThrow();
   });
 });

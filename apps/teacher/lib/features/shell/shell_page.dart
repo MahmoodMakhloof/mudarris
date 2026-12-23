@@ -3,8 +3,11 @@ import 'package:go_router/go_router.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/sync_host.dart';
+import '../../core/teacher_copy.dart';
+import '../../core/tenant_clock.dart';
 import '../../data/repos/alerts_repository.dart';
 import '../alerts/alerts_bell.dart';
+import '../home/home_page.dart';
 import '../subscription/plan_rejection_watcher.dart';
 import '../sync/sync_badge.dart';
 import '../sync/sync_controls.dart';
@@ -12,10 +15,10 @@ import 'recovery_notice.dart';
 
 const _tabs = [
   MdNavItem(icon: Icons.home_outlined, label: 'الرئيسية'),
-  MdNavItem(icon: Icons.school_outlined, label: 'الطلاب'),
-  MdNavItem(icon: Icons.groups_outlined, label: 'المجموعات'),
-  MdNavItem(icon: Icons.payments_outlined, label: 'الحسابات'),
-  MdNavItem(icon: Icons.more_horiz, label: 'المزيد'),
+  MdNavItem(icon: Icons.people_outline_rounded, label: 'الطلاب'),
+  MdNavItem(icon: Icons.layers_outlined, label: 'المجموعات'),
+  MdNavItem(icon: Icons.account_balance_wallet_outlined, label: 'الحسابات'),
+  MdNavItem(icon: Icons.more_horiz_rounded, label: 'المزيد'),
 ];
 
 /// The signed-in frame: sync indicator in the app bar, the one-time database
@@ -27,6 +30,7 @@ class ShellPage extends StatelessWidget {
     this.sync,
     this.recovery,
     this.alerts,
+    this.nested = false,
   });
 
   final StatefulNavigationShell navigationShell;
@@ -36,31 +40,41 @@ class ShellPage extends StatelessWidget {
   /// The staff alerts (online); no bell without it.
   final AlertsAccess? alerts;
 
+  /// A page inside a tab (a student, the attendance sheet) brings its own app
+  /// bar with the way back: the tab's bar and the notice step aside for it.
+  final bool nested;
+
   @override
   Widget build(BuildContext context) {
     final controls = sync?.controls;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_tabs[navigationShell.currentIndex].label),
-        actions: [
-          if (alerts != null)
-            AlertsBell(
-              alerts: alerts!,
-              refreshOn: controls?.watch().map((_) {}),
-              onOpen: () => context.push<void>('/alerts'),
+      appBar: nested
+          ? null
+          : AppBar(
+              toolbarHeight: 64,
+              titleSpacing: MdSpace.s4,
+              title: navigationShell.currentIndex == 0
+                  ? _HomeTitle(sync: sync)
+                  : Text(_tabs[navigationShell.currentIndex].label),
+              actions: [
+                if (alerts != null)
+                  AlertsBell(
+                    alerts: alerts!,
+                    refreshOn: controls?.watch().map((_) {}),
+                    onOpen: () => context.push<void>('/alerts'),
+                  ),
+                if (controls != null)
+                  SyncBadge(
+                    status: controls.watch(),
+                    onTap: () => context.push('/sync'),
+                  ),
+              ],
             ),
-          if (controls != null)
-            SyncBadge(
-              status: controls.watch(),
-              onTap: () => context.push('/sync'),
-            ),
-        ],
-      ),
       body: _withPlanWatcher(
         controls,
         Column(
           children: [
-            if (recovery != null) RecoveryBanner(source: recovery!),
+            if (recovery != null && !nested) RecoveryBanner(source: recovery!),
             Expanded(child: navigationShell),
           ],
         ),
@@ -75,6 +89,27 @@ class ShellPage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The teacher's name and the day; the tab's name until the profile is here.
+class _HomeTitle extends StatelessWidget {
+  const _HomeTitle({required this.sync});
+
+  final SyncAccess? sync;
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder(
+    stream: sync?.profile?.watch(),
+    builder: (context, snap) {
+      final p = snap.data;
+      return p == null
+          ? Text(_tabs.first.label)
+          : HomeTitle(
+              name: TeacherCopy(p).titleWithName,
+              today: tenantToday(p.timezone),
+            );
+    },
+  );
 }
 
 Widget _withPlanWatcher(SyncControls? controls, Widget child) =>

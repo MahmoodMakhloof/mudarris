@@ -9,6 +9,7 @@ import { AdminLoginThrottleGuard } from './admin-login-throttle.guard';
 import { AdminMetricsService } from './admin-metrics.service';
 import { AdminTenantsController } from './admin-tenants.controller';
 import { AdminTenantsService } from './admin-tenants.service';
+import { AdminAnyGuard } from './admin-any.guard';
 import { AdminController } from './admin.controller';
 import { AdminGuard } from './admin.guard';
 import { ADMIN_READ_REPO, KyselyAdminReadRepo } from './admin.read';
@@ -16,8 +17,8 @@ import { AdminService } from './admin.service';
 
 /**
  * Platform admin. Phase 5: admin identity (login, sessions, AdminJwtGuard) and the admin tenant pages
- * (GET /admin/tenants*, /admin/stats). Phase 6: billing admin (ADMIN_API_TOKEN bearer, AdminGuard); its
- * billing-flavoured tenant list/detail live under /admin/billing/tenants* so they do not shadow Phase 5's.
+ * (GET /admin/tenants*, /admin/stats). Phase 6: billing admin (the same session or the
+ * shared ADMIN_API_TOKEN, AdminAnyGuard); its billing-flavoured tenant list/detail live under /admin/billing/tenants* so they do not shadow Phase 5's.
  * Separate from staff auth on purpose.
  */
 @Module({
@@ -30,6 +31,7 @@ import { AdminService } from './admin.service';
     AdminTenantsService,
     { provide: CLOCK, useValue: () => Date.now() },
     AdminGuard,
+    AdminAnyGuard,
     AdminService,
     AdminMetricsService,
     { provide: ADMIN_READ_REPO, useClass: KyselyAdminReadRepo },

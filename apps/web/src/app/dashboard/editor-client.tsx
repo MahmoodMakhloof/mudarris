@@ -34,14 +34,15 @@ import { MediaUpload } from './media-upload';
 const MANAGE_SETTINGS = 'manage_settings';
 
 const ACCENT_NAMES: Record<Accent, string> = {
-  champagne: 'شمبانيا',
-  sapphire: 'أزرق',
-  emerald: 'أخضر',
-  ruby: 'أحمر',
-  amethyst: 'بنفسجي',
-  teal: 'فيروزي',
-  copper: 'نحاسي',
-  graphite: 'رمادي',
+  green: 'أخضر',
+  blue: 'أزرق',
+  cyan: 'فيروزي',
+  violet: 'بنفسجي',
+  pink: 'وردي',
+  orange: 'برتقالي',
+  brown: 'بني',
+  navy: 'كحلي',
+  slate: 'رمادي',
 };
 
 const TEXT = {
@@ -51,6 +52,7 @@ const TEXT = {
   busyServer: 'السيرفر مشغول دلوقتي، جرّب تاني بعد شوية',
   slugTaken: 'الرابط ده مستخدم',
   slugReserved: 'الرابط ده محجوز',
+  slugLimit: 'غيّرت الرابط كذا مرة قريب. استنى شوية، أو ارجع لواحد من روابطك القديمة.',
   slugFailed: 'ما قدرناش نغيّر الرابط، جرّب تاني',
 } as const;
 
@@ -80,8 +82,8 @@ async function revalidate(previous?: string): Promise<void> {
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-5 rounded-card border border-hairline bg-surface p-5 shadow-[var(--md-shadow-card)]">
-      <h2 id={id} className="font-display text-[20px] leading-[1.4] font-bold">
+    <section aria-labelledby={id} className="flex flex-col gap-5 rounded-card border border-hairline bg-surface p-5">
+      <h2 id={id} className="text-[20px] leading-[1.4] font-bold">
         {title}
       </h2>
       {children}
@@ -123,7 +125,7 @@ function TextArea({ label, name, value, max, rows, error, onChange }: { label: s
 function Toggle({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <label className="flex min-h-12 items-start gap-3 text-[15px] leading-[1.8]">
-      <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-2 size-5 shrink-0 accent-[var(--md-gold)]" />
+      <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-2 size-5 shrink-0 accent-[var(--md-primary)]" />
       <span className="flex flex-col">
         <span className="font-semibold">{label}</span>
         {hint && <span className="text-xs leading-normal text-text-muted">{hint}</span>}
@@ -294,6 +296,17 @@ export function EditorClient({ welcome }: { welcome: boolean }) {
       setErrors({});
       say(TEXT.saved);
       void revalidate();
+      // The server keeps the name without a typed title («مستر أحمد» is stored as «أحمد» with اللقب = مستر):
+      // after a name change, show what it actually stored.
+      if (form.displayName.trim() !== base.displayName) {
+        try {
+          const stored = formFromProfile(await authedFetch<ProfileDto>('/profile'));
+          setBase(stored);
+          setForm(stored);
+        } catch {
+          // The save itself succeeded; the next load shows the stored name.
+        }
+      }
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 401)) setErrors({ general: isRateLimited(e) ? MSG.rateLimited : generalMessage(e) });
     } finally {
@@ -321,6 +334,8 @@ export function EditorClient({ welcome }: { welcome: boolean }) {
         setSlugError(TEXT.slugTaken);
       } else if (e instanceof ApiError && e.code === 'validation_failed') {
         setSlugError(/reserved/i.test(e.message) ? TEXT.slugReserved : SLUG_REASON.invalid);
+      } else if (e instanceof ApiError && e.code === 'slug_change_limit') {
+        setSlugError(TEXT.slugLimit);
       } else setSlugError(isRateLimited(e) ? MSG.rateLimited : TEXT.slugFailed);
     } finally {
       setRenaming(false);
@@ -366,7 +381,7 @@ export function EditorClient({ welcome }: { welcome: boolean }) {
         {header}
         <div className="mx-auto max-w-xl px-4 py-16 text-center">
           {phase === 'loading' && <p className="text-text-muted">بنحمّل صفحتك…</p>}
-          {phase === 'forbidden' && <p className="font-display text-[22px] font-bold">الصفحة دي لصاحب الحساب بس</p>}
+          {phase === 'forbidden' && <p className="text-[22px] font-bold">الصفحة دي لصاحب الحساب بس</p>}
           {phase === 'error' && (
             <div className="flex flex-col items-center gap-4">
               <p>{MSG.generic}</p>
@@ -405,7 +420,7 @@ export function EditorClient({ welcome }: { welcome: boolean }) {
       {header}
       <div className="mx-auto max-w-6xl px-4 py-6">
         <div className="mb-4 flex items-center justify-between gap-3">
-          <h1 className="font-display text-[28px] leading-[1.3] font-bold">صفحتك</h1>
+          <h1 className="text-[28px] leading-[1.3] font-bold">صفحتك</h1>
           <div className="md:hidden">
             <Button kind="ghost" aria-pressed={showPreview} onClick={() => setShowPreview((v) => !v)}>
               {showPreview ? 'رجوع للتعديل' : 'معاينة'}
@@ -414,8 +429,8 @@ export function EditorClient({ welcome }: { welcome: boolean }) {
         </div>
 
         {welcome && (
-          <div role="status" className="mb-6 flex flex-col gap-3 rounded-card border border-hairline bg-surface p-5 shadow-[var(--md-shadow-card)]">
-            <h2 className="font-display text-[22px] font-bold">أهلاً بيك في مدرّس</h2>
+          <div role="status" className="mb-6 flex flex-col gap-3 rounded-card border border-hairline bg-surface p-5">
+            <h2 className="text-[22px] font-bold">أهلاً بيك في مدرِس</h2>
             <p className="text-[15px] leading-[1.8] text-text-muted">صفحتك اتعملت. عدّل بياناتك من هنا، وحمّل التطبيق عشان تدير مجموعاتك وطلابك.</p>
             <div>
               <Button href="/download">حمّل التطبيق</Button>
@@ -425,6 +440,7 @@ export function EditorClient({ welcome }: { welcome: boolean }) {
 
         <div className="grid gap-6 md:grid-cols-2 md:items-start">
           <form
+            method="post"
             noValidate
             className={`flex flex-col gap-5 ${showPreview ? 'max-md:hidden' : ''}`}
             onSubmit={(ev) => {
@@ -442,7 +458,17 @@ export function EditorClient({ welcome }: { welcome: boolean }) {
                 spellCheck={false}
                 maxLength={32}
                 className="text-end"
-                hint={`${host}/${slugInput}`}
+                // The availability note sits at the end of the address line: no empty row waiting for it.
+                hint={
+                  <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <bdi dir="ltr">
+                      {host}/{slugInput}
+                    </bdi>
+                    <span aria-live="polite" data-testid="slug-status">
+                      {slugStatus}
+                    </span>
+                  </span>
+                }
                 value={slugInput}
                 onChange={(ev) => {
                   setSlugInput(ev.target.value.toLowerCase().trim());
@@ -450,9 +476,6 @@ export function EditorClient({ welcome }: { welcome: boolean }) {
                 }}
                 error={slugError ?? (slugDirty && slugInput && !SLUG_RE.test(slugInput) ? SLUG_REASON.invalid : undefined)}
               />
-              <p aria-live="polite" className="min-h-5 text-xs leading-normal" data-testid="slug-status">
-                {slugStatus}
-              </p>
               <div className="flex flex-wrap gap-2">
                 <Button kind="ghost" disabled={!slugDirty || !slugOk || renaming} onClick={() => setConfirmSlug(true)}>
                   غيّر الرابط
@@ -465,7 +488,16 @@ export function EditorClient({ welcome }: { welcome: boolean }) {
             </Section>
 
             <Section id="s-data" title="البيانات">
-              <Field label="اسمك" name="displayName" maxLength={LIMITS.displayName} autoComplete="off" value={form.displayName} onChange={(ev) => set('displayName', ev.target.value)} error={e.displayName} />
+              <Field
+                label="اسمك"
+                name="displayName"
+                maxLength={LIMITS.displayName}
+                autoComplete="off"
+                hint="الاسم بس، من غير لقب: اللقب اللي تحت بيتكتب قبله لوحده."
+                value={form.displayName}
+                onChange={(ev) => set('displayName', ev.target.value)}
+                error={e.displayName}
+              />
               <div className="flex flex-col gap-2">
                 <label htmlFor="f-honorific" className="text-[13px] leading-[1.6] font-semibold">
                   اللقب
@@ -491,7 +523,7 @@ export function EditorClient({ welcome }: { welcome: boolean }) {
                     <label key={g} className="flex min-h-11 items-center gap-2 text-[14px]">
                       <input
                         type="checkbox"
-                        className="size-5 accent-[var(--md-gold)]"
+                        className="size-5 accent-[var(--md-primary)]"
                         checked={form.gradesTaught.includes(g)}
                         onChange={(ev) => set('gradesTaught', GRADES.filter((x) => (x === g ? ev.target.checked : form.gradesTaught.includes(x))))}
                       />
@@ -509,6 +541,7 @@ export function EditorClient({ welcome }: { welcome: boolean }) {
                 autoComplete="off"
                 inputMode="tel"
                 placeholder="01012345678"
+                hint="بيظهر لكل اللي يفتح صفحتك. سيبه فاضي لو مش عايز تعرضه."
                 value={form.contactPhone}
                 onChange={(ev) => set('contactPhone', ev.target.value)}
                 error={e.contactPhone}

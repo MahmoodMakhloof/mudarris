@@ -364,7 +364,7 @@ class _ResultRow extends StatelessWidget {
           if (r.essayState == EssayState.approved)
             const MdPill(label: 'معتمد', tone: MdPillTone.ok),
           if (entry.pending)
-            const MdPill(label: 'قيد المزامنة', tone: MdPillTone.gold),
+            const MdPill(label: 'قيد المزامنة', tone: MdPillTone.caution),
         ],
       ),
     );

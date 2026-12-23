@@ -69,7 +69,7 @@ if a required one is missing or invalid):
 | `RETENTION_JOB_INTERVAL_MS` | no, default `21600000`, at least `60000` | How often the retention job runs. |
 | `EMAIL_PROVIDER` | no, default `log` | `resend` sends through Resend; `log` only logs the masked recipient and subject (never the body, link or token, in any environment; a warning at boot in production). |
 | `RESEND_API_KEY` | only when `EMAIL_PROVIDER=resend` | Resend API key. |
-| `EMAIL_FROM` | no, default `مدرّس <no-reply@mudarris.online>` | From header of outgoing email. |
+| `EMAIL_FROM` | no, default `مدرِس <no-reply@mudarris.online>` | From header of outgoing email. |
 | `APP_WEB_URL` | no, default `https://mudarris.online` | Base of the password-reset link; https, no trailing slash. Its origin is also the only `Origin` the `/auth/web/*` CSRF check accepts in production. |
 | `WEB_COOKIE_PATH_PREFIX` | no, default `/api` | The path the browser reaches the API under (Caddy strips it). The web refresh cookie `mdr_rt` is scoped to `${WEB_COOKIE_PATH_PREFIX}/auth/web`; empty or `/segment(/segment)*`. If it does not match the Caddy route, web refresh always fails (`401`, the teacher is logged out every 15 min). |
 | `WEB_DEV_ORIGINS` | no, dev only | Comma list of extra origins (e.g. `http://localhost:3001`) the CSRF check accepts. The API refuses to boot with it set when `NODE_ENV=production` (the image), so never put it in `deploy/.env`. |
@@ -128,9 +128,13 @@ token), which is fine for local compose and staging.
   editor's save calls `/web-api/revalidate`. After launch, check cache growth caused by unknown slugs (every distinct
   `/<random>` can store a cached 404): compare `docker compose exec web du -sh /app/apps/web/.next/server/app` after a day and
   after a crawl; if it grows without bound, restart `web` (it is stateless) and add a rate limit or `revalidate = 0` for 404s.
-- **Local stack:** `API_DOMAIN=http://localhost:8081 WEB_DOMAIN=http://localhost:8080 WWW_DOMAIN=http://www.localhost:8080 WEB_ORIGIN=http://localhost:8080 APP_WEB_URL=http://localhost:8080` with
-  `-f deploy/docker-compose.yml -f deploy/docker-compose.local.yml`.
-  The browser calls `/api` on the same origin, so no `WEB_DEV_ORIGINS` is needed (and the API refuses it in production).
+- **Local stack:** the same compose file, on `*.localhost` names. The API only accepts an https `APP_WEB_URL`, so it runs
+  with TLS: Caddy signs these names with its own local CA. In `deploy/.env` set `API_DOMAIN=api.mudarris.localhost`,
+  `WEB_DOMAIN=mudarris.localhost`, `WWW_DOMAIN=www.mudarris.localhost`, `WEB_ORIGIN`, `APP_WEB_URL` and `PUBLIC_BASE_URL` to
+  `https://mudarris.localhost`, and point `S3_*` at a bucket or a MinIO. Then
+  `docker compose -f deploy/docker-compose.yml cp caddy:/data/caddy/pki/authorities/local/root.crt ca.crt` and
+  `CURL_CA_BUNDLE=ca.crt WEB_BASE=https://mudarris.localhost deploy/smoke.sh https://api.mudarris.localhost`.
+  The `deploy` workflow does exactly this on every change (`.github/workflows/deploy.yml`).
 
 ### Publishing APKs
 No restart needed (Caddy serves `deploy/downloads/` read-only at `/downloads/*`).
@@ -149,10 +153,13 @@ Create the widget in the Cloudflare dashboard for the hostnames `mudarris.online
 (web), `TURNSTILE_SECRET` and `TURNSTILE_ENABLED=true` (API) in `deploy/.env`, then `docker compose -f deploy/docker-compose.yml up -d api web`.
 With Turnstile on, run the smoke as the pre-created smoke tenant (see above).
 
-### VPS checklist (not run on the dev Mac: disk, preflight C8)
+### VPS checklist
+The `deploy` workflow runs this on a throwaway machine for every change: images, first start, smoke, sign-up to public page,
+admin CLI, backup and restore, restart. On the VPS it is still needed once, for DNS, certificates, email and the bucket.
+
 1. `docker compose -f deploy/docker-compose.yml config -q` (fails on a missing variable).
 2. `docker compose -f deploy/docker-compose.yml up -d --build`; `docker compose ps` shows `web` healthy.
-3. `docker images mudarris-web` is under 250 MB; then `docker builder prune -f` if disk is tight.
+3. `docker images mudarris-web` is about 340 MB (the API about 315 MB); then `docker builder prune -f` if disk is tight.
 4. `WEB_BASE=https://mudarris.online deploy/smoke.sh https://api.mudarris.online` ends with `SMOKE PASSED`.
 5. Manual end to end: sign up at `/signup`; set slug, logo and accent in `/dashboard`; open `/<slug>` and register a student at
    `/<slug>/register`; see the pending registration in `GET /api/sync/changes` as the owner; request a reset and open the
@@ -168,7 +175,7 @@ Both share `AuthService` (same rotation, reuse detection, revocation, login thro
 
 | Route | Body | Answer |
 |---|---|---|
-| `POST /auth/web/signup` | the `/auth/signup` body (`acceptTerms`, `slug`, `turnstileToken`) | `201 {accessToken, user, tenant}` + cookie |
+| `POST /auth/web/signup` | the `/auth/signup` body (`acceptTerms`, `slug`, `honorific`) plus `turnstileToken` | `201 {accessToken, user, tenant}` + cookie |
 | `POST /auth/web/login` | `{email, password}` (device name `web`, login throttle 10/min/IP, 5/min/email) | `200 {accessToken, user, tenant, mustChangePassword}` + cookie |
 | `POST /auth/web/refresh` | none; reads the cookie | `200 {accessToken}` + rotated cookie; missing/invalid/reused cookie: `401 unauthorized` + cleared cookie |
 | `POST /auth/web/logout` | none; reads the cookie | `204` + cleared cookie; revokes the refresh family; idempotent |
@@ -262,7 +269,7 @@ no CSRF header. Errors are the usual `{error:{code,message}}`; a query or body t
 | `GET /admin/stats` | `{tenantsByStatus:{trial,active,past_due,suspended}, signups7d, signups30d, activeStudentsTotal}` |
 | `GET /admin/tenants?q=&status=&page=1` | `{items:[{id, slug, displayName, status, createdAt, ownerEmail, staffCount, activeStudents, lastActivityAt}], total, page}`; 25 per page, newest first. `q` matches display name, slug or owner email (case-insensitive, `%` and `_` literal); `status` is one of the four statuses |
 | `GET /admin/tenants/:id` | the list fields plus `groupsActive, studentsTotal, familyDevices, pendingRegistrations, staff:[{email, role, status}]`; `404 not_found` |
-| `GET /admin/tenants/:id/audit?before=&limit=50` | `{items:[{id, createdAt, actorType, actorId, action, entity, entityId, data}], nextBefore}`, newest first; `limit` 1..100; pass `nextBefore` back as `before` (opaque `<ISO µs>~<id>`; a plain ISO timestamp also works); `nextBefore: null` on the last page. Keys in `data` that look like credentials (`password`, `secret`, `token`, `hash`, ...) or exam answer keys (`correctOptions`, `acceptedAnswers`) come back as `"[redacted]"` at any depth |
+| `GET /admin/tenants/:id/audit?before=&limit=50` | `{items:[{id, createdAt, actorType, actorId, actorEmail, action, entity, entityId, data}], nextBefore}`, newest first; `limit` 1..100; pass `nextBefore` back as `before` (opaque `<ISO µs>~<id>`; a plain ISO timestamp also works); `nextBefore: null` on the last page. `actorEmail` names the platform admin who acted (null for anyone else, and for the shared API token). Keys in `data` that look like credentials (`password`, `secret`, `token`, `hash`, ...) or exam answer keys (`correctOptions`, `acceptedAnswers`) come back as `"[redacted]"` at any depth |
 | `POST /admin/tenants/:id/status` | body `{status:'active'|'suspended', reason}` (reason 3..500 chars) → `200 {id, status}`; `409 no_change` if already in that status; `trial`/`past_due` are refused (`400`, billing owns them in Phase 6) |
 
 - **Suspend** is read-only with all data kept. In Phase 5 it closes the public registration form and submissions (404),
@@ -381,12 +388,14 @@ Types worth knowing: `webhook_received`, `webhook_unknown_order` (tenant NULL; c
 Payments: `billing_payments` (status `pending|success|failed|refunded`, `raw` scrubbed).
 
 ### Reconcile a stuck payment
-1. List: `GET /admin/billing/payments?...` (bearer, below) or `select * from billing_payments where status = 'pending' order by created_at`.
+1. List: the admin site, «الاشتراكات والمدفوعات» with the status «معلّقة» (its «راجع» button does step 2), `GET /admin/billing/payments?...` or `select * from billing_payments where status = 'pending' order by created_at`.
 2. Wait for the job (30 minutes), or force: `POST /admin/billing/payments/:id/reconcile` with `{ "reason": "..." }`. It asks the gateway; for a `charge:` payment the gateway cannot answer, check the Paymob dashboard by merchant order id and send `{ "resolution": "success" | "failed", "reason": "..." }` (reason mandatory; `resolution` is optional and only for payments the gateway cannot answer). The settlement and its audit row are one transaction.
 3. Never edit `billing_payments` or `subscriptions` by hand.
 
 ### Admin API
-All under `/admin`, header `Authorization: Bearer <ADMIN_API_TOKEN>` (constant-time; every route is 401 while the token is unset; throttled per IP). Rotate by editing `deploy/.env` and `up -d api`. Routes: `GET /admin/billing/tenants`, `GET /admin/billing/tenants/:id` (billing view; the plain `/admin/tenants*` reads are the Phase 5 admin pages, admin JWT), `POST /admin/tenants/:id/{suspend,restore,extend-trial,grant-months}`, `GET /admin/metrics/{mrr,funnel}`, `GET /admin/referrals`, `POST /admin/referrals/:id/resolve`, `GET /admin/billing/payments`, `POST /admin/billing/payments/:id/reconcile`. Every mutation requires `reason` (1..500 chars) and is audited.
+Day to day, use the admin site: a teacher's page has their subscription (record a payment, extend a trial, free months), `/admin/billing` has revenue, who to call and the payments, `/admin/referrals` the held rewards. Every change is audited under the admin who made it.
+
+The same routes take the shared token for scripts: header `Authorization: Bearer <ADMIN_API_TOKEN>` (constant-time; optional: without it only signed-in admins get in; throttled per IP; its changes are audited with no name). Rotate by editing `deploy/.env` and `up -d api`. Routes: `GET /admin/billing/tenants`, `GET /admin/billing/tenants/:id` (billing view; the plain `/admin/tenants*` reads are the Phase 5 admin pages, admin JWT), `GET /admin/billing/{settings,due}`, `POST /admin/tenants/:id/{suspend,restore,extend-trial,grant-months,record-payment}`, `GET /admin/metrics/{mrr,funnel}`, `GET /admin/referrals`, `POST /admin/referrals/:id/resolve`, `GET /admin/billing/payments`, `POST /admin/billing/payments/:id/reconcile`. Every mutation requires `reason` (1..500 chars) and is audited.
 
 ### Manual grant (beta teachers, goodwill)
     curl -X POST https://api.mudarris.online/admin/tenants/<tenant-id>/grant-months \
@@ -394,8 +403,23 @@ All under `/admin`, header `Authorization: Bearer <ADMIN_API_TOKEN>` (constant-t
       -d '{"months": 3, "reason": "beta program"}'
 A tenant in trial or suspended gets credit months instead of an immediate extension; read the response. `extend-trial` takes `{ "days", "reason" }`.
 
+### A teacher who paid outside the site (cash, a transfer)
+On the teacher's page: «تسجيل دفعة». It works while online payments are closed, charges the plan's list price, follows checkout's rules (limits, no lower plan inside a paid period) and is a normal payment from there on: activation, MRR and the referral reward. The form carries one payment id, so pressing twice records one payment. By API: `POST /admin/tenants/<id>/record-payment` with `{ "paymentId": "<new uuid>", "planCode", "interval": "month"|"year", "method": "cash"|"bank_transfer"|"instapay"|"wallet", "reason" }`; keep the same `paymentId` when you retry. There is no undo: a payment recorded by mistake is corrected by suspending the teacher or by support, never by editing the tables.
+
 ### `BILLING_ENC_KEY` rotation
 Saved card tokens are AES-256-GCM encrypted with this key. There is no re-encrypt script. Rotating (or losing) the key makes every stored card undecryptable, so renewals cannot auto-charge: affected teachers must re-add a card by paying once through checkout (they get the normal reminders; subscriptions stay valid until their period ends). Only rotate after a suspected leak, announce it, and expect a wave of manual renewals. A missing key makes card-token callbacks fail with 500 `billing_not_configured` (Paymob retries) and logs at error level.
+
+### Before payments open (`BILLING_GATEWAY=off`)
+Production starts without Paymob: `off` needs no Paymob value. Checkout answers `503 payments_closed`, saved cards are not
+charged, webhooks are refused, and the billing job does not run, so no trial expires, nobody is suspended and no trial email
+goes out. Everything else works. The API logs a warning at boot while it is on.
+
+**When you switch to `paymob`, the first job run (2 minutes after boot) suspends every trial whose 30 days have already
+passed**, and starts reminding (then suspending) those whose recorded payment ran out. Give them time first: `/admin/billing`
+lists both under «محتاجين متابعة», and each teacher's page has «مدّ التجربة» and «تسجيل دفعة». By hand:
+`POST /admin/tenants/<id>/extend-trial` (body `{"days":14,"reason":"payments opened"}`) for each of:
+
+    select tenant_id, trial_ends_at from subscriptions where status = 'trial' and trial_ends_at <= now() + interval '14 days';
 
 ### Going live
 1. Complete every section of `docs/PAYMOB_VERIFICATION.md` on staging with sandbox keys, and record the sign-off.
@@ -404,15 +428,21 @@ Saved card tokens are AES-256-GCM encrypted with this key. There is no re-encryp
 4. Only then set `BILLING_GATEWAY=paymob` and `up -d api`. The API refuses to boot if any Paymob key, integration id, `BILLING_ENC_KEY` or `PUBLIC_BASE_URL` is missing.
 5. Make one real low-value payment per method, confirm `billing_events` shows the full chain and the subscription extends once.
 6. Watch `billing:` log lines and `admin_alert` events for the first week.
-Going back: set `BILLING_GATEWAY=fake` only on non-production; in production disable jobs (`BILLING_JOBS_ENABLED=false`) instead and handle payments manually via the admin API.
+7. Publish the prices: `published: true` in `apps/web/src/content/pricing.ts` (the trial emails link to `/pricing`).
+Going back: set `BILLING_GATEWAY=off` (nothing is charged, expired or suspended while it is off). `fake` is refused in production.
 
-### Owner-run tests before merge
-No Postgres in the build environment, so these DB-backed specs were written but never run. Run from `apps/api` with Postgres and Redis up (see "Running the tests"):
+### Tests that need a database
+These DB-backed specs were written without a Postgres to run them on. They ran for the first time on 2026-12-22
+(`docs/decisions/finish-pass-rulings.md`) and now run in the `api` workflow on every push, with the rest of the e2e suite:
 
     pnpm test:e2e test/billing test/admin test/jobs/billing-job.e2e-spec.ts \
       test/sync/protocol-doc.e2e-spec.ts test/db/migrate.e2e-spec.ts
 
-Files: `test/billing/billing-endpoints.e2e-spec.ts`, `limits.e2e-spec.ts`, `migration-0031.e2e-spec.ts`, `onboarding.e2e-spec.ts`, `referral.e2e-spec.ts`, `subscription.e2e-spec.ts`, `webhook.e2e-spec.ts`, `test/jobs/billing-job.e2e-spec.ts`, `test/admin/admin.e2e-spec.ts`, `test/sync/protocol-doc.e2e-spec.ts`, `test/db/migrate.e2e-spec.ts`. Also run the full `pnpm test:e2e` once.
+The storage contract suite runs in the same workflow against an S3 server (versitygw). Run it once against the real bucket
+too, before the first exam; still to run at all is `PAYMOB_VERIFICATION.md` (needs the merchant sandbox).
+
+    S3_TEST_ENDPOINT=https://<endpoint> S3_TEST_BUCKET=<bucket> S3_TEST_ACCESS_KEY_ID=<id> S3_TEST_SECRET_ACCESS_KEY=<secret> \
+      pnpm test:e2e test/storage/s3-contract.e2e-spec.ts
 
 ## Rollback
 Migrations are forward-only. Roll the code back by checking out the previous tag/commit and `up -d --build`
@@ -491,7 +521,7 @@ Owner steps and the device checklists: [TEACHER_SMOKE.md](TEACHER_SMOKE.md) (tea
 - `ALTER ROLE ... PASSWORD` can appear in Postgres server logs if `log_statement` is `ddl` or `all`; keep it at `none`/`mod` or use a pre-hashed password.
 - WAL archiving / PITR (RPO is 24h with nightly dumps). Redis is persisted (AOF) but holds only rate-limit counters.
 
-- Slug rename squatting: a tenant can rename its slug repeatedly and hold old ones for 90 days each; add a cap on renames per period if abused.
+- Slug rename squatting is capped: one tenant holds at most 3 old slugs at a time (`MAX_HELD_SLUGS`); a further rename away is `409 slug_change_limit` until a hold expires (90 days), and taking back one of its own held slugs is always allowed.
 - Admin login lockout: the per-email throttle (5 / 10 min) also locks the real admin while someone hammers their email. Clear the key as
   documented under "Platform admin" after confirming the attempts were not theirs.
 - `mudarris_app` can reach the admin tables (platform_admins, platform_admin_sessions) at the grants listed under "Platform admin"; this

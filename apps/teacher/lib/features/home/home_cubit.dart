@@ -13,6 +13,28 @@ import '../../data/repos/profile_repository.dart';
 import '../../data/repos/registrations_repository.dart';
 import '../subscription/billing_labels.dart';
 
+/// How this month's invoices split: what is in, and what is still out.
+typedef MonthMoney = ({
+  Money collected,
+  int partialCount,
+  Money partialLeft,
+  int unpaidCount,
+  Money unpaidLeft,
+});
+
+/// The class that is on now or comes next today.
+typedef NextSession = ({
+  GroupRow group,
+  String time,
+  String? location,
+
+  /// Minutes until it starts; negative once it has started.
+  int startsIn,
+
+  /// A mark was already made today (null while loading or without permission).
+  bool? taken,
+});
+
 const _kViewGroups = 'view_groups';
 const _kViewStudents = 'view_students';
 
@@ -25,6 +47,8 @@ class HomeState {
     this.groupsVisible = false,
     this.todayGroups = const [],
     this.collectedThisMonth,
+    this.month,
+    this.next,
     this.unpaidCount,
     this.openConflicts,
     this.pendingRegistrations,
@@ -85,6 +109,12 @@ class HomeState {
   /// money screens add them. Needs BOTH `view_invoices` and `view_payments`
   /// (P3-26h); null when hidden or still loading.
   final Money? collectedThisMonth;
+
+  /// The same invoices as [collectedThisMonth], split by state.
+  final MonthMoney? month;
+
+  /// Null when no class is on or left today.
+  final NextSession? next;
 
   /// Invoices with something still owed (needs `view_invoices`).
   final int? unpaidCount;
@@ -180,6 +210,7 @@ class HomeCubit extends Cubit<HomeState> {
   int? _overdue;
   List<GroupRow> _allGroups = const [];
   Money? _collected;
+  MonthMoney? _month;
   int? _unpaid;
   int? _conflicts;
   int? _registrationCount;
@@ -295,6 +326,7 @@ class HomeCubit extends Cubit<HomeState> {
     _conflicts = null;
     _registrationCount = null;
     _collected = null;
+    _month = null;
     _summary = null;
     await _start();
   }
@@ -304,16 +336,34 @@ class HomeCubit extends Cubit<HomeState> {
     _dayScoped.forEach(_cancel);
     _dayScoped.clear();
     _collected = null;
+    _month = null;
     if (_seeMoney) {
       final month = _today!.substring(0, 7);
       _dayScoped.add(
         _money.watchInvoices(month: month).listen((list) {
-          var sum = Money.zero;
+          var sum = Money.zero, partialLeft = Money.zero;
+          var unpaidLeft = Money.zero;
+          var partial = 0, unpaid = 0;
           for (final v in list) {
             if (v.row.status == InvoiceStatus.cancelled) continue;
             sum = sum + v.displayCollected;
+            if (v.displayRemaining.piastres <= 0) continue;
+            if (v.displayCollected.piastres > 0) {
+              partial++;
+              partialLeft = partialLeft + v.displayRemaining;
+            } else {
+              unpaid++;
+              unpaidLeft = unpaidLeft + v.displayRemaining;
+            }
           }
           _collected = sum;
+          _month = (
+            collected: sum,
+            partialCount: partial,
+            partialLeft: partialLeft,
+            unpaidCount: unpaid,
+            unpaidLeft: unpaidLeft,
+          );
           _publish();
         }, onError: _fail),
       );
@@ -401,6 +451,8 @@ class HomeCubit extends Cubit<HomeState> {
         trialDaysLeft: _trialDaysLeft(),
         overdueCount: _seeInvoices ? _overdue : null,
         collectedThisMonth: _seeMoney ? _collected : null,
+        month: _seeMoney ? _month : null,
+        next: _next(today, key, minutes),
         unpaidCount: _seeInvoices ? _unpaid : null,
         openConflicts: _seeMoney ? _conflicts : null,
         pendingRegistrations: _seeStudents ? _registrationCount : null,
@@ -412,6 +464,27 @@ class HomeCubit extends Cubit<HomeState> {
             : null,
       ),
     );
+  }
+
+  NextSession? _next(List<GroupRow> today, String day, int now) {
+    NextSession? best;
+    for (final g in today) {
+      for (final i in g.schedule) {
+        if (i.day != day) continue;
+        final startsIn = _minutesOf(i.time) - now;
+        if (startsIn <= -i.durationMinutes) continue;
+        if (best != null && startsIn >= best.startsIn) continue;
+        final rows = _sessionRows[g.id];
+        best = (
+          group: g,
+          time: i.time,
+          location: i.location,
+          startsIn: startsIn,
+          taken: rows == null ? null : rows > 0,
+        );
+      }
+    }
+    return best;
   }
 
   int? _trialDaysLeft() {

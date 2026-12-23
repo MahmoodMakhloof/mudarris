@@ -166,7 +166,7 @@ void main() {
         expect(find.text('أحمد علي'), findsOneWidget);
         expect(find.text('اتسجّلت'), findsOneWidget);
         expect(find.text('حلّ أونلاين'), findsOneWidget);
-        expect(find.textContaining('7.00 / 10.00'), findsOneWidget);
+        expect(find.textContaining('7.00/10.00'), findsOneWidget);
       },
     );
 
