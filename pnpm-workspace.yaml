@@ -1,3 +1,8 @@
 packages:
   - apps/*
   - packages/*
+
+# @nestjs/platform-ws pins ws 8.21.2, which a client can fill the memory of with pings (GHSA-37g9-w4hg-h9qr). The sync
+# socket is open to the internet, so it gets the fixed one. Drop this once the package asks for 8.23 itself.
+overrides:
+  ws: ^8.23.1

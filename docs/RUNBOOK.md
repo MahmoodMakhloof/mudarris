@@ -8,9 +8,15 @@ One ordered list, from an empty server to a smoke-tested site. Firebase (push) a
 `PUSH_PROVIDER=log` and `EMAIL_PROVIDER=log` and set them up later ("Push and email setup"); password reset emails are only
 logged until Resend is configured.
 
+0. **Where the data lives:** ask a lawyer before choosing the server, the bucket and the backups. Most of the people in this
+   database are children, and Egypt's personal data law (151/2020, fully in force since 1 November 2026) asks for a licence
+   to keep such data, another to keep it outside Egypt, and a guardian's written consent under 15.
 1. **Server:** Docker with the compose plugin, ports 80 and 443 open (and `restic` later, step 12).
 2. **DNS:** A records for the apex `mudarris.online`, `www.mudarris.online` and `api.mudarris.online` pointing at the server.
-   Caddy gets the certificates on first start, so the records must resolve before `up`.
+   Caddy gets the certificates on first start, so the records must resolve before `up`. The apex and `www` point at the
+   older site today: move whoever uses it first, then replace those records. The zone is on Cloudflare: keep the three
+   records on "DNS only" (grey cloud). Behind its proxy every visitor would reach Caddy from Cloudflare's addresses, and
+   the limits per address would lock teachers out of their own sign-in.
 3. **Object storage:** create an S3-compatible bucket for exam files and an access key pair limited to it
    (`S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`; compose refuses to start without the
    bucket and keys). A second bucket (or prefix) with its own keys is needed for the restic backups (step 12).
@@ -553,5 +559,7 @@ Owner steps and the device checklists: [TEACHER_SMOKE.md](TEACHER_SMOKE.md) (tea
 | Local restore drill | Done 2026-11-29: `tenants` 3/3, `staff_users` 3/3, `students` 2/2 (prod vs scratch DB), PASS |
 | Web container, Caddy routes, compose local override | Written and statically checked (bash -n, vitest); image build, compose run, image size and manual end to end PENDING on the VPS (checklist under "Web (mudarris.online)") |
 | Staging VPS deploy + `smoke.sh https://api.mudarris.online` | PENDING: owner to provide server and DNS |
+| Final privacy and terms text, guardian's consent, data licence (step 0 of "First deploy") | PENDING: owner and a lawyer. Both pages still say «مسودة» (`draft: true` in `apps/web/src/content/legal.ts`) |
+| Alarm when the server is down | PENDING: nothing watches it yet. Any outside checker on `https://api.mudarris.online/health` and `https://mudarris.online/healthz` will do |
 | Manual push to a test Android device (real Firebase project) | PENDING: owner to provide the Firebase project |
 | Restore drill on the VPS | PENDING (same procedure as `restore.md` section 2, record result here) |
