@@ -33,9 +33,17 @@ test.describe('marketing', () => {
     expect((await page.goto('/features/nope'))?.status()).toBe(404);
   });
 
-  test('/pricing shows the coming-soon text', async ({ page }) => {
+  // What it shows once the admin turns prices on is in admin.spec.ts, with the switch itself.
+  test('/pricing while the plans cannot be read still leads to sign-up, and never says prices are not out yet', async ({ page }) => {
+    await mock.reset();
+    // Whatever an earlier test left in the cache goes first.
+    await mock.on('GET', '/admin/billing/settings', { body: {} });
+    expect((await page.request.post('/web-api/revalidate/pricing', { headers: { authorization: 'Bearer x' } })).status()).toBe(200);
     await page.goto('/pricing');
-    await expect(page.locator('h1')).toHaveText('الأسعار هتتعلن قريب. ابدأ دلوقتي مجاناً');
+    await expect(page.locator('h1')).toHaveText('الأسعار');
+    await expect(page.getByText('مش قادرين نعرض الباقات دلوقتي')).toBeVisible();
+    await expect(page.locator('main a[href="/signup"]')).toHaveCount(1);
+    await mock.reset();
   });
 
   test('/privacy and /terms are marked drafts', async ({ page }) => {

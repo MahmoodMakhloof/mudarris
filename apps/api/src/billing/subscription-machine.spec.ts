@@ -42,10 +42,10 @@ describe('Cairo day helpers', () => {
 });
 
 describe('trial', () => {
-  // RULE: trialEndsAt = the end of Cairo calendar day (cairoDay(createdAt) + TRIAL_DAYS), i.e. Cairo
+  // RULE: trialEndsAt = the end of Cairo calendar day (cairoDay(createdAt) + trialDays), i.e. Cairo
   // midnight starting day +31. The creation day does not count as day 1 of the 30.
   const created = D('2026-12-04T23:30:00Z'); // Cairo day 2026-12-05
-  const ends = trialEndsAtFor(created);
+  const ends = trialEndsAtFor(created, 30);
   const trial: SubState = { ...base, status: 'trial', trialEndsAt: ends, currentPeriodEnd: null };
   it('ends at Cairo midnight starting 2027-01-05', () => {
     expect(ends.toISOString()).toBe('2027-01-04T22:00:00.000Z');
@@ -60,7 +60,7 @@ describe('trial', () => {
     expect(dueAction(trial, new Date(ends.getTime() - 5 * 86_400_000))).toBe('none');
   });
   it('summer time offset (+3) is respected', () => {
-    expect(trialEndsAtFor(D('2026-06-01T10:00:00Z')).toISOString()).toBe('2026-07-01T21:00:00.000Z');
+    expect(trialEndsAtFor(D('2026-06-01T10:00:00Z'), 30).toISOString()).toBe('2026-07-01T21:00:00.000Z');
   });
 });
 

@@ -5,9 +5,7 @@ import { Public } from '../auth/public.decorator';
 import { apiError } from '../common/api-error';
 import { isUuid } from '../common/uuid';
 import { parseBody } from '../common/validate';
-import { paymentsClosed } from '../billing/closed.gateway';
-import { PAYMENT_GATEWAY, type PaymentGateway } from '../billing/payment-gateway';
-import { PLAN_CODES, type PlanCode } from '../billing/plans';
+import { PLAN_CODE_RE } from '../billing/plans';
 import { AdminAnyGuard } from './admin-any.guard';
 import type { AdminRequest } from './admin-jwt.guard';
 import { AdminMetricsService } from './admin-metrics.service';
@@ -19,7 +17,7 @@ const dateParam = z.string().refine((v) => !Number.isNaN(Date.parse(v)), 'must b
 const page = (max: number, def: number) => z.coerce.number().int().min(1).max(max).default(def);
 
 const tenantsQuery = z.object({
-  plan: z.enum(['basic', 'pro', 'center']).optional(),
+  plan: z.string().regex(PLAN_CODE_RE).optional(),
   state: z.enum(['trial', 'active', 'past_due', 'suspended', 'cancelled']).optional(),
   q: z.string().trim().min(1).max(100).optional(),
   limit: page(200, 50),
@@ -41,7 +39,7 @@ const extendBody = z.object({ days: z.number().int().min(1).max(90), reason }).s
 const grantBody = z.object({ months: z.number().int().min(1).max(24), reason }).strict();
 const recordBody = z.object({
   paymentId: z.string().refine(isUuid, 'must be a uuid').transform((v) => v.toLowerCase()),
-  planCode: z.enum(PLAN_CODES as [PlanCode, ...PlanCode[]]),
+  planCode: z.string().regex(PLAN_CODE_RE),
   interval: z.enum(['month', 'year']),
   method: z.enum(['cash', 'bank_transfer', 'instapay', 'wallet']),
   reason,
@@ -67,14 +65,7 @@ export class AdminController {
     private readonly admin: AdminService,
     private readonly metrics: AdminMetricsService,
     @Inject(ADMIN_READ_REPO) private readonly read: AdminReadRepo,
-    @Inject(PAYMENT_GATEWAY) private readonly gateway: PaymentGateway,
   ) {}
-
-  /** `paymentsOpen: false` while BILLING_GATEWAY=off: teachers cannot pay online and nothing expires by itself. */
-  @Get('billing/settings')
-  settings() {
-    return { paymentsOpen: !paymentsClosed(this.gateway) };
-  }
 
   /** Trials and paid periods that ended or end within `days`, soonest first: who to call and collect from. */
   @Get('billing/due')

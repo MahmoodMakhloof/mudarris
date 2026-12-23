@@ -47,8 +47,9 @@ const APP_GRANTS: Record<string, string[]> = {
   staff_devices: CRUD,
   // Global like refresh_tokens (staff_users has no tenant), so not in NOT_SYNCED. Rows are voided via used_at.
   password_reset_tokens: CRUD,
-  // Phase 6 (billing). plans is platform-wide and read-only; billing_events/onboarding_milestones/lifecycle_events are append-only.
-  plans: ['SELECT'],
+  // Phase 6 (billing). plans and billing_settings are platform-wide: everyone reads them, writes need the platform context (0041). billing_events/onboarding_milestones/lifecycle_events are append-only.
+  plans: ['SELECT', 'INSERT', 'UPDATE'],
+  billing_settings: ['SELECT', 'UPDATE'],
   subscriptions: ['SELECT', 'INSERT', 'UPDATE'],
   billing_cards: ['SELECT', 'INSERT', 'UPDATE'],
   billing_payments: ['SELECT', 'INSERT', 'UPDATE'],

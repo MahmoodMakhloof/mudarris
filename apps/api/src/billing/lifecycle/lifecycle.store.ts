@@ -8,6 +8,9 @@ export interface LifecycleCandidate {
   status: SubStatus;
   /** The subscription id: the "trial id" period key. */
   subscriptionId: string;
+  /** When the subscription (so the trial) began. */
+  startedAt: Date;
+  planName: string;
   trialEndsAt: Date | null;
   currentPeriodEnd: Date | null;
   /** When the subscription was last suspended (billing_events), or null. */
@@ -30,8 +33,9 @@ export class KyselyLifecycleStore implements LifecycleStore {
   async listCandidates(trx: Trx): Promise<LifecycleCandidate[]> {
     const rows = await trx
       .selectFrom('subscriptions as s')
+      .innerJoin('plans as p', 'p.code', 's.plan_code')
       .select([
-        's.tenant_id', 's.status', 's.id', 's.trial_ends_at', 's.current_period_end', 's.updated_at',
+        's.tenant_id', 's.status', 's.id', 's.created_at', 'p.name_ar', 's.trial_ends_at', 's.current_period_end', 's.updated_at',
         sql<Date | null>`(select max(e.created_at) from billing_events e where e.tenant_id = s.tenant_id and e.type = 'suspended')`.as('suspended_at'),
         sql<boolean>`exists (select 1 from billing_payments p where p.tenant_id = s.tenant_id and p.status = 'success')`.as('has_paid'),
       ])
@@ -41,6 +45,8 @@ export class KyselyLifecycleStore implements LifecycleStore {
       tenantId: r.tenant_id,
       status: r.status,
       subscriptionId: r.id,
+      startedAt: r.created_at,
+      planName: r.name_ar,
       trialEndsAt: r.trial_ends_at,
       currentPeriodEnd: r.current_period_end,
       suspendedAt: r.status === 'suspended' ? (r.suspended_at ?? r.updated_at) : null,

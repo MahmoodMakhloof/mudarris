@@ -2,7 +2,7 @@ import { mapTenantListRow, type TenantListDbRow } from './admin.read';
 
 const base: TenantListDbRow = {
   id: 't1', slug: 's', display_name: 'T', status: 'active', created_at: new Date('2026-12-01T00:00:00Z'),
-  plan_code: 'basic', interval: 'month', price_egp: '199.00', sub_status: 'active', trial_ends_at: null,
+  plan_code: 'basic', plan_name: 'أساسي', plan_max_students: 120, plan_max_assistants: 1, interval: 'month', price_egp: '199.00', sub_status: 'active', trial_ends_at: null,
   current_period_end: new Date('2027-01-01T00:00:00Z'), credit_months: 0,
   active_students: '10', assistants: '1', flagged_students: '0', last_activity_at: new Date('2026-12-03T10:00:00Z'),
 };
@@ -21,9 +21,9 @@ describe('mapTenantListRow', () => {
     expect(mapTenantListRow({ ...base, active_students: 121 }).overLimit).toBe(true);
     expect(mapTenantListRow({ ...base, assistants: 2 }).overLimit).toBe(true);
     expect(mapTenantListRow({ ...base, flagged_students: '1' }).overLimit).toBe(true);
-    expect(mapTenantListRow({ ...base, plan_code: 'center', active_students: 5000, assistants: 15 }).overLimit).toBe(false);
+    expect(mapTenantListRow({ ...base, plan_code: 'center', plan_max_students: null, plan_max_assistants: 15, active_students: 5000, assistants: 15 }).overLimit).toBe(false);
   });
   it('a tenant with no subscription row or no activity maps to nulls and zeros', () => {
-    expect(mapTenantListRow({ ...base, plan_code: null, interval: null, price_egp: null, sub_status: null, last_activity_at: null })).toMatchObject({ planCode: null, mrrContributionPiasters: '0', overLimit: false, lastActivityAt: null });
+    expect(mapTenantListRow({ ...base, plan_code: null, plan_name: null, plan_max_students: null, plan_max_assistants: null, interval: null, price_egp: null, sub_status: null, last_activity_at: null })).toMatchObject({ planCode: null, mrrContributionPiasters: '0', overLimit: false, lastActivityAt: null });
   });
 });

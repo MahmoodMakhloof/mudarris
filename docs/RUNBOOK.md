@@ -368,6 +368,22 @@ production. Keep the bucket private, with no public ACL. Back it up with the pro
 ## Billing (Phase 6)
 Subscriptions, Paymob payments, dunning, referrals and the admin API. Design: `docs/superpowers/specs/2026-12-04-mudarris-growth-design.md`. Env keys: `apps/api/.env.example`.
 
+### Plans and prices
+Plans live in the admin site, «الباقات» (`/admin/plans`): names, prices, limits, the recommended one, whether the website shows prices, and the free trial. The server, the teacher app, the website and the emails all read them from there. Never edit `plans` or `billing_settings` by hand: devices, the audit log and the website would not hear of it.
+
+| Change | Teachers who subscribe from now on | Teachers already on the plan |
+|---|---|---|
+| Price | at once | from their next renewal. Paid periods, open payment links and an amount already written to a teacher (the reminder, its link and the card charge after it, kept as `renewal_quoted`) stay as they were |
+| Name, limits | at once | at once, on their devices with the next sync. Nobody loses a student: a teacher above a lowered limit just cannot add more, and lowering one below what somebody uses asks for a second yes |
+| Hide | cannot choose it | keep it; whoever paid for it keeps renewing it |
+| Trial length or plan | at once | running trials keep theirs (`extend-trial` changes one teacher's) |
+
+- To raise a price for new teachers only: hide the plan and add another with the same name.
+- A price agreed with one teacher: add the plan hidden, then record the payment on it from the teacher's page.
+- A plan is hidden, never deleted: subscriptions and payments point at it.
+- «اعرض الأسعار» is about the website only; the app always shows the plans to a signed-in owner.
+- The website keeps the plans for 5 minutes and drops them when an admin saves on the site. After a change by API, give it those 5 minutes.
+
 ### Jobs and flags
 `BillingScheduler` runs inside the API: first run 2 minutes after boot, then every `BILLING_JOB_INTERVAL_MS` (default hourly, minimum 60000). `BILLING_JOBS_ENABLED=false` turns it off (set it on all but one API instance if you ever run several). Each tick:
 1. reconcile pending payments older than 30 minutes through the gateway; fail checkouts that never got a URL after 2 minutes (`checkout_abandoned`); unknown answers are re-checked at most hourly and abandoned after 3 days (`charge:` payments past the window raise a daily `charge_unresolved` alert in `billing_events`, `admin_alert`);
@@ -384,7 +400,7 @@ Append-only log (`billing_events`: `tenant_id`, `type`, `provider_event_id`, `pa
 
     select created_at, type, payload from billing_events where tenant_id = '<uuid>' order by created_at desc limit 50;
 
-Types worth knowing: `webhook_received`, `webhook_unknown_order` (tenant NULL; callback named no known payment, check the order id), `card_token_pending` / `card_token_received` / `card_token_attached`, `dunning_action`, `reconcile_checked`, `referral_resolved`, `referral_side_skipped`, `plan_change_scheduled` / `plan_change_dropped`, `admin_alert` (needs a human: amount mismatch, unresolved charge, missing encryption key). Payloads never contain card tokens or PAN; if you ever find one, treat it as an incident.
+Types worth knowing: `webhook_received`, `webhook_unknown_order` (tenant NULL; callback named no known payment, check the order id), `card_token_pending` / `card_token_received` / `card_token_attached`, `dunning_action`, `reconcile_checked`, `referral_resolved`, `referral_side_skipped`, `plan_change_scheduled` / `plan_change_dropped`, `renewal_quoted` (what a renewal costs, fixed the first time we tell the teacher), `admin_alert` (needs a human: amount mismatch, unresolved charge, missing encryption key). Payloads never contain card tokens or PAN; if you ever find one, treat it as an incident.
 Payments: `billing_payments` (status `pending|success|failed|refunded`, `raw` scrubbed).
 
 ### Reconcile a stuck payment
@@ -393,9 +409,9 @@ Payments: `billing_payments` (status `pending|success|failed|refunded`, `raw` sc
 3. Never edit `billing_payments` or `subscriptions` by hand.
 
 ### Admin API
-Day to day, use the admin site: a teacher's page has their subscription (record a payment, extend a trial, free months), `/admin/billing` has revenue, who to call and the payments, `/admin/referrals` the held rewards. Every change is audited under the admin who made it.
+Day to day, use the admin site: a teacher's page has their subscription (record a payment, extend a trial, free months), `/admin/billing` has revenue, who to call and the payments, `/admin/plans` the plans and the trial, `/admin/referrals` the held rewards. Every change is audited under the admin who made it.
 
-The same routes take the shared token for scripts: header `Authorization: Bearer <ADMIN_API_TOKEN>` (constant-time; optional: without it only signed-in admins get in; throttled per IP; its changes are audited with no name). Rotate by editing `deploy/.env` and `up -d api`. Routes: `GET /admin/billing/tenants`, `GET /admin/billing/tenants/:id` (billing view; the plain `/admin/tenants*` reads are the Phase 5 admin pages, admin JWT), `GET /admin/billing/{settings,due}`, `POST /admin/tenants/:id/{suspend,restore,extend-trial,grant-months,record-payment}`, `GET /admin/metrics/{mrr,funnel}`, `GET /admin/referrals`, `POST /admin/referrals/:id/resolve`, `GET /admin/billing/payments`, `POST /admin/billing/payments/:id/reconcile`. Every mutation requires `reason` (1..500 chars) and is audited.
+The same routes take the shared token for scripts: header `Authorization: Bearer <ADMIN_API_TOKEN>` (constant-time; optional: without it only signed-in admins get in; throttled per IP; its changes are audited with no name). Rotate by editing `deploy/.env` and `up -d api`. Routes: `GET /admin/billing/tenants`, `GET /admin/billing/tenants/:id` (billing view; the plain `/admin/tenants*` reads are the Phase 5 admin pages, admin JWT), `GET /admin/billing/due`, `GET`/`POST /admin/plans`, `PUT /admin/plans/:code` (the whole plan; `confirm: true` is the second yes), `GET`/`PUT /admin/billing/settings` (trial, prices on the website), `POST /admin/tenants/:id/{suspend,restore,extend-trial,grant-months,record-payment}`, `GET /admin/metrics/{mrr,funnel}`, `GET /admin/referrals`, `POST /admin/referrals/:id/resolve`, `GET /admin/billing/payments`, `POST /admin/billing/payments/:id/reconcile`. Every mutation requires `reason` (1..500 chars) and is audited.
 
 ### Manual grant (beta teachers, goodwill)
     curl -X POST https://api.mudarris.online/admin/tenants/<tenant-id>/grant-months \
@@ -414,8 +430,8 @@ Production starts without Paymob: `off` needs no Paymob value. Checkout answers 
 charged, webhooks are refused, and the billing job does not run, so no trial expires, nobody is suspended and no trial email
 goes out. Everything else works. The API logs a warning at boot while it is on.
 
-**When you switch to `paymob`, the first job run (2 minutes after boot) suspends every trial whose 30 days have already
-passed**, and starts reminding (then suspending) those whose recorded payment ran out. Give them time first: `/admin/billing`
+**When you switch to `paymob`, the first job run (2 minutes after boot) suspends every trial that has already ended**,
+and starts reminding (then suspending) those whose recorded payment ran out. Give them time first: `/admin/billing`
 lists both under «محتاجين متابعة», and each teacher's page has «مدّ التجربة» and «تسجيل دفعة». By hand:
 `POST /admin/tenants/<id>/extend-trial` (body `{"days":14,"reason":"payments opened"}`) for each of:
 
@@ -428,7 +444,7 @@ lists both under «محتاجين متابعة», and each teacher's page has «
 4. Only then set `BILLING_GATEWAY=paymob` and `up -d api`. The API refuses to boot if any Paymob key, integration id, `BILLING_ENC_KEY` or `PUBLIC_BASE_URL` is missing.
 5. Make one real low-value payment per method, confirm `billing_events` shows the full chain and the subscription extends once.
 6. Watch `billing:` log lines and `admin_alert` events for the first week.
-7. Publish the prices: `published: true` in `apps/web/src/content/pricing.ts` (the trial emails link to `/pricing`).
+7. Show the prices on the website: `/admin/plans`, «اعرض الأسعار» (the trial emails link to `/pricing`).
 Going back: set `BILLING_GATEWAY=off` (nothing is charged, expired or suspended while it is off). `fake` is refused in production.
 
 ### Tests that need a database

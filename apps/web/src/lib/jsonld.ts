@@ -1,5 +1,5 @@
-// Structured data for the marketing pages. Only what the page itself says: no ratings, no prices while pricing is
-// unpublished.
+// Structured data for the marketing pages. Only what the page itself says: no ratings, and no prices (they are on the
+// pricing page alone, and only when the admin shows them).
 import { download } from '@/content/download';
 
 type QA = { q: string; a: string };

@@ -1,6 +1,10 @@
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_teacher/data/repos/billing_repository.dart';
 
+/// What the plans of these tests are called; the server sends the name with everything.
+String _planName(String code) =>
+    const {'basic': 'أساسي', 'pro': 'محترف', 'center': 'سنتر'}[code] ?? code;
+
 Map<String, dynamic> subscriptionJson({
   String status = 'active',
   String plan = 'basic',
@@ -13,12 +17,14 @@ Map<String, dynamic> subscriptionJson({
   bool cancelAtPeriodEnd = false,
   Map<String, dynamic>? card,
   String? interval = 'month',
+  bool paid = true,
 }) => {
   'status': status,
   'planCode': plan,
+  'planName': _planName(plan),
   'interval': interval,
   'trialEndsAt': status == 'trial' ? '2026-12-20T21:00:00.000Z' : null,
-  'currentPeriodEnd': '2026-12-31T21:00:00.000Z',
+  'currentPeriodEnd': paid ? '2026-12-31T21:00:00.000Z' : null,
   'pastDueSince': null,
   'daysLeft': daysLeft,
   'autoRenew': autoRenew,
@@ -39,6 +45,7 @@ BillingSummary summaryOf({
 }) => BillingSummary.fromJson({
   'id': 't1',
   'planCode': plan,
+  'planName': _planName(plan),
   'status': status,
   'trialEndsAt': trialEndsAt,
   'currentPeriodEnd': '2026-12-31T21:00:00.000Z',
@@ -54,14 +61,16 @@ PlanInfo planOf(
   String month,
   String year,
   int? max,
-  int assistants,
-) => PlanInfo.fromJson({
+  int assistants, {
+  bool recommended = false,
+}) => PlanInfo.fromJson({
   'code': code,
   'nameAr': name,
   'priceMonthEgp': month,
   'priceYearEgp': year,
   'maxStudents': max,
   'maxAssistants': assistants,
+  'recommended': recommended,
 });
 
 Onboarding onboardingOf(int done) => Onboarding.fromJson({
@@ -88,7 +97,7 @@ class FakeBillingAccess implements BillingAccess {
   Object? onboardingError;
   List<PlanInfo> planList = [
     planOf('basic', 'أساسي', '199.00', '1990.00', 120, 1),
-    planOf('pro', 'محترف', '399.00', '3990.00', 400, 5),
+    planOf('pro', 'محترف', '399.00', '3990.00', 400, 5, recommended: true),
     planOf('center', 'سنتر', '699.00', '6990.00', null, 15),
   ];
   Object? checkoutError;
@@ -123,6 +132,7 @@ class FakeBillingAccess implements BillingAccess {
       'id': 'p0',
       'kind': 'initial',
       'planCode': 'basic',
+      'planName': 'أساسي',
       'interval': 'month',
       'amountEgp': '199.00',
       'status': 'success',

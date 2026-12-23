@@ -4,7 +4,7 @@ import { type DatabaseConnection, DummyDriver, Kysely, PostgresAdapter, Postgres
 import type { DB } from '../db/schema';
 import { CommandRejection } from '../sync/commands/command.types';
 import { loadBillingSummaries } from './billing-summary.feed';
-import { MemSubRepo, TRX } from './mem-billing.testkit';
+import { MemPlans, MemSubRepo, TRX } from './mem-billing.testkit';
 import { isOfflineCommand, OFFLINE_SKEW_MS, PlanLimitError, PlanLimitsService } from './plan-limits.service';
 import { StudentLimitGuard } from './student-limit.guard';
 import type { SubState } from './subscription-machine';
@@ -14,8 +14,9 @@ const T = 't1';
 function make(state: Partial<SubState>, counts = { students: 0, assistants: 0 }) {
   const repo = new MemSubRepo(state);
   const counter: UsageCounter = { count: async () => ({ ...counts }) };
-  const subs = new SubscriptionService(repo, counter);
-  return { svc: new PlanLimitsService(subs, counter), counts, repo };
+  const plans = new MemPlans();
+  const subs = new SubscriptionService(repo, counter, plans);
+  return { svc: new PlanLimitsService(subs, counter, plans), counts, repo, plans };
 }
 const refused = async (p: Promise<unknown>) => (await p.then(() => null, (e: unknown) => e)) as PlanLimitError | null;
 
@@ -54,13 +55,24 @@ describe('PlanLimitsService.assertCanCreate', () => {
     expect(await refused(c.svc.assertCanCreate(TRX, T, 'assistant'))).toMatchObject({ limit: 15 });
   });
 
-  it('trial uses Pro limits even if the stored plan is basic', async () => {
+  it('a trial has the limits of the plan sign-up put it on', async () => {
     const { svc, counts } = make({ status: 'trial', planCode: 'basic' });
-    counts.students = 399;
+    counts.students = 119;
     await expect(svc.assertCanCreate(TRX, T, 'student')).resolves.toEqual({ overLimit: false });
-    counts.students = 400;
-    expect(await refused(svc.assertCanCreate(TRX, T, 'student'))).toMatchObject({ limit: 400 });
-    await expect(svc.limitsFor(TRX, T)).resolves.toEqual({ maxStudents: 400, maxAssistants: 5, status: 'trial' });
+    counts.students = 120;
+    expect(await refused(svc.assertCanCreate(TRX, T, 'student'))).toMatchObject({ limit: 120 });
+    await expect(svc.limitsFor(TRX, T)).resolves.toEqual({ planName: 'أساسي', maxStudents: 120, maxAssistants: 1, status: 'trial' });
+  });
+
+  it('a limit the admin changes applies to the next create', async () => {
+    const { svc, counts, plans } = make({ status: 'active', planCode: 'basic' });
+    counts.students = 120;
+    expect(await refused(svc.assertCanCreate(TRX, T, 'student'))).toMatchObject({ limit: 120 });
+    plans.set('basic', { maxStudents: 150 });
+    await expect(svc.assertCanCreate(TRX, T, 'student')).resolves.toEqual({ overLimit: false });
+    plans.set('basic', { maxStudents: null });
+    counts.students = 5000;
+    await expect(svc.assertCanCreate(TRX, T, 'student')).resolves.toEqual({ overLimit: false });
   });
 
   it('suspended refuses student, assistant and group creation, even offline', async () => {

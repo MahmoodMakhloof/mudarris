@@ -22,6 +22,7 @@ http.Response _json(Object? body, [int status = 200]) => http.Response(
 const _sub = {
   'status': 'trial',
   'planCode': 'pro',
+  'planName': 'محترف',
   'interval': 'month',
   'trialEndsAt': '2026-12-30T10:00:00.000Z',
   'currentPeriodEnd': null,
@@ -58,6 +59,7 @@ void main() {
       expect(seen.single.url.path, '/api/billing/subscription');
       expect(seen.single.headers['authorization'], 'Bearer acc-1');
       expect(s.status, SubStatus.unknown);
+      expect(s.planName, 'محترف');
       expect(s.maxStudents, isNull);
       expect(s.maxAssistants, 5);
       expect(s.usage.students, 3);
@@ -86,7 +88,8 @@ void main() {
         'plans': [
           {
             'code': 'basic',
-            'nameAr': 'الأساسية',
+            'nameAr': 'أساسي',
+            'recommended': false,
             'priceMonthEgp': '199.00',
             'priceYearEgp': '1990.00',
             'maxStudents': 120,
@@ -94,7 +97,8 @@ void main() {
           },
           {
             'code': 'center',
-            'nameAr': 'السنتر',
+            'nameAr': 'سنتر',
+            'recommended': true,
             'priceMonthEgp': '699.00',
             'priceYearEgp': '6990.00',
             'maxStudents': null,
@@ -108,6 +112,7 @@ void main() {
     expect(p.first.maxStudents, 120);
     expect(p.last.priceYear, const Money(699000));
     expect(p.last.maxStudents, isNull);
+    expect(p.map((x) => x.recommended), [false, true]);
   });
 
   test(
@@ -142,6 +147,7 @@ void main() {
                 'id': 'a',
                 'kind': 'initial',
                 'planCode': 'pro',
+                'planName': 'محترف',
                 'interval': 'month',
                 'amountEgp': '399.00',
                 'status': 'success',
@@ -153,6 +159,7 @@ void main() {
                 'id': 'b',
                 'kind': 'renewal',
                 'planCode': 'pro',
+                'planName': 'محترف',
                 'interval': 'month',
                 'amountEgp': '399.00',
                 'status': 'pending',

@@ -4,15 +4,17 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Pill } from '@/components/ui/Pill';
-import { pricing } from '@/content/pricing';
 import { adminFetch } from '@/lib/admin-session';
 import { ApiError } from '@/lib/api';
-import { PAYMENT_STATUS_LABEL, PAYMENT_STATUS_TONE, dateAr, egpAr, intervalAr, methodAr, paymentKindAr, planAr, relativeAr, type PaymentStatus, type TenantStatus } from '../../format';
+import { PAYMENT_STATUS_LABEL, PAYMENT_STATUS_TONE, dateAr, egpAr, intervalAr, methodAr, paymentKindAr, relativeAr, type PaymentStatus, type TenantStatus } from '../../format';
+import type { Plan } from '../../plans/plan';
 import { ActionDialog, Alert, NumberField, SelectField, Table, cellCls, intWithin, rowCls } from '../../ui';
 
 type Billing = {
   subscription: {
     planCode: string;
+    planName: string;
+    limits: { maxStudents: number | null; maxAssistants: number };
     interval: string;
     priceEgp: string;
     status: TenantStatus;
@@ -22,7 +24,7 @@ type Billing = {
     paymentMethod: string | null;
   } | null;
   usage: { students: number; assistants: number };
-  payments: { id: string; kind: string; planCode: string; interval: string; amountEgp: string; status: PaymentStatus; method: string | null; createdAt: string; paidAt: string | null }[];
+  payments: { id: string; kind: string; planName: string; interval: string; amountEgp: string; status: PaymentStatus; method: string | null; createdAt: string; paidAt: string | null }[];
 };
 type Action = 'pay' | 'trial' | 'months';
 
@@ -47,12 +49,21 @@ function RecordPayment({ id, current, onClose, onDone }: { id: string; current: 
   const [method, setMethod] = useState<string>('cash');
   // One id per opened form: if the answer is lost and the admin presses again, the API records one payment, not two.
   const [paymentId] = useState(() => crypto.randomUUID());
-  const chosen = pricing.plans.find((p) => p.key === plan);
-  const price = interval === 'year' ? chosen?.priceEgpYearly : chosen?.priceEgpMonthly;
+  const [plans, setPlans] = useState<Plan[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    adminFetch<{ plans: Plan[] }>('/admin/plans').then(
+      (r) => setPlans(r.plans),
+      () => setFailed(true),
+    );
+  }, []);
+  const chosen = plans?.find((p) => p.code === plan);
+  const price = interval === 'year' ? chosen?.priceYearEgp : chosen?.priceMonthEgp;
   return (
     <ActionDialog
       title="تسجيل دفعة اشتراك"
       confirm="سجّل الدفعة"
+      ready={chosen !== undefined}
       onClose={onClose}
       onConfirm={async (reason) => {
         const r = await adminFetch<{ status: TenantStatus }>(`/admin/tenants/${id}/record-payment`, { method: 'POST', body: JSON.stringify({ paymentId, planCode: plan, interval, method, reason }) });
@@ -61,9 +72,10 @@ function RecordPayment({ id, current, onClose, onDone }: { id: string; current: 
     >
       <p>لفلوس وصلتك برّه الموقع. الاشتراك بيتفعّل أو بيتمدّ على طول، ومفيش إلغاء بعد التسجيل.</p>
       <SelectField label="الباقة" value={plan} onChange={(e) => setPlan(e.target.value)}>
-        {pricing.plans.map((p) => (
-          <option key={p.key} value={p.key}>
-            {p.name}
+        {/* Hidden plans too: that is how a price agreed with one teacher is recorded. */}
+        {plans?.map((p) => (
+          <option key={p.code} value={p.code}>
+            {p.visible ? p.nameAr : `${p.nameAr} (مخفية، ${egpAr(p.priceMonthEgp)})`}
           </option>
         ))}
       </SelectField>
@@ -78,7 +90,8 @@ function RecordPayment({ id, current, onClose, onDone }: { id: string; current: 
           </option>
         ))}
       </SelectField>
-      <p className="font-semibold text-text">المبلغ اللي هيتسجل: {price === undefined ? '—' : egpAr(String(price))}</p>
+      <p className="font-semibold text-text">المبلغ اللي هيتسجل: {egpAr(price)}</p>
+      {failed && <Alert>مش قادرين نحمّل الباقات. اقفل الشاشة وجرّب تاني.</Alert>}
     </ActionDialog>
   );
 }
@@ -147,7 +160,6 @@ export function TenantBilling({ id, status, onChanged }: { id: string; status: T
     onChanged(next);
   };
   const s = b?.subscription;
-  const limits = pricing.plans.find((p) => p.key === s?.planCode)?.limits;
   // Only a trial, or a suspended account that never paid, has a trial to extend (SubscriptionService.extendTrial).
   const canExtend = s?.status === 'trial' || (s?.status === 'suspended' && !s.currentPeriodEnd);
   const end = s?.currentPeriodEnd ?? s?.trialEndsAt ?? null;
@@ -178,16 +190,16 @@ export function TenantBilling({ id, status, onChanged }: { id: string; status: T
         <>
           <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">
             <Fact label="الباقة" note={s.status === 'active' ? `${intervalAr(s.interval)}، ${egpAr(s.priceEgp)}` : undefined}>
-              {planAr(s.planCode)}
+              {s.planName}
             </Fact>
             <Fact label={s.currentPeriodEnd ? 'المدة المدفوعة لحد' : 'التجربة لحد'} note={end ? relativeAr(end) : undefined}>
               {dateAr(end)}
             </Fact>
             <Fact label="الطلاب من حد الباقة">
-              {b.usage.students.toLocaleString('en-US')} من {limits ? (limits.students?.toLocaleString('en-US') ?? 'غير محدود') : '—'}
+              {b.usage.students.toLocaleString('en-US')} من {s.limits.maxStudents?.toLocaleString('en-US') ?? 'غير محدود'}
             </Fact>
             <Fact label="المساعدين من حد الباقة">
-              {b.usage.assistants.toLocaleString('en-US')} من {limits?.assistants ?? '—'}
+              {b.usage.assistants.toLocaleString('en-US')} من {s.limits.maxAssistants}
             </Fact>
             {s.creditMonths > 0 && <Fact label="شهور هدية محفوظة">{s.creditMonths}</Fact>}
           </dl>
@@ -199,7 +211,7 @@ export function TenantBilling({ id, status, onChanged }: { id: string; status: T
                   <td className={cellCls}>{dateAr(p.paidAt ?? p.createdAt)}</td>
                   <td className={cellCls}>{egpAr(p.amountEgp)}</td>
                   <td className={cellCls}>
-                    {planAr(p.planCode)}، {intervalAr(p.interval)}
+                    {p.planName}، {intervalAr(p.interval)}
                   </td>
                   <td className={cellCls}>{paymentKindAr(p.kind)}</td>
                   <td className={cellCls}>{methodAr(p.method)}</td>

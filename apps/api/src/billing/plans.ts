@@ -1,29 +1,57 @@
-/**
- * Plan catalogue. Pinned against the migration 0031 seed by plans.spec.ts and
- * test/billing/migration-0031.e2e-spec.ts: change all three together.
- * Prices are decimal strings (EGP); annual = 10 x monthly, charged once upfront.
- */
-export type PlanCode = 'basic' | 'pro' | 'center';
-export type BillingInterval = 'month' | 'year';
+import { randomInt } from 'node:crypto';
+import { toPiasters } from './piasters';
 
-export interface PlanDef {
-  nameAr: string;
-  priceMonthEgp: string;
-  priceYearEgp: string;
+/**
+ * Plans live in the `plans` table and are managed from the admin panel (/admin/plans): names, prices, limits, which ones
+ * teachers can choose. Nothing here or anywhere else in code says what a plan costs or allows; read them through
+ * PlanCatalog, in the caller's transaction, so every price and limit in one decision comes from one snapshot.
+ */
+export type BillingInterval = 'month' | 'year';
+/** A plan's permanent id (`pro`, `p_7k2m9x`). Teachers never see it: they see the name, which an admin can change. */
+export type PlanCode = string;
+export const PLAN_CODE_RE = /^[a-z][a-z0-9_]{1,31}$/;
+
+export interface PlanLimits {
   /** null = unlimited. */
   maxStudents: number | null;
   maxAssistants: number;
 }
 
-export const PLANS: Record<PlanCode, PlanDef> = {
-  basic: { nameAr: 'أساسي', priceMonthEgp: '199.00', priceYearEgp: '1990.00', maxStudents: 120, maxAssistants: 1 },
-  pro: { nameAr: 'محترف', priceMonthEgp: '399.00', priceYearEgp: '3990.00', maxStudents: 400, maxAssistants: 5 },
-  center: { nameAr: 'سنتر', priceMonthEgp: '699.00', priceYearEgp: '6990.00', maxStudents: null, maxAssistants: 15 },
+export interface Plan extends PlanLimits {
+  code: PlanCode;
+  nameAr: string;
+  /** One line on who the plan is for (pricing page); may be empty. */
+  tagline: string;
+  /** At most one plan: the one the pricing page points most teachers at. */
+  recommended: boolean;
+  /** False = hidden: nobody new can choose it, whoever is on it keeps renewing it. */
+  visible: boolean;
+  priceMonthEgp: string;
+  priceYearEgp: string;
+}
+
+export interface BillingSettings {
+  /** Length of a new teacher's free trial. A running trial keeps the end it was given. */
+  trialDays: number;
+  /** The plan whose limits a new trial has. */
+  trialPlanCode: PlanCode;
+  /** Whether the website shows plans and prices. The app always does: a signed-in owner has to be able to subscribe. */
+  pricesPublic: boolean;
+}
+
+export const priceOf = (p: Plan, interval: BillingInterval): string => (interval === 'year' ? p.priceYearEgp : p.priceMonthEgp);
+
+/** "Lower" and "higher" plan mean the monthly price, so an admin never has to keep a ranking by hand. */
+export const comparePlans = (a: Plan, b: Plan): number => {
+  const d = toPiasters(a.priceMonthEgp) - toPiasters(b.priceMonthEgp);
+  return d === 0n ? 0 : d < 0n ? -1 : 1;
 };
 
-export const PLAN_CODES = Object.keys(PLANS) as PlanCode[];
-/** Free trial length; the trial has Pro limits and needs no card. */
-export const TRIAL_DAYS = 30;
+export const exceedsLimits = (limits: PlanLimits, usage: { students: number; assistants: number }): boolean =>
+  (limits.maxStudents !== null && usage.students > limits.maxStudents) || usage.assistants > limits.maxAssistants;
 
-export const planPrice = (code: PlanCode, interval: BillingInterval): string =>
-  interval === 'year' ? PLANS[code].priceYearEgp : PLANS[code].priceMonthEgp;
+/** The id of a new plan: random, because a name can change and two plans may have had the same one. */
+export function newPlanCode(): PlanCode {
+  const abc = 'abcdefghijkmnpqrstuvwxyz23456789';
+  return `p_${Array.from({ length: 8 }, () => abc[randomInt(abc.length)]).join('')}`;
+}

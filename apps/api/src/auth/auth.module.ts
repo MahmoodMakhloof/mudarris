@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { CLOCK } from '../common/clock';
+import { PlanCatalogModule } from '../billing/plan-catalog';
 import { EmailModule } from '../email/email.module';
 import { CloudflareTurnstileVerifier, TURNSTILE_VERIFIER } from '../registrations/turnstile';
 import { AuthController } from './auth.controller';
@@ -15,7 +16,7 @@ import { TokensService } from './tokens';
 import { WebSessionController } from './web-session.controller';
 
 @Module({
-  imports: [EmailModule],
+  imports: [EmailModule, PlanCatalogModule],
   controllers: [AuthController, PasswordResetController, WebSessionController],
   providers: [
     AuthService,

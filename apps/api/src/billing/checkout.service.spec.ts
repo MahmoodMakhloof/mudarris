@@ -2,7 +2,7 @@ import type { AccessClaims } from '../auth/tokens';
 import { CheckoutService, PENDING_REUSE_MS } from './checkout.service';
 import { ClosedGateway } from './closed.gateway';
 import { FakeGateway } from './fake.gateway';
-import { MemBillingStore, MemSubRepo, usage } from './mem-billing.testkit';
+import { MemBillingStore, MemPlans, MemSubRepo, usage } from './mem-billing.testkit';
 import { SubscriptionService } from './subscription.service';
 
 const T = '11111111-1111-4111-8111-111111111111';
@@ -15,9 +15,10 @@ function setup(state: ConstructorParameters<typeof MemSubRepo>[0] = {}, u = usag
   store.clock = () => clock;
   const gw = new FakeGateway();
   const repo = new MemSubRepo(state);
-  const subs = new SubscriptionService(repo, u, () => clock);
-  const svc = new CheckoutService(store, gw, subs, u, () => clock);
-  return { store, gw, svc, tick: (ms: number) => { clock = new Date(clock.getTime() + ms); } };
+  const plans = new MemPlans();
+  const subs = new SubscriptionService(repo, u, plans, () => clock);
+  const svc = new CheckoutService(store, gw, subs, u, plans, () => clock);
+  return { store, gw, svc, plans, tick: (ms: number) => { clock = new Date(clock.getTime() + ms); } };
 }
 
 describe('CheckoutService', () => {
@@ -64,6 +65,26 @@ describe('CheckoutService', () => {
     expect(store.payments.size).toBe(2);
   });
 
+  it('a price change: the next checkout costs the new price; a link already open keeps its own', async () => {
+    const { store, svc, plans } = setup();
+    const a = await svc.start(owner, { planCode: 'pro', interval: 'month' });
+    plans.set('pro', { priceMonthEgp: '450.00' });
+    const b = await svc.start(owner, { planCode: 'pro', interval: 'month' });
+    expect(b.paymentId).not.toBe(a.paymentId);
+    expect([store.payments.get(a.paymentId)!.amountEgp, store.payments.get(b.paymentId)!.amountEgp]).toEqual(['399.00', '450.00']);
+  });
+
+  it('a hidden plan: only the teacher who already paid for it can renew it; an unknown one is 404', async () => {
+    const mine = setup({ status: 'active', planCode: 'basic', currentPeriodEnd: new Date('2027-01-01T00:00:00Z') });
+    mine.plans.set('basic', { visible: false });
+    expect(mine.store.payments.get((await mine.svc.start(owner, { planCode: 'basic', interval: 'month' })).paymentId)!.kind).toBe('renewal');
+    const other = setup();
+    other.plans.set('basic', { visible: false });
+    await expect(other.svc.start(owner, { planCode: 'basic', interval: 'month' })).rejects.toMatchObject({ status: 409, response: { code: 'plan_not_available' } });
+    await expect(other.svc.start(owner, { planCode: 'gone', interval: 'month' })).rejects.toMatchObject({ status: 404, response: { code: 'plan_not_found' } });
+    expect(other.store.payments.size).toBe(0);
+  });
+
   it('an upgrade while active creates kind=upgrade', async () => {
     const { store, svc } = setup({ status: 'active', planCode: 'basic', interval: 'month', currentPeriodEnd: new Date('2027-01-01T00:00:00Z') });
     const r = await svc.start(owner, { planCode: 'pro', interval: 'month' });
@@ -79,8 +100,8 @@ describe('CheckoutService', () => {
   it('payments closed (BILLING_GATEWAY=off): 503 payments_closed for the owner, and nothing is written', async () => {
     const store = new MemBillingStore();
     const u = usage(10);
-    const subs = new SubscriptionService(new MemSubRepo({}), u, () => NOW);
-    const svc = new CheckoutService(store, new ClosedGateway(), subs, u, () => NOW);
+    const subs = new SubscriptionService(new MemSubRepo({}), u, new MemPlans(), () => NOW);
+    const svc = new CheckoutService(store, new ClosedGateway(), subs, u, new MemPlans(), () => NOW);
     await expect(svc.start(owner, { planCode: 'basic', interval: 'month' })).rejects.toMatchObject({ status: 503, response: { code: 'payments_closed' } });
     expect(store.payments.size).toBe(0);
     // still owner-only first: an assistant learns nothing about the gateway

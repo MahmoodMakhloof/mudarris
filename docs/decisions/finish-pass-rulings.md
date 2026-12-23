@@ -76,6 +76,7 @@ The 18 API failures were all the phases disagreeing with each other, not flaky t
 - **F-PRICING.** The pricing page is built and pinned by a test to `apps/api/src/billing/plans.ts` (199 / 399 / 699,
   yearly = 10 months, 30-day trial), but `published` stays `false`: the growth design marks the numbers as still to
   be confirmed by the owner and the beta teachers. Cost if wrong: one boolean in `apps/web/src/content/pricing.ts`.
+  *Replaced on 2026-12-23: plans and the switch are in the admin site, see `plans-rulings.md`.*
 - **F-WEB-UX.** Small things found by using the site on a phone: show/hide on password fields; the name fields say
   "without a title"; the contact phone field says it is public; addresses in hints keep their left-to-right order;
   the address availability note sits on the address line instead of an empty row kept for it; the marketing

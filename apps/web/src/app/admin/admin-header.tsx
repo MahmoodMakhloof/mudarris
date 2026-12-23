@@ -9,6 +9,7 @@ import { adminLogout } from '@/lib/admin-session';
 const LINKS = [
   { href: '/admin', label: 'المعلّمين' },
   { href: '/admin/billing', label: 'الاشتراكات والمدفوعات' },
+  { href: '/admin/plans', label: 'الباقات' },
   { href: '/admin/referrals', label: 'الإحالات' },
 ];
 /** The teachers' list owns its detail pages too. */

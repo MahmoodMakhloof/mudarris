@@ -1,9 +1,8 @@
 import { arabicDate, type Rendered } from '../notifications/copy';
-import { PLANS, type PlanCode } from './plans';
 
 /**
  * Arabic copy for the dunning emails and the staff alerts sent by the billing job. Simple on purpose:
- * Task 9 adds trial/lifecycle nudges and may consolidate. Money is the plan price as a decimal string.
+ * Task 9 adds trial/lifecycle nudges and may consolidate. Money is what the renewal costs, as a decimal string.
  */
 export interface Mail { subject: string; text: string; html: string }
 
@@ -15,31 +14,29 @@ function mail(subject: string, lines: string[], url?: string): Mail {
   return { subject, text, html: `<div dir="rtl" style="font-family:sans-serif">${html}</div>` };
 }
 
-const planName = (c: PlanCode) => PLANS[c].nameAr;
-
 export const billingMail = {
-  renewalReminder(a: { planCode: PlanCode; periodEnd: string; amountEgp: string; autoCharge: boolean; checkoutUrl?: string }): Mail {
+  renewalReminder(a: { planName: string; periodEnd: string; amountEgp: string; autoCharge: boolean; checkoutUrl?: string }): Mail {
     const when = arabicDate(a.periodEnd);
     const how = a.autoCharge
       ? 'هيتم خصم المبلغ تلقائيًا من بطاقتك المحفوظة.'
       : 'ادفع من الرابط تحت عشان اشتراكك يتجدد من غير انقطاع.';
-    return mail('اشتراكك في مدرِس هيتجدد قريب', [`اشتراكك في خطة ${planName(a.planCode)} ينتهي يوم ${when}.`, `قيمة التجديد ${a.amountEgp} ج.م. ${how}`], a.autoCharge ? undefined : a.checkoutUrl);
+    return mail('اشتراكك في مدرِس هيتجدد قريب', [`اشتراكك في خطة ${a.planName} ينتهي يوم ${when}.`, `قيمة التجديد ${a.amountEgp} ج.م. ${how}`], a.autoCharge ? undefined : a.checkoutUrl);
   },
-  paymentFailed(a: { planCode: PlanCode; checkoutUrl?: string }): Mail {
+  paymentFailed(a: { planName: string; checkoutUrl?: string }): Mail {
     return mail('تعذّر تجديد اشتراكك، حدّث وسيلة الدفع', [
-      `ماقدرناش نجدد اشتراكك في خطة ${planName(a.planCode)}.`,
+      `ماقدرناش نجدد اشتراكك في خطة ${a.planName}.`,
       'حسابك شغال بكل مميزاته لمدة ٥ أيام. حدّث وسيلة الدفع قبل ما المهلة تخلص.',
     ], a.checkoutUrl);
   },
-  lastDay(a: { planCode: PlanCode; checkoutUrl?: string }): Mail {
+  lastDay(a: { planName: string; checkoutUrl?: string }): Mail {
     return mail('آخر يوم في مهلة التجديد', [
-      `النهاردة آخر يوم في مهلة اشتراكك في خطة ${planName(a.planCode)}.`,
+      `النهاردة آخر يوم في مهلة اشتراكك في خطة ${a.planName}.`,
       'لو ماتجددش، هيتوقف إضافة طلاب أو مساعدين جدد، وبياناتك كلها هتفضل محفوظة.',
     ], a.checkoutUrl);
   },
-  suspended(a: { planCode: PlanCode; checkoutUrl?: string }): Mail {
+  suspended(a: { planName: string; checkoutUrl?: string }): Mail {
     return mail('تم إيقاف اشتراكك مؤقتًا', [
-      `اشتراكك في خطة ${planName(a.planCode)} اتوقف لأن التجديد ماتمش.`,
+      `اشتراكك في خطة ${a.planName} اتوقف لأن التجديد ماتمش.`,
       'تقدر تفتح بياناتك وتسجل الدفعات والحضور زي ما هو، بس مش هتقدر تضيف طلاب أو مساعدين جدد لحد ما تجدد.',
     ], a.checkoutUrl);
   },

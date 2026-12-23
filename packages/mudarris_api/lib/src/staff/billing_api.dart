@@ -36,6 +36,7 @@ class SubscriptionInfo {
   SubscriptionInfo.fromJson(this.raw)
     : status = SubStatus.decode(raw['status']),
       planCode = raw['planCode'] as String,
+      planName = raw['planName'] as String,
       interval = raw['interval'] as String?,
       trialEndsAt = _date(raw['trialEndsAt']),
       currentPeriodEnd = _date(raw['currentPeriodEnd']),
@@ -56,6 +57,9 @@ class SubscriptionInfo {
   final Map<String, dynamic> raw;
   final SubStatus status;
   final String planCode;
+
+  /// The plan's Arabic name (the platform admin names the plans).
+  final String planName;
 
   /// `month` / `year`; null before the first payment.
   final String? interval;
@@ -89,9 +93,10 @@ class PlanInfo {
       priceMonth = Money.parse(j['priceMonthEgp'] as String),
       priceYear = Money.parse(j['priceYearEgp'] as String),
       maxStudents = j['maxStudents'] as int?,
-      maxAssistants = j['maxAssistants'] as int;
+      maxAssistants = j['maxAssistants'] as int,
+      recommended = j['recommended'] as bool;
 
-  /// `basic` / `pro` / `center` (open set).
+  /// Any code the server made up: show [nameAr], never this.
   final String code;
   final String nameAr;
   final Money priceMonth;
@@ -100,6 +105,9 @@ class PlanInfo {
   /// Null = unlimited.
   final int? maxStudents;
   final int maxAssistants;
+
+  /// The one plan the platform admin points most teachers at.
+  final bool recommended;
 }
 
 /// `POST /billing/checkout`: send the owner to [checkoutUrl] (the hosted Paymob page).
@@ -118,6 +126,7 @@ class PaymentRow {
     : id = j['id'] as String,
       kind = j['kind'] as String,
       planCode = j['planCode'] as String,
+      planName = j['planName'] as String,
       interval = j['interval'] as String,
       amount = Money.parse(j['amountEgp'] as String),
       status = j['status'] as String,
@@ -130,6 +139,7 @@ class PaymentRow {
   /// `initial` / `renewal` / `upgrade` (open set).
   final String kind;
   final String planCode;
+  final String planName;
   final String interval;
   final Money amount;
 
@@ -214,7 +224,7 @@ class BillingApi {
     return SubscriptionInfo.fromJson(r.jsonMap);
   }
 
-  /// Public; the active plans in display order.
+  /// Public; the plans on sale, cheapest first.
   Future<List<PlanInfo>> plans() async {
     final r = await _api.send('GET', '/billing/plans');
     return mapList(r.jsonMap['plans'], PlanInfo.fromJson);

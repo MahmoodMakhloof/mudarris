@@ -140,12 +140,17 @@ class _ReadyBody extends StatelessWidget {
     final summary = s.summary;
     final status = info?.status ?? summary?.status ?? SubStatus.unknown;
     final planCode = info?.planCode ?? summary?.planCode ?? '';
+    final planName = info?.planName ?? summary?.planName ?? '';
     final maxStudents = info != null ? info.maxStudents : summary?.maxStudents;
     final maxAssistants = info?.maxAssistants ?? summary?.maxAssistants ?? 0;
     final canPay = isOwner && kBillingInAppCta;
     final days = info?.daysLeft;
     final end = info?.currentPeriodEnd ?? summary?.currentPeriodEnd;
     final trialEnd = info?.trialEndsAt ?? summary?.trialEndsAt;
+    // A plan taken off sale is still renewed by whoever paid for it, and by nobody else.
+    final canRenewSame =
+        info?.currentPeriodEnd != null ||
+        (s.plans ?? const []).any((p) => p.code == planCode);
     return RefreshIndicator(
       onRefresh: cubit.refresh,
       child: ListView(
@@ -169,7 +174,7 @@ class _ReadyBody extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        'باقة ${planNameAr(planCode)}',
+                        'باقة $planName',
                         key: const Key('planName'),
                         style: MdType.titleM.copyWith(color: c.text),
                       ),
@@ -301,11 +306,11 @@ class _ReadyBody extends StatelessWidget {
                   style: MdType.caption.copyWith(color: c.textMuted),
                 ),
               ),
-            if (_needsRenew(status) && planCode.isNotEmpty && !s.offline) ...[
+            if (_needsRenew(status) && !s.offline && canRenewSame) ...[
               const SizedBox(height: MdSpace.s2),
               MdButton(
                 key: const Key('renewSamePlan'),
-                label: 'جدّد نفس الباقة (${planNameAr(planCode)})',
+                label: 'جدّد نفس الباقة ($planName)',
                 kind: MdButtonKind.ghost,
                 expand: true,
                 onPressed: s.busy
@@ -447,7 +452,7 @@ class _PaymentsSectionState extends State<_PaymentsSection> {
             Padding(
               padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
               child: MdListRow(
-                title: '${planNameAr(p.planCode)} · ${egp(p.amount)}',
+                title: '${p.planName} · ${egp(p.amount)}',
                 subtitle:
                     '${dateLabel(p.paidAt ?? p.createdAt)} · '
                     '${_status(p.status)}',

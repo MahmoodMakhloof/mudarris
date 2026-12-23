@@ -1,5 +1,5 @@
 import type { PayMethod } from './payment-gateway';
-import { TRIAL_DAYS, type BillingInterval, type PlanCode } from './plans';
+import type { BillingInterval, PlanCode } from './plans';
 
 /**
  * Pure subscription state machine: no I/O. All day arithmetic uses Africa/Cairo calendar days
@@ -95,13 +95,14 @@ export function endOfCairoDayPlus(d: Date, days: number): Date {
 }
 
 /**
- * RULE (pinned): the trial ends at the END of Cairo calendar day cairoDay(createdAt) + TRIAL_DAYS,
- * i.e. at Cairo midnight starting day +TRIAL_DAYS+1. The creation day is not counted as one of the
- * 30 days. Created 2026-12-04T23:30Z (Cairo day 2026-12-05) -> ends the end of 2027-01-04 Cairo.
+ * RULE (pinned): the trial ends at the END of Cairo calendar day cairoDay(createdAt) + trialDays,
+ * i.e. at Cairo midnight starting day +trialDays+1. The creation day is not counted as one of the
+ * days. 30 days created 2026-12-04T23:30Z (Cairo day 2026-12-05) -> ends the end of 2027-01-04 Cairo.
+ * `trialDays` comes from billing_settings at sign-up; a running trial keeps the end it was given.
  */
-export function trialEndsAtFor(createdAt: Date): Date {
+export function trialEndsAtFor(createdAt: Date, trialDays: number): Date {
   const start = dayNumber(cairoDay(createdAt));
-  const endDay = new Date((start + TRIAL_DAYS + 1) * DAY_MS);
+  const endDay = new Date((start + trialDays + 1) * DAY_MS);
   return fromCairoWall({ y: endDay.getUTCFullYear(), m: endDay.getUTCMonth() + 1, d: endDay.getUTCDate(), h: 0, mi: 0, s: 0 });
 }
 

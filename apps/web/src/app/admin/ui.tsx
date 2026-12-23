@@ -59,6 +59,55 @@ export function NumberField({ label, value, onChange, min, max }: { label: strin
     </div>
   );
 }
+
+/** One line of text with its own hint or error under it. */
+export function TextField({ label, value, onChange, hint, error, maxLength, inputMode, disabled }: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  hint?: string;
+  error?: string;
+  maxLength?: number;
+  inputMode?: 'text' | 'decimal' | 'numeric';
+  disabled?: boolean;
+}) {
+  const id = useId();
+  const note = error ?? hint;
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="text-[13px] font-semibold text-text">
+        {label}
+      </label>
+      <input
+        id={id}
+        type="text"
+        inputMode={inputMode}
+        maxLength={maxLength}
+        disabled={disabled}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={note ? `${id}-note` : undefined}
+        className={`${CONTROL} min-h-11 px-3 aria-invalid:border-warn disabled:opacity-40`}
+      />
+      {note && (
+        <p id={`${id}-note`} className={`text-[13px] ${error ? 'text-warn' : 'text-text-muted'}`}>
+          {note}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function CheckField({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="inline-flex min-h-11 cursor-pointer items-center gap-2.5 text-[15px] text-text">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="size-5 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus" />
+      {label}
+    </label>
+  );
+}
+
 /** A whole number inside its bounds, or null. */
 export function intWithin(v: string, min: number, max: number): number | null {
   const n = Number(v);
@@ -70,12 +119,14 @@ export function intWithin(v: string, min: number, max: number): number | null {
  * open with the refusal in words, returns 'stay' when it needs another answer first; anything else closes it.
  * Mount it only while open, so each opening starts clean.
  */
-export function ActionDialog({ title, confirm, kind = 'primary', ready = true, onConfirm, onClose, children }: {
+export function ActionDialog({ title, confirm, kind = 'primary', ready = true, wide, onConfirm, onClose, children }: {
   title: string;
   confirm: string;
   kind?: ButtonKind;
   /** False while the action's own fields are not valid yet. */
   ready?: boolean;
+  /** For a form of several fields. */
+  wide?: boolean;
   onConfirm: (reason: string) => Promise<void | 'stay'>;
   onClose: () => void;
   children?: ReactNode;
@@ -106,6 +157,7 @@ export function ActionDialog({ title, confirm, kind = 'primary', ready = true, o
       open
       onClose={onClose}
       title={title}
+      wide={wide}
       actions={
         <>
           <Button kind={kind} loading={busy} disabled={!valid} onClick={() => void submit()}>

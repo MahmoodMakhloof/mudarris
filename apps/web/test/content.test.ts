@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { createElement } from 'react';
@@ -7,14 +7,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { attendanceDemo, featurePages, featurePagesCopy } from '@/content/features';
 import { home } from '@/content/home';
 import { privacy, terms } from '@/content/legal';
-import { pricing } from '@/content/pricing';
-import PricingPage from '@/app/(marketing)/pricing/page';
+import { pricing, type SitePlan, type SitePricing } from '@/content/pricing';
 import { AttendanceDemo } from '@/components/marketing/AttendanceDemo';
 import { PricingView } from '@/components/marketing/PricingView';
 import { LegalDoc } from '@/components/marketing/LegalDoc';
 import { DownloadCards } from '@/components/marketing/DownloadCards';
 import { appJsonLd, faqJsonLd, graph, organizationJsonLd } from '@/lib/jsonld';
+import { assistantsLabel, studentsLabel, yearlyGift } from '@/lib/plan-labels';
 import { marketingMetadata } from '@/lib/site';
+import { PRICING_TAG, sitePricing } from '@/lib/site-pricing';
 import robots from '@/app/robots';
 
 afterEach(() => {
@@ -129,31 +130,28 @@ describe('attendance demo', () => {
   });
 });
 
+const plan = (o: Partial<SitePlan>): SitePlan => ({ code: 'pro', name: 'محترف', tagline: '', recommended: false, priceMonthEgp: '399.00', priceYearEgp: '3990.00', students: 400, assistants: 5, ...o });
+const site = (o: Partial<SitePricing> = {}): SitePricing => ({
+  published: true,
+  trial: { days: 30, planName: 'محترف' },
+  plans: [
+    plan({ code: 'basic', name: 'أساسي', tagline: 'للمدرس اللي شغال لوحده', priceMonthEgp: '199.00', priceYearEgp: '1990.00', students: 120, assistants: 1 }),
+    plan({ recommended: true }),
+    plan({ code: 'center', name: 'سنتر', priceMonthEgp: '699.00', priceYearEgp: '6990.00', students: null, assistants: 15 }),
+  ],
+  ...o,
+});
+const showPricing = (data: SitePricing | null) => render(createElement(PricingView, { data }));
+
 describe('pricing', () => {
-  it('stays unpublished until the owner confirms the numbers', () => {
-    expect(pricing.published).toBe(false);
-  });
-
-  it('the prepared plans and trial length equal the API catalogue (apps/api/src/billing/plans.ts)', () => {
-    const src = readFileSync(join(__dirname, '../../api/src/billing/plans.ts'), 'utf8');
-    const catalogue = [...src.matchAll(/^\s+(\w+): \{ nameAr: '([^']+)', priceMonthEgp: '(\d+)\.00', priceYearEgp: '(\d+)\.00', maxStudents: (null|\d+), maxAssistants: (\d+) \}/gm)].map(
-      (m) => ({ key: m[1], name: m[2], priceEgpMonthly: Number(m[3]), priceEgpYearly: Number(m[4]), limits: { students: m[5] === 'null' ? null : Number(m[5]), assistants: Number(m[6]) } }),
-    );
-    expect(catalogue.map((p) => p.key)).toEqual(['basic', 'pro', 'center']);
-    expect(pricing.plans.map(({ key, name, priceEgpMonthly, priceEgpYearly, limits }) => ({ key, name, priceEgpMonthly, priceEgpYearly, limits }))).toEqual(catalogue);
-    expect(pricing.trialDays).toBe(Number(/TRIAL_DAYS = (\d+)/.exec(src)![1]));
-    // the trial runs with Pro limits: that is the plan the page recommends
-    expect(pricing.plans.filter((p) => p.recommended).map((p) => p.key)).toEqual(['pro']);
-  });
-
-  it('once published, the real plans render: three cards, yearly prices, Arabic counts, one recommended', () => {
-    const { container } = render(createElement(PricingView, { pricing: { ...pricing, published: true } }));
+  it('the switch on: one card per plan with its prices, yearly gift and limits, one recommended', () => {
+    const { container } = showPricing(site());
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['أساسي', 'محترف', 'سنتر', 'في كل الباقات']);
     expect([...container.querySelectorAll('.md-key-number')].map((n) => n.textContent)).toEqual(['199', '399', '699']);
     for (const t of ['أو 1,990 ج في السنة · شهرين هدية', 'أو 3,990 ج في السنة · شهرين هدية', 'أو 6,990 ج في السنة · شهرين هدية']) expect(screen.getByText(t)).toBeTruthy();
-    for (const t of ['لحد 120 طالب', 'لحد 400 طالب', 'طلاب من غير حد', 'مساعد واحد', '5 مساعدين', '15 مساعد']) expect(screen.getByText(t)).toBeTruthy();
+    for (const t of ['لحد 120 طالب', 'لحد 400 طالب', 'طلاب من غير حد', 'مساعد واحد', '5 مساعدين', '15 مساعد', 'للمدرس اللي شغال لوحده']) expect(screen.getByText(t)).toBeTruthy();
     expect(screen.getByText('30 يوم تجربة مجانية')).toBeTruthy();
-    expect(screen.getByText(pricing.trialNote!)).toBeTruthy();
+    expect(screen.getByText('بحدود باقة «محترف»، ومن غير كارت.')).toBeTruthy();
     expect(container.querySelectorAll('[data-recommended]')).toHaveLength(1);
     expect(container.querySelector('[data-recommended]')?.textContent).toContain('محترف');
     expect(screen.getByText(pricing.lead)).toBeTruthy();
@@ -162,29 +160,67 @@ describe('pricing', () => {
     expect(screen.getAllByRole('link', { name: 'ابدأ مجاناً' }).map((a) => a.getAttribute('href'))).toEqual(['/signup', '/signup', '/signup']);
   });
 
-  it('the page shows the coming-soon block with sign-up and contact links', () => {
-    render(createElement(PricingPage));
-    expect(screen.getByRole('heading', { level: 1, name: 'الأسعار هتتعلن قريب. ابدأ دلوقتي مجاناً' })).toBeTruthy();
-    // unpublished: nothing on the page may promise plans or their shape
-    for (const t of [pricing.lead, pricing.included!.title]) expect(screen.queryByText(t)).toBeNull();
-    expect(within(screen.getByRole('main')).getByRole('link', { name: 'ابدأ مجاناً' }).getAttribute('href')).toBe('/signup');
-    expect(screen.getByRole('link', { name: pricing.contact.label }).getAttribute('href')).toBe(pricing.contact.href);
+  it('shows what the admin set, whatever it is: piastres, no yearly gift, no assistants, a hidden trial plan', () => {
+    const { container } = showPricing(site({ trial: { days: 7, planName: null }, plans: [plan({ code: 'p1', name: 'المدرس', priceMonthEgp: '1499.50', priceYearEgp: '17994.00', assistants: 0 })] }));
+    expect(container.querySelector('.md-key-number')?.textContent).toBe('1,499.50');
+    expect(screen.getByText('أو 17,994 ج في السنة')).toBeTruthy();
+    expect(screen.getByText('من غير مساعدين')).toBeTruthy();
+    expect(screen.getByText('7 أيام تجربة مجانية')).toBeTruthy();
+    expect(screen.getByText('من غير كارت.')).toBeTruthy();
+    expect(screen.queryByText(pricing.plan.recommended)).toBeNull();
   });
 
-  it('published plans render cards with prices and no coming-soon text', () => {
-    const { container } = render(
-      createElement(PricingView, {
-        pricing: {
-          ...pricing,
-          published: true,
-          trialDays: 14,
-          plans: [{ key: 'solo', name: 'المدرس', priceEgpMonthly: 1500, highlights: ['مساعدين اتنين'], limits: { students: null, assistants: 2 } }],
-        },
-      }),
-    );
-    expect(screen.getByRole('heading', { name: 'المدرس' })).toBeTruthy();
-    expect(container.querySelector('.md-key-number')?.textContent).toBe('1,500');
+  it('the switch off (or no plan on sale): coming soon, and nothing that promises plans or their shape', () => {
+    for (const data of [site({ published: false }), site({ plans: [] })]) {
+      showPricing(data);
+      expect(screen.getByRole('heading', { level: 1, name: 'الأسعار هتتعلن قريب. ابدأ دلوقتي مجاناً' })).toBeTruthy();
+      for (const t of [pricing.lead, pricing.included.title, 'أساسي', '199']) expect(screen.queryByText(t)).toBeNull();
+      expect(screen.getByRole('link', { name: 'ابدأ مجاناً' }).getAttribute('href')).toBe('/signup');
+      expect(screen.getByRole('link', { name: pricing.contact.label }).getAttribute('href')).toBe(pricing.contact.href);
+      cleanup();
+    }
+  });
+
+  it('the API down: says the plans could not be shown, never that prices are not announced yet', () => {
+    showPricing(null);
+    expect(screen.getByText(pricing.unavailable.body)).toBeTruthy();
     expect(screen.queryByText(pricing.comingSoon.title)).toBeNull();
+    expect(screen.getByRole('link', { name: 'ابدأ مجاناً' }).getAttribute('href')).toBe('/signup');
+  });
+
+  it('the page reads the public plans, and gives null instead of failing', async () => {
+    const answer = {
+      plans: [{ code: 'p1a2b3c4d', nameAr: 'المدرس', tagline: 'سطر', recommended: true, priceMonthEgp: '250.00', priceYearEgp: '2500.00', maxStudents: 200, maxAssistants: 2 }],
+      trial: { days: 14, planName: 'المدرس' },
+      pricesPublic: true,
+    };
+    const f = vi.fn(async (_u: string, _i?: RequestInit) => new Response(JSON.stringify(answer), { status: 200 }));
+    vi.stubGlobal('fetch', f);
+    expect(await sitePricing()).toEqual({
+      published: true,
+      trial: { days: 14, planName: 'المدرس' },
+      plans: [{ code: 'p1a2b3c4d', name: 'المدرس', tagline: 'سطر', recommended: true, priceMonthEgp: '250.00', priceYearEgp: '2500.00', students: 200, assistants: 2 }],
+    });
+    expect(String(f.mock.calls[0]![0])).toMatch(/\/billing\/plans$/);
+    expect(f.mock.calls[0]![1]).toMatchObject({ next: { revalidate: 300, tags: [PRICING_TAG] } });
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('down'); }));
+    expect(await sitePricing()).toBeNull();
+  });
+});
+
+describe('plan labels', () => {
+  it('the yearly gift is whole free months, or the pounds saved, or nothing', () => {
+    expect(yearlyGift('199.00', '1990.00')).toBe('شهرين هدية');
+    expect(yearlyGift('199.00', '2189.00')).toBe('شهر هدية');
+    expect(yearlyGift('100', '800')).toBe('4 شهور هدية');
+    expect(yearlyGift('99.50', '995.00')).toBe('شهرين هدية');
+    expect(yearlyGift('249', '2499')).toBe('بتوفّر 489 ج');
+    expect(yearlyGift('249', '2988')).toBeNull();
+    expect(yearlyGift('0', '0')).toBeNull();
+  });
+  it('counts read as Arabic does', () => {
+    expect([1, 2, 5, 10, 11, 1000, null].map(studentsLabel)).toEqual(['طالب واحد', 'طالبين اتنين', 'لحد 5 طلاب', 'لحد 10 طلاب', 'لحد 11 طالب', 'لحد 1,000 طالب', 'طلاب من غير حد']);
+    expect([0, 1, 2, 3, 10, 11].map(assistantsLabel)).toEqual(['من غير مساعدين', 'مساعد واحد', 'مساعدين اتنين', '3 مساعدين', '10 مساعدين', '11 مساعد']);
   });
 });
 

@@ -15,6 +15,7 @@ class PlanChoice {
     required this.maxAssistants,
     this.priceMonth,
     this.priceYear,
+    this.recommended = false,
   });
 
   factory PlanChoice.fromInfo(PlanInfo p) => PlanChoice(
@@ -24,6 +25,7 @@ class PlanChoice {
     maxAssistants: p.maxAssistants,
     priceMonth: p.priceMonth,
     priceYear: p.priceYear,
+    recommended: p.recommended,
   );
 
   final String code;
@@ -32,6 +34,7 @@ class PlanChoice {
   final int maxAssistants;
   final Money? priceMonth;
   final Money? priceYear;
+  final bool recommended;
 }
 
 /// The plan list for the sheet (see [PlanChoice]).
@@ -43,11 +46,27 @@ List<PlanChoice> planChoices(List<PlanInfo>? plans, BillingSummary? cached) {
   return [
     PlanChoice(
       code: cached.planCode,
-      name: planNameAr(cached.planCode),
+      name: cached.planName,
       maxStudents: cached.maxStudents,
       maxAssistants: cached.maxAssistants,
     ),
   ];
+}
+
+/// `شهرين هدية`: the free months of paying for a year, when every plan gives the same (the
+/// platform admin sets both prices of each); null otherwise.
+String? yearlyGiftAr(List<PlanChoice> plans) {
+  final months = {
+    for (final p in plans)
+      if ((p.priceMonth, p.priceYear) case (final m?, final y?))
+        y.piastres % m.piastres == 0 ? 12 - y.piastres ~/ m.piastres : 0,
+  };
+  return switch (months.length == 1 ? months.single : 0) {
+    0 => null,
+    1 => 'شهر هدية',
+    2 => 'شهرين هدية',
+    final n => '$n ${n <= 10 ? 'شهور' : 'شهر'} هدية',
+  };
 }
 
 /// Opens the plan comparison. [onPick] gets the chosen plan code and interval
@@ -109,6 +128,7 @@ class _PlansSheetState extends State<PlansSheet> {
   @override
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
+    final gift = yearlyGiftAr(widget.plans);
     return SafeArea(
       child: ListView(
         shrinkWrap: true,
@@ -133,7 +153,7 @@ class _PlansSheetState extends State<PlansSheet> {
                 Expanded(
                   child: MdButton(
                     key: const Key('intervalYear'),
-                    label: 'سنوي (شهرين هدية)',
+                    label: gift == null ? 'سنوي' : 'سنوي ($gift)',
                     kind: _interval == 'year'
                         ? MdButtonKind.primary
                         : MdButtonKind.ghost,
@@ -153,8 +173,7 @@ class _PlansSheetState extends State<PlansSheet> {
                 interval: _interval,
                 current: p.code == widget.currentPlan,
                 // Already bought only when active AND the same plan and interval;
-                // a trial (plan_code is pro), past_due, suspended or cancelled
-                // teacher can pick the current plan, and active monthly -> yearly
+                // a trial, past_due, suspended or cancelled teacher can pick the current plan, and active monthly -> yearly
                 // on the same plan is an upgrade.
                 owned:
                     widget.status == SubStatus.active &&
@@ -203,13 +222,18 @@ class _PlanCard extends StatelessWidget {
                 ),
               ),
               if (current)
-                const MdPill(label: 'باقتك الحالية', tone: MdPillTone.caution),
+                const MdPill(label: 'باقتك الحالية', tone: MdPillTone.caution)
+              else if (plan.recommended)
+                const MdPill(
+                  label: 'الأنسب لأغلب المدرسين',
+                  tone: MdPillTone.soft,
+                ),
             ],
           ),
           const SizedBox(height: MdSpace.s1),
           Text(
-            '${limitLabelAr(plan.maxStudents)} طالب · '
-            '${plan.maxAssistants} مساعد',
+            '${studentsOfferAr(plan.maxStudents)} · '
+            '${assistantsOfferAr(plan.maxAssistants)}',
             style: MdType.caption.copyWith(color: c.textMuted),
           ),
           if (price != null) ...[

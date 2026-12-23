@@ -5,6 +5,7 @@ const revalidatePath = vi.fn();
 vi.mock('next/cache', () => ({ revalidateTag: (...a: unknown[]) => revalidateTag(...a), revalidatePath: (...a: unknown[]) => revalidatePath(...a) }));
 
 const route = await import('@/app/web-api/revalidate/route');
+const pricingRoute = await import('@/app/web-api/revalidate/pricing/route');
 const { resetBuckets } = await import('@/lib/revalidate-limit');
 
 const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -111,6 +112,35 @@ describe('POST /web-api/revalidate', () => {
   it('an API failure other than 401 is a 502, never a revalidation', async () => {
     api(500, {});
     expect((await route.POST(req(jwt('u1')))).status).toBe(502);
+    expect(revalidateTag).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /web-api/revalidate/pricing', () => {
+  it('drops the kept plans at once when the API accepts the caller as an admin', async () => {
+    const f = api(200, { pricesPublic: true });
+    const res = await pricingRoute.POST(req('admin-token'));
+    expect(res.status).toBe(200);
+    expect(String(f.mock.calls[0]![0])).toMatch(/\/admin\/billing\/settings$/);
+    expect(new Headers(f.mock.calls[0]![1]!.headers).get('authorization')).toBe('Bearer admin-token');
+    expect(revalidateTag).toHaveBeenCalledExactlyOnceWith('pricing', { expire: 0 });
+  });
+
+  it('drops nothing without a token, with one the API refuses, when the API fails, or past 30 calls from one address', async () => {
+    const f = api(401, { error: { code: 'unauthorized' } });
+    expect((await pricingRoute.POST(req(null))).status).toBe(401);
+    expect(f).not.toHaveBeenCalled();
+    expect((await pricingRoute.POST(req(jwt('teacher')))).status).toBe(401);
+    api(500, {});
+    expect((await pricingRoute.POST(req('admin-token'))).status).toBe(502);
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('down'); }));
+    expect((await pricingRoute.POST(req('admin-token'))).status).toBe(502);
+    const ok = api(200);
+    resetBuckets();
+    for (let i = 0; i < 30; i++) await pricingRoute.POST(req('x', undefined, '1.2.3.4'));
+    revalidateTag.mockReset();
+    expect((await pricingRoute.POST(req('x', undefined, '1.2.3.4'))).status).toBe(429);
+    expect(ok).toHaveBeenCalledTimes(30);
     expect(revalidateTag).not.toHaveBeenCalled();
   });
 });

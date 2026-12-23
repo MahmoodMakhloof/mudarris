@@ -23,6 +23,8 @@ class BillingSummary extends FeedRow {
   BillingSummary.fromJson(this.raw)
     : id = raw['id'] as String,
       planCode = raw['planCode'] as String,
+      // A row kept on the device from before the server sent names has only the code.
+      planName = (raw['planName'] ?? raw['planCode']) as String,
       status = SubStatus.decode(raw['status']),
       trialEndsAt = _date(raw['trialEndsAt']),
       currentPeriodEnd = _date(raw['currentPeriodEnd']),
@@ -36,15 +38,16 @@ class BillingSummary extends FeedRow {
   @override
   final String id;
 
-  /// `basic` / `pro` / `center` (open set).
+  /// Any code the server made up: show [planName], never this.
   final String planCode;
+  final String planName;
   final SubStatus status;
   final DateTime? trialEndsAt;
   final DateTime? currentPeriodEnd;
   final bool cancelAtPeriodEnd;
   final DateTime? pastDueSince;
 
-  /// Null = unlimited (the Center plan).
+  /// Null = unlimited.
   final int? maxStudents;
   final int maxAssistants;
 

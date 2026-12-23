@@ -2,7 +2,7 @@ import { AuditService } from '../audit/audit.service';
 import { encryptToken } from '../billing/card-crypto';
 import { FakeGateway } from '../billing/fake.gateway';
 import type { LifecycleCandidate, LifecycleStore } from '../billing/lifecycle/lifecycle.store';
-import { MemBillingStore, MemSubRepo, usage, type MemCard } from '../billing/mem-billing.testkit';
+import { MemBillingStore, MemPlans, MemSubRepo, usage, type MemCard } from '../billing/mem-billing.testkit';
 import { PaymentSucceededHooks } from '../billing/payment-hooks';
 import type { OnboardingService } from '../billing/onboarding.service';
 import type { SubState } from '../billing/subscription-machine';
@@ -17,6 +17,7 @@ const T = 't1';
 const KEY = Buffer.alloc(32, 7);
 const at = (iso: string) => new Date(iso);
 // Trial created 2027-01-01 (Cairo), ends 2027-01-31 (30 Cairo days later).
+const TRIAL_START = at('2027-01-01T10:00:00Z');
 const TRIAL_END = at('2027-01-31T10:00:00Z');
 
 class MemLifecycleStore implements LifecycleStore {
@@ -32,7 +33,7 @@ class MemLifecycleStore implements LifecycleStore {
   }
 }
 
-const trial = (o: Partial<LifecycleCandidate> = {}): LifecycleCandidate => ({ tenantId: T, status: 'trial', subscriptionId: 'sub1', trialEndsAt: TRIAL_END, currentPeriodEnd: null, suspendedAt: null, hasPaid: false, ...o });
+const trial = (o: Partial<LifecycleCandidate> = {}): LifecycleCandidate => ({ tenantId: T, status: 'trial', subscriptionId: 'sub1', startedAt: TRIAL_START, planName: 'محترف', trialEndsAt: TRIAL_END, currentPeriodEnd: null, suspendedAt: null, hasPaid: false, ...o });
 
 function lifecycleSetup(o: { done?: number; emailFails?: string[]; gender?: 'male' | 'female' } = {}) {
   const billing = new MemBillingStore();
@@ -61,6 +62,16 @@ describe('nudgesFor (Cairo days)', () => {
     expect(kind('2027-01-26T10:00:00Z')).toEqual(['trial_d25']);
     expect(kind('2027-01-30T10:00:00Z')).toEqual(['trial_d29']);
     expect(kind('2027-01-15T10:00:00Z')).toEqual([]);
+  });
+  it('a 7-day trial: welcome on day 1, then its last days win over the day-7 checklist', () => {
+    // As sign-up stores it: ends at the Cairo midnight after the last day.
+    const week = trial({ trialEndsAt: at('2027-01-08T22:00:00Z') });
+    const days = Array.from({ length: 9 }, (_, d) => nudgesFor(week, new Date(TRIAL_START.getTime() + d * 86_400_000)).map((n) => n.kind).join());
+    expect(days).toEqual(['', 'trial_d1', '', 'trial_d25', '', '', '', 'trial_d29', '']);
+  });
+  it('the day counts from sign-up, so extending a trial does not repeat or delay the welcome', () => {
+    const longer = trial({ trialEndsAt: at('2027-03-01T22:00:00Z') });
+    expect(nudgesFor(longer, at('2027-01-02T10:00:00Z')).map((d) => d.kind)).toEqual(['trial_d1']);
   });
   it('follows the Cairo calendar day: 22:30 UTC on day 1 is already day 2 in Cairo', () => {
     expect(nudgesFor(trial(), at('2027-01-01T22:30:00Z')).map((d) => d.kind)).toEqual(['trial_d1']);
@@ -106,6 +117,8 @@ describe('LifecycleJob', () => {
     expect(s.sent).toHaveLength(1);
     expect(s.sent[0].to).toBe('owner@example.com');
     expect(s.sent[0].text).toContain('مستر أحمد');
+    // The days and the plan are the admin's (billing_settings), not fixed words.
+    expect(s.sent[0].text).toContain('29 يوم تجربة مجانية بحدود باقة «محترف»');
     const r2 = await s.job.runOnce(at('2027-01-02T20:00:00Z'));
     expect(r2.sent).toBe(0);
     expect(r2.skipped).toBe(1);
@@ -215,7 +228,7 @@ function bothJobs(state: Partial<SubState>) {
   const gw = new FakeGateway();
   const repo = new TenantRepo({ status: 'active', planCode: 'pro', interval: 'month', trialEndsAt: null, currentPeriodEnd: at('2027-01-10T10:00:00Z'), paymentMethod: 'card', ...state });
   let nowRef = new Date();
-  const subs = new SubscriptionService(repo, usage(10), () => nowRef);
+  const subs = new SubscriptionService(repo, usage(10), new MemPlans(), () => nowRef);
   const audit = { record: async () => undefined } as unknown as AuditService;
   const webhook = new WebhookService(gw, store, subs, audit, new PaymentSucceededHooks(), KEY, () => nowRef);
   const notifications = {
@@ -224,7 +237,7 @@ function bothJobs(state: Partial<SubState>) {
   } as unknown as NotificationService;
   const sent: EmailMessage[] = [];
   const email = { send: async (m: EmailMessage) => { sent.push(m); } };
-  const billingJob = new BillingJob(store, gw, repo, usage(10), subs, webhook, notifications, email, KEY);
+  const billingJob = new BillingJob(store, gw, repo, usage(10), subs, webhook, notifications, email, KEY, new MemPlans());
   const lstore = new MemLifecycleStore();
   const onboarding = { checklist: async () => [] } as unknown as OnboardingService;
   const lifecycle = new LifecycleJob(store, lstore, notifications, onboarding, email);
@@ -236,7 +249,7 @@ function bothJobs(state: Partial<SubState>) {
     await billingJob.runOnce(nowRef);
     const s = repo.rec.state;
     if (s.status === 'suspended' && !suspAt) suspAt = nowRef;
-    lstore.cands = [{ tenantId: T, status: s.status, subscriptionId: 'sub1', trialEndsAt: s.trialEndsAt, currentPeriodEnd: s.currentPeriodEnd, suspendedAt: s.status === 'suspended' ? suspAt : null, hasPaid: s.currentPeriodEnd !== null }];
+    lstore.cands = [{ tenantId: T, status: s.status, subscriptionId: 'sub1', startedAt: TRIAL_START, planName: 'محترف', trialEndsAt: s.trialEndsAt, currentPeriodEnd: s.currentPeriodEnd, suspendedAt: s.status === 'suspended' ? suspAt : null, hasPaid: s.currentPeriodEnd !== null }];
     return lifecycle.runOnce(nowRef);
   };
   return { gw, sent, tick, repo };

@@ -703,22 +703,36 @@ export type SubscriptionStatus = 'trial' | 'active' | 'past_due' | 'suspended' |
 type PaymentMethod = 'card' | 'wallet' | 'instapay' | 'cash' | 'bank_transfer';
 type Nullable<T> = ColumnType<T | null, T | null | undefined, T | null>;
 
+/** Managed from /admin/plans (0041). Read through PlanCatalog; written only by AdminPlansService. */
 export interface PlansTable {
-  code: 'basic' | 'pro' | 'center';
+  code: string;
   name_ar: string;
+  tagline: Generated<string>;
+  is_recommended: Generated<boolean>;
   price_month_egp: string;
   price_year_egp: string;
   max_students: number | null;
   max_assistants: number;
   features: JsonCol<Record<string, unknown>>;
+  /** False = hidden: not for sale, still renewed by whoever is on it. */
   is_active: Generated<boolean>;
+  /** Breaks ties between plans of one price. */
   sort: Generated<number>;
+}
+
+/** One row (0041): the free trial and whether the website shows prices. */
+export interface BillingSettingsTable {
+  id: Generated<boolean>;
+  trial_days: Generated<number>;
+  trial_plan_code: string;
+  prices_public: Generated<boolean>;
+  updated_at: Timestamp;
 }
 
 export interface SubscriptionsTable {
   id: Uuid;
   tenant_id: Uuid;
-  plan_code: 'basic' | 'pro' | 'center';
+  plan_code: string;
   interval: 'month' | 'year';
   price_egp: string;
   status: SubscriptionStatus;
@@ -754,7 +768,7 @@ export interface BillingPaymentsTable {
   tenant_id: Uuid;
   subscription_id: Uuid;
   kind: 'initial' | 'renewal' | 'upgrade';
-  plan_code: 'basic' | 'pro' | 'center';
+  plan_code: string;
   interval: 'month' | 'year';
   amount_egp: string;
   currency: Generated<string>;
@@ -810,7 +824,9 @@ export interface LifecycleEventsTable {
 
 export interface TenantBillingSummaryTable {
   tenant_id: Uuid;
-  plan_code: Nullable<'basic' | 'pro' | 'center'>;
+  plan_code: Nullable<string>;
+  /** Mirrors plans.name_ar (0041), so devices show the name the admin gave. */
+  plan_name: Nullable<string>;
   status: Generated<SubscriptionStatus>;
   trial_ends_at: NullableTimestamp;
   current_period_end: NullableTimestamp;
@@ -862,6 +878,7 @@ export interface DB {
   money_conflicts: MoneyConflictsTable;
   invoice_adjustments: InvoiceAdjustmentsTable;
   plans: PlansTable;
+  billing_settings: BillingSettingsTable;
   subscriptions: SubscriptionsTable;
   billing_cards: BillingCardsTable;
   billing_payments: BillingPaymentsTable;

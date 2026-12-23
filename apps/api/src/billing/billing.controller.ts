@@ -10,6 +10,7 @@ import { BILLING_STORE, type BillingStore } from './billing.store';
 import { SUBSCRIPTION_SERVICE_NOW } from './billing.tokens';
 import { OnboardingService } from './onboarding.service';
 import { requireOwner } from './owner';
+import { PLAN_CATALOG, type PlanCatalog } from './plan-catalog';
 import { PlanLimitsService } from './plan-limits.service';
 import { cairoDaysBetween, type SubState } from './subscription-machine';
 import { SubscriptionService, type Trx } from './subscription.service';
@@ -31,6 +32,7 @@ export class BillingController {
     private readonly subs: SubscriptionService,
     private readonly limits: PlanLimitsService,
     private readonly onboarding: OnboardingService,
+    @Inject(PLAN_CATALOG) private readonly catalog: PlanCatalog,
     @Inject(SUBSCRIPTION_SERVICE_NOW) private readonly now: () => Date,
   ) {}
 
@@ -40,10 +42,25 @@ export class BillingController {
     return this.store.tenant(req.user.tid, (trx) => this.view(trx, req.user));
   }
 
+  /**
+   * The plans on sale, cheapest first, for the app's plan sheet and the website's pricing page. `pricesPublic` is the
+   * admin's switch for the website; `trial.planName` is null when new trials are on a plan that is not on sale.
+   */
   @Public()
   @Get('plans')
-  async plans() {
-    return { plans: await this.store.anon((trx) => this.read.activePlans(trx)) };
+  plans() {
+    return this.store.anon(async (trx) => {
+      const settings = await this.catalog.settings(trx);
+      const onSale = (await this.catalog.all(trx)).filter((p) => p.visible);
+      return {
+        plans: onSale.map((p) => ({
+          code: p.code, nameAr: p.nameAr, tagline: p.tagline, recommended: p.recommended, priceMonthEgp: p.priceMonthEgp, priceYearEgp: p.priceYearEgp,
+          maxStudents: p.maxStudents, maxAssistants: p.maxAssistants,
+        })),
+        trial: { days: settings.trialDays, planName: onSale.find((p) => p.code === settings.trialPlanCode)?.nameAr ?? null },
+        pricesPublic: settings.pricesPublic,
+      };
+    });
   }
 
   @AuthenticatedOnly()
@@ -102,6 +119,7 @@ export class BillingController {
     const out: Record<string, unknown> = {
       status: s.status,
       planCode: s.planCode,
+      planName: lim.planName,
       interval: s.interval,
       trialEndsAt: s.trialEndsAt ? s.trialEndsAt.toISOString() : null,
       currentPeriodEnd: s.currentPeriodEnd ? s.currentPeriodEnd.toISOString() : null,

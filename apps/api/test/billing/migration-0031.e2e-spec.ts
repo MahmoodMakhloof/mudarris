@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import { PLANS } from '../../src/billing/plans';
+import { SEEDED_PLANS } from '../../src/billing/mem-billing.testkit';
 import { createTestDb, TestDb } from '../support/db';
 
 /** Written, owner-run (needs Postgres). */
@@ -36,20 +36,12 @@ describe('migration 0031 billing', () => {
     }
   };
 
-  it('seed rows match PLANS', async () => {
+  it('seeds the three plans the unit tests use (SEEDED_PLANS; tagline and recommended come from 0041)', async () => {
     const { rows } = await db.owner.query(
-      'select code, name_ar, price_month_egp, price_year_egp, max_students, max_assistants from plans order by sort',
+      `select code, name_ar as "nameAr", tagline, is_recommended as recommended, is_active as visible, price_month_egp as "priceMonthEgp",
+              price_year_egp as "priceYearEgp", max_students as "maxStudents", max_assistants as "maxAssistants" from plans order by sort`,
     );
-    expect(rows).toEqual(
-      (['basic', 'pro', 'center'] as const).map((code) => ({
-        code,
-        name_ar: PLANS[code].nameAr,
-        price_month_egp: PLANS[code].priceMonthEgp,
-        price_year_egp: PLANS[code].priceYearEgp,
-        max_students: PLANS[code].maxStudents,
-        max_assistants: PLANS[code].maxAssistants,
-      })),
-    );
+    expect(rows).toEqual(SEEDED_PLANS);
   });
 
   it('billing tables force RLS', async () => {

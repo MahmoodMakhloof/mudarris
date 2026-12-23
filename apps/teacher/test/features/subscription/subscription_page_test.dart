@@ -99,6 +99,80 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets(
+    'the sheet shows the plans as the admin set them: names, limits, the recommended one',
+    (tester) async {
+      billing.info = subscriptionJson(plan: 'basic');
+      billing.planList = [
+        planOf('basic', 'أساسي', '249.00', '2490.00', 150, 0),
+        planOf(
+          'p1a2b3c4d',
+          'أكاديمية',
+          '1999.50',
+          '19995.00',
+          null,
+          40,
+          recommended: true,
+        ),
+      ];
+      await pump(tester);
+      await openSheet(tester);
+      expect(find.text('لحد 150 طالب · من غير مساعدين'), findsOneWidget);
+      expect(find.text('طلاب من غير حد · 40 مساعد'), findsOneWidget);
+      expect(find.text('1,999.50 ج.م / شهر'), findsOneWidget);
+      expect(find.text('سنوي (شهرين هدية)'), findsOneWidget);
+      expect(find.text('الأنسب لأغلب المدرسين'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('pick:p1a2b3c4d')));
+      await tester.pumpAndSettle();
+      expect(billing.calls, ['checkout:p1a2b3c4d:month']);
+    },
+  );
+
+  test('the yearly gift is said only when it is the same for every plan', () {
+    String? gift(List<(String, String)> prices) => yearlyGiftAr([
+      for (final (month, year) in prices)
+        PlanChoice.fromInfo(planOf('p', 'باقة', month, year, null, 1)),
+    ]);
+    expect(gift([('199.00', '1990.00'), ('99.50', '995.00')]), 'شهرين هدية');
+    expect(gift([('100.00', '1100.00')]), 'شهر هدية');
+    expect(gift([('100.00', '800.00')]), '4 شهور هدية');
+    expect(gift([('100.00', '1000.00'), ('100.00', '900.00')]), isNull);
+    expect(gift([('100.00', '1150.00')]), isNull);
+    expect(gift([('100.00', '1200.00')]), isNull);
+    expect(gift(const []), isNull);
+  });
+
+  group('renewing the same plan', () {
+    final button = find.byKey(const Key('renewSamePlan'));
+
+    testWidgets('a plan off sale is renewed by whoever paid for it', (
+      tester,
+    ) async {
+      billing.info = subscriptionJson(status: 'past_due', plan: 'old');
+      await pump(tester);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(billing.calls, ['checkout:old:month']);
+    });
+
+    testWidgets('after a trial, only while the plan is on sale', (
+      tester,
+    ) async {
+      for (final (plan, shown) in [('pro', true), ('old', false)]) {
+        billing.info = subscriptionJson(
+          status: 'suspended',
+          plan: plan,
+          interval: null,
+          paid: false,
+        );
+        await tester.pumpWidget(const SizedBox());
+        await pump(tester);
+        expect(button, shown ? findsOneWidget : findsNothing, reason: plan);
+        expect(find.byKey(const Key('upgradeButton')), findsOneWidget);
+      }
+    });
+  });
+
   testWidgets('trial on pro: the Pro button is enabled and buys pro', (
     tester,
   ) async {

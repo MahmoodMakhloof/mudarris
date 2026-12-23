@@ -346,6 +346,7 @@ class FakeApi {
   Map<String, Object?> billing = {
     'status': 'trial',
     'planCode': 'pro',
+    'planName': 'محترف',
     'interval': 'month',
     'trialEndsAt': '2099-01-01T00:00:00.000Z',
     'currentPeriodEnd': null,
@@ -846,19 +847,23 @@ class FakeApi {
         return _json({
           'plans': [
             for (final (c, n, m, y, ms, ma) in const [
-              ('basic', 'الأساسية', '199.00', '1990.00', 120, 1),
-              ('pro', 'المحترف', '399.00', '3990.00', 400, 5),
-              ('center', 'السنتر', '699.00', '6990.00', null, 15),
+              ('basic', 'أساسي', '199.00', '1990.00', 120, 1),
+              ('pro', 'محترف', '399.00', '3990.00', 400, 5),
+              ('center', 'سنتر', '699.00', '6990.00', null, 15),
             ])
               {
                 'code': c,
                 'nameAr': n,
+                'tagline': '',
+                'recommended': c == 'pro',
                 'priceMonthEgp': m,
                 'priceYearEgp': y,
                 'maxStudents': ms,
                 'maxAssistants': ma,
               },
           ],
+          'trial': {'days': 30, 'planName': 'محترف'},
+          'pricesPublic': false,
         });
       case ('GET', ['billing', 'payments']):
         _ownerOnly(_auth(req));

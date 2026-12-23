@@ -7,7 +7,7 @@ import { ENV, type Env } from '../config/env.module';
 import { KYSELY } from '../db/kysely';
 import type { DB } from '../db/schema';
 import { newFamilyCode, newReferralCode } from '../billing/referral-code';
-import { PLANS } from '../billing/plans';
+import { PLAN_CATALOG, type PlanCatalog } from '../billing/plan-catalog';
 import { KyselyReferralRepo } from '../billing/referral.repo';
 import { recordAttribution, resolveRef, type ResolvedRef } from '../billing/referral.service';
 import { trialEndsAtFor } from '../billing/subscription-machine';
@@ -48,6 +48,7 @@ export class AuthService {
     private readonly audit: AuditService,
     @Inject(ENV) private readonly env: Env,
     @Inject(TURNSTILE_VERIFIER) private readonly turnstile: TurnstileVerifier,
+    @Inject(PLAN_CATALOG) private readonly plans: PlanCatalog,
   ) {
     // Not injected: BillingModule -> SyncModule -> AuthModule would make a module cycle. The repo is stateless over `db`.
     this.referralRepo = new KyselyReferralRepo(db);
@@ -129,14 +130,16 @@ export class AuthService {
           .insertInto('memberships')
           .values({ id: newId(), tenant_id: tenantId, user_id: userId, role: 'owner', permissions: [...ALL_PERMISSIONS] })
           .execute();
-        // 30-day Pro trial, no card. tenants.status already defaults to 'trial'.
-        const trialEndsAt = trialEndsAtFor(new Date());
+        // The free trial the admin set (billing_settings), no card. tenants.status already defaults to 'trial'.
+        const settings = await this.plans.settings(trx);
+        const trialPlan = await this.plans.get(trx, settings.trialPlanCode);
+        const trialEndsAt = trialEndsAtFor(new Date(), settings.trialDays);
         await trx
           .insertInto('subscriptions')
           .values({
             id: newId(),
             tenant_id: tenantId,
-            plan_code: 'pro',
+            plan_code: trialPlan.code,
             interval: 'month',
             price_egp: '0.00',
             status: 'trial',
@@ -157,11 +160,12 @@ export class AuthService {
           .insertInto('tenant_billing_summary')
           .values({
             tenant_id: tenantId,
-            plan_code: 'pro',
+            plan_code: trialPlan.code,
+            plan_name: trialPlan.nameAr,
             status: 'trial',
             trial_ends_at: trialEndsAt,
-            max_students: PLANS.pro.maxStudents,
-            max_assistants: PLANS.pro.maxAssistants,
+            max_students: trialPlan.maxStudents,
+            max_assistants: trialPlan.maxAssistants,
           })
           .execute();
         const t = await this.tokens.issueTokens(userId, tenantId, null, undefined, trx);
