@@ -71,7 +71,9 @@ class MoneyBlock extends StatelessWidget {
         tone: tone,
       ),
       value: AmountText(inv.remaining, size: AmountSize.hero),
-      note: '$moneyPayBy: ${fullDate(inv.payBy)}',
+      note: inv.remaining.piastres > 0
+          ? '$moneyPayBy: ${fullDate(inv.payBy)}'
+          : null,
       onTap: open,
       below: OnPaperStrip(children: [Expanded(child: InvoiceBar(inv))]),
     );

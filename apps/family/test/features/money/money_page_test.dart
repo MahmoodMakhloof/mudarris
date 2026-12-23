@@ -187,7 +187,8 @@ void main() {
     expect(find.text('100 ج.م'), findsWidgets); // paid
     expect(find.text('300 ج.م'), findsWidgets); // net
     expect(find.text('200 ج.م'), findsOneWidget); // remaining
-    expect(find.textContaining('5 يناير 2027'), findsWidgets); // payBy
+    // The last day to pay, on the month that still has something to pay.
+    expect(find.textContaining('5 يناير 2027'), findsOneWidget);
     expect(find.text(methodInstapay), findsOneWidget);
     expect(find.text(paymentKindPayment), findsOneWidget);
   });

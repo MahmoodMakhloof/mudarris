@@ -173,7 +173,8 @@ class MdProgressBar extends StatelessWidget {
 typedef MdColumn = ({String label, double fraction, String? value});
 
 /// A small column chart. The last column is the solid [color]; earlier ones are
-/// its tint, so the eye lands on the latest result.
+/// its tint, so the eye lands on the latest result. A name takes two lines: cut
+/// at one, «امتحان الشهر» and «امتحان الباب الأول» read the same.
 class MdColumnChart extends StatelessWidget {
   const MdColumnChart({
     super.key,
@@ -196,62 +197,89 @@ class MdColumnChart extends StatelessWidget {
       label: semanticsLabel,
       image: true,
       excludeSemantics: semanticsLabel != null,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          for (final (i, col) in columns.indexed)
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsetsDirectional.symmetric(horizontal: 4),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (col.value != null)
-                      Text(
-                        col.value!,
-                        maxLines: 1,
-                        style: MdType.caption.copyWith(
-                          color: i == columns.length - 1
-                              ? c.ink(color)
-                              : c.textMuted,
-                          fontWeight: i == columns.length - 1
-                              ? FontWeight.w800
-                              : FontWeight.w400,
-                        ),
-                      ),
-                    const SizedBox(height: 3),
-                    TweenAnimationBuilder<double>(
-                      tween: Tween(
-                        begin: 0,
-                        end: col.fraction.clamp(0.02, 1).toDouble(),
-                      ),
-                      duration: mdDuration(
-                        context,
-                        Duration(milliseconds: 420 + 60 * i),
-                      ),
-                      curve: MdMotion.easing,
-                      builder: (context, t, _) => Container(
-                        height: height * t,
-                        decoration: BoxDecoration(
-                          color: i == columns.length - 1 ? color : soft,
-                          borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(6),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (final (i, col) in columns.indexed)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.symmetric(
+                      horizontal: 4,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (col.value != null)
+                          Text(
+                            col.value!,
+                            maxLines: 1,
+                            style: MdType.caption.copyWith(
+                              color: i == columns.length - 1
+                                  ? c.ink(color)
+                                  : c.textMuted,
+                              fontWeight: i == columns.length - 1
+                                  ? FontWeight.w800
+                                  : FontWeight.w400,
+                            ),
+                          ),
+                        const SizedBox(height: 3),
+                        TweenAnimationBuilder<double>(
+                          tween: Tween(
+                            begin: 0,
+                            end: col.fraction.clamp(0.02, 1).toDouble(),
+                          ),
+                          duration: mdDuration(
+                            context,
+                            Duration(milliseconds: 420 + 60 * i),
+                          ),
+                          curve: MdMotion.easing,
+                          builder: (context, t, _) => Container(
+                            height: height * t,
+                            decoration: BoxDecoration(
+                              color: i == columns.length - 1 ? color : soft,
+                              borderRadius: const BorderRadius.vertical(
+                                top: Radius.circular(6),
+                              ),
+                            ),
                           ),
                         ),
+                        Container(height: 1, color: c.hairline),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.12,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final col in columns)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.symmetric(
+                        horizontal: 2,
+                      ),
+                      child: Text(
+                        col.label,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: MdType.label.copyWith(
+                          color: c.textMuted,
+                          height: 1.2,
+                        ),
                       ),
                     ),
-                    Container(height: 1, color: c.hairline),
-                    const SizedBox(height: 5),
-                    Text(
-                      col.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: MdType.label.copyWith(color: c.textMuted),
-                    ),
-                  ],
-                ),
-              ),
+                  ),
+              ],
             ),
+          ),
         ],
       ),
     );

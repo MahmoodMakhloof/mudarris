@@ -107,8 +107,11 @@ class InvoiceTile extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: MdSpace.s1),
-            Text('$moneyPayBy: ${fullDate(i.payBy)}', style: muted),
+            // Nothing left to pay: no last day to pay it either.
+            if (i.remaining.piastres > 0) ...[
+              const SizedBox(height: MdSpace.s1),
+              Text('$moneyPayBy: ${fullDate(i.payBy)}', style: muted),
+            ],
           ],
         ],
       ),

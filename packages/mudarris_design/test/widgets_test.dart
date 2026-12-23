@@ -748,4 +748,37 @@ void main() {
       expect(field.decoration!.prefixIcon, isNull);
     });
   });
+
+  group('MdColumnChart', () {
+    testWidgets('a long name takes two lines and the bars share a base line', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _wrap(
+          SizedBox(
+            width: 200,
+            child: MdColumnChart(
+              color: MdAccent.violet.color,
+              columns: const [
+                (label: 'مراجعة', fraction: 0.5, value: '50'),
+                (label: 'امتحان الشهر', fraction: 1, value: '100'),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final short = tester.getRect(find.text('مراجعة'));
+      final long = tester.getRect(find.text('امتحان الشهر'));
+      expect(long.height, short.height * 2);
+      expect(long.top, short.top);
+
+      final bars = find.byType(TweenAnimationBuilder<double>);
+      final half = tester.getRect(bars.at(0));
+      final full = tester.getRect(bars.at(1));
+      expect(half.bottom, full.bottom);
+      expect(full.height, 120);
+      expect(half.height, 60);
+    });
+  });
 }

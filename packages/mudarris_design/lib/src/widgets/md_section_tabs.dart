@@ -73,18 +73,22 @@ class MdSectionTabs extends StatelessWidget {
                                       : c.section(t.section).$1,
                                 ),
                                 const SizedBox(height: 3),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 3,
-                                  ),
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      t.label,
-                                      maxLines: 1,
-                                      style: MdType.label.copyWith(
-                                        color: i == now ? on : c.text,
-                                        fontWeight: FontWeight.w700,
+                                // As on the bottom navigation: large text grows the names a little and all alike.
+                                MediaQuery.withClampedTextScaling(
+                                  maxScaleFactor: 1.12,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 3,
+                                    ),
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        t.label,
+                                        maxLines: 1,
+                                        style: MdType.label.copyWith(
+                                          color: i == now ? on : c.text,
+                                          fontWeight: FontWeight.w700,
+                                        ),
                                       ),
                                     ),
                                   ),
