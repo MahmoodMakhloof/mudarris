@@ -441,7 +441,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(
         find.descendant(
-          of: find.byType(TabBar),
+          of: find.byType(MdSectionTabs),
           matching: find.text('الحسابات'),
         ),
       );

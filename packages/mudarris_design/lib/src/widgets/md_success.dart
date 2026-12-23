@@ -7,9 +7,13 @@ import '../motion.dart';
 
 /// A tick that draws itself in a green circle: the thing was done.
 class MdSuccessCheck extends StatelessWidget {
-  const MdSuccessCheck({super.key, this.size = 72});
+  const MdSuccessCheck({super.key, this.size = 72, this.onDone});
 
   final double size;
+
+  /// Called when the tick is drawn and has been seen for a moment. Not called
+  /// when motion is reduced: nothing is drawn over time then.
+  final VoidCallback? onDone;
 
   @override
   Widget build(BuildContext context) {
@@ -17,10 +21,15 @@ class MdSuccessCheck extends StatelessWidget {
     return ExcludeSemantics(
       child: TweenAnimationBuilder<double>(
         tween: Tween(begin: mdReduceMotion(context) ? 1 : 0, end: 1),
-        duration: mdDuration(context, const Duration(milliseconds: 620)),
+        duration: mdDuration(context, const Duration(milliseconds: 1000)),
+        onEnd: onDone,
         builder: (context, t, _) => CustomPaint(
           size: Size.square(size),
-          painter: _CheckPainter(t, c.primary, c.onPrimary),
+          painter: _CheckPainter(
+            (t / 0.62).clamp(0, 1).toDouble(),
+            c.primary,
+            c.onPrimary,
+          ),
         ),
       ),
     );

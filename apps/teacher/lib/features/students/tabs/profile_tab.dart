@@ -11,6 +11,8 @@ import '../student_tabs.dart';
 /// The student's own data, card code and siblings.
 final StudentTab profileTab = StudentTab(
   id: 'profile',
+  icon: Icons.person_outline_rounded,
+  section: MdSection.info,
   title: 'البيانات',
   permission: kViewStudents,
   builder: (context, ctx) => ProfileTab(ctx: ctx),

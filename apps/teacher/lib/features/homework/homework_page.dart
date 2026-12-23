@@ -121,7 +121,11 @@ class _HomeworkPageState
                 key: const Key('missingBanner'),
                 child: Row(
                   children: [
-                    Icon(Icons.pending_actions_outlined, color: c.warn),
+                    const MdIconTile(
+                      Icons.pending_actions_outlined,
+                      section: MdSection.homework,
+                      size: 40,
+                    ),
                     const SizedBox(width: MdSpace.s3),
                     Expanded(
                       child: Text(
@@ -223,13 +227,11 @@ class _StudentRow extends StatelessWidget {
                       in kHomeworkStatuses.skip(i).take(2).indexed) ...[
                     if (n > 0) const SizedBox(width: MdSpace.s2),
                     Expanded(
-                      child: MdButton(
+                      child: _MarkButton(
                         key: Key('mark:${student.id}:${s.wire}'),
-                        label: homeworkLabelAr(s),
-                        kind: current == s
-                            ? MdButtonKind.primary
-                            : MdButtonKind.ghost,
-                        onPressed: busy ? null : () => onTap(s),
+                        status: s,
+                        selected: current == s,
+                        onTap: busy ? null : () => onTap(s),
                       ),
                     ),
                   ],
@@ -238,6 +240,53 @@ class _StudentRow extends StatelessWidget {
             ],
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// One mark: outlined until chosen, then solid in the colour of its state.
+class _MarkButton extends StatelessWidget {
+  const _MarkButton({
+    super.key,
+    required this.status,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final HomeworkStatus status;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MdColors.of(context);
+    final (fill, on) = homeworkFill(c, status);
+    final radius = BorderRadius.circular(10);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        borderRadius: radius,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: mdDuration(context, const Duration(milliseconds: 220)),
+          height: 42,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? fill : c.surface,
+            borderRadius: radius,
+            border: Border.all(color: selected ? fill : c.outline),
+          ),
+          child: Text(
+            homeworkLabelAr(status),
+            maxLines: 1,
+            style: MdType.bodyS.copyWith(
+              color: selected ? on : c.text,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
       ),
     );
   }

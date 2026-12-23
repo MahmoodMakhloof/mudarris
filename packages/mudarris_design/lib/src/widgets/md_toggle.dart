@@ -40,7 +40,7 @@ class MdToggle extends StatelessWidget {
   /// Null disables the whole track without dimming the chosen state.
   final ValueChanged<int>? onTap;
 
-  static const _cell = Size(44, 40);
+  static const _cell = Size(41, 40);
   static const _pad = 3.0;
 
   @override

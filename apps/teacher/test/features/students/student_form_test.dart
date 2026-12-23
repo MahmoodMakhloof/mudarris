@@ -164,7 +164,7 @@ void main() {
         expect(find.text('منى'), findsOneWidget);
         expect(find.text('قيد المزامنة'), findsOneWidget);
         expect(find.byKey(const Key('addStudent')), findsOneWidget);
-        await tester.enterText(field('search'), 'احمد');
+        await tester.enterText(find.byKey(const Key('search')), 'احمد');
         await tester.pumpAndSettle();
         expect(find.text('أحمد علي'), findsOneWidget);
         expect(find.text('منى'), findsNothing);
@@ -264,10 +264,10 @@ void main() {
       await tester.pumpWidget(page('assistant', ['view_students']));
       await tester.pumpAndSettle();
       expect(find.text('كود البطاقة'), findsOneWidget);
-      expect(find.text('كود العائلة'), findsNothing);
+      expect(find.text('العائلة'), findsNothing);
       await tester.pumpWidget(page('owner', const []));
       await tester.pumpAndSettle();
-      expect(find.text('كود العائلة'), findsOneWidget);
+      expect(find.text('العائلة'), findsOneWidget);
     });
 
     testWidgets('a tab with an unknown permission never shows', (tester) async {

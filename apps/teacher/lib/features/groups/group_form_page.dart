@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
+import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/permission_gate.dart';
 import '../../core/egypt_defaults.dart';
@@ -39,6 +40,7 @@ class GroupFormPage extends StatefulWidget {
 class _GroupFormPageState extends State<GroupFormPage> {
   GroupRow? _group;
   List<String> _subjects = const [];
+  String? _newColor;
   bool _ready = false;
   bool _missing = false;
 
@@ -62,6 +64,14 @@ class _GroupFormPageState extends State<GroupFormPage> {
       } on Object {
         if (mounted) setState(() => _missing = true);
         return;
+      }
+    }
+    if (id == null) {
+      try {
+        final all = await widget.groups.watchAll().first;
+        _newColor = nextGroupColor([for (final e in all) e.group]);
+      } on Object {
+        _newColor = kGroupPalette.first;
       }
     }
     final p = widget.profile;
@@ -91,6 +101,7 @@ class _GroupFormPageState extends State<GroupFormPage> {
                 groups: widget.groups,
                 group: _group,
                 subjects: _subjects,
+                newColor: _newColor,
                 planPreflight: widget.planPreflight,
               ),
       ),
@@ -103,10 +114,14 @@ class _GroupForm extends StatefulWidget {
     required this.groups,
     required this.group,
     required this.subjects,
+    this.newColor,
     this.planPreflight,
   });
 
   final GroupsAccess groups;
+
+  /// The colour a new group starts with.
+  final String? newColor;
   final GroupRow? group;
   final List<String> subjects;
   final Future<PlanLimitInfo?> Function()? planPreflight;
@@ -140,7 +155,9 @@ class _GroupFormState extends State<_GroupForm> {
       ? 'per_session'
       : 'monthly';
   late bool _online = widget.group?.isOnline ?? false;
-  late String? _color = widget.group?.color;
+  late String? _color = widget.group == null
+      ? widget.newColor
+      : widget.group!.color;
   late List<ScheduleItem> _schedule = List.of(widget.group?.schedule ?? []);
   String _day = kScheduleDays.first;
 
@@ -491,17 +508,16 @@ class _GroupFormState extends State<_GroupForm> {
               spacing: MdSpace.s2,
               runSpacing: MdSpace.s2,
               children: [
-                _Swatch(
-                  keyValue: 'none',
-                  color: null,
-                  selected: _color == null,
-                  onTap: () => setState(() => _color = null),
-                ),
                 for (final hex in kGroupPalette)
                   _Swatch(
                     keyValue: hex,
                     color: hexToColor(hex),
-                    selected: _color == hex,
+                    selected:
+                        hex == _color ||
+                        hex ==
+                            colorToHex(
+                              groupAccent(_color, widget.group?.id ?? '').color,
+                            ),
                     onTap: () => setState(() => _color = hex),
                   ),
               ],
@@ -627,32 +643,28 @@ class _Swatch extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final c = MdColors.of(context);
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: color == null ? 'بدون لون' : 'لون $keyValue',
-      child: InkResponse(
-        key: Key('color:$keyValue'),
-        onTap: onTap,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: color ?? c.surface,
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: selected ? c.focus : c.hairline,
-              width: selected ? 3 : 1,
-            ),
-          ),
-          child: SizedBox.square(
-            dimension: 36,
-            child: color == null
-                ? Icon(Icons.block, size: 18, color: c.textMuted)
-                : null,
-          ),
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    selected: selected,
+    label: 'لون $keyValue',
+    child: InkResponse(
+      key: Key('color:$keyValue'),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: mdDuration(context, MdMotion.base),
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(selected ? 22 : 13),
+        ),
+        child: AnimatedScale(
+          scale: selected ? 1 : 0,
+          duration: mdDuration(context, MdMotion.base),
+          curve: Curves.easeOutBack,
+          child: const Icon(Icons.check_rounded, color: MdPalette.paper),
         ),
       ),
-    );
-  }
+    ),
+  );
 }

@@ -14,6 +14,7 @@ export 'src/widgets/md_card.dart';
 export 'src/widgets/md_chip.dart';
 export 'src/widgets/md_dialog.dart';
 export 'src/widgets/md_empty_state.dart';
+export 'src/widgets/md_grow.dart';
 export 'src/widgets/md_header.dart';
 export 'src/widgets/md_list_group.dart';
 export 'src/widgets/md_list_row.dart';

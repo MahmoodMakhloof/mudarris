@@ -407,7 +407,7 @@ class _CreateInvoiceDialogState extends State<CreateInvoiceDialog> {
               onPressed: _busy
                   ? null
                   : () => setState(() => _month = shiftMonth(_month, -1)),
-              icon: const Icon(Icons.chevron_right),
+              icon: const Icon(Icons.chevron_left_rounded),
             ),
             Expanded(
               child: Text(
@@ -423,7 +423,7 @@ class _CreateInvoiceDialogState extends State<CreateInvoiceDialog> {
               onPressed: _busy
                   ? null
                   : () => setState(() => _month = shiftMonth(_month, 1)),
-              icon: const Icon(Icons.chevron_left),
+              icon: const Icon(Icons.chevron_right_rounded),
             ),
           ],
         ),

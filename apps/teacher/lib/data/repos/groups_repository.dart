@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/painting.dart';
 import 'package:mudarris_api/mudarris_api.dart';
-import 'package:mudarris_design/mudarris_design.dart';
+import 'package:mudarris_kit/mudarris_kit.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../../core/egypt_defaults.dart';
@@ -41,10 +41,24 @@ Color? hexToColor(String? hex) {
   return Color(int.parse(hex.substring(1), radix: 16) | _opaque);
 }
 
-/// The group colour palette: the design accents as `#RRGGBB`.
+/// The group colour palette: every accent but green, which means a state.
 final List<String> kGroupPalette = [
-  for (final a in MdAccent.values) colorToHex(a.color),
+  for (final a in groupAccents) colorToHex(a.color),
 ];
+
+/// The first palette colour no group in [used] has, so a new group stands
+/// apart without the teacher choosing.
+String nextGroupColor(Iterable<GroupRow> used) {
+  final taken = {
+    for (final g in used)
+      if (g.status == GroupStatus.active)
+        colorToHex(groupAccent(g.color, g.id).color),
+  };
+  return kGroupPalette.firstWhere(
+    (h) => !taken.contains(h),
+    orElse: () => kGroupPalette[used.length % kGroupPalette.length],
+  );
+}
 
 /// What `group.create` carries (the contract fields); optional ones are left out
 /// of the payload when null.
@@ -201,14 +215,22 @@ class GroupsRepository implements GroupsAccess {
         'isOnline' => _bool(e.value),
         'color' => _color(e.value),
         'sortOrder' => _sortOrder(e.value),
-        _ => throw ArgumentError.value(e.key, 'fields', 'not a group.patch field'),
+        _ => throw ArgumentError.value(
+          e.key,
+          'fields',
+          'not a group.patch field',
+        ),
       };
     }
     if (clean.containsKey('stage') || clean.containsKey('gradeYear')) {
       final cur = (await _read()).where((g) => g.group.id == id);
-      final stage = clean['stage'] ?? (cur.isEmpty ? null : cur.first.group.stage.wire);
-      final grade = clean['gradeYear'] ?? (cur.isEmpty ? null : cur.first.group.gradeYear);
-      if (stage != null && grade != null) _gradeYear(grade as String, stage as String);
+      final stage =
+          clean['stage'] ?? (cur.isEmpty ? null : cur.first.group.stage.wire);
+      final grade =
+          clean['gradeYear'] ??
+          (cur.isEmpty ? null : cur.first.group.gradeYear);
+      if (stage != null && grade != null)
+        _gradeYear(grade as String, stage as String);
     }
     await _outbox.enqueue('group.patch', {'id': id, 'fields': clean});
     _ticks.add(null);

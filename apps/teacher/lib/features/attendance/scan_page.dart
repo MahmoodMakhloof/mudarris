@@ -9,6 +9,7 @@ import '../../data/repos/attendance_repository.dart';
 import 'attendance_labels.dart';
 import 'attendance_routes.dart';
 import 'qr_scanner.dart';
+import 'scan_frame.dart';
 
 /// Attendance at the door: each student card scanned marks today (in the
 /// tenant's timezone) present, or late in late mode. Needs `mark_attendance`
@@ -48,6 +49,7 @@ class _ScanPageState extends State<ScanPage> {
   AttendanceStatus _mode = AttendanceStatus.present;
   _Outcome? _outcome;
   bool _busy = false;
+  int _count = 0;
   String? _lastCode;
   DateTime _lastAt = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -102,7 +104,11 @@ class _ScanPageState extends State<ScanPage> {
     } finally {
       _busy = false;
     }
-    if (mounted) setState(() => _outcome = out);
+    if (!mounted) return;
+    setState(() {
+      _outcome = out;
+      _count++;
+    });
   }
 
   @override
@@ -125,9 +131,10 @@ class _ScanPageState extends State<ScanPage> {
       body: ListView(
         padding: const EdgeInsetsDirectional.all(MdSpace.s4),
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(MdRadius.lg),
-            child: SizedBox(height: 280, child: scanner.preview(context)),
+          ScanFrame(
+            pulse: _count,
+            ok: out == null ? null : out.error == null,
+            child: scanner.preview(context),
           ),
           const SizedBox(height: MdSpace.s3),
           Row(
@@ -142,8 +149,9 @@ class _ScanPageState extends State<ScanPage> {
                     child: MdButton(
                       key: Key('mode:${s.wire}'),
                       label: statusLabelAr(s),
+                      icon: statusIcon(s),
                       kind: _mode == s
-                          ? MdButtonKind.primary
+                          ? MdButtonKind.secondary
                           : MdButtonKind.ghost,
                       onPressed: () => setState(() => _mode = s),
                     ),
@@ -158,7 +166,7 @@ class _ScanPageState extends State<ScanPage> {
               child: out.error == null
                   ? Row(
                       children: [
-                        Icon(Icons.check_circle_outline, color: c.ok),
+                        MdAvatar(name: out.name!, color: c.ok),
                         const SizedBox(width: MdSpace.s3),
                         Expanded(
                           child: Text(

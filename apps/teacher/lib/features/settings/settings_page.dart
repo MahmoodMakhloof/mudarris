@@ -26,17 +26,18 @@ class SettingsPage extends StatelessWidget {
 
   final void Function(String route) onOpen;
 
-  Widget _row(String title, String sub, IconData icon, String route) => Padding(
-    padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
-    child: Builder(
-      builder: (context) => MdListRow(
-        title: title,
-        subtitle: sub,
-        leading: Icon(icon, color: MdColors.of(context).textMuted),
-        trailing: const Icon(Icons.chevron_left),
-        onTap: () => onOpen(route),
-      ),
-    ),
+  Widget _row(
+    String title,
+    String sub,
+    IconData icon,
+    String route, [
+    MdSection section = MdSection.info,
+  ]) => MdListRow(
+    title: title,
+    subtitle: sub,
+    leading: MdIconTile(icon, section: section, size: 40),
+    trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+    onTap: () => onOpen(route),
   );
 
   @override
@@ -47,8 +48,7 @@ class SettingsPage extends StatelessWidget {
       children: [
         PermissionGate(
           perm: kManageSettings,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: MdListGroup(
             children: [
               _row(
                 'بيانات الحساب',
@@ -67,18 +67,21 @@ class SettingsPage extends StatelessWidget {
                 'يوم الفاتورة وخصم الإخوة',
                 Icons.receipt_long_outlined,
                 '/more/settings/billing',
+                MdSection.money,
               ),
               _row(
                 'تقويم الحساب',
                 'شهور كاملة أو نصف أو إجازة',
                 Icons.calendar_month_outlined,
                 '/more/settings/calendar',
+                MdSection.money,
               ),
               _row(
                 'أسباب الإعفاء',
                 'أسباب الإعفاء من المصاريف',
                 Icons.volunteer_activism_outlined,
                 '/more/settings/exemptions',
+                MdSection.money,
               ),
               _row(
                 'الإشعارات',
@@ -91,23 +94,23 @@ class SettingsPage extends StatelessWidget {
                 'صفحتك العامة وحساباتك',
                 Icons.link,
                 '/more/settings/links',
+                MdSection.message,
               ),
               _row(
                 'سر شبكة الامتحانات',
                 'للامتحانات على الشبكة المحلية',
                 Icons.wifi_lock_outlined,
                 '/more/settings/lan',
+                MdSection.exam,
               ),
               _row(
                 'الاشتراك',
                 'الباقة والاستخدام والدفع',
                 Icons.workspace_premium_outlined,
                 kSubscriptionRoute,
+                MdSection.money,
               ),
-              Padding(
-                padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
-                child: StaffSettingsEntry(onOpen: onOpen),
-              ),
+              StaffSettingsEntry(onOpen: onOpen),
             ],
           ),
         ),

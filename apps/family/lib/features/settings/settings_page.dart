@@ -27,7 +27,7 @@ class SettingsPage extends StatelessWidget {
           : Text(subtitle, style: MdType.bodyS.copyWith(color: c.textMuted)),
       trailing: onTap == null
           ? null
-          : Icon(Icons.chevron_left, color: c.textMuted),
+          : Icon(Icons.chevron_right_rounded, color: c.textMuted),
       onTap: onTap,
     );
     return Scaffold(

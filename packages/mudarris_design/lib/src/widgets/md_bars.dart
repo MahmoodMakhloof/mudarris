@@ -25,75 +25,101 @@ class MdStackedBar extends StatelessWidget {
   /// What the bar shows, in words. Colour alone never carries it.
   final String? semanticsLabel;
 
-  static const _gap = 3.0;
-
   @override
   Widget build(BuildContext context) {
-    final total = segments.fold<num>(0, (s, e) => s + math.max(0, e.value));
-    final track = MdColors.of(context).surfaceSunken;
+    final values = [
+      for (final e in segments) math.max(0, e.value).toDouble(),
+    ];
+    final total = values.fold<double>(0, (s, v) => s + v);
     return Semantics(
       label: semanticsLabel,
       image: semanticsLabel != null,
-      child: SizedBox(
-        height: height,
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final shown = segments.where((e) => e.value > 0).length;
-            final room = box.maxWidth - _gap * math.max(0, shown - 1);
-            if (total <= 0 || room <= 0) {
-              return DecoratedBox(
-                decoration: BoxDecoration(
-                  color: track,
-                  borderRadius: BorderRadius.circular(height / 2),
-                ),
-              );
-            }
-            var seen = 0;
-            return Row(
-              children: [
-                for (final e in segments)
-                  _Grow(
-                    width: e.value <= 0 ? 0 : room * e.value / total,
-                    color: e.color,
-                    radius: height / 2,
-                    gap: e.value > 0 && ++seen < shown ? _gap : 0,
-                  ),
-              ],
-            );
-          },
+      child: TweenAnimationBuilder<List<double>>(
+        tween: _ListTween(
+          end: [for (final v in values) total == 0 ? 0.0 : v / total],
+        ),
+        duration: mdDuration(context, const Duration(milliseconds: 800)),
+        curve: MdMotion.easing,
+        builder: (context, shares, _) => CustomPaint(
+          size: Size(double.infinity, height),
+          painter: _StackPainter(
+            shares: shares,
+            colors: [for (final e in segments) e.color],
+            track: MdColors.of(context).surfaceSunken,
+            rtl: Directionality.of(context) == TextDirection.rtl,
+          ),
         ),
       ),
     );
   }
 }
 
-class _Grow extends StatelessWidget {
-  const _Grow({
-    required this.width,
-    required this.color,
-    required this.radius,
-    required this.gap,
-  });
-
-  final double width;
-  final Color color;
-  final double radius;
-  final double gap;
+/// Moves every share at once, so the parts always fill the bar exactly.
+class _ListTween extends Tween<List<double>> {
+  _ListTween({required List<double> super.end});
 
   @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(end: width),
-    duration: mdDuration(context, const Duration(milliseconds: 800)),
-    curve: MdMotion.easing,
-    builder: (context, w, _) => Container(
-      width: w,
-      margin: EdgeInsetsDirectional.only(end: gap),
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(radius),
-      ),
-    ),
-  );
+  List<double> lerp(double t) {
+    final a = begin ?? end!, b = end!;
+    return [
+      for (var i = 0; i < b.length; i++)
+        (i < a.length ? a[i] : 0) * (1 - t) + b[i] * t,
+    ];
+  }
+}
+
+class _StackPainter extends CustomPainter {
+  const _StackPainter({
+    required this.shares,
+    required this.colors,
+    required this.track,
+    required this.rtl,
+  });
+
+  final List<double> shares;
+  final List<Color> colors;
+  final Color track;
+  final bool rtl;
+
+  static const _gap = 3.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = Radius.circular(size.height / 2);
+    // A gap opens and closes with the part after it.
+    var first = true;
+    final gaps = <double>[];
+    for (final s in shares) {
+      gaps.add(s <= 0 || first ? 0 : _gap * math.min(1, s * 30));
+      if (s > 0) first = false;
+    }
+    if (first) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(Offset.zero & size, r),
+        Paint()..color = track,
+      );
+      return;
+    }
+    final room = size.width - gaps.fold<double>(0, (s, g) => s + g);
+    var x = 0.0;
+    for (var i = 0; i < shares.length; i++) {
+      x += gaps[i];
+      final w = room * shares[i];
+      if (w > 0) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(rtl ? size.width - x - w : x, 0, w, size.height),
+            r,
+          ),
+          Paint()..color = colors[i],
+        );
+      }
+      x += w;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_StackPainter old) => true;
 }
 
 /// A thin 0..1 bar that fills from the start edge.

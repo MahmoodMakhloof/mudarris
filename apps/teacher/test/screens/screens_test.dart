@@ -209,4 +209,41 @@ void main() {
       await _show(tester, const AuthSignedOut(), location, name);
     });
   }
+
+  // One frame in the middle of the moves that carry meaning, so a broken one shows up.
+  testWidgets('motion: mark all, collect a payment', (tester) async {
+    usePhone(tester);
+    final auth = FakeAuthCubit(readyAs('owner'));
+    final router = buildRouter(auth: auth);
+    await tester.pumpWidget(TeacherApp(router: router, auth: auth, sync: _sync()));
+    await tester.pumpAndSettle();
+    router.go('/more/attendance');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('markAllPresent')));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+    await saveScreen(tester, '40-all-present-mid');
+    await tester.pumpAndSettle();
+    await saveScreen(tester, '41-all-present');
+    expect(tester.takeException(), isNull);
+    router.go('/students/${_id(101)}');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('headerCollect')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('fillRemaining')));
+    await tester.pumpAndSettle();
+    await saveScreen(tester, '42-collect');
+    await tester.tap(find.byKey(const Key('collectConfirm')));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 80));
+    }
+    expect(find.byKey(const Key('collectSaved')), findsOneWidget);
+    await saveScreen(tester, '43-collected');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('collectSaved')), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
 }

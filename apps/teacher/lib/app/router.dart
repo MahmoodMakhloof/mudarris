@@ -391,7 +391,8 @@ GoRouter buildRouter({required AuthCubit auth}) {
                   ),
                   GoRoute(
                     path: 'attendance',
-                    builder: (context, state) => _rollCall(context),
+                    builder: (context, state) =>
+                        _rollCall(context, state.uri.queryParameters['group']),
                     routes: [
                       GoRoute(
                         path: 'scan',
@@ -598,7 +599,7 @@ GoRoute _settingsRoute(
   },
 );
 
-Widget _rollCall(BuildContext context) {
+Widget _rollCall(BuildContext context, String? groupId) {
   final sync = AppServices.of(context).sync;
   final attendance = sync?.attendance;
   final students = sync?.students;
@@ -606,8 +607,8 @@ Widget _rollCall(BuildContext context) {
   return attendance == null || students == null || groups == null
       ? const _SyncUnavailable()
       : Scaffold(
-          appBar: AppBar(title: const Text('الحضور')),
           body: RollCallPage(
+            initialGroupId: groupId,
             attendance: attendance,
             students: students,
             groups: groups,
@@ -1058,8 +1059,12 @@ class _Splash extends StatelessWidget {
   const _Splash();
 
   @override
-  Widget build(BuildContext context) =>
-      const Scaffold(body: Center(child: CircularProgressIndicator()));
+  Widget build(BuildContext context) => const Scaffold(
+    backgroundColor: MdPalette.green,
+    body: Center(
+      child: MdMark(size: 112, color: MdPalette.paper, animate: true),
+    ),
+  );
 }
 
 /// `/sync` while no sync session exists (never an endless spinner).

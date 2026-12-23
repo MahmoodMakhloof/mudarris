@@ -17,6 +17,8 @@ import '../student_tabs.dart';
 // loosen this gate to "fix" it; it is a product decision.
 final StudentTab moneyTab = StudentTab(
   id: 'money',
+  icon: Icons.account_balance_wallet_outlined,
+  section: MdSection.money,
   title: 'الحسابات',
   permission: kViewInvoices,
   builder: (context, ctx) => MoneyTab(ctx: ctx),

@@ -151,6 +151,25 @@ abstract final class MdTheme {
           textStyle: MdType.bodyStrong,
         ),
       ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(foregroundColor: c.textMuted),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: c.surface,
+        selectedColor: c.primarySoft,
+        disabledColor: c.surfaceSunken,
+        checkmarkColor: c.primaryText,
+        labelStyle: MdType.bodyS.copyWith(color: c.text),
+        secondaryLabelStyle: MdType.bodyS.copyWith(color: c.primaryText),
+        side: WidgetStateBorderSide.resolveWith(
+          (states) => BorderSide(
+            color: states.contains(WidgetState.selected)
+                ? c.primary
+                : c.hairline,
+          ),
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+      ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: c.primary,
         foregroundColor: c.onPrimary,

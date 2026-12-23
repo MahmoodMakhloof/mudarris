@@ -6,8 +6,8 @@ import '../../../l10n/gen/app_localizations.dart';
 import '../auth_cubit.dart';
 
 /// The layout every auth screen shares (layout ported from the legacy tutoring app onto
-/// `mudarris_design`): the shadda mark, a title and subtitle, then the form on a
-/// card, centred and scrollable, at most 420 wide.
+/// `mudarris_design`): the logo, which draws itself, a title and subtitle, then the
+/// form, scrollable and at most 420 wide.
 class AuthScaffold extends StatelessWidget {
   const AuthScaffold({
     super.key,
@@ -28,7 +28,7 @@ class AuthScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
     return Scaffold(
-      backgroundColor: c.bg,
+      backgroundColor: c.surface,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -38,31 +38,30 @@ class AuthScaffold extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Center(child: MdMark(size: 56)),
-                  const SizedBox(height: MdSpace.s4),
+                  const Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: MdLogo(height: 54, animate: true),
+                  ),
+                  const SizedBox(height: MdSpace.s8),
                   Text(
                     title,
-                    textAlign: TextAlign.center,
-                    style: MdType.displayL.copyWith(color: c.text),
+                    style: MdType.titleL.copyWith(
+                      color: c.text,
+                      fontSize: 25,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   if (subtitle != null) ...[
-                    const SizedBox(height: MdSpace.s2),
+                    const SizedBox(height: 2),
                     Text(
                       subtitle!,
-                      textAlign: TextAlign.center,
                       style: MdType.body.copyWith(color: c.textMuted),
                     ),
                   ],
                   const SizedBox(height: MdSpace.s6),
-                  MdCard(
-                    padding: const EdgeInsetsDirectional.all(MdSpace.s5),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: children,
-                    ),
-                  ),
+                  ...children,
                   if (footer.isNotEmpty) ...[
-                    const SizedBox(height: MdSpace.s4),
+                    const SizedBox(height: MdSpace.s3),
                     ...footer,
                   ],
                 ],

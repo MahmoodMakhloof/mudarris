@@ -147,7 +147,7 @@ class MonthHeader extends StatelessWidget {
         key: const Key('month-prev'),
         tooltip: monthPrev,
         onPressed: canPrev ? onPrev : null,
-        icon: const Icon(Icons.chevron_right),
+        icon: const Icon(Icons.chevron_left_rounded),
       ),
       Expanded(
         child: Text(
@@ -161,7 +161,7 @@ class MonthHeader extends StatelessWidget {
         key: const Key('month-next'),
         tooltip: monthNext,
         onPressed: canNext ? onNext : null,
-        icon: const Icon(Icons.chevron_left),
+        icon: const Icon(Icons.chevron_right_rounded),
       ),
     ],
   );

@@ -14,7 +14,9 @@ const kManageAccessCodes = 'manage_access_codes';
 /// WhatsApp sharing. Online only; needs `manage_access_codes`.
 final StudentTab familyAccessTab = StudentTab(
   id: 'family_access',
-  title: 'كود العائلة',
+  icon: Icons.family_restroom_outlined,
+  section: MdSection.message,
+  title: 'العائلة',
   permission: kManageAccessCodes,
   builder: (context, ctx) => FamilyAccessTab(ctx: ctx),
 );

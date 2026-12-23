@@ -14,16 +14,13 @@ const _fonts = '../../packages/mudarris_design/fonts';
 Future<void> loadBrandFonts() async {
   Future<ByteData> file(String name) async =>
       ByteData.sublistView(await File('$_fonts/$name').readAsBytes());
-  final elMessiri = FontLoader('packages/mudarris_design/ElMessiri')
-    ..addFont(file('ElMessiri-SemiBold.ttf'))
-    ..addFont(file('ElMessiri-Bold.ttf'));
   final plex = FontLoader('packages/mudarris_design/IBMPlexSansArabic');
-  for (final w in ['Light', 'Regular', 'Medium', 'SemiBold', 'Bold']) {
+  for (final w in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
     plex.addFont(file('IBMPlexSansArabic-$w.ttf'));
   }
   final icons = FontLoader('MaterialIcons')
     ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
-  await Future.wait([elMessiri.load(), plex.load(), icons.load()]);
+  await Future.wait([plex.load(), icons.load()]);
 }
 
 void usePhone(WidgetTester tester) {

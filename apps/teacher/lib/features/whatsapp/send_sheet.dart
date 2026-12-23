@@ -309,16 +309,11 @@ class _SendSheetState extends State<SendSheet> {
                   runSpacing: MdSpace.s2,
                   children: [
                     for (final t in list)
-                      InkWell(
+                      MdChip(
                         key: Key('template:${t.id}'),
-                        borderRadius: BorderRadius.circular(MdRadius.pill),
+                        label: t.title,
+                        selected: t.id == _selected,
                         onTap: () => setState(() => _pick(t)),
-                        child: MdPill(
-                          label: t.title,
-                          tone: t.id == _selected
-                              ? MdPillTone.caution
-                              : MdPillTone.neutral,
-                        ),
                       ),
                   ],
                 ),

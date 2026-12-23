@@ -18,6 +18,19 @@ abstract final class EgyptDefaults {
     '3rd_secondary': 'الصف الثالث الثانوي',
   };
 
+  /// `3rd_secondary` -> `3ث`, for a small tile. An unknown key gives its first
+  /// character.
+  static String gradeShort(String grade) {
+    final n = RegExp(r'^\d+').stringMatch(grade);
+    if (n == null) return grade.isEmpty ? '؟' : grade.substring(0, 1);
+    final stage = grade.endsWith('_secondary')
+        ? 'ث'
+        : grade.endsWith('_preparatory')
+        ? 'ع'
+        : 'ب';
+    return '$n$stage';
+  }
+
   static const Map<String, String> terms = {
     'term1': 'الترم الأول',
     'term2': 'الترم الثاني',

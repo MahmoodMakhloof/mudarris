@@ -1,5 +1,6 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:mudarris_api/mudarris_api.dart';
+import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../core/teacher_copy.dart';
 import '../../data/repos/access_codes_repository.dart';
@@ -60,8 +61,12 @@ class StudentTab {
     required this.title,
     required this.permission,
     required this.builder,
+    this.icon = Icons.circle_outlined,
+    this.section = MdSection.info,
   });
 
+  final IconData icon;
+  final MdSection section;
   final String id;
   final String title;
   final String permission;

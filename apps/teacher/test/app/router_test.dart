@@ -183,7 +183,7 @@ void main() {
 
   testWidgets('starting shows a splash', (tester) async {
     await pump(tester, const AuthStarting(), settle: false);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(MdMark), findsOneWidget);
     expect(location(), '/splash');
   });
 

@@ -26,7 +26,10 @@ final List<MdAccent> groupAccents = List.unmodifiable(
 /// stored, so groups differ from the first day.
 MdAccent groupAccent(String? color, String id) {
   final a = accentFromBranding(color, among: groupAccents);
-  if (a != null) return a;
+  if (a != null) {
+    // A green picked before the rebrand moves to its neighbour.
+    return accentFromBranding(color) == MdAccent.green ? MdAccent.cyan : a;
+  }
   final seed = id.codeUnits.fold<int>(7, (h, c) => (h * 31 + c) & 0x3FFFFFFF);
   return groupAccents[seed % groupAccents.length];
 }

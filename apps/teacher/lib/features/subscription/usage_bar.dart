@@ -35,8 +35,8 @@ class UsageBar extends StatelessWidget {
     final tone = usageTone(used, limit);
     final fill = switch (tone) {
       UsageTone.normal => c.primary,
-      UsageTone.amber => c.warn,
-      UsageTone.red => MdPalette.brick,
+      UsageTone.amber => c.caution,
+      UsageTone.red => c.warn,
     };
     final l = limit;
     final fraction = l == null || l <= 0 ? (l == null ? 0.0 : 1.0) : (used / l);

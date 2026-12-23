@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mudarris_api/mudarris_api.dart';
+import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_teacher/app/app.dart';
 import 'package:mudarris_teacher/app/router.dart';
 import 'package:mudarris_teacher/data/repos/attendance_repository.dart';
@@ -234,13 +235,13 @@ void main() {
     );
 
     testWidgets(
-      'the missing banner counts the unmarked and mark-all fills them',
+      'the summary counts the unmarked and mark-all fills them',
       (tester) async {
         await open(
           tester,
           marks: [attendanceEntry(_s1, _g1, _today, AttendanceStatus.late)],
         );
-        expect(find.byKey(const Key('missingBanner')), findsOneWidget);
+        expect(find.byKey(const Key('markAllPresent')), findsOneWidget);
         expect(find.textContaining('1'), findsWidgets);
         await tester.tap(find.byKey(const Key('markAllPresent')));
         await tester.pumpAndSettle();
@@ -248,9 +249,20 @@ void main() {
         expect(attendance.marked, [
           (_s2, _g1, _today, AttendanceStatus.present),
         ]);
-        expect(find.byKey(const Key('missingBanner')), findsNothing);
+        expect(find.byKey(const Key('markAllPresent')), findsNothing);
       },
     );
+
+    testWidgets('mark-all can be undone from its message', (tester) async {
+      await open(tester);
+      await tester.tap(find.byKey(const Key('markAllPresent')));
+      await tester.pumpAndSettle();
+      expect(attendance.marked, hasLength(2));
+      await tester.tap(find.text('تراجع'));
+      await tester.pumpAndSettle();
+      expect(attendance.cleared, hasLength(2));
+      expect(find.byKey(const Key('markAllPresent')), findsOneWidget);
+    });
 
     testWidgets('tomorrow plus 1 is refused in the UI before enqueueing', (
       tester,
@@ -266,11 +278,11 @@ void main() {
       await open(tester);
       await tester.tap(find.byKey(const Key('nextDay')));
       await tester.pumpAndSettle();
-      expect(find.text('2026-12-05'), findsOneWidget);
+      expect(find.byKey(const Key('date:2026-12-05')), findsOneWidget);
       await tester.tap(find.byKey(const Key('nextDay')));
       await tester.pumpAndSettle();
       expect(find.text('لا يمكن التسجيل لتاريخ بعد الغد'), findsOneWidget);
-      expect(find.text('2026-12-05'), findsOneWidget);
+      expect(find.byKey(const Key('date:2026-12-05')), findsOneWidget);
       expect(attendance.marked, isEmpty);
     });
 
@@ -295,7 +307,7 @@ void main() {
       await tester.pump();
       // The new group's data has not arrived: nothing of the old group shows.
       expect(find.text('أحمد'), findsNothing);
-      expect(find.byKey(const Key('missingBanner')), findsNothing);
+      expect(find.byKey(const Key('markAllPresent')), findsNothing);
       gate.complete();
       await tester.pumpAndSettle();
     });
@@ -306,7 +318,7 @@ void main() {
       await tester.tap(find.byKey(const Key('mark:$_s1:present')));
       await tester.pumpAndSettle();
       expect(attendance.marked.single.$3, '2026-12-05');
-      expect(find.text('2026-12-05'), findsOneWidget);
+      expect(find.byKey(const Key('date:2026-12-05')), findsOneWidget);
     });
 
     testWidgets('a past midnight makes the old tomorrow+1 refusal move too', (tester) async {
@@ -361,7 +373,7 @@ void main() {
         app(Builder(builder: (c) => attendanceTab.builder(c, ctx(a)))),
       );
       await tester.pumpAndSettle();
-      expect(find.text('2026-12-02'), findsOneWidget);
+      expect(find.text('الأربعاء 2 ديسمبر'), findsOneWidget);
       expect(find.byKey(const Key('count:absent')), findsOneWidget);
       await tester.tap(find.byKey(const Key('today:late')));
       await tester.pumpAndSettle();
@@ -401,7 +413,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('الحضور'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(MdSectionTabs),
+          matching: find.text('الحضور'),
+        ),
+        findsOneWidget,
+      );
     });
   });
 
