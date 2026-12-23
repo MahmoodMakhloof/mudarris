@@ -3,19 +3,11 @@ import type { Trx } from './subscription.service';
 
 export const BILLING_READ_REPO = Symbol('BILLING_READ_REPO');
 
-export interface PlanView {
-  code: 'basic' | 'pro' | 'center';
-  nameAr: string;
-  priceMonthEgp: string;
-  priceYearEgp: string;
-  maxStudents: number | null;
-  maxAssistants: number;
-}
-
 export interface PaymentView {
   id: string;
   kind: 'initial' | 'renewal' | 'upgrade';
   planCode: string;
+  planName: string;
   interval: 'month' | 'year';
   amountEgp: string;
   status: 'pending' | 'success' | 'failed' | 'refunded';
@@ -26,7 +18,6 @@ export interface PaymentView {
 
 /** Read-only projections for the billing endpoints. Explicit column lists: provider_token, fingerprint and raw are never selected. */
 export interface BillingReadRepo {
-  activePlans(trx: Trx): Promise<PlanView[]>;
   /** Newest first. */
   payments(trx: Trx, tenantId: string, limit: number): Promise<PaymentView[]>;
   /** Display fields of the active card only. */
@@ -35,30 +26,18 @@ export interface BillingReadRepo {
 
 @Injectable()
 export class KyselyBillingReadRepo implements BillingReadRepo {
-  async activePlans(trx: Trx): Promise<PlanView[]> {
-    const rows = await trx
-      .selectFrom('plans')
-      .select(['code', 'name_ar', 'price_month_egp', 'price_year_egp', 'max_students', 'max_assistants'])
-      .where('is_active', '=', true)
-      .orderBy('sort')
-      .execute();
-    return rows.map((r) => ({
-      code: r.code, nameAr: r.name_ar, priceMonthEgp: r.price_month_egp, priceYearEgp: r.price_year_egp,
-      maxStudents: r.max_students, maxAssistants: r.max_assistants,
-    }));
-  }
-
   async payments(trx: Trx, tenantId: string, limit: number): Promise<PaymentView[]> {
     const rows = await trx
-      .selectFrom('billing_payments')
-      .select(['id', 'kind', 'plan_code', 'interval', 'amount_egp', 'status', 'method', 'created_at', 'paid_at'])
-      .where('tenant_id', '=', tenantId)
-      .orderBy('created_at', 'desc')
-      .orderBy('id', 'desc')
+      .selectFrom('billing_payments as p')
+      .innerJoin('plans as pl', 'pl.code', 'p.plan_code')
+      .select(['p.id', 'p.kind', 'p.plan_code', 'pl.name_ar', 'p.interval', 'p.amount_egp', 'p.status', 'p.method', 'p.created_at', 'p.paid_at'])
+      .where('p.tenant_id', '=', tenantId)
+      .orderBy('p.created_at', 'desc')
+      .orderBy('p.id', 'desc')
       .limit(limit)
       .execute();
     return rows.map((r) => ({
-      id: r.id, kind: r.kind, planCode: r.plan_code, interval: r.interval, amountEgp: r.amount_egp, status: r.status,
+      id: r.id, kind: r.kind, planCode: r.plan_code, planName: r.name_ar, interval: r.interval, amountEgp: r.amount_egp, status: r.status,
       method: r.method, createdAt: r.created_at.toISOString(), paidAt: r.paid_at ? r.paid_at.toISOString() : null,
     }));
   }

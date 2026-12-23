@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { newId } from '../common/ids';
 import { lockTenantSeq } from '../sync/sync-writer';
-import type { PlanCode } from './plans';
 import type { SubState } from './subscription-machine';
 import type { PlanChange, SaveOpts, SubRecord, SubscriptionRepo, SummaryRow, Trx, UsageCounter } from './subscription.service';
 
@@ -28,6 +27,7 @@ export class KyselySubscriptionRepo implements SubscriptionRepo {
     if (!r) return null;
     return {
       id: r.id,
+      priceEgp: r.price_egp,
       state: {
         status: r.status,
         planCode: r.plan_code,
@@ -75,7 +75,8 @@ export class KyselySubscriptionRepo implements SubscriptionRepo {
     // The summary is a synced table: the change-feed trigger needs the tenant seq lock first.
     await lockTenantSeq(trx, tenantId);
     const v = {
-      plan_code: r.planCode as PlanCode,
+      plan_code: r.planCode,
+      plan_name: r.planName,
       status: r.status,
       trial_ends_at: r.trialEndsAt,
       current_period_end: r.currentPeriodEnd,

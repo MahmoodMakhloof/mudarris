@@ -1,11 +1,35 @@
 import type { Transaction } from 'kysely';
 import type { DB } from '../db/schema';
+import { apiError } from '../common/api-error';
 import type { BillingStore, PaymentPatch, PaymentRow, PendingCard } from './billing.store';
+import type { PlanCatalog } from './plan-catalog';
+import { comparePlans, type BillingSettings, type Plan, type PlanCode } from './plans';
 import type { SubState } from './subscription-machine';
-import type { PlanChange, SubRecord, SubscriptionRepo, SummaryRow, UsageCounter } from './subscription.service';
+import type { PlanChange, SaveOpts, SubRecord, SubscriptionRepo, SummaryRow, UsageCounter } from './subscription.service';
 
 /** In-memory test doubles for the billing ports (no Postgres in unit tests). */
 export const TRX = {} as Transaction<DB>;
+
+/** What the migrations seed (0031 and 0041; pinned by test/billing/migration-0031.e2e-spec.ts). */
+export const SEEDED_PLANS: readonly Plan[] = [
+  { code: 'basic', nameAr: 'أساسي', tagline: 'للمدرس اللي لسه بيبدأ أو مجموعاته قليلة.', recommended: false, visible: true, priceMonthEgp: '199.00', priceYearEgp: '1990.00', maxStudents: 120, maxAssistants: 1 },
+  { code: 'pro', nameAr: 'محترف', tagline: 'لأغلب المدرسين: مجموعات كتير وفريق مساعدين.', recommended: true, visible: true, priceMonthEgp: '399.00', priceYearEgp: '3990.00', maxStudents: 400, maxAssistants: 5 },
+  { code: 'center', nameAr: 'خبير', tagline: 'للمدرس اللي طلابه كتير ومعاه فريق كامل.', recommended: false, visible: true, priceMonthEgp: '699.00', priceYearEgp: '6990.00', maxStudents: null, maxAssistants: 15 },
+];
+
+/** The seeded catalogue; `set` changes a plan the way an admin would. */
+export class MemPlans implements PlanCatalog {
+  plans = new Map<PlanCode, Plan>(SEEDED_PLANS.map((p) => [p.code, { ...p }]));
+  conf: BillingSettings = { trialDays: 30, trialPlanCode: 'pro', pricesPublic: false };
+  set(code: PlanCode, patch: Partial<Plan>) { this.plans.set(code, { ...this.plans.get(code)!, ...patch }); }
+  async all() { return [...this.plans.values()].sort(comparePlans); }
+  async get(_t: unknown, code: PlanCode) {
+    const p = this.plans.get(code);
+    if (!p) throw apiError(404, 'plan_not_found');
+    return p;
+  }
+  async settings() { return this.conf; }
+}
 
 export interface MemEvent { id: string; tenantId: string | null; type: string; providerEventId?: string; payload: Record<string, unknown> }
 export interface MemCard { tenantId: string; subscriptionId: string; token: string; last4: string; brand: string; fingerprint: string; isActive: boolean }
@@ -19,6 +43,7 @@ export class MemSubRepo implements SubscriptionRepo {
   constructor(state: Partial<SubState> = {}) {
     this.rec = {
       id: 'sub1',
+      priceEgp: state.status && state.status !== 'trial' ? '399.00' : '0.00',
       state: {
         status: 'trial', planCode: 'pro', interval: 'month', trialEndsAt: new Date('2027-01-04T22:00:00Z'), currentPeriodEnd: null,
         pastDueSince: null, autoRenew: true, cancelAtPeriodEnd: false, creditMonths: 0, paymentMethod: null, ...state,
@@ -29,7 +54,7 @@ export class MemSubRepo implements SubscriptionRepo {
   lockLog: string[] = [];
   async lockSeq() { this.lockLog.push('seq'); }
   async load(_t?: unknown, _tenant?: string, lock = true) { this.lockLog.push(lock ? 'sub_for_update' : 'sub_read'); return this.rec; }
-  async save(_t: unknown, _tenant: string, state: SubState) { this.rec = { id: 'sub1', state }; this.saves++; }
+  async save(_t: unknown, _tenant: string, state: SubState, opts: SaveOpts = {}) { this.rec = { id: 'sub1', state, priceEgp: opts.priceEgp ?? this.rec.priceEgp }; this.saves++; }
   async setTenantStatus(_t: unknown, _tenant: string, status: string) { this.tenantStatus = status; }
   async writeSummary(_t: unknown, _tenant: string, row: SummaryRow) { this.summary = row; }
   async addEvent(_t: unknown, _tenant: string, type: string, payload: Record<string, unknown>) { this.events.push({ type, payload }); }
@@ -121,6 +146,7 @@ export class MemBillingStore implements BillingStore {
     this.events.push({ id, tenantId: e.tenantId, type: e.type, providerEventId: e.providerEventId, payload: e.payload as Record<string, unknown> });
     return id;
   }
+  async eventPayload(_t: unknown, providerEventId: string) { return this.events.find((e) => e.providerEventId === providerEventId)?.payload ?? null; }
   async findPendingCard(_t: unknown, q: { providerOrderId: string | null; paymentId: string }): Promise<PendingCard | null> {
     const attached = new Set(this.events.filter((e) => e.type === 'card_token_attached').map((e) => e.payload.pendingId));
     const hit = [...this.events].reverse().find((e) => e.type === 'card_token_pending' && !attached.has(e.id) && ((q.providerOrderId && e.payload.orderId === q.providerOrderId) || e.payload.paymentId === q.paymentId));

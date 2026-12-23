@@ -65,6 +65,8 @@ export interface BillingStore {
   insertPayment(trx: Trx, p: Omit<PaymentRow, 'createdAt' | 'status' | 'providerOrderId' | 'providerTxnId'>): Promise<void>;
   updatePayment(trx: Trx, id: string, patch: PaymentPatch): Promise<void>;
   subscriptionId(trx: Trx, tenantId: string): Promise<string | null>;
+  /** The payload of the event recorded under this `provider_event_id`, or null. */
+  eventPayload(trx: Trx, providerEventId: string): Promise<Record<string, unknown> | null>;
   /** Job candidates: tenants whose subscription may need an action at `now` (a superset; the job applies dueAction). */
   listDueTenants(trx: Trx, now: Date): Promise<string[]>;
   /** The tenant's active saved card (encrypted token), or null. */
@@ -259,6 +261,11 @@ export class KyselyBillingStore implements BillingStore {
       .returning('id')
       .executeTakeFirst();
     return r?.id ?? null;
+  }
+
+  async eventPayload(trx: Trx, providerEventId: string): Promise<Record<string, unknown> | null> {
+    const r = await trx.selectFrom('billing_events').select('payload').where('provider_event_id', '=', providerEventId).executeTakeFirst();
+    return r ? (r.payload as Record<string, unknown>) : null;
   }
 
   async findPendingCard(trx: Trx, q: { providerOrderId: string | null; paymentId: string }): Promise<PendingCard | null> {

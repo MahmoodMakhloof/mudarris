@@ -48,7 +48,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get authSignupTitle => 'حساب جديد';
 
   @override
-  String get authSignupSubtitle => 'أنشئ مساحة السنتر الخاصة بك';
+  String get authSignupSubtitle => 'حساب المدرس، وتضيف مساعديك من داخله.';
 
   @override
   String get authDisplayName => 'اسمك';

@@ -2,10 +2,10 @@ import type { Transaction } from 'kysely';
 import type { DB } from '../db/schema';
 import type { AccessClaims } from '../auth/tokens';
 import { BillingController } from './billing.controller';
-import type { BillingReadRepo, PaymentView, PlanView } from './billing-read.repo';
+import type { BillingReadRepo, PaymentView } from './billing-read.repo';
 import type { BillingStore } from './billing.store';
 import { PlanLimitsService } from './plan-limits.service';
-import { PLANS } from './plans';
+import { MemPlans } from './mem-billing.testkit';
 import type { SubState } from './subscription-machine';
 import { SubscriptionService, type SubRecord, type SubscriptionRepo, type UsageCounter } from './subscription.service';
 import type { OnboardingService } from './onboarding.service';
@@ -21,6 +21,7 @@ class MemRepo implements SubscriptionRepo {
   constructor(state: Partial<SubState>) {
     this.rec = {
       id: 'sub1',
+      priceEgp: '199.00',
       state: {
         status: 'active', planCode: 'basic', interval: 'month', trialEndsAt: null, currentPeriodEnd: new Date('2026-12-06T10:00:00Z'),
         pastDueSince: null, autoRenew: false, cancelAtPeriodEnd: false, creditMonths: 0, paymentMethod: 'card', ...state,
@@ -28,7 +29,7 @@ class MemRepo implements SubscriptionRepo {
     };
   }
   async load() { return this.rec; }
-  async save(_t: unknown, _tenant: string, state: SubState) { this.rec = { id: 'sub1', state }; }
+  async save(_t: unknown, _tenant: string, state: SubState) { this.rec = { ...this.rec, state }; }
   async setTenantStatus() {}
   async writeSummary() {}
   async addEvent() {}
@@ -38,18 +39,14 @@ class MemRepo implements SubscriptionRepo {
 function make(state: Partial<SubState>, role: AccessClaims['role'], opts: { card?: boolean } = {}) {
   const repo = new MemRepo(state);
   const counter: UsageCounter = { count: async () => ({ students: 7, assistants: 1 }) };
-  const subs = new SubscriptionService(repo, counter, () => NOW);
-  const limits = new PlanLimitsService(subs, counter);
-  const plans: PlanView[] = (['basic', 'pro', 'center'] as const).map((code) => ({
-    code, nameAr: PLANS[code].nameAr, priceMonthEgp: PLANS[code].priceMonthEgp, priceYearEgp: PLANS[code].priceYearEgp,
-    maxStudents: PLANS[code].maxStudents, maxAssistants: PLANS[code].maxAssistants,
-  }));
+  const plans = new MemPlans();
+  const subs = new SubscriptionService(repo, counter, plans, () => NOW);
+  const limits = new PlanLimitsService(subs, counter, plans);
   const payments: PaymentView[] = [
-    { id: 'p2', kind: 'renewal', planCode: 'basic', interval: 'month', amountEgp: '199.00', status: 'success', method: 'card', createdAt: '2026-12-01T00:00:00.000Z', paidAt: '2026-12-01T00:01:00.000Z' },
-    { id: 'p1', kind: 'initial', planCode: 'basic', interval: 'month', amountEgp: '199.00', status: 'success', method: 'card', createdAt: '2026-11-01T00:00:00.000Z', paidAt: null },
+    { id: 'p2', kind: 'renewal', planCode: 'basic', planName: 'أساسي', interval: 'month', amountEgp: '199.00', status: 'success', method: 'card', createdAt: '2026-12-01T00:00:00.000Z', paidAt: '2026-12-01T00:01:00.000Z' },
+    { id: 'p1', kind: 'initial', planCode: 'basic', planName: 'أساسي', interval: 'month', amountEgp: '199.00', status: 'success', method: 'card', createdAt: '2026-11-01T00:00:00.000Z', paidAt: null },
   ];
   const read: BillingReadRepo = {
-    activePlans: async () => plans,
     payments: async () => payments,
     cardDisplay: async () => (opts.card === false ? null : { last4: '4242', brand: 'visa' }),
   };
@@ -62,8 +59,8 @@ function make(state: Partial<SubState>, role: AccessClaims['role'], opts: { card
     platform: () => { throw new Error('platform bypass used on a tenant request path'); },
   } as unknown as BillingStore;
   const onboarding = { checklist: async () => [{ key: 'group_created', reachedAt: null }] } as unknown as OnboardingService;
-  const c = new BillingController(store, read, subs, limits, onboarding, () => NOW);
-  return { c, repo, actor: { tid: T, role } as AccessClaims };
+  const c = new BillingController(store, read, subs, limits, onboarding, plans, () => NOW);
+  return { c, repo, plans, used, actor: { tid: T, role } as AccessClaims };
 }
 
 describe('BillingController', () => {
@@ -97,12 +94,31 @@ describe('BillingController', () => {
   });
 
   it('plans: basic/pro/center with prices and null maxStudents for center', async () => {
-    const { c } = make({}, 'owner');
-    const { plans } = await c.plans();
+    const { c, used } = make({}, 'owner');
+    const { plans, trial, pricesPublic } = await c.plans();
+    expect(used).toEqual(['anon']);
     expect(plans.map((p) => p.code)).toEqual(['basic', 'pro', 'center']);
     expect(plans.map((p) => p.priceMonthEgp)).toEqual(['199.00', '399.00', '699.00']);
     expect(plans[2]!.maxStudents).toBeNull();
-    expect(Object.keys(plans[0]!).sort()).toEqual(['code', 'maxAssistants', 'maxStudents', 'nameAr', 'priceMonthEgp', 'priceYearEgp']);
+    expect(Object.keys(plans[0]!).sort()).toEqual(['code', 'maxAssistants', 'maxStudents', 'nameAr', 'priceMonthEgp', 'priceYearEgp', 'recommended', 'tagline']);
+    expect(plans.filter((p) => p.recommended).map((p) => p.code)).toEqual(['pro']);
+    expect({ trial, pricesPublic }).toEqual({ trial: { days: 30, planName: 'محترف' }, pricesPublic: false });
+  });
+
+  it('plans follow the admin: a new price reorders them, a hidden plan is gone, a trial on it names no plan', async () => {
+    const { c, plans } = make({}, 'owner');
+    plans.set('basic', { priceMonthEgp: '900.00', priceYearEgp: '9000.00', nameAr: 'مميز' });
+    plans.set('pro', { visible: false });
+    plans.conf = { trialDays: 14, trialPlanCode: 'pro', pricesPublic: true };
+    const r = await c.plans();
+    expect(r.plans.map((p) => p.nameAr)).toEqual(['خبير', 'مميز']);
+    expect(r).toMatchObject({ trial: { days: 14, planName: null }, pricesPublic: true });
+  });
+
+  it('the subscription names the plan as the admin named it, hidden or not', async () => {
+    const { c, plans, actor } = make({}, 'owner');
+    plans.set('basic', { nameAr: 'البداية', visible: false, maxStudents: 90 });
+    expect(await c.subscription({ user: actor })).toMatchObject({ planCode: 'basic', planName: 'البداية', limits: { maxStudents: 90, maxAssistants: 1 } });
   });
 
   it('payments: owner only, no raw', async () => {

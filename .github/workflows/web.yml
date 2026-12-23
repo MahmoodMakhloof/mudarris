@@ -3,9 +3,9 @@ name: web
 on:
   workflow_dispatch:
   push:
-    paths: ["apps/web/**", "apps/api/src/settings/**", "apps/api/src/billing/plans.ts", "packages/**", "deploy/**", ".github/workflows/web.yml", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
+    paths: ["apps/web/**", "apps/api/src/settings/**", "apps/api/src/audit/audit.service.ts", "packages/**", "deploy/**", ".github/workflows/web.yml", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
   pull_request:
-    paths: ["apps/web/**", "apps/api/src/settings/**", "apps/api/src/billing/plans.ts", "packages/**", "deploy/**", ".github/workflows/web.yml", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
+    paths: ["apps/web/**", "apps/api/src/settings/**", "apps/api/src/audit/audit.service.ts", "packages/**", "deploy/**", ".github/workflows/web.yml", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
 
 permissions:
   contents: read

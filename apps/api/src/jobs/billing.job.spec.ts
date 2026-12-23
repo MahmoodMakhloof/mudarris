@@ -1,7 +1,7 @@
 import { AuditService } from '../audit/audit.service';
 import { encryptToken } from '../billing/card-crypto';
 import { FakeGateway } from '../billing/fake.gateway';
-import { MemBillingStore, MemSubRepo, usage, type MemCard } from '../billing/mem-billing.testkit';
+import { MemBillingStore, MemPlans, MemSubRepo, usage, type MemCard } from '../billing/mem-billing.testkit';
 import type { PaymentRow } from '../billing/billing.store';
 import { PaymentSucceededHooks } from '../billing/payment-hooks';
 import type { SubState } from '../billing/subscription-machine';
@@ -33,13 +33,14 @@ function setup(state: Partial<SubState> = {}, o: { card?: boolean; students?: nu
   const gw = new FakeGateway();
   const repo = new TenantRepo({ status: 'active', planCode: 'pro', interval: 'month', trialEndsAt: null, currentPeriodEnd: END, paymentMethod: 'card', ...state });
   let nowRef = new Date();
-  const subs = new SubscriptionService(repo, usage(o.students ?? 10), () => nowRef);
+  const plans = new MemPlans();
+  const subs = new SubscriptionService(repo, usage(o.students ?? 10), plans, () => nowRef);
   const audit = { record: async () => undefined } as unknown as AuditService;
   const webhook = new WebhookService(gw, store, subs, audit, new PaymentSucceededHooks(), KEY, () => nowRef);
   const alerts: { kind: string; title: string; dedupeKey: string }[] = [];
   const notifications = { enqueue: async (_t: unknown, _tenant: string, n: { kind: string; rendered: { title: string }; dedupeKey: string }) => { alerts.push({ kind: n.kind, title: n.rendered.title, dedupeKey: n.dedupeKey }); return { id: 'n', deliveries: 0 }; } } as unknown as NotificationService;
   const sent: EmailMessage[] = [];
-  const job = new BillingJob(store, gw, repo, usage(o.students ?? 10), subs, webhook, notifications, { send: async (m) => { sent.push(m); } }, KEY);
+  const job = new BillingJob(store, gw, repo, usage(o.students ?? 10), subs, webhook, notifications, { send: async (m) => { sent.push(m); } }, KEY, plans);
   const run = (iso: string, opts?: { dryRun?: boolean }) => {
     nowRef = at(iso);
     store.clock = () => nowRef;
@@ -47,7 +48,7 @@ function setup(state: Partial<SubState> = {}, o: { card?: boolean; students?: nu
   };
   const charges = () => gw.calls.filter((c) => c.method === 'chargeToken');
   const renewals = () => [...store.payments.values()].filter((p) => p.kind === 'renewal');
-  return { store, gw, repo, job, webhook, run, sent, alerts, charges, renewals };
+  return { store, gw, repo, plans, job, webhook, run, sent, alerts, charges, renewals };
 }
 
 describe('BillingJob timeline (card + auto-renew)', () => {
@@ -198,6 +199,38 @@ describe('BillingJob trials, cancel, dry run, isolation', () => {
     expect(r.failed[0]).toContain('bad');
     expect(r.charged).toBe(1);
     expect(r.failed[0]).not.toContain('card-token');
+  });
+});
+
+describe('BillingJob and a price the admin changes', () => {
+  it('nobody is charged an amount other than the one the reminder said; the renewal after that has the new price', async () => {
+    const s = setup();
+    await s.run('2027-01-07T08:00:00Z');
+    expect(s.sent[0].text).toContain('399.00');
+    s.plans.set('pro', { priceMonthEgp: '450.00', nameAr: 'محترف بلس' });
+    await s.run('2027-01-10T11:00:00Z');
+    expect(s.charges()[0].args).toMatchObject({ amountPiasters: 39900n });
+    expect(s.repo.rec.priceEgp).toBe('399.00');
+    await s.run('2027-02-07T08:00:00Z');
+    expect(s.sent.at(-1)!.text).toContain('450.00');
+    expect(s.sent.at(-1)!.text).toContain('محترف بلس');
+    s.gw.nextChargeResult = { ...s.gw.nextChargeResult, providerTxnId: 'fake-charge-2' }; // the fake repeats one id
+    await s.run('2027-02-10T11:00:00Z');
+    expect(s.charges().at(-1)!.args).toMatchObject({ amountPiasters: 45000n });
+    expect(s.repo.rec.priceEgp).toBe('450.00');
+  });
+  it('a price changed before the reminder is the one the reminder says', async () => {
+    const s = setup();
+    s.plans.set('pro', { priceMonthEgp: '450.00' });
+    await s.run('2027-01-07T08:00:00Z');
+    expect(s.sent[0].text).toContain('450.00');
+  });
+  it('a hidden plan keeps renewing for whoever is on it', async () => {
+    const s = setup();
+    s.plans.set('pro', { visible: false });
+    await s.run('2027-01-10T11:00:00Z');
+    expect(s.charges()).toHaveLength(1);
+    expect(s.repo.rec.state).toMatchObject({ status: 'active', planCode: 'pro' });
   });
 });
 

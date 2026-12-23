@@ -47,8 +47,9 @@ const APP_GRANTS: Record<string, string[]> = {
   staff_devices: CRUD,
   // Global like refresh_tokens (staff_users has no tenant), so not in NOT_SYNCED. Rows are voided via used_at.
   password_reset_tokens: CRUD,
-  // Phase 6 (billing). plans is platform-wide and read-only; billing_events/onboarding_milestones/lifecycle_events are append-only.
-  plans: ['SELECT'],
+  // Phase 6 (billing). plans and billing_settings are platform-wide: everyone reads them, writes need the platform context (0041). billing_events/onboarding_milestones/lifecycle_events are append-only.
+  plans: ['SELECT', 'INSERT', 'UPDATE'],
+  billing_settings: ['SELECT', 'UPDATE'],
   subscriptions: ['SELECT', 'INSERT', 'UPDATE'],
   billing_cards: ['SELECT', 'INSERT', 'UPDATE'],
   billing_payments: ['SELECT', 'INSERT', 'UPDATE'],
@@ -196,6 +197,11 @@ describe('migrations', () => {
     }
     await expect(db.owner.query('update teacher_links set tenant_id = tenant_id')).resolves.toBeDefined();
     expect((await db.owner.query('select name from students where id = $1', [id])).rows).toEqual([{ name: 'renamed' }]);
+  });
+
+  it('one attendance mark finds a student\'s phones by index, not by reading every family phone (0040)', async () => {
+    const { rows } = await db.owner.query("select indexdef from pg_indexes where indexname = 'family_devices_access_code_idx'");
+    expect(rows[0]?.indexdef).toMatch(/ON public\.family_devices USING btree \(tenant_id, access_code_id\)/);
   });
 
   it('mudarris_app table privileges match the allow-list exactly', async () => {

@@ -27,6 +27,7 @@ export async function loadBillingSummaries(trx: Transaction<DB>, ids: string[]):
     .select([
       's.tenant_id',
       's.plan_code',
+      's.plan_name',
       's.status',
       's.trial_ends_at',
       's.current_period_end',
@@ -43,6 +44,7 @@ export async function loadBillingSummaries(trx: Transaction<DB>, ids: string[]):
       {
         id: r.tenant_id,
         planCode: r.plan_code,
+        planName: r.plan_name,
         status: r.status,
         trialEndsAt: iso(r.trial_ends_at),
         currentPeriodEnd: iso(r.current_period_end),

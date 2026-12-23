@@ -48,7 +48,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authSignupTitle => 'New account';
 
   @override
-  String get authSignupSubtitle => 'Create your centre\'s workspace';
+  String get authSignupSubtitle =>
+      'This account is the teacher\'s. You add your assistants inside.';
 
   @override
   String get authDisplayName => 'Your name';

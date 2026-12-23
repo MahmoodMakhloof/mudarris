@@ -126,7 +126,7 @@ export class WebhookService {
 
       const paidAt = at;
       await this.store.updatePayment(trx, p.id, { status: 'success', method: w.method, providerTxnId: w.providerTxnId, providerOrderId: w.providerOrderId, error: null, raw: w.raw, paidAt });
-      await this.subs.applyPayment(trx, tenantId, { planCode: p.planCode, interval: p.interval, paidAt, paymentMethod: w.method, kind: p.kind });
+      await this.subs.applyPayment(trx, tenantId, { planCode: p.planCode, interval: p.interval, amountEgp: p.amountEgp, paidAt, paymentMethod: w.method, kind: p.kind });
 
       if (w.cardToken) await this.storeCard(trx, p, w.cardToken);
       else await this.attachPendingCard(trx, p, w.providerOrderId);

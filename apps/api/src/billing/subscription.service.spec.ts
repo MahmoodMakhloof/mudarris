@@ -1,5 +1,6 @@
 import type { Transaction } from 'kysely';
 import type { DB } from '../db/schema';
+import { MemPlans } from './mem-billing.testkit';
 import { SubscriptionService, type SaveOpts, type SubscriptionRepo, type SubRecord, type UsageCounter, type SummaryRow } from './subscription.service';
 import { addMonthsCairo, type SubState } from './subscription-machine';
 
@@ -15,6 +16,7 @@ class MemRepo implements SubscriptionRepo {
   constructor(state: Partial<SubState> = {}) {
     this.rec = {
       id: 'sub1',
+      priceEgp: '0.00',
       state: {
         status: 'trial', planCode: 'pro', interval: 'month', trialEndsAt: new Date('2027-01-04T22:00:00Z'),
         currentPeriodEnd: null, pastDueSince: null, autoRenew: true, cancelAtPeriodEnd: false, creditMonths: 0,
@@ -25,26 +27,25 @@ class MemRepo implements SubscriptionRepo {
   lockLog: string[] = [];
   async lockSeq() { this.lockLog.push('seq'); }
   async load(_t?: unknown, _tenant?: string, lock = true) { this.lockLog.push(lock ? 'sub_for_update' : 'sub_read'); return this.rec; }
-  price = '0.00';
+  get price() { return this.rec!.priceEgp; }
   async save(_t: unknown, _tenant: string, state: SubState, opts: SaveOpts = {}) {
-    this.rec = { id: 'sub1', state };
-    if (opts.priceEgp !== undefined) this.price = opts.priceEgp;
+    this.rec = { id: 'sub1', state, priceEgp: opts.priceEgp ?? this.rec!.priceEgp };
   }
   async setTenantStatus(_t: unknown, _tenant: string, status: string) { this.tenantStatus = status; }
   async writeSummary(_t: unknown, _tenant: string, row: SummaryRow) { this.summary = row; }
   async addEvent(_t: unknown, _tenant: string, type: string, payload: Record<string, unknown>) { this.events.push({ type, payload }); }
   async scheduledChange() {
     const last = [...this.events].reverse().find((e) => e.type.startsWith('plan_change_'));
-    return last && last.type === 'plan_change_scheduled' ? (last.payload as { planCode: 'basic' | 'pro' | 'center'; interval: 'month' | 'year' }) : null;
+    return last && last.type === 'plan_change_scheduled' ? (last.payload as { planCode: string; interval: 'month' | 'year' }) : null;
   }
 }
 const usage = (students: number, assistants = 0): UsageCounter => ({ count: async () => ({ students, assistants }) });
-const svc = (repo: MemRepo, u: UsageCounter = usage(10)) => new SubscriptionService(repo, u, () => NOW);
+const svc = (repo: MemRepo, u: UsageCounter = usage(10), plans = new MemPlans()) => new SubscriptionService(repo, u, plans, () => NOW);
 
 describe('SubscriptionService lock order', () => {
   it('writers take the tenant seq lock before the subscription row lock; getForTenant never locks', async () => {
     const repo = new MemRepo();
-    await svc(repo).applyPayment(trx, T, { planCode: 'basic', interval: 'month', paidAt: NOW });
+    await svc(repo).applyPayment(trx, T, { planCode: 'basic', interval: 'month', amountEgp: '199.00', paidAt: NOW });
     expect(repo.lockLog.slice(0, 2)).toEqual(['seq', 'sub_for_update']);
     expect(repo.lockLog.indexOf('seq')).toBeLessThan(repo.lockLog.indexOf('sub_for_update'));
     const r2 = new MemRepo({ status: 'active', currentPeriodEnd: new Date('2027-01-04T10:00:00Z') });
@@ -61,13 +62,13 @@ describe('SubscriptionService duplicate-period payment (final I3)', () => {
   it('a second payment for an already-covered period extends and raises admin_alert duplicate_period_payment', async () => {
     const end = new Date('2027-01-03T10:00:00Z'); // ~30 days after NOW: the first payment already covered it
     const repo = new MemRepo({ status: 'active', planCode: 'basic', currentPeriodEnd: end });
-    const s = await svc(repo).applyPayment(trx, T, { planCode: 'basic', interval: 'month', paidAt: NOW });
+    const s = await svc(repo).applyPayment(trx, T, { planCode: 'basic', interval: 'month', amountEgp: '199.00', paidAt: NOW });
     expect(s.currentPeriodEnd).toEqual(addMonthsCairo(end, 1));
     expect(repo.events.find((e) => e.type === 'admin_alert')?.payload).toMatchObject({ reason: 'duplicate_period_payment' });
   });
   it('a normal renewal inside the 4-day horizon raises no alert', async () => {
     const repo = new MemRepo({ status: 'active', planCode: 'basic', currentPeriodEnd: new Date('2026-12-06T10:00:00Z') });
-    await svc(repo).applyPayment(trx, T, { planCode: 'basic', interval: 'month', paidAt: NOW });
+    await svc(repo).applyPayment(trx, T, { planCode: 'basic', interval: 'month', amountEgp: '199.00', paidAt: NOW });
     expect(repo.events.some((e) => e.type === 'admin_alert')).toBe(false);
   });
 });
@@ -75,7 +76,7 @@ describe('SubscriptionService duplicate-period payment (final I3)', () => {
 describe('SubscriptionService', () => {
   it('applyPayment activates, mirrors tenant status and summary, logs an event', async () => {
     const repo = new MemRepo();
-    const s = await svc(repo).applyPayment(trx, T, { planCode: 'basic', interval: 'month', paidAt: NOW });
+    const s = await svc(repo).applyPayment(trx, T, { planCode: 'basic', interval: 'month', amountEgp: '199.00', paidAt: NOW });
     expect(s.status).toBe('active');
     expect(repo.rec!.state.currentPeriodEnd).toEqual(addMonthsCairo(NOW, 1));
     expect(repo.tenantStatus).toBe('active');
@@ -86,7 +87,7 @@ describe('SubscriptionService', () => {
   it('markRenewalFailed twice keeps the first pastDueSince', async () => {
     const repo = new MemRepo({ status: 'active', currentPeriodEnd: NOW });
     const first = new Date('2026-12-04T10:00:00Z');
-    await new SubscriptionService(repo, usage(1), () => first).markRenewalFailed(trx, T, first);
+    await new SubscriptionService(repo, usage(1), new MemPlans(), () => first).markRenewalFailed(trx, T, first);
     await svc(repo).markRenewalFailed(trx, T, new Date('2026-12-07T10:00:00Z'));
     expect(repo.rec!.state.status).toBe('past_due');
     expect(repo.rec!.state.pastDueSince).toEqual(first);
@@ -131,7 +132,7 @@ describe('SubscriptionService', () => {
     it('a payment clears the scheduled change', async () => {
       const repo = new MemRepo(active);
       await svc(repo, usage(10)).changePlanAtPeriodEnd(trx, T, { planCode: 'basic', interval: 'month' });
-      await svc(repo).applyPayment(trx, T, { planCode: 'basic', interval: 'month', paidAt: NOW });
+      await svc(repo).applyPayment(trx, T, { planCode: 'basic', interval: 'month', amountEgp: '199.00', paidAt: NOW });
       expect(await repo.scheduledChange()).toBeNull();
     });
     it('an upgrade is refused here (it needs a payment)', async () => {
@@ -144,7 +145,7 @@ describe('SubscriptionService', () => {
   it('upgrade is immediate and extends from the paid end (no forfeited days, no duplicate alert)', async () => {
     const end = new Date('2026-12-20T00:00:00Z');
     const repo = new MemRepo({ status: 'active', planCode: 'basic', currentPeriodEnd: end });
-    const s = await svc(repo).applyPayment(trx, T, { planCode: 'pro', interval: 'month', paidAt: NOW, kind: 'upgrade' });
+    const s = await svc(repo).applyPayment(trx, T, { planCode: 'pro', interval: 'month', amountEgp: '399.00', paidAt: NOW, kind: 'upgrade' });
     expect(s.planCode).toBe('pro');
     expect(s.currentPeriodEnd).toEqual(addMonthsCairo(end, 1));
     expect(repo.events.some((e) => e.type === 'admin_alert')).toBe(false);
@@ -175,11 +176,13 @@ describe('SubscriptionService', () => {
     const repo = new MemRepo();
     await svc(repo).suspend(trx, T, 'trial_expired');
     expect(repo.price).toBe('0.00');
-    const priced = new SubscriptionService(repo, usage(1), () => NOW, () => '123.00');
-    await priced.applyPayment(trx, T, { planCode: 'pro', interval: 'month', paidAt: NOW });
+    // What was paid, not the list price: an admin may have changed the price while the checkout was open.
+    const plans = new MemPlans();
+    await svc(repo, usage(1), plans).applyPayment(trx, T, { planCode: 'pro', interval: 'month', amountEgp: '123.00', paidAt: NOW });
     expect(repo.price).toBe('123.00');
     // list price changes later: other writes keep the snapshot
-    await new SubscriptionService(repo, usage(1), () => NOW, () => '999.00').setAutoRenew(trx, T, false);
+    plans.set('pro', { priceMonthEgp: '999.00' });
+    await svc(repo, usage(1), plans).setAutoRenew(trx, T, false);
     await svc(repo).suspend(trx, T, 'x');
     expect(repo.price).toBe('123.00');
   });
@@ -222,10 +225,13 @@ describe('SubscriptionService', () => {
 describe('MRR movement events (admin metrics)', () => {
   it('records mrrBefore/mrrAfter only when a change moves MRR: trial->active new, active->suspended churn, renewal none', async () => {
     const repo = new MemRepo();
-    const svc = new SubscriptionService(repo, usage(10), () => NOW);
-    await svc.applyPayment(trx, T, { planCode: 'pro', interval: 'month', paidAt: NOW });
+    const plans = new MemPlans();
+    const svc = new SubscriptionService(repo, usage(10), plans, () => NOW);
+    await svc.applyPayment(trx, T, { planCode: 'pro', interval: 'month', amountEgp: '399.00', paidAt: NOW });
     expect(repo.events.at(-1)!.payload).toMatchObject({ mrrBefore: '0', mrrAfter: '39900' });
-    await svc.applyPayment(trx, T, { planCode: 'pro', interval: 'month', paidAt: NOW });
+    // The list price moves nobody's revenue until they pay it.
+    plans.set('pro', { priceMonthEgp: '450.00' });
+    await svc.applyPayment(trx, T, { planCode: 'pro', interval: 'month', amountEgp: '399.00', paidAt: NOW });
     expect(repo.events.at(-1)!.payload).not.toHaveProperty('mrrAfter');
     await svc.suspend(trx, T, 'x');
     expect(repo.events.at(-1)!.payload).toMatchObject({ mrrBefore: '39900', mrrAfter: '0' });

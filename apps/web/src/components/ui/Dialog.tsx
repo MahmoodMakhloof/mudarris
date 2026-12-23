@@ -5,7 +5,8 @@ import type { ReactNode } from 'react';
 
 // Native <dialog> (focus trap, Esc, inert page come from the platform). We only add focus return to the opener
 // and a controlled `open` prop. Mirrors .md-dialog.
-export function Dialog({ open, onClose, title, children, actions }: { open: boolean; onClose: () => void; title: string; children?: ReactNode; actions?: ReactNode }) {
+/** `wide` is for a form of several fields; a question or one field reads better narrow. */
+export function Dialog({ open, onClose, title, children, actions, wide = false }: { open: boolean; onClose: () => void; title: string; children?: ReactNode; actions?: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const titleId = useId();
@@ -46,7 +47,7 @@ export function Dialog({ open, onClose, title, children, actions }: { open: bool
         // <dialog> itself can only be on the backdrop.
         if (e.target === e.currentTarget) e.currentTarget.close();
       }}
-      className="m-auto w-[min(100%,360px)] p-0 bg-surface-raised text-text border border-hairline rounded-[var(--md-radius-xxl)] shadow-[var(--md-shadow-raised)] backdrop:bg-scrim"
+      className={`m-auto p-0 bg-surface-raised text-text border border-hairline rounded-[var(--md-radius-xxl)] shadow-[var(--md-shadow-raised)] backdrop:bg-scrim ${wide ? 'w-[min(100%,560px)]' : 'w-[min(100%,360px)]'}`}
     >
       <div className="p-6">
         <h2 id={titleId} className="text-[22px] leading-[1.3] font-bold">

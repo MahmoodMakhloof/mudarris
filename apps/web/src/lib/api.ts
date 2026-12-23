@@ -5,18 +5,21 @@
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
+  /** Numbers or ids the message needs (e.g. how many teachers a change affects). */
+  readonly details: Record<string, unknown>;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, details: Record<string, unknown> = {}) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
 export const CSRF_HEADER = 'x-mudarris-csrf';
 
-/** Parses an API response: 204 -> undefined, `{error:{code,message}}` -> ApiError, else the JSON body. */
+/** Parses an API response: 204 -> undefined, `{error:{code,message,details?}}` -> ApiError, else the JSON body. */
 export async function parseApiResponse<T>(res: Response): Promise<T> {
   if (res.status === 204) return undefined as T;
   const text = await res.text();
@@ -29,10 +32,10 @@ export async function parseApiResponse<T>(res: Response): Promise<T> {
     }
   }
   if (!res.ok) {
-    const err = (body as { error?: { code?: unknown; message?: unknown } } | undefined)?.error;
+    const err = (body as { error?: { code?: unknown; message?: unknown; details?: unknown } } | undefined)?.error;
     const code = typeof err?.code === 'string' ? err.code : `http_${res.status}`;
     const message = typeof err?.message === 'string' ? err.message : res.statusText || code;
-    throw new ApiError(res.status, code, message);
+    throw new ApiError(res.status, code, message, typeof err?.details === 'object' && err.details !== null ? (err.details as Record<string, unknown>) : undefined);
   }
   return body as T;
 }

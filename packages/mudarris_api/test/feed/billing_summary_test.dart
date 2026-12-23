@@ -10,6 +10,7 @@ void main() {
   test('fromJson decodes every field; null maxStudents is unlimited', () {
     final s = BillingSummary.fromJson(fx());
     expect(s.planCode, 'pro');
+    expect(s.planName, 'محترف');
     expect(s.status, SubStatus.pastDue);
     expect(s.trialEndsAt, isNull);
     expect(s.currentPeriodEnd, DateTime.utc(2026, 12, 10, 21));
@@ -17,6 +18,10 @@ void main() {
     expect(s.cancelAtPeriodEnd, isFalse);
     expect(s.maxStudents, isNull);
     expect(s.maxAssistants, 5);
+  });
+
+  test('a row kept from before names were sent shows its code', () {
+    expect(BillingSummary.fromJson(fx()..remove('planName')).planName, 'pro');
   });
 
   test('an unknown status decodes to unknown, never throws', () {

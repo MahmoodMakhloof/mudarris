@@ -2,7 +2,7 @@ import { Logger } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service';
 import { decryptToken } from './card-crypto';
 import { FakeGateway } from './fake.gateway';
-import { MemBillingStore, MemSubRepo, usage } from './mem-billing.testkit';
+import { MemBillingStore, MemPlans, MemSubRepo, usage } from './mem-billing.testkit';
 import { PaymentSucceededHooks } from './payment-hooks';
 import { SubscriptionService } from './subscription.service';
 import { WebhookService } from './webhook.service';
@@ -16,7 +16,7 @@ function setup(state: ConstructorParameters<typeof MemSubRepo>[0] = {}, kind: 'i
   const store = new MemBillingStore();
   const gw = new FakeGateway();
   const repo = new MemSubRepo(state);
-  const subs = new SubscriptionService(repo, usage(10), () => NOW);
+  const subs = new SubscriptionService(repo, usage(10), new MemPlans(), () => NOW);
   const audited: unknown[] = [];
   const audit = { record: async (_t: unknown, e: unknown) => { audited.push(e); } } as unknown as AuditService;
   const hooks = new PaymentSucceededHooks();
@@ -195,12 +195,12 @@ describe('WebhookService', () => {
   it('token callback without BILLING_ENC_KEY: 500, nothing written, idempotency id left free, error logged', async () => {
     const { store, gw } = setup({}, 'initial', '199.00', null);
     const errSpy = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
-    const noKey = new WebhookService(gw, store, new SubscriptionService(new MemSubRepo(), usage(10), () => NOW), { record: async () => undefined } as unknown as AuditService, new PaymentSucceededHooks(), null, () => NOW);
+    const noKey = new WebhookService(gw, store, new SubscriptionService(new MemSubRepo(), usage(10), new MemPlans(), () => NOW), { record: async () => undefined } as unknown as AuditService, new PaymentSucceededHooks(), null, () => NOW);
     await expect(noKey.handle(gw.tokenWebhookFor(P, { token: 'tok_k' }), {}, {})).rejects.toMatchObject({ status: 500 });
     expect(store.events).toHaveLength(0);
     expect(errSpy).toHaveBeenCalled();
     // After the key is configured, the same callback (a Paymob retry) works.
-    const withKey = new WebhookService(gw, store, new SubscriptionService(new MemSubRepo(), usage(10), () => NOW), { record: async () => undefined } as unknown as AuditService, new PaymentSucceededHooks(), KEY, () => NOW);
+    const withKey = new WebhookService(gw, store, new SubscriptionService(new MemSubRepo(), usage(10), new MemPlans(), () => NOW), { record: async () => undefined } as unknown as AuditService, new PaymentSucceededHooks(), KEY, () => NOW);
     expect((await withKey.handle(gw.tokenWebhookFor(P, { token: 'tok_k' }), {}, {})).status).toBe('processed');
     expect(store.events.some((e) => e.type === 'card_token_pending')).toBe(true);
     errSpy.mockRestore();

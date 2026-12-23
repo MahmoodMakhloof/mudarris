@@ -42,10 +42,10 @@ describe('admin API', () => {
     const t = await signup();
     const list = await request(app.getHttpServer()).get('/admin/billing/tenants').query({ state: 'trial', plan: 'pro' }).set(auth).expect(200);
     const row = list.body.tenants.find((x: { id: string }) => x.id === t);
-    expect(row).toMatchObject({ activeStudents: 0, assistants: 0, mrrContributionPiasters: '0', overLimit: false });
+    expect(row).toMatchObject({ planName: 'محترف', activeStudents: 0, assistants: 0, mrrContributionPiasters: '0', overLimit: false });
     expect(row).toHaveProperty('lastActivityAt');
     const d = await request(app.getHttpServer()).get(`/admin/billing/tenants/${t}`).set(auth).expect(200);
-    expect(d.body.subscription.status).toBe('trial');
+    expect(d.body.subscription).toMatchObject({ status: 'trial', planCode: 'pro', planName: 'محترف', limits: { maxStudents: 400, maxAssistants: 5 } });
     expect(JSON.stringify(d.body)).not.toMatch(/provider_token|fingerprint|raw/);
     await request(app.getHttpServer()).get(`/admin/billing/tenants/${randomUUID()}`).set(auth).expect(404);
   });
@@ -122,13 +122,13 @@ describe('admin API', () => {
 
     it('needs no shared token; a teacher\'s own token is refused', async () => {
       const s = await request(app.getHttpServer()).post('/auth/signup').set('X-Forwarded-For', `10.78.0.${++ipN}`).send({ email: `a-${randomUUID()}@x.com`, password: 'password123', displayName: 'Owner', teacherName: 'Teacher', acceptTerms: true });
-      for (const path of ['/admin/billing/settings', '/admin/billing/due', '/admin/billing/payments', '/admin/metrics/mrr', '/admin/referrals']) {
+      for (const path of ['/admin/plans', '/admin/billing/settings', '/admin/billing/due', '/admin/billing/payments', '/admin/metrics/mrr', '/admin/referrals']) {
         expect([path, (await get(path)).status]).toEqual([path, 200]);
         expect([path, (await request(open.getHttpServer()).get(path).set('Authorization', `Bearer ${s.body.accessToken}`)).status]).toEqual([path, 401]);
         expect([path, (await request(open.getHttpServer()).get(path)).status]).toEqual([path, 401]);
       }
-      expect((await get('/admin/billing/settings')).body).toEqual({ paymentsOpen: false });
-      expect((await request(app.getHttpServer()).get('/admin/billing/settings').set(admin.bearer)).body).toEqual({ paymentsOpen: true });
+      expect((await get('/admin/billing/settings')).body).toMatchObject({ paymentsOpen: false });
+      expect((await request(app.getHttpServer()).get('/admin/billing/settings').set(admin.bearer)).body).toMatchObject({ paymentsOpen: true });
     });
 
     it('audits the change under that admin, and names them in the teacher\'s log', async () => {
@@ -160,7 +160,7 @@ describe('admin API', () => {
       expect(stored.rows[0]).toEqual({ tenant: 'active', sub: 'active', payment_method: 'cash', summary: 'active', payments: 1 });
       expect(await actors(t)).toMatchObject([{ action: 'admin.payment_recorded', actor_id: admin.id, data: { reason: 'paid at the center', method: 'cash', amountEgp: '399.00', planCode: 'pro' } }]);
       const pays = await get(`/admin/billing/payments?tenantId=${t}`).expect(200);
-      expect(pays.body.payments).toMatchObject([{ id: body.paymentId, status: 'success', method: 'cash', amountEgp: '399.00' }]);
+      expect(pays.body.payments).toMatchObject([{ id: body.paymentId, status: 'success', method: 'cash', amountEgp: '399.00', planName: 'محترف' }]);
     });
 
     it('a second month extends the paid period; a lower plan inside it is refused', async () => {
@@ -186,7 +186,7 @@ describe('admin API', () => {
       const ids = (r: { body: { due: { tenantId: string }[] } }) => r.body.due.map((x) => x.tenantId).filter((id) => [ended, soon, later, paid].includes(id));
       const week = await get('/admin/billing/due').expect(200);
       expect(ids(week)).toEqual([ended, paid, soon]);
-      expect(week.body.due.find((x: { tenantId: string }) => x.tenantId === ended)).toMatchObject({ status: 'trial', tenantName: 'Teacher' });
+      expect(week.body.due.find((x: { tenantId: string }) => x.tenantId === ended)).toMatchObject({ status: 'trial', tenantName: 'Teacher', planName: 'محترف' });
       expect(ids(await get('/admin/billing/due?days=30').expect(200))).toEqual([ended, paid, soon, later]);
       expect((await get('/admin/billing/due?days=999')).status).toBe(400);
     });

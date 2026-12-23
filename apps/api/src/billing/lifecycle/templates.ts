@@ -18,6 +18,8 @@ export interface NudgeContext {
   /** The teacher's gender (teacher_profiles.gender): every address to the teacher agrees with it. */
   gender: 'm' | 'f';
   daysLeft?: number;
+  /** The plan the teacher is on, as the admin named it. */
+  planName?: string;
   milestonesDone?: number;
   missingStep?: string;
   plansUrl: string;
@@ -66,7 +68,7 @@ export function renderNudge(kind: NudgeKind, c: NudgeContext): Nudge {
         title: `أهلاً يا ${h}`,
         body: lines(
           `أهلاً يا ${h}،`,
-          'حسابك جاهز وعندك 30 يوم تجربة بكل مميزات خطة برو من غير كارت.',
+          `حسابك جاهز، وقدامك ${days(c.daysLeft ?? 30)} تجربة مجانية${c.planName ? ` بحدود باقة «${c.planName}»` : ''}، من غير كارت.`,
           `${g('ابدأ', 'ابدأي')} بالخطوات الـ5 دي:`,
           ...CHECKLIST_STEPS_AR.map((x, i) => `${i + 1}. ${x}`),
           c.importUrl && `عندك طلاب على إكسل؟ ${g('اتبع', 'اتبعي')} دليل الاستيراد: ${c.importUrl}`,

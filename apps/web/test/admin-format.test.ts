@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { actionAr } from '../src/app/admin/audit-labels';
 import { egpAr, errorAr, memberStatusAr, methodAr, pageWindow, piastersAr, roleAr } from '../src/app/admin/format';
+import { changeAr, teachersAr, type Change } from '../src/app/admin/plans/plan';
 
 describe('admin format helpers', () => {
   it('pageWindow slides with the current page and stays inside 1..pages', () => {
@@ -37,5 +38,22 @@ describe('admin format helpers', () => {
     const actions = [...list.matchAll(/^\s*'([a-z_.]+)',$/gm)].map((m) => m[1]);
     expect(actions.length).toBeGreaterThan(60);
     expect(actions.filter((a) => actionAr(a) === null)).toEqual([]);
+  });
+  it('a plan change says what was and what is now', () => {
+    const c = (o: Partial<Change>): Change => ({ at: '2026-12-23T10:00:00.000Z', action: 'admin.plan_updated', by: 'owner@example.com', reason: 'سبب', planName: 'محترف', changes: {}, ...o });
+    expect(changeAr(c({ changes: { visible: [true, false], maxStudents: [400, null], priceMonthEgp: ['399.00', '499.00'] } }))).toEqual({
+      title: 'باقة محترف',
+      lines: ['سعر الشهر من 399 ج لـ499 ج', 'الطلاب من «لحد 400 طالب» لـ«طلاب من غير حد»', 'اتخفت عن المعلّمين الجداد'],
+    });
+    expect(changeAr(c({ action: 'admin.plan_created', planName: 'المدرس', changes: { priceMonthEgp: [null, '250.00'], maxStudents: [null, 200] } }))).toEqual({ title: 'باقة جديدة «المدرس»', lines: ['250 ج في الشهر، لحد 200 طالب'] });
+    expect(changeAr(c({ action: 'admin.billing_settings_changed', planName: null, changes: { trialDays: [30, 7], pricesPublic: [false, true] } }))).toEqual({
+      title: 'التجربة والموقع',
+      lines: ['مدة التجربة من 30 يوم لـ7 أيام', 'الأسعار ظهرت على الموقع'],
+    });
+  });
+  it('who is on a plan, in words', () => {
+    expect(teachersAr({ paying: 0, trial: 0, suspended: 0 })).toBe('لسه محدش عليها');
+    expect(teachersAr({ paying: 12, trial: 4, suspended: 1 })).toBe('12 مشترك، 4 في التجربة، 1 موقوف');
+    expect(teachersAr({ paying: 2, trial: 0, suspended: 0 })).toBe('مشتركين اتنين');
   });
 });

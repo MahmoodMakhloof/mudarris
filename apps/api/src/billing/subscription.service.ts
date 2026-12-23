@@ -3,13 +3,19 @@ import type { Transaction } from 'kysely';
 import { apiError } from '../common/api-error';
 import type { DB } from '../db/schema';
 import type { PayMethod } from './payment-gateway';
-import { PLANS, planPrice, type BillingInterval, type PlanCode } from './plans';
+import type { PlanCatalog } from './plan-catalog';
+import { comparePlans, exceedsLimits, type BillingInterval, type PlanCode } from './plans';
 import { monthlyPiasters } from './mrr';
 import { addDaysCairo, addMonthsCairo, cairoDaysBetween, endOfCairoDayPlus, onPaymentSuccess, onRenewalFailure, type SubState } from './subscription-machine';
 
 export type Trx = Transaction<DB>;
 
-export interface SubRecord { id: string; state: SubState }
+export interface SubRecord {
+  id: string;
+  state: SubState;
+  /** What the current period was bought for (0.00 before the first payment). Plan prices change; this does not. */
+  priceEgp: string;
+}
 
 export interface SaveOpts { periodStart?: Date; priceEgp?: string }
 
@@ -18,6 +24,7 @@ export interface PlanChange { planCode: PlanCode; interval: BillingInterval }
 /** Row mirrored into tenant_billing_summary (the client-facing, synced billing state). */
 export interface SummaryRow {
   planCode: PlanCode;
+  planName: string;
   status: SubState['status'];
   trialEndsAt: Date | null;
   currentPeriodEnd: Date | null;
@@ -53,8 +60,6 @@ export const USAGE_COUNTER = Symbol('USAGE_COUNTER');
 /** Renewal links are sent at most this many Cairo days before expiry; a payment further from the end covers an already-paid period. */
 const DUPLICATE_PERIOD_DAYS = 4;
 
-const RANK: Record<PlanCode, number> = { basic: 0, pro: 1, center: 2 };
-
 /**
  * The single writer of subscriptions, tenants.status, tenant_billing_summary and billing_events: every
  * method does all four in the caller's transaction. The caller must open it with
@@ -66,8 +71,8 @@ export class SubscriptionService {
   constructor(
     private readonly repo: SubscriptionRepo,
     private readonly usage: UsageCounter,
+    private readonly plans: PlanCatalog,
     private readonly now: () => Date = () => new Date(),
-    private readonly price: (plan: PlanCode, interval: BillingInterval) => string = planPrice,
   ) {}
 
   /** Read-only: never locks (limit checks run inside sync commands that already hold the tenant seq lock). */
@@ -78,7 +83,8 @@ export class SubscriptionService {
   async applyPayment(
     trx: Trx,
     tenantId: string,
-    p: { planCode: PlanCode; interval: BillingInterval; paidAt: Date; paymentMethod?: PayMethod | null; kind?: 'initial' | 'renewal' | 'upgrade' },
+    /** `amountEgp` is what was paid: the payment's own amount, not today's list price. */
+    p: { planCode: PlanCode; interval: BillingInterval; amountEgp: string; paidAt: Date; paymentMethod?: PayMethod | null; kind?: 'initial' | 'renewal' | 'upgrade' },
   ): Promise<SubState> {
     const rec = await this.mustLoadForWrite(trx, tenantId);
     const next = onPaymentSuccess(rec.state, p);
@@ -96,7 +102,7 @@ export class SubscriptionService {
     if (await this.repo.scheduledChange(trx, tenantId)) await this.repo.addEvent(trx, tenantId, 'plan_change_cleared', {});
     await this.commit(trx, tenantId, next, 'payment_applied', {
       planCode: p.planCode, interval: p.interval, paidAt: p.paidAt.toISOString(), from: rec.state.status,
-    }, { periodStart: rec.state.status === 'active' && rec.state.currentPeriodEnd && rec.state.currentPeriodEnd > p.paidAt ? rec.state.currentPeriodEnd : p.paidAt, priceEgp: this.price(p.planCode, p.interval) });
+    }, { periodStart: rec.state.status === 'active' && rec.state.currentPeriodEnd && rec.state.currentPeriodEnd > p.paidAt ? rec.state.currentPeriodEnd : p.paidAt, priceEgp: p.amountEgp });
     return next;
   }
 
@@ -172,12 +178,9 @@ export class SubscriptionService {
   async changePlanAtPeriodEnd(trx: Trx, tenantId: string, target: PlanChange): Promise<PlanChange> {
     const rec = await this.mustLoadForWrite(trx, tenantId);
     if (rec.state.status !== 'active') throw apiError(409, 'plan_change_not_allowed');
-    if (RANK[target.planCode] > RANK[rec.state.planCode]) throw apiError(400, 'upgrade_requires_payment');
-    const limits = PLANS[target.planCode];
-    const u = await this.usage.count(trx, tenantId);
-    if ((limits.maxStudents !== null && u.students > limits.maxStudents) || u.assistants > limits.maxAssistants) {
-      throw apiError(409, 'downgrade_over_limit');
-    }
+    const plan = await this.plans.get(trx, target.planCode);
+    if (comparePlans(plan, await this.plans.get(trx, rec.state.planCode)) > 0) throw apiError(400, 'upgrade_requires_payment');
+    if (exceedsLimits(plan, await this.usage.count(trx, tenantId))) throw apiError(409, 'downgrade_over_limit');
     await this.repo.addEvent(trx, tenantId, 'plan_change_scheduled', { ...target });
     return target;
   }
@@ -220,9 +223,9 @@ export class SubscriptionService {
     return next;
   }
 
-  /** Monthly revenue of a state in piasters (active only), from the plan price list. */
-  private mrrOf(s: SubState): bigint {
-    return s.status === 'active' ? monthlyPiasters(this.price(s.planCode, s.interval), s.interval) : 0n;
+  /** Monthly revenue of a state in piasters (active only), at the price the tenant actually pays. */
+  private mrrOf(s: SubState, priceEgp: string): bigint {
+    return s.status === 'active' ? monthlyPiasters(priceEgp, s.interval) : 0n;
   }
 
   private async mustLoad(trx: Trx, tenantId: string, lock = true): Promise<SubRecord> {
@@ -239,18 +242,19 @@ export class SubscriptionService {
 
   private async commit(trx: Trx, tenantId: string, next: SubState, type: string, payload: Record<string, unknown>, opts?: SaveOpts): Promise<void> {
     // MRR movement for the admin metrics: recorded only when this change moves the tenant's MRR.
-    const prev = (await this.repo.load(trx, tenantId, false))?.state; // already locked by the writer
+    const prev = await this.repo.load(trx, tenantId, false); // already locked by the writer
     if (prev) {
-      const before = this.mrrOf(prev);
-      const after = this.mrrOf(next);
+      const before = this.mrrOf(prev.state, prev.priceEgp);
+      const after = this.mrrOf(next, opts?.priceEgp ?? prev.priceEgp);
       if (before !== after) payload = { ...payload, mrrBefore: before.toString(), mrrAfter: after.toString() };
     }
     await this.repo.save(trx, tenantId, next, opts);
     await this.repo.setTenantStatus(trx, tenantId, next.status);
     const u = await this.usage.count(trx, tenantId);
-    const plan = PLANS[next.planCode];
+    const plan = await this.plans.get(trx, next.planCode);
     await this.repo.writeSummary(trx, tenantId, {
       planCode: next.planCode,
+      planName: plan.nameAr,
       status: next.status,
       trialEndsAt: next.trialEndsAt,
       currentPeriodEnd: next.currentPeriodEnd,

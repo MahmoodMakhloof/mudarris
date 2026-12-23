@@ -1,6 +1,6 @@
 import { AuditService } from '../audit/audit.service';
 import { FakeGateway } from '../billing/fake.gateway';
-import { MemBillingStore, MemSubRepo, usage } from '../billing/mem-billing.testkit';
+import { MemBillingStore, MemPlans, MemSubRepo, usage } from '../billing/mem-billing.testkit';
 import { PaymentSucceededHooks } from '../billing/payment-hooks';
 import { ReferralService } from '../billing/referral.service';
 import { SubscriptionService } from '../billing/subscription.service';
@@ -15,7 +15,8 @@ function setup(state: ConstructorParameters<typeof MemSubRepo>[0] = {}, payment:
   const store = new MemBillingStore();
   const gw = new FakeGateway();
   const repo = new MemSubRepo(state);
-  const subs = new SubscriptionService(repo, usage(10), () => NOW);
+  const plans = new MemPlans();
+  const subs = new SubscriptionService(repo, usage(10), plans, () => NOW);
   const audited: { action: string; data: Record<string, unknown>; tenantId: string | null }[] = [];
   const audit = { record: async (_t: unknown, e: { action: string; data: Record<string, unknown>; tenantId: string | null }) => { audited.push(e); } } as unknown as AuditService;
   const hooks = new PaymentSucceededHooks();
@@ -24,12 +25,12 @@ function setup(state: ConstructorParameters<typeof MemSubRepo>[0] = {}, payment:
   const webhook = new WebhookService(gw, store, subs, audit, hooks, Buffer.alloc(32, 7), () => NOW);
   const resolveHeld = jest.fn();
   const referral = { resolveHeld } as unknown as ReferralService;
-  const svc = new AdminService(store, subs, referral, webhook, gw, audit, usage(10));
+  const svc = new AdminService(store, subs, referral, webhook, gw, audit, usage(10), plans);
   store.payments.set(P, {
     id: P, tenantId: T, subscriptionId: 'sub1', kind: payment.kind ?? 'initial', planCode: 'basic', interval: 'month', amountEgp: '199.00',
     status: payment.status ?? 'pending', providerOrderId: payment.orderId === undefined ? `fake-order-${P}` : payment.orderId, providerTxnId: null, createdAt: new Date(NOW.getTime() - 3_600_000), checkoutUrl: null,
   });
-  return { store, gw, repo, svc, audited, fired, resolveHeld };
+  return { store, gw, repo, svc, plans, audited, fired, resolveHeld };
 }
 
 describe('grant-months', () => {
@@ -75,6 +76,12 @@ describe('record-payment', () => {
     await svc.recordPayment(T, pay);
     await expect(svc.recordPayment(T, { ...pay, interval: 'year' })).rejects.toMatchObject({ response: { code: 'conflict' } });
     expect(audited).toHaveLength(1);
+  });
+  it('a deal with one teacher: a hidden plan can be recorded, at its own price', async () => {
+    const { svc, plans, repo } = setup({ status: 'trial' });
+    plans.set('center', { visible: false, priceMonthEgp: '550.00' });
+    expect(await svc.recordPayment(T, { ...pay, planCode: 'center' })).toMatchObject({ outcome: 'recorded', amountEgp: '550.00' });
+    expect(repo.summary).toMatchObject({ planCode: 'center', planName: 'خبير', maxStudents: null });
   });
   it('needs a reason', async () => {
     await expect(setup().svc.recordPayment(T, { ...pay, reason: ' ' })).rejects.toMatchObject({ response: { code: 'validation_failed' } });

@@ -1,4 +1,6 @@
 // Display helpers for the admin pages. Western digits always.
+import { egpNumber } from '@/lib/plan-labels';
+
 const REL = new Intl.RelativeTimeFormat('ar-EG-u-nu-latn', { numeric: 'auto' });
 const DATE = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { dateStyle: 'medium' });
 const DATETIME = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' });
@@ -34,15 +36,12 @@ export function pageWindow(page: number, pages: number, size = 7): number[] {
 
 /** «1,990 ج» from an EGP decimal string ("1990.00"); piastres show only when there are any. */
 export function egpAr(egp: string | null | undefined): string {
-  if (egp === null || egp === undefined) return '—';
-  const n = Number(egp);
-  return `${n.toLocaleString('en-US', Number.isInteger(n) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج`;
+  return egp === null || egp === undefined ? '—' : `${egpNumber(egp)} ج`;
 }
 /** Piasters arrive as strings (the API keeps them as bigint). */
 export const piastersAr = (p: string) => egpAr(String(Number(p) / 100));
 
 const label = (m: Record<string, string>) => (v: string | null | undefined) => (v ? (m[v] ?? v) : '—');
-export const planAr = label({ basic: 'أساسي', pro: 'محترف', center: 'سنتر' });
 export const intervalAr = label({ month: 'شهري', year: 'سنوي' });
 export const methodAr = label({ cash: 'كاش', bank_transfer: 'تحويل بنكي', instapay: 'إنستا باي', wallet: 'محفظة', card: 'كارت' });
 export const paymentKindAr = label({ initial: 'أول اشتراك', renewal: 'تجديد', upgrade: 'ترقية' });
@@ -65,6 +64,9 @@ const ERROR: Record<string, string> = {
   subscription_not_found: 'المعلّم ده ملوش اشتراك متسجل.',
   tenant_not_found: 'المعلّم ده مش موجود.',
   payment_not_found: 'الدفعة دي مش موجودة.',
+  plan_not_found: 'الباقة دي مش موجودة. حدّث الصفحة.',
+  plan_name_taken: 'فيه باقة تانية ظاهرة بنفس الاسم. غيّر الاسم، أو اخفي التانية الأول.',
+  last_visible_plan: 'دي آخر باقة ظاهرة. اعرض باقة تانية الأول عشان المعلّمين يلاقوا حاجة يشتركوا فيها.',
   reward_not_found: 'المكافأة دي مش موجودة.',
   reward_not_held: 'المكافأة دي اتراجعت بالفعل.',
   reward_already_resolved: 'المكافأة دي اتراجعت بالفعل.',

@@ -9,6 +9,7 @@ import 'package:mudarris_teacher/app/router.dart';
 import 'package:mudarris_teacher/data/repos/groups_repository.dart';
 import 'package:mudarris_teacher/data/repos/students_repository.dart';
 import 'package:mudarris_teacher/features/auth/auth_cubit.dart';
+import 'package:mudarris_teacher/features/subscription/subscription_page.dart';
 
 import '../support/fake_alerts.dart';
 import '../support/fake_attendance.dart';
@@ -27,6 +28,7 @@ import '../support/fake_staff.dart';
 import '../support/fake_students.dart';
 import '../support/fake_sync.dart';
 import '../support/fake_templates.dart';
+import '../support/pump_app.dart';
 import '../support/screen_shot.dart';
 
 String _id(int n) =>
@@ -209,6 +211,26 @@ void main() {
       await _show(tester, const AuthSignedOut(), location, name);
     });
   }
+
+  // The platform admin writes the plans, so a name as long as the panel takes (30 letters) has to fit.
+  testWidgets('44-plans fits a small phone', (tester) async {
+    usePhone(tester);
+    final billing = FakeBillingAccess(info: subscriptionJson(plan: 'basic'));
+    billing.planList = [
+      billing.planList.first,
+      planOf('long', 'أكاديمية السناتر الكبيرة بفروع', '19999.50', '239994.00', null, 1000, recommended: true),
+      billing.planList.last,
+    ];
+    await tester.pumpWidget(
+      wrapApp(FakeAuthCubit(readyAs('owner')), SubscriptionPage(billing: billing)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('upgradeButton')));
+    await tester.pumpAndSettle();
+    await saveScreen(tester, '44-plans');
+    expect(find.text('اختار أكاديمية السناتر الكبيرة بفروع'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   // One frame in the middle of the moves that carry meaning, so a broken one shows up.
   testWidgets('motion: mark all, collect a payment', (tester) async {

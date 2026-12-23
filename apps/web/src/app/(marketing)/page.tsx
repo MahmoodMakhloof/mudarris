@@ -9,7 +9,7 @@ import { bandViewport, marketingMetadata, siteUrl } from '@/lib/site';
 export const dynamic = 'force-static';
 
 export const metadata = marketingMetadata({
-  title: 'مدرِس | برنامج إدارة الدروس الخصوصية والسنتر',
+  title: 'مدرِس | برنامج إدارة الدروس الخصوصية للمدرس ومساعدينه',
   description: home.hero.subtitle,
   path: '/',
   absoluteTitle: true,

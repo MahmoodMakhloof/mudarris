@@ -47,6 +47,7 @@ Map<String, Object?> _summary(int seq, String status, {int? maxStudents}) => {
   'data': {
     'id': _tenant,
     'planCode': 'basic',
+    'planName': 'أساسي',
     'status': status,
     'trialEndsAt': null,
     'currentPeriodEnd': '2026-12-10T21:00:00.000Z',
@@ -80,6 +81,7 @@ void main() {
         await applier.pullAll();
         var s = (await repo.read())!;
         expect(s.status, SubStatus.trial);
+        expect(s.planName, 'أساسي');
         expect(s.maxStudents, 120);
         expect(s.id, _tenant);
 

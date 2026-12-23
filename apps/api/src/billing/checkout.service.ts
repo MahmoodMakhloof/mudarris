@@ -6,16 +6,17 @@ import { newId } from '../common/ids';
 import { BILLING_STORE, type BillingStore } from './billing.store';
 import { paymentsClosed } from './closed.gateway';
 import { PAYMENT_GATEWAY, type PaymentGateway } from './payment-gateway';
-import { PLAN_CODES, planPrice, type BillingInterval, type PlanCode } from './plans';
+import { PLAN_CATALOG, type PlanCatalog } from './plan-catalog';
+import { PLAN_CODE_RE, priceOf, type BillingInterval, type PlanCode } from './plans';
 import { toPiasters } from './piasters';
-import { assertPlanFits, paymentKind } from './plan-change';
+import { assertPlanFits, assertPlanForSale, paymentKind } from './plan-change';
 import { SUBSCRIPTION_SERVICE_NOW } from './billing.tokens';
 import { SubscriptionService, USAGE_COUNTER, type UsageCounter } from './subscription.service';
 
 /** `.strict()`: a client-sent `amount` (or anything else) is a 400, never ignored silently. */
-export const checkoutSchema = z.object({ planCode: z.enum(PLAN_CODES as [PlanCode, ...PlanCode[]]), interval: z.enum(['month', 'year']) }).strict();
+export const checkoutSchema = z.object({ planCode: z.string().regex(PLAN_CODE_RE), interval: z.enum(['month', 'year']) }).strict();
 
-/** A second checkout for the same plan within this window reuses the pending payment. */
+/** A second checkout for the same plan at the same price within this window reuses the pending payment. */
 export const PENDING_REUSE_MS = 30 * 60_000;
 
 @Injectable()
@@ -25,6 +26,7 @@ export class CheckoutService {
     @Inject(PAYMENT_GATEWAY) private readonly gateway: PaymentGateway,
     private readonly subs: SubscriptionService,
     @Inject(USAGE_COUNTER) private readonly usage: UsageCounter,
+    @Inject(PLAN_CATALOG) private readonly plans: PlanCatalog,
     @Inject(SUBSCRIPTION_SERVICE_NOW) private readonly now: () => Date,
   ) {}
 
@@ -45,18 +47,22 @@ export class CheckoutService {
       const subscriptionId = await this.store.subscriptionId(trx, tenantId);
       if (!subscriptionId) throw apiError(404, 'subscription_not_found');
 
-      assertPlanFits(planCode, await this.usage.count(trx, tenantId));
-      const kind = paymentKind(state, planCode, interval);
+      const plan = await this.plans.get(trx, planCode);
+      assertPlanForSale(state, plan);
+      assertPlanFits(plan, await this.usage.count(trx, tenantId));
+      const kind = paymentKind(state, await this.plans.get(trx, state.planCode), plan, interval);
+      // Amount always from the plan, never from the client.
+      const amountEgp = priceOf(plan, interval);
 
       const existing = await this.store.findRecentPending(trx, { tenantId, planCode, interval, kind, since: new Date(this.now().getTime() - PENDING_REUSE_MS) });
-      if (existing?.checkoutUrl) return { reuse: { checkoutUrl: existing.checkoutUrl, paymentId: existing.id } };
+      // A link opened before the price changed keeps its amount for whoever already has it, but is not handed out again.
+      const samePrice = existing?.amountEgp === amountEgp;
+      if (existing?.checkoutUrl && samePrice) return { reuse: { checkoutUrl: existing.checkoutUrl, paymentId: existing.id } };
       // A pending row without a link is still being created by another request: never open a second intention for it.
-      if (existing) throw apiError(409, 'checkout_in_progress');
+      if (existing && !existing.checkoutUrl) throw apiError(409, 'checkout_in_progress');
 
       const email = await this.store.ownerEmail(trx, tenantId);
       if (!email) throw apiError(409, 'owner_email_missing');
-      // Amount always from PLANS, never from the client.
-      const amountEgp = planPrice(planCode, interval);
       const paymentId = newId();
       await this.store.insertPayment(trx, { id: paymentId, tenantId, subscriptionId, kind, planCode, interval, amountEgp, checkoutUrl: null });
       return { reuse: null, paymentId, amountEgp, email };

@@ -4,7 +4,8 @@ import { BILLING_ENC_KEY_TOKEN } from '../billing/billing.tokens';
 import { billingAlert, billingMail, type Mail } from '../billing/billing-copy';
 import { decryptToken } from '../billing/card-crypto';
 import { PAYMENT_GATEWAY, type ParsedTransactionWebhook, type PaymentGateway } from '../billing/payment-gateway';
-import { PLANS, planPrice, type BillingInterval, type PlanCode } from '../billing/plans';
+import { PLAN_CATALOG, type PlanCatalog } from '../billing/plan-catalog';
+import { exceedsLimits, priceOf, type BillingInterval, type PlanCode } from '../billing/plans';
 import { toPiasters } from '../billing/piasters';
 import { cairoDay, dueAction, type DunningAction, type SubState } from '../billing/subscription-machine';
 import { SUBSCRIPTION_REPO, SubscriptionService, USAGE_COUNTER, type SubscriptionRepo, type Trx, type UsageCounter } from '../billing/subscription.service';
@@ -38,7 +39,8 @@ const RECONCILE_WINDOW_MS = 3 * 86_400_000;
 const RECONCILE_BATCH = 200;
 
 type Charge = { paymentId: string; amountEgp: string; cardToken: string; planCode: PlanCode; interval: BillingInterval };
-type Plan = { planCode: PlanCode; interval: BillingInterval; amountEgp: string };
+/** What a tenant's renewal is for and what it costs. */
+type Renewal = { planCode: PlanCode; planName: string; interval: BillingInterval; amountEgp: string };
 
 /** What a tenant's transaction decided; side effects that must not run inside it (network, email) happen after. */
 interface Outcome {
@@ -46,12 +48,14 @@ interface Outcome {
   state: SubState;
   charge?: Charge;
   /** The resolved renewal plan (what a charge or link is for). */
-  plan?: Plan;
-  link?: { paymentId: string; plan: Plan };
-  notify?: { kind: 'reminder' | 'failed' | 'lastDay' | 'suspended'; autoCharge?: boolean; needLink: boolean; plan: Plan; periodEnd?: Date };
+  plan?: Renewal;
+  link?: { paymentId: string; plan: Renewal };
+  notify?: { kind: 'reminder' | 'failed' | 'lastDay' | 'suspended'; autoCharge?: boolean; needLink: boolean; plan: Renewal; periodEnd?: Date };
   /** Period key of a newly recorded plan_change_dropped (alert once per period). */
   planChangeDropped?: string;
 }
+
+const periodKey = (s: SubState): string => s.currentPeriodEnd?.toISOString() ?? 'none';
 
 const empty = (): BillingJobResult => ({ trialsExpired: 0, charged: 0, reminded: 0, retried: 0, suspended: 0, reconciled: 0, referralsRetried: 0, failed: [] });
 
@@ -75,6 +79,7 @@ export class BillingJob {
     private readonly notifications: NotificationService,
     @Inject(EMAIL_SENDER) private readonly email: EmailSender,
     @Inject(BILLING_ENC_KEY_TOKEN) private readonly encKey: Buffer | null,
+    @Inject(PLAN_CATALOG) private readonly plans: PlanCatalog,
     @Optional() private readonly referral?: ReferralService,
   ) {}
 
@@ -159,36 +164,37 @@ export class BillingJob {
 
     const n = out.notify;
     if (!n && !failedCharge) return;
-    const plan = n?.plan ?? out.plan ?? { planCode: out.state.planCode, interval: out.state.interval, amountEgp: planPrice(out.state.planCode, out.state.interval) };
+    // decide() always sets one of the two: a notification carries its plan, and so does a charge.
+    const plan = (n?.plan ?? out.plan)!;
     if (failedCharge && out.action === 'charge') {
       // Day 0 of the grace period: tell the owner to update the payment method (with a fresh link when we can make one).
       const url = await this.tryLink(tenantId, plan);
-      await this.notify(tenantId, now, `payment_failed|${day}`, billingMail.paymentFailed({ planCode: plan.planCode, checkoutUrl: url }), billingAlert.paymentFailed());
+      await this.notify(tenantId, now, `payment_failed|${day}`, billingMail.paymentFailed({ planName: plan.planName, checkoutUrl: url }), billingAlert.paymentFailed());
     } else if (failedCharge && out.action === 'retry') {
       // Spec 5.3: day 3 is retry + reminder.
       const url = await this.tryLink(tenantId, plan);
-      await this.notify(tenantId, now, `retry_failed|${day}`, billingMail.paymentFailed({ planCode: plan.planCode, checkoutUrl: url }), billingAlert.paymentFailed());
+      await this.notify(tenantId, now, `retry_failed|${day}`, billingMail.paymentFailed({ planName: plan.planName, checkoutUrl: url }), billingAlert.paymentFailed());
     } else if (failedCharge && out.action === 'final_retry') {
       const url = await this.tryLink(tenantId, plan);
-      await this.notify(tenantId, now, `last_day|${day}`, billingMail.lastDay({ planCode: plan.planCode, checkoutUrl: url }), billingAlert.lastDay());
+      await this.notify(tenantId, now, `last_day|${day}`, billingMail.lastDay({ planName: plan.planName, checkoutUrl: url }), billingAlert.lastDay());
     }
     if (!n) return;
     switch (n.kind) {
       case 'reminder':
         await this.notify(
           tenantId, now, `reminder|${day}`,
-          billingMail.renewalReminder({ planCode: plan.planCode, periodEnd: cairoDay(n.periodEnd!), amountEgp: plan.amountEgp, autoCharge: n.autoCharge === true, checkoutUrl: linkUrl }),
+          billingMail.renewalReminder({ planName: plan.planName, periodEnd: cairoDay(n.periodEnd!), amountEgp: plan.amountEgp, autoCharge: n.autoCharge === true, checkoutUrl: linkUrl }),
           billingAlert.renewalReminder({ periodEnd: cairoDay(n.periodEnd!) }),
         );
         break;
       case 'failed':
-        await this.notify(tenantId, now, `payment_failed|${day}`, billingMail.paymentFailed({ planCode: plan.planCode, checkoutUrl: await this.tryLink(tenantId, plan) }), billingAlert.paymentFailed());
+        await this.notify(tenantId, now, `payment_failed|${day}`, billingMail.paymentFailed({ planName: plan.planName, checkoutUrl: await this.tryLink(tenantId, plan) }), billingAlert.paymentFailed());
         break;
       case 'lastDay':
-        await this.notify(tenantId, now, `last_day|${day}`, billingMail.lastDay({ planCode: plan.planCode, checkoutUrl: await this.tryLink(tenantId, plan) }), billingAlert.lastDay());
+        await this.notify(tenantId, now, `last_day|${day}`, billingMail.lastDay({ planName: plan.planName, checkoutUrl: await this.tryLink(tenantId, plan) }), billingAlert.lastDay());
         break;
       case 'suspended':
-        await this.notify(tenantId, now, `suspended|${day}`, billingMail.suspended({ planCode: plan.planCode, checkoutUrl: await this.tryLink(tenantId, plan) }), billingAlert.suspended());
+        await this.notify(tenantId, now, `suspended|${day}`, billingMail.suspended({ planName: plan.planName, checkoutUrl: await this.tryLink(tenantId, plan) }), billingAlert.suspended());
         break;
     }
   }
@@ -279,21 +285,29 @@ export class BillingJob {
    * applies unless usage now exceeds the target plan, in which case the current plan renews and
    * `plan_change_dropped` is recorded once per period (`dropped` is the period key only when newly recorded).
    */
-  private async renewalPlan(trx: Trx, tenantId: string, state: SubState): Promise<{ plan: Plan; dropped?: string }> {
-    const cur: Plan = { planCode: state.planCode, interval: state.interval, amountEgp: planPrice(state.planCode, state.interval) };
+  private async renewalPlan(trx: Trx, tenantId: string, state: SubState): Promise<{ plan: Renewal; dropped?: string }> {
     const change = await this.repo.scheduledChange(trx, tenantId);
-    if (!change || (change.planCode === state.planCode && change.interval === state.interval)) return { plan: cur };
-    const limits = PLANS[change.planCode];
-    const u = await this.usage.count(trx, tenantId);
-    if ((limits.maxStudents !== null && u.students > limits.maxStudents) || u.assistants > limits.maxAssistants) {
-      const period = state.currentPeriodEnd?.toISOString() ?? 'none';
-      const fresh = await this.store.insertEvent(trx, { tenantId, type: 'plan_change_dropped', providerEventId: `plan_change_dropped:${tenantId}:${period}`, payload: { reason: 'over_limit', period } });
-      return { plan: cur, dropped: fresh ? period : undefined };
-    }
-    return { plan: { planCode: change.planCode, interval: change.interval, amountEgp: planPrice(change.planCode, change.interval) } };
+    if (!change || (change.planCode === state.planCode && change.interval === state.interval)) return { plan: await this.quote(trx, tenantId, state, state) };
+    if (!exceedsLimits(await this.plans.get(trx, change.planCode), await this.usage.count(trx, tenantId))) return { plan: await this.quote(trx, tenantId, state, change) };
+    const period = periodKey(state);
+    const fresh = await this.store.insertEvent(trx, { tenantId, type: 'plan_change_dropped', providerEventId: `plan_change_dropped:${tenantId}:${period}`, payload: { reason: 'over_limit', period } });
+    return { plan: await this.quote(trx, tenantId, state, state), dropped: fresh ? period : undefined };
   }
 
-  private async newPayment(trx: Trx, tenantId: string, plan: Plan): Promise<{ paymentId: string; plan: Plan }> {
+  /**
+   * What the renewal costs. The first answer in a period (normally the reminder, 3 days ahead) is kept in billing_events
+   * and stands for every link and charge of that renewal: when an admin changes the price meanwhile, nobody is charged
+   * an amount other than the one we wrote to them. The new price applies from the next renewal.
+   */
+  private async quote(trx: Trx, tenantId: string, state: SubState, p: { planCode: PlanCode; interval: BillingInterval }): Promise<Renewal> {
+    const plan = await this.plans.get(trx, p.planCode);
+    const key = `renewal_quoted:${tenantId}:${periodKey(state)}:${p.planCode}:${p.interval}`;
+    await this.store.insertEvent(trx, { tenantId, type: 'renewal_quoted', providerEventId: key, payload: { planCode: p.planCode, interval: p.interval, amountEgp: priceOf(plan, p.interval) } });
+    const { amountEgp } = (await this.store.eventPayload(trx, key)) as { amountEgp: string };
+    return { planCode: p.planCode, planName: plan.nameAr, interval: p.interval, amountEgp };
+  }
+
+  private async newPayment(trx: Trx, tenantId: string, plan: Renewal): Promise<{ paymentId: string; plan: Renewal }> {
     const subscriptionId = await this.store.subscriptionId(trx, tenantId);
     if (!subscriptionId) throw new Error('subscription_not_found');
     const paymentId = newId();
@@ -302,7 +316,7 @@ export class BillingJob {
   }
 
   /** Hosted checkout for a payment row created in the transaction; undefined when the gateway refuses. */
-  private async openLink(tenantId: string, paymentId: string, plan: Plan): Promise<string | undefined> {
+  private async openLink(tenantId: string, paymentId: string, plan: Renewal): Promise<string | undefined> {
     try {
       const email = await this.store.platform((trx) => this.store.ownerEmail(trx, tenantId));
       if (!email) throw new Error('owner_email_missing');
@@ -316,7 +330,7 @@ export class BillingJob {
     }
   }
 
-  private async tryLink(tenantId: string, plan: Plan): Promise<string | undefined> {
+  private async tryLink(tenantId: string, plan: Renewal): Promise<string | undefined> {
     try {
       const p = await this.store.forTenant(tenantId, (trx) => this.newPayment(trx, tenantId, plan));
       return await this.openLink(tenantId, p.paymentId, plan);

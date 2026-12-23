@@ -5,7 +5,6 @@ import { missingStepLabel, renderNudge, type NudgeKind } from '../billing/lifecy
 import { OnboardingService } from '../billing/onboarding.service';
 import { DEFAULT_PUBLIC_BASE_URL, ReferralService } from '../billing/referral.service';
 import { cairoDay, cairoDaysBetween } from '../billing/subscription-machine';
-import { TRIAL_DAYS } from '../billing/plans';
 import { ENV, type Env } from '../config/env.module';
 import { EMAIL_SENDER, type EmailSender } from '../email/email-sender';
 import { teacherRef } from '../notifications/copy';
@@ -26,16 +25,19 @@ const REFERRAL_KINDS: readonly NudgeKind[] = ['trial_d25', 'winback_d7', 'winbac
 
 export interface Due { kind: NudgeKind; periodKey: string; daysLeft?: number }
 
-/** Which nudge (if any) is due for a trial or suspended tenant today (Cairo calendar days). Pure. */
+/**
+ * Which nudge (if any) is due for a trial or suspended tenant today (Cairo calendar days). Pure. The length of a trial
+ * is the admin's choice (7 days or more), so the ones about its end come first when a short trial puts two on one day.
+ */
 export function nudgesFor(c: LifecycleCandidate, now: Date): Due[] {
   if (c.status === 'trial' && c.trialEndsAt) {
     const left = cairoDaysBetween(now, c.trialEndsAt);
-    const dayIndex = TRIAL_DAYS - left;
+    const dayIndex = cairoDaysBetween(c.startedAt, now);
     const key = c.subscriptionId;
+    if (left === 1) return [{ kind: 'trial_d29', periodKey: key, daysLeft: 1 }];
+    if (left === 5) return [{ kind: 'trial_d25', periodKey: key, daysLeft: 5 }];
     if (dayIndex === 1) return [{ kind: 'trial_d1', periodKey: key, daysLeft: left }];
     if (dayIndex === 7) return [{ kind: 'trial_d7', periodKey: key, daysLeft: left }];
-    if (left === 5) return [{ kind: 'trial_d25', periodKey: key, daysLeft: 5 }];
-    if (left === 1) return [{ kind: 'trial_d29', periodKey: key, daysLeft: 1 }];
     return [];
   }
   if (c.status === 'suspended' && c.suspendedAt) {
@@ -118,7 +120,7 @@ export class LifecycleJob {
       }
       if (!(await this.store.claim(trx, tenantId, due.kind, due.periodKey, now))) return 'dup' as const;
       const voice = await this.notifications.voice(trx);
-      const n = renderNudge(due.kind, { honorific: teacherRef(voice), gender: voice.gender === 'female' ? 'f' : 'm', daysLeft: due.daysLeft, milestonesDone, missingStep, plansUrl: `${this.baseUrl()}/pricing`, referralLink });
+      const n = renderNudge(due.kind, { honorific: teacherRef(voice), gender: voice.gender === 'female' ? 'f' : 'm', daysLeft: due.daysLeft, planName: c.planName, milestonesDone, missingStep, plansUrl: `${this.baseUrl()}/pricing`, referralLink });
       await this.notifications.enqueue(trx, tenantId, { recipient: 'staff', kind: 'billing_notice', rendered: { title: n.title, body: n.body, containsMoney: false }, dedupeKey: `lifecycle|${due.kind}|${due.periodKey}` }, now, voice);
       return n;
     });

@@ -8,13 +8,13 @@ import { KeyNumber } from '@/components/ui/KeyNumber';
 import { Pill } from '@/components/ui/Pill';
 import { adminFetch } from '@/lib/admin-session';
 import { ApiError } from '@/lib/api';
-import { PAYMENT_STATUS_LABEL, PAYMENT_STATUS_TONE, STATUS_LABEL, STATUS_TONE, dateAr, egpAr, intervalAr, methodAr, piastersAr, planAr, relativeAr, type PaymentStatus, type TenantStatus } from '../format';
+import { PAYMENT_STATUS_LABEL, PAYMENT_STATUS_TONE, STATUS_LABEL, STATUS_TONE, dateAr, egpAr, intervalAr, methodAr, piastersAr, relativeAr, type PaymentStatus, type TenantStatus } from '../format';
 import { ActionDialog, Alert, SelectField, Table, cellCls, linkCls, rowButtonCls, rowCls } from '../ui';
 
 type Mrr = { mrrPiasters: string; activeSubscriptions: number; newMrr: string; churnedMrr: string };
 type Funnel = { signups: number; milestones: { key: string; count: number }[]; paid: number };
-type Due = { tenantId: string; tenantName: string; status: TenantStatus; planCode: string; interval: string; priceEgp: string; endsAt: string };
-type Payment = { id: string; tenantId: string; tenantName: string; planCode: string; interval: string; amountEgp: string; status: PaymentStatus; method: string | null; createdAt: string; paidAt: string | null };
+type Due = { tenantId: string; tenantName: string; status: TenantStatus; planName: string; interval: string; priceEgp: string; endsAt: string };
+type Payment = { id: string; tenantId: string; tenantName: string; planName: string; interval: string; amountEgp: string; status: PaymentStatus; method: string | null; createdAt: string; paidAt: string | null };
 type Reconcile = { outcome: 'noop' | 'applied' | 'unknown'; paymentStatus: PaymentStatus };
 
 const STATUSES: PaymentStatus[] = ['pending', 'success', 'failed', 'refunded'];
@@ -147,7 +147,7 @@ export function BillingView() {
                 <Pill tone={STATUS_TONE[d.status]}>{STATUS_LABEL[d.status]}</Pill>
               </td>
               <td className={cellCls}>
-                {planAr(d.planCode)}
+                {d.planName}
                 {d.status !== 'trial' && `، ${egpAr(d.priceEgp)}`}
               </td>
             </tr>
@@ -196,7 +196,7 @@ export function BillingView() {
                 </div>
               </td>
               <td className={cellCls}>
-                {planAr(p.planCode)}، {intervalAr(p.interval)}
+                {p.planName}، {intervalAr(p.interval)}
               </td>
               <td className={cellCls}>{methodAr(p.method)}</td>
               <td className={cellCls}>{dateAr(p.paidAt ?? p.createdAt)}</td>

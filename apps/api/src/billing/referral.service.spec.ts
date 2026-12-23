@@ -1,4 +1,4 @@
-import { TRX } from './mem-billing.testkit';
+import { MemPlans, TRX } from './mem-billing.testkit';
 import { PaymentSucceededHooks } from './payment-hooks';
 import type { Attribution, ReferralRepo, RefSource, RewardRow } from './referral.repo';
 import { capWindowStart, parseRef, recordAttribution, ReferralService, resolveRef } from './referral.service';
@@ -96,11 +96,12 @@ class MultiSubRepo implements SubscriptionRepo {
   set(tenant: string, s: Partial<SubState>) {
     this.recs.set(tenant, {
       id: `sub-${tenant}`,
+      priceEgp: '399.00',
       state: { status: 'active', planCode: 'pro', interval: 'month', trialEndsAt: null, currentPeriodEnd: END, pastDueSince: null, autoRenew: true, cancelAtPeriodEnd: false, creditMonths: 0, paymentMethod: 'card', ...s },
     });
   }
   async load(_t: Trx, tenant: string) { return this.recs.get(tenant) ?? null; }
-  async save(_t: Trx, tenant: string, state: SubState) { this.recs.set(tenant, { id: `sub-${tenant}`, state }); }
+  async save(_t: Trx, tenant: string, state: SubState) { this.recs.set(tenant, { ...this.recs.get(tenant)!, state }); }
   async setTenantStatus() { /* mirror */ }
   async writeSummary(...args: [Trx, string, SummaryRow]) { void args; }
   async addEvent() { /* log */ }
@@ -113,7 +114,7 @@ const usage: UsageCounter = { count: async () => ({ students: 1, assistants: 0 }
 function setup() {
   const repo = new MemRepo();
   const subRepo = new MultiSubRepo();
-  const subs = new SubscriptionService(subRepo, usage, () => NOW);
+  const subs = new SubscriptionService(subRepo, usage, new MemPlans(), () => NOW);
   const svc = new ReferralService(repo, subs, undefined, undefined, () => NOW);
   repo.addTenant('ref');
   repo.addTenant('new', { attr: { referredByTenantId: 'ref', source: 'teacher', signupRef: 'T-REFX' } });
@@ -224,7 +225,7 @@ describe('rewards', () => {
     // the referred teacher still got his extension
     expect(subRepo.state('new').currentPeriodEnd).toEqual(addMonthsCairo(NOW, 1));
     // next activation: one paid month + the banked month
-    const next = await subs.applyPayment(TRX, 'ref', { planCode: 'pro', interval: 'month', paidAt: NOW });
+    const next = await subs.applyPayment(TRX, 'ref', { planCode: 'pro', interval: 'month', amountEgp: '399.00', paidAt: NOW });
     expect(next.currentPeriodEnd).toEqual(addMonthsCairo(NOW, 2));
     expect(next.creditMonths).toBe(0);
   });

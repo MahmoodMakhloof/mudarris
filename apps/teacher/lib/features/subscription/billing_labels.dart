@@ -19,16 +19,26 @@ bool isOwnerOfContext(BuildContext context) {
   }
 }
 
-/// The Arabic plan name of a code; an unknown (newer) code shows as it is.
-String planNameAr(String code) => switch (code) {
-  'basic' => 'أساسي',
-  'pro' => 'محترف',
-  'center' => 'سنتر',
-  _ => code,
-};
-
 /// `120` or `بدون حد` for a null (unlimited) cap.
 String limitLabelAr(int? limit) => limit == null ? 'بدون حد' : '$limit';
+
+/// `لحد 120 طالب`, `طلاب من غير حد`: what a plan offers, in the website's words.
+String studentsOfferAr(int? max) => switch (max) {
+  null => 'طلاب من غير حد',
+  1 => 'طالب واحد',
+  2 => 'طالبين اتنين',
+  <= 10 => 'لحد $max طلاب',
+  _ => 'لحد $max طالب',
+};
+
+/// `مساعد واحد`, `5 مساعدين`, `15 مساعد`.
+String assistantsOfferAr(int max) => switch (max) {
+  0 => 'من غير مساعدين',
+  1 => 'مساعد واحد',
+  2 => 'مساعدين اتنين',
+  <= 10 => '$max مساعدين',
+  _ => '$max مساعد',
+};
 
 /// The badge text of a subscription status.
 String statusLabelAr(SubStatus s) => switch (s) {

@@ -1,6 +1,6 @@
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { CommandRejection } from '../sync/commands/command.types';
-import { PLANS, type PlanCode } from './plans';
+import { PLAN_CATALOG, type PlanCatalog } from './plan-catalog';
 import type { SubStatus } from './subscription-machine';
 import { SubscriptionService, USAGE_COUNTER, type Trx, type UsageCounter } from './subscription.service';
 
@@ -57,6 +57,7 @@ export class PlanLimitsService {
   constructor(
     private readonly subs: SubscriptionService,
     @Inject(USAGE_COUNTER) private readonly counter: UsageCounter,
+    @Inject(PLAN_CATALOG) private readonly plans: PlanCatalog,
   ) {}
 
   /** Active students and assistants (the same counter the billing summary uses). */
@@ -64,11 +65,11 @@ export class PlanLimitsService {
     return this.counter.count(trx, tenantId);
   }
 
-  /** Trial uses Pro limits regardless of the stored plan. */
-  async limitsFor(trx: Trx, tenantId: string): Promise<{ maxStudents: number | null; maxAssistants: number; status: SubStatus }> {
+  /** The limits of the plan the tenant is on, as they are now. A trial is on the plan sign-up gave it (billing_settings). */
+  async limitsFor(trx: Trx, tenantId: string): Promise<{ planName: string; maxStudents: number | null; maxAssistants: number; status: SubStatus }> {
     const s = await this.subs.getForTenant(trx, tenantId);
-    const code: PlanCode = s.status === 'trial' ? 'pro' : s.planCode;
-    return { maxStudents: PLANS[code].maxStudents, maxAssistants: PLANS[code].maxAssistants, status: s.status };
+    const plan = await this.plans.get(trx, s.planCode);
+    return { planName: plan.nameAr, maxStudents: plan.maxStudents, maxAssistants: plan.maxAssistants, status: s.status };
   }
 
   /**

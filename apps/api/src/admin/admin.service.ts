@@ -7,7 +7,8 @@ import { PAYMENT_GATEWAY, type ParsedTransactionWebhook, type PaymentGateway } f
 import { toPiasters } from '../billing/piasters';
 import { ReferralService } from '../billing/referral.service';
 import { assertPlanFits, paymentKind } from '../billing/plan-change';
-import { planPrice, type BillingInterval, type PlanCode } from '../billing/plans';
+import { PLAN_CATALOG, type PlanCatalog } from '../billing/plan-catalog';
+import { priceOf, type BillingInterval, type PlanCode } from '../billing/plans';
 import { SubscriptionService, USAGE_COUNTER, type UsageCounter } from '../billing/subscription.service';
 import { WebhookService } from '../billing/webhook.service';
 
@@ -21,7 +22,7 @@ export interface ReconcileOutcome {
   webhook?: 'processed' | 'duplicate' | 'rejected';
 }
 
-function mustHaveReason(reason: unknown): string {
+export function mustHaveReason(reason: unknown): string {
   if (typeof reason !== 'string' || reason.trim() === '') throw apiError(400, 'validation_failed', 'reason: required');
   if (reason.trim().length > 500) throw apiError(400, 'validation_failed', 'reason: at most 500 characters');
   return reason.trim();
@@ -57,6 +58,7 @@ export class AdminService {
     @Inject(PAYMENT_GATEWAY) private readonly gateway: PaymentGateway,
     private readonly audit: AuditService,
     @Inject(USAGE_COUNTER) private readonly usage: UsageCounter,
+    @Inject(PLAN_CATALOG) private readonly plans: PlanCatalog,
   ) {}
 
   async suspend(tenantId: string, reason: string, actorId: string | null = null) {
@@ -135,10 +137,12 @@ export class AdminService {
       const state = await this.subs.getForTenant(trx, tenantId);
       const subscriptionId = await this.store.subscriptionId(trx, tenantId);
       if (!subscriptionId) throw apiError(404, 'subscription_not_found');
-      assertPlanFits(b.planCode, await this.usage.count(trx, tenantId));
-      const kind = paymentKind(state, b.planCode, b.interval);
+      // Hidden plans too: a deal with one teacher is a hidden plan the admin records payments on.
+      const plan = await this.plans.get(trx, b.planCode);
+      assertPlanFits(plan, await this.usage.count(trx, tenantId));
+      const kind = paymentKind(state, await this.plans.get(trx, state.planCode), plan, b.interval);
       await this.store.insertPayment(trx, {
-        id: b.paymentId, tenantId, subscriptionId, kind, planCode: b.planCode, interval: b.interval, amountEgp: planPrice(b.planCode, b.interval), checkoutUrl: null,
+        id: b.paymentId, tenantId, subscriptionId, kind, planCode: b.planCode, interval: b.interval, amountEgp: priceOf(plan, b.interval), checkoutUrl: null,
       });
       return (await this.store.findPayment(trx, b.paymentId, false))!;
     });
