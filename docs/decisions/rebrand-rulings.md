@@ -12,7 +12,18 @@ clean one with colours that tell things apart and motion. Each ruling ends with 
 - **R-COLOUR.** A solid surface is a group or a teacher; a tinted tile is a section (attendance, money, exams, homework,
   messages); green, amber and red are states and always come with a word or an icon. Green is never a group colour, so a
   group is never mistaken for «present» or «paid». Cost if wrong: `packages/tokens/tokens.json`.
-- **R-FONT.** One family, IBM Plex Sans Arabic. El Messiri is gone. Cost if wrong: add it back to three loaders.
+- **R-FONT.** One family, Zain (SIL OFL), chosen by the owner from three samples; it replaced IBM Plex Sans Arabic in both
+  apps, the website, the shared pictures and the printed student cards. It has three weights: Regular, Bold and ExtraBold.
+  It has no arrows and no check mark, so those are icons or drawn. The website serves a smaller copy (`Zain-*-web.woff2`).
+  Its figures are wider than Plex's and its words narrower, so the website's headline and hours are sized for it. Cost if
+  wrong: `packages/tokens/tokens.json`, the font files and two loaders.
+- **R-BANDS.** The apps look like the website: a page opens with a full-width band of one solid colour, large figures on it
+  and white paper cards over its edge. Each part of the teacher app keeps one colour everywhere (`sections` in the
+  tokens): home green, people blue, attendance and groups cyan, money amber with ink on it, exams violet, homework
+  orange, messages pink, settings ink. A page about one group takes the group's colour. In the family app the band and the
+  navigation are always the teacher's own colour, and the section colours are blocks inside the page. The widgets are
+  `MdBand`, `MdAppBar`, `MdBlock` and `MdStrip` in `packages/mudarris_design`; what sits on a band reads its colours from
+  `MdColors.of(context)`, and white paper on a band gives the page's own colours back. Cost if wrong: those widgets.
 - **R-ACCENTS.** The teacher accents are renamed and there are nine: green, blue, cyan, violet, pink, orange, brown, navy,
   slate. Migration `0039` maps the stored ones, and the apps still read the old names. Cost if wrong: a mapping.
 - **R-MOTION.** Things move to show what changed (the attendance thumb, the money split, a recorded payment's tick) and
