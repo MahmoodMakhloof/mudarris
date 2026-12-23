@@ -998,6 +998,7 @@ class FakeSyncServer {
     'essayCount': 0,
     'bonusCount': 0,
     'marksPool': '0.00',
+    'paperTotal': null,
     'createdAt': _now,
     'updatedAt': _now,
   };

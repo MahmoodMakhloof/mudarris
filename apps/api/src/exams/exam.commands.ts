@@ -12,7 +12,7 @@ import { FeedRegistry } from '../sync/feed.registry';
 import { examQuestionId } from './exam-ids';
 import { buildExamFile, examSummary, loadSnapshot, type SnapshotQuestion } from './exam-files.service';
 import { ExamResults } from './exam-results.service';
-import { type ExamView, examView, selectExams } from './exam.view';
+import { type ExamView, examView, marksOnly, selectExams } from './exam.view';
 import { touchResults } from './result.view';
 import { formatMarks, parseMarks, zPositiveMarks } from './marks';
 import { normalizeNumeric } from './numeric-answer';
@@ -46,6 +46,8 @@ const basicFields = {
   term: z.enum(TERMS).nullable(),
   examDate: z.string().refine(isValidIsoDate, 'must be a date like "2026-12-10"'),
   durationMinutes: z.number().int().min(1).max(600),
+  /** What a paper exam without questions is marked out of. */
+  paperTotal: zPositiveMarks.nullable(),
 };
 
 const createSchema = z
@@ -58,9 +60,11 @@ const createSchema = z
     term: basicFields.term.optional(),
     examDate: basicFields.examDate,
     durationMinutes: basicFields.durationMinutes,
+    paperTotal: basicFields.paperTotal.optional(),
     settings: z.object(settingFields).partial().strict().optional(),
   })
-  .strict();
+  .strict()
+  .refine((p) => p.kind === 'paper' || p.paperTotal == null, { path: ['paperTotal'], message: 'only a paper exam has a typed total' });
 
 const patchSchema = z
   .object({
@@ -104,7 +108,7 @@ const STATUSES = ['draft', 'ready', 'running', 'paused', 'finished'] as const;
 type Status = (typeof STATUSES)[number] | 'deleted';
 const setStatusSchema = z.object({ examId: zUuid, status: z.enum(STATUSES) }).strict();
 
-/** Allowed lifecycle moves (paper exams may also go ready -> finished). */
+/** Allowed lifecycle moves (paper exams may also go ready -> finished, and marks written by hand straight to finished). */
 const TRANSITIONS: Record<Status, readonly Status[]> = {
   draft: ['ready'],
   ready: ['draft', 'running'],
@@ -115,7 +119,7 @@ const TRANSITIONS: Record<Status, readonly Status[]> = {
 };
 
 /** Fields whose change re-derives the exam's existing results (question sets, scoring or roster; I3, T6-m2). */
-const RESULT_FIELDS = ['groupId', 'questionsPerStudent', 'essaysPerStudent', 'smartStudents', 'bonusStudentIds', 'shuffleQuestions', 'shuffleOptions', 'participantStudentIds'] as const;
+const RESULT_FIELDS = ['groupId', 'questionsPerStudent', 'essaysPerStudent', 'smartStudents', 'bonusStudentIds', 'shuffleQuestions', 'shuffleOptions', 'participantStudentIds', 'paperTotal'] as const;
 
 /** Fields that change which questions a student gets: frozen once the exam leaves draft/ready. */
 const LOCKED_FIELDS = ['kind', 'questionsPerStudent', 'essaysPerStudent', 'smartStudents', 'bonusStudentIds', 'shuffleQuestions', 'shuffleOptions'] as const;
@@ -129,6 +133,7 @@ const COLUMNS: Record<keyof PatchFields, string> = {
   term: 'term',
   examDate: 'exam_date',
   durationMinutes: 'duration_minutes',
+  paperTotal: 'paper_total',
   shuffleQuestions: 'shuffle_questions',
   shuffleOptions: 'shuffle_options',
   allowBack: 'allow_back',
@@ -191,6 +196,7 @@ export class ExamCommands implements OnModuleInit {
             term: p.term ?? null,
             exam_date: p.examDate,
             duration_minutes: p.durationMinutes,
+            paper_total: p.paperTotal ?? null,
             questions_per_student: null,
             essays_per_student: null,
             questions_hash: null,
@@ -225,6 +231,10 @@ export class ExamCommands implements OnModuleInit {
         await this.assertReferences(ctx, f);
         const set: Record<string, unknown> = {};
         for (const [k, v] of Object.entries(f)) if (v !== undefined) set[COLUMNS[k as keyof PatchFields]] = JSON_FIELDS.has(k) ? JSON.stringify(v) : v;
+        if ((f.kind ?? before.kind) === 'online') {
+          if (f.paperTotal != null) throw new CommandRejection('validation_failed', 'only a paper exam has a typed total');
+          set.paper_total = null;
+        }
         await ctx.trx.updateTable('exams').set(set).where('id', '=', p.id).execute();
         const after = await this.view(ctx, p.id);
         if (canonicalJson(after) !== canonicalJson(before)) await this.audit(ctx, 'exam.patched', p.id, { before, after });
@@ -355,11 +365,15 @@ export class ExamCommands implements OnModuleInit {
       permission: Permission.RunExams,
       schema: setStatusSchema,
       apply: async (ctx, p) => {
-        const exam = await ctx.trx.selectFrom('exams').select(['status', 'kind']).where('id', '=', p.examId).executeTakeFirst();
+        const exam = await ctx.trx.selectFrom('exams').select(['status', 'kind', 'question_count', 'paper_total']).where('id', '=', p.examId).executeTakeFirst();
         if (!exam) throw new CommandRejection('not_found', 'Exam not found');
         if (exam.status === 'deleted') throw new CommandRejection('entity_deleted', 'Exam was deleted');
         if (exam.status === p.status) return { entityId: p.examId };
-        const allowed = TRANSITIONS[exam.status].includes(p.status) || (exam.kind === 'paper' && exam.status === 'ready' && p.status === 'finished');
+        const allowed =
+          TRANSITIONS[exam.status].includes(p.status) ||
+          (exam.kind === 'paper' && exam.status === 'ready' && p.status === 'finished') ||
+          // Marks written by hand have nothing to prepare or run.
+          (marksOnly(exam) && p.status === 'finished');
         if (!allowed) throw new CommandRejection('invalid_transition', `An exam cannot go from ${exam.status} to ${p.status}`);
         await ctx.trx.updateTable('exams').set({ status: p.status }).where('id', '=', p.examId).execute();
         if (exam.status === 'draft' || p.status === 'draft') {

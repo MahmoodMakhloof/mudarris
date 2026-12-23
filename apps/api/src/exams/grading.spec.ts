@@ -174,6 +174,16 @@ describe('deriveResult scoring', () => {
     expect(d).toMatchObject({ score: '6.50', effectiveScore: '6.50', percentage: '65.00' });
   });
 
+it('a paper exam without questions is marked out of its typed total', () => {
+    const typed = (overrideScore: string | null, over = {}) => deriveResult(setOf([]), qmap(), sub(uuid(9), { source: 'paper', overrideScore, ...over }), new Map(), '0.00', '20.00');
+    expect(typed('17.50')).toMatchObject({ totalMarks: '20.00', score: '17.50', effectiveScore: '17.50', percentage: '87.50', essaysTotal: 0 });
+    expect(typed(null)).toMatchObject({ totalMarks: '20.00', score: '0.00', percentage: '0.00' });
+    // An online submission is never marked out of it, and questions always count for themselves.
+    expect(typed(null, { source: 'online' })).toMatchObject({ totalMarks: '0.00' });
+    const Q = q(uuid(1), { type: 'mcq', marks: '5.00', correctOptions: [1] });
+    expect(deriveResult(setOf([Q.id]), qmap(Q), sub(uuid(9), { source: 'paper', overrideScore: '4.00' }), new Map(), '0.00', '20.00')).toMatchObject({ totalMarks: '5.00', percentage: '80.00' });
+  });
+
   it('answers to an unknown question id → unknownAnswerIds, excluded from the score', () => {
     const Q = q(uuid(1));
     const stray = uuid(77);

@@ -6,7 +6,7 @@ export const EXAM_COLS = [
   'id', 'group_id', 'kind', 'title', 'subject', 'term', 'duration_minutes', 'shuffle_questions', 'shuffle_options', 'allow_back',
   'questions_per_student', 'essays_per_student', 'participant_student_ids', 'smart_students', 'bonus_student_ids',
   'show_wrong_answers_student_ids', 'essay_graders', 'status', 'questions_hash', 'essays_hash', 'question_count', 'essay_count',
-  'bonus_count', 'marks_pool', 'created_at', 'updated_at',
+  'bonus_count', 'marks_pool', 'paper_total', 'created_at', 'updated_at',
 ] as const;
 
 export const EXAM_DATE = sql<string>`to_char(exam_date, 'YYYY-MM-DD')`.as('exam_date');
@@ -41,11 +41,15 @@ export function examView(r: ExamRow) {
     essayCount: r.essay_count,
     bonusCount: r.bonus_count,
     marksPool: r.marks_pool,
+    paperTotal: r.paper_total,
     createdAt: r.created_at.toISOString(),
     updatedAt: r.updated_at.toISOString(),
   };
 }
 export type ExamView = ReturnType<typeof examView>;
+
+/** A paper exam corrected by hand: no questions here, only each student's mark out of `paper_total`. */
+export const marksOnly = (e: { question_count: number; paper_total: string | null }): boolean => e.question_count === 0 && e.paper_total !== null;
 
 /** Exam rows by id (any status; RLS scopes the tenant). */
 export function selectExams(trx: Transaction<DB>) {

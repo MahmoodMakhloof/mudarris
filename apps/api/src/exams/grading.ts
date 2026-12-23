@@ -149,6 +149,9 @@ function earned(q: GradedQuestion, a: AnswerIn | undefined, grades: Map<string, 
  * Score a submission against the student's set. `grades` is `latestGrades(...)`; `manualBonus`
  * is the result's teacher bonus (marks string). Throws if a set question is missing from
  * `questions` (the set is derived from the same snapshot, so that is a programming error).
+ *
+ * `paperTotal` is what a paper exam without questions is marked out of: the teacher corrected the papers by hand, so the
+ * typed score is all there is. A set with questions counts theirs.
  */
 export function deriveResult(
   set: StudentSet,
@@ -156,6 +159,7 @@ export function deriveResult(
   sub: Submission,
   grades: Map<string, GradeEvent>,
   manualBonus: string,
+  paperTotal: string | null = null,
 ): Derived {
   const lookup = (id: string): GradedQuestion => {
     const q = questions.get(id);
@@ -179,6 +183,7 @@ export function deriveResult(
     if (q.type === 'essay') essayScore += earnedOf.get(id)!;
     else autoScore += earnedOf.get(id)!;
   }
+  if (set.questionIds.length === 0 && sub.source === 'paper' && paperTotal !== null) totalMarks = parseMarks(paperTotal);
   let bonusEarned = 0n;
   for (const id of set.bonusIds) bonusEarned += earnedOf.get(id)!;
 
