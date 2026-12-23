@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_teacher/data/repos/exam_results_repository.dart';
@@ -31,6 +32,7 @@ void main() {
     List<ResultEntry> entries = const [],
     String role = 'owner',
     List<String> perms = const [],
+    String firstName = 'أحمد علي',
   }) async {
     tallScreen(tester);
     results = FakeExamResultsAccess(entries);
@@ -43,7 +45,7 @@ void main() {
           results: results,
           students: FakeStudentsAccess([
             for (final (id, name) in [
-              (resStudent1, 'أحمد علي'),
+              (resStudent1, firstName),
               (resStudent2, 'منى سعيد'),
             ])
               StudentEntry(
@@ -84,6 +86,16 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(results.papers.last['override'], '20');
+  });
+
+  testWidgets('a long name is whole beside its mark', (tester) async {
+    const name = 'عمر طارق عبد العزيز السيد';
+    await pump(tester, firstName: name);
+    // The letters of the test font are wider than the real ones, and so is the phone.
+    tester.view.physicalSize = const Size(420, 1200);
+    await tester.pumpAndSettle();
+    final text = tester.renderObject<RenderParagraph>(find.text(name));
+    expect(text.didExceedMaxLines, isFalse);
   });
 
   testWidgets('leaving a box as it was sends nothing', (tester) async {

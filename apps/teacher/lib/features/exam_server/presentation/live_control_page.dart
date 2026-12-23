@@ -614,9 +614,9 @@ class _StudentRow extends StatelessWidget {
                 Expanded(
                   child: Text(
                     s.studentName,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: MdType.titleM.copyWith(color: c.text),
+                    style: MdType.titleM.copyWith(color: c.text, height: 1.25),
                   ),
                 ),
                 if (s.isAway)

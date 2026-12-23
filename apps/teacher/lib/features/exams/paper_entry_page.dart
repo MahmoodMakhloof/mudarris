@@ -318,9 +318,9 @@ class _HandMarksState extends State<_HandMarks> {
               children: [
                 Text(
                   s.name,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: MdType.titleM.copyWith(color: c.text),
+                  style: MdType.titleM.copyWith(color: c.text, height: 1.25),
                 ),
                 if (error != null)
                   Text(

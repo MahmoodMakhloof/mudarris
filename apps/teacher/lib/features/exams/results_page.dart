@@ -454,9 +454,12 @@ class _ResultRow extends StatelessWidget {
                       Expanded(
                         child: Text(
                           name,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: MdType.titleM.copyWith(color: c.text),
+                          style: MdType.titleM.copyWith(
+                            color: c.text,
+                            height: 1.25,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 10),

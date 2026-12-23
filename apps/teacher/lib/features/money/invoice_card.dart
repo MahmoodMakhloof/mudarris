@@ -45,30 +45,42 @@ class InvoiceCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   showStudent ? studentName : monthLabelAr(row.month),
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: MdType.titleM.copyWith(color: c.text),
+                  style: MdType.titleM.copyWith(color: c.text, height: 1.25),
                 ),
               ),
               ?menu,
             ],
           ),
-          Row(
+          // The month and the pills share a line; in large text the pills take
+          // the next one.
+          Wrap(
+            alignment: showStudent
+                ? WrapAlignment.spaceBetween
+                : WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: MdSpace.s2,
+            runSpacing: MdSpace.s1,
             children: [
               if (showStudent) Text(monthLabelAr(row.month), style: muted),
-              const Spacer(),
-              // «Late» says «unpaid» too; a part paid is worth saying beside it.
-              if (view.overdue)
-                const MdPill(label: 'متأخر', tone: MdPillTone.warn),
-              if (!view.overdue || row.status != InvoiceStatus.pending) ...[
-                const SizedBox(width: MdSpace.s1),
-                MdPill(
-                  label: view.isPlaceholder
-                      ? 'بانتظار الفاتورة'
-                      : invoiceStatusAr(row.status),
-                  tone: invoiceStatusTone(row.status),
-                ),
-              ],
+              Wrap(
+                spacing: MdSpace.s1,
+                runSpacing: MdSpace.s1,
+                children: [
+                  // «Late» says «unpaid» too; a part paid is worth saying
+                  // beside it.
+                  if (view.overdue)
+                    const MdPill(label: 'متأخر', tone: MdPillTone.warn),
+                  if (!view.overdue || row.status != InvoiceStatus.pending)
+                    MdPill(
+                      label: view.isPlaceholder
+                          ? 'بانتظار الفاتورة'
+                          : invoiceStatusAr(row.status),
+                      tone: invoiceStatusTone(row.status),
+                    ),
+                ],
+              ),
             ],
           ),
           const SizedBox(height: MdSpace.s2),

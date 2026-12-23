@@ -366,9 +366,9 @@ class _Head extends StatelessWidget {
                   Text(
                     student,
                     key: const Key('collectStudent'),
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: MdType.headline.copyWith(color: on),
+                    style: MdType.headline.copyWith(color: on, height: 1.3),
                   ),
                 ],
               ),
