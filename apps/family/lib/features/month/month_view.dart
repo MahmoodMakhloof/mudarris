@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
+import '../../app/teacher_theme.dart';
 import '../../core/dates.dart';
 import '../../core/labels.dart';
 import '../../core/months.dart';
@@ -21,8 +22,8 @@ Color toneColor(MdColors c, DayTone t) => switch (t) {
   DayTone.neutral => (c.idle, c.text),
 };
 
-/// Month header, calendar with status dots, counts and the day list. Teacher
-/// notes show only when [showNotes] (parent mode) and the day has one.
+/// The month on the teacher's band with its counts on a card over the edge, the
+/// calendar with a square per recorded day, and the day list. Teacher notes show only when [showNotes] (parent mode) and the day has one.
 class MonthView extends StatelessWidget {
   const MonthView({
     super.key,
@@ -53,80 +54,106 @@ class MonthView extends StatelessWidget {
     final byDate = {for (final d in data.days) d.date: d};
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+      padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s6),
       children: [
-        ?banner,
-        MonthHeader(
-          month: data.month,
-          canPrev: canPrev,
-          canNext: canNext,
-          onPrev: onPrev,
-          onNext: onNext,
-        ),
-        const SizedBox(height: MdSpace.s3),
-        Row(
-          children: [
-            for (final k in data.counts)
-              Expanded(
-                child: Column(
-                  key: Key('count-${k.key}'),
-                  children: [
-                    Text(
-                      '${k.value}',
-                      style: MdType.titleM.copyWith(
-                        color: toneColor(c, k.tone),
-                      ),
+        TeacherBand(
+          padding: const EdgeInsetsDirectional.fromSTEB(4, 0, 4, 12),
+          overlap: MdCard(
+            raised: true,
+            padding: const EdgeInsetsDirectional.fromSTEB(8, 12, 8, 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final k in data.counts)
+                  Expanded(
+                    child: Column(
+                      key: Key('count-${k.key}'),
+                      children: [
+                        MdRollingText(
+                          '${k.value}',
+                          style: MdType.displayL.copyWith(
+                            color: k.value == 0
+                                ? c.textMuted
+                                : toneColor(c, k.tone),
+                            height: 1.2,
+                          ),
+                        ),
+                        Text(
+                          k.label,
+                          textAlign: TextAlign.center,
+                          style: MdType.caption.copyWith(color: c.text),
+                        ),
+                      ],
                     ),
-                    Text(
-                      k.label,
-                      style: MdType.caption.copyWith(color: c.textMuted),
-                    ),
-                  ],
-                ),
-              ),
-          ],
+                  ),
+              ],
+            ),
+          ),
+          child: MonthHeader(
+            month: data.month,
+            canPrev: canPrev,
+            canNext: canNext,
+            onPrev: onPrev,
+            onNext: onNext,
+          ),
         ),
-        const SizedBox(height: MdSpace.s3),
-        MdCard(
-          child: _Grid(data: data, byDate: byDate, colors: c),
-        ),
-        if (legend.isNotEmpty) ...[
-          const SizedBox(height: MdSpace.s2),
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: MdSpace.s3,
-            runSpacing: MdSpace.s1,
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(
+            MdSpace.s4,
+            MdSpace.s3,
+            MdSpace.s4,
+            0,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final (label, tone) in legend)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+              if (banner != null) ...[
+                banner!,
+                const SizedBox(height: MdSpace.s3),
+              ],
+              MdCard(
+                child: _Grid(data: data, byDate: byDate, colors: c),
+              ),
+              if (legend.isNotEmpty) ...[
+                const SizedBox(height: MdSpace.s2),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: MdSpace.s3,
+                  runSpacing: MdSpace.s1,
                   children: [
-                    _Dot(color: toneFill(c, tone).$1, size: 9),
-                    const SizedBox(width: MdSpace.s1),
-                    Text(
-                      label,
-                      style: MdType.caption.copyWith(color: c.textMuted),
-                    ),
+                    for (final (label, tone) in legend)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _Dot(color: toneFill(c, tone).$1, size: 9),
+                          const SizedBox(width: MdSpace.s1),
+                          Text(
+                            label,
+                            style: MdType.caption.copyWith(color: c.textMuted),
+                          ),
+                        ],
+                      ),
                   ],
                 ),
+              ],
+              const SizedBox(height: MdSpace.s4),
+              if (data.days.isEmpty)
+                Padding(
+                  padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+                  child: Text(
+                    monthEmpty,
+                    textAlign: TextAlign.center,
+                    style: MdType.body.copyWith(color: c.textMuted),
+                  ),
+                )
+              else
+                for (final d in data.days) ...[
+                  _DayRow(mark: d, showNote: showNotes, colors: c),
+                  const SizedBox(height: MdSpace.s2),
+                ],
             ],
           ),
-        ],
-        const SizedBox(height: MdSpace.s4),
-        if (data.days.isEmpty)
-          Padding(
-            padding: const EdgeInsetsDirectional.all(MdSpace.s4),
-            child: Text(
-              monthEmpty,
-              textAlign: TextAlign.center,
-              style: MdType.body.copyWith(color: c.textMuted),
-            ),
-          )
-        else
-          for (final d in data.days) ...[
-            _DayRow(mark: d, showNote: showNotes, colors: c),
-            const SizedBox(height: MdSpace.s2),
-          ],
+        ),
       ],
     );
   }
@@ -155,21 +182,21 @@ class MonthHeader extends StatelessWidget {
         key: const Key('month-prev'),
         tooltip: monthPrev,
         onPressed: canPrev ? onPrev : null,
-        icon: const Icon(Icons.chevron_left_rounded),
+        icon: const Icon(Icons.chevron_left_rounded, size: 30),
       ),
       Expanded(
         child: Text(
           monthYear(month),
           key: const Key('month-title'),
           textAlign: TextAlign.center,
-          style: MdType.titleM,
+          style: MdType.headline.copyWith(color: MdColors.of(context).text),
         ),
       ),
       IconButton(
         key: const Key('month-next'),
         tooltip: monthNext,
         onPressed: canNext ? onNext : null,
-        icon: const Icon(Icons.chevron_right_rounded),
+        icon: const Icon(Icons.chevron_right_rounded, size: 30),
       ),
     ],
   );
@@ -246,7 +273,7 @@ class _Grid extends StatelessWidget {
             color: fill?.$1,
             borderRadius: BorderRadius.circular(10),
             border: isToday && fill == null
-                ? Border.all(color: colors.accent, width: 1.5)
+                ? Border.all(color: colors.ink(colors.accent), width: 1.5)
                 : null,
           ),
           child: Text(
@@ -256,7 +283,7 @@ class _Grid extends StatelessWidget {
                   fill?.$2 ??
                   (isToday ? colors.ink(colors.accent) : colors.text),
               fontWeight: isToday || fill != null
-                  ? FontWeight.w700
+                  ? FontWeight.w800
                   : FontWeight.w400,
             ),
           ),

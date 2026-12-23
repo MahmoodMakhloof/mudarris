@@ -5,6 +5,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/di.dart';
+import '../../app/teacher_theme.dart';
 import '../../core/async_body.dart';
 import '../../core/labels.dart';
 import '../../data/family_read_repository.dart';
@@ -73,6 +74,7 @@ class _ExamsPageState extends State<ExamsPage> {
                 )
               : null,
           loading: !s.loaded || s.refreshing || s.rechecking,
+          band: 76,
           skeletons: const [180, 88, 88],
           onRefresh: _cubit.refresh,
         );
@@ -95,13 +97,17 @@ class _Loaded extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = MdColors.of(context);
     if (s.items.isEmpty) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+        padding: EdgeInsets.zero,
         children: [
-          ?banner,
+          const TeacherBand(padding: EdgeInsetsDirectional.only(bottom: 14)),
+          if (banner != null)
+            Padding(
+              padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+              child: banner,
+            ),
           const MdEmptyState(
             title: examsEmpty,
             icon: Icons.quiz_outlined,
@@ -112,34 +118,48 @@ class _Loaded extends StatelessWidget {
     }
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+      padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s6),
       children: [
-        ?banner,
-        MdCard(
+        TeacherBand(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 14),
+          overlap: MdCard(raised: true, child: TrendChart(percents: s.trend)),
+          child: Builder(
+            builder: (context) => Text(
+              examsTrendTitle,
+              style: MdType.headline.copyWith(color: MdColors.of(context).text),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(
+            MdSpace.s4,
+            MdSpace.s3,
+            MdSpace.s4,
+            0,
+          ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                examsTrendTitle,
-                style: MdType.bodyStrong.copyWith(color: c.text),
-              ),
-              const SizedBox(height: MdSpace.s3),
-              TrendChart(percents: s.trend),
+              if (banner != null) ...[
+                banner!,
+                const SizedBox(height: MdSpace.s3),
+              ],
+              for (final e in s.items)
+                ExamRow(e, onTap: () => onOpen(e.examId)),
+              if (s.loadingMore)
+                const KitSkeleton.box(height: 48)
+              else if (s.hasMore || s.moreFailed)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(top: MdSpace.s2),
+                  child: MdButton(
+                    label: s.moreFailed ? examsLoadMoreFailed : examsLoadMore,
+                    kind: MdButtonKind.secondary,
+                    onPressed: onMore,
+                  ),
+                ),
             ],
           ),
         ),
-        const SizedBox(height: MdSpace.s3),
-        for (final e in s.items) ExamRow(e, onTap: () => onOpen(e.examId)),
-        if (s.loadingMore)
-          const KitSkeleton.box(height: 48)
-        else if (s.hasMore || s.moreFailed)
-          Padding(
-            padding: const EdgeInsetsDirectional.only(top: MdSpace.s2),
-            child: MdButton(
-              label: s.moreFailed ? examsLoadMoreFailed : examsLoadMore,
-              onPressed: onMore,
-            ),
-          ),
       ],
     );
   }

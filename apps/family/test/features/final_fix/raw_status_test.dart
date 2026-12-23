@@ -66,8 +66,9 @@ void main() {
     ) async {
       await t.pumpWidget(
         _host(
-          LatestExamCard(
-            _exam(status: 'essay_pending', score: null, percent: null),
+          HomeBand(
+            today: '2026-12-10',
+            exam: _exam(status: 'essay_pending', score: null, percent: null),
           ),
         ),
       );
@@ -79,26 +80,28 @@ void main() {
       t,
     ) async {
       final json = parentHomeJson(invoiceStatus: 'martian');
-      await t.pumpWidget(_host(MoneyCard(ParentHome.fromJson(json).money)));
+      await t.pumpWidget(_host(MoneyBlock(ParentHome.fromJson(json).money)));
       expect(find.text(genericUnknown), findsOneWidget);
       expect(find.text('martian'), findsNothing);
     });
   });
 
   group('B-I3: one helper each', () {
-    testWidgets('home latest exam percent uses the shared format', (
-      t,
-    ) async {
-      await t.pumpWidget(_host(LatestExamCard(_exam(percent: 85))));
+    testWidgets('home latest exam percent uses the shared format', (t) async {
+      await t.pumpWidget(
+        _host(HomeBand(today: '2026-12-10', exam: _exam(percent: 85))),
+      );
       expect(find.text('85%'), findsOneWidget);
-      await t.pumpWidget(_host(LatestExamCard(_exam(percent: 72.5))));
+      await t.pumpWidget(
+        _host(HomeBand(today: '2026-12-10', exam: _exam(percent: 72.5))),
+      );
       expect(find.text('72.5%'), findsOneWidget);
     });
 
     testWidgets('the home money card uses the shared invoicePill', (t) async {
       for (final status in ['paid', 'partial', 'pending', 'overdue']) {
         final home = ParentHome.fromJson(parentHomeJson(invoiceStatus: status));
-        await t.pumpWidget(_host(MoneyCard(home.money)));
+        await t.pumpWidget(_host(MoneyBlock(home.money)));
         final (label, tone) = invoicePill(home.money.currentInvoice!);
         expect(_hasPill(t, label, tone), isTrue, reason: status);
       }

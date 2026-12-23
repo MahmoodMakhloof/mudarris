@@ -34,7 +34,7 @@ class _NotificationPrefsRouteState extends State<NotificationPrefsRoute> {
       final e = snap.data;
       if (e == null) {
         return Scaffold(
-          appBar: AppBar(title: const Text(prefsTitle)),
+          appBar: const MdAppBar(title: prefsTitle, section: MdSection.message),
           body: snap.connectionState == ConnectionState.done
               ? const Center(child: Text(homeLoadFailed))
               : const Center(child: CircularProgressIndicator()),
@@ -83,7 +83,7 @@ class _NotificationPrefsPageState extends State<NotificationPrefsPage> {
     final c = MdColors.of(context);
     final e = widget.entry;
     return Scaffold(
-      appBar: AppBar(title: const Text(prefsTitle)),
+      appBar: const MdAppBar(title: prefsTitle, section: MdSection.message),
       body: BlocBuilder<NotificationPrefsCubit, NotificationPrefsState>(
         bloc: _cubit,
         builder: (context, s) {

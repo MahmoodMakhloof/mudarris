@@ -13,7 +13,7 @@ class AboutPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text(aboutTitle)),
+      appBar: const MdAppBar(title: aboutTitle),
       body: ListView(
         padding: const EdgeInsetsDirectional.all(MdSpace.s6),
         children: [

@@ -53,7 +53,7 @@ class LanConnectPage extends StatelessWidget {
       },
       builder: (context, s) {
         return Scaffold(
-          appBar: AppBar(title: Text(l.lanTitle)),
+          appBar: MdAppBar(title: l.lanTitle, section: MdSection.exam),
           body: SafeArea(
             child: Padding(
               padding: const EdgeInsetsDirectional.all(MdSpace.s5),

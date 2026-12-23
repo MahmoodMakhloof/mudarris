@@ -30,6 +30,14 @@ void main() {
     expect(t.scaffoldBackgroundColor, MdTheme.light().scaffoldBackgroundColor);
   });
 
+  test('the band is the same solid colour in the dark theme', () {
+    for (final b in [brand(), brand(accent: 'pink')]) {
+      final dark = teacherTheme(Brightness.dark, b).extension<MdColors>()!;
+      expect(dark.accent, teacherAccent(b).color);
+      expect(dark.onAccent, teacherAccent(b).on);
+    }
+  });
+
   test('hex accent maps to the nearest curated accent', () {
     final t = teacherTheme(Brightness.light, brand(accent: '#255FD0'));
     expect(t.extension<MdColors>()!.accent, const Color(0xFF255FCF));

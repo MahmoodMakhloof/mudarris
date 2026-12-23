@@ -72,7 +72,7 @@ void main() {
             loading: false,
             skeletons: const [10],
             onRefresh: () async => retried++,
-            failedLeading: const Text('LEAD'),
+            leading: const Text('LEAD'),
           ),
         ),
       );

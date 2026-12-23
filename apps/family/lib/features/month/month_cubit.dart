@@ -74,15 +74,16 @@ class MonthCubit extends Cubit<MonthState> {
   StreamSubscription<Cached<MonthData>>? _sub;
   Map<String, String>? _query;
 
-  String? get _current => state.data?.month ?? _query?['month'];
+  /// The month on screen, or the one on its way; null until the server has said which is the current one.
+  String? get month => state.data?.month ?? _query?['month'];
 
   bool get canPrev {
-    final m = _current;
+    final m = month;
     return m != null && m.compareTo(minMonth) > 0;
   }
 
   bool get canNext {
-    final m = _current;
+    final m = month;
     final t = state.serverToday;
     return m != null && t != null && m.compareTo(maxMonthFor(t)) < 0;
   }
@@ -121,7 +122,7 @@ class MonthCubit extends Cubit<MonthState> {
   }
 
   void _go(int delta) {
-    final m = _current;
+    final m = month;
     if (m == null) return;
     final target = shiftMonth(m, delta);
     emit(

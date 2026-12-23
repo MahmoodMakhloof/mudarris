@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mudarris_api/mudarris_api.dart';
-import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/di.dart';
@@ -81,30 +80,18 @@ class _MonthTabState extends State<MonthTab> {
                       : null,
                 ),
           loading: !s.loaded || s.refreshing || s.rechecking,
-          skeletons: const [48, 240],
+          band: 60,
+          skeletons: const [76, 280],
           failedTitle: monthLoadFailed,
           // The month arrows stay, so a failed month can be left.
-          failedLeading: s.serverToday == null
+          leading: s.serverToday == null
               ? null
-              : Padding(
-                  padding: const EdgeInsetsDirectional.all(MdSpace.s2),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        key: const Key('month-prev'),
-                        tooltip: monthPrev,
-                        onPressed: _cubit.canPrev ? _cubit.prev : null,
-                        icon: const Icon(Icons.chevron_left_rounded),
-                      ),
-                      const Spacer(),
-                      IconButton(
-                        key: const Key('month-next'),
-                        tooltip: monthNext,
-                        onPressed: _cubit.canNext ? _cubit.next : null,
-                        icon: const Icon(Icons.chevron_right_rounded),
-                      ),
-                    ],
-                  ),
+              : MonthHeader(
+                  month: _cubit.month ?? '',
+                  canPrev: _cubit.canPrev,
+                  canNext: _cubit.canNext,
+                  onPrev: _cubit.prev,
+                  onNext: _cubit.next,
                 ),
           onRefresh: _cubit.refresh,
         );

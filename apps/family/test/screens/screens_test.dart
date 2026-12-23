@@ -3,12 +3,17 @@
 // `screens` workflow uploads them).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_family/app/app.dart';
 import 'package:mudarris_family/app/di.dart';
+import 'package:mudarris_family/data/child_groups.dart';
 
 import '../features/exams/exam_fixtures.dart';
+import '../features/home/home_fixtures.dart';
 import '../features/month/month_harness.dart';
+import '../features/notifications/notifications_harness.dart'
+    show bootNotes, inboxPath, notePage;
 import '../support/screen_shot.dart';
 
 Map<String, Object?> _day(String date, String status, [String? notes]) => {
@@ -41,7 +46,62 @@ Map<String, Object?> _invoice(
   'cancelReason': null,
 };
 
+Map<String, Object?> _note(
+  String id,
+  String kind,
+  String title,
+  String body, {
+  bool seen = true,
+}) => {
+  'id': id,
+  'kind': kind,
+  'title': title,
+  'body': body,
+  'data': <String, Object?>{},
+  'createdAt': '2026-12-10T10:00:00.000Z',
+  'seen': seen,
+};
+
 final Map<String, Object?> _bodies = {
+  '/family/teacher': {
+    ...teacherJson(),
+    'contactPhone': '01012345678',
+    'bio': 'مدرس رياضيات للمرحلة الثانوية، خبرة 15 سنة.',
+    'subjects': ['رياضيات', 'إحصاء'],
+    'links': [
+      {'platform': 'youtube', 'url': 'https://youtube.com/@sami'},
+      {'platform': 'facebook', 'url': 'https://facebook.com/sami'},
+    ],
+  },
+  inboxPath: notePage([
+    _note(
+      'n1',
+      'exam_result',
+      'نتيجة امتحان',
+      'عمر جاب 17 من 20 في اختبار الجبر.',
+      seen: false,
+    ),
+    _note(
+      'n2',
+      'attendance_absent',
+      'تسجيل غياب',
+      'تم تسجيل غياب عمر عن حصة أ. سامي يوم الثلاثاء 1 ديسمبر',
+    ),
+    _note(
+      'n3',
+      'payment_recorded',
+      'تم استلام الدفع',
+      'استلمنا 100 جنيه من حساب ديسمبر.',
+    ),
+    _note('n4', 'homework', 'الواجب', 'واجب عمر يوم 9 ديسمبر: تم'),
+  ]),
+  '/family/notification-preferences': {
+    'available': ['attendance_present', 'attendance_absent', 'homework'],
+    'mutedKinds': ['attendance_present'],
+  },
+  '/family/exams/ex-1': examDetail('ex-1'),
+  // Marked by hand on paper: a mark and nothing else.
+  '/family/exams/ex-2': examDetail('ex-2', answers: const []),
   '/family/attendance': monthJson(
     counts: {'present': 5, 'absent': 1, 'late': 2},
     days: [
@@ -52,10 +112,7 @@ final Map<String, Object?> _bodies = {
   ),
   '/family/homework': monthJson(
     counts: {'done': 4, 'not_done': 1, 'late': 1, 'not_submitted': 2},
-    days: [
-      _day('2026-12-09', 'done'),
-      _day('2026-12-02', 'not_submitted'),
-    ],
+    days: [_day('2026-12-09', 'done'), _day('2026-12-02', 'not_submitted')],
   ),
   '/family/money': {
     'today': '2026-12-10',
@@ -99,37 +156,42 @@ void main() {
     '09-about': (_) => '/settings/about',
     '10-welcome': (_) => '/welcome',
     '11-add-code': (_) => '/add-code',
+    '12-prefs': (h) => '/notifications/prefs/${h.entry.entryId}',
   };
+
+  Future<void> settle(WidgetTester t) async {
+    for (var i = 0; i < 25; i++) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 40)),
+      );
+      await t.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  Future<void> close(WidgetTester t) async {
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 5));
+  }
 
   Future<void> show(
     WidgetTester t,
     FamilyScope scope,
     String Function(MonthHarness) location,
     String name, {
-    String? tapTab,
+    List<String> taps = const [],
   }) async {
     usePhone(t);
     final h = await bootMonth(t, serverScope: scope, bodies: _bodies);
     await t.pumpWidget(FamilyApp(router: h.router));
-    Future<void> settle() async {
-      for (var i = 0; i < 25; i++) {
-        await t.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 40)),
-        );
-        await t.pump(const Duration(milliseconds: 100));
-      }
-    }
-
     h.router.go(location(h));
-    await settle();
-    if (tapTab != null) {
-      await t.tap(find.text(tapTab).last);
-      await settle();
+    await settle(t);
+    for (final label in taps) {
+      await t.tap(find.text(label).last);
+      await settle(t);
     }
     await saveScreen(t, name);
-    expect(t.takeException(), isNull);
-    await t.pumpWidget(const SizedBox());
-    await t.pump(const Duration(seconds: 5));
+    await close(t);
   }
 
   for (final MapEntry(key: name, value: location) in parent.entries) {
@@ -151,7 +213,69 @@ void main() {
       FamilyScope.student,
       (h) => '/child/${h.groupId}',
       '21-student-exams',
-      tapTab: 'الامتحانات',
+      taps: ['الامتحانات'],
     );
+  });
+  testWidgets('22-exam-now fits a small phone', (t) async {
+    await show(
+      t,
+      FamilyScope.student,
+      (h) => '/child/${h.groupId}',
+      '22-exam-now',
+      taps: ['امتحان الآن'],
+    );
+  });
+  for (final (name, title) in [
+    ('13-exam', 'امتحان 1'),
+    ('14-exam-by-hand', 'امتحان 2'),
+  ]) {
+    testWidgets('$name fits a small phone', (t) async {
+      await show(
+        t,
+        FamilyScope.parent,
+        (h) => '/child/${h.groupId}',
+        name,
+        taps: ['الامتحانات', title],
+      );
+    });
+  }
+
+  testWidgets('a child with two teachers fits a small phone', (t) async {
+    usePhone(t);
+    late String group;
+    await t.runAsync(() async {
+      await bootNotes([
+        for (final (tenant, accent) in [
+          ('أ. سامي', 'blue'),
+          ('أ. هالة', 'pink'),
+        ])
+          (
+            scope: FamilyScope.parent,
+            student: 'عمر أحمد',
+            tenant: tenant,
+            bodies: {
+              ..._bodies,
+              '/family/teacher': {
+                ...teacherJson(accent: accent),
+                'displayName': tenant,
+              },
+              '/family/home': parentHomeJson(),
+            },
+          ),
+      ]);
+      group = (await getIt<ChildGroups>().groups()).single.groupId;
+    });
+    final router = getIt<GoRouter>();
+    await t.pumpWidget(FamilyApp(router: router));
+    router.go('/child/$group');
+    await settle(t);
+    await saveScreen(t, '15-two-teachers');
+    await t.tap(find.text('أ. هالة'));
+    await settle(t);
+    await saveScreen(t, '16-other-teacher');
+    await t.tap(find.byKey(const Key('child-switcher-open')));
+    await settle(t);
+    await saveScreen(t, '17-switcher');
+    await close(t);
   });
 }

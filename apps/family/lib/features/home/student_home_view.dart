@@ -19,10 +19,9 @@ class StudentHomeView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return HomeScroll(
+      band: HomeBand(today: home.today, exam: home.latestExam),
       children: [
         ?banner,
-        DateHeader(home.today),
-        LatestExamCard(home.latestExam),
         MonthCards(attendance: home.attendance, homework: home.homework),
         _SubscriptionCard(home.subscription),
         TeacherCard(teacher: home.teacher, student: home.student),

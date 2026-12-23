@@ -18,9 +18,10 @@ class SettingsPage extends StatelessWidget {
       String title, {
       String? subtitle,
       VoidCallback? onTap,
+      MdSection section = MdSection.info,
     }) => MdListRow(
       key: key,
-      leading: MdIconTile(icon, size: 40),
+      leading: MdIconTile(icon, section: section, size: 40),
       title: title,
       subtitle: subtitle,
       trailing: onTap == null
@@ -29,7 +30,7 @@ class SettingsPage extends StatelessWidget {
       onTap: onTap,
     );
     return Scaffold(
-      appBar: AppBar(title: const Text(settingsTitle)),
+      appBar: const MdAppBar(title: settingsTitle),
       body: ListView(
         padding: const EdgeInsetsDirectional.all(MdSpace.s4),
         children: [
@@ -46,18 +47,21 @@ class SettingsPage extends StatelessWidget {
                 const Key('settings-open-notifications'),
                 Icons.notifications_none,
                 settingsNotifications,
+                section: MdSection.message,
                 onTap: () => context.push('/notifications'),
               ),
               row(
                 const Key('settings-open-keys'),
                 Icons.key_outlined,
                 settingsKeys,
+                section: MdSection.people,
                 onTap: () => context.push('/settings/keys'),
               ),
               row(
                 const Key('settings-open-about'),
                 Icons.info_outline,
                 settingsAbout,
+                section: MdSection.home,
                 onTap: () => context.push('/settings/about'),
               ),
             ],
