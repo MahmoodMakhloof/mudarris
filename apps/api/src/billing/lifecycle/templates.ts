@@ -51,7 +51,7 @@ export const CHECKLIST_STEPS_AR: readonly string[] = ['group_created', 'students
 
 const pay = (c: NudgeContext) => c.checkoutUrl ?? c.plansUrl;
 const lines = (...l: (string | false | undefined)[]) => l.filter((x): x is string => !!x).join('\n');
-const REFERRAL_OFFER = 'ولو رشّحت مدرّس لزميل ليك واشترك، كل واحد فيكم ياخد شهر هدية';
+const REFERRAL_OFFER = 'ولو رشّحت مدرِس لزميل ليك واشترك، كل واحد فيكم ياخد شهر هدية';
 
 export function renderNudge(kind: NudgeKind, c: NudgeContext): Nudge {
   const h = c.honorific;
@@ -62,7 +62,7 @@ export function renderNudge(kind: NudgeKind, c: NudgeContext): Nudge {
   switch (kind) {
     case 'trial_d1':
       return {
-        subject: `أهلاً ${g('بيك', 'بيكي')} في مدرّس`,
+        subject: `أهلاً ${g('بيك', 'بيكي')} في مدرِس`,
         title: `أهلاً يا ${h}`,
         body: lines(
           `أهلاً يا ${h}،`,
@@ -75,7 +75,7 @@ export function renderNudge(kind: NudgeKind, c: NudgeContext): Nudge {
     case 'trial_d7': {
       const done = c.milestonesDone ?? 0;
       return {
-        subject: 'خطوتك الجاية في مدرّس',
+        subject: 'خطوتك الجاية في مدرِس',
         title: g('كمّل تجهيز حسابك', 'كمّلي تجهيز حسابك'),
         body: lines(
           `يا ${h}، ${g('خلّصت', 'خلّصتي')} ${done} من 5 خطوات لتجهيز حسابك.`,
@@ -145,7 +145,7 @@ export function renderNudge(kind: NudgeKind, c: NudgeContext): Nudge {
     case 'winback_d7':
       return {
         subject: `وحشتنا يا ${h}`,
-        title: g('ارجع كمّل مع مدرّس', 'ارجعي كمّلي مع مدرّس'),
+        title: g('ارجع كمّل مع مدرِس', 'ارجعي كمّلي مع مدرِس'),
         body: lines(
           `يا ${h}، حسابك لسه محفوظ بكل بياناته.`,
           `${g('فعّل', 'فعّلي')} اشتراكك و${g('رجّع', 'رجّعي')} إضافة الطلاب والمساعدين: ${pay(c)}`,

@@ -69,7 +69,7 @@ services:
       RETENTION_JOB_INTERVAL_MS: ${RETENTION_JOB_INTERVAL_MS:-21600000}
       EMAIL_PROVIDER: ${EMAIL_PROVIDER:-log}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
-      EMAIL_FROM: ${EMAIL_FROM:-مدرّس <no-reply@mudarris.online>}
+      EMAIL_FROM: ${EMAIL_FROM:-مدرِس <no-reply@mudarris.online>}
       APP_WEB_URL: ${APP_WEB_URL:-https://mudarris.online}
       WEB_COOKIE_PATH_PREFIX: ${WEB_COOKIE_PATH_PREFIX:-/api}
       TRUST_PROXY: ${TRUST_PROXY:-1}

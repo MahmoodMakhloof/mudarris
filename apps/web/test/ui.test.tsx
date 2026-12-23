@@ -128,7 +128,7 @@ describe('Field', () => {
 describe('Logo', () => {
   it.each(['wordmark', 'icon', 'lockup'] as const)('%s has role=img and the Arabic name', (variant) => {
     const { container } = render(<Logo variant={variant} size={32} />);
-    expect(screen.getByRole('img', { name: 'مدرّس' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'مدرِس' })).toBeTruthy();
     expect(container.querySelector('svg')).not.toBeNull();
   });
 });
@@ -165,7 +165,7 @@ describe('Card, Pill, KeyNumber, EmptyState', () => {
 describe('Header and Footer', () => {
   it('Header has logo, nav and the primary CTA', () => {
     render(<Header />);
-    expect(screen.getByRole('img', { name: 'مدرّس' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'مدرِس' })).toBeTruthy();
     for (const t of ['المميزات', 'الأسعار', 'دخول']) expect(screen.getByRole('link', { name: t })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'ابدأ مجاناً' }).getAttribute('href')).toBe('/signup');
   });

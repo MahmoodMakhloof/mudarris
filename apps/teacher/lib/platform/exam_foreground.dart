@@ -17,7 +17,7 @@ abstract interface class ForegroundBackend {
   Future<void> stop();
 }
 
-const kExamNotificationTitleAr = 'مدرّس: امتحان شغّال';
+const kExamNotificationTitleAr = 'مدرِس: امتحان شغّال';
 const _channelId = 'exam_server_live';
 const _serviceId = 88401;
 

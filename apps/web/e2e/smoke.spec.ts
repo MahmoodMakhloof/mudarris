@@ -44,8 +44,8 @@ test.describe('smoke', () => {
         h1: getComputedStyle(document.querySelector('h1')!).fontFamily,
         h1First: first(getComputedStyle(document.querySelector('h1')!).fontFamily),
         // The self-hosted faces behind the next/font family actually load (Arabic glyphs).
-        bodyFaces: (await document.fonts.load(`16px "${first(getComputedStyle(document.body).fontFamily)}"`, 'مدرّس')).length,
-        h1Faces: (await document.fonts.load(`700 16px "${first(getComputedStyle(document.querySelector('h1')!).fontFamily)}"`, 'مدرّس')).length,
+        bodyFaces: (await document.fonts.load(`16px "${first(getComputedStyle(document.body).fontFamily)}"`, 'مدرِس')).length,
+        h1Faces: (await document.fonts.load(`700 16px "${first(getComputedStyle(document.querySelector('h1')!).fontFamily)}"`, 'مدرِس')).length,
         letterSpacing: getComputedStyle(document.body).letterSpacing,
       };
     });

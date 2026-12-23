@@ -114,7 +114,7 @@ const monthPrev = 'الشهر السابق';
 const monthNext = 'الشهر التالي';
 const monthEmpty = 'لا توجد سجلات في هذا الشهر';
 const monthLoadFailed = 'تعذر تحميل السجل';
-const monthTeacherNote = 'ملاحظة المدرّس';
+const monthTeacherNote = 'ملاحظة المدرس';
 const monthWeekdayInitials = ['س', 'ح', 'ن', 'ث', 'ر', 'خ', 'ج'];
 
 // Money page (parent only).

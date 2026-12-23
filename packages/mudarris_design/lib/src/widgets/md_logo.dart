@@ -6,7 +6,7 @@ import '../motion.dart';
 import '../tokens.g.dart';
 import 'md_mark.dart';
 
-/// The full logo: the tile, then the word «مدرّس» beside it.
+/// The full logo: the tile, then the word «مدرِس» beside it.
 ///
 /// [onDark] is for green or dark grounds: a white tile and white letters.
 /// [animate] draws the mark, then brings in the word.
@@ -26,12 +26,12 @@ class MdLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = onDark || MdColors.of(context).isDark;
-    final wordHeight = height / 1.12;
+    final wordHeight = height;
     Widget word = CustomPaint(
       size: Size(wordHeight * mdWordRatio, wordHeight),
       painter: _WordPainter(
         letters: dark ? MdPalette.paper : MdPalette.ink,
-        shadda: dark ? MdPalette.greenLight : MdPalette.green,
+        kasra: dark ? MdPalette.greenLight : MdPalette.green,
       ),
     );
     if (animate && !mdReduceMotion(context)) {
@@ -55,7 +55,7 @@ class MdLogo extends StatelessWidget {
       );
     }
     return Semantics(
-      label: 'مدرّس',
+      label: 'مدرِس',
       image: true,
       child: Row(
         // The tile is always on the right of the word, as in the logo.
@@ -63,7 +63,7 @@ class MdLogo extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           MdMark(size: height, tile: true, inverted: onDark, animate: animate),
-          SizedBox(width: wordHeight * 0.24),
+          SizedBox(width: wordHeight * 0.21),
           word,
         ],
       ),
@@ -72,13 +72,13 @@ class MdLogo extends StatelessWidget {
 }
 
 class _WordPainter extends CustomPainter {
-  const _WordPainter({required this.letters, required this.shadda});
+  const _WordPainter({required this.letters, required this.kasra});
 
   final Color letters;
-  final Color shadda;
+  final Color kasra;
 
   static final Path _letters = _parse(mdWordPath);
-  static final Path _shadda = _parse(mdWordShaddaPath);
+  static final Path _kasra = _parse(mdWordKasraPath);
 
   /// Absolute M/L/Z only, which is all the generator writes.
   static Path _parse(String d) {
@@ -101,10 +101,10 @@ class _WordPainter extends CustomPainter {
     canvas.scale(size.height / mdWordHeight);
     canvas
       ..drawPath(_letters, Paint()..color = letters)
-      ..drawPath(_shadda, Paint()..color = shadda);
+      ..drawPath(_kasra, Paint()..color = kasra);
   }
 
   @override
   bool shouldRepaint(_WordPainter old) =>
-      old.letters != letters || old.shadda != shadda;
+      old.letters != letters || old.kasra != kasra;
 }

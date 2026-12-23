@@ -275,9 +275,9 @@ void main() {
 
   group('the initial password sheet', () {
     const expectedText =
-        'تم إضافتك مساعدًا في مدرّس. البريد: sara@example.com '
+        'تم إضافتك مساعدًا في مدرِس. البريد: sara@example.com '
         'كلمة المرور المؤقتة: Xk7mPq2Rtz '
-        'حمّل تطبيق مدرّس وسجّل الدخول، وسيُطلب منك تغيير كلمة المرور.';
+        'حمّل تطبيق مدرِس وسجّل الدخول، وسيُطلب منك تغيير كلمة المرور.';
 
     test('the share text is the brief text verbatim', () {
       expect(

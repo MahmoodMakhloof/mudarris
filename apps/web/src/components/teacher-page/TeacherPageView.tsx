@@ -244,11 +244,11 @@ export function TeacherPageView({ page, preview = false }: { page: PublicPage; p
       </div>
 
       <footer className="md-tp-foot">
-        <span>صفحة على مدرّس</span>
+        <span>صفحة على مدرِس</span>
         {preview ? (
           <Logo size={26} />
         ) : (
-          <Link href="/" aria-label="مدرّس" className="inline-flex">
+          <Link href="/" aria-label="مدرِس" className="inline-flex">
             <Logo size={26} />
           </Link>
         )}

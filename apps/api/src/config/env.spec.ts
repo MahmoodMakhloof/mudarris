@@ -58,7 +58,7 @@ describe('loadEnv', () => {
         RETENTION_JOB_ENABLED: true,
         RETENTION_JOB_INTERVAL_MS: 21_600_000,
         EMAIL_PROVIDER: 'log',
-        EMAIL_FROM: 'مدرّس <no-reply@mudarris.online>',
+        EMAIL_FROM: 'مدرِس <no-reply@mudarris.online>',
         APP_WEB_URL: 'https://mudarris.online',
       });
     });

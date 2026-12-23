@@ -1,4 +1,4 @@
-/// Mudarris («مدرّس») design system: the bundled brand font, generated design
+/// Mudarris («مدرِس») design system: the bundled brand font, generated design
 /// tokens and light/dark [ThemeData] for the Teacher and Family apps.
 library;
 

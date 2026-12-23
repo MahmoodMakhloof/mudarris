@@ -1,7 +1,7 @@
 // Builds every logo SVG from the geometry in ./geometry.ts. Solid filled shapes only (no gradient, stroke, text or
 // external reference), so the files look the same in browsers, resvg, Android and design tools.
 
-import { MARK_D, SAFE_ZONE, TILE, WORD_BOX, WORD_D, WORD_SHADDA_D } from './geometry';
+import { MARK_D, SAFE_ZONE, TILE, WORD_BOX, WORD_D, WORD_KASRA_D } from './geometry';
 import { ADAPTIVE_CANVAS, ADAPTIVE_MARK_WIDTH, BRAND, FAVICON, LAUNCHER_BACKGROUND, LOCKUP, WORDMARK_COLORS, WORDMARK_PADDING, type WordmarkColors } from './palette';
 import { fitPath, fmt, svgDoc } from './svgdoc';
 
@@ -11,7 +11,7 @@ if (ADAPTIVE_MARK_WIDTH > ADAPTIVE_CANVAS * SAFE_ZONE) throw new Error('svg: ada
 
 const tile = (fill: string) => `<rect x="${TILE.x}" y="${TILE.y}" width="${TILE.w}" height="${TILE.h}" rx="${TILE.r}" fill="${fill}"/>`;
 const mark = (fill: string, d = MARK_D) => `<path d="${d}" fill="${fill}"/>`;
-const letters = (c: WordmarkColors): string[] => [`<path d="${WORD_D}" fill="${c.letters}"/>`, `<path d="${WORD_SHADDA_D}" fill="${c.shadda}"/>`];
+const letters = (c: WordmarkColors): string[] => [`<path d="${WORD_D}" fill="${c.letters}"/>`, `<path d="${WORD_KASRA_D}" fill="${c.kasra}"/>`];
 
 function wordmark(c: WordmarkColors): string {
   const p = WORDMARK_PADDING;

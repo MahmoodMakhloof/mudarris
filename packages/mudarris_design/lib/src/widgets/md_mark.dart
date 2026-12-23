@@ -6,7 +6,7 @@ import '../md_colors.dart';
 import '../motion.dart';
 import '../tokens.g.dart';
 
-/// The «مدرّس» mark: مـ, a ring on its line, the opening letter of the name.
+/// The «مدرِس» mark: مـ, a ring on its line, the opening letter of the name.
 ///
 /// The numbers are `MARK_STROKES` and `TILE` of `packages/brand` (a test keeps
 /// them equal). [tile] puts the white mark on the green tile, as in the app

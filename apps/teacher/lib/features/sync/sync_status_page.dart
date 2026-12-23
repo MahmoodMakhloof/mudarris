@@ -132,7 +132,7 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
       children: [
         if (st.updateRequired)
           const _Notice(
-            'يلزم تحديث التطبيق لمتابعة المزامنة. حدّث مدرّس من المتجر.',
+            'يلزم تحديث التطبيق لمتابعة المزامنة. حدّث مدرِس من المتجر.',
             tone: _Tone.warn,
           ),
         if (st.blockedPermanent)

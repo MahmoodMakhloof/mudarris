@@ -233,7 +233,7 @@ void main() {
   test('inviteLink GETs /family/invite-link with the Family header', () async {
     final (api, seen) = make(
       (_) => json({
-        'text': 'جرّب مدرّس: https://x/join?ref=ab',
+        'text': 'جرّب مدرِس: https://x/join?ref=ab',
         'url': 'https://x/join?ref=ab',
       }),
     );

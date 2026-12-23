@@ -9,7 +9,7 @@ class AppLocalizationsAr extends AppLocalizations {
   AppLocalizationsAr([String locale = 'ar']) : super(locale);
 
   @override
-  String get appTitle => 'مدرّس';
+  String get appTitle => 'مدرِس';
 
   @override
   String get comingSoon => 'قريبًا';
@@ -18,7 +18,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get authLoginTitle => 'تسجيل الدخول';
 
   @override
-  String get authLoginSubtitle => 'أهلاً بك في مدرّس';
+  String get authLoginSubtitle => 'أهلاً بك في مدرِس';
 
   @override
   String get authEmail => 'البريد الإلكتروني';
@@ -54,7 +54,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get authDisplayName => 'اسمك';
 
   @override
-  String get authTeacherName => 'اسم المدرّس كما يظهر لأولياء الأمور';
+  String get authTeacherName => 'اسم المدرس كما يظهر لأولياء الأمور';
 
   @override
   String get authTeacherNameHint => 'الاسم فقط، بدون لقب';

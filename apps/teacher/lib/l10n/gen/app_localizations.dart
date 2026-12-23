@@ -101,7 +101,7 @@ abstract class AppLocalizations {
   /// App name shown in the task switcher and the title bar.
   ///
   /// In ar, this message translates to:
-  /// **'مدرّس'**
+  /// **'مدرِس'**
   String get appTitle;
 
   /// Placeholder text on the stub home route until Task 15 replaces it.
@@ -119,7 +119,7 @@ abstract class AppLocalizations {
   /// Login screen subtitle.
   ///
   /// In ar, this message translates to:
-  /// **'أهلاً بك في مدرّس'**
+  /// **'أهلاً بك في مدرِس'**
   String get authLoginSubtitle;
 
   /// Email field label.
@@ -191,7 +191,7 @@ abstract class AppLocalizations {
   /// Signup: the teacher name shown to families.
   ///
   /// In ar, this message translates to:
-  /// **'اسم المدرّس كما يظهر لأولياء الأمور'**
+  /// **'اسم المدرس كما يظهر لأولياء الأمور'**
   String get authTeacherName;
 
   /// Signup: placeholder of the teacher name field (the title is chosen separately).

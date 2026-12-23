@@ -48,7 +48,7 @@ Uri whatsAppShareUri(
   final code = scope == AccessScope.parent ? codes.parent : codes.student;
   final text =
       '$label ${student.name} مع ${copy.titleWithName}: $code\n'
-      'حمّل تطبيق مدرّس للعائلة وامسح الكود أو اكتبه.';
+      'حمّل تطبيق مدرِس للعائلة وامسح الكود أو اكتبه.';
   final phone = canonicalPhone(student.parentPhone);
   final to = phone == null ? '' : '20${phone.substring(1)}';
   return Uri.parse('https://wa.me/$to?text=${Uri.encodeComponent(text)}');

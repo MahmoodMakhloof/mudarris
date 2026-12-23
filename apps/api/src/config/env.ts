@@ -48,7 +48,7 @@ const schema = z
     RETENTION_JOB_INTERVAL_MS: z.coerce.number().int().min(60_000).default(21_600_000),
     EMAIL_PROVIDER: z.enum(['resend', 'log']).default('log'),
     RESEND_API_KEY: opt(z.string().min(1)),
-    EMAIL_FROM: z.string().min(1).default('مدرّس <no-reply@mudarris.online>'),
+    EMAIL_FROM: z.string().min(1).default('مدرِس <no-reply@mudarris.online>'),
     /** Public web app base URL (password-reset links): https, no trailing slash. */
     APP_WEB_URL: z
       .string()

@@ -18,7 +18,7 @@ export function marketingMetadata({ title, description, path, absoluteTitle = fa
       title,
       description,
       url: path,
-      siteName: 'مدرّس',
+      siteName: 'مدرِس',
       locale: 'ar_EG',
       type: 'website',
       images: [OG_DEFAULT],

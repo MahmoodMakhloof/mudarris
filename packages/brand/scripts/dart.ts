@@ -1,5 +1,5 @@
-// The word «مدرّس» for the Flutter apps: the same outline, as Dart constants in packages/mudarris_design.
-import { WORD_BOX, WORD_D, WORD_SHADDA_D } from '../src/geometry';
+// The word «مدرِس» for the Flutter apps: the same outline, as Dart constants in packages/mudarris_design.
+import { WORD_BOX, WORD_D, WORD_KASRA_D } from '../src/geometry';
 
 export const DART_FILE = '../mudarris_design/lib/src/logo.g.dart';
 
@@ -15,7 +15,7 @@ const mdWordHeight = ${WORD_BOX.h.toFixed(2)};
 const mdWordPath =
 ${chunks(WORD_D)};
 
-/// The shadda over them.
-const mdWordShaddaPath =
-${chunks(WORD_SHADDA_D)};
+/// The kasra under the ر.
+const mdWordKasraPath =
+${chunks(WORD_KASRA_D)};
 `;

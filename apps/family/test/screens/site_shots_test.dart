@@ -19,7 +19,7 @@ void main() {
     usePhone(t);
     final teacher = {
       ...teacherJson(),
-      'displayName': 'أ. أحمد حسن',
+      'displayName': 'أ. أحمد',
       'slogan': 'فيزياء ثانوي',
       'branding': {'accentColor': '#255FCF', 'logoUrl': null},
     };
@@ -72,9 +72,12 @@ void main() {
       ..['gross'] = '450.00'
       ..['paid'] = '450.00'
       ..['remaining'] = '0.00';
+    (money['lastPayment'] as Map?)?['amount'] = '450.00';
     final h = await bootMonth(
       t,
       serverScope: FamilyScope.parent,
+      studentName: 'يوسف أحمد',
+      tenantName: 'أ. أحمد',
       bodies: {'/family/teacher': teacher, '/family/home': home},
     );
     await t.pumpWidget(FamilyApp(router: h.router));

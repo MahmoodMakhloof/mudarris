@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'ابدأ مجاناً',
-  description: 'اعمل حسابك على مدرّس في دقيقة.',
+  description: 'اعمل حسابك على مدرِس في دقيقة.',
   alternates: { canonical: '/signup' },
 };
 

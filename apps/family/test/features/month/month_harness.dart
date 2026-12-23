@@ -42,13 +42,15 @@ Future<MonthHarness> bootMonth(
   required FamilyScope serverScope,
   FamilyScope? storedScope,
   Map<String, Object?> bodies = const {},
+  String studentName = 'عمر أحمد',
+  String tenantName = 'أ. سامي',
 }) async {
   final fake = FakeFamilyApi();
   final code = fake.issueCode(
     serverScope,
-    studentName: 'عمر أحمد',
+    studentName: studentName,
     tenantId: 'tA',
-    tenantName: 'أ. سامي',
+    tenantName: tenantName,
     bodies: {
       '/family/teacher': teacherJson(),
       '/family/home': serverScope == FamilyScope.parent

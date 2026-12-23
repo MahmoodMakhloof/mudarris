@@ -430,7 +430,7 @@ export function EditorClient({ welcome }: { welcome: boolean }) {
 
         {welcome && (
           <div role="status" className="mb-6 flex flex-col gap-3 rounded-card border border-hairline bg-surface p-5">
-            <h2 className="text-[22px] font-bold">أهلاً بيك في مدرّس</h2>
+            <h2 className="text-[22px] font-bold">أهلاً بيك في مدرِس</h2>
             <p className="text-[15px] leading-[1.8] text-text-muted">صفحتك اتعملت. عدّل بياناتك من هنا، وحمّل التطبيق عشان تدير مجموعاتك وطلابك.</p>
             <div>
               <Button href="/download">حمّل التطبيق</Button>

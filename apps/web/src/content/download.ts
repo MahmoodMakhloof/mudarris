@@ -1,7 +1,7 @@
 // Download page copy. The build files themselves come from /downloads/manifest.json at runtime.
 
 export const download = {
-  title: 'حمّل تطبيقات مدرّس',
+  title: 'حمّل تطبيقات مدرِس',
   lead: 'تطبيق للمدرس ومساعدينه، وتطبيق للأسرة يتابع منه ولي الأمر والطالب.',
   apps: {
     teacher: { name: 'تطبيق المدرس', body: 'للمدرس والمساعدين: الطلاب والحضور والتحصيل والامتحانات، شغال من غير نت.' },

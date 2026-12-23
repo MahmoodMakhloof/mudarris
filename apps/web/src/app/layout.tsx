@@ -20,8 +20,8 @@ const plexArabic = localFont({
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
-  title: { default: 'مدرّس', template: '%s · مدرّس' },
-  applicationName: 'مدرّس',
+  title: { default: 'مدرِس', template: '%s · مدرِس' },
+  applicationName: 'مدرِس',
   manifest: '/manifest.webmanifest',
   formatDetection: { telephone: false },
   icons: {
@@ -34,10 +34,10 @@ export const metadata: Metadata = {
     apple: [{ url: '/icon-180.png', sizes: '180x180' }],
   },
   openGraph: {
-    siteName: 'مدرّس',
+    siteName: 'مدرِس',
     locale: 'ar_EG',
     type: 'website',
-    images: [{ url: '/og-default-1200x630.png', width: 1200, height: 630, alt: 'مدرّس: إدارة الدروس والحضور والحسابات' }],
+    images: [{ url: '/og-default-1200x630.png', width: 1200, height: 630, alt: 'مدرِس: إدارة الدروس والحضور والحسابات' }],
   },
   twitter: { card: 'summary_large_image', images: ['/og-default-1200x630.png'] },
 };

@@ -5,11 +5,11 @@ import { ResendEmailSender } from './resend-sender';
 
 /** Phase 2d Task 9: email transports. No network: `fetch` is a fake. */
 const KEY = 're_secret_key_123';
-const FROM = 'مدرّس <no-reply@mudarris.online>';
+const FROM = 'مدرِس <no-reply@mudarris.online>';
 const LINK = 'https://mudarris.online/reset-password#token=SECRETTOKENabc';
 const MSG: EmailMessage = {
   to: 'ahmed@mail.com',
-  subject: 'إعادة تعيين كلمة المرور — مدرّس',
+  subject: 'إعادة تعيين كلمة المرور — مدرِس',
   text: `افتح الرابط: ${LINK}`,
   html: `<a href="${LINK}">${LINK}</a>`,
 };

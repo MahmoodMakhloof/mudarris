@@ -8,7 +8,7 @@ export const BRAND = {
   greenLight: '#8FE0C4',
 } as const;
 
-export const ARIA_LABEL = 'مدرّس';
+export const ARIA_LABEL = 'مدرِس';
 
 /** Android adaptive icon canvas (dp). */
 export const ADAPTIVE_CANVAS = 108;
@@ -17,19 +17,19 @@ export const ADAPTIVE_MARK_WIDTH = 50;
 
 export const FAVICON = { size: 32, r: 7, markWidth: 24 } as const;
 
-export type WordmarkColors = { letters: string; shadda: string };
+export type WordmarkColors = { letters: string; kasra: string };
 
 /** `light` sits on light grounds, `dark` on dark or green ones. */
 export const WORDMARK_COLORS = {
-  light: { letters: BRAND.ink, shadda: BRAND.green },
-  dark: { letters: BRAND.paper, shadda: BRAND.greenLight },
-  mono: { letters: BRAND.ink, shadda: BRAND.ink },
+  light: { letters: BRAND.ink, kasra: BRAND.green },
+  dark: { letters: BRAND.paper, kasra: BRAND.greenLight },
+  mono: { letters: BRAND.ink, kasra: BRAND.ink },
 } as const satisfies Record<string, WordmarkColors>;
 
 /** Padding around the wordmark's ink, in its own units. */
 export const WORDMARK_PADDING = 3;
 /** Lockup: tile height against the word's height, and the gap between them. */
-export const LOCKUP = { tile: 1.12, gap: 0.24 } as const;
+export const LOCKUP = { tile: 1, gap: 0.21 } as const;
 
 /** Launcher, adaptive-icon and splash background (Android, iOS). */
 export const LAUNCHER_BACKGROUND = BRAND.green;

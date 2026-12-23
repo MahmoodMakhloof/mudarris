@@ -230,7 +230,7 @@ void main() {
         SyncSnapshot(status: status(updateRequired: true)),
       );
       expect(
-        find.text('يلزم تحديث التطبيق لمتابعة المزامنة. حدّث مدرّس من المتجر.'),
+        find.text('يلزم تحديث التطبيق لمتابعة المزامنة. حدّث مدرِس من المتجر.'),
         findsOneWidget,
       );
     });

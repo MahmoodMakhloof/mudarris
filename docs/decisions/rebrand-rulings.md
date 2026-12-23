@@ -3,8 +3,12 @@
 The owner rejected the Phase 0 identity (black, champagne gold, El Messiri), then a luxury direction, and approved a
 clean one with colours that tell things apart and motion. Each ruling ends with what it costs if it is wrong.
 
-- **R-MARK.** The logo is the letter م in a green tile; the word مدرّس is drawn geometry, not a font. Everything is
+- **R-MARK.** The logo is the letter م in a green tile; the word مدرِس is drawn geometry, not a font. Everything is
   generated from `packages/brand/src/geometry.ts`. Cost if wrong: change one file and rebuild.
+- **R-NAME.** The name is written مدرِس: a kasra under the ر and no shadda, in the logo, both apps, the website, the admin
+  screens and every email. The older plans under `docs/superpowers` keep the spelling they were written with. Searches
+  without the kasra are covered by `alternateName` in the structured data. The common noun is written plainly, المدرس.
+  Cost if wrong: one path in `geometry.ts` and a find-and-replace.
 - **R-COLOUR.** A solid surface is a group or a teacher; a tinted tile is a section (attendance, money, exams, homework,
   messages); green, amber and red are states and always come with a word or an icon. Green is never a group colour, so a
   group is never mistaken for «present» or «paid». Cost if wrong: `packages/tokens/tokens.json`.

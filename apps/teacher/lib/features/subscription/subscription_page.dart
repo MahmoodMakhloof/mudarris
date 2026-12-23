@@ -537,7 +537,7 @@ class _ReferralSectionState extends State<_ReferralSection> {
                     label: 'ابعته واتساب',
                     onPressed: () => widget.open(
                       Uri.https('wa.me', '/', {
-                        'text': 'جرّب مدرّس لإدارة مجموعاتك وحساباتك: $link',
+                        'text': 'جرّب مدرِس لإدارة مجموعاتك وحساباتك: $link',
                       }),
                       mode: LaunchMode.externalApplication,
                     ),

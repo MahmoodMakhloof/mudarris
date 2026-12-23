@@ -3,8 +3,8 @@ import { tokens } from '@mudarris/tokens';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'مدرّس',
-    short_name: 'مدرّس',
+    name: 'مدرِس',
+    short_name: 'مدرِس',
     description: 'إدارة الدروس الخصوصية والسنتر: الحضور والحسابات والامتحانات ومتابعة ولي الأمر.',
     lang: 'ar',
     dir: 'rtl',

@@ -119,8 +119,8 @@
     },
     {
       "path": "png/og-default-1200x630.png",
-      "bytes": 22124,
-      "sha256": "ff57519eb1df67a10802287012dfa3143d1b81d1388898083b017a04055bf38b",
+      "bytes": 22035,
+      "sha256": "2c8c5c597f9d6d3c84942b1c835967dbd733e40100027708dfc6052e562bb505",
       "width": 1200,
       "height": 630
     },
@@ -134,67 +134,67 @@
     {
       "path": "svg/adaptive-background.svg",
       "bytes": 165,
-      "sha256": "04fcbb6ad394ecb323c308be0f8d47d8a2186c3fd99a9b1d827a2fb2a418ffb8"
+      "sha256": "7579ab9785b8a75b19961925b5bc327a763955d3918e35c83008c72a1f0e8d9d"
     },
     {
       "path": "svg/adaptive-foreground.svg",
       "bytes": 2282,
-      "sha256": "05eee306275c6d2b933557a90a644910f254afd04435b35fe1db3ac5e8cf3be6"
+      "sha256": "95b7e9e97e2940756b74ceee9998437f275f5b5b1410e37ff5ab05caf3aa4cc7"
     },
     {
       "path": "svg/adaptive-monochrome.svg",
       "bytes": 2282,
-      "sha256": "6e769118075eb02380f1db5fb1f2ac08ce1f9faa3b1018e73b048061346b28a3"
+      "sha256": "af383064c6d127da81405743bd010d0992effc3f0e784c0fad66c4e40d239fcc"
     },
     {
       "path": "svg/favicon.svg",
       "bytes": 2297,
-      "sha256": "bd48a877ad20a72960e8e99a652f4a292832810ebb93605408abfa9da6330421"
+      "sha256": "5c6a3e8234977b1f4ee3bfb971c0c52b7c36bed0391b5dc4c78ee02ae6df6f38"
     },
     {
       "path": "svg/icon-white.svg",
       "bytes": 2323,
-      "sha256": "0f6ee2e9781ef94c916a027d9018b436c483b52b8c7f2615e8f6e48b6884610b"
+      "sha256": "b24e3b6b80e1975af87858d562a64cda1711a9477fca0aabdf3f28594c697f0d"
     },
     {
       "path": "svg/icon.svg",
       "bytes": 2323,
-      "sha256": "cc3b0e089567b8b9eacf969c070c439edcb66f5e3108d37e6ea4242c9d8e9707"
+      "sha256": "54d217f9eef5942be484395e05e2a6e11941bf8e21b70a590e3e62fda6028cdf"
     },
     {
       "path": "svg/lockup-horizontal-dark.svg",
-      "bytes": 14232,
-      "sha256": "9a68be2022fd5881e5d7d5bb8f9ce3d0bdb37ee5989c7112f5b7a6a242fbf574"
+      "bytes": 12424,
+      "sha256": "a8b584d13e9a58af4ae03f8b004cd6b4ae15f820b3cec80ff5894bb684d65a46"
     },
     {
       "path": "svg/lockup-horizontal-light.svg",
-      "bytes": 14232,
-      "sha256": "3236d2b4040f22cad06b8a8f0909cf4bf44a9b4b871383e51e35ef39606fd0cb"
+      "bytes": 12424,
+      "sha256": "e17c6455339235d00db0036137f2fddc1360efb759df4d5cf9b142b2a9dc6db4"
     },
     {
       "path": "svg/mark-white.svg",
       "bytes": 2253,
-      "sha256": "33b3d4adafdaa4f6a0d6addc792d8f719147d009abce23cd8902837617a212bd"
+      "sha256": "5855470395b3cb0309252e3a9b4b7ec505a0acf5c249d4b691d8bd3e3e9149fc"
     },
     {
       "path": "svg/mark.svg",
       "bytes": 2253,
-      "sha256": "3ec4169fe2e173e603b326498cf3591c73953cf52138880ca4e85ffc326ade89"
+      "sha256": "52a7e55ceb61796cfe4cb4693086448e040670f2c08decd2f7bd3980aad82332"
     },
     {
       "path": "svg/wordmark-dark.svg",
-      "bytes": 11947,
-      "sha256": "bff796ab92e2522ba4886e89da06c228624bb2253dd7fa27a7c83b3ccfbcccce"
+      "bytes": 10151,
+      "sha256": "591e1e2b0e4af83e0592e7107270c8f4cd647a9441a76a2444fab6c3cdef6074"
     },
     {
       "path": "svg/wordmark-light.svg",
-      "bytes": 11947,
-      "sha256": "183cbc1e9a8b887aa240f4d2cc1405018f80220635d3b46fc6c76560bc7fb9f3"
+      "bytes": 10151,
+      "sha256": "d7c36d27661bfb555c8a2775042f8732b6f4a355d1d665b0a1826d1fd1a604bc"
     },
     {
       "path": "svg/wordmark-mono.svg",
-      "bytes": 11947,
-      "sha256": "60a3ec030390ba02f884d49985fa89260ce4282d48ddc55c8b983973a530603b"
+      "bytes": 10151,
+      "sha256": "b4a52c5317f3b9e110ef416184bd6292006a2ef4d0e722932ed23c0a543720b5"
     }
   ]
 }

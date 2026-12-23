@@ -7,8 +7,8 @@ type QA = { q: string; a: string };
 export const organizationJsonLd = (base: string) => ({
   '@type': 'Organization',
   '@id': `${base}/#organization`,
-  name: 'مدرّس',
-  alternateName: 'Mudarris',
+  name: 'مدرِس',
+  alternateName: ['مدرس', 'Mudarris'],
   url: `${base}/`,
   logo: `${base}/icon-512.png`,
 });
@@ -16,8 +16,8 @@ export const organizationJsonLd = (base: string) => ({
 export const websiteJsonLd = (base: string) => ({
   '@type': 'WebSite',
   '@id': `${base}/#website`,
-  name: 'مدرّس',
-  alternateName: 'Mudarris',
+  name: 'مدرِس',
+  alternateName: ['مدرس', 'Mudarris'],
   url: `${base}/`,
   inLanguage: 'ar-EG',
   publisher: { '@id': `${base}/#organization` },

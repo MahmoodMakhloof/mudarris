@@ -1,12 +1,12 @@
 # @mudarris/brand
 
-The logo of «مدرّس», its colours and the generated logo files.
+The logo of «مدرِس», its colours and the generated logo files.
 `pnpm build` writes `assets/`; `pnpm check` fails if the files drift from the source.
 
 ## The logo
 
 - **Mark**: مـ, the opening letter of the name: a ring on its line. White on a green tile (`svg/icon.svg`).
-- **Word**: «مدرّس», drawn with one pen width. Ink letters and a green shadda on light grounds, white letters on dark or green ones.
+- **Word**: «مدرِس», drawn with one pen width. Ink letters and a green kasra under the ر on light grounds, white letters on dark or green ones.
 - **Lockup**: the tile on the right of the word (`svg/lockup-horizontal-{light,dark}.svg`).
 - Keep clear space of half the tile around it. Do not recolour, outline, tilt or add a shadow.
 

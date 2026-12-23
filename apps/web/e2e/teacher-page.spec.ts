@@ -11,7 +11,7 @@ const page = (slug: string, over: Record<string, unknown> = {}) => ({
   subjects: ['فيزياء'],
   gradesTaught: ['3rd_secondary'],
   slogan: 'الفيزيا مش حفظ… الفيزيا فهم.',
-  bio: 'بكالوريوس علوم.\nمدرّس أول.',
+  bio: 'بكالوريوس علوم.\nمدرس أول.',
   contactPhone: '01012345678',
   accent: 'blue',
   logoUrl: null,

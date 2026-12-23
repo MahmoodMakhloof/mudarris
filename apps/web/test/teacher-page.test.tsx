@@ -44,7 +44,7 @@ describe('TeacherPageView', () => {
     expect(container.textContent).toContain('فيزياء');
     expect(container.querySelector('a[href="/mr-sami/register"]')?.textContent).toContain('سجّل دلوقتي');
     expect(container.querySelector('a[href="/"]')).not.toBeNull();
-    expect(container.textContent).toContain('صفحة على مدرّس');
+    expect(container.textContent).toContain('صفحة على مدرِس');
   });
 
   it('the registration card speaks of a woman teacher in the feminine', () => {

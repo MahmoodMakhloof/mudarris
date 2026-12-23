@@ -69,7 +69,7 @@ if a required one is missing or invalid):
 | `RETENTION_JOB_INTERVAL_MS` | no, default `21600000`, at least `60000` | How often the retention job runs. |
 | `EMAIL_PROVIDER` | no, default `log` | `resend` sends through Resend; `log` only logs the masked recipient and subject (never the body, link or token, in any environment; a warning at boot in production). |
 | `RESEND_API_KEY` | only when `EMAIL_PROVIDER=resend` | Resend API key. |
-| `EMAIL_FROM` | no, default `مدرّس <no-reply@mudarris.online>` | From header of outgoing email. |
+| `EMAIL_FROM` | no, default `مدرِس <no-reply@mudarris.online>` | From header of outgoing email. |
 | `APP_WEB_URL` | no, default `https://mudarris.online` | Base of the password-reset link; https, no trailing slash. Its origin is also the only `Origin` the `/auth/web/*` CSRF check accepts in production. |
 | `WEB_COOKIE_PATH_PREFIX` | no, default `/api` | The path the browser reaches the API under (Caddy strips it). The web refresh cookie `mdr_rt` is scoped to `${WEB_COOKIE_PATH_PREFIX}/auth/web`; empty or `/segment(/segment)*`. If it does not match the Caddy route, web refresh always fails (`401`, the teacher is logged out every 15 min). |
 | `WEB_DEV_ORIGINS` | no, dev only | Comma list of extra origins (e.g. `http://localhost:3001`) the CSRF check accepts. The API refuses to boot with it set when `NODE_ENV=production` (the image), so never put it in `deploy/.env`. |

@@ -6,7 +6,7 @@ import { Logo } from './Logo';
 const GROUPS = [
   { title: 'المميزات', links: featurePages.map((f) => ({ href: `/features/${f.slug}`, label: f.title })) },
   {
-    title: 'مدرّس',
+    title: 'مدرِس',
     links: [
       { href: '/pricing', label: 'الأسعار' },
       { href: '/download', label: 'التطبيقات' },
@@ -45,7 +45,7 @@ export function Footer({ year = new Date().getFullYear() }: { year?: number }) {
           </nav>
         ))}
       </div>
-      <p className="mx-auto max-w-6xl border-t border-hairline px-4 py-5 text-[13px] sm:px-6">© {year} مدرّس، صُنع في مصر</p>
+      <p className="mx-auto max-w-6xl border-t border-hairline px-4 py-5 text-[13px] sm:px-6">© {year} مدرِس، صُنع في مصر</p>
     </footer>
   );
 }

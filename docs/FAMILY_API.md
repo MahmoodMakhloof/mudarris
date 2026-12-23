@@ -746,7 +746,7 @@ Response (parent):
 
 ```json
 {
-  "text": "جرّب تطبيق مدرّس — ولي الأمر بيتابع كل مدرّسي ابنه في تطبيق واحد: https://mudarris.online/join?ref=fam_8KQ3ZX",
+  "text": "جرّب تطبيق مدرِس — ولي الأمر بيتابع كل مدرسي ابنه في تطبيق واحد: https://mudarris.online/join?ref=fam_8KQ3ZX",
   "url": "https://mudarris.online/join?ref=fam_8KQ3ZX"
 }
 ```

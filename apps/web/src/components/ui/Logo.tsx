@@ -10,7 +10,7 @@ export function Logo({ variant = 'wordmark', size = 32, className }: { variant?:
   return (
     <span
       role="img"
-      aria-label="مدرّس"
+      aria-label="مدرِس"
       className={['md-logo inline-flex shrink-0', className ?? ''].filter(Boolean).join(' ')}
       style={{ blockSize: size }}
     >
