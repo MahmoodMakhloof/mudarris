@@ -1014,6 +1014,8 @@ Widget _studentDetail(BuildContext context, String id) {
   return students == null
       ? const _SyncUnavailable()
       : StudentDetailPage(
+          // One student, one page state (its streams are opened once).
+          key: ValueKey(id),
           students: students,
           studentId: id,
           tabs: kStudentTabs,

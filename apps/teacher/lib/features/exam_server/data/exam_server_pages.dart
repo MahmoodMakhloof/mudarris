@@ -65,11 +65,11 @@ class ExamPages {
   static const examAsset = 'assets/exam_server/exam.html';
 
   static const _style =
-      '<style>:root{--brand-ink:#14110f;--brand:#7a5f26;--brand-accent:#c9a24a;'
-      '--brand-soft:#f6efdc;--brand-line:#e3d3a8}</style>';
+      '<style>:root{--brand-ink:#111917;--brand:#0B7A5C;--brand-accent:#0B7A5C;'
+      '--brand-soft:#E3F4EE;--brand-line:#C5E4D9}</style>';
 
   String _headTags(ExamBrand b) =>
-      '<meta name="theme-color" content="#14110f">'
+      '<meta name="theme-color" content="#0B7A5C">'
       '<meta name="apple-mobile-web-app-title" content="${_esc(b.fullName)}">'
       '$_style';
 
@@ -129,9 +129,9 @@ class ExamPages {
         '<meta name="robots" content="noindex">'
         '<title>تم إنهاء الامتحان</title>'
         '<style>body{margin:0;min-height:100vh;display:flex;align-items:center;'
-        'justify-content:center;background:#14110f;color:#f6efdc;'
+        'justify-content:center;background:#0B7A5C;color:#FFFFFF;'
         'font-family:system-ui,sans-serif;text-align:center}'
-        'main{padding:24px}h1{font-size:1.6rem;margin:0 0 12px;color:#c9a24a}'
+        'main{padding:24px}h1{font-size:1.6rem;margin:0 0 12px;color:#FFFFFF}'
         'p{font-size:1.1rem;margin:0}</style></head><body><main>'
         '<h1>تم إنهاء الامتحان</h1><p id="reason">$line</p>'
         '</main></body></html>';
