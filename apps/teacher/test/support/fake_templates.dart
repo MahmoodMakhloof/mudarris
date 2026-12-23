@@ -70,4 +70,23 @@ class FakeTemplatesAccess implements TemplatesAccess {
     if (d != null) items[i] = items[i].copyWith(title: d.title, body: d.body);
     _changes.add(null);
   }
+
+  final sent = <String, Set<String>>{};
+  final sentText = <String, String>{};
+
+  @override
+  Future<SentRound> sentIn(String round) async =>
+      (ids: {...?sent[round]}, text: sentText[round]);
+
+  @override
+  Future<void> markSent(String round, String studentId, {String? text}) async {
+    (sent[round] ??= {}).add(studentId);
+    if (text != null) sentText[round] = text;
+  }
+
+  @override
+  Future<void> forgetRound(String round) async {
+    sent.remove(round);
+    sentText.remove(round);
+  }
 }

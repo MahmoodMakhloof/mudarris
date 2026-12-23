@@ -35,14 +35,14 @@ class MdEmptyState extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon == null)
-            const MdMark(size: 56, tile: true)
+            const MdMark(size: 72, tile: true)
           else
-            MdIconTile(icon!, section: section, size: 56),
-          const SizedBox(height: MdSpace.s3),
+            MdIconTile(icon!, section: section, size: 72),
+          const SizedBox(height: MdSpace.s4),
           Text(
             title,
             textAlign: TextAlign.center,
-            style: MdType.titleM.copyWith(color: c.text),
+            style: MdType.titleL.copyWith(color: c.text),
           ),
           if (body != null) ...[
             const SizedBox(height: MdSpace.s1),

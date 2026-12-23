@@ -110,8 +110,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text(shellNotifications),
+      appBar: MdAppBar(
+        title: shellNotifications,
+        section: MdSection.message,
         actions: [
           IconButton(
             key: const Key('open-prefs'),

@@ -168,6 +168,15 @@ void main() {
       expect(e.kind, ExamKind.online);
       expect(e.status, ExamStatus.finished);
       expect(e.marksPool, const Marks(1500));
+      expect(e.marksOnly, isFalse);
+      final byHand = ExamRow.fromJson({
+        ...feedFixture('exams'),
+        'kind': 'paper',
+        'questionCount': 0,
+        'paperTotal': '20.00',
+      });
+      expect(byHand.paperTotal, const Marks(2000));
+      expect(byHand.marksOnly, isTrue);
       expect(e.smartStudents.last.hardCount, 3);
       expect(e.essayGraders.single.questionIds, hasLength(1));
       final s = e.settings;

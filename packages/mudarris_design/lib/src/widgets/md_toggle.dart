@@ -54,7 +54,7 @@ class MdToggle extends StatelessWidget {
       padding: const EdgeInsets.all(_pad),
       decoration: BoxDecoration(
         color: c.surfaceSunken,
-        borderRadius: BorderRadius.circular(MdRadius.md),
+        borderRadius: BorderRadius.circular(MdRadius.lg),
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -77,7 +77,7 @@ class MdToggle extends StatelessWidget {
                     duration: mdDuration(context, time),
                     decoration: BoxDecoration(
                       color: chosen?.fill ?? c.idle,
-                      borderRadius: BorderRadius.circular(9),
+                      borderRadius: BorderRadius.circular(11),
                     ),
                   ),
                 ),
@@ -92,13 +92,13 @@ class MdToggle extends StatelessWidget {
                     label: o.label,
                     child: InkWell(
                       key: o.key,
-                      borderRadius: BorderRadius.circular(9),
+                      borderRadius: BorderRadius.circular(11),
                       onTap: onTap == null ? null : () => onTap!(i),
                       child: SizedBox.fromSize(
                         size: _cell,
                         child: Icon(
                           o.icon,
-                          size: 20,
+                          size: 21,
                           color: i == index ? o.on : c.textMuted,
                         ),
                       ),

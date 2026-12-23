@@ -21,6 +21,17 @@ String normalizeArabic(String s) => normalizeDigits(s)
     .toLowerCase()
     .trim();
 
+/// Whether [s] is who a teacher means by [query]: a part of the name however it is spelled («احمد» finds «أحمد»), or of a
+/// phone or the card code. An empty query is everyone.
+bool studentMatches(StudentRow s, String query) {
+  final q = normalizeArabic(query);
+  if (q.isEmpty || normalizeArabic(s.name).contains(q)) return true;
+  final digits = normalizeDigits(query).trim();
+  return (s.phone ?? '').contains(digits) ||
+      (s.parentPhone ?? '').contains(digits) ||
+      s.cardCode.contains(query.trim().toUpperCase());
+}
+
 /// What `student.create` carries. Phones are raw input: the repository
 /// canonicalises them (blank = none = null).
 class StudentDraft {
@@ -160,23 +171,15 @@ class StudentsRepository implements StudentsAccess {
     String? groupId,
     String query = '',
     StudentStatus? status,
-  }) => _live(() async {
-    final q = normalizeArabic(query);
-    final digits = normalizeDigits(query).trim();
-    final code = query.trim().toUpperCase();
-    return [
+  }) => _live(
+    () async => [
       for (final e in await _read())
         if ((groupId == null || e.student.groupId == groupId) &&
             (status == null || e.student.status == status) &&
-            (q.isEmpty ||
-                normalizeArabic(e.student.name).contains(q) ||
-                (digits.isNotEmpty &&
-                    ((e.student.phone ?? '').contains(digits) ||
-                        (e.student.parentPhone ?? '').contains(digits))) ||
-                (code.isNotEmpty && e.student.cardCode.contains(code))))
+            studentMatches(e.student, query))
           e,
-    ];
-  });
+    ],
+  );
 
   @override
   Stream<StudentEntry?> watchOne(String id) => _live(() async {

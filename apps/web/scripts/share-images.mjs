@@ -17,7 +17,8 @@ const LOOK = `
   .md-wrap { padding-inline: 56px !important; }
   .md-top__grid { min-block-size: 0 !important; block-size: 512px; align-items: start !important; }
   .md-top__grid > div:first-child { padding-block-start: 26px; }
-  .md-top h1 { font-size: 92px !important; line-height: 1.2 !important; }
+  .md-top h1 { font-size: 106px !important; line-height: 1.14 !important; }
+  .md-top:not(.md-top--page) .md-top__lead { display: none !important; }
   .md-top--page h1 { font-size: 76px !important; line-height: 1.28 !important; }
   .md-top__lead { font-size: 25px !important; line-height: 1.65 !important; max-inline-size: 30ch !important; }
   .md-top { overflow: visible !important; }

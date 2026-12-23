@@ -108,17 +108,26 @@ void main() {
       final first = tester.getTopLeft(find.text('أحمد علي')).dy;
       final second = tester.getTopLeft(find.text('منى سعيد')).dy;
       expect(first, lessThan(second));
-      expect(find.textContaining('9.00/10.00'), findsOneWidget);
-      expect(find.textContaining('الترتيب 1'), findsOneWidget);
+      expect(find.textContaining('9/10'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Text && w.semanticsLabel == 'الترتيب 1',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('قيد المزامنة'), findsOneWidget);
     });
 
     testWidgets('the summary card shows the server numbers', (tester) async {
       await pumpResults(tester);
-      expect(find.byKey(const Key('summaryCard')), findsOneWidget);
-      expect(find.text('80.00%'), findsOneWidget);
-      expect(find.text('90.00%'), findsOneWidget);
-      expect(find.text('70.00%'), findsOneWidget);
+      final card = find.byKey(const Key('summaryCard'));
+      for (final percent in ['80%', '90%', '70%']) {
+        expect(
+          find.descendant(of: card, matching: find.text(percent)),
+          findsOneWidget,
+          reason: percent,
+        );
+      }
     });
 
     testWidgets('a failed summary says so and retries', (tester) async {
@@ -250,9 +259,9 @@ void main() {
     testWidgets('shows the totals', (tester) async {
       await pumpDetail(tester);
       expect(find.text('أحمد علي'), findsOneWidget);
-      expect(find.text('9.00/10.00'), findsOneWidget);
-      expect(find.text('90.00%'), findsNothing);
-      expect(find.text('80.00%'), findsOneWidget);
+      expect(find.text('9/10'), findsOneWidget);
+      expect(find.text('90%'), findsNothing);
+      expect(find.text('80%'), findsOneWidget);
     });
 
     testWidgets('a student without a result gets a clear empty state', (
@@ -421,7 +430,7 @@ void main() {
       await tester.tap(find.text('الامتحانات'));
       await tester.pumpAndSettle();
       expect(find.text('امتحان الشهر'), findsOneWidget);
-      expect(find.textContaining('9.00/10.00'), findsOneWidget);
+      expect(find.textContaining('9/10'), findsOneWidget);
     });
 
     testWidgets('no results is an empty state', (tester) async {
@@ -538,6 +547,29 @@ void main() {
       expect(results.bonuses.single, (fakeExamId, resStudent1, '2.5'));
       expect(find.byKey(const Key('bonusField')), findsNothing);
       expect(find.byKey(const Key('totals')), findsOneWidget);
+    });
+
+    testWidgets('a result is sent to the parent with its exam and its score', (
+      tester,
+    ) async {
+      await pump(tester, examResultRoute(fakeExamId, resStudent1));
+      final send = find.byKey(const Key('sendResult'));
+      await tester.ensureVisible(send);
+      await tester.pumpAndSettle();
+      await tester.tap(send);
+      await tester.pumpAndSettle();
+      final text = tester
+          .widget<TextField>(
+            find.descendant(
+              of: find.byKey(const Key('messageText')),
+              matching: find.byType(TextField),
+              matchRoot: true,
+            ),
+          )
+          .controller!
+          .text;
+      expect(text, contains('أحمد علي'));
+      expect(text, contains('9/10'));
     });
 
     testWidgets(
@@ -758,16 +790,16 @@ void _followUps() {
     test('a pending paper row with an unknown total never shows 0', () {
       expect(resultSummaryLine(row()), '—');
       expect(scoreLine(row()), '—');
-      expect(resultSummaryLine(row(eff: '7.50')), '7.50');
+      expect(resultSummaryLine(row(eff: '7.50')), '7.5');
       expect(
         resultSummaryLine(row(total: '10.00', eff: '7.50', pct: '75.00')),
-        '7.50/10.00 · 75.00%',
+        '7.5/10 · 75%',
       );
       expect(
         resultSummaryLine(
           row(source: 'online', total: '10.00', eff: '0.00', pct: '0.00'),
         ),
-        '0.00/10.00 · 0.00%',
+        '0/10 · 0%',
       );
     });
   });

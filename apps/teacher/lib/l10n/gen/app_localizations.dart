@@ -182,17 +182,11 @@ abstract class AppLocalizations {
   /// **'حساب المدرس، وتضيف مساعديك من داخله.'**
   String get authSignupSubtitle;
 
-  /// Signup: the user's own name.
+  /// Signup: the teacher's own name, which families see too.
   ///
   /// In ar, this message translates to:
-  /// **'اسمك'**
+  /// **'اسمك زي ما هيظهر لأولياء الأمور'**
   String get authDisplayName;
-
-  /// Signup: the teacher name shown to families.
-  ///
-  /// In ar, this message translates to:
-  /// **'اسم المدرس كما يظهر لأولياء الأمور'**
-  String get authTeacherName;
 
   /// Signup: placeholder of the teacher name field (the title is chosen separately).
   ///
@@ -397,12 +391,6 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'إعادة المحاولة'**
   String get authRetry;
-
-  /// Count of today's groups on the home screen (Arabic plural forms).
-  ///
-  /// In ar, this message translates to:
-  /// **'{count, plural, =0{لا مجموعات} =1{مجموعة واحدة} =2{مجموعتان} few{{count} مجموعات} many{{count} مجموعة} other{{count} مجموعة}}'**
-  String homeGroupsCount(int count);
 }
 
 class _AppLocalizationsDelegate

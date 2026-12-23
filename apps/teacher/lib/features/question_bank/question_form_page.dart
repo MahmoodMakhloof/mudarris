@@ -7,6 +7,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
 import '../../core/egypt_defaults.dart';
+import '../../core/pick_sheets.dart';
 import '../../data/repos/profile_repository.dart';
 import '../../data/repos/question_bank_repository.dart';
 import '../settings/settings_widgets.dart';
@@ -46,6 +47,8 @@ class _QuestionFormPageState extends State<QuestionFormPage> {
   List<LessonRow> _lessons = const [];
   LessonRow? _lesson;
   String _defaultSubject = '';
+  String? _defaultStage;
+  String? _defaultGrade;
   bool _ready = false;
   bool _missing = false;
 
@@ -88,6 +91,11 @@ class _QuestionFormPageState extends State<QuestionFormPage> {
           final row = await p.watch().first;
           final subjects = row?.subjects ?? const <String>[];
           if (subjects.isNotEmpty) _defaultSubject = subjects.first;
+          // A teacher of one stage, or of one grade, is not asked which.
+          final grades = row?.gradesTaught ?? const <String>[];
+          final stages = {for (final g in grades) EgyptDefaults.stageOf(g)};
+          if (stages.length == 1) _defaultStage = stages.single;
+          if (grades.length == 1) _defaultGrade = grades.single;
         } on Object {
           // No default subject: the field starts empty.
         }
@@ -100,7 +108,10 @@ class _QuestionFormPageState extends State<QuestionFormPage> {
   Widget build(BuildContext context) {
     final editing = widget.questionId != null;
     return Scaffold(
-      appBar: AppBar(title: Text(editing ? 'تعديل سؤال' : 'سؤال جديد')),
+      appBar: MdAppBar(
+        title: editing ? 'تعديل سؤال' : 'سؤال جديد',
+        section: MdSection.exam,
+      ),
       body: PermissionGate(
         perm: kCreateExams,
         child: _missing
@@ -113,6 +124,8 @@ class _QuestionFormPageState extends State<QuestionFormPage> {
                 lessons: _lessons,
                 lesson: _lesson,
                 defaultSubject: _defaultSubject,
+                defaultStage: _defaultStage,
+                defaultGrade: _defaultGrade,
                 picker: widget.picker ?? pickBankImageFromGallery,
               ),
       ),
@@ -127,6 +140,8 @@ class _QuestionForm extends StatefulWidget {
     required this.lessons,
     required this.lesson,
     required this.defaultSubject,
+    required this.defaultStage,
+    required this.defaultGrade,
     required this.picker,
   });
 
@@ -135,6 +150,8 @@ class _QuestionForm extends StatefulWidget {
   final List<LessonRow> lessons;
   final LessonRow? lesson;
   final String defaultSubject;
+  final String? defaultStage;
+  final String? defaultGrade;
   final BankImagePicker picker;
 
   @override
@@ -167,8 +184,17 @@ class _QuestionFormState extends State<_QuestionForm> {
 
   late String _type = _knownType(widget.question?.type.wire);
   late String? _stage =
-      widget.question?.stage.wire ?? widget.lesson?.stage.wire;
-  late String? _grade = widget.question?.gradeYear ?? widget.lesson?.gradeYear;
+      widget.question?.stage.wire ??
+      widget.lesson?.stage.wire ??
+      widget.defaultStage;
+  late String? _grade = widget.question != null
+      ? widget.question!.gradeYear
+      : widget.lesson?.gradeYear ?? widget.defaultGrade;
+
+  /// Asked up front only when it cannot be known; otherwise it is folded with the rest.
+  late final bool _askStage = _stage == null;
+  bool _more = false;
+  final _scroll = ScrollController();
   late String? _term = widget.question != null
       ? widget.question!.term?.wire
       : widget.lesson?.term?.wire;
@@ -217,6 +243,7 @@ class _QuestionFormState extends State<_QuestionForm> {
     ]) {
       c.dispose();
     }
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -298,7 +325,29 @@ class _QuestionFormState extends State<_QuestionForm> {
     return tags;
   }
 
-  Future<void> _save() async {
+  /// Ready for the next question: what changes is emptied, what stays the same (subject, stage, lesson, type, marks) is
+  /// kept.
+  void _startNext() {
+    setState(() {
+      for (final c in [_text, _explanation, _accepted, ..._options]) {
+        c.clear();
+      }
+      while (_options.length > 4) {
+        _options.removeLast().dispose();
+      }
+      while (_options.length < 4) {
+        _options.add(TextEditingController());
+      }
+      _correct.clear();
+      _inImage = false;
+      _imageId = _explanationImageId = null;
+      _imageBytes = _explanationImageBytes = null;
+      _more = false;
+    });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  Future<void> _save({bool next = false}) async {
     _errors.clear();
     final subject = _subject.text.trim();
     final text = _text.text.trim();
@@ -326,8 +375,7 @@ class _QuestionFormState extends State<_QuestionForm> {
       if (typed.any((o) => o.length > 500)) {
         _errors['options'] = 'نص الاختيار طويل جدًا';
       } else if (!_inImage && typed.any((o) => o.isEmpty)) {
-        _errors['options'] =
-            'اكتب نص كل اختيار أو فعّل «الاختيارات داخل الصورة»';
+        _errors['options'] = 'اكتب كل الاختيارات، أو احذف الزيادة';
       }
       options = typed.every((o) => o.isEmpty) ? null : typed;
       if (_correct.isEmpty) _errors['correct'] = 'اختر الإجابة الصحيحة';
@@ -344,7 +392,13 @@ class _QuestionFormState extends State<_QuestionForm> {
       accepted = parsed.answers;
     }
     if (_errors.isNotEmpty) {
-      setState(() => _formError = null);
+      setState(() {
+        _formError = null;
+        _more =
+            _more ||
+            _errors.keys.any({'subject', 'explanation', 'tags'}.contains) ||
+            (!_askStage && _errors.containsKey('stage'));
+      });
       return;
     }
     final stage = _stage!;
@@ -378,7 +432,17 @@ class _QuestionFormState extends State<_QuestionForm> {
             defaultMarks: marks,
           ),
         );
-        if (mounted) savedFeedback(context);
+        if (!mounted) return;
+        if (next) {
+          savedFeedback(
+            context,
+            pop: false,
+            message: 'اتحفظ. السؤال اللي بعده',
+          );
+          _startNext();
+        } else {
+          savedFeedback(context);
+        }
       } else {
         final target = <String, dynamic>{
           'subject': subject,
@@ -524,56 +588,53 @@ class _QuestionFormState extends State<_QuestionForm> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SectionTitle(title),
-        const SizedBox(height: MdSpace.s2),
         if (imageId != null)
-          Row(
-            children: [
-              if (bytes != null)
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(MdRadius.md),
-                  child: Image.memory(
-                    bytes,
-                    height: 72,
-                    width: 72,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stack) =>
-                        Icon(Icons.image_outlined, color: c.textMuted),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+            child: Row(
+              children: [
+                if (bytes != null)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(MdRadius.md),
+                    child: Image.memory(
+                      bytes,
+                      height: 72,
+                      width: 72,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stack) =>
+                          Icon(Icons.image_outlined, color: c.textMuted),
+                    ),
+                  )
+                else
+                  const MdPill(label: 'صورة مرفقة'),
+                const SizedBox(width: MdSpace.s2),
+                IconButton(
+                  key: Key(
+                    explanation ? 'removeExplanationImage' : 'removeImage',
                   ),
-                )
-              else
-                const MdPill(label: 'صورة مرفقة'),
-              const SizedBox(width: MdSpace.s2),
-              IconButton(
-                key: Key(
-                  explanation ? 'removeExplanationImage' : 'removeImage',
+                  tooltip: 'إزالة الصورة',
+                  icon: const Icon(Icons.close),
+                  onPressed: () => setState(() {
+                    if (explanation) {
+                      _explanationImageId = null;
+                      _explanationImageBytes = null;
+                    } else {
+                      _imageId = null;
+                      _imageBytes = null;
+                    }
+                  }),
                 ),
-                tooltip: 'إزالة الصورة',
-                icon: const Icon(Icons.close),
-                onPressed: () => setState(() {
-                  if (explanation) {
-                    _explanationImageId = null;
-                    _explanationImageBytes = null;
-                  } else {
-                    _imageId = null;
-                    _imageBytes = null;
-                  }
-                }),
-              ),
-            ],
+              ],
+            ),
           ),
-        const SizedBox(height: MdSpace.s2),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: MdButton(
-            key: Key(explanation ? 'pickExplanationImage' : 'pickImage'),
-            label: imageId == null ? 'إضافة صورة' : 'تغيير الصورة',
-            kind: MdButtonKind.secondary,
-            loading: _uploading,
-            onPressed: _uploading
-                ? null
-                : () => _pick(explanation: explanation),
-          ),
+        MdButton(
+          key: Key(explanation ? 'pickExplanationImage' : 'pickImage'),
+          label: imageId == null ? title : 'تغيير الصورة',
+          icon: Icons.add_photo_alternate_outlined,
+          kind: MdButtonKind.ghost,
+          dense: true,
+          loading: _uploading,
+          onPressed: _uploading ? null : () => _pick(explanation: explanation),
         ),
         if (!explanation) _caption(context, _imageError),
       ],
@@ -583,49 +644,56 @@ class _QuestionFormState extends State<_QuestionForm> {
   Widget _optionRows(BuildContext context) {
     final c = MdColors.of(context);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SectionTitle('الاختيارات'),
-        const SizedBox(height: MdSpace.s2),
-        SwitchListTile(
-          key: const Key('optionsInImage'),
-          contentPadding: EdgeInsets.zero,
-          title: const Text('الاختيارات داخل الصورة'),
-          value: _inImage,
-          onChanged: (v) => setState(() => _inImage = v),
+        Text(
+          'علّم على الصح.',
+          style: MdType.bodyS.copyWith(color: c.textMuted),
         ),
+        const SizedBox(height: MdSpace.s2),
         for (var i = 0; i < _options.length; i++)
           Padding(
             padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 IconButton(
                   key: Key('correct$i'),
                   tooltip: 'إجابة صحيحة',
+                  iconSize: 28,
                   icon: Icon(
                     _correct.contains(i)
-                        ? Icons.check_circle
-                        : Icons.radio_button_unchecked,
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded,
                     color: _correct.contains(i) ? c.ok : c.textMuted,
                   ),
                   onPressed: () => _toggleCorrect(i),
                 ),
                 Expanded(
-                  child: MdTextField(
+                  child: TextField(
                     key: Key('option$i'),
-                    label: _correct.isNotEmpty && _correct.first == i
-                        ? 'اختيار ${i + 1} (الإجابة الأساسية)'
-                        : 'اختيار ${i + 1}',
                     controller: _options[i],
                     maxLength: 500,
+                    textInputAction: TextInputAction.next,
+                    style: MdType.bodyL.copyWith(color: c.text),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      counterText: '',
+                      hintText: _correct.length > 1 && _correct.first == i
+                          ? 'اختيار ${i + 1} (الإجابة الأساسية)'
+                          : 'اختيار ${i + 1}',
+                      contentPadding: const EdgeInsetsDirectional.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                    ),
                   ),
                 ),
                 if (_options.length > 2)
                   IconButton(
                     key: Key('removeOption$i'),
                     tooltip: 'حذف الاختيار',
-                    icon: const Icon(Icons.delete_outline),
+                    icon: Icon(Icons.close_rounded, color: c.textMuted),
                     onPressed: () => _removeOption(i),
                   ),
               ],
@@ -640,6 +708,7 @@ class _QuestionFormState extends State<_QuestionForm> {
               key: const Key('addOption'),
               label: 'إضافة اختيار',
               kind: MdButtonKind.ghost,
+              dense: true,
               onPressed: _addOption,
             ),
           ),
@@ -655,35 +724,21 @@ class _QuestionFormState extends State<_QuestionForm> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
+  /// Which stage and grade the question is for.
+  Widget _stageAndGrade() {
     final stage = _stage;
-    final grades = {
-      for (final e in EgyptDefaults.grades.entries)
-        if (stage != null && e.key.endsWith('_$stage')) e.key: e.value,
-    };
-    final decimal = [
-      FilteringTextInputFormatter.allow(RegExp(r'[0-9\u0660-\u0669.,\u066B]')),
+    final grades = [
+      for (final g in EgyptDefaults.grades.keys)
+        if (EgyptDefaults.stageOf(g) == stage) g,
     ];
-    return FormList(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: MdSpace.s3,
       children: [
-        _chips<String>(
-          title: 'نوع السؤال',
-          items: kQuestionTypeLabels,
-          value: _type,
-          onSelected: (v) => setState(() => _type = v),
-        ),
-        MdTextField(
-          key: const Key('subject'),
-          label: 'المادة',
-          controller: _subject,
-          error: _errors['subject'],
-          maxLength: 100,
-        ),
         _chips<String>(
           title: 'المرحلة',
           items: kStageLabels,
-          value: _stage,
+          value: stage,
           error: _errors['stage'],
           onSelected: (v) => setState(() {
             _stage = v;
@@ -691,79 +746,140 @@ class _QuestionFormState extends State<_QuestionForm> {
           }),
         ),
         if (grades.isNotEmpty)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          Wrap(
+            spacing: MdSpace.s2,
+            runSpacing: MdSpace.s2,
             children: [
-              const SectionTitle('الصف (اختياري)'),
-              const SizedBox(height: MdSpace.s2),
-              Wrap(
-                spacing: MdSpace.s2,
-                runSpacing: MdSpace.s2,
-                children: [
-                  for (final e in grades.entries)
-                    ChoiceChip(
-                      label: Text(e.value),
-                      selected: _grade == e.key,
-                      onSelected: (on) =>
-                          setState(() => _grade = on ? e.key : null),
-                    ),
-                ],
-              ),
+              for (final g in grades)
+                ChoiceChip(
+                  label: Text(EgyptDefaults.gradeSpoken(g)),
+                  selected: _grade == g,
+                  onSelected: (on) => setState(() => _grade = on ? g : null),
+                ),
             ],
           ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      ],
+    );
+  }
+
+  List<Widget> _moreFields() => [
+    MdTextField(
+      key: const Key('subject'),
+      label: 'المادة',
+      controller: _subject,
+      error: _errors['subject'],
+      maxLength: 100,
+    ),
+    if (!_askStage) _stageAndGrade(),
+    Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionTitle('الترم (اختياري)'),
+        const SizedBox(height: MdSpace.s2),
+        Wrap(
+          spacing: MdSpace.s2,
           children: [
-            const SectionTitle('الترم (اختياري)'),
-            const SizedBox(height: MdSpace.s2),
-            Wrap(
-              spacing: MdSpace.s2,
-              children: [
-                for (final e in EgyptDefaults.terms.entries)
-                  ChoiceChip(
-                    label: Text(e.value),
-                    selected: _term == e.key,
-                    onSelected: (on) =>
-                        setState(() => _term = on ? e.key : null),
-                  ),
-              ],
-            ),
+            for (final e in EgyptDefaults.terms.entries)
+              ChoiceChip(
+                label: Text(e.value),
+                selected: _term == e.key,
+                onSelected: (on) => setState(() => _term = on ? e.key : null),
+              ),
           ],
         ),
-        if (widget.lessons.isNotEmpty)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SectionTitle('الدرس (اختياري)'),
-              const SizedBox(height: MdSpace.s2),
-              DropdownButton<String?>(
-                key: const Key('lesson'),
-                isExpanded: true,
-                value: widget.lessons.any((l) => l.id == _lessonId)
-                    ? _lessonId
-                    : null,
-                items: [
-                  const DropdownMenuItem<String?>(
-                    value: null,
-                    child: Text('بدون درس'),
-                  ),
-                  for (final l in widget.lessons)
-                    DropdownMenuItem<String?>(value: l.id, child: Text(l.name)),
-                ],
-                onChanged: (v) => setState(() => _lessonId = v),
-              ),
-            ],
+      ],
+    ),
+    _chips<String>(
+      title: 'مستوى الصعوبة',
+      items: kDifficultyLabels,
+      value: _difficulty,
+      keyPrefix: 'difficulty:',
+      onSelected: (v) => setState(() => _difficulty = v),
+    ),
+    MdTextField(
+      key: const Key('explanation'),
+      label: 'شرح الإجابة (اختياري)',
+      controller: _explanation,
+      error: _errors['explanation'],
+      maxLines: 3,
+      maxLength: 5000,
+    ),
+    _imageField(
+      context,
+      title: 'صورة للشرح',
+      imageId: _explanationImageId,
+      bytes: _explanationImageBytes,
+      explanation: true,
+    ),
+    MdTextField(
+      key: const Key('tags'),
+      label: 'وسوم (اختياري، تفصل بينها فاصلة)',
+      controller: _tags,
+      error: _errors['tags'],
+    ),
+  ];
+
+  Widget _lessonField() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SectionTitle('الدرس (اختياري)'),
+      const SizedBox(height: MdSpace.s2),
+      InputDecorator(
+        decoration: const InputDecoration(
+          contentPadding: EdgeInsetsDirectional.symmetric(
+            horizontal: 16,
+            vertical: 4,
           ),
-        _chips<String>(
-          title: 'مستوى الصعوبة',
-          items: kDifficultyLabels,
-          value: _difficulty,
-          keyPrefix: 'difficulty:',
-          onSelected: (v) => setState(() => _difficulty = v),
+        ),
+        child: DropdownButtonHideUnderline(
+          child: DropdownButton<String?>(
+            key: const Key('lesson'),
+            isExpanded: true,
+            value: widget.lessons.any((l) => l.id == _lessonId)
+                ? _lessonId
+                : null,
+            items: [
+              const DropdownMenuItem<String?>(
+                value: null,
+                child: Text('بدون درس'),
+              ),
+              for (final l in widget.lessons)
+                DropdownMenuItem<String?>(value: l.id, child: Text(l.name)),
+            ],
+            onChanged: (v) => setState(() => _lessonId = v),
+          ),
+        ),
+      ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final decimal = [
+      FilteringTextInputFormatter.allow(RegExp(r'[0-9\u0660-\u0669.,\u066B]')),
+    ];
+    return FormList(
+      controller: _scroll,
+      children: [
+        Row(
+          spacing: MdSpace.s2,
+          children: [
+            for (final e in kQuestionTypeLabels.entries)
+              Expanded(
+                child: PickCell(
+                  key: Key('type:${e.key}'),
+                  label: e.value,
+                  small: true,
+                  section: MdSection.exam,
+                  selected: _type == e.key,
+                  onTap: () => setState(() => _type = e.key),
+                ),
+              ),
+          ],
         ),
         MdTextField(
           key: const Key('text'),
-          label: 'نص السؤال',
+          label: 'السؤال',
           controller: _text,
           error: _errors['text'],
           maxLines: 4,
@@ -771,11 +887,19 @@ class _QuestionFormState extends State<_QuestionForm> {
         ),
         _imageField(
           context,
-          title: 'صورة السؤال (اختياري)',
+          title: 'صورة للسؤال',
           imageId: _imageId,
           bytes: _imageBytes,
           explanation: false,
         ),
+        if (_type == 'mcq' && (_imageId != null || _inImage))
+          SwitchListTile(
+            key: const Key('optionsInImage'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('الاختيارات مكتوبة في الصورة'),
+            value: _inImage,
+            onChanged: (v) => setState(() => _inImage = v),
+          ),
         if (_type == 'mcq') _optionRows(context),
         if (_type == 'numeric')
           MdTextField(
@@ -788,34 +912,21 @@ class _QuestionFormState extends State<_QuestionForm> {
             textDirection: TextDirection.ltr,
           ),
         MdTextField(
-          key: const Key('explanation'),
-          label: 'شرح الإجابة (اختياري)',
-          controller: _explanation,
-          error: _errors['explanation'],
-          maxLines: 3,
-          maxLength: 5000,
-        ),
-        _imageField(
-          context,
-          title: 'صورة الشرح (اختياري)',
-          imageId: _explanationImageId,
-          bytes: _explanationImageBytes,
-          explanation: true,
-        ),
-        MdTextField(
-          key: const Key('tags'),
-          label: 'وسوم (اختياري، تفصل بينها فاصلة)',
-          controller: _tags,
-          error: _errors['tags'],
-        ),
-        MdTextField(
           key: const Key('marks'),
-          label: 'الدرجة الافتراضية',
+          label: 'الدرجة',
           controller: _marks,
           error: _errors['marks'],
           keyboardType: TextInputType.number,
           inputFormatters: decimal,
           textDirection: TextDirection.ltr,
+        ),
+        if (_askStage) _stageAndGrade(),
+        if (widget.lessons.isNotEmpty) _lessonField(),
+        FormMore(
+          open: _more,
+          onToggle: () => setState(() => _more = !_more),
+          note: 'المادة، الصعوبة، شرح الإجابة',
+          children: _moreFields(),
         ),
         if (_formError != null)
           Text(
@@ -823,6 +934,14 @@ class _QuestionFormState extends State<_QuestionForm> {
             style: MdType.body.copyWith(color: MdColors.of(context).warn),
           ),
         SaveButton(onPressed: _saving ? null : _save, loading: _saving),
+        if (widget.question == null)
+          MdButton(
+            key: const Key('saveAndNext'),
+            label: 'حفظ وإضافة سؤال تاني',
+            kind: MdButtonKind.ghost,
+            expand: true,
+            onPressed: _saving ? null : () => _save(next: true),
+          ),
         if (widget.question != null)
           MdButton(
             key: const Key('deleteQuestion'),

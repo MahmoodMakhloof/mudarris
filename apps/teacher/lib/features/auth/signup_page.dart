@@ -23,7 +23,6 @@ class SignupPage extends StatefulWidget {
 
 class _SignupPageState extends State<SignupPage> {
   final _name = TextEditingController();
-  final _teacher = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
   final Map<String, String?> _errors = {};
@@ -33,7 +32,7 @@ class _SignupPageState extends State<SignupPage> {
 
   @override
   void dispose() {
-    for (final c in [_name, _teacher, _email, _password]) {
+    for (final c in [_name, _email, _password]) {
       c.dispose();
     }
     super.dispose();
@@ -47,7 +46,6 @@ class _SignupPageState extends State<SignupPage> {
     setState(() {
       _errors
         ..['name'] = required(_name)
-        ..['teacher'] = required(_teacher)
         ..['email'] = validateEmail(l10n, _email.text)
         ..['password'] = validateNewPassword(l10n, _password.text);
       _error = null;
@@ -58,7 +56,7 @@ class _SignupPageState extends State<SignupPage> {
       email: _email.text,
       password: _password.text,
       displayName: _name.text,
-      teacherName: _teacher.text,
+      teacherName: _name.text,
       acceptTerms: _acceptTerms,
     );
     if (!mounted) return;
@@ -87,18 +85,11 @@ class _SignupPageState extends State<SignupPage> {
       children: [
         MdTextField(
           label: l10n.authDisplayName,
-          controller: _name,
-          error: _errors['name'],
-          textInputAction: TextInputAction.next,
-        ),
-        gap,
-        MdTextField(
-          label: l10n.authTeacherName,
           // The server keeps a typed title out of the name and makes it the honorific
           // (SYNC_PROTOCOL.md, profile.patch): the placeholder only says what is expected.
           hint: l10n.authTeacherNameHint,
-          controller: _teacher,
-          error: _errors['teacher'],
+          controller: _name,
+          error: _errors['name'],
           textInputAction: TextInputAction.next,
         ),
         gap,
@@ -137,6 +128,7 @@ class _SignupPageState extends State<SignupPage> {
               key: const Key('termsLink'),
               label: l10n.authTermsLink,
               kind: MdButtonKind.ghost,
+              dense: true,
               onPressed: () =>
                   (widget.launch ?? launchExternal)(_legal('terms')),
             ),
@@ -144,6 +136,7 @@ class _SignupPageState extends State<SignupPage> {
               key: const Key('privacyLink'),
               label: l10n.authPrivacyLink,
               kind: MdButtonKind.ghost,
+              dense: true,
               onPressed: () =>
                   (widget.launch ?? launchExternal)(_legal('privacy')),
             ),

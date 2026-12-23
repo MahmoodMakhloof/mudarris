@@ -7,6 +7,9 @@ import '../../data/repos/money_repository.dart' show CollectInputError;
 /// `1,250.50 ج.م`, western digits.
 String egp(Money m) => '${m.display()} ج.م';
 
+/// An amount as it is typed: `150`, `150.50`.
+String plainAmount(Money m) => m.toWire().replaceAll(RegExp(r'\.00$'), '');
+
 /// `2026-12` -> `ديسمبر 2026` (the input is returned when it is not a month).
 String monthLabelAr(String month) {
   final m = RegExp(r'^(\d{4})-(\d{2})$').firstMatch(month);
@@ -61,10 +64,10 @@ String paymentMethodAr(PaymentMethod m) => switch (m) {
 const kPendingPaymentLabel = 'لم تتأكد بعد';
 
 String conflictKindAr(MoneyConflictKind k) => switch (k) {
-  MoneyConflictKind.overpayment => 'دفع زيادة',
-  MoneyConflictKind.voidedPayment => 'دفعات ملغاة بإعادة فتح',
+  MoneyConflictKind.overpayment => 'مدفوع زيادة',
+  MoneyConflictKind.voidedPayment => 'دفعة اتلغت',
   MoneyConflictKind.creditOverdrawn => 'رصيد بالسالب',
-  MoneyConflictKind.unknown => 'تعارض غير معروف',
+  MoneyConflictKind.unknown => 'محتاجة مراجعة',
 };
 
 /// Why the server proposes a different amount.

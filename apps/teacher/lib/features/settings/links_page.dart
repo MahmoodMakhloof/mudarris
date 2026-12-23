@@ -11,7 +11,7 @@ import 'settings_widgets.dart';
 const kSlugTaken = 'الرابط ده مستخدم';
 const kSlugInvalid = 'الرابط ده محجوز أو غير صالح';
 const kSlugOffline = 'تغيير الرابط يحتاج اتصال بالإنترنت';
-const kLinkInvalid = 'اكتب رابطًا يبدأ بـ https://';
+const kLinkInvalid = 'الرابط ده مش صحيح';
 
 /// The platforms a teacher can link, in display order.
 const Map<LinkPlatform, String> kPlatformLabels = {
@@ -22,17 +22,29 @@ const Map<LinkPlatform, String> kPlatformLabels = {
   LinkPlatform.instagram: 'إنستجرام',
   LinkPlatform.telegram: 'تيليجرام',
   LinkPlatform.x: 'إكس',
-  LinkPlatform.whatsapp: 'واتساب',
+  LinkPlatform.whatsapp: 'واتساب (الرقم أو الرابط)',
 };
 
 final _slugRe = RegExp(r'^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$');
 
-bool _isHttps(String u) {
-  final uri = Uri.tryParse(u);
-  return RegExp(r'^https://', caseSensitive: false).hasMatch(u) &&
+/// What a teacher types for a link, as the link that is saved: `facebook.com/x` gets its `https://`, and a mobile number
+/// under واتساب becomes a chat link. Null when it cannot be one.
+String? linkFrom(LinkPlatform p, String typed) {
+  var t = typed.trim();
+  if (p == LinkPlatform.whatsapp) {
+    final phone = canonicalPhone(t);
+    if (phone != null) return 'https://wa.me/2$phone';
+  }
+  t = t.replaceFirst(RegExp('^http://', caseSensitive: false), 'https://');
+  if (!t.contains('://')) t = 'https://$t';
+  final uri = Uri.tryParse(t);
+  final ok =
       uri != null &&
-      uri.host.isNotEmpty &&
-      u.length <= 500;
+      uri.isScheme('https') &&
+      RegExp(r'^[^\s.]+(\.[^\s.]+)+$').hasMatch(uri.host) &&
+      !t.contains(' ') &&
+      t.length <= 500;
+  return ok ? t : null;
 }
 
 /// The public page address (online only) and the teacher's social links.
@@ -58,6 +70,7 @@ class _LinksPageState extends State<LinksPage> {
   String? _slugError;
   String? _slugNote;
   bool _slugBusy = false;
+  bool _saving = false;
 
   @override
   void initState() {
@@ -148,25 +161,46 @@ class _LinksPageState extends State<LinksPage> {
     }
   }
 
-  Future<void> _saveLink(LinkPlatform p) async {
-    final url = _urls[p]!.text.trim();
-    if (!_isHttps(url)) {
-      setState(() => _errors[p] = kLinkInvalid);
+  /// Every link at once: what was typed is saved, what was emptied is removed.
+  Future<void> _saveLinks() async {
+    final set = <LinkPlatform, String>{};
+    final removed = <LinkPlatform>[];
+    _errors.clear();
+    for (final p in kPlatformLabels.keys) {
+      final typed = _urls[p]!.text.trim();
+      if (typed.isEmpty) {
+        if (_saved.containsKey(p)) removed.add(p);
+        continue;
+      }
+      final url = linkFrom(p, typed);
+      if (url == null) {
+        _errors[p] = kLinkInvalid;
+      } else if (url != _saved[p]) {
+        set[p] = url;
+      }
+    }
+    if (_errors.isNotEmpty) {
+      setState(() {});
       return;
     }
-    setState(() => _errors[p] = null);
-    await widget.profile.setLink(p.wire, url);
-    if (mounted) savedFeedback(context, pop: false);
-  }
-
-  Future<void> _deleteLink(LinkPlatform p) async {
-    await widget.profile.deleteLink(p.wire);
-    if (!mounted) return;
-    setState(() {
-      _urls[p]!.clear();
-      _errors[p] = null;
-    });
-    savedFeedback(context, pop: false);
+    if (set.isEmpty && removed.isEmpty) {
+      setState(() {});
+      noChangesFeedback(context);
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      for (final e in set.entries) {
+        await widget.profile.setLink(e.key.wire, e.value);
+        _urls[e.key]!.text = e.value;
+      }
+      for (final p in removed) {
+        await widget.profile.deleteLink(p.wire);
+      }
+      if (mounted) savedFeedback(context, pop: false);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override
@@ -203,42 +237,21 @@ class _LinksPageState extends State<LinksPage> {
           ),
           const SectionTitle('روابط التواصل'),
           for (final e in kPlatformLabels.entries)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                MdTextField(
-                  key: Key('link_${e.key.wire}'),
-                  label: e.value,
-                  controller: _urls[e.key],
-                  error: _errors[e.key],
-                  hint: 'https://',
-                  textDirection: TextDirection.ltr,
-                  keyboardType: TextInputType.url,
-                ),
-                const SizedBox(height: MdSpace.s2),
-                Row(
-                  children: [
-                    Expanded(
-                      child: MdButton(
-                        key: Key('saveLink_${e.key.wire}'),
-                        label: 'حفظ ${e.value}',
-                        kind: MdButtonKind.ghost,
-                        onPressed: () => _saveLink(e.key),
-                      ),
-                    ),
-                    if (_saved.containsKey(e.key)) ...[
-                      const SizedBox(width: MdSpace.s2),
-                      IconButton(
-                        key: Key('deleteLink_${e.key.wire}'),
-                        tooltip: 'حذف',
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () => _deleteLink(e.key),
-                      ),
-                    ],
-                  ],
-                ),
-              ],
+            MdTextField(
+              key: Key('link_${e.key.wire}'),
+              label: e.value,
+              controller: _urls[e.key],
+              error: _errors[e.key],
+              textDirection: TextDirection.ltr,
+              keyboardType: TextInputType.url,
             ),
+          MdButton(
+            key: const Key('saveLinks'),
+            label: 'حفظ الروابط',
+            loading: _saving,
+            onPressed: _saving ? null : _saveLinks,
+            expand: true,
+          ),
         ],
       ),
     );

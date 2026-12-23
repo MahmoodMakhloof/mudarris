@@ -249,8 +249,8 @@ const mdLight = MdColorSet(
   idle: Color(0xFFC6CFCB),
   attendance: Color(0xFF07697F),
   attendanceSoft: Color(0xFFE0F4FA),
-  money: Color(0xFF0B7A5C),
-  moneySoft: Color(0xFFE3F4EE),
+  money: Color(0xFF8A5A00),
+  moneySoft: Color(0xFFFFF3D6),
   exam: Color(0xFF6F49C6),
   examSoft: Color(0xFFF0EDFD),
   homework: Color(0xFFA3460A),
@@ -291,8 +291,8 @@ const mdDark = MdColorSet(
   idle: Color(0xFF4A5A54),
   attendance: Color(0xFF7DCAE5),
   attendanceSoft: Color(0xFF112F38),
-  money: Color(0xFF6FD6B1),
-  moneySoft: Color(0xFF133329),
+  money: Color(0xFFF7CB5E),
+  moneySoft: Color(0xFF352A0E),
   exam: Color(0xFFBFB4F0),
   examSoft: Color(0xFF292144),
   homework: Color(0xFFF0B38F),
@@ -312,6 +312,8 @@ abstract final class MdRadius {
   static const lg = 14.0;
   static const xl = 16.0;
   static const xxl = 20.0;
+  static const paper = 24.0;
+  static const sheet = 28.0;
   static const pill = 999.0;
 }
 
@@ -337,85 +339,122 @@ abstract final class MdMotion {
 }
 
 abstract final class MdType {
+  static const clock = TextStyle(
+    fontFamily: 'Zain',
+    package: 'mudarris_design',
+    fontSize: 88,
+    height: 1,
+    letterSpacing: 0,
+    fontWeight: FontWeight.w800,
+    leadingDistribution: TextLeadingDistribution.even,
+  );
+  static const hero = TextStyle(
+    fontFamily: 'Zain',
+    package: 'mudarris_design',
+    fontSize: 56,
+    height: 1.15,
+    letterSpacing: 0,
+    fontWeight: FontWeight.w800,
+    leadingDistribution: TextLeadingDistribution.even,
+  );
   static const displayXl = TextStyle(
-    fontFamily: 'IBMPlexSansArabic',
+    fontFamily: 'Zain',
     package: 'mudarris_design',
     fontSize: 40,
     height: 1.2,
     letterSpacing: 0,
-    fontWeight: FontWeight.w700,
+    fontWeight: FontWeight.w800,
+    leadingDistribution: TextLeadingDistribution.even,
   );
   static const displayL = TextStyle(
-    fontFamily: 'IBMPlexSansArabic',
+    fontFamily: 'Zain',
     package: 'mudarris_design',
     fontSize: 32,
     height: 1.3,
     letterSpacing: 0,
-    fontWeight: FontWeight.w700,
+    fontWeight: FontWeight.w800,
+    leadingDistribution: TextLeadingDistribution.even,
+  );
+  static const headline = TextStyle(
+    fontFamily: 'Zain',
+    package: 'mudarris_design',
+    fontSize: 26,
+    height: 1.35,
+    letterSpacing: 0,
+    fontWeight: FontWeight.w800,
+    leadingDistribution: TextLeadingDistribution.even,
   );
   static const titleL = TextStyle(
-    fontFamily: 'IBMPlexSansArabic',
+    fontFamily: 'Zain',
     package: 'mudarris_design',
     fontSize: 20,
     height: 1.4,
     letterSpacing: 0,
-    fontWeight: FontWeight.w700,
+    fontWeight: FontWeight.w800,
+    leadingDistribution: TextLeadingDistribution.even,
   );
   static const titleM = TextStyle(
-    fontFamily: 'IBMPlexSansArabic',
+    fontFamily: 'Zain',
     package: 'mudarris_design',
     fontSize: 17,
     height: 1.4,
     letterSpacing: 0,
-    fontWeight: FontWeight.w600,
+    fontWeight: FontWeight.w700,
+    leadingDistribution: TextLeadingDistribution.even,
   );
   static const bodyL = TextStyle(
-    fontFamily: 'IBMPlexSansArabic',
+    fontFamily: 'Zain',
     package: 'mudarris_design',
     fontSize: 16,
     height: 1.6,
     letterSpacing: 0,
     fontWeight: FontWeight.w400,
+    leadingDistribution: TextLeadingDistribution.even,
   );
   static const body = TextStyle(
-    fontFamily: 'IBMPlexSansArabic',
+    fontFamily: 'Zain',
     package: 'mudarris_design',
     fontSize: 15,
     height: 1.6,
     letterSpacing: 0,
     fontWeight: FontWeight.w400,
+    leadingDistribution: TextLeadingDistribution.even,
   );
   static const bodyStrong = TextStyle(
-    fontFamily: 'IBMPlexSansArabic',
+    fontFamily: 'Zain',
     package: 'mudarris_design',
     fontSize: 15,
     height: 1.6,
     letterSpacing: 0,
-    fontWeight: FontWeight.w600,
+    fontWeight: FontWeight.w700,
+    leadingDistribution: TextLeadingDistribution.even,
   );
   static const bodyS = TextStyle(
-    fontFamily: 'IBMPlexSansArabic',
+    fontFamily: 'Zain',
     package: 'mudarris_design',
     fontSize: 13,
     height: 1.5,
     letterSpacing: 0,
     fontWeight: FontWeight.w400,
+    leadingDistribution: TextLeadingDistribution.even,
   );
   static const caption = TextStyle(
-    fontFamily: 'IBMPlexSansArabic',
+    fontFamily: 'Zain',
     package: 'mudarris_design',
     fontSize: 13,
     height: 1.5,
     letterSpacing: 0,
     fontWeight: FontWeight.w400,
+    leadingDistribution: TextLeadingDistribution.even,
   );
   static const label = TextStyle(
-    fontFamily: 'IBMPlexSansArabic',
+    fontFamily: 'Zain',
     package: 'mudarris_design',
     fontSize: 12,
     height: 1.4,
     letterSpacing: 0,
-    fontWeight: FontWeight.w500,
+    fontWeight: FontWeight.w700,
+    leadingDistribution: TextLeadingDistribution.even,
   );
 }
 
@@ -431,6 +470,23 @@ enum MdAccent {
   slate(Color(0xFF4A5E69), Color(0xFFFFFFFF));
 
   const MdAccent(this.color, this.on);
+  final Color color;
+  final Color on;
+}
+
+/// The parts of the app. Each keeps one solid colour everywhere, the same as its hour on the website: on the band
+/// at the top of its pages, on its icon and in the bottom navigation.
+enum MdSection {
+  home(Color(0xFF0B7A5C), Color(0xFFFFFFFF)),
+  people(Color(0xFF255FCF), Color(0xFFFFFFFF)),
+  attendance(Color(0xFF097995), Color(0xFFFFFFFF)),
+  money(Color(0xFFF6B40E), Color(0xFF111917)),
+  exam(Color(0xFF6F49C6), Color(0xFFFFFFFF)),
+  homework(Color(0xFFBF540C), Color(0xFFFFFFFF)),
+  message(Color(0xFFBC2C74), Color(0xFFFFFFFF)),
+  info(Color(0xFF111917), Color(0xFFFFFFFF));
+
+  const MdSection(this.color, this.on);
   final Color color;
   final Color on;
 }

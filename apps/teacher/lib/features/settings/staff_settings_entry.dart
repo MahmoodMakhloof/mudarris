@@ -15,7 +15,7 @@ class StaffSettingsEntry extends StatelessWidget {
   Widget build(BuildContext context) => PermissionGate(
     perm: 'manage_employees',
     child: MdListRow(
-      title: 'الموظفون',
+      title: 'المساعدين',
       subtitle: 'الكاشير والمساعدون وصلاحياتهم',
       leading: const MdIconTile(Icons.badge_outlined, size: 40),
       trailing: const Icon(Icons.chevron_right_rounded, size: 20),

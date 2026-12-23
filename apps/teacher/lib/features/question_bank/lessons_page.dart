@@ -117,7 +117,7 @@ class _LessonsPageState extends State<LessonsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('بنك الأسئلة')),
+      appBar: const MdAppBar(title: 'بنك الأسئلة', section: MdSection.exam),
       body: PermissionGate(
         perm: kCreateExams,
         child: Stack(
@@ -145,38 +145,35 @@ class _LessonsPageState extends State<LessonsPage> {
                     MdSpace.s16 * 2,
                   ),
                   children: [
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(
-                        bottom: MdSpace.s2,
+                    MdListRow(
+                      key: const Key('allQuestions'),
+                      title: 'كل الأسئلة',
+                      leading: const MdIconTile(
+                        Icons.quiz_outlined,
+                        section: MdSection.exam,
                       ),
-                      child: MdListRow(
-                        key: const Key('allQuestions'),
-                        title: 'كل الأسئلة',
-                        leading: Icon(
-                          Icons.quiz_outlined,
-                          color: MdColors.of(context).textMuted,
-                        ),
-                        onTap: () => context.push(kBankQuestionsRoute),
-                      ),
+                      onTap: () => context.push(kBankQuestionsRoute),
                     ),
+                    const SizedBox(height: MdSpace.s3),
                     if (list.isEmpty)
                       const MdEmptyState(
+                        icon: Icons.library_books_outlined,
+                        section: MdSection.exam,
                         title: 'لا توجد دروس بعد',
                         body: 'أضف درسًا ثم ضع أسئلته فيه.',
                       ),
-                    for (final e in list)
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(
-                          bottom: MdSpace.s2,
-                        ),
-                        child: _LessonTile(
-                          entry: e,
-                          onOpen: () =>
-                              context.push(bankLessonRoute(e.lesson.id)),
-                          onEdit: () => _edit(e.lesson),
-                          onDelete: () => _delete(e.lesson),
-                        ),
-                      ),
+                    MdListGroup(
+                      children: [
+                        for (final e in list)
+                          _LessonTile(
+                            entry: e,
+                            onOpen: () =>
+                                context.push(bankLessonRoute(e.lesson.id)),
+                            onEdit: () => _edit(e.lesson),
+                            onDelete: () => _delete(e.lesson),
+                          ),
+                      ],
+                    ),
                   ],
                 );
               },
@@ -305,8 +302,9 @@ class _LessonDialogState extends State<LessonDialog> {
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
     final grades = {
-      for (final e in EgyptDefaults.grades.entries)
-        if (_stage != null && e.key.endsWith('_$_stage')) e.key: e.value,
+      for (final g in EgyptDefaults.grades.keys)
+        if (_stage != null && EgyptDefaults.stageOf(g) == _stage)
+          g: EgyptDefaults.gradeSpoken(g),
     };
     return Dialog(
       backgroundColor: Colors.transparent,

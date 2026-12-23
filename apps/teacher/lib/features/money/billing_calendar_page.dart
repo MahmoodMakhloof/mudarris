@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
+import '../../core/pick_sheets.dart';
 import '../../data/repos/money_repository.dart';
 import '../settings/settings_widgets.dart';
 import 'money_labels.dart';
@@ -11,8 +12,10 @@ import 'money_support.dart';
 /// limit), back nine months.
 List<String> calendarMonths(String today) {
   final cur = today.substring(0, 7);
-  return [for (var i = 2; i >= -9; i--) shiftMonth(cur, i)];
+  return [for (var i = kMonthsAhead; i >= -9; i--) shiftMonth(cur, i)];
 }
+
+const kMonthsAhead = 2;
 
 String percentLabelAr(int p) => switch (p) {
   100 => 'كامل',
@@ -93,16 +96,25 @@ class _BillingCalendarPageState extends State<BillingCalendarPage> {
                 }
                 final cal = snap.data ?? const <String, int>{};
                 final c = MdColors.of(context);
+                // This month first, then the coming ones; what is past comes after, the newest first.
+                final ahead = months.take(kMonthsAhead + 1).toList().reversed;
+                final past = months.skip(kMonthsAhead + 1).toList();
                 return ListView(
                   padding: const EdgeInsetsDirectional.all(MdSpace.s4),
                   children: [
                     Text(
-                      'الشهر الكامل 100%. اختر «نصف» أو «إجازة» أو نسبة أخرى '
-                      'للشهور اللي مفيهاش حصص كاملة.',
+                      'شهر نصّه إجازة؟ اختار «نصف» وفواتيره تنزل بالنص لوحدها.',
                       style: MdType.bodyS.copyWith(color: c.textMuted),
                     ),
                     const SizedBox(height: MdSpace.s3),
-                    for (final m in months)
+                    for (final m in [...ahead, ...past]) ...[
+                      if (m == past.firstOrNull)
+                        const Padding(
+                          padding: EdgeInsetsDirectional.symmetric(
+                            vertical: MdSpace.s3,
+                          ),
+                          child: SectionTitle('شهور فاتت'),
+                        ),
                       Padding(
                         padding: const EdgeInsetsDirectional.only(
                           bottom: MdSpace.s2,
@@ -115,6 +127,7 @@ class _BillingCalendarPageState extends State<BillingCalendarPage> {
                           onCustom: () => _custom(m, cal[m] ?? 100),
                         ),
                       ),
+                    ],
                   ],
                 );
               },
@@ -162,22 +175,29 @@ class _MonthRow extends StatelessWidget {
             ],
           ),
           const SizedBox(height: MdSpace.s2),
-          Wrap(
+          Row(
             spacing: MdSpace.s2,
-            runSpacing: MdSpace.s2,
             children: [
               for (final p in presets)
-                MdChip(
-                  key: Key('cal:$month:$p'),
-                  label: percentLabelAr(p),
-                  selected: percent == p,
-                  onTap: busy ? null : () => onSet(p),
+                Expanded(
+                  child: PickCell(
+                    key: Key('cal:$month:$p'),
+                    label: percentLabelAr(p),
+                    height: 44,
+                    section: MdSection.money,
+                    selected: percent == p,
+                    onTap: busy ? null : () => onSet(p),
+                  ),
                 ),
-              MdChip(
-                key: Key('cal:$month:custom'),
-                label: presets.contains(percent) ? 'نسبة أخرى' : '$percent%',
-                selected: !presets.contains(percent),
-                onTap: busy ? null : onCustom,
+              Expanded(
+                child: PickCell(
+                  key: Key('cal:$month:custom'),
+                  label: presets.contains(percent) ? 'نسبة' : '$percent%',
+                  height: 44,
+                  section: MdSection.money,
+                  selected: !presets.contains(percent),
+                  onTap: busy ? null : onCustom,
+                ),
               ),
             ],
           ),

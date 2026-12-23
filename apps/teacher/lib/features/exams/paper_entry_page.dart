@@ -9,6 +9,7 @@ import '../../data/repos/exam_files_repository.dart';
 import '../../data/repos/exam_results_repository.dart';
 import '../../data/repos/exams_repository.dart';
 import '../../data/repos/students_repository.dart';
+import '../whatsapp/whatsapp_routes.dart';
 import 'exam_routes.dart';
 import 'paper_sheet.dart';
 import 'result_labels.dart';
@@ -41,7 +42,7 @@ class PaperEntryPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('إدخال الأوراق')),
+      appBar: const MdAppBar(title: 'رصد الدرجات', section: MdSection.exam),
       body: PermissionGate(
         perm: kGradeExams,
         child: StreamBuilder<ExamEntry?>(
@@ -86,29 +87,83 @@ class PaperEntryPage extends StatelessWidget {
       for (final s in roster)
         if (only.isEmpty || only.contains(s.student.id)) s,
     ]..sort((a, b) => a.student.name.compareTo(b.student.name));
-    return ListView(
-      padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+    final done = list.where((s) => bySt[s.student.id] != null).length;
+    final page = ListView(
+      padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s6),
       children: [
-        Text(exam.title, style: MdType.titleL.copyWith(color: c.text)),
-        if (exam.status == ExamStatus.draft) ...[
-          const SizedBox(height: MdSpace.s3),
-          MdCard(
-            key: const Key('draftWarning'),
-            child: Text(
-              kPaperDraftWarningAr,
-              style: MdType.body.copyWith(color: c.text),
-            ),
+        MdBand(
+          section: MdSection.exam,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                exam.title,
+                style: MdType.displayL.copyWith(color: MdSection.exam.on),
+              ),
+              if (exam.marksOnly)
+                Text(
+                  'الدرجة من ${markText(exam.paperTotal!)}. اكتبها ودوس «التالي».',
+                  style: MdType.body.copyWith(color: MdSection.exam.on),
+                ),
+              if (list.isNotEmpty) ...[
+                const SizedBox(height: MdSpace.s2),
+                Text(
+                  'اتسجّل $done من ${list.length}',
+                  key: const Key('paperProgress'),
+                  style: MdType.titleM.copyWith(color: MdSection.exam.on),
+                ),
+                const SizedBox(height: MdSpace.s2),
+                MdProgressBar(
+                  value: done / list.length,
+                  height: 14,
+                  color: MdSection.exam.on,
+                  track: MdSection.exam.on.withValues(alpha: 0.24),
+                ),
+              ],
+            ],
           ),
-        ],
-        const SizedBox(height: MdSpace.s3),
-        if (list.isEmpty)
-          const MdEmptyState(title: 'لا يوجد طلاب في المجموعة')
-        else
-          for (final s in list)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
-              child: _row(context, s, bySt[s.student.id]),
-            ),
+        ),
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (exam.status == ExamStatus.draft && !exam.marksOnly) ...[
+                MdCard(
+                  key: const Key('draftWarning'),
+                  child: Text(
+                    kPaperDraftWarningAr,
+                    style: MdType.body.copyWith(color: c.text),
+                  ),
+                ),
+                const SizedBox(height: MdSpace.s3),
+              ],
+              if (list.isEmpty)
+                const MdEmptyState(title: 'لا يوجد طلاب في المجموعة')
+              else if (exam.marksOnly)
+                _HandMarks(
+                  key: ValueKey(exam.id),
+                  exam: exam,
+                  roster: [for (final s in list) s.student],
+                  entries: bySt,
+                  results: results,
+                )
+              else
+                MdListGroup(
+                  children: [
+                    for (final s in list) _row(context, s, bySt[s.student.id]),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+    if (!exam.marksOnly || done == 0) return page;
+    return Column(
+      children: [
+        Expanded(child: page),
+        _HandMarksDone(exam: exam, exams: exams),
       ],
     );
   }
@@ -128,6 +183,243 @@ class PaperEntryPage extends StatelessWidget {
           : paper
           ? const MdPill(label: 'اتسجّلت', tone: MdPillTone.ok)
           : const MdPill(label: 'لسه'),
+    );
+  }
+}
+
+/// The class with a box for each mark. «التالي» on the keyboard saves the mark and moves to the next student; leaving a box
+/// saves it too. An emptied box changes nothing: a mark is corrected by typing over it.
+class _HandMarks extends StatefulWidget {
+  const _HandMarks({
+    super.key,
+    required this.exam,
+    required this.roster,
+    required this.entries,
+    required this.results,
+  });
+
+  final ExamRow exam;
+  final List<StudentRow> roster;
+  final Map<String, ResultEntry> entries;
+  final ExamResultsAccess results;
+
+  @override
+  State<_HandMarks> createState() => _HandMarksState();
+}
+
+class _HandMarksState extends State<_HandMarks> {
+  final _text = <String, TextEditingController>{};
+  final _focus = <String, FocusNode>{};
+  final _errors = <String, String>{};
+
+  /// What was last sent, so leaving a box unchanged sends nothing.
+  final _saved = <String, String>{};
+
+  String _markOf(String id) {
+    final r = widget.entries[id]?.row;
+    return r == null ? '' : markText(r.effectiveScore);
+  }
+
+  TextEditingController _textOf(String id) => _text.putIfAbsent(id, () {
+    _saved[id] = _markOf(id);
+    return TextEditingController(text: _saved[id]);
+  });
+
+  FocusNode _focusOf(String id) => _focus.putIfAbsent(id, () {
+    final node = FocusNode();
+    node.addListener(() {
+      if (!node.hasFocus) _save(id);
+    });
+    return node;
+  });
+
+  @override
+  void didUpdateWidget(_HandMarks old) {
+    super.didUpdateWidget(old);
+    // A mark typed on another phone shows here, unless this box is being typed in.
+    for (final e in _text.entries) {
+      final now = _markOf(e.key);
+      if (now.isEmpty || now == _saved[e.key]) continue;
+      if (_focus[e.key]?.hasFocus ?? false) continue;
+      if (e.value.text.trim() != _saved[e.key]) continue;
+      _saved[e.key] = now;
+      e.value.text = now;
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final c in _text.values) {
+      c.dispose();
+    }
+    for (final n in _focus.values) {
+      n.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save(String id) async {
+    final typed = normalizeDigits(_text[id]!.text.trim()).replaceAll(',', '.');
+    if (typed.isEmpty || typed == _saved[id]) {
+      // A mark can be changed, not taken back: an emptied box shows it again.
+      if (typed.isEmpty) _text[id]!.text = _saved[id] ?? '';
+      if (_errors.remove(id) != null && mounted) setState(() {});
+      return;
+    }
+    final before = _saved[id];
+    _saved[id] = typed;
+    String? error;
+    try {
+      await widget.results.recordPaper(
+        examId: widget.exam.id,
+        studentId: id,
+        answers: const [],
+        overrideScoreText: typed,
+        totalMarks: widget.exam.paperTotal!,
+        setHasEssays: false,
+      );
+    } on ExamResultInputError catch (e) {
+      error = e.code == 'marks_exceed_exam'
+          ? 'أكبر من ${markText(widget.exam.paperTotal!)}'
+          : e.messageAr;
+    } on Object {
+      error = kGenericErrorAr;
+    }
+    if (error != null) _saved[id] = before ?? '';
+    if (!mounted) return;
+    setState(() {
+      if (error == null) {
+        _errors.remove(id);
+      } else {
+        _errors[id] = error;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => MdListGroup(
+    children: [
+      for (final (i, s) in widget.roster.indexed)
+        _line(context, s, last: i == widget.roster.length - 1),
+    ],
+  );
+
+  Widget _line(BuildContext context, StudentRow s, {required bool last}) {
+    final c = MdColors.of(context);
+    final online = widget.entries[s.id]?.row.source == ResultSource.online;
+    final error = _errors[s.id];
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 12, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  s.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: MdType.titleM.copyWith(color: c.text, height: 1.25),
+                ),
+                if (error != null)
+                  Text(
+                    error,
+                    key: Key('markError:${s.id}'),
+                    style: MdType.bodyS.copyWith(color: c.warn),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: MdSpace.s3),
+          if (online)
+            const MdPill(label: 'حلّ أونلاين')
+          else
+            SizedBox(
+              width: 92,
+              child: TextField(
+                key: Key('mark:${s.id}'),
+                controller: _textOf(s.id),
+                focusNode: _focusOf(s.id),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                textInputAction: last
+                    ? TextInputAction.done
+                    : TextInputAction.next,
+                textDirection: TextDirection.ltr,
+                textAlign: TextAlign.center,
+                style: MdType.titleL.copyWith(color: c.text),
+                decoration: const InputDecoration(
+                  isDense: true,
+                  hintText: '—',
+                  contentPadding: EdgeInsets.symmetric(vertical: 10),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shows the marks to the families, then offers to send them. Needs `run_exams` for the first and `send_whatsapp` for the
+/// second; a user with neither has no bar.
+class _HandMarksDone extends StatelessWidget {
+  const _HandMarksDone({required this.exam, required this.exams});
+
+  final ExamRow exam;
+  final ExamsAccess exams;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MdColors.of(context);
+    final finished = exam.status == ExamStatus.finished;
+    final Widget button;
+    if (!finished && context.can(kRunExams)) {
+      button = MdButton(
+        key: const Key('publishMarks'),
+        label: 'خلّصت، أظهر النتيجة للأهالي',
+        icon: Icons.check_rounded,
+        expand: true,
+        onPressed: () async {
+          FocusManager.instance.primaryFocus?.unfocus();
+          final messenger = ScaffoldMessenger.maybeOf(context);
+          try {
+            await exams.setStatus(exam.id, ExamStatus.finished);
+            messenger?.showSnackBar(
+              const SnackBar(content: Text('النتيجة ظهرت لأولياء الأمور')),
+            );
+          } on Object {
+            messenger?.showSnackBar(
+              const SnackBar(content: Text(kGenericErrorAr)),
+            );
+          }
+        },
+      );
+    } else if (finished &&
+        context.can(kWhatsAppPermission) &&
+        context.can(kViewResults)) {
+      button = MdButton(
+        key: const Key('sendMarks'),
+        label: 'ابعت النتيجة على واتساب',
+        icon: Icons.chat_outlined,
+        expand: true,
+        onPressed: () =>
+            context.push<void>(sendRoute(SendTo.results, examId: exam.id)),
+      );
+    } else {
+      return const SizedBox.shrink();
+    }
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.surface,
+        border: Border(top: BorderSide(color: c.hairline)),
+      ),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 10),
+        child: button,
+      ),
     );
   }
 }
@@ -224,7 +516,9 @@ class _PaperSheetPageState extends State<PaperSheetPage> {
         _numeric[a.questionId] = a.numericMarkedCorrect!;
       }
     }
-    if (copy.overrideScore != null) _override.text = copy.overrideScore!;
+    if (copy.overrideScore != null) {
+      _override.text = markText(Marks.parse(copy.overrideScore!));
+    }
   }
 
   Future<void> _save(_SheetData d) async {
@@ -278,7 +572,7 @@ class _PaperSheetPageState extends State<PaperSheetPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('ورقة الطالب')),
+      appBar: const MdAppBar(title: 'ورقة الطالب', section: MdSection.exam),
       body: PermissionGate(
         perm: kGradeExams,
         // A Builder: the file is requested only once the gate lets the page in.
@@ -323,28 +617,41 @@ class _PaperSheetPageState extends State<PaperSheetPage> {
   Widget _body(BuildContext context, _SheetData d) {
     final c = MdColors.of(context);
     final online = d.result?.source == ResultSource.online;
+    final on = MdSection.exam.on;
     return ListView(
-      padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+      padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s6),
       children: [
-        StreamBuilder<StudentEntry?>(
-          stream: widget.students?.watchOne(widget.studentId),
-          builder: (context, s) => Text(
-            s.data?.student.name ?? kUnknownStudentAr,
-            style: MdType.titleL.copyWith(color: c.text),
+        MdBand(
+          section: MdSection.exam,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              StreamBuilder<StudentEntry?>(
+                stream: widget.students?.watchOne(widget.studentId),
+                builder: (context, s) => Text(
+                  s.data?.student.name ?? kUnknownStudentAr,
+                  style: MdType.displayL.copyWith(color: on),
+                ),
+              ),
+              const SizedBox(height: MdSpace.s1),
+              Text(
+                'رقم النموذج: ${d.sheet.modelNumber}',
+                key: const Key('modelNumber'),
+                style: MdType.titleL.copyWith(color: on),
+              ),
+              Text(
+                'الدرجة الكلية: ${markText(d.sheet.total)}',
+                style: MdType.body.copyWith(color: on),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: MdSpace.s1),
-        Text(
-          'رقم النموذج: ${d.sheet.modelNumber}',
-          key: const Key('modelNumber'),
-          style: MdType.titleM.copyWith(color: c.accent),
-        ),
-        Text(
-          'الدرجة الكلية: ${d.sheet.total.toWire()}',
-          style: MdType.body.copyWith(color: c.textMuted),
-        ),
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
         if (d.exam.status == ExamStatus.draft) ...[
-          const SizedBox(height: MdSpace.s3),
           MdCard(
             key: const Key('draftWarning'),
             child: Text(
@@ -352,9 +659,9 @@ class _PaperSheetPageState extends State<PaperSheetPage> {
               style: MdType.body.copyWith(color: c.text),
             ),
           ),
+          const SizedBox(height: MdSpace.s3),
         ],
         if (online) ...[
-          const SizedBox(height: MdSpace.s3),
           MdCard(
             key: const Key('onlineLocked'),
             child: Text(
@@ -362,8 +669,8 @@ class _PaperSheetPageState extends State<PaperSheetPage> {
               style: MdType.body.copyWith(color: c.text),
             ),
           ),
+          const SizedBox(height: MdSpace.s3),
         ],
-        const SizedBox(height: MdSpace.s4),
         for (final q in d.sheet.questions)
           Padding(
             padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s3),
@@ -411,6 +718,9 @@ class _PaperSheetPageState extends State<PaperSheetPage> {
           expand: true,
           onPressed: _busy || online ? null : () => _save(d),
         ),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -446,11 +756,12 @@ class _QuestionBox extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'سؤال ${pq.number} · ${q.marks.toWire()}',
+                  'سؤال ${pq.number} · ${markText(q.marks)}',
                   style: MdType.titleM.copyWith(color: c.text),
                 ),
               ),
-              if (pq.bonus) const MdPill(label: 'إضافي', tone: MdPillTone.caution),
+              if (pq.bonus)
+                const MdPill(label: 'إضافي', tone: MdPillTone.caution),
               if (q.cancelled)
                 const MdPill(label: 'ملغي', tone: MdPillTone.warn),
             ],

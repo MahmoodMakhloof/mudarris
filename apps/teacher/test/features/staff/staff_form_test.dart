@@ -59,6 +59,12 @@ Future<void> pumpForm(
   await tester.pumpAndSettle();
 }
 
+/// The permissions are folded under the role.
+Future<void> openPerms(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('formMore')));
+  await tester.pumpAndSettle();
+}
+
 Future<void> fillNew(
   WidgetTester tester, {
   String phone = '',
@@ -116,13 +122,25 @@ void main() {
       tester,
     ) async {
       await pumpForm(tester, FakeStaffAccess());
+      await openPerms(tester);
       expect(ticked(tester), kRolePresets['assistant']!.toSet());
+    });
+
+    testWidgets('a role is enough: what it does is one line', (tester) async {
+      final staff = FakeStaffAccess();
+      await pumpForm(tester, staff);
+      for (final r in kStaffRoles) {
+        expect(find.text(roleNoteAr(r)), findsOneWidget, reason: r);
+      }
+      expect(find.text('11 من 24'), findsOneWidget);
+      expect(find.byKey(const Key('perm:view_students')), findsNothing);
     });
 
     testWidgets('choosing cashier ticks exactly the preset permissions', (
       tester,
     ) async {
       await pumpForm(tester, FakeStaffAccess());
+      await openPerms(tester);
       await tester.tap(find.byKey(const Key('role:cashier')));
       await tester.pumpAndSettle();
       expect(ticked(tester), kRolePresets['cashier']!.toSet());
@@ -134,6 +152,7 @@ void main() {
 
     testWidgets('every permission shows its Arabic label', (tester) async {
       await pumpForm(tester, FakeStaffAccess());
+      await openPerms(tester);
       for (final l in kPermissionLabelsAr.values) {
         expect(find.text(l), findsOneWidget, reason: l);
       }
@@ -143,6 +162,7 @@ void main() {
       tester,
     ) async {
       await pumpForm(tester, FakeStaffAccess());
+      await openPerms(tester);
       await tester.tap(find.byKey(const Key('perm:send_whatsapp')));
       await tester.pump();
       await tester.tap(find.byKey(const Key('role:cashier')));
@@ -163,6 +183,7 @@ void main() {
       final staff = FakeStaffAccess();
       const mine = ['manage_employees', 'view_students', 'view_groups'];
       await pumpForm(tester, staff, role: 'supervisor', perms: mine);
+      await openPerms(tester);
       final offered = [
         for (final p in kAllPermissions)
           if (find.byKey(Key('perm:$p')).evaluate().isNotEmpty) p,
@@ -641,6 +662,7 @@ void main() {
       tester,
     ) async {
       await pump(tester, kStaffNewRoute);
+      await openPerms(tester);
       await tester.tap(find.byKey(const Key('perm:send_whatsapp')));
       await tester.pump();
       await tester.tap(find.byKey(const Key('role:cashier')));
@@ -678,6 +700,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(location(), staffEditRoute(staffUuid2));
       expect(find.byKey(const Key('email')), findsNothing);
+      await openPerms(tester);
       await tester.tap(find.byKey(const Key('perm:view_students')));
       await tester.pump();
       await tester.tap(find.byKey(const Key('save')));

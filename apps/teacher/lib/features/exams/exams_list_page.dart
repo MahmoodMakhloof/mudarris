@@ -3,10 +3,12 @@ import 'package:go_router/go_router.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
+import '../../core/day_label.dart';
 import '../../data/repos/exams_repository.dart';
 import '../../data/repos/groups_repository.dart';
 import 'exam_labels.dart';
 import 'exam_routes.dart';
+import 'result_labels.dart';
 
 /// المزيد > الامتحانات: the list needs `view_exams`; adding needs `create_exams`
 /// (both fail closed).
@@ -20,7 +22,7 @@ class ExamsListPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final canAuthor = context.can(kCreateExamsPerm);
     return Scaffold(
-      appBar: AppBar(title: const Text('الامتحانات')),
+      appBar: const MdAppBar(title: 'الامتحانات', section: MdSection.exam),
       body: PermissionGate(
         perm: kViewExams,
         child: Stack(
@@ -43,6 +45,8 @@ class ExamsListPage extends StatelessWidget {
                 if (list.isEmpty) {
                   return Center(
                     child: MdEmptyState(
+                      icon: Icons.quiz_outlined,
+                      section: MdSection.exam,
                       title: 'لا توجد امتحانات بعد',
                       body: canAuthor ? 'أضف أول امتحان لتبدأ.' : null,
                     ),
@@ -93,42 +97,63 @@ class _ExamTiles extends StatelessWidget {
             MdSpace.s16 * 2,
           ),
           children: [
-            for (final e in list)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
-                child: MdListRow(
-                  leading: const MdIconTile(
-                    Icons.quiz_outlined,
-                    section: MdSection.exam,
-                  ),
-                  title: e.exam.title,
-                  subtitle: [
-                    ?names[e.exam.groupId],
-                    e.exam.examDate,
-                    '${e.exam.questionCount} سؤال',
-                  ].join(' · '),
-                  trailing: Wrap(
-                    spacing: MdSpace.s1,
-                    children: [
-                      MdPill(
-                        label: examStatusLabel(e.exam.status),
-                        tone: examStatusTone(e.exam.status),
-                      ),
-                      if (e.exam.kind.wire == 'paper')
-                        MdPill(label: examKindLabel(e.exam.kind)),
-                      if (e.pending)
-                        const MdPill(
-                          label: 'قيد المزامنة',
-                          tone: MdPillTone.caution,
+            MdListGroup(
+              children: [
+                for (final e in list)
+                  MdListRow(
+                    leading: _DayTile(e.exam.examDate),
+                    title: e.exam.title,
+                    subtitle: [
+                      ?names[e.exam.groupId],
+                      e.exam.marksOnly
+                          ? 'من ${markText(e.exam.paperTotal!)}'
+                          : '${e.exam.questionCount} سؤال',
+                    ].join('، '),
+                    trailing: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      spacing: MdSpace.s1,
+                      children: [
+                        MdPill(
+                          label: examStateLabel(e.exam),
+                          tone: examStatusTone(e.exam.status),
                         ),
-                    ],
+                        if (e.exam.kind.wire == 'paper' && !e.exam.marksOnly)
+                          MdPill(label: examKindLabel(e.exam.kind)),
+                        if (e.pending)
+                          const MdPill(
+                            label: 'قيد المزامنة',
+                            tone: MdPillTone.caution,
+                          ),
+                      ],
+                    ),
+                    onTap: () => context.push<void>(examRoute(e.exam.id)),
                   ),
-                  onTap: () => context.push<void>(examRoute(e.exam.id)),
-                ),
-              ),
+              ],
+            ),
           ],
         );
       },
     );
+  }
+}
+
+/// The exam's day in figures over its month.
+class _DayTile extends StatelessWidget {
+  const _DayTile(this.date);
+
+  /// `YYYY-MM-DD`
+  final String date;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = DateTime.tryParse(date);
+    return d == null
+        ? const MdIconTile(Icons.quiz_outlined, section: MdSection.exam)
+        : MdDateTile(
+            day: '${d.day}',
+            month: kMonthsAr[d.month - 1],
+            section: MdSection.exam,
+          );
   }
 }

@@ -134,7 +134,7 @@ class _PlansSheetState extends State<PlansSheet> {
         shrinkWrap: true,
         padding: const EdgeInsetsDirectional.all(MdSpace.s4),
         children: [
-          Text('الباقات', style: MdType.titleM.copyWith(color: c.text)),
+          Text('الباقات', style: MdType.displayL.copyWith(color: c.text)),
           const SizedBox(height: MdSpace.s3),
           if (widget.plans.any((p) => p.priceYear != null))
             Row(
@@ -167,7 +167,7 @@ class _PlansSheetState extends State<PlansSheet> {
             const MdEmptyState(title: 'مفيش بيانات عن الباقات دلوقتي.'),
           for (final p in widget.plans)
             Padding(
-              padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+              padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s3),
               child: _PlanCard(
                 plan: p,
                 interval: _interval,
@@ -205,47 +205,53 @@ class _PlanCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = MdColors.of(context);
+    final outer = MdColors.of(context);
+    // The recommended plan is the solid one, unless the teacher already has it.
+    final solid = plan.recommended && !current;
+    final (green, on) = outer.solid(MdSection.home);
+    final c = solid ? outer.onSolid(green, on) : outer;
     final price = interval == 'year' ? plan.priceYear : plan.priceMonth;
     return MdCard(
       key: Key('plan:${plan.code}'),
-      padding: const EdgeInsetsDirectional.all(MdSpace.s3),
+      fill: solid ? green : null,
+      onFill: on,
+      outlined: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  plan.name,
-                  style: MdType.bodyStrong.copyWith(color: c.text),
-                ),
+          if (current || plan.recommended)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(bottom: 6),
+                child: current
+                    ? const MdPill(
+                        label: 'باقتك الحالية',
+                        tone: MdPillTone.caution,
+                      )
+                    : const MdPill(
+                        label: 'الأنسب لأغلب المدرسين',
+                        tone: MdPillTone.soft,
+                      ),
               ),
-              if (current)
-                const MdPill(label: 'باقتك الحالية', tone: MdPillTone.caution)
-              else if (plan.recommended)
-                const MdPill(
-                  label: 'الأنسب لأغلب المدرسين',
-                  tone: MdPillTone.soft,
-                ),
-            ],
-          ),
+            ),
+          Text(plan.name, style: MdType.titleL.copyWith(color: c.text)),
           const SizedBox(height: MdSpace.s1),
           Text(
             '${studentsOfferAr(plan.maxStudents)} · '
             '${assistantsOfferAr(plan.maxAssistants)}',
-            style: MdType.caption.copyWith(color: c.textMuted),
+            style: MdType.body.copyWith(color: c.textMuted),
           ),
           if (price != null) ...[
             const SizedBox(height: MdSpace.s1),
             Text(
               '${egp(price)} / ${interval == 'year' ? 'سنة' : 'شهر'}',
               key: Key('price:${plan.code}'),
-              style: MdType.body.copyWith(color: c.text),
+              style: MdType.headline.copyWith(color: c.text),
             ),
           ],
           if (onPick != null && price != null && !owned) ...[
-            const SizedBox(height: MdSpace.s2),
+            const SizedBox(height: MdSpace.s3),
             MdButton(
               key: Key('pick:${plan.code}'),
               label: 'اختار ${plan.name}',

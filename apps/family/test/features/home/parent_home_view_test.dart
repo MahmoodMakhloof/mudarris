@@ -107,6 +107,16 @@ void main() {
     },
   );
 
+  testWidgets('a paid month has no last day to pay', (t) async {
+    final json = parentHomeJson(invoiceStatus: 'paid');
+    ((json['money']! as Map)['currentInvoice']! as Map)
+      ..['paid'] = '300.00'
+      ..['remaining'] = '0.00';
+    await pump(t, ParentHome.fromJson(json));
+    expect(find.text(invoicePaid), findsOneWidget);
+    expect(find.textContaining(moneyPayBy), findsNothing);
+  });
+
   testWidgets('no current invoice shows the empty line', (t) async {
     await pump(t, parentHome(noInvoice: true));
     expect(find.text('لا توجد فاتورة لهذا الشهر'), findsOneWidget);

@@ -44,7 +44,7 @@ class _ScanPageState extends State<ScanPage> {
     final l = AppLocalizations.of(context);
     final c = MdColors.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(l.scanTitle)),
+      appBar: MdAppBar(title: l.scanTitle),
       body: Stack(
         fit: StackFit.expand,
         children: [

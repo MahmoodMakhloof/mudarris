@@ -5,6 +5,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/di.dart';
+import '../../app/teacher_theme.dart';
 import '../../core/async_body.dart';
 import '../../core/labels.dart';
 import '../../core/url_opener.dart';
@@ -101,6 +102,7 @@ class _MoneyPageState extends State<MoneyPage> {
                       : null,
                 ),
           loading: !s.loaded || s.refreshing || s.rechecking,
+          band: 150,
           skeletons: const [120, 96, 96],
           onRefresh: _cubit.refresh,
         );
@@ -128,44 +130,72 @@ class _Loaded extends StatelessWidget {
     );
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+      padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s6),
       children: [
-        ?banner,
-        MdCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(moneyOutstanding, style: muted),
-              AmountText(m.outstandingTotal, size: AmountSize.hero),
-              const SizedBox(height: MdSpace.s2),
-              Row(
+        TeacherBand(
+          child: Builder(
+            builder: (context) {
+              final on = MdColors.of(context).text;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Expanded(child: Text(moneyCredit, style: MdType.body)),
-                  // Shown as the server sent it, a negative one included.
-                  AmountText(m.creditBalance),
+                  Text(
+                    moneyOutstanding,
+                    style: MdType.bodyS.copyWith(
+                      color: on,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  AmountText(m.outstandingTotal, size: AmountSize.hero),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          moneyCredit,
+                          style: MdType.body.copyWith(color: on),
+                        ),
+                      ),
+                      // Shown as the server sent it, a negative one included.
+                      AmountText(m.creditBalance),
+                    ],
+                  ),
+                  if (onContact != null) ...[
+                    const SizedBox(height: MdSpace.s3),
+                    MdButton(
+                      key: const Key('contact-teacher'),
+                      label: moneyContactTeacher,
+                      onPressed: onContact,
+                    ),
+                  ],
                 ],
-              ),
+              );
+            },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(
+            MdSpace.s4,
+            MdSpace.s2,
+            MdSpace.s4,
+            0,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ?banner,
+              heading(moneyInvoicesTitle),
+              if (m.invoices.isEmpty)
+                Text(moneyNoInvoices, style: muted)
+              else
+                for (final i in m.invoices) InvoiceTile(i),
+              heading(moneyPaymentsTitle),
+              if (m.payments.isEmpty)
+                Text(moneyNoPayments, style: muted)
+              else
+                for (final p in m.payments) PaymentTile(p),
             ],
           ),
         ),
-        if (onContact != null) ...[
-          const SizedBox(height: MdSpace.s3),
-          MdButton(
-            key: const Key('contact-teacher'),
-            label: moneyContactTeacher,
-            onPressed: onContact,
-          ),
-        ],
-        heading(moneyInvoicesTitle),
-        if (m.invoices.isEmpty)
-          Text(moneyNoInvoices, style: muted)
-        else
-          for (final i in m.invoices) InvoiceTile(i),
-        heading(moneyPaymentsTitle),
-        if (m.payments.isEmpty)
-          Text(moneyNoPayments, style: muted)
-        else
-          for (final p in m.payments) PaymentTile(p),
       ],
     );
   }

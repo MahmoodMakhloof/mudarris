@@ -72,7 +72,7 @@ class _ExamDetailRouteState extends State<ExamDetailRoute> {
       final e = snap.data;
       if (e == null) {
         return Scaffold(
-          appBar: AppBar(),
+          appBar: const MdAppBar(title: '', section: MdSection.exam),
           body: snap.connectionState == ConnectionState.done
               ? const Center(child: Text(examGone))
               : const Center(child: CircularProgressIndicator()),
@@ -166,7 +166,10 @@ class _ExamDetailPageState extends State<ExamDetailPage> {
           onRefresh: _cubit.refresh,
         );
         return Scaffold(
-          appBar: AppBar(title: Text(d?.summary.title ?? '')),
+          appBar: MdAppBar(
+            title: d?.summary.title ?? '',
+            section: MdSection.exam,
+          ),
           body: body,
         );
       },
@@ -196,59 +199,131 @@ class _Loaded extends StatelessWidget {
     final sub = [
       if (e.subject != null && e.subject!.isNotEmpty) e.subject!,
       if (e.examDate != null) fullDate(e.examDate!),
-    ].join(' · ');
+    ].join('، ');
+    // A paper marked by hand has a mark and no answers to show: say nothing about answers then.
+    final handMarked = d.answers.isEmpty && e.score != null;
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+      padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s6),
       children: [
-        ?banner,
-        MdCard(
+        _ScoreBand(e, sub: sub),
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(
+            MdSpace.s4,
+            MdSpace.s2,
+            MdSpace.s4,
+            0,
+          ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(e.title, style: MdType.titleM.copyWith(color: c.text)),
-              if (sub.isNotEmpty)
-                Text(sub, style: MdType.caption.copyWith(color: c.textMuted)),
-              const SizedBox(height: MdSpace.s3),
-              ExamScore(e, style: MdType.titleL.copyWith(color: c.text)),
+              ?banner,
+              if (!handMarked) ...[
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(
+                    top: MdSpace.s3,
+                    bottom: MdSpace.s2,
+                  ),
+                  child: Text(
+                    examAnswersTitle,
+                    style: MdType.titleM.copyWith(color: c.text),
+                  ),
+                ),
+                if (d.answers.isEmpty)
+                  Text(
+                    examNoAnswers,
+                    style: MdType.body.copyWith(color: c.textMuted),
+                  )
+                else
+                  for (final a in d.answers) _AnswerRow(a),
+              ],
+              if (d.gradedPaperUrls.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(
+                    top: MdSpace.s4,
+                    bottom: MdSpace.s2,
+                  ),
+                  child: Text(
+                    examPaperTitle,
+                    style: MdType.bodyStrong.copyWith(color: c.text),
+                  ),
+                ),
+                GradedPaperViewer(
+                  urls: d.gradedPaperUrls,
+                  loader: getIt<PaperImageLoader>(),
+                  onForbidden: cubit.refetchPaper,
+                  onRetry: cubit.allowRefetch,
+                ),
+              ],
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsetsDirectional.only(
-            top: MdSpace.s4,
-            bottom: MdSpace.s2,
-          ),
-          child: Text(
-            examAnswersTitle,
-            style: MdType.bodyStrong.copyWith(color: c.text),
-          ),
-        ),
-        if (d.answers.isEmpty)
-          Text(examNoAnswers, style: MdType.body.copyWith(color: c.textMuted))
-        else
-          for (final a in d.answers) _AnswerRow(a),
-        if (d.gradedPaperUrls.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsetsDirectional.only(
-              top: MdSpace.s4,
-              bottom: MdSpace.s2,
-            ),
-            child: Text(
-              examPaperTitle,
-              style: MdType.bodyStrong.copyWith(color: c.text),
-            ),
-          ),
-          GradedPaperViewer(
-            urls: d.gradedPaperUrls,
-            loader: getIt<PaperImageLoader>(),
-            onForbidden: cubit.refetchPaper,
-            onRetry: cubit.allowRefetch,
-          ),
-        ],
       ],
     );
   }
+}
+
+/// The result on the exam colour: the subject and the day, then the mark in large figures with the percent beside it.
+class _ScoreBand extends StatelessWidget {
+  const _ScoreBand(this.exam, {required this.sub});
+  final ExamSummary exam;
+  final String sub;
+
+  @override
+  Widget build(BuildContext context) => MdBand(
+    section: MdSection.exam,
+    child: Builder(
+      builder: (context) {
+        final c = MdColors.of(context);
+        final e = exam;
+        final hasScore = e.score != null && e.totalMarks != null;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (sub.isNotEmpty)
+              Text(sub, style: MdType.body.copyWith(color: c.text)),
+            if (hasScore) ...[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  MediaQuery.withNoTextScaling(
+                    child: MarksText(
+                      e.score!,
+                      e.totalMarks!,
+                      style: MdType.hero.copyWith(color: c.text),
+                    ),
+                  ),
+                  const Spacer(),
+                  if (e.percent != null)
+                    Text(
+                      '${percentLabel(e.percent!)}%',
+                      style: MdType.headline.copyWith(color: c.text),
+                    ),
+                ],
+              ),
+              if (e.percent != null) ...[
+                const SizedBox(height: 6),
+                MdProgressBar(
+                  value: e.percent! / 100,
+                  color: c.text,
+                  track: c.outline,
+                  height: 10,
+                ),
+              ],
+            ] else
+              Padding(
+                padding: const EdgeInsetsDirectional.only(top: MdSpace.s2),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: MdPill(label: examStatusText(e)),
+                ),
+              ),
+          ],
+        );
+      },
+    ),
+  );
 }
 
 class _AnswerRow extends StatelessWidget {
@@ -293,6 +368,8 @@ class _AnswerRow extends StatelessWidget {
             const SizedBox(width: MdSpace.s3),
             Text(
               '${_marks(a.marks)}/${_marks(a.maxMarks)}',
+              // Also with a dash for a mark, «—/5».
+              textDirection: TextDirection.ltr,
               style: MdType.bodyStrong.copyWith(color: c.text),
             ),
           ],

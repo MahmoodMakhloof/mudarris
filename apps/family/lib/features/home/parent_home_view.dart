@@ -6,6 +6,8 @@ import 'package:mudarris_kit/mudarris_kit.dart';
 import '../../core/dates.dart';
 import '../../core/labels.dart';
 import '../money/invoice_tile.dart' show InvoiceBar, invoicePill;
+import '../shell/shell_cubit.dart' show ShellTab;
+import '../shell/shell_links.dart';
 import 'home_sections.dart';
 
 /// The parent home: everything the student sees plus the money card.
@@ -18,11 +20,11 @@ class ParentHomeView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return HomeScroll(
+      band: HomeBand(today: home.today, exam: home.latestExam),
       children: [
         ?banner,
-        DateHeader(home.today),
-        LatestExamCard(home.latestExam),
         MonthCards(attendance: home.attendance, homework: home.homework),
+        MoneyBlock(home.money),
         MoneyCard(home.money),
         TeacherCard(teacher: home.teacher, student: home.student),
       ],
@@ -38,6 +40,47 @@ String _method(FamilyPaymentMethod? m) => switch (m) {
   _ => '',
 };
 
+/// What is left of this month's invoice, in large figures on the money colour; a tap opens the accounts.
+class MoneyBlock extends StatelessWidget {
+  const MoneyBlock(this.money, {super.key});
+  final HomeMoney money;
+
+  @override
+  Widget build(BuildContext context) {
+    final inv = money.currentInvoice;
+    final links = ShellLinks.of(context);
+    final open = links == null ? null : () => links.openTab(ShellTab.accounts);
+    if (inv == null) {
+      return MdBlock(
+        section: MdSection.money,
+        label: moneyTitle,
+        value: Text(
+          moneyNoInvoice,
+          style: MdType.titleL.copyWith(color: MdSection.money.on),
+        ),
+        onTap: open,
+      );
+    }
+    final (label, tone) = invoicePill(inv);
+    return MdBlock(
+      section: MdSection.money,
+      label: '${monthYear(inv.month)}، $moneyRemaining',
+      trailing: MdPill(
+        key: const Key('invoice-pill'),
+        label: label,
+        tone: tone,
+      ),
+      value: AmountText(inv.remaining, size: AmountSize.hero),
+      note: inv.remaining.piastres > 0
+          ? '$moneyPayBy: ${fullDate(inv.payBy)}'
+          : null,
+      onTap: open,
+      below: OnPaperStrip(children: [Expanded(child: InvoiceBar(inv))]),
+    );
+  }
+}
+
+/// The rest of the account, quietly: everything owed, money paid ahead and the last payment.
 class MoneyCard extends StatelessWidget {
   const MoneyCard(this.money, {super.key});
   final HomeMoney money;
@@ -45,12 +88,11 @@ class MoneyCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
-    final inv = money.currentInvoice;
     final pay = money.lastPayment;
     final muted = MdType.caption.copyWith(color: c.textMuted);
 
-    Widget line(String label, Widget value) => Padding(
-      padding: const EdgeInsetsDirectional.only(top: MdSpace.s2),
+    Widget line(String label, Widget value, {bool first = false}) => Padding(
+      padding: EdgeInsetsDirectional.only(top: first ? 0 : MdSpace.s2),
       child: Row(
         children: [
           Expanded(child: Text(label, style: MdType.body)),
@@ -63,49 +105,11 @@ class MoneyCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const MdIconTile(
-                Icons.account_balance_wallet_outlined,
-                section: MdSection.money,
-                size: 38,
-              ),
-              const SizedBox(width: MdSpace.s3),
-              Expanded(
-                child: Text(
-                  moneyTitle,
-                  style: MdType.bodyStrong.copyWith(color: c.text),
-                ),
-              ),
-              if (inv != null)
-                Builder(
-                  builder: (_) {
-                    final (label, tone) = invoicePill(inv);
-                    return MdPill(
-                      key: const Key('invoice-pill'),
-                      label: label,
-                      tone: tone,
-                    );
-                  },
-                ),
-            ],
+          line(
+            moneyOutstanding,
+            AmountText(money.outstandingTotal),
+            first: true,
           ),
-          const SizedBox(height: MdSpace.s2),
-          if (inv == null)
-            Text(
-              moneyNoInvoice,
-              style: MdType.body.copyWith(color: c.textMuted),
-            )
-          else ...[
-            Text('${monthYear(inv.month)}، $moneyRemaining', style: muted),
-            AmountText(inv.remaining, size: AmountSize.hero),
-            const SizedBox(height: MdSpace.s2),
-            InvoiceBar(inv),
-            const SizedBox(height: MdSpace.s1),
-            Text('$moneyPayBy: ${fullDate(inv.payBy)}', style: muted),
-          ],
-          const Divider(height: MdSpace.s5),
-          line(moneyOutstanding, AmountText(money.outstandingTotal)),
           if (money.creditBalance.piastres > 0)
             line(moneyCredit, AmountText(money.creditBalance)),
           if (pay != null) ...[

@@ -8,11 +8,38 @@ import '../motion.dart';
 /// digits move it is transparent and the rolling digits are painted over it.
 /// On first build the digits roll up from zero when [rollIn] is set.
 class MdRollingText extends StatefulWidget {
-  const MdRollingText(this.text, {super.key, this.style, this.rollIn = true});
+  const MdRollingText(
+    this.text, {
+    super.key,
+    this.style,
+    this.rollIn = true,
+    this.smallUnit = false,
+  });
 
   final String text;
   final TextStyle? style;
   final bool rollIn;
+
+  /// Writes what follows the last space (`ج.م`) at a smaller size.
+  final bool smallUnit;
+
+  static InlineSpan _span(String s, TextStyle style, bool smallUnit) {
+    final at = smallUnit ? s.lastIndexOf(' ') : -1;
+    if (at < 0) return TextSpan(text: s, style: style);
+    return TextSpan(
+      style: style,
+      children: [
+        TextSpan(text: s.substring(0, at)),
+        TextSpan(
+          text: s.substring(at),
+          style: TextStyle(
+            fontSize: (style.fontSize ?? 14) * 0.46,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    );
+  }
 
   @override
   State<MdRollingText> createState() => _MdRollingTextState();
@@ -73,13 +100,20 @@ class _MdRollingTextState extends State<MdRollingText>
               progress: _c,
               text: widget.text,
               from: _from,
+              smallUnit: widget.smallUnit,
               style: style,
               direction: Directionality.of(context),
               scaler: MediaQuery.textScalerOf(context),
             )
           : null,
-      child: Text(
-        widget.text,
+      child: Text.rich(
+        MdRollingText._span(
+          widget.text,
+          rolling
+              ? style.copyWith(color: style.color?.withValues(alpha: 0))
+              : style,
+          widget.smallUnit,
+        ),
         maxLines: 1,
         softWrap: false,
         style: rolling
@@ -95,6 +129,7 @@ class _RollPainter extends CustomPainter {
     required this.progress,
     required this.text,
     required this.from,
+    required this.smallUnit,
     required this.style,
     required this.direction,
     required this.scaler,
@@ -103,12 +138,13 @@ class _RollPainter extends CustomPainter {
   final Animation<double> progress;
   final String text;
   final String from;
+  final bool smallUnit;
   final TextStyle style;
   final TextDirection direction;
   final TextScaler scaler;
 
   TextPainter _layout(String s) => TextPainter(
-    text: TextSpan(text: s, style: style),
+    text: MdRollingText._span(s, style, smallUnit),
     textDirection: direction,
     textScaler: scaler,
     maxLines: 1,

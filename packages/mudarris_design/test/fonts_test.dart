@@ -34,13 +34,12 @@ void main() {
         reason: family,
       );
     }
-    expect(families.keys, contains('IBMPlexSansArabic'));
+    expect(families.keys, contains('Zain'));
 
     for (final path in [
-      'fonts/IBMPlexSansArabic-Regular.ttf',
-      'fonts/IBMPlexSansArabic-Medium.ttf',
-      'fonts/IBMPlexSansArabic-SemiBold.ttf',
-      'fonts/IBMPlexSansArabic-Bold.ttf',
+      'fonts/Zain-Regular.ttf',
+      'fonts/Zain-Bold.ttf',
+      'fonts/Zain-ExtraBold.ttf',
     ]) {
       final data = await rootBundle.load(path);
       expect(data.lengthInBytes, greaterThan(10000), reason: path);

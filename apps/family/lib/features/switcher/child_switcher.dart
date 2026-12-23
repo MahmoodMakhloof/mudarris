@@ -81,13 +81,10 @@ TeacherBrand brandOrPlaceholder(ShellState s, KeyEntry e) =>
       'displayName': e.tenantName,
     });
 
-/// The header strip of the shell: the selected child and teacher; a tap opens
-/// the top sheet. Renders the recovery notice above it while it is pending.
+/// The selected child and, under the name, the teacher; a tap opens the top sheet. The mode is named only for a child
+/// who has both a parent's and a student's code here.
 class ChildSwitcher extends StatelessWidget {
-  const ChildSwitcher({super.key, this.notice, this.onDismissNotice});
-
-  final ValueListenable<bool>? notice;
-  final VoidCallback? onDismissNotice;
+  const ChildSwitcher({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -95,72 +92,49 @@ class ChildSwitcher extends StatelessWidget {
     final state = context.watch<ShellCubit>().state;
     final g = state.group;
     final e = state.entry;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (notice != null)
-          RecoveryNoticeBanner(
-            visible: notice!,
-            onDismiss: onDismissNotice ?? () {},
-          ),
-        if (g != null && e != null)
-          InkWell(
-            key: const Key('child-switcher-open'),
-            onTap: () => showChildSwitcher(context),
-            child: Padding(
-              padding: const EdgeInsetsDirectional.symmetric(
-                horizontal: MdSpace.s4,
-                vertical: MdSpace.s2,
-              ),
-              child: Row(
-                children: [
-                  MdAvatar(name: g.displayName, color: c.accent, size: 42),
-                  const SizedBox(width: MdSpace.s3),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          g.displayName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: MdType.titleM.copyWith(color: c.text),
-                        ),
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                e.tenantName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: MdType.bodyS.copyWith(
-                                  color: c.textMuted,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: MdSpace.s2),
-                            MdPill(
-                              label: modeLabel(e.scope),
-                              tone: MdPillTone.soft,
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
+    if (g == null || e == null) return const SizedBox.shrink();
+    final bothModes = g.entries.map((x) => x.scope).toSet().length > 1;
+    return InkWell(
+      key: const Key('child-switcher-open'),
+      borderRadius: BorderRadius.circular(MdRadius.lg),
+      onTap: () => showChildSwitcher(context),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(4, 5, 4, 5),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    g.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: MdType.titleL.copyWith(color: c.text, height: 1.3),
                   ),
-                  const SizedBox(width: MdSpace.s2),
-                  Icon(Icons.expand_more, color: c.textMuted),
-                ],
-              ),
+                ),
+                const SizedBox(width: 4),
+                Icon(Icons.expand_more_rounded, color: c.text, size: 22),
+              ],
             ),
-          ),
-      ],
+            Text(
+              bothModes
+                  ? '${e.tenantName}، ${modeLabel(e.scope)}'
+                  : e.tenantName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: MdType.bodyS.copyWith(color: c.text, height: 1.4),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
 
-/// One chip per teacher of the selected child, each in the teacher's colour;
-/// nothing for a child with a single teacher.
+/// One chip per teacher of the selected child, on the header's band; nothing
+/// for a child with a single teacher.
 class TeacherChips extends StatelessWidget {
   const TeacherChips({super.key});
 
@@ -169,20 +143,24 @@ class TeacherChips extends StatelessWidget {
     final state = context.watch<ShellCubit>().state;
     final g = state.group;
     if (g == null || g.entries.length < 2) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
-      child: MdChipBar(
-        children: [
-          for (final e in g.entries)
-            MdChip(
-              key: Key('teacher-chip-${e.entryId}'),
-              label: e.tenantName,
-              color: teacherAccent(brandOrPlaceholder(state, e)).color,
-              selected: e.entryId == state.entry?.entryId,
-              onTap: () =>
-                  context.read<ShellCubit>().selectEntry(g.groupId, e.entryId),
-            ),
-        ],
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(top: 2, bottom: 10),
+        child: MdChipBar(
+          children: [
+            for (final e in g.entries)
+              MdChip(
+                key: Key('teacher-chip-${e.entryId}'),
+                label: e.tenantName,
+                selected: e.entryId == state.entry?.entryId,
+                onTap: () => context.read<ShellCubit>().selectEntry(
+                  g.groupId,
+                  e.entryId,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

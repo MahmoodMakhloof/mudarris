@@ -65,7 +65,7 @@ describe('package entry points', () => {
 
 describe('shapeToPaths', () => {
   it('gives the same outlines for a font URL and for its bytes', () => {
-    const url = new URL('../../mudarris_design/fonts/IBMPlexSansArabic-Bold.ttf', import.meta.url);
+    const url = new URL('../../mudarris_design/fonts/Zain-Bold.ttf', import.meta.url);
     const bytes = new Uint8Array(readFileSync(url));
     expect(shapeToPaths(bytes, 'مدرس', 100)).toEqual(shapeToPaths(url, 'مدرس', 100));
   });

@@ -16,9 +16,17 @@ PendingCommand cmd(String id, String type, String payload) =>
 
 final _entries = [
   cmd('1', 'student.create', '{"name":"x"}'),
-  cmd('2', 'payment.record', '{"studentId":"s","month":"2026-11","amount":"150.00"}'),
+  cmd(
+    '2',
+    'payment.record',
+    '{"studentId":"s","month":"2026-11","amount":"150.00"}',
+  ),
   cmd('3', 'attendance.mark', '{}'),
-  cmd('4', 'payment.record', '{"studentId":"s","month":"2026-11","amount":"75.50"}'),
+  cmd(
+    '4',
+    'payment.record',
+    '{"studentId":"s","month":"2026-11","amount":"75.50"}',
+  ),
 ];
 
 void main() {
@@ -27,7 +35,9 @@ void main() {
   setUp(() {
     cubit = _MockAuth();
     when(() => cubit.state).thenReturn(readyAs('owner'));
-    when(() => cubit.logout(force: any(named: 'force'))).thenAnswer((_) async {});
+    when(
+      () => cubit.logout(force: any(named: 'force')),
+    ).thenAnswer((_) async {});
   });
 
   Future<void> openPage(WidgetTester tester, {List<String>? opened}) async {
@@ -60,7 +70,7 @@ void main() {
     testWidgets('lists every command, payments first with bold amounts', (
       tester,
     ) async {
-    tallScreen(tester);
+      tallScreen(tester);
       await openPage(tester);
       await tapLogout(tester);
       final texts = tester
@@ -88,14 +98,14 @@ void main() {
             )
             .first,
       );
-      expect(first.style?.fontWeight, FontWeight.w700);
+      expect(first.style?.fontWeight, FontWeight.w800);
       expect(find.textContaining('4'), findsWidgets);
     });
 
     testWidgets('the confirm button stays disabled until حذف is typed', (
       tester,
     ) async {
-    tallScreen(tester);
+      tallScreen(tester);
       await openPage(tester);
       await tapLogout(tester);
       await tester.tap(find.byKey(const Key('forceContinue')));
@@ -112,7 +122,7 @@ void main() {
     testWidgets('typing حذف then confirming twice drops and logs out', (
       tester,
     ) async {
-    tallScreen(tester);
+      tallScreen(tester);
       await openPage(tester);
       await tapLogout(tester);
       await tester.enterText(find.byKey(const Key('forceWord')), 'حذف');
@@ -129,7 +139,7 @@ void main() {
     testWidgets('backing out at the second confirmation drops nothing', (
       tester,
     ) async {
-    tallScreen(tester);
+      tallScreen(tester);
       await openPage(tester);
       await tapLogout(tester);
       await tester.enterText(find.byKey(const Key('forceWord')), 'حذف');
@@ -142,7 +152,7 @@ void main() {
     });
 
     testWidgets('cancel at the first dialog drops nothing', (tester) async {
-    tallScreen(tester);
+      tallScreen(tester);
       await openPage(tester);
       await tapLogout(tester);
       await tester.tap(find.byKey(const Key('forceCancel')));
@@ -171,13 +181,11 @@ void main() {
       '/more/settings/teaching',
       '/more/settings/lan',
     ]);
-    expect(find.text('الموظفون'), findsOneWidget);
+    expect(find.text('المساعدين'), findsOneWidget);
   });
 
   testWidgets('without manage_settings the setting rows are hidden (fail '
-      'closed), logout stays', (
-    tester,
-  ) async {
+      'closed), logout stays', (tester) async {
     tallScreen(tester);
     await tester.pumpWidget(
       wrapApp(
@@ -188,6 +196,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('تسجيل الخروج'), findsOneWidget);
     expect(find.text('بيانات الحساب'), findsNothing);
-    expect(find.text('الموظفون'), findsNothing);
+    expect(find.text('المساعدين'), findsNothing);
   });
 }

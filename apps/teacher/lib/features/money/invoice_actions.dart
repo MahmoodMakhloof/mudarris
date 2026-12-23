@@ -3,6 +3,7 @@ import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
+import '../../core/pick_sheets.dart';
 import '../../data/repos/money_repository.dart';
 import '../whatsapp/send_sheet.dart';
 import '../whatsapp/templates_repository.dart';
@@ -20,9 +21,9 @@ const kCancelPaidQueuedToast =
 enum InvoiceAction { reopen, applyCredit, adjust, cancel, uncancel }
 
 String invoiceActionLabel(InvoiceAction a) => switch (a) {
-  InvoiceAction.reopen => 'إعادة فتح الفاتورة',
-  InvoiceAction.applyCredit => 'استخدام الرصيد',
-  InvoiceAction.adjust => 'تعديل المبلغ',
+  InvoiceAction.reopen => 'إلغاء المدفوع',
+  InvoiceAction.applyCredit => 'ادفع من رصيد الطالب',
+  InvoiceAction.adjust => 'خصم أو زيادة',
   InvoiceAction.cancel => 'إلغاء الفاتورة',
   InvoiceAction.uncancel => 'استرجاع الفاتورة',
 };
@@ -116,7 +117,7 @@ Future<void> runInvoiceAction(
         month: row.month,
         canViewPayments: canViewPayments,
       );
-      if (ok && context.mounted) _toast(context, 'تم تسجيل إعادة الفتح');
+      if (ok && context.mounted) _toast(context, 'اتلغى المدفوع');
     case InvoiceAction.applyCredit:
       final ok = await showCreditSheet(
         context,
@@ -128,7 +129,7 @@ Future<void> runInvoiceAction(
         month: row.month,
         remaining: view.displayRemaining,
       );
-      if (ok && context.mounted) _toast(context, 'تم تسجيل استخدام الرصيد');
+      if (ok && context.mounted) _toast(context, 'اتدفعت من الرصيد');
     case InvoiceAction.adjust:
       final ok = await showAdjustInvoiceDialog(
         context,
@@ -136,19 +137,21 @@ Future<void> runInvoiceAction(
         studentId: row.studentId,
         studentName: studentName,
         month: row.month,
+        net: row.net,
       );
-      if (ok && context.mounted) _toast(context, 'تم تسجيل التعديل');
+      if (ok && context.mounted) _toast(context, 'اتسجّل التعديل');
     case InvoiceAction.cancel:
       final paid = view.displayCollected;
       final sure = await showMoneyConfirm(
         context,
         title: 'إلغاء الفاتورة؟',
         body: paid.piastres > 0
-            ? 'على الفاتورة دي مدفوعات ${egp(paid)}. السيرفر بيرفض إلغاء فاتورة '
-                  'عليها مدفوعات، فأعد فتحها الأول لو عايز تلغيها. '
+            ? 'مدفوع منها ${egp(paid)}، والفاتورة اللي عليها مدفوعات مش بتتلغي. '
+                  'اختار «إلغاء المدفوع» الأول، وبعدها الغيها. '
                   'تبعت طلب الإلغاء برضه؟'
             : 'هتتلغي فاتورة ${monthLabelAr(row.month)} لـ $studentName.',
-        confirmLabel: paid.piastres > 0 ? 'أرسل الطلب' : 'إلغاء الفاتورة',
+        confirmLabel: paid.piastres > 0 ? 'ابعت الطلب' : 'إلغاء الفاتورة',
+        cancelLabel: 'رجوع',
         danger: true,
       );
       if (!sure || !context.mounted) return;
@@ -180,13 +183,15 @@ Future<void> runInvoiceAction(
   }
 }
 
-/// A manual adjustment: a signed amount (minus lowers the invoice) and a reason.
+/// A manual adjustment: off the invoice or on it, how much and why. With [net], the invoice as it is, it says what the
+/// invoice becomes.
 Future<bool> showAdjustInvoiceDialog(
   BuildContext context, {
   required MoneyAccess money,
   required String studentId,
   required String studentName,
   required String month,
+  Money? net,
 }) async {
   final done = await showMoneyDialog<bool>(
     context,
@@ -195,6 +200,7 @@ Future<bool> showAdjustInvoiceDialog(
       studentId: studentId,
       studentName: studentName,
       month: month,
+      net: net,
     ),
   );
   return done == true;
@@ -207,12 +213,14 @@ class AdjustInvoiceDialog extends StatefulWidget {
     required this.studentId,
     required this.studentName,
     required this.month,
+    this.net,
   });
 
   final MoneyAccess money;
   final String studentId;
   final String studentName;
   final String month;
+  final Money? net;
 
   @override
   State<AdjustInvoiceDialog> createState() => _AdjustInvoiceDialogState();
@@ -224,12 +232,44 @@ class _AdjustInvoiceDialogState extends State<AdjustInvoiceDialog> {
   final _errors = <String, String>{};
   bool _busy = false;
 
+  /// On the invoice, not off it.
+  bool _more = false;
+
+  static const _whyLess = ['خصم خاص', 'غاب كتير', 'اتفاق مع ولي الأمر'];
+  static const _whyMore = ['كتاب', 'مذكرة', 'حصة زيادة'];
+
   @override
   void dispose() {
     _delta.dispose();
     _reason.dispose();
     super.dispose();
   }
+
+  /// The amount with its sign. A sign that was typed wins: some keyboards have one, and some teachers use it.
+  String get _signed {
+    final t = _delta.text.trim();
+    return t.isEmpty || _more || '+-\u2212\u2013\u2012'.contains(t[0])
+        ? t
+        : '-$t';
+  }
+
+  /// What the invoice becomes; null while the amount cannot be read.
+  Money? get _after {
+    final net = widget.net;
+    if (net == null) return null;
+    try {
+      return Money(net.piastres + parseDeltaInput(_signed).piastres);
+    } on CollectInputError {
+      return null;
+    }
+  }
+
+  void _pick({required bool more}) => setState(() {
+    _more = more;
+    _errors.clear();
+    // The other side's usual reasons do not fit this one.
+    if ((more ? _whyLess : _whyMore).contains(_reason.text)) _reason.clear();
+  });
 
   Future<void> _submit() async {
     if (_busy) return;
@@ -241,7 +281,7 @@ class _AdjustInvoiceDialogState extends State<AdjustInvoiceDialog> {
       await widget.money.adjustInvoice(
         studentId: widget.studentId,
         month: widget.month,
-        delta: _delta.text,
+        delta: _signed,
         reason: _reason.text,
       );
     } on CollectInputError catch (e) {
@@ -266,17 +306,29 @@ class _AdjustInvoiceDialogState extends State<AdjustInvoiceDialog> {
   @override
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
+    final after = _after;
     return MoneyDialogShell(
-      title: 'تعديل مبلغ الفاتورة',
+      title: 'خصم أو زيادة',
       content: [
         Text(
           '${widget.studentName} - ${monthLabelAr(widget.month)}',
           style: MdType.bodyStrong.copyWith(color: c.text),
         ),
-        const SizedBox(height: MdSpace.s2),
-        Text(
-          'اكتب المبلغ بالسالب للخصم (-25) أو بالموجب للزيادة (+25).',
-          style: MdType.caption.copyWith(color: c.textMuted),
+        const SizedBox(height: MdSpace.s3),
+        Row(
+          spacing: MdSpace.s2,
+          children: [
+            for (final (more, label) in const [(false, 'خصم'), (true, 'زيادة')])
+              Expanded(
+                child: PickCell(
+                  key: Key(more ? 'adjustMore' : 'adjustLess'),
+                  label: label,
+                  section: MdSection.money,
+                  selected: _more == more,
+                  onTap: _busy ? null : () => _pick(more: more),
+                ),
+              ),
+          ],
         ),
         const SizedBox(height: MdSpace.s3),
         MdTextField(
@@ -284,25 +336,52 @@ class _AdjustInvoiceDialogState extends State<AdjustInvoiceDialog> {
           label: 'المبلغ (جنيه)',
           controller: _delta,
           error: _errors['delta'],
-          keyboardType: const TextInputType.numberWithOptions(
-            decimal: true,
-            signed: true,
-          ),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
           textDirection: TextDirection.ltr,
           enabled: !_busy,
           autofocus: true,
-          onChanged: (_) {
-            if (_errors.isNotEmpty) setState(_errors.clear);
-          },
+          onChanged: (_) => setState(_errors.clear),
         ),
+        if (after != null)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(top: MdSpace.s2),
+            child: Text(
+              after.isNegative
+                  ? 'الخصم أكبر من الفاتورة (${egp(widget.net!)})'
+                  : 'الفاتورة هتبقى ${egp(after)} بدل ${egp(widget.net!)}',
+              key: const Key('adjustAfter'),
+              style: MdType.bodyStrong.copyWith(
+                color: after.isNegative ? c.warn : c.text,
+              ),
+            ),
+          ),
         const SizedBox(height: MdSpace.s3),
+        Wrap(
+          spacing: MdSpace.s2,
+          runSpacing: MdSpace.s2,
+          children: [
+            for (final why in _more ? _whyMore : _whyLess)
+              MdChip(
+                key: Key('adjustWhy:$why'),
+                label: why,
+                selected: _reason.text == why,
+                onTap: _busy
+                    ? null
+                    : () => setState(() {
+                        _reason.text = why;
+                        _errors.remove('reason');
+                      }),
+              ),
+          ],
+        ),
+        const SizedBox(height: MdSpace.s2),
         MdTextField(
           key: const Key('adjustReason'),
           label: 'السبب',
           controller: _reason,
           error: _errors['reason'],
-          maxLines: 2,
           enabled: !_busy,
+          onChanged: (_) => setState(() => _errors.remove('reason')),
         ),
       ],
       actions: [
@@ -314,7 +393,7 @@ class _AdjustInvoiceDialogState extends State<AdjustInvoiceDialog> {
         ),
         MdButton(
           key: const Key('adjustConfirm'),
-          label: 'تعديل',
+          label: 'حفظ',
           onPressed: _busy ? null : _submit,
         ),
       ],

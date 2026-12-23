@@ -30,6 +30,7 @@ class MdTextField extends StatelessWidget {
     this.enabled,
     this.readOnly = false,
     this.autofocus = false,
+    this.focusNode,
     this.prefix,
   });
 
@@ -50,13 +51,15 @@ class MdTextField extends StatelessWidget {
   final bool? enabled;
   final bool readOnly;
   final bool autofocus;
+  final FocusNode? focusNode;
 
   /// Leading widget inside the field (the start side, right in RTL).
   final Widget? prefix;
 
   @override
   Widget build(BuildContext context) {
-    final c = MdColors.of(context);
+    final outer = MdColors.of(context);
+    final c = outer.paper;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -66,8 +69,8 @@ class MdTextField extends StatelessWidget {
           child: Text(
             label,
             style: MdType.bodyS.copyWith(
-              color: c.text,
-              fontWeight: FontWeight.w500,
+              color: outer.text,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ),
@@ -85,7 +88,8 @@ class MdTextField extends StatelessWidget {
           enabled: enabled,
           readOnly: readOnly,
           autofocus: autofocus,
-          style: MdType.body.copyWith(color: c.text),
+          focusNode: focusNode,
+          style: MdType.bodyL.copyWith(color: c.text),
           cursorColor: c.focus,
           decoration: InputDecoration(
             hintText: hint,
@@ -95,14 +99,185 @@ class MdTextField extends StatelessWidget {
             errorStyle: MdType.caption.copyWith(color: c.warn),
             isDense: true,
             contentPadding: const EdgeInsetsDirectional.symmetric(
-              horizontal: 14,
-              vertical: 12,
+              horizontal: 16,
+              vertical: 14,
             ),
+            // On a band the icons would take its colour and vanish on the paper of the field.
             prefixIcon: prefix,
+            prefixIconColor: c.textMuted,
             suffixIcon: suffix,
+            suffixIconColor: c.textMuted,
           ),
         ),
       ],
+    );
+  }
+}
+
+/// A search box: what to type is written inside it, and a cross clears it once something is typed. The same white box on a
+/// band and on the page.
+class MdSearchField extends StatefulWidget {
+  const MdSearchField({
+    super.key,
+    required this.hint,
+    required this.onChanged,
+    this.onSubmitted,
+    this.controller,
+    this.autofocus = false,
+  });
+
+  final String hint;
+  final ValueChanged<String> onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final TextEditingController? controller;
+  final bool autofocus;
+
+  @override
+  State<MdSearchField> createState() => _MdSearchFieldState();
+}
+
+class _MdSearchFieldState extends State<MdSearchField> {
+  TextEditingController? _own;
+
+  TextEditingController get _text =>
+      widget.controller ?? (_own ??= TextEditingController());
+
+  @override
+  void dispose() {
+    _own?.dispose();
+    super.dispose();
+  }
+
+  void _clear() {
+    _text.clear();
+    widget.onChanged('');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MdColors.of(context).paper;
+    return ListenableBuilder(
+      listenable: _text,
+      builder: (context, _) => TextField(
+        controller: _text,
+        autofocus: widget.autofocus,
+        onChanged: widget.onChanged,
+        onSubmitted: widget.onSubmitted,
+        textInputAction: TextInputAction.search,
+        style: MdType.bodyL.copyWith(color: c.text),
+        cursorColor: c.focus,
+        decoration: InputDecoration(
+          hintText: widget.hint,
+          isDense: true,
+          contentPadding: const EdgeInsetsDirectional.symmetric(
+            horizontal: 16,
+            vertical: 14,
+          ),
+          prefixIcon: const Icon(Icons.search_rounded),
+          prefixIconColor: c.textMuted,
+          suffixIcon: _text.text.isEmpty
+              ? null
+              : IconButton(
+                  key: const Key('clearSearch'),
+                  tooltip: MaterialLocalizations.of(context).clearButtonTooltip,
+                  onPressed: _clear,
+                  icon: Icon(Icons.close_rounded, color: c.textMuted),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A field that opens a picker instead of the keyboard. It looks like an [MdTextField]: the label above, what was picked
+/// (or the [hint]) inside, and [icon] at the end.
+class MdPickField extends StatelessWidget {
+  const MdPickField({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.value,
+    this.hint,
+    this.error,
+    this.icon = Icons.expand_more_rounded,
+  });
+
+  final String label;
+  final VoidCallback? onTap;
+  final String? value;
+  final String? hint;
+  final String? error;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final outer = MdColors.of(context);
+    final c = outer.paper;
+    final radius = BorderRadius.circular(MdRadius.lg);
+    return Semantics(
+      button: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.only(bottom: 6),
+            child: Text(
+              label,
+              style: MdType.bodyS.copyWith(
+                color: outer.text,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          Material(
+            color: c.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: radius,
+              side: BorderSide(
+                color: error == null ? c.outline : c.warn,
+                width: 1.5,
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 54),
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          value ?? hint ?? '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: value == null
+                              ? MdType.bodyL.copyWith(color: c.textMuted)
+                              : MdType.titleM.copyWith(color: c.text),
+                        ),
+                      ),
+                      Icon(icon, size: 22, color: c.textMuted),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (error != null)
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 0),
+              child: Text(
+                error!,
+                style: MdType.caption.copyWith(color: c.warn),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

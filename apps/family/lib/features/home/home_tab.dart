@@ -69,7 +69,8 @@ class _HomeTabState extends State<HomeTab> {
         return AsyncBody(
           data: data,
           loading: !s.loaded || s.refreshing || s.rechecking,
-          skeletons: const [96, 120, 120],
+          band: 180,
+          skeletons: const [130, 130, 120],
           onRefresh: _cubit.refresh,
         );
       },

@@ -42,31 +42,22 @@ void main() {
     expect(find.text('الخطوة 2 من 3'), findsOneWidget);
     await next(tester);
     expect(find.text('الخطوة 2 من 3'), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('subjectInput')), 'رياضيات');
-    await tester.tap(find.byKey(const Key('addSubject')));
+    expect(find.text('اختار مادة واحدة على الأقل'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('subject:رياضيات')));
     await tester.pump();
-    await tester.tap(find.text('الصف الثالث الثانوي'));
+    await tester.tap(find.byKey(const Key('grade:3rd_secondary')));
     await tester.pump();
     await next(tester);
 
-    // Step 3: billing defaults pre-filled.
+    // Step 3: by the month or by the class; the billing defaults are folded.
     expect(find.text('الخطوة 3 من 3'), findsOneWidget);
-    expect(
-      field(tester, 'billDay').controller!.text,
-      '25',
-    );
-    expect(
-      field(tester, 'halfMonthThreshold').controller!.text,
-      '15',
-    );
-    expect(
-      field(tester, 'graceDays').controller!.text,
-      '5',
-    );
-    expect(
-      field(tester, 'siblingDiscountPercent').controller!.text,
-      '50',
-    );
+    expect(find.byKey(const Key('billDay')), findsNothing);
+    await tester.tap(find.byKey(const Key('formMore')));
+    await tester.pumpAndSettle();
+    expect(field(tester, 'billDay').controller!.text, '25');
+    expect(field(tester, 'halfMonthThreshold').controller!.text, '15');
+    expect(field(tester, 'graceDays').controller!.text, '5');
+    expect(field(tester, 'siblingDiscountPercent').controller!.text, '50');
     expect(fake.patches, isEmpty);
     await tester.tap(find.byKey(const Key('onboardingFinish')));
     await tester.pumpAndSettle();
@@ -118,11 +109,15 @@ void main() {
     );
     await tester.pumpAndSettle();
     await next(tester);
-    await tester.enterText(find.byKey(const Key('subjectInput')), 'علوم');
-    await tester.tap(find.byKey(const Key('addSubject')));
+    await tester.tap(find.byKey(const Key('subject:علوم')));
     await tester.pump();
     await next(tester);
+    await tester.tap(find.byKey(const Key('formMore')));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('billDay')), '30');
+    // Folded again: the mistake opens it.
+    await tester.tap(find.byKey(const Key('formMore')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('onboardingFinish')));
     await tester.pumpAndSettle();
     expect(find.text('من 1 إلى 28'), findsOneWidget);
@@ -138,7 +133,7 @@ void main() {
     testWidgets('owner with no subjects sees onboarding, not the shell', (
       tester,
     ) async {
-    tallScreen(tester);
+      tallScreen(tester);
       final p = FakeProfileAccess(profileJson(subjects: const []));
       await tester.pumpWidget(gate(p, const AuthReadyLike('owner')));
       await tester.pumpAndSettle();
@@ -155,7 +150,7 @@ void main() {
     });
 
     testWidgets('owner with subjects sees the shell', (tester) async {
-    tallScreen(tester);
+      tallScreen(tester);
       final p = FakeProfileAccess(profileJson());
       await tester.pumpWidget(gate(p, const AuthReadyLike('owner')));
       await tester.pumpAndSettle();
@@ -163,7 +158,7 @@ void main() {
     });
 
     testWidgets('a non-owner never sees onboarding', (tester) async {
-    tallScreen(tester);
+      tallScreen(tester);
       final p = FakeProfileAccess(profileJson(subjects: const []));
       await tester.pumpWidget(
         gate(p, const AuthReadyLike('cashier', ['collect_payments'])),
@@ -175,14 +170,16 @@ void main() {
     testWidgets('before the first pull (no profile row) the shell shows', (
       tester,
     ) async {
-    tallScreen(tester);
-      await tester.pumpWidget(gate(FakeProfileAccess(), const AuthReadyLike('owner')));
+      tallScreen(tester);
+      await tester.pumpWidget(
+        gate(FakeProfileAccess(), const AuthReadyLike('owner')),
+      );
       await tester.pumpAndSettle();
       expect(find.text('SHELL'), findsOneWidget);
     });
 
     testWidgets('no profile source: the shell', (tester) async {
-    tallScreen(tester);
+      tallScreen(tester);
       await tester.pumpWidget(gate(null, const AuthReadyLike('owner')));
       await tester.pumpAndSettle();
       expect(find.text('SHELL'), findsOneWidget);

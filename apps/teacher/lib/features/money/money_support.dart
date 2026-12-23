@@ -112,6 +112,7 @@ Future<bool> showMoneyConfirm(
   required String title,
   required String body,
   required String confirmLabel,
+  String cancelLabel = 'إلغاء',
   bool danger = false,
 }) async {
   final ok = await showMoneyDialog<bool>(
@@ -128,7 +129,7 @@ Future<bool> showMoneyConfirm(
       actions: [
         MdButton(
           key: const Key('confirmNo'),
-          label: 'إلغاء',
+          label: cancelLabel,
           kind: MdButtonKind.ghost,
           onPressed: () => Navigator.of(dialogContext).pop(false),
         ),

@@ -5,8 +5,10 @@ import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
+import '../../core/day_label.dart';
 import '../../core/egypt_defaults.dart';
 import '../../core/tenant_clock.dart';
+import '../../core/time_label.dart';
 import '../../data/repos/profile_repository.dart' show ProfileAccess;
 import '../../data/repos/registrations_repository.dart';
 import '../../data/repos/students_repository.dart' show normalizeArabic;
@@ -25,17 +27,15 @@ List<PendingRegistrationRow> visibleRegistrations(
     for (final r in all)
       if (normalizeArabic(r.name).contains(q) ||
           normalizeArabic(r.areaName).contains(q) ||
-          normalizeArabic(
-            EgyptDefaults.grades[r.gradeYear] ?? r.gradeYear,
-          ).contains(q) ||
+          normalizeArabic(EgyptDefaults.gradeSpoken(r.gradeYear)).contains(q) ||
           (digits.length >= 3 &&
               ('${r.phone ?? ''} ${r.parentPhone}').contains(digits)))
         r,
   ];
 }
 
-/// `yyyy/MM/dd HH:mm`, Western digits, in the tenant's [timezone] (default: Egypt),
-/// never the device's zone.
+/// `الثلاثاء 1 ديسمبر، 2:30 م` in the tenant's [timezone] (default: Egypt), never
+/// the device's zone.
 String submittedAtLabel(
   String iso, {
   String timezone = EgyptDefaults.timezone,
@@ -44,7 +44,8 @@ String submittedAtLabel(
   if (instant == null) return '';
   final t = tenantWallClock(timezone, instant);
   String two(int n) => n.toString().padLeft(2, '0');
-  return '${t.year}/${two(t.month)}/${two(t.day)} ${two(t.hour)}:${two(t.minute)}';
+  final day = dayLabelAr('${t.year}-${two(t.month)}-${two(t.day)}');
+  return '$day، ${timeLabelAr('${two(t.hour)}:${two(t.minute)}')}';
 }
 
 /// The public sign-ups waiting for the teacher: search, convert to a student
@@ -221,89 +222,78 @@ class _RegistrationsPageState extends State<RegistrationsPage> {
     );
   }
 
-  Widget _header(bool canEdit, List<PendingRegistrationRow> shown) {
-    final c = MdColors.of(context);
-    if (_selecting) {
-      final allShown =
-          shown.isNotEmpty && shown.every((r) => _selected.contains(r.id));
-      return Padding(
-        padding: const EdgeInsetsDirectional.symmetric(
-          horizontal: MdSpace.s4,
-          vertical: MdSpace.s2,
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                'تم اختيار ${_selected.length}',
-                style: MdType.bodyStrong.copyWith(color: c.text),
-              ),
-            ),
-            IconButton(
-              key: const Key('selectAll'),
-              tooltip: allShown ? 'إلغاء تحديد الكل' : 'تحديد الكل',
-              icon: Icon(allShown ? Icons.deselect : Icons.select_all),
-              onPressed: shown.isEmpty
-                  ? null
-                  : () => setState(() {
-                      final ids = shown.map((r) => r.id);
-                      allShown
-                          ? _selected.removeAll(ids)
-                          : _selected.addAll(ids);
-                    }),
-            ),
-            IconButton(
-              key: const Key('deleteSelected'),
-              tooltip: 'رفض المختار',
-              icon: Icon(Icons.delete_sweep_outlined, color: c.warn),
-              onPressed: _selected.isEmpty ? null : _rejectSelected,
-            ),
-            IconButton(
-              key: const Key('cancelSelect'),
-              tooltip: 'إلغاء',
-              icon: const Icon(Icons.close),
-              onPressed: _exitSelection,
-            ),
-          ],
-        ),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(
-        MdSpace.s4,
-        MdSpace.s4,
-        MdSpace.s2,
-        MdSpace.s2,
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: MdTextField(
-              key: const Key('search'),
-              label: 'بحث بالاسم أو الموبايل أو المنطقة',
-              onChanged: (v) => setState(() => _query = v),
-            ),
+  Widget _header(bool canEdit, List<PendingRegistrationRow> shown) => MdBand(
+    section: MdSection.people,
+    padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 8, 16),
+    child: _selecting ? _picking(shown) : _searching(canEdit),
+  );
+
+  Widget _picking(List<PendingRegistrationRow> shown) {
+    final allShown =
+        shown.isNotEmpty && shown.every((r) => _selected.contains(r.id));
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            'تم اختيار ${_selected.length}',
+            style: MdType.titleL.copyWith(color: MdSection.people.on),
           ),
-          if (canEdit)
-            IconButton(
-              key: const Key('selectMode'),
-              tooltip: 'اختيار أكتر من طلب',
-              icon: const Icon(Icons.checklist),
-              onPressed: () => setState(() => _selecting = true),
-            ),
-        ],
-      ),
+        ),
+        IconButton(
+          key: const Key('selectAll'),
+          tooltip: allShown ? 'إلغاء تحديد الكل' : 'تحديد الكل',
+          icon: Icon(allShown ? Icons.deselect : Icons.select_all),
+          onPressed: shown.isEmpty
+              ? null
+              : () => setState(() {
+                  final ids = shown.map((r) => r.id);
+                  allShown ? _selected.removeAll(ids) : _selected.addAll(ids);
+                }),
+        ),
+        IconButton(
+          key: const Key('deleteSelected'),
+          tooltip: 'رفض المختار',
+          icon: const Icon(Icons.delete_sweep_outlined),
+          onPressed: _selected.isEmpty ? null : _rejectSelected,
+        ),
+        IconButton(
+          key: const Key('cancelSelect'),
+          tooltip: 'إلغاء',
+          icon: const Icon(Icons.close),
+          onPressed: _exitSelection,
+        ),
+      ],
     );
   }
 
+  Widget _searching(bool canEdit) => Row(
+    crossAxisAlignment: CrossAxisAlignment.end,
+    children: [
+      Expanded(
+        child: MdSearchField(
+          key: const Key('search'),
+          hint: 'الاسم أو الموبايل أو المنطقة',
+          onChanged: (v) => setState(() => _query = v),
+        ),
+      ),
+      if (canEdit)
+        IconButton(
+          key: const Key('selectMode'),
+          tooltip: 'اختيار أكتر من طلب',
+          icon: const Icon(Icons.checklist),
+          onPressed: () => setState(() => _selecting = true),
+        ),
+    ],
+  );
+
   Widget _card(PendingRegistrationRow r, bool canEdit) {
     final c = MdColors.of(context);
-    final muted = MdType.caption.copyWith(color: c.textMuted);
-    final grade = EgyptDefaults.grades[r.gradeYear] ?? r.gradeYear;
+    final muted = MdType.bodyS.copyWith(color: c.textMuted);
+    final grade = EgyptDefaults.gradeSpoken(r.gradeYear);
     final picked = _selected.contains(r.id);
     return InkWell(
       key: Key('reg:${r.id}'),
-      borderRadius: BorderRadius.circular(MdRadius.lg),
+      borderRadius: BorderRadius.circular(MdRadius.paper),
       onTap: _selecting
           ? () => setState(
               () => picked ? _selected.remove(r.id) : _selected.add(r.id),
@@ -326,7 +316,7 @@ class _RegistrationsPageState extends State<RegistrationsPage> {
                 Expanded(
                   child: Text(
                     r.name,
-                    style: MdType.bodyStrong.copyWith(color: c.text),
+                    style: MdType.titleM.copyWith(color: c.text),
                   ),
                 ),
                 MdPill(label: grade, tone: MdPillTone.neutral),
@@ -351,12 +341,14 @@ class _RegistrationsPageState extends State<RegistrationsPage> {
                     key: Key('reject:${r.id}'),
                     label: 'رفض',
                     kind: MdButtonKind.ghost,
+                    dense: true,
                     onPressed: () => _reject(r),
                   ),
                   const SizedBox(width: MdSpace.s2),
                   MdButton(
                     key: Key('convert:${r.id}'),
                     label: 'إضافة كطالب',
+                    dense: true,
                     onPressed: () => widget.onConvert(r.id),
                   ),
                 ],

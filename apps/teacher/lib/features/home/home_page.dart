@@ -9,14 +9,14 @@ import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/permission_gate.dart';
 import '../../core/day_label.dart';
-import '../../core/egypt_defaults.dart';
+import '../../core/quick_tiles.dart';
+import '../../core/time_label.dart';
 import '../../data/repos/attendance_repository.dart';
 import '../../data/repos/billing_repository.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../../data/repos/profile_repository.dart';
 import '../../data/repos/registrations_repository.dart';
-import '../../l10n/gen/app_localizations.dart';
 import '../attendance/attendance_routes.dart';
 import '../auth/auth_cubit.dart';
 import '../exams/exam_routes.dart';
@@ -33,19 +33,10 @@ const kHomeUnpaidRoute = '/more/unpaid';
 const kHomeInvoicesRoute = '/accounts';
 const kHomeGroupsRoute = '/groups';
 
-/// `17:00` -> `5:00 م` (western digits).
-String timeLabelAr(String hhmm) {
-  final p = hhmm.split(':');
-  final h = int.tryParse(p.first);
-  if (h == null || p.length < 2) return hhmm;
-  final h12 = h % 12 == 0 ? 12 : h % 12;
-  return '$h12:${p[1]} ${h < 12 ? 'ص' : 'م'}';
-}
-
-/// The signed-in home: the month's collection as the key number (money only
-/// for a user who may see it), the next class, shortcuts, the things waiting
-/// for the teacher and today's other groups. Each tile opens its feature screen through [onOpen]. Every
-/// tile is gated by its view permission; a hidden figure is not built at all.
+/// The signed-in home, built like the website's first page: the next class as a band in its group's colour with the hour
+/// in figures, the day's classes as a strip of blocks, shortcuts, the month's collection on the money band (only for a
+/// user who may see it), and the things waiting for the teacher. Everything opens its feature screen through [onOpen] and
+/// is gated by its view permission; a hidden figure is not built at all.
 class HomePage extends StatefulWidget {
   const HomePage({
     super.key,
@@ -163,7 +154,6 @@ class _HomeBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = state;
     final c = MdColors.of(context);
-    final l10n = AppLocalizations.of(context);
     final seesAttendance = context.can('view_attendance');
     String groupRoute(GroupRow g) =>
         seesAttendance ? attendanceRouteFor(g.id) : kHomeGroupsRoute;
@@ -184,7 +174,7 @@ class _HomeBody extends StatelessWidget {
       if (s.showConflicts)
         _Tile(
           key: const Key('tile:conflicts'),
-          title: 'تعارضات الدفع',
+          title: 'دفعات للمراجعة',
           count: s.openConflicts,
           failed: s.loadFailed,
           icon: Icons.sync_problem_outlined,
@@ -213,109 +203,120 @@ class _HomeBody extends StatelessWidget {
         ),
     ];
     final next = s.groupsVisible ? s.next : null;
-    final others = [
-      for (final g in s.todayGroups)
-        if (g.id != next?.group.id) g,
-    ];
     return ListView(
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 20),
+      padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s6),
       children: [
-        if (s.loadFailed) ...[
-          Row(
-            key: const Key('homeLoadError'),
-            children: [
-              Expanded(
-                child: Text(
-                  'تعذّر تحميل بعض الأرقام.',
-                  style: MdType.body.copyWith(color: c.warn),
-                ),
-              ),
-              TextButton(
-                key: const Key('retryHome'),
-                onPressed: () => context.read<HomeCubit>().retry(),
-                child: const Text('إعادة المحاولة'),
-              ),
+        ..._billingStrip(s, onOpen),
+        if (next != null)
+          _NextSession(
+            key: Key('group:${next.group.id}'),
+            session: next,
+            canMark: context.can(kScanPermission),
+            onOpen: () => onOpen(groupRoute(next.group)),
+          )
+        else if (s.groupsVisible)
+          _NoClassLeft(hadSome: s.todayGroups.isNotEmpty),
+        if (s.groupsVisible && s.todayGroups.length > (next == null ? 0 : 1))
+          MdStrip(
+            items: [
+              for (final (g, time) in _dayInOrder(s))
+                _block(g, time, onTap: () => onOpen(groupRoute(g))),
             ],
           ),
-          const SizedBox(height: MdSpace.s2),
-        ],
-        ..._billingStrip(s, onOpen),
+        if (s.loadFailed)
+          Padding(
+            key: const Key('homeLoadError'),
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 8, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'تعذّر تحميل بعض الأرقام.',
+                    style: MdType.bodyStrong.copyWith(color: c.warn),
+                  ),
+                ),
+                TextButton(
+                  key: const Key('retryHome'),
+                  onPressed: () => context.read<HomeCubit>().retry(),
+                  child: const Text('إعادة المحاولة'),
+                ),
+              ],
+            ),
+          ),
+        _Shortcuts(onOpen: onOpen),
         if (s.showCollected)
-          _CollectedCard(
+          _Collected(
             key: const Key('hero:collected'),
             caption: 'تحصيل ${monthLabelAr(s.today!.substring(0, 7))}',
             collected: s.collectedThisMonth,
             month: s.month,
             onTap: () => onOpen(kHomeInvoicesRoute),
-          )
-        else if (s.groupsVisible)
-          MdStatCard(
-            key: const Key('hero:groups'),
-            caption: 'مجموعات النهارده',
-            value: '${s.todayGroups.length}',
           ),
-        if (next != null) ...[
-          const SizedBox(height: MdSpace.s3),
-          _NextSessionCard(
-            key: Key('group:${next.group.id}'),
-            session: next,
-            canMark: context.can(kScanPermission),
-            onOpen: () => onOpen(groupRoute(next.group)),
+        if (tiles.isNotEmpty)
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 18, 16, 0),
+            child: MdListGroup(children: tiles),
           ),
-        ],
-        _Shortcuts(onOpen: onOpen),
-        if (tiles.isNotEmpty) ...[
-          const SizedBox(height: MdSpace.s4),
-          MdListGroup(children: tiles),
-        ],
-        if (s.groupsVisible) ...[
-          const SizedBox(height: MdSpace.s5),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'مجموعات النهارده',
-                  style: MdType.bodyStrong.copyWith(color: c.text),
-                ),
-              ),
-              Text(
-                l10n.homeGroupsCount(s.todayGroups.length),
-                style: MdType.caption.copyWith(color: c.textMuted),
-              ),
-            ],
-          ),
-          const SizedBox(height: MdSpace.s2),
-          if (s.todayGroups.isEmpty)
-            const MdEmptyState(
-              key: Key('noGroupsToday'),
-              icon: Icons.event_available_outlined,
-              section: MdSection.attendance,
-              title: 'مفيش مجموعات النهارده',
-            )
-          else if (others.isEmpty)
-            Text(
-              'مفيش حصص تانية النهارده.',
-              style: MdType.bodyS.copyWith(color: c.textMuted),
-            )
-          else
-            MdListGroup(
-              children: [
-                for (final g in others)
-                  _GroupRow(
-                    key: Key('group:${g.id}'),
-                    group: g,
-                    day: weekdayKeyOf(s.today!),
-                    onTap: () => onOpen(groupRoute(g)),
-                  ),
-              ],
-            ),
-        ],
       ],
+    );
+  }
+
+  /// Today's groups by the hour they meet.
+  static List<(GroupRow, String?)> _dayInOrder(HomeState s) {
+    final day = weekdayKeyOf(s.today!);
+    final next = s.next;
+    return [
+      for (final g in s.todayGroups)
+        (
+          g,
+          g.id == next?.group.id
+              ? next!.time
+              : [
+                  for (final i in g.schedule)
+                    if (i.day == day) i.time,
+                ].firstOrNull,
+        ),
+    ]..sort((a, b) => (a.$2 ?? '').compareTo(b.$2 ?? ''));
+  }
+
+  /// One class of the day. The next one is underlined; it has its own band above.
+  MdStripItem _block(GroupRow g, String? time, {required VoidCallback onTap}) {
+    final hue = groupAccent(g.color, g.id);
+    final isNext = state.next?.group.id == g.id;
+    return MdStripItem(
+      key: Key(isNext ? 'strip:${g.id}' : 'group:${g.id}'),
+      top: time == null ? '—' : clockOf(time),
+      label: g.name,
+      color: hue.color,
+      on: hue.on,
+      current: isNext,
+      onTap: onTap,
     );
   }
 }
 
-/// The billing banner and the onboarding checklist, each followed by a gap. Pay buttons
+/// The band when no class is on or left: a free day in the brand's green, or a day that is done in ink, as at the end of
+/// the website's day.
+class _NoClassLeft extends StatelessWidget {
+  const _NoClassLeft({required this.hadSome});
+
+  final bool hadSome;
+
+  @override
+  Widget build(BuildContext context) => MdBand(
+    key: const Key('noClassLeft'),
+    section: hadSome ? MdSection.info : MdSection.home,
+    padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 22),
+    child: Builder(
+      builder: (context) => Text(
+        hadSome ? 'حصص النهارده خلصت' : 'مفيش حصص النهارده',
+        style: MdType.displayL.copyWith(color: MdColors.of(context).text),
+      ),
+    ),
+  );
+}
+
+/// The billing banner, a strip under the header, and the onboarding checklist on the header's green. Pay buttons
 /// are the owner's only (the server refuses everyone else); a trial banner is the
 /// owner's too (it is an invitation to subscribe).
 List<Widget> _billingStrip(HomeState s, void Function(String route) onOpen) {
@@ -332,18 +333,21 @@ List<Widget> _billingStrip(HomeState s, void Function(String route) onOpen) {
   };
   final o = s.onboarding;
   return [
-    if (banner != null) ...[banner, const SizedBox(height: MdSpace.s3)],
-    if (o != null && !o.complete && o.items.isNotEmpty) ...[
-      OnboardingChecklistCard(onboarding: o),
-      const SizedBox(height: MdSpace.s3),
-    ],
+    ?banner,
+    if (o != null && !o.complete && o.items.isNotEmpty)
+      MdBand(
+        child: OnboardingChecklistCard(
+          onboarding: o,
+          onOpen: (key) => onOpen(milestoneRoute(key)),
+        ),
+      ),
   ];
 }
 
 /// The month's collection: the total, how much of the month it is, and what is
 /// still out. When a payment lands the total rolls up and says by how much.
-class _CollectedCard extends StatefulWidget {
-  const _CollectedCard({
+class _Collected extends StatefulWidget {
+  const _Collected({
     super.key,
     required this.caption,
     required this.collected,
@@ -357,10 +361,10 @@ class _CollectedCard extends StatefulWidget {
   final VoidCallback onTap;
 
   @override
-  State<_CollectedCard> createState() => _CollectedCardState();
+  State<_Collected> createState() => _CollectedState();
 }
 
-class _CollectedCardState extends State<_CollectedCard>
+class _CollectedState extends State<_Collected>
     with SingleTickerProviderStateMixin {
   late final AnimationController _plus;
   Money? _gain;
@@ -376,7 +380,7 @@ class _CollectedCardState extends State<_CollectedCard>
   }
 
   @override
-  void didUpdateWidget(_CollectedCard old) {
+  void didUpdateWidget(_Collected old) {
     super.didUpdateWidget(old);
     final was = old.collected, now = widget.collected;
     if (was == null || now == null || old.caption != widget.caption) return;
@@ -394,58 +398,57 @@ class _CollectedCardState extends State<_CollectedCard>
   @override
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
+    final on = MdSection.money.on;
     final m = widget.month;
     final left = m == null ? 0 : m.partialLeft.piastres + m.unpaidLeft.piastres;
     final total = (m?.collected.piastres ?? 0) + left;
     final percent = total == 0 ? null : 100 * m!.collected.piastres ~/ total;
-    return MdCard(
-      padding: EdgeInsetsDirectional.zero,
+    return MdBand(
+      section: MdSection.money,
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 13, 16, 20),
       onTap: widget.onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(16, 13, 16, 14),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.caption,
+                  style: MdType.bodyStrong.copyWith(color: on),
+                ),
+              ),
+              if (percent != null)
+                Text('$percent%', style: MdType.titleL.copyWith(color: on)),
+            ],
+          ),
+          Row(
+            children: [
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: MdRollingText(
+                    widget.collected == null ? '—' : egp(widget.collected!),
+                    smallUnit: true,
+                    style: MdType.hero.copyWith(color: on),
+                  ),
+                ),
+              ),
+              if (_gain != null) ...[
+                const SizedBox(width: MdSpace.s2),
+                _GainChip(gain: _gain!, animation: _plus),
+              ],
+            ],
+          ),
+          const SizedBox(height: 10),
+          MdCard(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        widget.caption,
-                        style: MdType.bodyS.copyWith(
-                          color: c.textMuted,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                    if (percent != null)
-                      MdPill(label: '$percent%', tone: MdPillTone.soft),
-                  ],
-                ),
-                Row(
-                  children: [
-                    Flexible(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: AlignmentDirectional.centerStart,
-                        child: MdRollingText(
-                          widget.collected == null
-                              ? '—'
-                              : egp(widget.collected!),
-                          style: MdType.displayL.copyWith(color: c.text),
-                        ),
-                      ),
-                    ),
-                    if (_gain != null) ...[
-                      const SizedBox(width: MdSpace.s2),
-                      _GainChip(gain: _gain!, animation: _plus),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 8),
                 MdStackedBar(
+                  height: 16,
                   semanticsLabel: percent == null
                       ? null
                       : 'المحصَّل $percent% من الشهر',
@@ -455,31 +458,29 @@ class _CollectedCardState extends State<_CollectedCard>
                     (value: m?.unpaidLeft.piastres ?? 0, color: c.warnFill),
                   ],
                 ),
+                if (m != null && left > 0) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      _Left(
+                        label: 'مسدد جزئيًا',
+                        count: m.partialCount,
+                        left: m.partialLeft,
+                        dot: c.cautionFill,
+                      ),
+                      const SizedBox(width: 12),
+                      _Left(
+                        label: 'غير مسدد',
+                        count: m.unpaidCount,
+                        left: m.unpaidLeft,
+                        dot: c.warnFill,
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
-          if (m != null && left > 0) ...[
-            Divider(color: c.hairline, height: 1),
-            IntrinsicHeight(
-              child: Row(
-                children: [
-                  _Left(
-                    label: 'مسدد جزئيًا',
-                    count: m.partialCount,
-                    left: m.partialLeft,
-                    dot: c.cautionFill,
-                  ),
-                  VerticalDivider(color: c.hairline, width: 1),
-                  _Left(
-                    label: 'غير مسدد',
-                    count: m.unpaidCount,
-                    left: m.unpaidLeft,
-                    dot: c.warnFill,
-                  ),
-                ],
-              ),
-            ),
-          ],
         ],
       ),
     );
@@ -513,20 +514,20 @@ class _GainChip extends StatelessWidget {
       },
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: c.primary,
-          borderRadius: BorderRadius.circular(MdRadius.sm),
+          color: c.paper.primary,
+          borderRadius: BorderRadius.circular(MdRadius.md),
         ),
         child: Padding(
           padding: const EdgeInsetsDirectional.symmetric(
-            horizontal: 9,
-            vertical: 2,
+            horizontal: 11,
+            vertical: 4,
           ),
           child: Text(
             '+${gain.display()}',
             textDirection: TextDirection.ltr,
-            style: MdType.bodyS.copyWith(
-              color: c.onPrimary,
-              fontWeight: FontWeight.w700,
+            style: MdType.bodyStrong.copyWith(
+              color: c.paper.onPrimary,
+              fontWeight: FontWeight.w800,
             ),
           ),
         ),
@@ -552,41 +553,35 @@ class _Left extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
     return Expanded(
-      child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(14, 9, 8, 11),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 9,
-                  height: 9,
-                  decoration: BoxDecoration(
-                    color: dot,
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                ),
-                const SizedBox(width: 7),
-                Flexible(
-                  child: Text(
-                    '$label ($count)',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: MdType.caption.copyWith(color: c.textMuted),
-                  ),
-                ),
-              ],
-            ),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                'باقي ${egp(left)}',
-                style: MdType.bodyStrong.copyWith(color: c.text),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 11,
+                height: 11,
+                decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
               ),
+              const SizedBox(width: 7),
+              Flexible(
+                child: Text(
+                  '$label ($count)',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: MdType.caption.copyWith(color: c.textMuted),
+                ),
+              ),
+            ],
+          ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              'باقي ${egp(left)}',
+              style: MdType.titleM.copyWith(color: c.text),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -609,10 +604,10 @@ String startsInLabel(int minutes) {
   };
 }
 
-/// The next class, solid in its group's colour. It opens into the attendance
-/// page of that group.
-class _NextSessionCard extends StatelessWidget {
-  const _NextSessionCard({
+/// The next class: a band in its group's colour with the hour in figures. It opens into the attendance page of that
+/// group.
+class _NextSession extends StatelessWidget {
+  const _NextSession({
     super.key,
     required this.session,
     required this.canMark,
@@ -628,97 +623,68 @@ class _NextSessionCard extends StatelessWidget {
     final g = session.group;
     final hue = groupAccent(g.color, g.id);
     void open() => mdGrowInto(context, color: hue.color, open: onOpen);
-    final facts = [
-      (Icons.schedule_rounded, timeLabelAr(session.time)),
-      if ((session.location ?? '').isNotEmpty)
-        (Icons.place_outlined, session.location!)
-      else if (g.isOnline)
-        (Icons.videocam_outlined, 'أونلاين'),
-    ];
-    return MdCard(
-      fill: hue.color,
-      onFill: hue.on,
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 13, 16, 16),
-      onTap: open,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  session.startsIn > 0 ? 'الحصة الجاية' : 'الحصة الحالية',
-                  style: MdType.bodyS.copyWith(color: hue.on),
+    final place = (session.location ?? '').isNotEmpty
+        ? session.location
+        : g.isOnline
+        ? 'أونلاين'
+        : null;
+    return MdUnroll(
+      child: MdBand(
+        color: hue.color,
+        on: hue.on,
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 13, 16, 18),
+        onTap: open,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    session.startsIn > 0 ? 'الحصة الجاية' : 'الحصة الحالية',
+                    style: MdType.titleM.copyWith(color: hue.on),
+                  ),
                 ),
+                MdPill(
+                  label: startsInLabel(session.startsIn),
+                  tone: MdPillTone.soft,
+                ),
+              ],
+            ),
+            MdClock(clockOf(session.time), part: dayPartAr(session.time)),
+            const SizedBox(height: 4),
+            Text(
+              g.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: MdType.headline.copyWith(color: hue.on),
+            ),
+            if (place != null)
+              Text(
+                place,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: MdType.bodyL.copyWith(color: hue.on),
               ),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: MdPalette.ink.withValues(alpha: 0.24),
-                  borderRadius: BorderRadius.circular(MdRadius.sm),
-                ),
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
+            if (canMark) ...[
+              const SizedBox(height: 14),
+              ExcludeSemantics(
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 54),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: hue.on,
+                    borderRadius: BorderRadius.circular(MdRadius.lg),
                   ),
                   child: Text(
-                    startsInLabel(session.startsIn),
-                    style: MdType.label.copyWith(
-                      color: hue.on,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    session.taken == true ? 'تعديل الحضور' : 'تسجيل الحضور',
+                    style: MdType.titleM.copyWith(color: hue.color),
                   ),
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 2),
-          Text(
-            g.name,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: MdType.titleL.copyWith(color: hue.on),
-          ),
-          const SizedBox(height: 3),
-          Wrap(
-            spacing: 14,
-            children: [
-              for (final (icon, text) in facts)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(icon, size: 16, color: hue.on),
-                    const SizedBox(width: 5),
-                    Flexible(
-                      child: Text(
-                        text,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: MdType.bodyS.copyWith(color: hue.on),
-                      ),
-                    ),
-                  ],
-                ),
-            ],
-          ),
-          if (canMark) ...[
-            const SizedBox(height: 13),
-            ExcludeSemantics(
-              child: Container(
-                height: 46,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: hue.on,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  session.taken == true ? 'تعديل الحضور' : 'تسجيل الحضور',
-                  style: MdType.bodyStrong.copyWith(color: hue.color),
-                ),
-              ),
-            ),
           ],
-        ],
+        ),
       ),
     );
   }
@@ -732,8 +698,8 @@ class _Shortcuts extends StatelessWidget {
   final void Function(String route) onOpen;
 
   @override
-  Widget build(BuildContext context) {
-    final items = [
+  Widget build(BuildContext context) => QuickTiles([
+    for (final (label, icon, section, route) in [
       if (context.can(kScanPermission))
         (
           'مسح كارت',
@@ -752,44 +718,15 @@ class _Shortcuts extends StatelessWidget {
         ('امتحان', Icons.quiz_outlined, MdSection.exam, '/more/exams'),
       if (context.can(kWhatsAppPermission))
         ('رسالة', Icons.chat_outlined, MdSection.message, kWhatsAppRoute),
-    ];
-    if (items.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(top: MdSpace.s4),
-      child: Row(
-        children: [
-          for (final (label, icon, section, route) in items)
-            Expanded(
-              child: Semantics(
-                button: true,
-                child: InkWell(
-                  key: Key('quick:$route'),
-                  borderRadius: BorderRadius.circular(MdRadius.lg),
-                  onTap: () => onOpen(route),
-                  child: Padding(
-                    padding: const EdgeInsetsDirectional.symmetric(vertical: 2),
-                    child: Column(
-                      children: [
-                        MdIconTile(icon, section: section, size: 52),
-                        const SizedBox(height: 6),
-                        Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: MdType.caption.copyWith(
-                            color: MdColors.of(context).text,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
+    ])
+      (
+        key: Key('quick:$route'),
+        label: label,
+        icon: icon,
+        section: section,
+        onTap: () => onOpen(route),
       ),
-    );
-  }
+  ]);
 }
 
 class _Tile extends StatelessWidget {
@@ -816,53 +753,13 @@ class _Tile extends StatelessWidget {
   Widget build(BuildContext context) => MdListRow(
     title: title,
     subtitle: subtitle,
-    leading: MdIconTile(icon, section: section, size: 40),
+    leading: MdIconTile(icon, section: section, size: 46),
     trailing: MdPill(
       label: count == null ? (failed ? '—' : '…') : '$count',
       tone: (count ?? 0) == 0 ? MdPillTone.neutral : MdPillTone.warn,
     ),
     onTap: onTap,
   );
-}
-
-class _GroupRow extends StatelessWidget {
-  const _GroupRow({
-    super.key,
-    required this.group,
-    required this.day,
-    required this.onTap,
-  });
-
-  final GroupRow group;
-  final String day;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final items = [
-      for (final i in group.schedule)
-        if (i.day == day) i,
-    ];
-    final place = items.isEmpty ? '' : items.first.location ?? '';
-    final parts = [
-      if (place.isNotEmpty) place,
-      if (group.isOnline) 'أونلاين',
-      EgyptDefaults.grades[group.gradeYear] ?? group.gradeYear,
-    ];
-    final hue = groupAccent(group.color, group.id);
-    return MdListRow(
-      title: group.name,
-      subtitle: parts.join('، '),
-      leading: MdColorTile(
-        items.isEmpty ? '—' : timeLabelAr(items.first.time),
-        color: hue.color,
-        on: hue.on,
-        width: 62,
-        height: 42,
-      ),
-      onTap: onTap,
-    );
-  }
 }
 
 /// The app bar's title on the home tab: who is signed in and what day it is.
@@ -879,7 +776,12 @@ class HomeTitle extends StatelessWidget {
     final c = MdColors.of(context);
     return Row(
       children: [
-        MdAvatar(name: name, size: 42),
+        MdAvatar(
+          name: name,
+          size: 46,
+          solid: true,
+          color: MdSection.home.color,
+        ),
         const SizedBox(width: MdSpace.s3),
         Expanded(
           child: Column(
@@ -889,11 +791,11 @@ class HomeTitle extends StatelessWidget {
                 name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: MdType.titleM.copyWith(color: c.text),
+                style: MdType.titleL.copyWith(color: c.text, height: 1.3),
               ),
               Text(
                 dayLabelAr(today),
-                style: MdType.caption.copyWith(color: c.textMuted),
+                style: MdType.bodyS.copyWith(color: c.textMuted),
               ),
             ],
           ),

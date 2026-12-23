@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 
 import '../../app/permission_gate.dart';
+import '../../core/day_label.dart';
 import '../../core/egypt_defaults.dart';
 import '../../core/tenant_clock.dart';
 import '../auth/auth_cubit.dart';
@@ -72,10 +73,10 @@ String resourceNameAr(String? resource) => switch (resource) {
   _ => 'الباقة',
 };
 
-/// `d/M/yyyy` of [d] on the Egyptian calendar (Western digits), never the device's zone.
+/// `30 نوفمبر 2026`: [d] on the Egyptian calendar, never the device's zone.
 String dateLabel(DateTime d, {String zone = EgyptDefaults.timezone}) {
   final l = tenantWallClock(zone, d);
-  return '${l.day}/${l.month}/${l.year}';
+  return '${l.day} ${kMonthsAr[l.month - 1]} ${l.year}';
 }
 
 /// Calendar days from today to [end] on the tenant's calendar (never negative).

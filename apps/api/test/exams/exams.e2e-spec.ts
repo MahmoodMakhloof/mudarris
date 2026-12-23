@@ -66,7 +66,7 @@ describe('exams', () => {
         id: p.id, groupId: g, kind: 'online', title: 'Algebra quiz', subject: 'Math', term: 'term1', examDate: '2026-12-10', durationMinutes: 45,
         shuffleQuestions: false, shuffleOptions: false, allowBack: true, questionsPerStudent: null, essaysPerStudent: null,
         participantStudentIds: [], smartStudents: [], bonusStudentIds: [], showWrongAnswersStudentIds: [], essayGraders: [],
-        status: 'draft', questionsHash: null, essaysHash: null, questionCount: 0, essayCount: 0, bonusCount: 0, marksPool: '0.00',
+        status: 'draft', questionsHash: null, essaysHash: null, questionCount: 0, essayCount: 0, bonusCount: 0, marksPool: '0.00', paperTotal: null,
         createdAt: expect.any(String), updatedAt: expect.any(String),
       });
       expect((await tdb.owner.query("select action from audit_log where entity_id = $1", [p.id])).rows).toEqual([{ action: 'exam.created' }]);

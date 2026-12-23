@@ -10,7 +10,7 @@ import 'staff_errors.dart';
 import 'staff_presets.dart';
 import 'staff_routes.dart';
 
-/// المزيد > الموظفون: the staff list with add, edit and disable/enable. Online only;
+/// المزيد > المساعدين: the staff list with add, edit and disable/enable. Online only;
 /// needs `manage_employees` (nothing is fetched without it).
 class StaffListPage extends StatelessWidget {
   const StaffListPage({
@@ -179,40 +179,39 @@ class _ListBodyState extends State<_ListBody> {
             child: Text(_error!, style: MdType.bodyS.copyWith(color: c.warn)),
           ),
         const SizedBox(height: MdSpace.s3),
-        for (final m in _members)
-          Padding(
-            padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
-            child: MdListRow(
-              title: m.displayName,
-              subtitle: m.email,
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (m.status == 'disabled')
-                    const MdPill(label: 'موقوف', tone: MdPillTone.warn),
-                  MdPill(label: roleLabelAr(m.role)),
-                  if (!_locked(m)) ...[
-                    IconButton(
-                      key: Key('edit:${m.id}'),
-                      tooltip: 'تعديل',
-                      icon: const Icon(Icons.edit_outlined),
-                      onPressed: () => _open(() => widget.onEdit(m.id)),
-                    ),
-                    IconButton(
-                      key: Key('toggle:${m.id}'),
-                      tooltip: m.status == 'disabled' ? 'تفعيل' : 'إيقاف',
-                      icon: Icon(
-                        m.status == 'disabled'
-                            ? Icons.check_circle_outline
-                            : Icons.block,
+        MdListGroup(
+          children: [
+            for (final m in _members)
+              MdListRow(
+                key: _locked(m) ? null : Key('edit:${m.id}'),
+                onTap: _locked(m)
+                    ? null
+                    : () => _open(() => widget.onEdit(m.id)),
+                leading: MdAvatar(name: m.displayName, size: 44),
+                title: m.displayName,
+                subtitle: m.email,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (m.status == 'disabled')
+                      const MdPill(label: 'موقوف', tone: MdPillTone.warn),
+                    MdPill(label: roleLabelAr(m.role)),
+                    if (!_locked(m))
+                      IconButton(
+                        key: Key('toggle:${m.id}'),
+                        tooltip: m.status == 'disabled' ? 'تفعيل' : 'إيقاف',
+                        icon: Icon(
+                          m.status == 'disabled'
+                              ? Icons.check_circle_outline
+                              : Icons.block,
+                        ),
+                        onPressed: () => _toggle(m),
                       ),
-                      onPressed: () => _toggle(m),
-                    ),
                   ],
-                ],
+                ),
               ),
-            ),
-          ),
+          ],
+        ),
       ],
     );
   }

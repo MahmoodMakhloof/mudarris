@@ -14,11 +14,10 @@ Future<void> _loadFonts() async {
   // Consumer apps see this package's fonts as packages/mudarris_design/<Family>
   // (final review C1), and MdType names them that way, so register them so.
   final families = <String, List<String>>{
-    'packages/mudarris_design/IBMPlexSansArabic': [
-      'fonts/IBMPlexSansArabic-Regular.ttf',
-      'fonts/IBMPlexSansArabic-Medium.ttf',
-      'fonts/IBMPlexSansArabic-SemiBold.ttf',
-      'fonts/IBMPlexSansArabic-Bold.ttf',
+    'packages/mudarris_design/Zain': [
+      'fonts/Zain-Regular.ttf',
+      'fonts/Zain-Bold.ttf',
+      'fonts/Zain-ExtraBold.ttf',
     ],
     'MaterialIcons': ['fonts/MaterialIcons-Regular.otf'],
   };
@@ -114,7 +113,7 @@ class ComponentSheet extends StatelessWidget {
                   heading('الكروت'),
                   Row(
                     children: [
-                      Expanded(
+                      const Expanded(
                         child: MdCard(
                           child: _CardBody(
                             caption: 'الحضور',
@@ -123,11 +122,11 @@ class ComponentSheet extends StatelessWidget {
                           ),
                         ),
                       ),
-                      SizedBox(width: 8),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: MdCard(
                           fill: MdAccent.blue.color,
-                          child: _CardBody(
+                          child: const _CardBody(
                             caption: 'الواجب',
                             value: '6 / 7',
                             note: 'واجب واحد ناقص',

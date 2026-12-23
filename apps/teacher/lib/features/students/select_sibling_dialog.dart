@@ -42,9 +42,9 @@ class _SelectSiblingDialogState extends State<SelectSiblingDialog> {
                 style: MdType.titleM.copyWith(color: c.text),
               ),
               const SizedBox(height: MdSpace.s3),
-              MdTextField(
+              MdSearchField(
                 key: const Key('siblingSearch'),
-                label: 'ابحث بالاسم',
+                hint: 'الاسم أو الموبايل',
                 onChanged: (v) => setState(() => _query = v),
               ),
               const SizedBox(height: MdSpace.s2),

@@ -112,131 +112,186 @@ class _ReportBodyState extends State<_ReportBody> {
     final month = _month;
     if (month == null) return const Center(child: CircularProgressIndicator());
     final c = MdColors.of(context);
+    final on = MdSection.money.on;
     final r = _report;
+    Widget sum(String key, Money value, {TextStyle? style}) => MdRollingText(
+      egp(value),
+      key: Key(key),
+      smallUnit: true,
+      style: style ?? MdType.headline.copyWith(color: c.text),
+    );
     return ListView(
-      padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+      padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s6),
       children: [
-        Row(
-          children: [
-            IconButton(
-              key: const Key('reportPrev'),
-              tooltip: 'الشهر السابق',
-              onPressed: () => _shift(-1),
-              icon: const Icon(Icons.chevron_left_rounded),
-            ),
-            Expanded(
-              child: Text(
-                monthLabelAr(month),
-                key: const Key('reportMonth'),
-                textAlign: TextAlign.center,
-                style: MdType.titleL.copyWith(color: c.text),
-              ),
-            ),
-            IconButton(
-              key: const Key('reportNext'),
-              tooltip: 'الشهر التالي',
-              onPressed: () => _shift(1),
-              icon: const Icon(Icons.chevron_right_rounded),
-            ),
-          ],
-        ),
-        const SizedBox(height: MdSpace.s4),
-        if (_loading)
-          const Center(child: CircularProgressIndicator())
-        else if (_error != null)
-          Column(
-            children: [
-              MdEmptyState(
-                key: Key(_offline ? 'reportOffline' : 'reportError'),
-                title: _offline
-                    ? 'مفيش اتصال بالإنترنت'
-                    : 'تعذّر تحميل التقرير',
-                body: _error,
-              ),
-              const SizedBox(height: MdSpace.s3),
-              MdButton(
-                key: const Key('reportRetry'),
-                label: 'إعادة المحاولة',
-                kind: MdButtonKind.secondary,
-                onPressed: _load,
-              ),
-            ],
-          )
-        else if (r != null) ...[
-          Row(
-            children: [
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.only(end: MdSpace.s2),
-                  child: MdStatCard(
-                    key: const Key('reportExpected'),
-                    caption: 'المطلوب',
-                    value: egp(r.expected),
+        MdBand(
+          section: MdSection.money,
+          overlap: r == null
+              ? null
+              : MdCard(
+                  raised: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      MdStackedBar(
+                        height: 16,
+                        segments: [
+                          (value: r.collected.piastres, color: c.ok),
+                          (
+                            value:
+                                r.outstanding.piastres -
+                                r.overdueOutstanding.piastres,
+                            color: c.cautionFill,
+                          ),
+                          (
+                            value: r.overdueOutstanding.piastres,
+                            color: c.warnFill,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      _line(
+                        'المطلوب',
+                        c.idle,
+                        sum('reportExpected', r.expected),
+                      ),
+                      _line(
+                        'المتبقي',
+                        c.cautionFill,
+                        sum('reportOutstanding', r.outstanding),
+                      ),
+                      _line(
+                        'متأخر',
+                        c.warnFill,
+                        sum('reportOverdue', r.overdueOutstanding),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-              Expanded(
-                child: MdStatCard(
-                  key: const Key('reportCollected'),
-                  caption: 'المحصّل',
-                  value: egp(r.collected),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: MdSpace.s2),
-          Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.only(end: MdSpace.s2),
-                  child: MdStatCard(
-                    key: const Key('reportOutstanding'),
-                    caption: 'المتبقي',
-                    value: egp(r.outstanding),
+              Row(
+                children: [
+                  MdHeaderButton(
+                    key: const Key('reportPrev'),
+                    tooltip: 'الشهر السابق',
+                    icon: Icons.chevron_left_rounded,
+                    onTap: () => _shift(-1),
+                  ),
+                  Expanded(
+                    child: Text(
+                      monthLabelAr(month),
+                      key: const Key('reportMonth'),
+                      textAlign: TextAlign.center,
+                      style: MdType.titleL.copyWith(color: on),
+                    ),
+                  ),
+                  MdHeaderButton(
+                    key: const Key('reportNext'),
+                    tooltip: 'الشهر التالي',
+                    icon: Icons.chevron_right_rounded,
+                    onTap: () => _shift(1),
+                  ),
+                ],
+              ),
+              if (r != null) ...[
+                const SizedBox(height: MdSpace.s2),
+                Text('المحصّل', style: MdType.bodyStrong.copyWith(color: on)),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: sum(
+                    'reportCollected',
+                    r.collected,
+                    style: MdType.hero.copyWith(color: on),
                   ),
                 ),
-              ),
-              Expanded(
-                child: MdStatCard(
-                  key: const Key('reportOverdue'),
-                  caption: 'متأخر',
-                  value: egp(r.overdueOutstanding),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: MdSpace.s2),
-          MdStatCard(
-            key: const Key('reportCredit'),
-            caption: 'أرصدة الطلاب (كل الشهور)',
-            value: egp(r.creditTotal),
-          ),
-          const SizedBox(height: MdSpace.s4),
-          MdCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _count('فواتير الشهر', r.counts.invoices, 'cInvoices'),
-                _count('مسددة', r.counts.paid, 'cPaid'),
-                _count('مسددة جزئيًا', r.counts.partial, 'cPartial'),
-                _count('غير مسددة', r.counts.pending, 'cPending'),
-                _count('متأخرة', r.counts.overdue, 'cOverdue'),
-                _count('ملغاة', r.counts.cancelled, 'cCancelled'),
               ],
-            ),
+            ],
           ),
-        ],
+        ),
+        Padding(
+          padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_loading)
+                const Center(child: CircularProgressIndicator())
+              else if (_error != null) ...[
+                MdEmptyState(
+                  key: Key(_offline ? 'reportOffline' : 'reportError'),
+                  title: _offline
+                      ? 'مفيش اتصال بالإنترنت'
+                      : 'تعذّر تحميل التقرير',
+                  body: _error,
+                ),
+                const SizedBox(height: MdSpace.s3),
+                Center(
+                  child: MdButton(
+                    key: const Key('reportRetry'),
+                    label: 'إعادة المحاولة',
+                    onPressed: _load,
+                  ),
+                ),
+              ] else if (r != null) ...[
+                MdCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _count('فواتير الشهر', r.counts.invoices, 'cInvoices'),
+                      _count('مسددة', r.counts.paid, 'cPaid'),
+                      _count('مسددة جزئيًا', r.counts.partial, 'cPartial'),
+                      _count('غير مسددة', r.counts.pending, 'cPending'),
+                      _count('متأخرة', r.counts.overdue, 'cOverdue'),
+                      _count('ملغاة', r.counts.cancelled, 'cCancelled'),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: MdSpace.s3),
+                MdCard(
+                  child: _line(
+                    'أرصدة الطلاب (كل الشهور)',
+                    c.ok,
+                    sum('reportCredit', r.creditTotal),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
       ],
     );
   }
+
+  Widget _line(String label, Color dot, Widget value) => Padding(
+    padding: const EdgeInsetsDirectional.symmetric(vertical: 3),
+    child: Row(
+      children: [
+        Container(
+          width: 12,
+          height: 12,
+          decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 9),
+        Expanded(child: Text(label, style: MdType.bodyStrong)),
+        const SizedBox(width: 8),
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerEnd,
+            child: value,
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _count(String label, int n, String key) => Padding(
     padding: const EdgeInsetsDirectional.symmetric(vertical: MdSpace.s1),
     child: Row(
       children: [
-        Expanded(child: Text(label)),
-        Text('$n', key: Key(key)),
+        Expanded(child: Text(label, style: MdType.body)),
+        Text('$n', key: Key(key), style: MdType.titleM),
       ],
     ),
   );

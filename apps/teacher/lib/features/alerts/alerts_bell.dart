@@ -87,7 +87,7 @@ class _AlertsBellState extends State<AlertsBell> {
           child: Stack(
             clipBehavior: Clip.none,
             children: [
-              Icon(Icons.notifications_outlined, size: 24, color: c.textMuted),
+              Icon(Icons.notifications_outlined, size: 26, color: c.textMuted),
               if (_unseen > 0)
                 PositionedDirectional(
                   top: -4,
@@ -95,7 +95,7 @@ class _AlertsBellState extends State<AlertsBell> {
                   child: DecoratedBox(
                     key: const Key('alertsBadge'),
                     decoration: BoxDecoration(
-                      color: c.warn,
+                      color: c.warnFill,
                       borderRadius: BorderRadius.circular(MdRadius.pill),
                     ),
                     child: Padding(
@@ -105,7 +105,7 @@ class _AlertsBellState extends State<AlertsBell> {
                       ),
                       child: Text(
                         _unseen > 99 ? '99+' : '$_unseen',
-                        style: MdType.label.copyWith(color: c.surface),
+                        style: MdType.label.copyWith(color: c.onWarnFill),
                       ),
                     ),
                   ),

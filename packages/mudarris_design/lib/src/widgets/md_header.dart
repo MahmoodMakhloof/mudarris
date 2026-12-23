@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../md_colors.dart';
-import '../motion.dart';
 import '../tokens.g.dart';
+import 'md_band.dart';
 
-/// The top of a page that belongs to one group: solid in its colour, with the
-/// way back, a title and actions. [below] sits under them in the same colour,
-/// and [overlap] is a card that hangs off the bottom edge.
+/// The band at the top of a page that belongs to one group or teacher, inside the page's body: solid in its colour, with
+/// the way back, the title at headline size and actions. [below] goes on in the same colour, and [overlap] is a card that
+/// hangs off the lower edge. A page with nothing under its title uses `MdAppBar`.
 class MdHeader extends StatelessWidget {
   const MdHeader({
     super.key,
@@ -28,111 +28,73 @@ class MdHeader extends StatelessWidget {
   final Widget? below;
   final Widget? overlap;
 
-  static const _hang = 26.0;
-
   @override
   Widget build(BuildContext context) {
     final canPop = ModalRoute.canPopOf(context) ?? false;
-    final outer = Theme.of(context);
-    final c = MdColors.of(context);
-    final time = mdDuration(context, const Duration(milliseconds: 450));
+    final light = color.computeLuminance() > 0.4;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light.copyWith(
-        statusBarColor: Colors.transparent,
-      ),
-      child: Stack(
-        children: [
-          Positioned.fill(
-            bottom: overlap == null ? 0 : _hang,
-            child: AnimatedContainer(duration: time, color: color),
-          ),
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SafeArea(
-                bottom: false,
-                child: Theme(
-                  data: outer.copyWith(
-                    extensions: <ThemeExtension<dynamic>>[c.onSolid(color, on)],
-                    iconTheme: IconThemeData(color: on),
-                  ),
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: Padding(
-                      padding: const EdgeInsetsDirectional.fromSTEB(
-                        16,
-                        10,
-                        16,
-                        14,
+      value: (light ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light)
+          .copyWith(statusBarColor: Colors.transparent),
+      child: MdBand(
+        color: color,
+        on: on,
+        overlap: overlap,
+        child: SafeArea(
+          bottom: false,
+          left: false,
+          right: false,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    if (canPop) ...[
+                      MdHeaderButton(
+                        icon: Icons.arrow_back_ios_new_rounded,
+                        tooltip: 'رجوع',
+                        onTap: () => Navigator.maybePop(context),
                       ),
+                      const SizedBox(width: 14),
+                    ],
+                    Expanded(
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            children: [
-                              if (canPop) ...[
-                                MdHeaderButton(
-                                  icon: Icons.arrow_back_ios_new_rounded,
-                                  tooltip: 'رجوع',
-                                  onTap: () => Navigator.maybePop(context),
-                                ),
-                                const SizedBox(width: 12),
-                              ],
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: MdType.titleM.copyWith(color: on),
-                                    ),
-                                    if (subtitle != null)
-                                      Text(
-                                        subtitle!,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: MdType.caption.copyWith(
-                                          color: on,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              for (final a in actions) ...[
-                                const SizedBox(width: 8),
-                                a,
-                              ],
-                            ],
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: MdType.titleL.copyWith(
+                              color: on,
+                              height: 1.3,
+                            ),
                           ),
-                          if (below != null) ...[
-                            const SizedBox(height: 12),
-                            below!,
-                          ],
+                          if (subtitle != null)
+                            Text(
+                              subtitle!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: MdType.bodyS.copyWith(color: on),
+                            ),
                         ],
                       ),
                     ),
-                  ),
+                    for (final a in actions) ...[const SizedBox(width: 8), a],
+                  ],
                 ),
-              ),
-              if (overlap != null)
-                Padding(
-                  padding: const EdgeInsetsDirectional.symmetric(
-                    horizontal: 16,
-                  ),
-                  child: overlap,
-                ),
-            ],
+                if (below != null) ...[const SizedBox(height: 14), below!],
+              ],
+            ),
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-/// A 44 px button on a coloured header.
+/// A 44 px button on a coloured band.
 class MdHeaderButton extends StatelessWidget {
   const MdHeaderButton({
     super.key,
@@ -145,24 +107,29 @@ class MdHeaderButton extends StatelessWidget {
   final String tooltip;
   final VoidCallback? onTap;
 
+  static const size = 44.0;
+
   @override
-  Widget build(BuildContext context) => Tooltip(
-    message: tooltip,
-    child: Semantics(
-      button: true,
-      label: tooltip,
-      child: Material(
-        color: const Color(0x2E000000),
-        borderRadius: BorderRadius.circular(MdRadius.md),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: SizedBox.square(
-            dimension: 44,
-            child: Icon(icon, size: 21, color: MdColors.of(context).text),
+  Widget build(BuildContext context) {
+    final c = MdColors.of(context);
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        label: tooltip,
+        child: Material(
+          color: c.surfaceSunken,
+          borderRadius: BorderRadius.circular(MdRadius.lg),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: SizedBox.square(
+              dimension: size,
+              child: Icon(icon, size: 21, color: c.text),
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

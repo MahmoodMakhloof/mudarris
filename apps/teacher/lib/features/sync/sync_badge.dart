@@ -35,7 +35,7 @@ class SyncBadge extends StatelessWidget {
             : s.sending
             ? const Key('sync-dot-sending')
             : null;
-        final dotColor = attention ? c.warn : c.primary;
+        final dotColor = attention ? c.warnFill : c.primaryText;
         return Semantics(
           button: true,
           label: 'حالة المزامنة',
@@ -50,7 +50,7 @@ class SyncBadge extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.sync, size: 22, color: c.textMuted),
+                  Icon(Icons.sync, size: 25, color: c.textMuted),
                   if (s != null && s.pending > 0) ...[
                     const SizedBox(width: MdSpace.s1),
                     Text(
@@ -65,8 +65,9 @@ class SyncBadge extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: dotColor,
                         shape: BoxShape.circle,
+                        border: Border.all(color: c.text, width: 1.5),
                       ),
-                      child: const SizedBox.square(dimension: 8),
+                      child: const SizedBox.square(dimension: 10),
                     ),
                   ],
                 ],

@@ -166,7 +166,7 @@ void main() {
         expect(find.text('أحمد علي'), findsOneWidget);
         expect(find.text('اتسجّلت'), findsOneWidget);
         expect(find.text('حلّ أونلاين'), findsOneWidget);
-        expect(find.textContaining('7.00/10.00'), findsOneWidget);
+        expect(find.textContaining('7/10'), findsOneWidget);
       },
     );
 
@@ -247,7 +247,7 @@ void main() {
         find.text('رقم النموذج: ${expectedModel(paperExam())}'),
         findsOneWidget,
       );
-      expect(find.text('الدرجة الكلية: 10.00'), findsOneWidget);
+      expect(find.text('الدرجة الكلية: 10'), findsOneWidget);
     });
 
     testWidgets(
@@ -362,7 +362,7 @@ void main() {
             matching: find.byType(TextField),
           ),
         );
-        expect(field.controller!.text, '4.00');
+        expect(field.controller!.text, '4');
       },
     );
 

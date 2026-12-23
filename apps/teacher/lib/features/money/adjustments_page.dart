@@ -51,7 +51,11 @@ class AdjustmentsPage extends StatelessWidget {
           }
           if (list.isEmpty) {
             return const Center(
-              child: MdEmptyState(title: 'لا توجد تعديلات مقترحة'),
+              child: MdEmptyState(
+                title: 'مفيش تعديلات مقترحة',
+                icon: Icons.verified_outlined,
+                section: MdSection.money,
+              ),
             );
           }
           return ListView(
@@ -125,35 +129,40 @@ class _AdjustmentCardState extends State<_AdjustmentCard> {
         children: [
           Text(
             widget.studentName,
-            style: MdType.bodyStrong.copyWith(color: c.text),
+            style: MdType.titleM.copyWith(color: c.text),
           ),
           Text(
             '${monthLabelAr(a.month)} - ${adjustmentReasonAr(a.reason)}',
-            style: MdType.caption.copyWith(color: c.textMuted),
+            style: MdType.bodyS.copyWith(color: c.textMuted),
           ),
           const SizedBox(height: MdSpace.s2),
           Text(
             signedEgp(a.delta),
             key: Key('adjustmentDelta:${a.id}'),
-            style: MdType.titleL.copyWith(color: c.text),
+            style: MdType.displayL.copyWith(color: c.text),
           ),
           if (a.note != null && a.note!.isNotEmpty)
-            Text(a.note!, style: MdType.caption.copyWith(color: c.textMuted)),
+            Text(a.note!, style: MdType.bodyS.copyWith(color: c.textMuted)),
           if (widget.canAct) ...[
             const SizedBox(height: MdSpace.s3),
             Wrap(
               alignment: WrapAlignment.end,
               spacing: MdSpace.s2,
+              runSpacing: MdSpace.s2,
               children: [
                 MdButton(
                   key: Key('dismiss:${a.id}'),
-                  label: 'تجاهل',
+                  label: 'سيبها زي ما هي',
                   kind: MdButtonKind.ghost,
+                  dense: true,
                   onPressed: _busy ? null : () => _decide(false),
                 ),
                 MdButton(
                   key: Key('confirm:${a.id}'),
-                  label: 'تأكيد',
+                  label: a.delta.isNegative
+                      ? 'نزّل ${egp(Money(-a.delta.piastres))}'
+                      : 'زوّد ${egp(a.delta)}',
+                  dense: true,
                   onPressed: _busy ? null : () => _decide(true),
                 ),
               ],

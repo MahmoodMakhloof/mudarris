@@ -5,6 +5,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
 import '../../core/teacher_copy.dart';
+import '../../data/repos/groups_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../auth/auth_cubit.dart';
 import 'money_labels.dart';
@@ -33,11 +34,13 @@ Future<CollectedPayment?> showCollectPaymentSheet(
   required String studentName,
   required String month,
   Money? remaining,
+  Money? usual,
 }) => showModalBottomSheet<CollectedPayment>(
   context: context,
   useRootNavigator: true,
   isScrollControlled: true,
   useSafeArea: true,
+  clipBehavior: Clip.antiAlias,
   builder: (sheetContext) => Padding(
     // Above the keyboard.
     padding: EdgeInsets.only(
@@ -49,6 +52,7 @@ Future<CollectedPayment?> showCollectPaymentSheet(
       studentName: studentName,
       month: month,
       remaining: remaining,
+      usual: usual,
     ),
   ),
 );
@@ -65,6 +69,7 @@ class CollectPaymentSheet extends StatefulWidget {
     required this.studentName,
     required this.month,
     this.remaining,
+    this.usual,
   });
 
   final MoneyAccess money;
@@ -73,12 +78,23 @@ class CollectPaymentSheet extends StatefulWidget {
   final String month;
   final Money? remaining;
 
+  /// What a month costs this student, offered in one tap while there is no invoice to read the rest from.
+  final Money? usual;
+
   @override
   State<CollectPaymentSheet> createState() => _CollectPaymentSheetState();
 }
 
 class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
-  final _amount = TextEditingController();
+  /// Most pay all that is left, so it is typed already, and selected: a digit replaces it.
+  late final _amount = () {
+    final left = widget.remaining;
+    final text = left == null || left.piastres <= 0 ? '' : plainAmount(left);
+    return TextEditingController(text: text)
+      ..selection = TextSelection(baseOffset: 0, extentOffset: text.length);
+  }();
+
+  /// `180`, or `180.50`.
   final _note = TextEditingController();
   late String _month = widget.month;
   PaymentMethod _method = PaymentMethod.cash;
@@ -207,22 +223,136 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
   }
 
   Widget _form(MdColors c, Money? remaining) => SingleChildScrollView(
-    padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 20),
     child: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Center(
-          child: Container(
-            width: 36,
-            height: 4,
-            decoration: BoxDecoration(
-              color: c.outline,
-              borderRadius: BorderRadius.circular(2),
-            ),
+        MdBand(
+          section: MdSection.money,
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 18, 16, 16),
+          child: _Head(
+            student: widget.studentName,
+            month: _month,
+            remaining: remaining,
+            onClose: _busy ? null : () => Navigator.of(context).pop(),
+            onStep: _busy
+                ? null
+                : (by) => setState(() => _month = shiftMonth(_month, by)),
           ),
         ),
-        const SizedBox(height: 8),
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (remaining != null && remaining.piastres > 0) ...[
+                _Covered(remaining: remaining, typed: _typed),
+                const SizedBox(height: MdSpace.s4),
+              ],
+              ..._fields(c, remaining),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _fill(String key, String label, Money amount) => TextButton(
+    key: Key(key),
+    onPressed: _busy
+        ? null
+        : () => setState(() => _amount.text = plainAmount(amount)),
+    child: Text(label),
+  );
+
+  List<Widget> _fields(MdColors c, Money? remaining) => [
+    MdTextField(
+      key: const Key('amountField'),
+      label: 'المبلغ (جنيه)',
+      controller: _amount,
+      error: _error,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      textDirection: TextDirection.ltr,
+      enabled: !_busy,
+      autofocus: true,
+      suffix: switch ((remaining, widget.usual)) {
+        (final left?, _) when left.piastres > 0 => _fill(
+          'fillRemaining',
+          'المتبقي كله',
+          left,
+        ),
+        (null, final price?) when price.piastres > 0 => _fill(
+          'fillUsual',
+          'سعر الشهر ${price.display()}',
+          price,
+        ),
+        _ => null,
+      },
+      onChanged: (_) => setState(() => _error = null),
+    ),
+    const SizedBox(height: MdSpace.s4),
+    Text(
+      'طريقة الدفع',
+      style: MdType.bodyS.copyWith(color: c.text, fontWeight: FontWeight.w700),
+    ),
+    const SizedBox(height: MdSpace.s2),
+    Row(
+      children: [
+        for (final (i, m) in kCollectMethods.indexed) ...[
+          if (i > 0) const SizedBox(width: MdSpace.s2),
+          Expanded(
+            child: _Method(
+              key: Key('method:${m.wire}'),
+              method: m,
+              selected: _method == m,
+              onTap: _busy ? null : () => setState(() => _method = m),
+            ),
+          ),
+        ],
+      ],
+    ),
+    const SizedBox(height: MdSpace.s4),
+    MdTextField(
+      key: const Key('noteField'),
+      label: 'ملاحظة (اختياري)',
+      controller: _note,
+      error: _noteError,
+      enabled: !_busy,
+    ),
+    const SizedBox(height: MdSpace.s5),
+    MdButton(
+      key: const Key('collectConfirm'),
+      label: _typed == null ? 'تحصيل' : 'تحصيل ${egp(_typed!)}',
+      expand: true,
+      loading: _busy,
+      onPressed: _submit,
+    ),
+  ];
+}
+
+/// Who pays, for which month, and what is owed, in figures on the money band.
+class _Head extends StatelessWidget {
+  const _Head({
+    required this.student,
+    required this.month,
+    required this.remaining,
+    required this.onClose,
+    required this.onStep,
+  });
+
+  final String student;
+  final String month;
+  final Money? remaining;
+  final VoidCallback? onClose;
+  final ValueChanged<int>? onStep;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = MdSection.money.on;
+    final owed = remaining;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         Row(
           children: [
             Expanded(
@@ -231,133 +361,73 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
                 children: [
                   Text(
                     'تحصيل دفعة',
-                    style: MdType.titleL.copyWith(color: c.text),
+                    style: MdType.bodyStrong.copyWith(color: on),
                   ),
                   Text(
-                    widget.studentName,
+                    student,
                     key: const Key('collectStudent'),
-                    style: MdType.bodyS.copyWith(color: c.textMuted),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: MdType.headline.copyWith(color: on, height: 1.3),
                   ),
                 ],
               ),
             ),
-            IconButton.outlined(
+            MdHeaderButton(
               key: const Key('collectCancel'),
               tooltip: 'إلغاء',
-              style: IconButton.styleFrom(
-                side: BorderSide(color: c.hairline),
-                minimumSize: const Size(44, 44),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(MdRadius.md),
-                ),
-              ),
-              onPressed: _busy ? null : () => Navigator.of(context).pop(),
-              icon: const Icon(Icons.close_rounded, size: 20),
+              icon: Icons.close_rounded,
+              onTap: onClose,
             ),
           ],
         ),
-        const SizedBox(height: MdSpace.s2),
+        const SizedBox(height: MdSpace.s3),
         Row(
           children: [
-            IconButton(
+            MdHeaderButton(
               key: const Key('prevMonth'),
               tooltip: 'الشهر السابق',
-              onPressed: _busy
-                  ? null
-                  : () => setState(() => _month = shiftMonth(_month, -1)),
-              icon: const Icon(Icons.chevron_left_rounded),
+              icon: Icons.chevron_left_rounded,
+              onTap: onStep == null ? null : () => onStep!(-1),
             ),
             Expanded(
               child: Text(
-                monthLabelAr(_month),
+                monthLabelAr(month),
                 key: const Key('collectMonth'),
                 textAlign: TextAlign.center,
-                style: MdType.bodyStrong.copyWith(color: c.text),
+                style: MdType.titleM.copyWith(color: on),
               ),
             ),
-            IconButton(
+            MdHeaderButton(
               key: const Key('nextMonth'),
               tooltip: 'الشهر التالي',
-              onPressed: _busy
-                  ? null
-                  : () => setState(() => _month = shiftMonth(_month, 1)),
-              icon: const Icon(Icons.chevron_right_rounded),
+              icon: Icons.chevron_right_rounded,
+              onTap: onStep == null ? null : () => onStep!(1),
             ),
           ],
         ),
-        if (remaining != null && remaining.piastres > 0) ...[
+        if (owed != null && owed.piastres > 0) ...[
           const SizedBox(height: MdSpace.s1),
-          _Remaining(remaining: remaining, typed: _typed),
-        ],
-        const SizedBox(height: MdSpace.s3),
-        MdTextField(
-          key: const Key('amountField'),
-          label: 'المبلغ (جنيه)',
-          controller: _amount,
-          error: _error,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          textDirection: TextDirection.ltr,
-          enabled: !_busy,
-          autofocus: true,
-          suffix: remaining == null || remaining.piastres <= 0
-              ? null
-              : TextButton(
-                  key: const Key('fillRemaining'),
-                  onPressed: _busy
-                      ? null
-                      : () => setState(() => _amount.text = remaining.toWire()),
-                  child: const Text('المتبقي كله'),
-                ),
-          onChanged: (_) => setState(() => _error = null),
-        ),
-        const SizedBox(height: MdSpace.s4),
-        Text(
-          'طريقة الدفع',
-          style: MdType.bodyS.copyWith(
-            color: c.text,
-            fontWeight: FontWeight.w500,
+          Text('المتبقي', style: MdType.bodyStrong.copyWith(color: on)),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: MdRollingText(
+              egp(owed),
+              key: const Key('collectRemaining'),
+              smallUnit: true,
+              style: MdType.hero.copyWith(color: on),
+            ),
           ),
-        ),
-        const SizedBox(height: MdSpace.s2),
-        Row(
-          children: [
-            for (final (i, m) in kCollectMethods.indexed) ...[
-              if (i > 0) const SizedBox(width: MdSpace.s2),
-              Expanded(
-                child: _Method(
-                  key: Key('method:${m.wire}'),
-                  method: m,
-                  selected: _method == m,
-                  onTap: _busy ? null : () => setState(() => _method = m),
-                ),
-              ),
-            ],
-          ],
-        ),
-        const SizedBox(height: MdSpace.s4),
-        MdTextField(
-          key: const Key('noteField'),
-          label: 'ملاحظة (اختياري)',
-          controller: _note,
-          error: _noteError,
-          enabled: !_busy,
-        ),
-        const SizedBox(height: MdSpace.s5),
-        MdButton(
-          key: const Key('collectConfirm'),
-          label: _typed == null ? 'تحصيل' : 'تحصيل ${egp(_typed!)}',
-          expand: true,
-          loading: _busy,
-          onPressed: _submit,
-        ),
+        ],
       ],
-    ),
-  );
+    );
+  }
 }
 
-/// What is owed, and how much of it the typed amount covers, live.
-class _Remaining extends StatelessWidget {
-  const _Remaining({required this.remaining, required this.typed});
+/// How much of what is owed the typed amount covers, live.
+class _Covered extends StatelessWidget {
+  const _Covered({required this.remaining, required this.typed});
 
   final Money remaining;
   final Money? typed;
@@ -366,25 +436,13 @@ class _Remaining extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
     final pays = (typed?.piastres ?? 0).clamp(0, remaining.piastres);
-    return MdCard(
-      padding: const EdgeInsetsDirectional.fromSTEB(14, 11, 14, 13),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'المتبقي ${egp(remaining)}',
-            key: const Key('collectRemaining'),
-            style: MdType.bodyStrong.copyWith(color: c.text),
-          ),
-          const SizedBox(height: 8),
-          MdStackedBar(
-            segments: [
-              (value: pays, color: c.ok),
-              (value: remaining.piastres - pays, color: c.cautionFill),
-            ],
-          ),
-        ],
-      ),
+    return MdStackedBar(
+      height: 18,
+      semanticsLabel: 'هيتدفع ${egp(Money(pays))} من ${egp(remaining)}',
+      segments: [
+        (value: pays, color: c.ok),
+        (value: remaining.piastres - pays, color: c.cautionFill),
+      ],
     );
   }
 }
@@ -404,13 +462,14 @@ class _Method extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
-    final (icon, ink) = switch (method) {
-      PaymentMethod.cash => (Icons.payments_outlined, c.money),
-      PaymentMethod.instapay => (Icons.swap_horiz_rounded, c.exam),
-      PaymentMethod.wallet => (Icons.phone_android_rounded, c.homework),
-      _ => (Icons.more_horiz_rounded, c.info),
+    final icon = switch (method) {
+      PaymentMethod.cash => Icons.payments_outlined,
+      PaymentMethod.instapay => Icons.swap_horiz_rounded,
+      PaymentMethod.wallet => Icons.phone_android_rounded,
+      _ => Icons.more_horiz_rounded,
     };
-    final radius = BorderRadius.circular(MdRadius.md);
+    final ink = selected ? c.primaryText : c.text;
+    final radius = BorderRadius.circular(MdRadius.xl);
     return Semantics(
       button: true,
       selected: selected,
@@ -419,26 +478,26 @@ class _Method extends StatelessWidget {
         onTap: onTap,
         child: AnimatedContainer(
           duration: mdDuration(context, const Duration(milliseconds: 220)),
-          height: 66,
+          height: 70,
           decoration: BoxDecoration(
             color: selected ? c.primarySoft : c.surface,
             borderRadius: radius,
             border: Border.all(
-              color: selected ? c.primary : c.hairline,
-              width: 1.5,
+              color: selected ? c.primary : c.outline,
+              width: selected ? 2 : 1.5,
             ),
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 21, color: ink),
-              const SizedBox(height: 4),
+              Icon(icon, size: 23, color: ink),
+              const SizedBox(height: 3),
               Text(
                 paymentMethodAr(method),
                 maxLines: 1,
-                style: MdType.caption.copyWith(
-                  color: c.text,
-                  fontWeight: FontWeight.w500,
+                style: MdType.bodyS.copyWith(
+                  color: ink,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
@@ -447,6 +506,59 @@ class _Method extends StatelessWidget {
       ),
     );
   }
+}
+
+/// What [s] pays for a month before anything is billed: the private fee, or the group's price. Null when the server has to
+/// work it out (a discount), or when the group pays by the class.
+Future<Money?> usualMonthly(GroupsAccess? groups, StudentRow s) async {
+  if (s.discountType != DiscountType.none) return null;
+  if (s.customMonthlyFee != null) return s.customMonthlyFee;
+  if (groups == null || s.groupId == null) return null;
+  try {
+    for (final e in await groups.watchAll().first) {
+      if (e.group.id != s.groupId) continue;
+      return e.group.billingMode == BillingMode.monthly
+          ? e.group.pricePerMonth
+          : null;
+    }
+  } on Object {
+    // A suggestion only: the amount is typed then.
+  }
+  return null;
+}
+
+/// Collects from [student] for the current month: a payment in hand, whatever the invoices say. The sheet starts with what
+/// the month still owes when there is an invoice, and offers the usual price when there is none.
+Future<void> collectThisMonth(
+  BuildContext context, {
+  required MoneyAccess money,
+  required StudentRow student,
+  GroupsAccess? groups,
+  TeacherCopy? copy,
+  LinkLauncher? launch,
+}) async {
+  final month = (await money.today()).substring(0, 7);
+  Money? remaining;
+  try {
+    final v = await money.invoices(studentId: student.id, month: month);
+    if (v.isNotEmpty && !v.first.isPlaceholder) {
+      remaining = v.first.displayRemaining;
+    }
+  } on Object {
+    // Without the balance the amount is typed by hand.
+  }
+  final usual = remaining == null ? await usualMonthly(groups, student) : null;
+  if (!context.mounted) return;
+  await runCollectFlow(
+    context,
+    money: money,
+    student: student,
+    month: month,
+    remaining: remaining,
+    usual: usual,
+    copy: copy,
+    launch: launch,
+  );
 }
 
 /// Collect, then offer a WhatsApp receipt when the teacher's title is known. The
@@ -458,6 +570,7 @@ Future<void> runCollectFlow(
   required StudentRow student,
   required String month,
   Money? remaining,
+  Money? usual,
   TeacherCopy? copy,
   LinkLauncher? launch,
 }) async {
@@ -473,6 +586,7 @@ Future<void> runCollectFlow(
     studentName: student.name,
     month: month,
     remaining: remaining,
+    usual: usual,
   );
   if (done == null || !context.mounted) return;
   final messenger = ScaffoldMessenger.maybeOf(context);

@@ -7,6 +7,7 @@ import type { DB } from '../db/schema';
 import { type AuditActor, auditActor } from '../money/invoice-ledger.service';
 import { CommandRejection } from '../sync/commands/command.types';
 import { loadSnapshot } from './exam-files.service';
+import { marksOnly } from './exam.view';
 import { type AnswerIn, competitionRanks, deriveResult, type GradedQuestion, latestGrades, pickSubmission, type Submission } from './grading';
 import { FINAL_STATUSES, isFamilyVisible, refreshFamilyVisibility } from './family-visibility';
 import { formatMarks, parseMarks } from './marks';
@@ -181,7 +182,7 @@ export class ExamResults {
     if (!row) throw new CommandRejection('result_not_found', 'Result not found');
     const before = snapshotOf(row);
 
-    const exam = await trx.selectFrom('exams').select(['status', 'group_id', 'participant_student_ids']).where('id', '=', row.exam_id).executeTakeFirstOrThrow();
+    const exam = await trx.selectFrom('exams').select(['status', 'group_id', 'participant_student_ids', 'question_count', 'paper_total']).where('id', '=', row.exam_id).executeTakeFirstOrThrow();
     const student = await trx.selectFrom('students').select('group_id').where('id', '=', row.student_id).executeTakeFirst();
     const offRoster = !exam.participant_student_ids.includes(row.student_id) && student?.group_id !== exam.group_id;
 
@@ -204,7 +205,8 @@ export class ExamResults {
           examStatusAtReceipt: s.exam_status_at_receipt,
         }),
       ),
-      exam.status,
+      // Marks written by hand are never a try-out (R12): nothing of theirs is dropped when the exam leaves draft.
+      marksOnly(exam) ? 'draft' : exam.status,
     );
     if (!winner) {
       // Nothing eligible (only draft-time submissions of an exam that left draft): an empty result.
@@ -215,7 +217,7 @@ export class ExamResults {
     }
     const payload = subs.find((s) => s.id === winner.id)!.payload as SubmissionPayload;
 
-    const { examStatus, set, snapshot } = await this.studentSet(trx, row.exam_id, row.student_id, winner.attempt);
+    const { examStatus, set, snapshot, paperTotal } = await this.studentSet(trx, row.exam_id, row.student_id, winner.attempt);
     const questions = new Map<string, GradedQuestion>(
       snapshot.map((q) => [
         q.id,
@@ -230,7 +232,7 @@ export class ExamResults {
     const grades = latestGrades(
       events.map((e) => ({ id: e.id, questionId: e.question_id, marks: marks(e.marks), feedback: e.feedback, actorId: e.actor_id, effectiveTs: e.effective_ts })),
     );
-    const d = deriveResult(set, questions, winner, grades, row.manual_bonus);
+    const d = deriveResult(set, questions, winner, grades, row.manual_bonus, paperTotal);
 
     // T7-m2: an approval covers this submission only while every essay is graded. A regrade that
     // restores a cancelled essay derives 'pending' (hidden, unranked) until it is graded; the stored
@@ -334,7 +336,7 @@ export class ExamResults {
   async studentSet(trx: Transaction<DB>, examId: string, studentId: string, attempt: number) {
     const exam = await trx
       .selectFrom('exams')
-      .select(['status', 'questions_per_student', 'essays_per_student', 'shuffle_questions', 'shuffle_options', 'smart_students', 'bonus_student_ids'])
+      .select(['status', 'questions_per_student', 'essays_per_student', 'shuffle_questions', 'shuffle_options', 'smart_students', 'bonus_student_ids', 'paper_total'])
       .where('id', '=', examId)
       .executeTakeFirstOrThrow();
     const snapshot = await loadSnapshot(trx, examId);
@@ -361,7 +363,7 @@ export class ExamResults {
       studentId,
       attempt,
     );
-    return { examStatus: exam.status, set, snapshot };
+    return { examStatus: exam.status, set, snapshot, paperTotal: exam.paper_total };
   }
 
   /**

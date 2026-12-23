@@ -10,6 +10,7 @@ import 'package:mudarris_teacher/data/sync/command_specs.dart';
 import 'package:mudarris_teacher/data/sync/outbox.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
+import '../../support/fake_exams.dart';
 import '../../support/fake_results.dart';
 import '../../support/ffi_db_opener.dart';
 
@@ -442,7 +443,9 @@ void main() {
 
   group('exam_result.approve without essays (follow-up a)', () {
     test('a result with no essays is approved (the server does)', () async {
-      await seed(resultJson(_s1, essaysTotal: 0, essaysGraded: 0, essayState: 'none'));
+      await seed(
+        resultJson(_s1, essaysTotal: 0, essaysGraded: 0, essayState: 'none'),
+      );
       await repo.approve(_exam, [_s1]);
       final a = await stored(_s1);
       expect(a['approvedAt'], isNotNull);
@@ -475,6 +478,33 @@ void main() {
         final r = await stored(_s1);
         expect(r['score'], '7.50');
         expect(r['effectiveScore'], '7.50');
+      },
+    );
+
+    test(
+      'marks written by hand know their total before the server does',
+      () async {
+        final spec = feedTableFor('exams')!;
+        await db.insert(
+          spec.table,
+          spec.toRow(_exam, {
+            ...examJson(_exam, kind: 'paper'),
+            'questionCount': 0,
+            'paperTotal': '20.00',
+          }),
+        );
+        await repo.recordPaper(
+          examId: _exam,
+          studentId: _s1,
+          answers: const [],
+          overrideScoreText: '17.5',
+          totalMarks: const Marks(2000),
+          setHasEssays: false,
+        );
+        final r = (await repo.watchOne(_exam, _s1).first)!.row;
+        expect(r.totalMarks, const Marks(2000));
+        expect(r.effectiveScore, const Marks(1750));
+        expect(r.percentage, const Marks(8750));
       },
     );
   });

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
+import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/permission_gate.dart';
 import '../../data/repos/groups_repository.dart';
@@ -8,9 +9,9 @@ import '../../data/repos/money_repository.dart'
     show CollectInputError, parseFeeInput;
 import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
+import '../groups/week_slots.dart';
 import '../settings/settings_widgets.dart';
 import '../subscription/upgrade_sheet.dart';
-import 'private_schedule_editor.dart';
 import 'tabs/profile_tab.dart' show statusLabel;
 
 /// Creates a student, or edits [studentId] (read from the local table). Needs
@@ -26,10 +27,18 @@ class StudentFormPage extends StatefulWidget {
     this.onCreate,
     this.title,
     this.planPreflight,
+    this.groupId,
+    this.onImport,
   });
 
   final StudentsAccess students;
   final GroupsAccess? groups;
+
+  /// Opens the page that adds many at once (null: not offered).
+  final VoidCallback? onImport;
+
+  /// The group a new student starts in.
+  final String? groupId;
 
   /// Where the exemption reasons (for a free student) come from.
   final ProfileAccess? profile;
@@ -96,8 +105,9 @@ class _StudentFormPageState extends State<StudentFormPage> {
   Widget build(BuildContext context) {
     final editing = widget.studentId != null;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.title ?? (editing ? 'تعديل طالب' : 'طالب جديد')),
+      appBar: MdAppBar(
+        title: widget.title ?? (editing ? 'تعديل طالب' : 'طالب جديد'),
+        section: MdSection.people,
       ),
       body: PermissionGate(
         perm: kEditStudents,
@@ -113,6 +123,8 @@ class _StudentFormPageState extends State<StudentFormPage> {
                 prefill: widget.prefill,
                 onCreate: widget.onCreate,
                 planPreflight: widget.planPreflight,
+                groupId: widget.groupId,
+                onImport: editing ? null : widget.onImport,
               ),
       ),
     );
@@ -128,9 +140,13 @@ class _StudentForm extends StatefulWidget {
     this.prefill,
     this.onCreate,
     this.planPreflight,
+    this.groupId,
+    this.onImport,
   });
 
   final StudentsAccess students;
+  final VoidCallback? onImport;
+  final String? groupId;
   final StudentRow? student;
   final List<GroupEntry> groups;
   final List<ExemptionReason> reasons;
@@ -156,7 +172,30 @@ class _StudentFormState extends State<_StudentForm> {
     text: widget.student?.parentPhone ?? widget.prefill?.parentPhone,
   );
   late final _notes = TextEditingController(text: widget.student?.notes);
-  late String? _groupId = widget.student?.groupId;
+  late String? _groupId =
+      widget.student?.groupId ??
+      (widget.student != null
+          ? null
+          : widget.groups.any((g) => g.group.id == widget.groupId)
+          ? widget.groupId
+          : widget.groups.length == 1
+          ? widget.groups.single.group.id
+          : null);
+  final _nameFocus = FocusNode();
+
+  /// The rarely needed fields are open: always for a student being changed, or when the form starts with one of them.
+  late bool _more =
+      widget.student != null ||
+      _discount != DiscountType.none ||
+      (widget.prefill?.phone ?? '').isNotEmpty;
+  static const _inMore = {
+    'phone',
+    'parentName',
+    'notes',
+    'discountValue',
+    'exemptionReason',
+    'customMonthlyFee',
+  };
   late StudentStatus _status = widget.student?.status ?? StudentStatus.active;
   // A registration that asked for an exemption starts as a free student with
   // that reason (when the profile knows it); the teacher can change it.
@@ -202,6 +241,7 @@ class _StudentFormState extends State<_StudentForm> {
     ]) {
       c.dispose();
     }
+    _nameFocus.dispose();
     super.dispose();
   }
 
@@ -255,7 +295,33 @@ class _StudentFormState extends State<_StudentForm> {
         !_errors.containsKey('customMonthlyFee');
   }
 
-  Future<void> _save() async {
+  /// Empties the form for the next student and keeps the group.
+  void _startNext(String saved) {
+    for (final c in [
+      _name,
+      _phone,
+      _parentName,
+      _parentPhone,
+      _notes,
+      _discountValue,
+      _customFee,
+    ]) {
+      c.clear();
+    }
+    setState(() {
+      _discount = DiscountType.none;
+      _reason = null;
+      _isPrivate = false;
+      _privateSchedule = [];
+      _more = false;
+    });
+    _nameFocus.requestFocus();
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text('اتضاف $saved')));
+  }
+
+  Future<void> _save({bool another = false}) async {
     _errors.clear();
     final name = _name.text.trim();
     if (name.isEmpty) _errors['name'] = 'اكتب اسم الطالب';
@@ -270,7 +336,10 @@ class _StudentFormState extends State<_StudentForm> {
     if ((notes ?? '').length > 2000) _errors['notes'] = 'الملاحظات طويلة جدًا';
     final moneyOk = _validateMoney();
     if (_errors.isNotEmpty || !moneyOk) {
-      setState(() => _formError = null);
+      setState(() {
+        _formError = null;
+        _more = _more || _errors.keys.any(_inMore.contains);
+      });
       return;
     }
     setState(() {
@@ -311,7 +380,12 @@ class _StudentFormState extends State<_StudentForm> {
         } else {
           await widget.students.create(draft);
         }
-        if (mounted) savedFeedback(context);
+        if (!mounted) return;
+        if (another) {
+          _startNext(name);
+        } else {
+          savedFeedback(context);
+        }
       } else {
         final fields = <String, dynamic>{
           if (name != s.name) 'name': name,
@@ -498,9 +572,11 @@ class _StudentFormState extends State<_StudentForm> {
           const SizedBox(height: MdSpace.s3),
           const SectionTitle('مواعيد الدروس الخصوصية'),
           const SizedBox(height: MdSpace.s2),
-          ScheduleEditor(
+          WeekSlots(
             key: const Key('privateSchedule'),
             initial: _privateSchedule,
+            withPlace: false,
+            section: MdSection.people,
             onChanged: (items) => _privateSchedule = items,
           ),
         ],
@@ -511,31 +587,33 @@ class _StudentFormState extends State<_StudentForm> {
   @override
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
+    final isNew = widget.student == null;
     return FormList(
       children: [
+        if (widget.onImport != null)
+          MdListRow(
+            key: const Key('toImport'),
+            title: 'عندك أسماء كتير؟',
+            subtitle: 'مرة واحدة من Excel أو واتساب',
+            leading: const MdIconTile(
+              Icons.playlist_add_rounded,
+              section: MdSection.people,
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded, size: 22),
+            onTap: widget.onImport,
+          ),
         MdTextField(
           key: const Key('name'),
           label: 'اسم الطالب',
           controller: _name,
+          focusNode: _nameFocus,
           error: _errors['name'],
-        ),
-        MdTextField(
-          key: const Key('phone'),
-          label: 'موبايل الطالب (اختياري)',
-          controller: _phone,
-          error: _errors['phone'],
-          keyboardType: TextInputType.phone,
-          textDirection: TextDirection.ltr,
-        ),
-        MdTextField(
-          key: const Key('parentName'),
-          label: 'اسم ولي الأمر (اختياري)',
-          controller: _parentName,
-          error: _errors['parentName'],
+          textInputAction: TextInputAction.next,
         ),
         MdTextField(
           key: const Key('parentPhone'),
-          label: 'موبايل ولي الأمر (اختياري)',
+          label: 'موبايل ولي الأمر',
+          hint: '01012345678',
           controller: _parentPhone,
           error: _errors['parentPhone'],
           keyboardType: TextInputType.phone,
@@ -551,19 +629,20 @@ class _StudentFormState extends State<_StudentForm> {
                 spacing: MdSpace.s2,
                 runSpacing: MdSpace.s2,
                 children: [
-                  ChoiceChip(
-                    key: const Key('group:none'),
-                    label: const Text('بدون مجموعة'),
-                    selected: _groupId == null,
-                    onSelected: (_) => setState(() => _groupId = null),
-                  ),
                   for (final g in widget.groups)
-                    ChoiceChip(
+                    MdChip(
                       key: Key('group:${g.group.id}'),
-                      label: Text(g.group.name),
+                      label: g.group.name,
+                      color: groupAccent(g.group.color, g.group.id).color,
                       selected: _groupId == g.group.id,
-                      onSelected: (_) => setState(() => _groupId = g.group.id),
+                      onTap: () => setState(() => _groupId = g.group.id),
                     ),
+                  MdChip(
+                    key: const Key('group:none'),
+                    label: 'بدون مجموعة',
+                    selected: _groupId == null,
+                    onTap: () => setState(() => _groupId = null),
+                  ),
                 ],
               ),
             ],
@@ -592,17 +671,46 @@ class _StudentFormState extends State<_StudentForm> {
               ),
             ],
           ),
-        _moneySection(context),
-        MdTextField(
-          key: const Key('notes'),
-          label: 'ملاحظات (اختياري)',
-          controller: _notes,
-          error: _errors['notes'],
-          maxLines: 3,
+        FormMore(
+          open: _more,
+          onToggle: () => setState(() => _more = !_more),
+          note: 'موبايل الطالب، الخصم، خصوصي، ملاحظات',
+          children: [
+            MdTextField(
+              key: const Key('phone'),
+              label: 'موبايل الطالب (اختياري)',
+              controller: _phone,
+              error: _errors['phone'],
+              keyboardType: TextInputType.phone,
+              textDirection: TextDirection.ltr,
+            ),
+            MdTextField(
+              key: const Key('parentName'),
+              label: 'اسم ولي الأمر (اختياري)',
+              controller: _parentName,
+              error: _errors['parentName'],
+            ),
+            _moneySection(context),
+            MdTextField(
+              key: const Key('notes'),
+              label: 'ملاحظات (اختياري)',
+              controller: _notes,
+              error: _errors['notes'],
+              maxLines: 3,
+            ),
+          ],
         ),
         if (_formError != null)
           Text(_formError!, style: MdType.bodyS.copyWith(color: c.warn)),
         SaveButton(onPressed: _saving ? null : _save, loading: _saving),
+        if (isNew && widget.onCreate == null)
+          MdButton(
+            key: const Key('saveAndNext'),
+            label: 'حفظ وإضافة طالب تاني',
+            kind: MdButtonKind.ghost,
+            expand: true,
+            onPressed: _saving ? null : () => _save(another: true),
+          ),
       ],
     );
   }

@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/di.dart';
@@ -18,6 +20,7 @@ import '../switcher/child_switcher.dart';
 import '../teacher/teacher_page.dart' show TeacherArgs;
 import 'expired_key_banner.dart';
 import 'shell_cubit.dart';
+import 'shell_links.dart';
 
 /// Builds the body of one tab for the selected entry. Later tasks supply the
 /// real screens; the default is a placeholder.
@@ -109,6 +112,20 @@ class _ChildShellState extends State<ChildShell> {
     super.dispose();
   }
 
+  void _openTab(ShellTab tab) => setState(() {
+    _tab = tab;
+    _month = null;
+  });
+
+  void _openTeacher(KeyEntry entry, TeacherBrand brand) => context.push(
+    '/child/${widget.groupId}/teacher',
+    extra: TeacherArgs(
+      entry.entryId,
+      _cubit.recheckScope,
+      accent: teacherAccent(brand),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     return BlocProvider.value(
@@ -146,41 +163,19 @@ class _ChildShellState extends State<ChildShell> {
             duration: mdDuration(context, const Duration(milliseconds: 450)),
             child: Builder(
               builder: (context) => Scaffold(
-                body: SafeArea(
-                  bottom: false,
+                body: ShellLinks(
+                  openTab: (t) {
+                    if (tabs.contains(t)) _openTab(t);
+                  },
+                  openTeacher: () => _openTeacher(entry, brand),
                   child: Column(
                     children: [
-                      if (getIt.isRegistered<ExpiredKeyNotices>())
-                        ExpiredKeyBanner(notices: getIt<ExpiredKeyNotices>()),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: ChildSwitcher(
-                              notice: notice?.visible,
-                              onDismissNotice: notice?.dismiss,
-                            ),
-                          ),
-                          IconButton(
-                            key: const Key('open-teacher'),
-                            tooltip: teacherOpenTooltip,
-                            icon: TeacherAvatar(brand, size: 32),
-                            onPressed: () => context.push(
-                              '/child/${widget.groupId}/teacher',
-                              extra: TeacherArgs(
-                                entry.entryId,
-                                _cubit.recheckScope,
-                              ),
-                            ),
-                          ),
-                          _Bell(totals: _totals),
-                          IconButton(
-                            tooltip: shellSettings,
-                            icon: const Icon(Icons.settings_outlined),
-                            onPressed: () => context.push('/settings'),
-                          ),
-                        ],
+                      _Header(
+                        brand: brand,
+                        totals: _totals,
+                        notice: notice,
+                        onTeacher: () => _openTeacher(entry, brand),
                       ),
-                      const TeacherChips(),
                       Expanded(
                         child: KeyedSubtree(
                           key: ValueKey('${entry.entryId}/${tab.name}'),
@@ -208,10 +203,7 @@ class _ChildShellState extends State<ChildShell> {
                       MdNavItem(icon: tabIcon(t), label: tabLabel(t)),
                   ],
                   index: tabs.indexOf(tab),
-                  onChanged: (i) => setState(() {
-                    _tab = tabs[i];
-                    _month = null;
-                  }),
+                  onChanged: (i) => _openTab(tabs[i]),
                 ),
               ),
             ),
@@ -220,6 +212,72 @@ class _ChildShellState extends State<ChildShell> {
       ),
     );
   }
+}
+
+/// The top of every tab, solid in the teacher's colour up under the status bar: the teacher's picture (opens their
+/// page), whose child this is (opens the switcher), the inbox and the settings. Each tab's own band carries on below it.
+class _Header extends StatelessWidget {
+  const _Header({
+    required this.brand,
+    required this.totals,
+    required this.notice,
+    required this.onTeacher,
+  });
+
+  final TeacherBrand brand;
+  final UnseenTotals? totals;
+  final RecoveryNotice? notice;
+  final VoidCallback onTeacher;
+
+  @override
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+    value: SystemUiOverlayStyle.light.copyWith(
+      statusBarColor: Colors.transparent,
+    ),
+    child: TeacherBand(
+      padding: EdgeInsetsDirectional.zero,
+      child: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            if (getIt.isRegistered<ExpiredKeyNotices>())
+              ExpiredKeyBanner(notices: getIt<ExpiredKeyNotices>()),
+            if (notice != null)
+              RecoveryNoticeBanner(
+                visible: notice!.visible,
+                onDismiss: notice!.dismiss,
+              ),
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(8, 4, 4, 4),
+              child: Row(
+                children: [
+                  IconButton(
+                    key: const Key('open-teacher'),
+                    tooltip: teacherOpenTooltip,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 56,
+                      height: 56,
+                    ),
+                    icon: TeacherAvatar(brand, size: 42, onBand: true),
+                    onPressed: onTeacher,
+                  ),
+                  const Expanded(child: ChildSwitcher()),
+                  _Bell(totals: totals),
+                  IconButton(
+                    tooltip: shellSettings,
+                    icon: const Icon(Icons.settings_outlined),
+                    onPressed: () => context.push('/settings'),
+                  ),
+                ],
+              ),
+            ),
+            const TeacherChips(),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// The inbox bell with the unseen sum over every key (the app-icon number).

@@ -27,7 +27,7 @@ void main() {
     // Final review C1: fonts declared in this package's pubspec register in
     // consumer apps as `packages/mudarris_design/<Family>`; bare names fall
     // back to the platform font in the Teacher and Family apps.
-    const ui = 'packages/mudarris_design/IBMPlexSansArabic';
+    const ui = 'packages/mudarris_design/Zain';
 
     test('MdType families are package-qualified', () {
       expect(MdType.body.fontFamily, ui);
@@ -35,7 +35,7 @@ void main() {
       expect(MdType.label.fontFamily, ui);
     });
 
-    test('every slot uses IBM Plex Sans Arabic', () {
+    test('every slot uses Zain', () {
       for (final theme in [MdTheme.light(), MdTheme.dark()]) {
         final t = theme.textTheme;
         expect(t.displayLarge!.fontFamily, ui);
@@ -65,23 +65,23 @@ void main() {
     test('card, input and filled button shapes follow tokens', () {
       final theme = MdTheme.light();
       final card = theme.cardTheme.shape! as RoundedRectangleBorder;
-      expect(card.borderRadius, BorderRadius.circular(MdRadius.lg));
-      expect(card.side, BorderSide(color: mdLight.hairline));
+      expect(card.borderRadius, BorderRadius.circular(MdRadius.paper));
+      expect(card.side, BorderSide.none);
       expect(theme.cardTheme.elevation, 0);
 
       final input = theme.inputDecorationTheme;
       final enabled = input.enabledBorder! as OutlineInputBorder;
       final focused = input.focusedBorder! as OutlineInputBorder;
-      expect(enabled.borderRadius, BorderRadius.circular(MdRadius.md));
+      expect(enabled.borderRadius, BorderRadius.circular(MdRadius.lg));
       expect(enabled.borderSide.color, mdLight.outline);
-      expect(focused.borderSide.width, 1.5);
+      expect(focused.borderSide.width, 2);
 
       final style = theme.filledButtonTheme.style!;
       expect(style.backgroundColor!.resolve({}), const Color(0xFF0B7A5C));
       expect(style.foregroundColor!.resolve({}), mdLight.onPrimary);
-      expect(style.minimumSize!.resolve({})!.height, 48);
+      expect(style.minimumSize!.resolve({})!.height, 54);
       final shape = style.shape!.resolve({})! as RoundedRectangleBorder;
-      expect(shape.borderRadius, BorderRadius.circular(MdRadius.md));
+      expect(shape.borderRadius, BorderRadius.circular(MdRadius.lg));
     });
   });
 

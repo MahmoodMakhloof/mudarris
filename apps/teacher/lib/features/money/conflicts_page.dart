@@ -11,14 +11,20 @@ import 'money_support.dart';
 
 String _explain(MoneyConflictKind k) => switch (k) {
   MoneyConflictKind.overpayment =>
-    'اتدفع أكتر من المطلوب (غالبًا من جهازين). الزيادة بقت رصيد للطالب. '
-        'أقرّ بيها أو رجّعها له كاش.',
+    'اتدفع أكتر من المطلوب، غالبًا لأن اتنين حصّلوا من نفس الطالب. الزيادة محفوظة له رصيد للشهر الجاي.',
   MoneyConflictKind.voidedPayment =>
-    'دفعات اتسجلت على جهاز آخر واتلغت بإعادة فتح الفاتورة من غير ما تظهر ليك. '
-        'أقرّ إنها ضاعت أو استرجعها.',
+    'الدفعة دي اتسجّلت من موبايل تاني، واتلغت من غير ما اللي لغاها يشوفها. لو الفلوس اتدفعت فعلًا، رجّعها.',
   MoneyConflictKind.creditOverdrawn =>
-    'رصيد الطالب بقى بالسالب بعد إعادة فتح فاتورة. أقرّ بيه بعد ما تراجع الحسابات.',
-  MoneyConflictKind.unknown => 'تعارض غير معروف في هذه النسخة من التطبيق.',
+    'اتدفع من رصيد الطالب، وبعدها الرصيد نفسه اتلغى، فبقى عليه الفرق. راجع حسابه.',
+  MoneyConflictKind.unknown => 'محتاجة نسخة أحدث من التطبيق عشان تتراجع.',
+};
+
+/// What accepting it as it is means for each kind, on the button.
+String _acceptLabel(MoneyConflictKind k) => switch (k) {
+  MoneyConflictKind.overpayment => 'سيبها رصيد له',
+  MoneyConflictKind.voidedPayment => 'سيبها ملغية',
+  MoneyConflictKind.creditOverdrawn ||
+  MoneyConflictKind.unknown => 'تمام، راجعتها',
 };
 
 /// The open money conflicts. Viewing needs `view_payments` (the feed delivers
@@ -49,7 +55,7 @@ class ConflictsPage extends StatelessWidget {
           builder: (context, snap) {
             if (snap.hasError) {
               return const Center(
-                child: MdEmptyState(title: 'تعذّر تحميل التعارضات'),
+                child: MdEmptyState(title: 'تعذّر تحميل الدفعات'),
               );
             }
             final list = snap.data;
@@ -58,7 +64,11 @@ class ConflictsPage extends StatelessWidget {
             }
             if (list.isEmpty) {
               return const Center(
-                child: MdEmptyState(title: 'لا توجد تعارضات مفتوحة'),
+                child: MdEmptyState(
+                  title: 'مفيش دفعات محتاجة مراجعة',
+                  icon: Icons.verified_outlined,
+                  section: MdSection.money,
+                ),
               );
             }
             return ListView(
@@ -114,12 +124,15 @@ class _ConflictCardState extends State<_ConflictCard> {
     final ok = await showMoneyConfirm(
       context,
       title: action == ConflictAction.acknowledge
-          ? 'الإقرار بالتعارض؟'
-          : 'استرجاع الدفعات؟',
+          ? '${_acceptLabel(c.kind)}؟'
+          : 'رجّع الدفعة؟',
       body: action == ConflictAction.acknowledge
-          ? 'هيتسجل إنك راجعت التعارض وقبلته، ومش هيظهر تاني.'
-          : 'هتتضاف الدفعات الملغاة من جديد على الفاتورة.',
-      confirmLabel: action == ConflictAction.acknowledge ? 'إقرار' : 'استرجاع',
+          ? 'هيتسجّل إنك راجعتها، ومش هتظهر هنا تاني.'
+          : 'هتتحسب من جديد على الفاتورة.',
+      confirmLabel: action == ConflictAction.acknowledge
+          ? 'تمام'
+          : 'رجّع الدفعة',
+      cancelLabel: 'رجوع',
     );
     if (!ok || !mounted) return;
     setState(() => _busy = true);
@@ -165,9 +178,9 @@ class _ConflictCardState extends State<_ConflictCard> {
               Expanded(
                 child: Text(
                   widget.studentName,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: MdType.bodyStrong.copyWith(color: c.text),
+                  style: MdType.titleM.copyWith(color: c.text, height: 1.25),
                 ),
               ),
               MdPill(label: conflictKindAr(k.kind), tone: MdPillTone.warn),
@@ -177,12 +190,12 @@ class _ConflictCardState extends State<_ConflictCard> {
           Text(
             egp(k.amount),
             key: Key('conflictAmount:${k.id}'),
-            style: MdType.titleL.copyWith(color: c.text),
+            style: MdType.displayL.copyWith(color: c.text),
           ),
           const SizedBox(height: MdSpace.s2),
           Text(
             _explain(k.kind),
-            style: MdType.caption.copyWith(color: c.textMuted),
+            style: MdType.bodyS.copyWith(color: c.textMuted),
           ),
           if (widget.canAct) ...[
             const SizedBox(height: MdSpace.s3),
@@ -193,8 +206,9 @@ class _ConflictCardState extends State<_ConflictCard> {
               children: [
                 MdButton(
                   key: Key('ack:${k.id}'),
-                  label: 'إقرار',
+                  label: _acceptLabel(k.kind),
                   kind: MdButtonKind.ghost,
+                  dense: true,
                   onPressed: _busy
                       ? null
                       : () => _resolve(ConflictAction.acknowledge),
@@ -202,8 +216,8 @@ class _ConflictCardState extends State<_ConflictCard> {
                 if (k.kind == MoneyConflictKind.overpayment)
                   MdButton(
                     key: Key('refund:${k.id}'),
-                    label: 'رد المبلغ',
-                    kind: MdButtonKind.secondary,
+                    label: 'رجّعها كاش',
+                    dense: true,
                     onPressed: _busy || widget.balance.piastres <= 0
                         ? null
                         : _refund,
@@ -211,8 +225,8 @@ class _ConflictCardState extends State<_ConflictCard> {
                 if (k.kind == MoneyConflictKind.voidedPayment)
                   MdButton(
                     key: Key('restore:${k.id}'),
-                    label: 'استرجاع الدفعة',
-                    kind: MdButtonKind.secondary,
+                    label: 'رجّع الدفعة',
+                    dense: true,
                     onPressed: _busy
                         ? null
                         : () => _resolve(ConflictAction.restorePayment),

@@ -6,11 +6,11 @@ import '../tokens.g.dart';
 /// Visual weight of an [MdButton].
 enum MdButtonKind { primary, secondary, ghost, danger }
 
-/// The Mudarris button: 48 px tall, `MdRadius.md` corners.
+/// The Mudarris button: 54 px tall, or 44 with [dense] for one that sits in a row or a card.
 ///
-/// - primary: green fill, white text (the one main action on a screen);
-/// - secondary: the accent's tint, for the second action;
-/// - ghost: the surface with an outline;
+/// - primary: green fill, white text (the one main action on a screen); on a band, paper with the band's colour on it;
+/// - secondary: the primary's tint, for the second action;
+/// - ghost: an outline;
 /// - danger: warn text on warnSoft.
 ///
 /// A null [onPressed] disables the button at 40% opacity. [loading] swaps the
@@ -24,6 +24,7 @@ class MdButton extends StatelessWidget {
     this.icon,
     this.loading = false,
     this.expand = false,
+    this.dense = false,
   });
 
   final String label;
@@ -32,10 +33,10 @@ class MdButton extends StatelessWidget {
   final IconData? icon;
   final bool loading;
   final bool expand;
+  final bool dense;
 
-  static const _height = 48.0;
-  static const _iconSize = 18.0;
-  static const _iconGap = 8.0;
+  double get _iconSize => dense ? 18 : 20;
+  static const _iconGap = 9.0;
   static const _spinner = 18.0;
 
   @override
@@ -44,14 +45,22 @@ class MdButton extends StatelessWidget {
     final (Color fill, Color ink, Color? border) = switch (kind) {
       MdButtonKind.primary => (c.primary, c.onPrimary, null),
       MdButtonKind.secondary => (c.primarySoft, c.primaryText, null),
-      MdButtonKind.ghost => (c.surface, c.text, c.outline),
+      MdButtonKind.ghost => (
+        c.under == null ? c.surface : Colors.transparent,
+        c.text,
+        c.outline,
+      ),
       MdButtonKind.danger => (c.warnSoft, c.warn, null),
     };
     final enabled = onPressed != null;
-    final style = MdType.bodyStrong.copyWith(color: ink);
+    final style = (dense ? MdType.bodyStrong : MdType.titleM).copyWith(
+      color: ink,
+    );
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(MdRadius.md),
-      side: border == null ? BorderSide.none : BorderSide(color: border),
+      borderRadius: BorderRadius.circular(dense ? MdRadius.md : MdRadius.lg),
+      side: border == null
+          ? BorderSide.none
+          : BorderSide(color: border, width: 1.5),
     );
 
     final Widget content;
@@ -74,12 +83,11 @@ class MdButton extends StatelessWidget {
             Icon(icon, size: _iconSize, color: ink),
             const SizedBox(width: _iconGap),
           ],
+          // A long label shrinks a little instead of being cut.
           Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: style,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(label, maxLines: 1, style: style),
             ),
           ),
         ],
@@ -94,9 +102,11 @@ class MdButton extends StatelessWidget {
         onTap: loading ? null : onPressed,
         customBorder: shape,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: _height, minWidth: 64),
+          constraints: BoxConstraints(minHeight: dense ? 44 : 54, minWidth: 64),
           child: Padding(
-            padding: const EdgeInsetsDirectional.symmetric(horizontal: 20),
+            padding: EdgeInsetsDirectional.symmetric(
+              horizontal: dense ? 16 : 20,
+            ),
             child: Row(
               mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,

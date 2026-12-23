@@ -82,6 +82,11 @@ const kDefaultTemplates = <TemplateKind, ({String title, String body})>{
 
 const _seededKey = 'whatsapp_templates_seeded';
 const _maxBody = 1000;
+const _sentPrefix = 'whatsapp_sent:';
+
+/// Rounds older than this are forgotten; the codes are sent once, so that record stays.
+const _sentKept = Duration(days: 45);
+const _keptRounds = {'codes'};
 
 /// What the templates page and the send sheet need; widget tests fake it.
 abstract interface class TemplatesAccess {
@@ -96,7 +101,19 @@ abstract interface class TemplatesAccess {
 
   /// Restores a built-in template's original text.
   Future<void> reset(String id);
+
+  /// Who was already written to in the round named [round], and the text typed for it.
+  Future<SentRound> sentIn(String round);
+
+  /// Records that WhatsApp was opened for [studentId] in [round]. A [text] typed for this round is kept with it, so it
+  /// is still there if the phone closes the app behind WhatsApp.
+  Future<void> markSent(String round, String studentId, {String? text});
+
+  /// Starts [round] over: a second message on the same day.
+  Future<void> forgetRound(String round);
 }
+
+typedef SentRound = ({Set<String> ids, String? text});
 
 /// Device-local templates in `whatsapp_templates(id, data)`; never synced in v1
 /// (Later L6). The three defaults are seeded once per database.
@@ -285,4 +302,71 @@ class TemplatesRepository implements TemplatesAccess {
     if (d == null) return;
     await _write(t.copyWith(title: d.title, body: d.body));
   }
+
+  static SentRound _sentRound(Object? value) {
+    final j = jsonDecode(value! as String) as Map;
+    return (
+      ids: {...(j['ids'] as List).cast<String>()},
+      text: j['text'] as String?,
+    );
+  }
+
+  @override
+  Future<SentRound> sentIn(String round) async {
+    final rows = await _db.query(
+      LocalTables.localPrefs,
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: ['$_sentPrefix$round'],
+    );
+    return rows.isEmpty
+        ? (ids: <String>{}, text: null)
+        : _sentRound(rows.first['value']);
+  }
+
+  @override
+  Future<void> forgetRound(String round) => _db.delete(
+    LocalTables.localPrefs,
+    where: 'key = ?',
+    whereArgs: ['$_sentPrefix$round'],
+  );
+
+  @override
+  Future<void> markSent(String round, String studentId, {String? text}) =>
+      _db.transaction((tx) async {
+        final now = DateTime.now().toUtc();
+        final rows = await tx.query(
+          LocalTables.localPrefs,
+          columns: ['key', 'value'],
+          where: 'key LIKE ?',
+          whereArgs: ['$_sentPrefix%'],
+        );
+        var ids = <String>{};
+        for (final r in rows) {
+          final name = (r['key']! as String).substring(_sentPrefix.length);
+          if (name == round) {
+            ids = _sentRound(r['value']).ids;
+            continue;
+          }
+          if (_keptRounds.contains(name)) continue;
+          final at = DateTime.tryParse(
+            '${(jsonDecode(r['value']! as String) as Map)['at']}',
+          );
+          if (at == null || now.difference(at) > _sentKept) {
+            await tx.delete(
+              LocalTables.localPrefs,
+              where: 'key = ?',
+              whereArgs: [r['key']],
+            );
+          }
+        }
+        await tx.insert(LocalTables.localPrefs, {
+          'key': '$_sentPrefix$round',
+          'value': jsonEncode({
+            'at': now.toIso8601String(),
+            'ids': [...ids..add(studentId)],
+            'text': ?text,
+          }),
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      });
 }

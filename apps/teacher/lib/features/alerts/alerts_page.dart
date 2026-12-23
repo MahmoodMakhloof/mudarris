@@ -130,7 +130,6 @@ class _StaffAlertsPageState extends State<StaffAlertsPage> {
         ),
       );
     }
-    final c = MdColors.of(context);
     // Read here (it watches); the tap handler must not touch the context.
     final claims = claimsOf(context.watch<AuthCubit>().state);
     final perms = claims == null ? null : PermissionSet.fromClaims(claims);
@@ -140,25 +139,26 @@ class _StaffAlertsPageState extends State<StaffAlertsPage> {
       child: ListView(
         padding: const EdgeInsetsDirectional.all(MdSpace.s4),
         children: [
-          for (final a in items)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
-              child: MdListRow(
-                title: a.title,
-                subtitle: '${a.body}\n${submittedAtLabel(a.createdAt)}',
-                leading: a.seen
-                    ? Icon(Icons.notifications_none, color: c.textMuted)
-                    : Icon(
-                        Icons.notifications_active,
-                        key: Key('unseen:${a.id}'),
-                        color: c.primary,
-                      ),
-                onTap: () {
-                  final route = alertRoute(a, can: can);
-                  if (route != null) widget.onOpenRoute?.call(route);
-                },
-              ),
-            ),
+          MdListGroup(
+            children: [
+              for (final a in items)
+                MdListRow(
+                  title: a.title,
+                  subtitle: '${a.body}\n${submittedAtLabel(a.createdAt)}',
+                  leading: a.seen
+                      ? const MdIconTile(Icons.notifications_none, quiet: true)
+                      : MdIconTile(
+                          Icons.notifications_active,
+                          key: Key('unseen:${a.id}'),
+                          section: MdSection.home,
+                        ),
+                  onTap: () {
+                    final route = alertRoute(a, can: can);
+                    if (route != null) widget.onOpenRoute?.call(route);
+                  },
+                ),
+            ],
+          ),
           if (_next != null)
             Padding(
               padding: const EdgeInsetsDirectional.only(top: MdSpace.s2),

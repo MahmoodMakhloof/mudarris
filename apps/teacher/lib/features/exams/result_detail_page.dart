@@ -70,7 +70,7 @@ class _ResultDetailPageState extends State<ResultDetailPage> {
       context: context,
       barrierColor: MdColors.of(context).scrim,
       builder: (dialogContext) => _BonusDialog(
-        initial: r.manualBonus.hundredths == 0 ? '' : r.manualBonus.toWire(),
+        initial: r.manualBonus.hundredths == 0 ? '' : markText(r.manualBonus),
       ),
     );
     if (text == null || !mounted) return;
@@ -96,7 +96,8 @@ class _ResultDetailPageState extends State<ResultDetailPage> {
     if (!mounted) return;
     await showSendSheet(
       context,
-      canSend: context.can(kSendWhatsapp),
+      // The button is there only for who may send.
+      canSend: true,
       studentId: widget.studentId,
       send: SendContext(
         kind: TemplateKind.examResult,
@@ -121,7 +122,7 @@ class _ResultDetailPageState extends State<ResultDetailPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('نتيجة الطالب')),
+      appBar: const MdAppBar(title: 'نتيجة الطالب', section: MdSection.exam),
       body: PermissionGate(
         perm: kViewResults,
         child: StreamBuilder<ResultEntry?>(
@@ -157,122 +158,178 @@ class _ResultDetailPageState extends State<ResultDetailPage> {
     final c = MdColors.of(context);
     final canGrade = context.can(kGradeExams);
     final canApprove = context.can(kCreateExamsPerm);
+    final on = MdSection.exam.on;
     return ListView(
-      padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+      padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s6),
       children: [
-        StreamBuilder<StudentEntry?>(
-          stream: widget.students?.watchOne(widget.studentId),
-          builder: (context, s) => Text(
-            s.data?.student.name ?? kUnknownStudentAr,
-            style: MdType.titleL.copyWith(color: c.text),
-          ),
-        ),
-        const SizedBox(height: MdSpace.s2),
-        Wrap(
-          spacing: MdSpace.s1,
-          children: [
-            MdPill(
-              label: resultStatusLabel(r.status),
-              tone: resultStatusTone(r.status),
+        MdBand(
+          section: MdSection.exam,
+          overlap: MdCard(
+            key: const Key('totals'),
+            raised: true,
+            child: Column(
+              children: [
+                _Line('الدرجة قبل الإضافي', markText(r.score)),
+                _Line(
+                  'الدرجة الإضافية',
+                  markText(r.bonus),
+                  key: const Key('bonus'),
+                ),
+                if (r.rank != null) _Line('الترتيب', '${r.rank}'),
+                if (r.essaysTotal > 0)
+                  _Line(
+                    'المقالي المصحَّح',
+                    '${r.essaysGraded}/${r.essaysTotal}',
+                  ),
+              ],
             ),
-            if (r.source == ResultSource.paper) const MdPill(label: 'ورقي'),
-            if (r.essayState == EssayState.pending)
-              const MdPill(label: 'مقالي منتظر', tone: MdPillTone.warn),
-            if (r.essayState == EssayState.approved)
-              const MdPill(label: 'معتمد', tone: MdPillTone.ok),
-            if (r.familyVisible)
-              const MdPill(label: 'ظاهر للأهل', tone: MdPillTone.caution),
-            if (entry.pending)
-              const MdPill(label: 'قيد المزامنة', tone: MdPillTone.caution),
-          ],
-        ),
-        const SizedBox(height: MdSpace.s4),
-        MdCard(
-          key: const Key('totals'),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _Line(
-                'الدرجة النهائية',
-                scoreLine(r),
-                key: const Key('effective'),
-              ),
-              if (!totalUnknown(r)) _Line('النسبة', percentLine(r.percentage)),
-              _Line('الدرجة قبل الإضافي', r.score.toWire()),
-              _Line(
-                'الدرجة الإضافية',
-                r.bonus.toWire(),
-                key: const Key('bonus'),
-              ),
-              if (r.rank != null) _Line('الترتيب', '${r.rank}'),
-              if (r.essaysTotal > 0)
-                _Line(
-                  'المقالي المصحَّح',
-                  '${r.essaysGraded}/${r.essaysTotal}',
+              StreamBuilder<StudentEntry?>(
+                stream: widget.students?.watchOne(widget.studentId),
+                builder: (context, s) => Text(
+                  s.data?.student.name ?? kUnknownStudentAr,
+                  style: MdType.displayL.copyWith(color: on),
                 ),
-            ],
-          ),
-        ),
-        const SizedBox(height: MdSpace.s3),
-        if (canGrade)
-          Padding(
-            padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
-            child: MdButton(
-              key: const Key('setBonus'),
-              label: 'درجة إضافية',
-              kind: MdButtonKind.secondary,
-              expand: true,
-              onPressed: _busy ? null : () => _bonus(r),
-            ),
-          ),
-        if (context.can(kSendWhatsapp) && r.status != ResultStatus.inProgress)
-          Padding(
-            padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
-            child: MdButton(
-              key: const Key('sendResult'),
-              label: 'إرسال النتيجة لولي الأمر',
-              icon: Icons.chat_outlined,
-              kind: MdButtonKind.secondary,
-              expand: true,
-              onPressed: () => _sendResult(r),
-            ),
-          ),
-        if (canApprove && readyToApprove(r))
-          Padding(
-            padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
-            child: MdButton(
-              key: const Key('approveOne'),
-              label: 'اعتماد النتيجة',
-              expand: true,
-              onPressed: _busy ? null : _approve,
-            ),
-          ),
-        if (r.answers.isNotEmpty) ...[
-          const SizedBox(height: MdSpace.s4),
-          Text('الإجابات', style: MdType.titleM.copyWith(color: c.text)),
-          const SizedBox(height: MdSpace.s2),
-          FutureBuilder<Map<String, ExamFileQuestion>>(
-            future: _questions,
-            builder: (context, q) {
-              final byId = q.data ?? const <String, ExamFileQuestion>{};
-              return Column(
+              ),
+              const SizedBox(height: MdSpace.s2),
+              Wrap(
+                spacing: MdSpace.s1,
+                runSpacing: MdSpace.s1,
                 children: [
-                  for (var i = 0; i < r.answers.length; i++)
+                  MdPill(
+                    label: resultStatusLabel(r.status),
+                    tone: resultStatusTone(r.status),
+                  ),
+                  if (r.source == ResultSource.paper)
+                    const MdPill(label: 'ورقي'),
+                  if (r.essayState == EssayState.pending)
+                    const MdPill(label: 'مقالي منتظر', tone: MdPillTone.warn),
+                  if (r.essayState == EssayState.approved)
+                    const MdPill(label: 'معتمد', tone: MdPillTone.ok),
+                  if (r.familyVisible)
+                    const MdPill(label: 'ظاهر للأهل', tone: MdPillTone.caution),
+                  if (entry.pending)
+                    const MdPill(
+                      label: 'قيد المزامنة',
+                      tone: MdPillTone.caution,
+                    ),
+                ],
+              ),
+              const SizedBox(height: MdSpace.s3),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        scoreLine(r),
+                        key: const Key('effective'),
+                        semanticsLabel: 'الدرجة النهائية ${scoreLine(r)}',
+                        style: MdType.hero.copyWith(color: on),
+                      ),
+                    ),
+                  ),
+                  if (!totalUnknown(r))
                     Padding(
                       padding: const EdgeInsetsDirectional.only(
-                        bottom: MdSpace.s2,
+                        start: MdSpace.s3,
+                        bottom: MdSpace.s1,
                       ),
-                      child: _AnswerCard(
-                        index: i + 1,
-                        answer: r.answers[i],
-                        question: byId[r.answers[i].questionId],
+                      child: Text(
+                        percentLine(r.percentage),
+                        style: MdType.titleL.copyWith(color: on),
                       ),
                     ),
                 ],
-              );
-            },
+              ),
+              if (!totalUnknown(r)) ...[
+                const SizedBox(height: MdSpace.s2),
+                MdProgressBar(
+                  value: r.percentage.hundredths / 10000,
+                  height: 14,
+                  color: on,
+                  track: on.withValues(alpha: 0.24),
+                ),
+              ],
+            ],
           ),
-        ],
+        ),
+        Padding(
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: MdSpace.s4,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: MdSpace.s3),
+              if (canGrade)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+                  child: MdButton(
+                    key: const Key('setBonus'),
+                    label: 'درجة إضافية',
+                    kind: MdButtonKind.secondary,
+                    expand: true,
+                    onPressed: _busy ? null : () => _bonus(r),
+                  ),
+                ),
+              if (context.can(kSendWhatsapp) &&
+                  r.status != ResultStatus.inProgress)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+                  child: MdButton(
+                    key: const Key('sendResult'),
+                    label: 'إرسال النتيجة لولي الأمر',
+                    icon: Icons.chat_outlined,
+                    kind: MdButtonKind.secondary,
+                    expand: true,
+                    onPressed: () => _sendResult(r),
+                  ),
+                ),
+              if (canApprove && readyToApprove(r))
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+                  child: MdButton(
+                    key: const Key('approveOne'),
+                    label: 'اعتماد النتيجة',
+                    expand: true,
+                    onPressed: _busy ? null : _approve,
+                  ),
+                ),
+              if (r.answers.isNotEmpty) ...[
+                const SizedBox(height: MdSpace.s4),
+                Text('الإجابات', style: MdType.titleM.copyWith(color: c.text)),
+                const SizedBox(height: MdSpace.s2),
+                FutureBuilder<Map<String, ExamFileQuestion>>(
+                  future: _questions,
+                  builder: (context, q) {
+                    final byId = q.data ?? const <String, ExamFileQuestion>{};
+                    return Column(
+                      children: [
+                        for (var i = 0; i < r.answers.length; i++)
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(
+                              bottom: MdSpace.s2,
+                            ),
+                            child: _AnswerCard(
+                              index: i + 1,
+                              answer: r.answers[i],
+                              question: byId[r.answers[i].questionId],
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ],
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -294,7 +351,7 @@ class _Line extends StatelessWidget {
           Expanded(
             child: Text(label, style: MdType.body.copyWith(color: c.textMuted)),
           ),
-          Text(value, style: MdType.body.copyWith(color: c.text)),
+          Text(value, style: MdType.titleM.copyWith(color: c.text)),
         ],
       ),
     );
@@ -351,7 +408,7 @@ class _AnswerCard extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsetsDirectional.only(start: MdSpace.s1),
                   child: MdPill(
-                    label: answer.awardedMarks!.toWire(),
+                    label: markText(answer.awardedMarks!),
                     tone: MdPillTone.caution,
                   ),
                 ),

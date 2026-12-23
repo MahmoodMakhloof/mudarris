@@ -162,7 +162,7 @@ class _DroppedListDialogState extends State<_DroppedListDialog> {
                         style: e.type == 'payment.record'
                             ? MdType.bodyStrong.copyWith(
                                 color: c.warn,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w800,
                               )
                             : MdType.body.copyWith(color: c.text),
                       ),

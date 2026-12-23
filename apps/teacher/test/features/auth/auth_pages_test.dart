@@ -17,6 +17,8 @@ import 'package:mudarris_teacher/features/auth/pin_lock_page.dart';
 import 'package:mudarris_teacher/features/auth/signup_page.dart';
 import 'package:mudarris_teacher/l10n/gen/app_localizations.dart';
 
+import '../../support/pump_app.dart';
+
 class _MockAuth extends MockCubit<AuthState> implements AuthCubit {}
 
 const _user = StaffUser(id: 'u1', email: 'a@b.test', displayName: 'أحمد');
@@ -109,6 +111,7 @@ void main() {
   });
 
   testWidgets('change-password checks the confirmation', (tester) async {
+    tallScreen(tester);
     when(
       () => cubit.state,
     ).thenReturn(const AuthMustChangePassword(_user, _tenant));
@@ -202,10 +205,9 @@ void main() {
 
   group('P3-SIGNUPTERMS: signup terms checkbox', () {
     Future<void> fillSignup(WidgetTester tester) async {
-      await tester.enterText(find.byType(TextField).at(0), 'سارة');
-      await tester.enterText(find.byType(TextField).at(1), 'أ. سارة');
-      await tester.enterText(find.byType(TextField).at(2), 'a@b.test');
-      await tester.enterText(find.byType(TextField).at(3), 'signup-pass-1');
+      await tester.enterText(find.byType(TextField).at(0), 'أ. سارة');
+      await tester.enterText(find.byType(TextField).at(1), 'a@b.test');
+      await tester.enterText(find.byType(TextField).at(2), 'signup-pass-1');
     }
 
     testWidgets(
@@ -252,7 +254,8 @@ void main() {
           () => cubit.signup(
             email: 'a@b.test',
             password: 'signup-pass-1',
-            displayName: 'سارة',
+            // One name: it is the teacher's own account.
+            displayName: 'أ. سارة',
             teacherName: 'أ. سارة',
             acceptTerms: true,
           ),
@@ -286,15 +289,16 @@ void main() {
       ]);
     });
 
-    testWidgets('the empty teacher name field says the title is not part of it', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(800, 2400);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(_app(cubit, const SignupPage()));
-      await tester.pump();
-      expect(find.text('الاسم فقط، بدون لقب'), findsOneWidget);
-    });
+    testWidgets(
+      'the empty teacher name field says the title is not part of it',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 2400);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(_app(cubit, const SignupPage()));
+        await tester.pump();
+        expect(find.text('الاسم فقط، بدون لقب'), findsOneWidget);
+      },
+    );
   });
 }

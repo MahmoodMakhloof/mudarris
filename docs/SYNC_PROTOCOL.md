@@ -346,7 +346,7 @@ Rejections: `validation_failed`, `forbidden`, `not_found` (unknown question, or 
 
 Permission: `create_exams`
 
-Payload (strict): `id`, `kind` (`online`/`paper`), `groupId` (a live group of the tenant, else `not_found`), `title` (1..200), `subject` (1..100), optional nullable `term`, `examDate` (date), `durationMinutes` (1..600), optional `settings` (strict, every key optional):
+Payload (strict): `id`, `kind` (`online`/`paper`), `groupId` (a live group of the tenant, else `not_found`), `title` (1..200), `subject` (1..100), optional nullable `term`, `examDate` (date), `durationMinutes` (1..600), optional nullable `paperTotal` (marks > 0; only for `kind` `paper`, else `validation_failed`: what a paper exam **without questions** is marked out of), optional `settings` (strict, every key optional):
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
@@ -366,7 +366,7 @@ Rejections: `validation_failed`, `forbidden`, `already_exists`, `not_found`.
 
 Permission: `create_exams`
 
-Payload (strict): `{ "id": uuid, "fields": { ... } }`, at least one of the `exam.create` fields except `id` (`kind`, `groupId`, `title`, `subject`, `term`, `examDate`, `durationMinutes`) and the `settings` keys, flattened (e.g. `{ "fields": { "questionsPerStudent": 2 } }`). References are checked as in `exam.create`.
+Payload (strict): `{ "id": uuid, "fields": { ... } }`, at least one of the `exam.create` fields except `id` (`kind`, `groupId`, `title`, `subject`, `term`, `examDate`, `durationMinutes`, `paperTotal`) and the `settings` keys, flattened (e.g. `{ "fields": { "questionsPerStudent": 2 } }`). References are checked as in `exam.create`. A new `paperTotal` re-derives every stored result, in any status; an exam turned `online` loses it.
 
 Once the exam's status is not `draft`/`ready`, changing any of `kind`, `questionsPerStudent`, `essaysPerStudent`, `smartStudents`, `bonusStudentIds`, `shuffleQuestions`, `shuffleOptions` is `exam_locked` (sending the current value is not a change). Participants, graders, the show-wrong list, title, date and duration may always change.
 
@@ -396,7 +396,7 @@ Permission: `run_exams`
 
 Payload (strict): `{ "examId": uuid, "status": "draft" | "ready" | "running" | "paused" | "finished" }`.
 
-Allowed: `draft ↔ ready`, `ready → running`, `running ↔ paused`, `running|paused → finished`, `finished → running`, and for `paper` exams also `ready → finished`. The current status is a no-op success (no write). Anything else is `invalid_transition`; any move of a deleted exam is `entity_deleted`.
+Allowed: `draft ↔ ready`, `ready → running`, `running ↔ paused`, `running|paused → finished`, `finished → running`, and for `paper` exams also `ready → finished`. A paper exam without questions (`paperTotal`, marks written by hand) has nothing to prepare or run: it may go `→ finished` from any status, and marks recorded while it was a draft always count. The current status is a no-op success (no write). Anything else is `invalid_transition`; any move of a deleted exam is `entity_deleted`.
 
 Every status change re-applies the family-visibility rule to the exam's results (see "Results" under "Exams"):
 moving to `finished` makes its final, approved-or-essay-free results family-visible; moving away from `finished`
@@ -520,7 +520,7 @@ This is the only command that stores `numericMarkedCorrect`.
 - `overrideScore` when the student's question set contains a (non-cancelled) essay → `typed_score_with_essays`.
   Essay marks on paper are entered with `essay.grade`; the result then waits for `exam_result.approve` as usual.
   A cancelled essay needs no grade, so it never blocks a typed score.
-- `overrideScore` above the student's total marks (the non-bonus questions of their set) → `marks_exceed_exam`
+- `overrideScore` above the student's total marks (the non-bonus questions of their set, or the exam's `paperTotal` when it has no questions) → `marks_exceed_exam`
   (a typo guard; extra marks go through `exam_result.set_bonus`).
 - Each entry is stored (append-only, id = the `commandId`) as a submission with `source: "paper"`, `attempt: 0`,
   `status: "submitted"` and `revision` = 1 + the result's highest paper revision, so the **last arrival wins** among
@@ -1478,7 +1478,7 @@ Entity names are table names. "View permission": the permission the user needs t
 | `groups` | `view_groups` | `id` | `id`, `name`, `subject`, `stage`, `gradeYear`, `schedule`, `maxStudents`, `billingMode`, `pricePerMonth`, `pricePerSession` (money strings), `isOnline`, `color`, `sortOrder`, `status` (includes `deleted`) |
 | `lessons` | `view_exams` | `id` | `id`, `subject`, `stage`, `gradeYear`, `term`, `name`, `sortOrder` |
 | `question_bank` | `create_exams` | `id` | `id`, `subject`, `stage`, `gradeYear`, `term`, `lessonId`, `type`, `text`, `textAr`, `imageId`, `optionCount`, `options`, `optionsAr`, `optionsInImage`, `correctOptions`, `acceptedAnswers` (the answer key: only `create_exams` holders receive this entity), `explanation`, `explanationImageId`, `difficulty`, `tags`, `defaultMarks` (marks string), `timesUsed`, `deletedAt` (ISO or null), `updatedAt` |
-| `exams` | `view_exams` | `id` | `id`, `groupId`, `kind`, `title`, `subject`, `term`, `examDate`, `durationMinutes`, `shuffleQuestions`, `shuffleOptions`, `allowBack`, `questionsPerStudent`, `essaysPerStudent`, `participantStudentIds`, `smartStudents`, `bonusStudentIds`, `showWrongAnswersStudentIds`, `essayGraders`, `status` (`draft`/`ready`/`running`/`paused`/`finished`/`deleted`), `questionsHash`, `essaysHash` (sha256 hex or null; see "Exam question files"), `questionCount`, `essayCount`, `bonusCount`, `marksPool` (marks string), `createdAt`, `updatedAt`. Never question content or answer keys |
+| `exams` | `view_exams` | `id` | `id`, `groupId`, `kind`, `title`, `subject`, `term`, `examDate`, `durationMinutes`, `shuffleQuestions`, `shuffleOptions`, `allowBack`, `questionsPerStudent`, `essaysPerStudent`, `participantStudentIds`, `smartStudents`, `bonusStudentIds`, `showWrongAnswersStudentIds`, `essayGraders`, `status` (`draft`/`ready`/`running`/`paused`/`finished`/`deleted`), `questionsHash`, `essaysHash` (sha256 hex or null; see "Exam question files"), `questionCount`, `essayCount`, `bonusCount`, `marksPool` (marks string), `paperTotal` (marks string or null: the typed total of a paper exam without questions), `createdAt`, `updatedAt`. Never question content or answer keys |
 | `exam_results` | `view_results` | natural-key id (`examResultId`) | `id`, `examId`, `studentId`, the winning submission's `source` (`online`/`paper`), `attempt`, `revision`, `status` (`in_progress`/`submitted`/`timed_out`/`blocked`), `answers` (in `questionId` order, each answer as sent plus `isCorrect`, `awardedMarks` (marks string), `feedback`, `gradedBy`, `gradedAt`; null for an answer outside the student's set; for a non-essay answer `isCorrect`, `awardedMarks` and `numericMarkedCorrect` are null until the exam is `finished`), `unknownAnswerIds`, `startedAt`, `submittedAt`, `timeTakenSeconds`, `blockedReason`, `tabSwitches`, `tabSwitchCount`, `offRoster`, `totalMarks`, `autoScore`, `essayScore`, `score`, `bonusEarned`, `manualBonus`, `bonus`, `effectiveScore` (marks strings; `effectiveScore` = score + bonus capped to 0..totalMarks), `percentage` (string `0.00`..`100.00`), `rank` (int or null), `essayState` (`none`/`pending`/`approved`), `essaysTotal`, `essaysGraded`, `approvedBy`, `approvedAt`, `familyVisible`, `familyVisibleAt` (first time visible), `updatedAt`. Never answer keys |
 | `teacher_profiles` | any staff | tenant id | `id`, `displayName`, `honorific`, `gender`, `subjects`, `gradesTaught`, `timezone`, `currency`, `contactPhone`, `slogan`, `bio`, `registrationOpen`, `accent`, `pageShowSchedule`, `logoVersion`, `coverVersion` (16 lowercase hex, the `v` of the public media URL, or null when unset), `dailySummaryEnabled`, `dailySummaryHour`, `quietHoursStart`, `quietHoursEnd` (int or null), `billing` { `mode`, `billDay`, `halfMonthThreshold`, `graceDays`, `siblingDiscountPercent` (decimal string, 2 places), `exemptionReasons` }, plus `id` (= the tenant id, same as the entry's `id`) |
 | `teacher_links` | any staff | `id` | `id`, `platform`, `url`, `sortOrder` |

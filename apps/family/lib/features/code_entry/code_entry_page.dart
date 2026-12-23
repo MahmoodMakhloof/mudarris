@@ -65,7 +65,7 @@ class _CodeEntryPageState extends State<CodeEntryPage> {
             ? _message(l, s.error!)
             : null;
         return Scaffold(
-          appBar: AppBar(title: Text(l.codeEntryTitle)),
+          appBar: MdAppBar(title: l.codeEntryTitle),
           body: SafeArea(
             child: ListView(
               padding: const EdgeInsetsDirectional.all(MdSpace.s5),

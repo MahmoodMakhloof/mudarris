@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_teacher/app/app.dart';
 import 'package:mudarris_teacher/app/router.dart';
+import 'package:mudarris_teacher/data/repos/groups_repository.dart';
 import 'package:mudarris_teacher/data/repos/students_repository.dart';
 import 'package:mudarris_teacher/data/sync/outbox.dart';
 import 'package:mudarris_teacher/features/auth/auth_cubit.dart';
@@ -32,6 +33,12 @@ Widget app(
 Finder field(String key) =>
     find.descendant(of: find.byKey(Key(key)), matching: find.byType(TextField));
 
+/// Opens (or folds) what a form keeps under «تفاصيل أكتر».
+Future<void> openMore(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('formMore')));
+  await tester.pump(const Duration(milliseconds: 300));
+}
+
 void main() {
   group('create form', () {
     testWidgets('Arabic-digit phone is canonical, empty parent phone is null', (
@@ -44,6 +51,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.enterText(field('name'), ' أحمد ');
+      await openMore(tester);
       await tester.enterText(field('phone'), '٠١٠١٢٣٤٥٦٧٨');
       await tester.tap(find.byKey(const Key('save')));
       await tester.pumpAndSettle();
@@ -64,6 +72,7 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 50));
         await tester.enterText(field('name'), 'منى');
+        await openMore(tester);
         await tester.enterText(field('phone'), '٠١٠١٢٣٤٥٦٧٨');
         await tester.tap(find.byKey(const Key('save')));
         await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -87,12 +96,77 @@ void main() {
         app(StudentFormPage(students: students, groups: FakeGroupsAccess())),
       );
       await tester.pumpAndSettle();
+      await openMore(tester);
       await tester.enterText(field('phone'), '123');
+      await openMore(tester); // folded again: the error opens it
       await tester.tap(find.byKey(const Key('save')));
       await tester.pumpAndSettle();
       expect(find.text('اكتب اسم الطالب'), findsOneWidget);
       expect(find.text('اكتب رقم موبايل مصري صحيح'), findsOneWidget);
       expect(students.created, isEmpty);
+    });
+
+    testWidgets(
+      'opened from a group it joins that group; the next student too',
+      (tester) async {
+        tallScreen(tester);
+        const g1 = '00000000-0000-4000-8000-000000000001';
+        const g2 = '00000000-0000-4000-8000-000000000002';
+        final students = FakeStudentsAccess();
+        await tester.pumpWidget(
+          app(
+            StudentFormPage(
+              students: students,
+              groups: FakeGroupsAccess([
+                for (final (id, name) in [(g1, 'السبت'), (g2, 'الأحد')])
+                  GroupEntry(
+                    GroupRow.fromJson(groupJson(id, name: name)),
+                    pending: false,
+                  ),
+              ]),
+              groupId: g2,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.enterText(field('name'), 'أحمد');
+        await tester.enterText(field('parentPhone'), '01012345678');
+        await tester.tap(find.byKey(const Key('saveAndNext')));
+        await tester.pumpAndSettle();
+        expect(find.text('اتضاف أحمد'), findsOneWidget);
+        expect(tester.widget<TextField>(field('name')).controller!.text, '');
+        expect(
+          tester.widget<TextField>(field('parentPhone')).controller!.text,
+          '',
+        );
+        await tester.enterText(field('name'), 'منى');
+        await tester.tap(find.byKey(const Key('save')));
+        await tester.pumpAndSettle();
+        expect([for (final d in students.created) d.name], ['أحمد', 'منى']);
+        expect([for (final d in students.created) d.groupId], [g2, g2]);
+        expect(students.created.last.parentPhone, isNull);
+      },
+    );
+
+    testWidgets('the only group is chosen already', (tester) async {
+      tallScreen(tester);
+      const g1 = '00000000-0000-4000-8000-000000000001';
+      final students = FakeStudentsAccess();
+      await tester.pumpWidget(
+        app(
+          StudentFormPage(
+            students: students,
+            groups: FakeGroupsAccess([
+              GroupEntry(GroupRow.fromJson(groupJson(g1)), pending: false),
+            ]),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(field('name'), 'أحمد');
+      await tester.tap(find.byKey(const Key('save')));
+      await tester.pumpAndSettle();
+      expect(students.created.single.groupId, g1);
     });
 
     testWidgets('without edit_students the form is empty (fails closed)', (

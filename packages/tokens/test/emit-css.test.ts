@@ -19,7 +19,7 @@ describe('emitCss', () => {
     expect(css).toContain('--md-text-muted:');
     expect(css).toContain('--md-surface-inverse:');
     expect(css).not.toMatch(/gradient|font-display/);
-    expect(css).toContain('--md-font-ui: "IBM Plex Sans Arabic", system-ui, sans-serif');
+    expect(css).toContain('--md-font-ui: "Zain", system-ui, sans-serif');
     expect(css).toContain('[data-accent="blue"]');
     expect(css).toContain('--md-accent: #255FCF;');
     expect(css).toContain('--md-on-accent: #FFFFFF;');

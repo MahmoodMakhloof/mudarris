@@ -44,9 +44,16 @@ StudentEntry studentEntry(
   String name = 'أحمد علي',
   String? familyId,
   String? parentPhone,
+  String? groupId,
 }) => StudentEntry(
   StudentRow.fromJson(
-    studentJson(id, name: name, familyId: familyId, parentPhone: parentPhone),
+    studentJson(
+      id,
+      name: name,
+      familyId: familyId,
+      parentPhone: parentPhone,
+      groupId: groupId,
+    ),
   ),
   pending: pending,
 );

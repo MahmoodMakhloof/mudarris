@@ -57,16 +57,16 @@ class _ConvertRegistrationPageState extends State<ConvertRegistrationPage> {
     future: _row,
     builder: (context, snap) {
       if (snap.connectionState != ConnectionState.done) {
-        return Scaffold(
-          appBar: AppBar(title: const Text('تحويل لطالب')),
-          body: const Center(child: CircularProgressIndicator()),
+        return const Scaffold(
+          appBar: MdAppBar(title: 'تحويل لطالب', section: MdSection.people),
+          body: Center(child: CircularProgressIndicator()),
         );
       }
       final r = snap.data;
       if (r == null) {
-        return Scaffold(
-          appBar: AppBar(title: const Text('تحويل لطالب')),
-          body: const Center(
+        return const Scaffold(
+          appBar: MdAppBar(title: 'تحويل لطالب', section: MdSection.people),
+          body: Center(
             child: MdEmptyState(
               key: Key('registrationMissing'),
               title: 'الطلب مش موجود',

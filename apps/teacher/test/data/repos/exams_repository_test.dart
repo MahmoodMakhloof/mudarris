@@ -118,6 +118,7 @@ ExamDraft draft({
   int duration = 45,
   ExamSettingsDraft settings = const ExamSettingsDraft(),
   String groupId = _g1,
+  Marks? paperTotal,
 }) => ExamDraft(
   kind: kind,
   groupId: groupId,
@@ -127,6 +128,7 @@ ExamDraft draft({
   examDate: date,
   durationMinutes: duration,
   settings: settings,
+  paperTotal: paperTotal,
 );
 
 String uuid(int n) =>
@@ -203,6 +205,59 @@ void main() {
       expect(from(ExamStatus.finished, ExamKind.paper), ['running']);
       expect(from(ExamStatus.deleted), isEmpty);
       expect(from(ExamStatus.unknown), isEmpty);
+    });
+
+    test('marks written by hand can be shown to the families at once', () {
+      expect(
+        allowedTransitions(ExamStatus.draft, ExamKind.paper, marksOnly: true),
+        [ExamStatus.ready, ExamStatus.finished],
+      );
+    });
+  });
+
+  group('a paper exam with a typed total and no questions', () {
+    test('sends the total and goes from draft to finished', () async {
+      final id = await repo.create(
+        draft(kind: 'paper', paperTotal: const Marks(2050)),
+      );
+      final p = await lastPayload();
+      expect(p.keys.toSet(), {..._createKeys, 'paperTotal'});
+      expect(p['paperTotal'], '20.50');
+      final e = await row(id);
+      expect(e.paperTotal, const Marks(2050));
+      expect(e.marksOnly, isTrue);
+      await repo.setStatus(id, ExamStatus.finished);
+      expect((await row(id)).status, ExamStatus.finished);
+    });
+
+    test('an exam without a total still cannot skip ahead', () async {
+      final id = await repo.create(draft(kind: 'paper'));
+      await expectLater(
+        repo.setStatus(id, ExamStatus.finished),
+        throwsArgumentError,
+      );
+    });
+
+    test('the total is changed alone, or cleared with a move online', () async {
+      final id = await repo.create(
+        draft(kind: 'paper', paperTotal: const Marks(2000)),
+      );
+      await repo.patch(id, {'paperTotal': const Marks(3000)});
+      expect((await lastPayload())['fields'], {'paperTotal': '30.00'});
+      expect((await row(id)).paperTotal, const Marks(3000));
+      await repo.patch(id, {'kind': 'online', 'paperTotal': null});
+      expect((await row(id)).marksOnly, isFalse);
+    });
+
+    test('zero, too big and online totals are refused', () async {
+      for (final d in [
+        draft(kind: 'paper', paperTotal: const Marks(0)),
+        draft(kind: 'paper', paperTotal: const Marks(1000000)),
+        draft(paperTotal: const Marks(2000)),
+      ]) {
+        await expectLater(repo.create(d), throwsArgumentError);
+      }
+      expect(await outbox.pending(), isEmpty);
     });
   });
 

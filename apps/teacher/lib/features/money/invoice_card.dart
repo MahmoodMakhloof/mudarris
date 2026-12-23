@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../data/repos/money_repository.dart';
@@ -31,9 +32,10 @@ class InvoiceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = MdColors.of(context);
+    final c = MdColors.of(context).paper;
     final row = view.row;
-    final muted = MdType.caption.copyWith(color: c.textMuted);
+    final muted = MdType.bodyS.copyWith(color: c.textMuted);
+    final owes = view.displayRemaining.piastres > 0;
     return MdCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -43,30 +45,95 @@ class InvoiceCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   showStudent ? studentName : monthLabelAr(row.month),
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: MdType.bodyStrong.copyWith(color: c.text),
+                  style: MdType.titleM.copyWith(color: c.text, height: 1.25),
                 ),
-              ),
-              if (view.overdue) ...[
-                const MdPill(label: 'متأخر', tone: MdPillTone.warn),
-                const SizedBox(width: MdSpace.s2),
-              ],
-              MdPill(
-                label: view.isPlaceholder
-                    ? 'بانتظار الفاتورة'
-                    : invoiceStatusAr(row.status),
-                tone: invoiceStatusTone(row.status),
               ),
               ?menu,
             ],
           ),
-          const SizedBox(height: MdSpace.s2),
-          if (showStudent) Text(monthLabelAr(row.month), style: muted),
+          // The month and the pills share a line; in large text the pills take
+          // the next one.
+          Wrap(
+            alignment: showStudent
+                ? WrapAlignment.spaceBetween
+                : WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: MdSpace.s2,
+            runSpacing: MdSpace.s1,
+            children: [
+              if (showStudent) Text(monthLabelAr(row.month), style: muted),
+              Wrap(
+                spacing: MdSpace.s1,
+                runSpacing: MdSpace.s1,
+                children: [
+                  // «Late» says «unpaid» too; a part paid is worth saying
+                  // beside it.
+                  if (view.overdue)
+                    const MdPill(label: 'متأخر', tone: MdPillTone.warn),
+                  if (!view.overdue || row.status != InvoiceStatus.pending)
+                    MdPill(
+                      label: view.isPlaceholder
+                          ? 'بانتظار الفاتورة'
+                          : invoiceStatusAr(row.status),
+                      tone: invoiceStatusTone(row.status),
+                    ),
+                ],
+              ),
+            ],
+          ),
           const SizedBox(height: MdSpace.s2),
           Row(
+            spacing: MdSpace.s2,
             children: [
-              _Amount(Text('الصافي ${egp(row.net)}', style: muted)),
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    'المتبقي ${egp(view.displayRemaining)}',
+                    key: const Key('displayRemaining'),
+                    style: owes ? MdType.titleL.copyWith(color: c.text) : muted,
+                  ),
+                ),
+              ),
+              if (onRemind != null)
+                IconButton(
+                  key: Key('remind:${row.id}'),
+                  tooltip: 'تذكير واتساب',
+                  icon: const Icon(Icons.chat_outlined),
+                  color: c.primaryText,
+                  onPressed: onRemind,
+                ),
+              if (onCollect != null)
+                MdButton(
+                  key: Key('collect:${row.id}'),
+                  label: 'تحصيل',
+                  // Paid in full: collecting is still possible (in advance),
+                  // but it is not what the card asks for.
+                  kind: owes ? MdButtonKind.primary : MdButtonKind.ghost,
+                  dense: true,
+                  onPressed: onCollect,
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          MdStackedBar(
+            height: 8,
+            segments: [
+              (value: view.displayCollected.piastres, color: c.ok),
+              (
+                value: view.displayRemaining.piastres,
+                color: view.displayCollected.piastres > 0
+                    ? c.cautionFill
+                    : c.warnFill,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
               _Amount(
                 Text(
                   'المحصّل ${egp(view.displayCollected)}',
@@ -74,13 +141,7 @@ class InvoiceCard extends StatelessWidget {
                   style: muted,
                 ),
               ),
-              _Amount(
-                Text(
-                  'المتبقي ${egp(view.displayRemaining)}',
-                  key: const Key('displayRemaining'),
-                  style: MdType.bodyStrong.copyWith(color: c.text),
-                ),
-              ),
+              _Amount(Text('الصافي ${egp(row.net)}', style: muted), end: true),
             ],
           ),
           if (view.hasPending) ...[
@@ -102,59 +163,28 @@ class InvoiceCard extends StatelessWidget {
               ],
             ),
           ],
-          if (onCollect != null || onRemind != null) ...[
-            const SizedBox(height: MdSpace.s3),
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: Wrap(
-                spacing: MdSpace.s2,
-                runSpacing: MdSpace.s2,
-                children: [
-                  if (onRemind != null)
-                    MdButton(
-                      key: Key('remind:${row.id}'),
-                      label: 'تذكير واتساب',
-                      icon: Icons.chat_outlined,
-                      kind: MdButtonKind.ghost,
-                      onPressed: onRemind,
-                    ),
-                  if (onCollect != null)
-                    MdButton(
-                      key: Key('collect:${row.id}'),
-                      label: 'تحصيل',
-                      // Paid in full: collecting is still possible (in advance),
-                      // but it is not what the card asks for.
-                      kind: view.displayRemaining.piastres > 0
-                          ? MdButtonKind.secondary
-                          : MdButtonKind.ghost,
-                      onPressed: onCollect,
-                    ),
-                ],
-              ),
-            ),
-          ],
         ],
       ),
     );
   }
 }
 
-/// A third of the row: a long amount shrinks a little instead of breaking
+/// Half of the row: a long amount shrinks a little instead of breaking
 /// between the number and the currency.
 class _Amount extends StatelessWidget {
-  const _Amount(this.text);
+  const _Amount(this.text, {this.end = false});
 
   final Text text;
+  final bool end;
 
   @override
   Widget build(BuildContext context) => Expanded(
-    child: Padding(
-      padding: const EdgeInsetsDirectional.only(end: MdSpace.s2),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: AlignmentDirectional.centerStart,
-        child: text,
-      ),
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: end
+          ? AlignmentDirectional.centerEnd
+          : AlignmentDirectional.centerStart,
+      child: text,
     ),
   );
 }

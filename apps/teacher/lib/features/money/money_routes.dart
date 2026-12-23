@@ -1,6 +1,7 @@
 /// المزيد > المتأخرات. The conflicts and adjustments pages are nested under it,
 /// so `_moreRedirect` matches them by section prefix and holds each to its own
 /// permission on top of the section's (`view_invoices`).
+const kUnpaidRoute = '/more/unpaid';
 const kConflictsRoute = '/more/unpaid/conflicts';
 const kAdjustmentsRoute = '/more/unpaid/adjustments';
 

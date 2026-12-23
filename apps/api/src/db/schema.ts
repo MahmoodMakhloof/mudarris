@@ -276,6 +276,8 @@ export interface ExamsTable {
   bonus_count: Generated<number>;
   /** numeric(7,2) as a decimal string. */
   marks_pool: ColumnType<string, string | undefined, string>;
+  /** What a paper exam without questions is marked out of (numeric(7,2)); null for every other exam. */
+  paper_total: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: Timestamp;
   updated_at: Timestamp;
 }

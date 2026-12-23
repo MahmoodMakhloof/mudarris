@@ -37,3 +37,11 @@ IconData statusIcon(AttendanceStatus s) => switch (s) {
   AttendanceStatus.absent => (c.warnFill, c.onWarnFill),
   AttendanceStatus.unknown => (c.idle, c.text),
 };
+
+/// The colour of a mark as text on paper.
+Color statusInk(MdColors c, AttendanceStatus s) => switch (s) {
+  AttendanceStatus.present => c.ok,
+  AttendanceStatus.late => c.caution,
+  AttendanceStatus.absent => c.warn,
+  AttendanceStatus.unknown => c.text,
+};

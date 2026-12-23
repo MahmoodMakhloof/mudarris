@@ -2,11 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
+import '../../core/pick_sheets.dart';
+import '../../core/time_label.dart';
 import '../../data/repos/profile_repository.dart';
 import 'profile_validation.dart';
 import 'settings_widgets.dart';
 
-String _hour(int h) => '${h.toString().padLeft(2, '0')}:00';
+String _hour(int h) => timeLabelAr('${'$h'.padLeft(2, '0')}:00');
+
+/// What the quiet hours start from when they are turned on: ten at night to eight in the morning.
+const _quietFrom = 22;
+const _quietTo = 8;
 
 /// The daily summary (on/off and hour) and the quiet hours (both or none).
 class NotificationsSettingsPage extends StatelessWidget {
@@ -68,22 +74,20 @@ class _FormState extends State<_Form> {
     }
   }
 
-  Widget _hours(
-    Key key,
+  Widget _hourField(
+    String key,
     String label,
-    int? value,
-    ValueChanged<int?> onChanged, {
-    required bool allowNone,
-  }) => DropdownButtonFormField<int?>(
-    key: key,
-    initialValue: value,
-    decoration: InputDecoration(labelText: label),
-    items: [
-      if (allowNone) const DropdownMenuItem<int?>(value: null, child: Text('بدون')),
-      for (var h = 0; h < 24; h++)
-        DropdownMenuItem<int?>(value: h, child: Text(_hour(h))),
-    ],
-    onChanged: onChanged,
+    int value,
+    ValueChanged<int> onChanged,
+  ) => MdPickField(
+    key: Key(key),
+    label: label,
+    value: _hour(value),
+    icon: Icons.schedule_rounded,
+    onTap: () async {
+      final h = await pickHour(context, title: label, initial: value);
+      if (h != null && mounted) setState(() => onChanged(h));
+    },
   );
 
   @override
@@ -94,38 +98,51 @@ class _FormState extends State<_Form> {
         SwitchListTile(
           key: const Key('dailySummary'),
           contentPadding: EdgeInsetsDirectional.zero,
-          title: const Text('ملخص يومي'),
-          subtitle: const Text('إشعار آخر اليوم بملخص التحصيل والحضور'),
+          title: const Text('ملخص آخر اليوم'),
+          subtitle: const Text('إشعار باللي اتحصّل واللي غاب'),
           value: _summary,
           onChanged: (v) => setState(() => _summary = v),
         ),
         if (_summary)
-          _hours(
-            const Key('summaryHour'),
-            'ساعة الملخص',
+          _hourField(
+            'summaryHour',
+            'ييجي الساعة كام؟',
             _summaryHour,
-            (v) => setState(() => _summaryHour = v ?? _summaryHour),
-            allowNone: false,
+            (h) => _summaryHour = h,
           ),
-        const SectionTitle('ساعات الهدوء'),
-        Text(
-          'لا تصلك إشعارات في هذه الفترة.',
-          style: MdType.bodyS.copyWith(color: c.textMuted),
+        SwitchListTile(
+          key: const Key('quietHours'),
+          contentPadding: EdgeInsetsDirectional.zero,
+          title: const Text('ساعات الهدوء'),
+          subtitle: const Text('مفيش إشعارات في الوقت ده'),
+          value: _qStart != null,
+          onChanged: (on) => setState(() {
+            _qStart = on ? _quietFrom : null;
+            _qEnd = on ? _quietTo : null;
+          }),
         ),
-        _hours(
-          const Key('quietStart'),
-          'من',
-          _qStart,
-          (v) => setState(() => _qStart = v),
-          allowNone: true,
-        ),
-        _hours(
-          const Key('quietEnd'),
-          'إلى',
-          _qEnd,
-          (v) => setState(() => _qEnd = v),
-          allowNone: true,
-        ),
+        if (_qStart != null)
+          Row(
+            spacing: MdSpace.s3,
+            children: [
+              Expanded(
+                child: _hourField(
+                  'quietStart',
+                  'من',
+                  _qStart!,
+                  (h) => _qStart = h,
+                ),
+              ),
+              Expanded(
+                child: _hourField(
+                  'quietEnd',
+                  'لحد',
+                  _qEnd ?? _quietTo,
+                  (h) => _qEnd = h,
+                ),
+              ),
+            ],
+          ),
         if (_quietError != null)
           Text(_quietError!, style: MdType.bodyS.copyWith(color: c.warn)),
         SaveButton(onPressed: _saving ? null : _save, loading: _saving),

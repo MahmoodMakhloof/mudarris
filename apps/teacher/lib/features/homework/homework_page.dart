@@ -18,6 +18,7 @@ class HomeworkPage extends StatefulWidget {
     required this.students,
     required this.groups,
     this.initialDate,
+    this.initialGroupId,
   });
 
   final HomeworkAccess homework;
@@ -26,6 +27,9 @@ class HomeworkPage extends StatefulWidget {
 
   /// `YYYY-MM-DD`; the tenant's today when null.
   final String? initialDate;
+
+  /// The group to open on.
+  final String? initialGroupId;
 
   @override
   State<HomeworkPage> createState() => _HomeworkPageState();
@@ -41,6 +45,10 @@ class _HomeworkPageState
   StudentsAccess get studentsAccess => widget.students;
   @override
   String? get initialDate => widget.initialDate;
+  @override
+  String? get initialGroupId => widget.initialGroupId;
+  @override
+  MdSection get daySection => MdSection.homework;
   @override
   Future<String> readToday() => widget.homework.today();
   @override
@@ -88,56 +96,61 @@ class _HomeworkPageState
     }
     final c = MdColors.of(context);
     final canMark = context.can(kMarkHomework);
-    final q = _query.trim().toLowerCase();
     final shown = [
       for (final s in roster)
-        if (q.isEmpty || s.name.toLowerCase().contains(q)) s,
+        if (studentMatches(s, _query)) s,
     ];
     final missing = [
       for (final s in roster)
         if (!marks.containsKey(s.id)) s,
     ];
     return ListView(
-      padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+      padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s6),
       children: [
         if (groups.isEmpty)
           const MdEmptyState(
+            icon: Icons.layers_outlined,
             title: 'لا توجد مجموعات',
             body: 'أضف مجموعة أولًا لتسجيل الواجب.',
           )
         else ...[
-          ...buildFilters(context),
-          MdTextField(
-            key: const Key('search'),
-            label: 'بحث عن طالب',
-            prefix: const Icon(Icons.search),
-            onChanged: (v) => setState(() => _query = v),
+          MdBand(
+            section: MdSection.homework,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Builder(builder: buildDayStepper),
+                const SizedBox(height: MdSpace.s3),
+                MdSearchField(
+                  key: const Key('search'),
+                  hint: 'اسم الطالب',
+                  onChanged: (v) => setState(() => _query = v),
+                ),
+              ],
+            ),
           ),
+          const SizedBox(height: MdSpace.s3),
+          if (dateError != null) buildDateError(context),
+          buildGroupChips(),
           const SizedBox(height: MdSpace.s3),
           if (missing.isNotEmpty)
             Padding(
-              padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s3),
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 12),
               child: MdCard(
                 key: const Key('missingBanner'),
                 child: Row(
                   children: [
-                    const MdIconTile(
-                      Icons.pending_actions_outlined,
-                      section: MdSection.homework,
-                      size: 40,
-                    ),
-                    const SizedBox(width: MdSpace.s3),
                     Expanded(
                       child: Text(
                         'لم يُسجَّل واجب ${missing.length} من ${roster.length}',
-                        style: MdType.body.copyWith(color: c.text),
+                        style: MdType.bodyStrong.copyWith(color: c.text),
                       ),
                     ),
                     if (canMark)
                       MdButton(
                         key: const Key('markAllDone'),
                         label: 'الكل تم',
-                        kind: MdButtonKind.ghost,
+                        dense: true,
                         onPressed: busy ? null : _markAllDone,
                       ),
                   ],
@@ -153,7 +166,7 @@ class _HomeworkPageState
             const MdEmptyState(title: 'لا يوجد طالب بهذا الاسم'),
           for (final s in shown)
             Padding(
-              padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 10),
               child: _StudentRow(
                 student: s,
                 entry: marks[s.id],
@@ -196,7 +209,7 @@ class _StudentRow extends StatelessWidget {
               Expanded(
                 child: Text(
                   student.name,
-                  style: MdType.body.copyWith(color: c.text),
+                  style: MdType.titleM.copyWith(color: c.text),
                 ),
               ),
               if (entry?.pending ?? false)
@@ -217,27 +230,21 @@ class _StudentRow extends StatelessWidget {
           ),
           if (canMark) ...[
             const SizedBox(height: MdSpace.s2),
-            // Two by two: four in a row leave each about 60 px on a small
-            // phone, and the labels («لم يتم», «لم يُسلَّم») are cut to «لـ…».
-            for (var i = 0; i < kHomeworkStatuses.length; i += 2) ...[
-              if (i > 0) const SizedBox(height: MdSpace.s2),
-              Row(
-                children: [
-                  for (final (n, s)
-                      in kHomeworkStatuses.skip(i).take(2).indexed) ...[
-                    if (n > 0) const SizedBox(width: MdSpace.s2),
-                    Expanded(
-                      child: _MarkButton(
-                        key: Key('mark:${student.id}:${s.wire}'),
-                        status: s,
-                        selected: current == s,
-                        onTap: busy ? null : () => onTap(s),
-                      ),
+            Row(
+              children: [
+                for (final (n, s) in kHomeworkStatuses.indexed) ...[
+                  if (n > 0) const SizedBox(width: 6),
+                  Expanded(
+                    child: _MarkButton(
+                      key: Key('mark:${student.id}:${s.wire}'),
+                      status: s,
+                      selected: current == s,
+                      onTap: busy ? null : () => onTap(s),
                     ),
-                  ],
+                  ),
                 ],
-              ),
-            ],
+              ],
+            ),
           ],
         ],
       ),
@@ -262,7 +269,7 @@ class _MarkButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
     final (fill, on) = homeworkFill(c, status);
-    final radius = BorderRadius.circular(10);
+    final radius = BorderRadius.circular(MdRadius.md);
     return Semantics(
       button: true,
       selected: selected,
@@ -271,19 +278,23 @@ class _MarkButton extends StatelessWidget {
         onTap: onTap,
         child: AnimatedContainer(
           duration: mdDuration(context, const Duration(milliseconds: 220)),
-          height: 42,
+          height: 44,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: selected ? fill : c.surface,
             borderRadius: radius,
-            border: Border.all(color: selected ? fill : c.outline),
+            border: Border.all(color: selected ? fill : c.outline, width: 1.5),
           ),
-          child: Text(
-            homeworkLabelAr(status),
-            maxLines: 1,
-            style: MdType.bodyS.copyWith(
-              color: selected ? on : c.text,
-              fontWeight: FontWeight.w600,
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              homeworkLabelAr(status),
+              maxLines: 1,
+              style: MdType.body.copyWith(
+                color: selected ? on : c.text,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ),

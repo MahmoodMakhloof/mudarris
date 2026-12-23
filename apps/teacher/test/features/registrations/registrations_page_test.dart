@@ -41,10 +41,13 @@ FakeRegistrationsAccess three() => FakeRegistrationsAccess([
 void main() {
   test('submittedAtLabel uses the tenant timezone, not the device zone', () {
     // 10:00Z is 12:00 in Cairo (winter, UTC+2), whatever the machine's zone.
-    expect(submittedAtLabel('2026-12-01T10:00:00.000Z'), '2026/12/01 12:00');
+    expect(
+      submittedAtLabel('2026-12-01T10:00:00.000Z'),
+      'الثلاثاء 1 ديسمبر، 12:00 م',
+    );
     expect(
       submittedAtLabel('2026-12-01T10:00:00.000Z', timezone: 'Asia/Riyadh'),
-      '2026/12/01 13:00',
+      'الثلاثاء 1 ديسمبر، 1:00 م',
     );
     expect(submittedAtLabel('nope'), '');
   });
@@ -80,7 +83,7 @@ void main() {
           tester.getTopLeft(find.byKey(Key('reg:$id'))).dy,
       ];
       expect(order, [...order]..sort());
-      expect(find.textContaining('الصف الثاني الثانوي'), findsWidgets);
+      expect(find.textContaining('تانية ثانوي'), findsWidgets);
       expect(find.textContaining('الهرم'), findsOneWidget);
       expect(find.textContaining('01255556666'), findsOneWidget);
     });

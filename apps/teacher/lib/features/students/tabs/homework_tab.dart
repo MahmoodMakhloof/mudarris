@@ -6,6 +6,7 @@ import '../../../app/permission_gate.dart';
 import '../../../core/day_label.dart';
 import '../../../data/repos/homework_repository.dart';
 import '../../homework/homework_labels.dart';
+import '../../sessions/state_counts.dart';
 import '../student_tabs.dart';
 
 /// The student's homework history and a quick mark for today. Needs
@@ -77,28 +78,21 @@ class _HomeworkTabState extends State<HomeworkTab> {
         return ListView(
           padding: const EdgeInsetsDirectional.all(MdSpace.s4),
           children: [
-            Row(
-              children: [
-                for (final s in kHomeworkStatuses)
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsetsDirectional.only(
-                        end: MdSpace.s2,
-                      ),
-                      child: MdStatCard(
-                        key: Key('count:${s.wire}'),
-                        caption: homeworkLabelAr(s),
-                        value: '${count(s)}',
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+            StateCounts([
+              for (final s in kHomeworkStatuses)
+                (
+                  key: Key('count:${s.wire}'),
+                  label: homeworkLabelAr(s),
+                  n: count(s),
+                  ink: homeworkInk(c, s),
+                  fill: homeworkFill(c, s).$1,
+                ),
+            ]),
             if (canMark && widget.ctx.student.groupId != null) ...[
               const SizedBox(height: MdSpace.s4),
               Text(
                 'تسجيل واجب اليوم',
-                style: MdType.caption.copyWith(color: c.textMuted),
+                style: MdType.titleM.copyWith(color: c.text),
               ),
               const SizedBox(height: MdSpace.s2),
               Row(
@@ -113,6 +107,7 @@ class _HomeworkTabState extends State<HomeworkTab> {
                           key: Key('today:${s.wire}'),
                           label: homeworkLabelAr(s),
                           kind: MdButtonKind.ghost,
+                          dense: true,
                           onPressed: _busy ? null : () => _markToday(h, s),
                         ),
                       ),

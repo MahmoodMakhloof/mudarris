@@ -26,7 +26,7 @@ final Map<String, CommandSpec> moneySpecs = {
   'payment.reopen': const CommandSpec(
     type: 'payment.reopen',
     permission: kEditInvoices,
-    labelAr: 'إعادة فتح فاتورة',
+    labelAr: 'إلغاء مدفوع',
     applyLocal: _noLocalEffect,
   ),
   'credit.apply': const CommandSpec(

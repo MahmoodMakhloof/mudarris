@@ -79,7 +79,7 @@ void main() {
       money.conflicts = [];
       await tester.pumpWidget(app(money));
       await tester.pumpAndSettle();
-      expect(find.text('لا توجد تعارضات مفتوحة'), findsOneWidget);
+      expect(find.text('مفيش دفعات محتاجة مراجعة'), findsOneWidget);
     });
 
     testWidgets('acknowledge asks first; cancelling sends nothing', (
@@ -135,7 +135,7 @@ void main() {
             )
             .controller!
             .text,
-        '50.00',
+        '50',
       );
       await tester.tap(find.byKey(const Key('creditConfirm')));
       await tester.pumpAndSettle();
@@ -269,7 +269,7 @@ void main() {
         await tester.pump();
         await tester.pump();
 
-        expect(find.text('دفع زيادة'), findsOneWidget);
+        expect(find.text('مدفوع زيادة'), findsOneWidget);
         expect(find.text('50 ج.م'), findsOneWidget);
         final c = (await tester.runAsync(() => repoA.watchConflicts().first))!;
         expect(c, hasLength(1));
@@ -307,7 +307,7 @@ void main() {
         await pump(tester);
         router.go('/more/unpaid');
         await tester.pumpAndSettle();
-        expect(find.text('التعارضات (3)'), findsOneWidget);
+        expect(find.text('دفعات للمراجعة (3)'), findsOneWidget);
         await tester.tap(find.byKey(const Key('openConflicts')));
         await tester.pumpAndSettle();
         expect(find.byType(ConflictsPage), findsOneWidget);

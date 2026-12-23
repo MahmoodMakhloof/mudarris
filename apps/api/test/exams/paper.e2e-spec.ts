@@ -188,4 +188,53 @@ describe('exam_result.record_paper', () => {
     const grader = await staffSession(app, a.accessToken, { email: 'g@mail.com', role: 'assistant', permissions: ['grade_exams'] });
     expect(await one(grader, 'exam_result.record_paper', base)).toMatchObject({ status: 'applied', data: { score: '1.00' } });
   });
+
+  describe('a paper exam without questions: marks only', () => {
+    const base = (groupId: string) => ({ id: randomUUID(), kind: 'paper', groupId, title: 'امتحان الشهر', subject: 'رياضيات', examDate: '2026-12-10', durationMinutes: 60 });
+    const examRow = async (token: string, id: string) => (await feedAll(app, token)).changes.filter((c) => c.entity === 'exams' && c.id === id).at(-1)!.data!;
+
+    it('every mark is out of the typed total; ranked, and shown to the family when it finishes', async () => {
+      const a = await signupTeacher(app, 'a@mail.com');
+      const groupId = await seedGroup(app, a.accessToken);
+      const [s1, s2] = [await student(a.accessToken, groupId), await student(a.accessToken, groupId)];
+      const exam = { ...base(groupId), paperTotal: '20' };
+      expect(await one(a.accessToken, 'exam.create', exam)).toMatchObject({ status: 'applied' });
+      expect(await examRow(a.accessToken, exam.id)).toMatchObject({ kind: 'paper', paperTotal: '20.00', questionCount: 0, marksPool: '0.00' });
+      const mark = (studentId: string, overrideScore: string) => one(a.accessToken, 'exam_result.record_paper', { examId: exam.id, studentId, answers: [], overrideScore });
+      expect(await mark(s1, '17.5')).toMatchObject({ status: 'applied', data: { score: '17.50', totalMarks: '20.00', percentage: '87.50', essayState: 'none' } });
+      expect(await mark(s2, '19')).toMatchObject({ status: 'applied', data: { percentage: '95.00' } });
+      expect(await mark(s2, '20.5')).toMatchObject({ status: 'rejected', code: 'marks_exceed_exam' });
+      // Nothing to prepare or run: marks typed while it is a draft count, and it finishes from there.
+      expect(await one(a.accessToken, 'exam.set_status', { examId: exam.id, status: 'finished' })).toMatchObject({ status: 'applied' });
+      expect((await resultRow(a.accessToken, examResultId(exam.id, s1)))!.data).toMatchObject({ rank: 2, familyVisible: true, totalMarks: '20.00' });
+      expect((await resultRow(a.accessToken, examResultId(exam.id, s2)))!.data).toMatchObject({ rank: 1, familyVisible: true });
+      // A total typed wrong is corrected later: every result follows it.
+      expect(await one(a.accessToken, 'exam.patch', { id: exam.id, fields: { paperTotal: '25.00' } })).toMatchObject({ status: 'applied' });
+      expect((await resultRow(a.accessToken, examResultId(exam.id, s1)))!.data).toMatchObject({ totalMarks: '25.00', percentage: '70.00' });
+    });
+
+    it('a paper exam with questions still finishes only once it is ready', async () => {
+      const a = await signupTeacher(app, 'a@mail.com');
+      const groupId = await seedGroup(app, a.accessToken);
+      const [q] = await seedQuestions(app, a.accessToken, [mcqSpec()]);
+      const exam = { ...base(groupId), paperTotal: '20.00' };
+      await one(a.accessToken, 'exam.create', exam);
+      await one(a.accessToken, 'exam.set_questions', { examId: exam.id, questions: [{ bankQuestionId: q }] });
+      expect(await one(a.accessToken, 'exam.set_status', { examId: exam.id, status: 'finished' })).toMatchObject({ status: 'rejected', code: 'invalid_transition' });
+    });
+
+    it('an online exam has no typed total, and turning a paper exam online drops it', async () => {
+      const a = await signupTeacher(app, 'a@mail.com');
+      const groupId = await seedGroup(app, a.accessToken);
+      expect(await one(a.accessToken, 'exam.create', { ...base(groupId), kind: 'online', paperTotal: '20.00' })).toMatchObject({ status: 'rejected', code: 'validation_failed' });
+      const exam = { ...base(groupId), paperTotal: '20.00' };
+      await one(a.accessToken, 'exam.create', exam);
+      expect(await one(a.accessToken, 'exam.patch', { id: exam.id, fields: { kind: 'online', paperTotal: '10.00' } })).toMatchObject({ status: 'rejected', code: 'validation_failed' });
+      expect(await one(a.accessToken, 'exam.patch', { id: exam.id, fields: { kind: 'online' } })).toMatchObject({ status: 'applied' });
+      expect(await examRow(a.accessToken, exam.id)).toMatchObject({ kind: 'online', paperTotal: null });
+      for (const paperTotal of ['0.00', '-5', 'x']) {
+        expect(await one(a.accessToken, 'exam.create', { ...base(groupId), paperTotal })).toMatchObject({ status: 'rejected', code: 'validation_failed' });
+      }
+    });
+  });
 });

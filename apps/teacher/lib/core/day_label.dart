@@ -30,3 +30,17 @@ String dayLabelAr(String date) {
   if (d == null) return date;
   return '${_days[d.weekday - 1]} ${d.day} ${kMonthsAr[d.month - 1]}';
 }
+
+/// `2026-12-05` -> `5 ديسمبر`.
+String shortDayAr(String date) {
+  final d = DateTime.tryParse('${date}T00:00:00Z');
+  if (d == null) return date;
+  return '${d.day} ${kMonthsAr[d.month - 1]}';
+}
+
+/// `2026-12-05` -> `5 ديسمبر 2026`: for a day that may be in another year.
+String fullDayAr(String date) {
+  final d = DateTime.tryParse('${date}T00:00:00Z');
+  if (d == null) return date;
+  return '${d.day} ${kMonthsAr[d.month - 1]} ${d.year}';
+}

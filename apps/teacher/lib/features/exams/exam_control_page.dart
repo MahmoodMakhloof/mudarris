@@ -5,6 +5,7 @@ import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
+import '../../core/day_label.dart';
 import '../../core/egypt_defaults.dart';
 import '../../data/repos/exams_repository.dart';
 import '../../data/repos/groups_repository.dart';
@@ -13,6 +14,7 @@ import '../exam_server/presentation/exam_server_bloc.dart';
 import '../exam_server/presentation/prep_card.dart';
 import 'exam_labels.dart';
 import 'exam_routes.dart';
+import 'result_labels.dart';
 
 /// One exam: its summary and the status menu (only the moves the server allows).
 /// Seeing it needs `view_exams`; moving the status needs `run_exams`; editing,
@@ -125,7 +127,7 @@ class _ExamControlPageState extends State<ExamControlPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('الامتحان')),
+      appBar: const MdAppBar(title: 'الامتحان', section: MdSection.exam),
       body: PermissionGate(
         perm: kViewExams,
         child: StreamBuilder<ExamEntry?>(
@@ -232,92 +234,189 @@ class _ExamControlPageState extends State<ExamControlPage> {
 
   Widget _body(BuildContext context, ExamEntry entry) {
     final e = entry.exam;
-    final c = MdColors.of(context);
     final canRun = context.can(kRunExams);
     final canAuthor = context.can(kCreateExamsPerm);
     final moves = allowedTransitions(e.status, e.kind);
     return ListView(
-      padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+      padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s6),
       children: [
-        Text(e.title, style: MdType.titleL.copyWith(color: c.text)),
-        const SizedBox(height: MdSpace.s2),
-        Wrap(
-          spacing: MdSpace.s1,
-          runSpacing: MdSpace.s1,
-          children: [
-            MdPill(
-              label: examStatusLabel(e.status),
-              tone: examStatusTone(e.status),
+        MdBand(
+          section: MdSection.exam,
+          overlap: MdCard(
+            key: const Key('examSummary'),
+            raised: true,
+            child: Row(
+              children: e.marksOnly
+                  ? [_Figure(markText(e.paperTotal!), 'الدرجة النهائية')]
+                  : [
+                      _Figure('${e.questionCount}', 'سؤال'),
+                      if (e.essayCount > 0)
+                        _Figure('${e.essayCount}', 'منها مقالي'),
+                      _Figure(markText(e.marksPool), 'درجة'),
+                      _Figure('${e.durationMinutes}', 'دقيقة'),
+                    ],
             ),
-            MdPill(label: examKindLabel(e.kind)),
-            if (entry.pending)
-              const MdPill(label: 'قيد المزامنة', tone: MdPillTone.caution),
+          ),
+          child: Builder(
+            builder: (context) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  e.title,
+                  style: MdType.displayL.copyWith(
+                    color: MdColors.of(context).text,
+                  ),
+                ),
+                const SizedBox(height: MdSpace.s1),
+                _GroupLine(groupId: e.groupId, groups: widget.groups),
+                Text(
+                  [
+                    e.subject,
+                    if (e.term != null) EgyptDefaults.terms[e.term!.wire] ?? '',
+                    dayLabelAr(e.examDate),
+                  ].where((s) => s.isNotEmpty).join('، '),
+                  style: MdType.body.copyWith(color: MdColors.of(context).text),
+                ),
+                const SizedBox(height: MdSpace.s3),
+                Wrap(
+                  spacing: MdSpace.s1,
+                  runSpacing: MdSpace.s1,
+                  children: [
+                    MdPill(
+                      label: examStateLabel(e),
+                      tone: examStatusTone(e.status),
+                    ),
+                    MdPill(label: examKindLabel(e.kind)),
+                    if (entry.pending)
+                      const MdPill(
+                        label: 'قيد المزامنة',
+                        tone: MdPillTone.caution,
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: MdSpace.s4,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: _actions(e, moves, canRun, canAuthor),
+          ),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _actions(
+    ExamRow e,
+    List<ExamStatus> moves,
+    bool canRun,
+    bool canAuthor,
+  ) {
+    final c = MdColors.of(context);
+    return [
+      if (e.marksOnly && context.can(kGradeExams)) ...[
+        const SizedBox(height: MdSpace.s4),
+        MdButton(
+          key: const Key('enterMarks'),
+          label: 'رصد الدرجات',
+          icon: Icons.edit_note_rounded,
+          expand: true,
+          onPressed: () => context.push<void>(examPaperRoute(e.id)),
+        ),
+      ],
+      // Marks by hand are shown to the families from their own page; there is nothing to run.
+      if (canRun && moves.isNotEmpty && !e.marksOnly) ...[
+        const SizedBox(height: MdSpace.s6),
+        Text('الحالة', style: MdType.titleM.copyWith(color: c.text)),
+        const SizedBox(height: MdSpace.s2),
+        _statusMoves(e, moves),
+      ],
+      if (canRun && widget.prep != null && widget.lan != null)
+        _lanSection(e, widget.prep!, widget.lan!),
+      if (context.can(kViewResults) || canAuthor) ...[
+        const SizedBox(height: MdSpace.s5),
+        MdListGroup(
+          children: [
+            if (context.can(kViewResults))
+              _row(
+                'openResults',
+                'النتائج',
+                Icons.leaderboard_outlined,
+                () => context.push<void>(examResultsRoute(e.id)),
+              ),
+            if (canAuthor) ...[
+              if (!e.marksOnly)
+                _row(
+                  'pickQuestions',
+                  'اختيار الأسئلة',
+                  Icons.checklist_rounded,
+                  () => context.push<void>(examQuestionsRoute(e.id)),
+                ),
+              _row(
+                'editExam',
+                'تعديل الامتحان',
+                Icons.edit_outlined,
+                () => context.push<void>(examEditRoute(e.id)),
+              ),
+            ],
           ],
         ),
-        const SizedBox(height: MdSpace.s3),
-        _GroupLine(groupId: e.groupId, groups: widget.groups),
-        Text(
-          [
-            e.subject,
-            if (e.term != null) EgyptDefaults.terms[e.term!.wire] ?? '',
-            e.examDate,
-            '${e.durationMinutes} دقيقة',
-          ].where((s) => s.isNotEmpty).join(' · '),
-          style: MdType.body.copyWith(color: c.textMuted),
-        ),
-        const SizedBox(height: MdSpace.s2),
-        Text(
-          'الأسئلة: ${e.questionCount}'
-          '${e.essayCount > 0 ? ' (منها ${e.essayCount} مقالي)' : ''}'
-          ' · الدرجة الكلية: ${e.marksPool.toWire()}',
-          key: const Key('examSummary'),
-          style: MdType.body.copyWith(color: c.textMuted),
-        ),
-        if (canRun && moves.isNotEmpty) ...[
-          const SizedBox(height: MdSpace.s6),
-          Text('الحالة', style: MdType.titleM.copyWith(color: c.text)),
-          const SizedBox(height: MdSpace.s2),
-          _statusMoves(e, moves),
-        ],
-        if (canRun && widget.prep != null && widget.lan != null)
-          _lanSection(e, widget.prep!, widget.lan!),
-        if (context.can(kViewResults)) ...[
-          const SizedBox(height: MdSpace.s6),
-          MdButton(
-            key: const Key('openResults'),
-            label: 'النتائج',
-            kind: MdButtonKind.secondary,
-            expand: true,
-            onPressed: () => context.push<void>(examResultsRoute(e.id)),
-          ),
-        ],
-        if (canAuthor) ...[
-          const SizedBox(height: MdSpace.s6),
-          MdButton(
-            key: const Key('pickQuestions'),
-            label: 'اختيار الأسئلة',
-            kind: MdButtonKind.secondary,
-            expand: true,
-            onPressed: () => context.push<void>(examQuestionsRoute(e.id)),
-          ),
-          const SizedBox(height: MdSpace.s2),
-          MdButton(
-            key: const Key('editExam'),
-            label: 'تعديل الامتحان',
-            kind: MdButtonKind.secondary,
-            expand: true,
-            onPressed: () => context.push<void>(examEditRoute(e.id)),
-          ),
-          const SizedBox(height: MdSpace.s2),
-          MdButton(
-            key: const Key('deleteExam'),
-            label: 'حذف الامتحان',
-            kind: MdButtonKind.danger,
-            expand: true,
-            onPressed: () => _delete(e),
-          ),
-        ],
       ],
+      if (canAuthor) ...[
+        const SizedBox(height: MdSpace.s5),
+        MdButton(
+          key: const Key('deleteExam'),
+          label: 'حذف الامتحان',
+          kind: MdButtonKind.danger,
+          expand: true,
+          onPressed: () => _delete(e),
+        ),
+      ],
+    ];
+  }
+
+  Widget _row(String key, String title, IconData icon, VoidCallback onTap) =>
+      MdListRow(
+        key: Key(key),
+        title: title,
+        leading: MdIconTile(icon, section: MdSection.exam),
+        trailing: const Icon(Icons.chevron_right_rounded, size: 22),
+        onTap: onTap,
+      );
+}
+
+/// One figure of the exam over its word.
+class _Figure extends StatelessWidget {
+  const _Figure(this.value, this.label);
+
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MdColors.of(context);
+    return Expanded(
+      child: Column(
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: MdRollingText(
+              value,
+              style: MdType.displayL.copyWith(color: c.text, height: 1.2),
+            ),
+          ),
+          Text(
+            label,
+            maxLines: 1,
+            style: MdType.bodyS.copyWith(color: c.textMuted),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -344,7 +443,7 @@ class _GroupLine extends StatelessWidget {
           padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s1),
           child: Text(
             hit.first.group.name,
-            style: MdType.body.copyWith(color: MdColors.of(context).text),
+            style: MdType.titleM.copyWith(color: MdColors.of(context).text),
           ),
         );
       },

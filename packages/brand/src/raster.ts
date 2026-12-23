@@ -107,7 +107,7 @@ export function notificationSvg(): string {
 }
 
 const OG_TAGLINE = 'الحضور والحسابات والامتحانات ومتابعة ولي الأمر';
-const OG_FONT = new URL('../../mudarris_design/fonts/IBMPlexSansArabic-SemiBold.ttf', import.meta.url);
+const OG_FONT = new URL('../../mudarris_design/fonts/Zain-Bold.ttf', import.meta.url);
 
 /** Default Open Graph card: the white word on the brand green, and under it one line on what the product does. */
 export function ogSvg(wordmarkDark: string): string {

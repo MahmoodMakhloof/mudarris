@@ -6,6 +6,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../core/day_label.dart';
+import '../../core/pick_sheets.dart';
 import '../../core/tenant_clock.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/session_support.dart';
@@ -166,6 +167,31 @@ abstract class SessionBoardState<W extends StatefulWidget, E> extends State<W>
     _watchMarks();
   }
 
+  /// Jumps to any day up to tomorrow, chosen on a month's page.
+  Future<void> chooseDay() async {
+    final t = today, d = date;
+    if (t == null || d == null) return;
+    final picked = await pickDay(
+      context,
+      title: 'اختار اليوم',
+      initial: d,
+      today: t,
+      last: addDays(t, 1),
+      section: daySection,
+    );
+    if (picked == null || picked == date || !mounted) return;
+    setState(() {
+      date = picked;
+      followToday = picked == today;
+      dateError = null;
+      marks = const {};
+    });
+    _watchMarks();
+  }
+
+  /// The colour of the month's page.
+  MdSection get daySection => MdSection.attendance;
+
   /// False (with the message shown) when the date is refused; nothing is
   /// enqueued then.
   bool dateOk() {
@@ -204,14 +230,6 @@ abstract class SessionBoardState<W extends StatefulWidget, E> extends State<W>
     return null;
   }
 
-  /// The group pills, the day stepper and the date error of the board.
-  List<Widget> buildFilters(BuildContext context) => [
-    buildGroupChips(),
-    const SizedBox(height: MdSpace.s3),
-    buildDayStepper(context),
-    if (dateError != null) buildDateError(context),
-  ];
-
   Widget buildGroupChips() => MdChipBar(
     children: [
       for (final g in groups)
@@ -230,29 +248,45 @@ abstract class SessionBoardState<W extends StatefulWidget, E> extends State<W>
     final d = date;
     return Row(
       children: [
-        IconButton(
+        MdHeaderButton(
           key: const Key('prevDay'),
           tooltip: 'اليوم السابق',
-          icon: Icon(Icons.chevron_left_rounded, color: c.text),
-          onPressed: () => step(-1),
+          icon: Icons.chevron_left_rounded,
+          onTap: () => step(-1),
         ),
         Expanded(
-          child: Text(
-            d == null
-                ? ''
-                : d == today
-                ? 'النهارده، ${dayLabelAr(d)}'
-                : dayLabelAr(d),
-            key: Key('date:$d'),
-            textAlign: TextAlign.center,
-            style: MdType.bodyStrong.copyWith(color: c.text),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.symmetric(horizontal: 8),
+            child: InkWell(
+              key: const Key('chooseDay'),
+              borderRadius: BorderRadius.circular(MdRadius.md),
+              onTap: chooseDay,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      d == null
+                          ? ''
+                          : d == today
+                          ? 'النهارده، ${dayLabelAr(d)}'
+                          : dayLabelAr(d),
+                      key: Key('date:$d'),
+                      maxLines: 1,
+                      style: MdType.titleM.copyWith(color: c.text),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
-        IconButton(
+        MdHeaderButton(
           key: const Key('nextDay'),
           tooltip: 'اليوم التالي',
-          icon: Icon(Icons.chevron_right_rounded, color: c.text),
-          onPressed: () => step(1),
+          icon: Icons.chevron_right_rounded,
+          onTap: () => step(1),
         ),
       ],
     );

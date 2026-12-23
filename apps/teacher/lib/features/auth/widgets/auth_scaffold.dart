@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../../l10n/gen/app_localizations.dart';
 import '../auth_cubit.dart';
 
-/// The layout every auth screen shares (layout ported from the legacy tutoring app onto
-/// `mudarris_design`): the logo, which draws itself, a title and subtitle, then the
-/// form, scrollable and at most 420 wide.
+/// The layout every auth screen shares, like the website's first page: a green band with the logo, which draws itself,
+/// and the title at headline size, then a sheet of paper with the form, scrollable and at most 420 wide.
 class AuthScaffold extends StatelessWidget {
   const AuthScaffold({
     super.key,
@@ -21,52 +21,101 @@ class AuthScaffold extends StatelessWidget {
   final String? subtitle;
   final List<Widget> children;
 
-  /// Links under the card (forgot password, create account, ...).
+  /// Links under the form (forgot password, create account, ...).
   final List<Widget> footer;
 
   @override
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
-    return Scaffold(
-      backgroundColor: c.surface,
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsetsDirectional.all(MdSpace.s5),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
+    final (green, on) = c.solid(MdSection.home);
+    Widget column(EdgeInsetsDirectional padding, List<Widget> children) =>
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Padding(
+              padding: padding,
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: MdLogo(height: 54, animate: true),
-                  ),
-                  const SizedBox(height: MdSpace.s8),
-                  Text(
-                    title,
-                    style: MdType.titleL.copyWith(
-                      color: c.text,
-                      fontSize: 25,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle!,
-                      style: MdType.body.copyWith(color: c.textMuted),
-                    ),
-                  ],
-                  const SizedBox(height: MdSpace.s6),
-                  ...children,
-                  if (footer.isNotEmpty) ...[
-                    const SizedBox(height: MdSpace.s3),
-                    ...footer,
-                  ],
-                ],
+                children: children,
               ),
             ),
+          ),
+        );
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light.copyWith(
+        statusBarColor: Colors.transparent,
+      ),
+      child: Scaffold(
+        backgroundColor: c.surface,
+        body: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ColoredBox(
+                color: green,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SafeArea(
+                      bottom: false,
+                      child: column(
+                        const EdgeInsetsDirectional.fromSTEB(20, 28, 20, 24),
+                        [
+                          const Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: MdLogo(
+                              height: 44,
+                              onDark: true,
+                              animate: true,
+                            ),
+                          ),
+                          const SizedBox(height: MdSpace.s6),
+                          Text(
+                            title,
+                            style: MdType.displayL.copyWith(
+                              color: on,
+                              height: 1.25,
+                            ),
+                          ),
+                          if (subtitle != null)
+                            Padding(
+                              padding: const EdgeInsetsDirectional.only(top: 4),
+                              child: Text(
+                                subtitle!,
+                                style: MdType.bodyL.copyWith(color: on),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    // The rounded top of the paper; the page below is the same paper.
+                    Container(
+                      height: MdRadius.sheet,
+                      decoration: BoxDecoration(
+                        color: c.surface,
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(MdRadius.sheet),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SafeArea(
+                top: false,
+                child: column(
+                  const EdgeInsetsDirectional.fromSTEB(20, 0, 20, 24),
+                  [
+                    ...children,
+                    if (footer.isNotEmpty) ...[
+                      const SizedBox(height: MdSpace.s3),
+                      ...footer,
+                    ],
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -88,11 +137,11 @@ class AuthMessage extends StatelessWidget {
       padding: const EdgeInsetsDirectional.all(MdSpace.s3),
       decoration: BoxDecoration(
         color: isError ? c.warnSoft : c.okSoft,
-        borderRadius: BorderRadius.circular(MdRadius.sm),
+        borderRadius: BorderRadius.circular(MdRadius.lg),
       ),
       child: Text(
         text,
-        style: MdType.bodyS.copyWith(color: isError ? c.warn : c.ok),
+        style: MdType.body.copyWith(color: isError ? c.warn : c.ok),
       ),
     );
   }

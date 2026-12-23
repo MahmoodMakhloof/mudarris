@@ -16,6 +16,8 @@ Widget examNowTab(KeyEntry entry) {
       child: Padding(
         padding: const EdgeInsetsDirectional.all(MdSpace.s6),
         child: MdEmptyState(
+          icon: Icons.bolt_rounded,
+          section: MdSection.exam,
           title: tabExamNow,
           body: examNowHint,
           action: MdButton(

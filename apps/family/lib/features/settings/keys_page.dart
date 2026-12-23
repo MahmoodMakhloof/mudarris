@@ -88,7 +88,7 @@ class _KeysPageState extends State<KeysPage> {
     final c = MdColors.of(context);
     final rows = _rows;
     return Scaffold(
-      appBar: AppBar(title: const Text(keysTitle)),
+      appBar: const MdAppBar(title: keysTitle),
       body: rows == null
           ? const Center(child: CircularProgressIndicator())
           : ListView(

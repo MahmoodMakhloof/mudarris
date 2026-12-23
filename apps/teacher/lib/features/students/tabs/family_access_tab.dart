@@ -229,7 +229,7 @@ class _BodyState extends State<_Body> {
                 Expanded(
                   child: MdButton(
                     key: Key('share:${scope.name}'),
-                    label: 'إرسال واتساب',
+                    label: 'واتساب',
                     icon: Icons.send_outlined,
                     onPressed: () => _share(scope),
                   ),

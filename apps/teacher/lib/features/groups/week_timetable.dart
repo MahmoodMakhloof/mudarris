@@ -4,6 +4,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../core/egypt_defaults.dart';
+import '../../core/time_label.dart';
 import 'group_labels.dart';
 
 /// One class of the week on the timetable.
@@ -89,7 +90,8 @@ class WeekTimetable extends StatelessWidget {
     final small = MdType.label.copyWith(color: c.textMuted, height: 1.2);
 
     return MdCard(
-      padding: const EdgeInsetsDirectional.fromSTEB(8, 10, 8, 12),
+      raised: true,
+      padding: const EdgeInsetsDirectional.fromSTEB(10, 14, 10, 14),
       child: LayoutBuilder(
         builder: (context, box) {
           final col = (box.maxWidth - _axis) / 7;
@@ -170,7 +172,7 @@ class _Block extends StatelessWidget {
     return Semantics(
       button: onTap != null,
       label:
-          '${slot.group.name}، ${kDayLabels[slot.item.day]} ${slot.item.time}',
+          '${slot.group.name}، ${kDayLabels[slot.item.day]} ${timeLabelAr(slot.item.time)}',
       excludeSemantics: true,
       child: AnimatedContainer(
         duration: mdDuration(context, const Duration(milliseconds: 450)),
@@ -191,7 +193,7 @@ class _Block extends StatelessWidget {
                   textScaler: TextScaler.noScaling,
                   style: MdType.bodyS.copyWith(
                     color: hue.on,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ),

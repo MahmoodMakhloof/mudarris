@@ -9,9 +9,11 @@ import '../../app/permission_gate.dart';
 import '../../core/egypt_defaults.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/profile_repository.dart';
+import '../settings/billing_form.dart';
 import '../settings/settings_widgets.dart';
 import '../subscription/upgrade_sheet.dart';
 import 'group_labels.dart';
+import 'week_slots.dart';
 
 /// Creates a group, or edits [groupId] (the group is read from the local table).
 /// Needs `edit_groups`; fails closed.
@@ -22,12 +24,21 @@ class GroupFormPage extends StatefulWidget {
     this.profile,
     this.groupId,
     this.planPreflight,
+    this.onAddStudents,
+    this.onDeleted,
   });
 
   final GroupsAccess groups;
 
-  /// Supplies the default subject (the teacher's first one).
+  /// Leaves for the list once the group is gone; its own page has nothing left
+  /// to show.
+  final VoidCallback? onDeleted;
+
+  /// Supplies the teacher's subjects and grades, so the form only offers those.
   final ProfileAccess? profile;
+
+  /// Opens a new student in the group just made (null: not offered).
+  final void Function(String groupId)? onAddStudents;
   final String? groupId;
 
   /// Online check before a create is queued (suspended accounts only); non-null = refused.
@@ -40,6 +51,8 @@ class GroupFormPage extends StatefulWidget {
 class _GroupFormPageState extends State<GroupFormPage> {
   GroupRow? _group;
   List<String> _subjects = const [];
+  List<String> _grades = const [];
+  Set<String> _names = const {};
   String? _newColor;
   bool _ready = false;
   bool _missing = false;
@@ -70,15 +83,17 @@ class _GroupFormPageState extends State<GroupFormPage> {
       try {
         final all = await widget.groups.watchAll().first;
         _newColor = nextGroupColor([for (final e in all) e.group]);
+        _names = {for (final e in all) e.group.name};
       } on Object {
         _newColor = kGroupPalette.first;
       }
     }
     final p = widget.profile;
-    if (p != null && id == null) {
+    if (p != null) {
       try {
         final row = await p.watch().first;
         _subjects = row?.subjects ?? const [];
+        _grades = row?.gradesTaught ?? const [];
       } on Object {
         // No default subject: the field starts empty.
       }
@@ -90,7 +105,10 @@ class _GroupFormPageState extends State<GroupFormPage> {
   Widget build(BuildContext context) {
     final editing = widget.groupId != null;
     return Scaffold(
-      appBar: AppBar(title: Text(editing ? 'تعديل مجموعة' : 'مجموعة جديدة')),
+      appBar: MdAppBar(
+        title: editing ? 'تعديل مجموعة' : 'مجموعة جديدة',
+        section: MdSection.attendance,
+      ),
       body: PermissionGate(
         perm: kEditGroups,
         child: _missing
@@ -101,8 +119,12 @@ class _GroupFormPageState extends State<GroupFormPage> {
                 groups: widget.groups,
                 group: _group,
                 subjects: _subjects,
+                grades: _grades,
+                names: _names,
                 newColor: _newColor,
                 planPreflight: widget.planPreflight,
+                onAddStudents: widget.onAddStudents,
+                onDeleted: widget.onDeleted,
               ),
       ),
     );
@@ -114,11 +136,23 @@ class _GroupForm extends StatefulWidget {
     required this.groups,
     required this.group,
     required this.subjects,
+    required this.grades,
+    required this.names,
     this.newColor,
     this.planPreflight,
+    this.onAddStudents,
+    this.onDeleted,
   });
 
   final GroupsAccess groups;
+  final void Function(String groupId)? onAddStudents;
+  final VoidCallback? onDeleted;
+
+  /// The grades the teacher teaches; empty offers all twelve.
+  final List<String> grades;
+
+  /// The names other groups have.
+  final Set<String> names;
 
   /// The colour a new group starts with.
   final String? newColor;
@@ -146,10 +180,6 @@ class _GroupFormState extends State<_GroupForm> {
   late final _session = TextEditingController(
     text: _moneyText(widget.group?.pricePerSession),
   );
-  final _time = TextEditingController();
-  final _duration = TextEditingController(text: '60');
-  final _location = TextEditingController();
-
   late String? _grade = widget.group?.gradeYear;
   late String _billing = widget.group?.billingMode == BillingMode.perSession
       ? 'per_session'
@@ -159,10 +189,15 @@ class _GroupFormState extends State<_GroupForm> {
       ? widget.newColor
       : widget.group!.color;
   late List<ScheduleItem> _schedule = List.of(widget.group?.schedule ?? []);
-  String _day = kScheduleDays.first;
+
+  /// The teacher typed a name, so it no longer follows the grade and the days.
+  late bool _named = widget.group != null;
+  late bool _allGrades =
+      widget.grades.isEmpty ||
+      (_grade != null && !widget.grades.contains(_grade));
+  bool _more = false;
 
   final _errors = <String, String>{};
-  String? _slotError;
   bool _saving = false;
   String? _formError;
 
@@ -172,67 +207,16 @@ class _GroupFormState extends State<_GroupForm> {
 
   @override
   void dispose() {
-    for (final c in [
-      _name,
-      _subject,
-      _max,
-      _month,
-      _session,
-      _time,
-      _duration,
-      _location,
-    ]) {
+    for (final c in [_name, _subject, _max, _month, _session]) {
       c.dispose();
     }
     super.dispose();
   }
 
-  void _addSlot() {
-    final time = _normalTime(_time.text);
-    final mins = int.tryParse(normalizeDigits(_duration.text).trim());
-    if (time == null) {
-      setState(() => _slotError = 'اكتب الوقت بصيغة 17:00');
-      return;
-    }
-    if (mins == null || mins < 15 || mins > 480) {
-      setState(() => _slotError = 'المدة من 15 إلى 480 دقيقة');
-      return;
-    }
-    if (_schedule.length >= 14) {
-      setState(() => _slotError = 'الحد الأقصى 14 موعدًا');
-      return;
-    }
-    final loc = _location.text.trim();
-    if (loc.length > 100) {
-      setState(() => _slotError = 'المكان طويل جدًا');
-      return;
-    }
-    setState(() {
-      _schedule = [
-        ..._schedule,
-        ScheduleItem(
-          day: _day,
-          time: time,
-          durationMinutes: mins,
-          location: loc.isEmpty ? null : loc,
-        ),
-      ];
-      _slotError = null;
-      _time.clear();
-      _location.clear();
-    });
-  }
-
-  /// `HH:MM` for 5:00 / 17:00 / Arabic digits; null when it is not a time.
-  static String? _normalTime(String raw) {
-    final m = RegExp(
-      r'^(\d{1,2}):(\d{2})$',
-    ).firstMatch(normalizeDigits(raw).trim());
-    if (m == null) return null;
-    final h = int.parse(m.group(1)!);
-    final min = int.parse(m.group(2)!);
-    if (h > 23 || min > 59) return null;
-    return '${h.toString().padLeft(2, '0')}:${m.group(2)}';
+  /// Names the group from its grade and days until the teacher types a name.
+  void _suggestName() {
+    if (_named) return;
+    _name.text = suggestGroupName(_grade, _schedule, taken: widget.names);
   }
 
   Money? _money(TextEditingController c, String key) {
@@ -263,7 +247,10 @@ class _GroupFormState extends State<_GroupForm> {
     final month = _money(_month, 'month');
     final session = _money(_session, 'session');
     if (_errors.isNotEmpty) {
-      setState(() => _formError = null);
+      setState(() {
+        _formError = null;
+        _more = _more || _errors.keys.any(_folded);
+      });
       return;
     }
     final grade = _grade!;
@@ -280,7 +267,7 @@ class _GroupFormState extends State<_GroupForm> {
           if (mounted) await UpgradeSheet.show(context, refused);
           return;
         }
-        await widget.groups.create(
+        final id = await widget.groups.create(
           GroupDraft(
             name: name,
             subject: subject,
@@ -295,7 +282,15 @@ class _GroupFormState extends State<_GroupForm> {
             color: _color,
           ),
         );
-        if (mounted) savedFeedback(context);
+        if (mounted) {
+          final add = widget.onAddStudents;
+          savedFeedback(
+            context,
+            action: add == null
+                ? null
+                : SnackBarAction(label: 'أضف طلابها', onPressed: () => add(id)),
+          );
+        }
       } else {
         final fields = <String, dynamic>{
           if (name != g.name) 'name': name,
@@ -376,7 +371,9 @@ class _GroupFormState extends State<_GroupForm> {
     setState(() => _saving = true);
     try {
       await widget.groups.delete(g.id);
-      if (mounted) context.pop();
+      if (!mounted) return;
+      final done = widget.onDeleted;
+      done == null ? context.pop() : done();
     } on Object {
       if (mounted) {
         setState(() {
@@ -393,138 +390,118 @@ class _GroupFormState extends State<_GroupForm> {
     final money = [
       FilteringTextInputFormatter.allow(RegExp(r'[0-9\u0660-\u0669.,\u066B]')),
     ];
+    final monthly = _billing == 'monthly';
+    final priceMonth = MdTextField(
+      key: const Key('pricePerMonth'),
+      label: monthly
+          ? 'سعر الشهر (${EgyptDefaults.currencyLabel})'
+          : 'سعر الشهر (اختياري)',
+      controller: _month,
+      error: _errors['month'],
+      keyboardType: TextInputType.number,
+      inputFormatters: money,
+    );
+    final priceSession = MdTextField(
+      key: const Key('pricePerSession'),
+      label: monthly
+          ? 'سعر الحصة (اختياري)'
+          : 'سعر الحصة (${EgyptDefaults.currencyLabel})',
+      controller: _session,
+      error: _errors['session'],
+      keyboardType: TextInputType.number,
+      inputFormatters: money,
+    );
     return FormList(
       children: [
+        if (!_folded('subject')) _subjectField(),
+        _gradePicker(c),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SectionTitle('أيام الحصة'),
+            const SizedBox(height: MdSpace.s2),
+            WeekSlots(
+              initial: _schedule,
+              onChanged: (items) => setState(() {
+                _schedule = items;
+                _suggestName();
+              }),
+            ),
+          ],
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SectionTitle('الحساب'),
+            const SizedBox(height: MdSpace.s2),
+            BillingModeCells(
+              value: monthly ? BillingMode.monthly : BillingMode.perSession,
+              onChanged: (m) => setState(() => _billing = m.wire),
+            ),
+            const SizedBox(height: MdSpace.s3),
+            if (monthly) priceMonth else priceSession,
+          ],
+        ),
         MdTextField(
           key: const Key('name'),
           label: 'اسم المجموعة',
+          hint: 'مثلًا: تالتة ثانوي – السبت',
           controller: _name,
           error: _errors['name'],
           maxLength: 200,
+          onChanged: (v) => _named = v.trim().isNotEmpty,
         ),
-        MdTextField(
-          key: const Key('subject'),
-          label: 'المادة',
-          controller: _subject,
-          error: _errors['subject'],
-          maxLength: 100,
-        ),
-        if (widget.subjects.length > 1)
-          Wrap(
-            spacing: MdSpace.s2,
-            children: [
-              for (final s in widget.subjects)
-                ActionChip(
-                  label: Text(s),
-                  onPressed: () => setState(() => _subject.text = s),
-                ),
-            ],
-          ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        FormMore(
+          open: _more,
+          onToggle: () => setState(() => _more = !_more),
+          note: 'اللون، أقصى عدد، أونلاين',
           children: [
-            const SectionTitle('الصف'),
-            const SizedBox(height: MdSpace.s2),
-            Wrap(
-              spacing: MdSpace.s2,
-              runSpacing: MdSpace.s2,
+            if (_folded('subject')) _subjectField(),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final e in EgyptDefaults.grades.entries)
-                  ChoiceChip(
-                    label: Text(e.value),
-                    selected: _grade == e.key,
-                    onSelected: (_) => setState(() => _grade = e.key),
-                  ),
-              ],
-            ),
-            if (_errors['grade'] != null)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(top: MdSpace.s1),
-                child: Text(
-                  _errors['grade']!,
-                  style: MdType.caption.copyWith(color: c.warn),
-                ),
-              ),
-          ],
-        ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SectionTitle('طريقة المحاسبة'),
-            const SizedBox(height: MdSpace.s2),
-            Wrap(
-              spacing: MdSpace.s2,
-              children: [
-                ChoiceChip(
-                  label: const Text('شهري'),
-                  selected: _billing == 'monthly',
-                  onSelected: (_) => setState(() => _billing = 'monthly'),
-                ),
-                ChoiceChip(
-                  label: const Text('بالحصة'),
-                  selected: _billing == 'per_session',
-                  onSelected: (_) => setState(() => _billing = 'per_session'),
+                const SectionTitle('اللون'),
+                const SizedBox(height: MdSpace.s2),
+                Wrap(
+                  spacing: MdSpace.s2,
+                  runSpacing: MdSpace.s2,
+                  children: [
+                    for (final hex in kGroupPalette)
+                      _Swatch(
+                        keyValue: hex,
+                        color: hexToColor(hex),
+                        selected:
+                            hex == _color ||
+                            hex ==
+                                colorToHex(
+                                  groupAccent(
+                                    _color,
+                                    widget.group?.id ?? '',
+                                  ).color,
+                                ),
+                        onTap: () => setState(() => _color = hex),
+                      ),
+                  ],
                 ),
               ],
             ),
-          ],
-        ),
-        MdTextField(
-          key: const Key('pricePerMonth'),
-          label: 'سعر الشهر (${EgyptDefaults.currencyLabel})',
-          controller: _month,
-          error: _errors['month'],
-          keyboardType: TextInputType.number,
-          inputFormatters: money,
-        ),
-        MdTextField(
-          key: const Key('pricePerSession'),
-          label: 'سعر الحصة (${EgyptDefaults.currencyLabel})',
-          controller: _session,
-          error: _errors['session'],
-          keyboardType: TextInputType.number,
-          inputFormatters: money,
-        ),
-        MdTextField(
-          key: const Key('maxStudents'),
-          label: 'أقصى عدد للطلاب (اختياري)',
-          controller: _max,
-          error: _errors['max'],
-          keyboardType: TextInputType.number,
-        ),
-        SwitchListTile(
-          key: const Key('isOnline'),
-          contentPadding: EdgeInsets.zero,
-          title: const Text('مجموعة أونلاين'),
-          value: _online,
-          onChanged: (v) => setState(() => _online = v),
-        ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SectionTitle('اللون'),
-            const SizedBox(height: MdSpace.s2),
-            Wrap(
-              spacing: MdSpace.s2,
-              runSpacing: MdSpace.s2,
-              children: [
-                for (final hex in kGroupPalette)
-                  _Swatch(
-                    keyValue: hex,
-                    color: hexToColor(hex),
-                    selected:
-                        hex == _color ||
-                        hex ==
-                            colorToHex(
-                              groupAccent(_color, widget.group?.id ?? '').color,
-                            ),
-                    onTap: () => setState(() => _color = hex),
-                  ),
-              ],
+            MdTextField(
+              key: const Key('maxStudents'),
+              label: 'أقصى عدد للطلاب (اختياري)',
+              controller: _max,
+              error: _errors['max'],
+              keyboardType: TextInputType.number,
+            ),
+            if (monthly) priceSession else priceMonth,
+            SwitchListTile(
+              key: const Key('isOnline'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('مجموعة أونلاين'),
+              value: _online,
+              onChanged: (v) => setState(() => _online = v),
             ),
           ],
         ),
-        _scheduleEditor(context),
         if (_formError != null)
           Text(_formError!, style: MdType.body.copyWith(color: c.warn)),
         SaveButton(onPressed: _saving ? null : _save, loading: _saving),
@@ -540,93 +517,95 @@ class _GroupFormState extends State<_GroupForm> {
     );
   }
 
-  Widget _scheduleEditor(BuildContext context) {
-    final c = MdColors.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SectionTitle('المواعيد الأسبوعية'),
+  /// Whether [field] is under «تفاصيل أكتر»: the subject only when the teacher has one and this is it.
+  bool _folded(String field) => switch (field) {
+    'max' => true,
+    'month' => _billing != 'monthly',
+    'session' => _billing == 'monthly',
+    'subject' =>
+      widget.subjects.length == 1 && _subject.text == widget.subjects.single,
+    _ => false,
+  };
+
+  Widget _subjectField() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (widget.subjects.length > 1) ...[
+        const SectionTitle('المادة'),
         const SizedBox(height: MdSpace.s2),
-        for (var i = 0; i < _schedule.length; i++)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text('${kDayLabels[_schedule[i].day]} ${_schedule[i].time}'),
-            subtitle: Text(
-              [
-                '${_schedule[i].durationMinutes} دقيقة',
-                if (_schedule[i].location != null) _schedule[i].location!,
-              ].join(' · '),
-            ),
-            trailing: IconButton(
-              key: Key('removeSlot$i'),
-              tooltip: 'حذف الموعد',
-              icon: const Icon(Icons.close),
-              onPressed: () =>
-                  setState(() => _schedule = [..._schedule]..removeAt(i)),
-            ),
-          ),
         Wrap(
           spacing: MdSpace.s2,
           runSpacing: MdSpace.s2,
           children: [
-            for (final d in kScheduleDays)
+            for (final s in widget.subjects)
               ChoiceChip(
-                label: Text(kDayLabels[d]!),
-                selected: _day == d,
-                onSelected: (_) => setState(() => _day = d),
+                key: Key('subject:$s'),
+                label: Text(s),
+                selected: _subject.text == s,
+                onSelected: (_) => setState(() => _subject.text = s),
               ),
           ],
-        ),
-        const SizedBox(height: MdSpace.s2),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: MdTextField(
-                key: const Key('slotTime'),
-                label: 'الوقت (17:00)',
-                controller: _time,
-                keyboardType: TextInputType.datetime,
-                textDirection: TextDirection.ltr,
-              ),
-            ),
-            const SizedBox(width: MdSpace.s2),
-            Expanded(
-              child: MdTextField(
-                key: const Key('slotDuration'),
-                label: 'المدة بالدقائق',
-                controller: _duration,
-                keyboardType: TextInputType.number,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: MdSpace.s2),
-        MdTextField(
-          key: const Key('slotLocation'),
-          label: 'المكان (اختياري)',
-          controller: _location,
-          maxLength: 100,
-        ),
-        if (_slotError != null)
-          Padding(
-            padding: const EdgeInsetsDirectional.only(top: MdSpace.s1),
-            child: Text(
-              _slotError!,
-              style: MdType.caption.copyWith(color: c.warn),
-            ),
-          ),
-        const SizedBox(height: MdSpace.s2),
-        MdButton(
-          key: const Key('addSlot'),
-          label: 'إضافة موعد',
-          kind: MdButtonKind.ghost,
-          icon: Icons.add,
-          onPressed: _addSlot,
         ),
       ],
-    );
-  }
+      if (!widget.subjects.contains(_subject.text) ||
+          widget.subjects.length == 1) ...[
+        if (widget.subjects.length > 1) const SizedBox(height: MdSpace.s2),
+        MdTextField(
+          key: const Key('subject'),
+          label: 'المادة',
+          controller: _subject,
+          error: _errors['subject'],
+          maxLength: 100,
+        ),
+      ],
+    ],
+  );
+
+  void _setGrade(String grade) => setState(() {
+    _grade = grade;
+    _suggestName();
+  });
+
+  Widget _gradePicker(MdColors c) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SectionTitle('الصف'),
+      const SizedBox(height: MdSpace.s2),
+      if (_allGrades)
+        GradeCells(
+          selected: {?_grade},
+          section: MdSection.attendance,
+          onTap: _setGrade,
+        )
+      else
+        Wrap(
+          spacing: MdSpace.s2,
+          runSpacing: MdSpace.s2,
+          children: [
+            for (final g in widget.grades)
+              ChoiceChip(
+                key: Key('grade:$g'),
+                label: Text(EgyptDefaults.gradeSpoken(g)),
+                selected: _grade == g,
+                onSelected: (_) => _setGrade(g),
+              ),
+            ActionChip(
+              key: const Key('allGrades'),
+              label: const Text('صف تاني'),
+              onPressed: () => setState(() => _allGrades = true),
+            ),
+          ],
+        ),
+      if (_errors['grade'] != null)
+        Padding(
+          padding: const EdgeInsetsDirectional.only(top: MdSpace.s1),
+          child: Text(
+            _errors['grade']!,
+            style: MdType.caption.copyWith(color: c.warn),
+          ),
+        ),
+    ],
+  );
 }
 
 class _Swatch extends StatelessWidget {

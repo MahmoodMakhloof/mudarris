@@ -15,13 +15,29 @@ import 'recovery_notice.dart';
 
 const _tabs = [
   MdNavItem(icon: Icons.home_outlined, label: 'الرئيسية'),
-  MdNavItem(icon: Icons.people_outline_rounded, label: 'الطلاب'),
-  MdNavItem(icon: Icons.layers_outlined, label: 'المجموعات'),
-  MdNavItem(icon: Icons.account_balance_wallet_outlined, label: 'الحسابات'),
-  MdNavItem(icon: Icons.more_horiz_rounded, label: 'المزيد'),
+  MdNavItem(
+    icon: Icons.people_outline_rounded,
+    label: 'الطلاب',
+    section: MdSection.people,
+  ),
+  MdNavItem(
+    icon: Icons.layers_outlined,
+    label: 'المجموعات',
+    section: MdSection.attendance,
+  ),
+  MdNavItem(
+    icon: Icons.account_balance_wallet_outlined,
+    label: 'الحسابات',
+    section: MdSection.money,
+  ),
+  MdNavItem(
+    icon: Icons.more_horiz_rounded,
+    label: 'المزيد',
+    section: MdSection.info,
+  ),
 ];
 
-/// The signed-in frame: sync indicator in the app bar, the one-time database
+/// The signed-in frame: the band of the open tab with the bell and the sync indicator, the one-time database
 /// recovery notice, the current tab and the bottom navigation.
 class ShellPage extends StatelessWidget {
   const ShellPage({
@@ -50,12 +66,13 @@ class ShellPage extends StatelessWidget {
     return Scaffold(
       appBar: nested
           ? null
-          : AppBar(
-              toolbarHeight: 64,
-              titleSpacing: MdSpace.s4,
-              title: navigationShell.currentIndex == 0
+          : MdAppBar(
+              title: _tabs[navigationShell.currentIndex].label,
+              titleWidget: navigationShell.currentIndex == 0
                   ? _HomeTitle(sync: sync)
-                  : Text(_tabs[navigationShell.currentIndex].label),
+                  : null,
+              section: _tabs[navigationShell.currentIndex].section,
+              large: true,
               actions: [
                 if (alerts != null)
                   AlertsBell(

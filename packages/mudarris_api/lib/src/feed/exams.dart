@@ -47,6 +47,8 @@ class ExamRow extends FeedRow {
       essayCount = raw['essayCount'] as int,
       bonusCount = raw['bonusCount'] as int,
       marksPool = marks(raw['marksPool']),
+      // Missing from a server older than marks-only exams.
+      paperTotal = raw['paperTotal'] == null ? null : marks(raw['paperTotal']),
       createdAt = raw['createdAt'] as String,
       updatedAt = raw['updatedAt'] as String;
 
@@ -82,6 +84,12 @@ class ExamRow extends FeedRow {
   final int essayCount;
   final int bonusCount;
   final Marks marksPool;
+
+  /// What a paper exam without questions is marked out of; null for every other exam.
+  final Marks? paperTotal;
+
+  /// The teacher corrected the papers by hand: there are no questions here, only each student's mark out of [paperTotal].
+  bool get marksOnly => questionCount == 0 && paperTotal != null;
   final String createdAt;
   final String updatedAt;
 

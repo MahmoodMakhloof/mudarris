@@ -57,6 +57,7 @@ class InvoicesPage extends StatefulWidget {
 class _InvoicesPageState extends State<InvoicesPage> {
   String? _month;
   InvoiceFilter _filter = InvoiceFilter.all;
+  String _query = '';
   TeacherCopy? _copy;
   Stream<List<InvoiceView>>? _stream;
   String? _streamKey;
@@ -90,6 +91,9 @@ class _InvoicesPageState extends State<InvoicesPage> {
     return _stream!;
   }
 
+  bool _isWanted(StudentRow? s) =>
+      _query.trim().isEmpty || (s != null && studentMatches(s, _query));
+
   void _shift(int by) => setState(() => _month = shiftMonth(_month!, by));
 
   @override
@@ -104,7 +108,6 @@ class _InvoicesPageState extends State<InvoicesPage> {
     }
     if (_month == null) return const Center(child: CircularProgressIndicator());
     final canCollect = context.can(kCollectPayments);
-    final c = MdColors.of(context);
     return StudentsById(
       students: widget.students,
       builder: (context, byId) => CreditsBuilder(
@@ -113,35 +116,52 @@ class _InvoicesPageState extends State<InvoicesPage> {
           stream: _invoices(),
           builder: (context, snap) {
             final list = snap.data;
+            final shown = [
+              for (final v in list ?? const <InvoiceView>[])
+                if (_isWanted(byId[v.row.studentId]?.student)) v,
+            ];
             return ListView(
-              padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+              padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s6),
               children: [
-                Row(
-                  children: [
-                    IconButton(
-                      key: const Key('prevMonth'),
-                      tooltip: 'الشهر السابق',
-                      onPressed: () => _shift(-1),
-                      icon: const Icon(Icons.chevron_left_rounded),
-                    ),
-                    Expanded(
-                      child: Text(
-                        monthLabelAr(_month!),
-                        key: const Key('monthLabel'),
-                        textAlign: TextAlign.center,
-                        style: MdType.titleL.copyWith(color: c.text),
+                MdBand(
+                  section: MdSection.money,
+                  padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 14),
+                  overlap: list == null ? null : _Split(list),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          MdHeaderButton(
+                            key: const Key('prevMonth'),
+                            tooltip: 'الشهر السابق',
+                            icon: Icons.chevron_left_rounded,
+                            onTap: () => _shift(-1),
+                          ),
+                          Expanded(
+                            child: Text(
+                              monthLabelAr(_month!),
+                              key: const Key('monthLabel'),
+                              textAlign: TextAlign.center,
+                              style: MdType.titleL.copyWith(
+                                color: MdSection.money.on,
+                              ),
+                            ),
+                          ),
+                          MdHeaderButton(
+                            key: const Key('nextMonth'),
+                            tooltip: 'الشهر التالي',
+                            icon: Icons.chevron_right_rounded,
+                            onTap: () => _shift(1),
+                          ),
+                        ],
                       ),
-                    ),
-                    IconButton(
-                      key: const Key('nextMonth'),
-                      tooltip: 'الشهر التالي',
-                      onPressed: () => _shift(1),
-                      icon: const Icon(Icons.chevron_right_rounded),
-                    ),
-                  ],
+                      if (list != null) _Collected(list),
+                    ],
+                  ),
                 ),
-                Wrap(
-                  spacing: MdSpace.s2,
+                const SizedBox(height: MdSpace.s4),
+                MdChipBar(
                   children: [
                     for (final f in InvoiceFilter.values)
                       MdChip(
@@ -151,30 +171,40 @@ class _InvoicesPageState extends State<InvoicesPage> {
                         onTap: () => setState(() => _filter = f),
                       ),
                     if (widget.onOpenUnpaid != null)
-                      InkWell(
+                      MdChip(
                         key: const Key('openUnpaid'),
-                        borderRadius: BorderRadius.circular(MdRadius.pill),
+                        label: 'المتأخرات',
+                        selected: false,
                         onTap: widget.onOpenUnpaid,
-                        child: const MdPill(
-                          label: 'المتأخرات',
-                          tone: MdPillTone.soft,
-                        ),
                       ),
                   ],
                 ),
-                const SizedBox(height: MdSpace.s4),
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 16),
+                  child: MdSearchField(
+                    key: const Key('invoiceSearch'),
+                    hint: 'الاسم أو الموبايل',
+                    onChanged: (v) => setState(() => _query = v),
+                  ),
+                ),
                 if (snap.hasError)
                   const MdEmptyState(title: 'تعذّر تحميل الفواتير')
                 else if (list == null)
                   const Center(child: CircularProgressIndicator())
                 else ...[
-                  _Totals(list),
-                  const SizedBox(height: MdSpace.s4),
-                  if (list.isEmpty) const MdEmptyState(title: 'لا توجد فواتير'),
-                  for (final v in list)
+                  if (shown.isEmpty)
+                    MdEmptyState(
+                      title: list.isEmpty
+                          ? 'لا توجد فواتير'
+                          : 'مفيش فاتورة بالاسم ده',
+                    ),
+                  for (final v in shown)
                     Padding(
-                      padding: const EdgeInsetsDirectional.only(
-                        bottom: MdSpace.s2,
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        MdSpace.s4,
+                        0,
+                        MdSpace.s4,
+                        MdSpace.s3,
                       ),
                       child: ActionableInvoiceCard(
                         money: widget.money,
@@ -204,40 +234,95 @@ class _InvoicesPageState extends State<InvoicesPage> {
   }
 }
 
-class _Totals extends StatelessWidget {
-  const _Totals(this.list);
+/// What the month brought in, in figures on the band.
+class _Collected extends StatelessWidget {
+  const _Collected(this.list);
 
   final List<InvoiceView> list;
 
   @override
   Widget build(BuildContext context) {
     var collected = Money.zero;
-    var remaining = Money.zero;
     for (final v in list) {
       if (v.row.status == InvoiceStatus.cancelled) continue;
       collected = collected + v.displayCollected;
-      remaining = remaining + v.displayRemaining;
     }
-    return Row(
+    final on = MdSection.money.on;
+    return Column(
+      key: const Key('totalCollected'),
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsetsDirectional.only(end: MdSpace.s2),
-            child: MdStatCard(
-              key: const Key('totalCollected'),
-              caption: 'المحصّل',
-              value: egp(collected),
-            ),
-          ),
-        ),
-        Expanded(
-          child: MdStatCard(
-            key: const Key('totalRemaining'),
-            caption: 'المتبقي',
-            value: egp(remaining),
+        const SizedBox(height: 8),
+        Text('المحصّل', style: MdType.bodyStrong.copyWith(color: on)),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: MdRollingText(
+            egp(collected),
+            smallUnit: true,
+            style: MdType.hero.copyWith(color: on),
           ),
         ),
       ],
+    );
+  }
+}
+
+/// What is still out, on paper over the band's edge: the month as a bar, paid, part paid and unpaid.
+class _Split extends StatelessWidget {
+  const _Split(this.list);
+
+  final List<InvoiceView> list;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MdColors.of(context);
+    var collected = Money.zero, part = Money.zero, none = Money.zero;
+    for (final v in list) {
+      if (v.row.status == InvoiceStatus.cancelled) continue;
+      collected = collected + v.displayCollected;
+      if (v.displayCollected.piastres > 0) {
+        part = part + v.displayRemaining;
+      } else {
+        none = none + v.displayRemaining;
+      }
+    }
+    return MdCard(
+      raised: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          MdStackedBar(
+            height: 16,
+            segments: [
+              (value: collected.piastres, color: c.ok),
+              (value: part.piastres, color: c.cautionFill),
+              (value: none.piastres, color: c.warnFill),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            key: const Key('totalRemaining'),
+            children: [
+              Text(
+                'المتبقي',
+                style: MdType.bodyStrong.copyWith(color: c.textMuted),
+              ),
+              const SizedBox(width: MdSpace.s3),
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: MdRollingText(
+                    egp(part + none),
+                    smallUnit: true,
+                    style: MdType.headline.copyWith(color: c.text),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

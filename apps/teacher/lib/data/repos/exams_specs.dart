@@ -117,6 +117,7 @@ Map<String, dynamic> examDataFromCreate(Map<String, dynamic> p) {
     'essayCount': 0,
     'bonusCount': 0,
     'marksPool': '0.00',
+    'paperTotal': p['paperTotal'],
     'createdAt': now,
     'updatedAt': now,
   };

@@ -260,7 +260,7 @@ export class ResultCommands implements OnModuleInit {
     if (current.source === 'online') throw new CommandRejection('result_is_online', "The student's online result can't be replaced by a paper sheet");
 
     if (p.overrideScore !== undefined) {
-      const { set, snapshot } = await this.results.studentSet(ctx.trx, p.examId, p.studentId, 0);
+      const { set, snapshot, paperTotal } = await this.results.studentSet(ctx.trx, p.examId, p.studentId, 0);
       const inSet = new Set([...set.questionIds, ...set.bonusIds]);
       // Cancelled essays need no grading (R4), so they never block a typed score.
       if (snapshot.some((q) => inSet.has(q.id) && q.type === 'essay' && !q.cancelled)) {
@@ -268,7 +268,10 @@ export class ResultCommands implements OnModuleInit {
       }
       // R7: a typed score above the student's total marks is a typo (a bonus covers extra marks).
       const counted = new Set(set.questionIds);
-      const total = snapshot.filter((q) => counted.has(q.id)).reduce((t, q) => t + parseMarks(q.marks), 0n);
+      const total =
+        counted.size === 0 && paperTotal !== null
+          ? parseMarks(paperTotal)
+          : snapshot.filter((q) => counted.has(q.id)).reduce((t, q) => t + parseMarks(q.marks), 0n);
       if (parseMarks(p.overrideScore) > total) {
         throw new CommandRejection('marks_exceed_exam', `overrideScore exceeds the student's total marks (${formatMarks(total)})`);
       }

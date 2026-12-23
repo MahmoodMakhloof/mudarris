@@ -156,11 +156,22 @@ class _PrepCardState extends State<PrepCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'تجهيز الامتحان للشبكة المحلية',
-            style: MdType.titleM.copyWith(color: c.text),
+          Row(
+            children: [
+              const MdIconTile(
+                Icons.wifi_tethering_rounded,
+                section: MdSection.exam,
+              ),
+              const SizedBox(width: MdSpace.s3),
+              Expanded(
+                child: Text(
+                  'تجهيز الامتحان للشبكة المحلية',
+                  style: MdType.titleM.copyWith(color: c.text),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: MdSpace.s2),
+          const SizedBox(height: MdSpace.s3),
           if (_resumable)
             Padding(
               padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
