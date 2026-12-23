@@ -6,7 +6,8 @@ import 'package:mudarris_kit/mudarris_kit.dart';
 import '../../app/teacher_theme.dart';
 import '../../core/dates.dart';
 import '../../core/labels.dart';
-import '../exams/exam_row.dart' show ExamScore;
+import '../../core/marks_text.dart';
+import '../exams/exam_row.dart' show examStatusText;
 
 /// Sections shared by the parent and the student home. Nothing in this file
 /// touches an amount: the money card lives in `parent_home_view.dart` only.
@@ -51,100 +52,48 @@ class DateHeader extends StatelessWidget {
   );
 }
 
-class TeacherHero extends StatelessWidget {
-  const TeacherHero({super.key, required this.teacher, required this.student});
+/// Who teaches, in which group, and when: one card.
+class TeacherCard extends StatelessWidget {
+  const TeacherCard({super.key, required this.teacher, required this.student});
   final TeacherBrand teacher;
-  final FamilyStudent student;
-
-  @override
-  Widget build(BuildContext context) {
-    return MdCard(
-      inverse: true,
-      child: Builder(
-        builder: (context) {
-          final c = MdColors.of(context);
-          final slogan = teacher.slogan;
-          return Row(
-            children: [
-              TeacherAvatar(teacher, size: 52),
-              const SizedBox(width: MdSpace.s3),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      teacher.displayName,
-                      style: MdType.titleM.copyWith(color: c.text),
-                    ),
-                    if (slogan != null && slogan.isNotEmpty)
-                      Text(
-                        slogan,
-                        style: MdType.bodyS.copyWith(color: c.textMuted),
-                      ),
-                    const SizedBox(height: MdSpace.s1),
-                    Text(
-                      student.name,
-                      style: MdType.bodyStrong.copyWith(color: c.primaryText),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-String scheduleLine(ScheduleSlot s) {
-  final parts = [
-    weekdayName(s.day),
-    s.time,
-    '${s.durationMinutes} $homeMinutes',
-    if (s.location != null && s.location!.isNotEmpty) s.location!,
-  ];
-  return parts.join(' · ');
-}
-
-class GroupCard extends StatelessWidget {
-  const GroupCard(this.student, {super.key});
   final FamilyStudent student;
 
   @override
   Widget build(BuildContext context) {
     final g = student.group;
     final slots = g?.schedule ?? student.privateSchedule ?? const [];
-    if (g == null && slots.isEmpty) return const SizedBox.shrink();
-    final c = MdColors.of(context);
-    return MdCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            g == null ? homeScheduleTitle : homeGroupTitle,
-            style: MdType.caption.copyWith(color: c.textMuted),
+    final slogan = teacher.slogan;
+    return MdListGroup(
+      children: [
+        MdListRow(
+          leading: TeacherAvatar(teacher, size: 42),
+          title: teacher.displayName,
+          subtitle: slogan == null || slogan.isEmpty ? null : slogan,
+        ),
+        if (g != null)
+          MdListRow(
+            leading: MdIconTile(
+              Icons.layers_outlined,
+              color: MdColors.of(context).accent,
+              size: 42,
+            ),
+            title: g.name,
+            subtitle: (g.subject ?? '').isEmpty ? homeGroupTitle : g.subject,
           ),
-          if (g != null) ...[
-            const SizedBox(height: MdSpace.s1),
-            Text(g.name, style: MdType.titleM.copyWith(color: c.text)),
-            if (g.subject != null && g.subject!.isNotEmpty)
-              Text(
-                g.subject!,
-                style: MdType.bodyS.copyWith(color: c.textMuted),
-              ),
-          ],
-          if (slots.isNotEmpty) ...[
-            const SizedBox(height: MdSpace.s2),
-            for (final s in slots)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(top: MdSpace.s1),
-                child: Text(scheduleLine(s), style: MdType.body),
-              ),
-          ],
-        ],
-      ),
+        for (final s in slots)
+          MdListRow(
+            leading: const MdIconTile(
+              Icons.schedule_rounded,
+              section: MdSection.attendance,
+              size: 42,
+            ),
+            title: '${weekdayName(s.day)} ${time12(s.time)}',
+            subtitle: [
+              '${s.durationMinutes} $homeMinutes',
+              if ((s.location ?? '').isNotEmpty) s.location!,
+            ].join('، '),
+          ),
+      ],
     );
   }
 }
@@ -173,27 +122,10 @@ MdPillTone homeworkTone(FamilyHomeworkStatus s) => switch (s) {
   FamilyHomeworkStatus.unknown => MdPillTone.neutral,
 };
 
-class _Count extends StatelessWidget {
-  const _Count({super.key, required this.label, required this.value});
-  final String label;
-  final int value;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = MdColors.of(context);
-    return Expanded(
-      child: Column(
-        children: [
-          Text('$value', style: MdType.titleM.copyWith(color: c.text)),
-          Text(label, style: MdType.caption.copyWith(color: c.textMuted)),
-        ],
-      ),
-    );
-  }
-}
-
-class _LastDay extends StatelessWidget {
-  const _LastDay({
+/// A short bar per day, the newest at the end; the colour is the day's state
+/// and the label says it in words.
+class _Day extends StatelessWidget {
+  const _Day({
     super.key,
     required this.date,
     required this.label,
@@ -204,10 +136,27 @@ class _LastDay extends StatelessWidget {
   final MdPillTone tone;
 
   @override
-  Widget build(BuildContext context) => MdPill(
-    label: '${weekdayOf(date)} ${dayMonth(date)} · $label',
-    tone: tone,
-  );
+  Widget build(BuildContext context) {
+    final c = MdColors.of(context);
+    return Expanded(
+      child: Semantics(
+        label: '${weekdayOf(date)} ${dayMonth(date)}: $label',
+        child: Container(
+          height: 8,
+          margin: const EdgeInsetsDirectional.only(end: 3),
+          decoration: BoxDecoration(
+            color: switch (tone) {
+              MdPillTone.ok => c.ok,
+              MdPillTone.caution => c.cautionFill,
+              MdPillTone.warn => c.warnFill,
+              _ => c.idle,
+            },
+            borderRadius: BorderRadius.circular(4),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class AttendanceCard extends StatelessWidget {
@@ -217,28 +166,25 @@ class AttendanceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     int n(FamilyAttendanceStatus s) => summary.counts[s] ?? 0;
+    final late = n(FamilyAttendanceStatus.late);
+    final absent = n(FamilyAttendanceStatus.absent);
+    final came = n(FamilyAttendanceStatus.present) + late;
     return _SummaryCard(
+      key: const Key('home-attendance'),
       title: homeAttendance,
-      counts: [
-        _Count(
-          key: const Key('attendance-present'),
-          label: attendancePresent,
-          value: n(FamilyAttendanceStatus.present),
-        ),
-        _Count(
-          key: const Key('attendance-late'),
-          label: attendanceLate,
-          value: n(FamilyAttendanceStatus.late),
-        ),
-        _Count(
-          key: const Key('attendance-absent'),
-          label: attendanceAbsent,
-          value: n(FamilyAttendanceStatus.absent),
-        ),
-      ],
+      icon: Icons.fact_check_outlined,
+      section: MdSection.attendance,
+      done: came,
+      total: came + absent,
+      note: [
+        if (absent > 0) '$absent $attendanceAbsent',
+        if (late > 0) '$late $attendanceLate',
+      ].join('، '),
+      noteIsBad: absent > 0,
+      allDone: homeAllPresent,
       days: [
-        for (final d in summary.lastDays)
-          _LastDay(
+        for (final d in _byDate(summary.lastDays, (d) => d.date))
+          _Day(
             key: Key('last-day-attendance-${d.date}'),
             date: d.date,
             label: attendanceLabel(d.status),
@@ -256,33 +202,27 @@ class HomeworkCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     int n(FamilyHomeworkStatus s) => summary.counts[s] ?? 0;
+    final late = n(FamilyHomeworkStatus.late);
+    final notDone = n(FamilyHomeworkStatus.notDone);
+    final missing = n(FamilyHomeworkStatus.notSubmitted);
+    final done = n(FamilyHomeworkStatus.done) + late;
     return _SummaryCard(
+      key: const Key('home-homework'),
       title: homeHomework,
-      counts: [
-        _Count(
-          key: const Key('homework-done'),
-          label: homeworkDone,
-          value: n(FamilyHomeworkStatus.done),
-        ),
-        _Count(
-          key: const Key('homework-late'),
-          label: homeworkLate,
-          value: n(FamilyHomeworkStatus.late),
-        ),
-        _Count(
-          key: const Key('homework-not_done'),
-          label: homeworkNotDone,
-          value: n(FamilyHomeworkStatus.notDone),
-        ),
-        _Count(
-          key: const Key('homework-not_submitted'),
-          label: homeworkNotSubmitted,
-          value: n(FamilyHomeworkStatus.notSubmitted),
-        ),
-      ],
+      icon: Icons.assignment_outlined,
+      section: MdSection.homework,
+      done: done,
+      total: done + notDone + missing,
+      note: [
+        if (missing > 0) '$missing $homeworkNotSubmitted',
+        if (notDone > 0) '$notDone $homeworkNotDone',
+        if (late > 0) '$late $homeworkLate',
+      ].join('، '),
+      noteIsBad: missing + notDone > 0,
+      allDone: homeAllDone,
       days: [
-        for (final d in summary.lastDays)
-          _LastDay(
+        for (final d in _byDate(summary.lastDays, (d) => d.date))
+          _Day(
             key: Key('last-day-homework-${d.date}'),
             date: d.date,
             label: homeworkLabel(d.status),
@@ -293,34 +233,100 @@ class HomeworkCard extends StatelessWidget {
   }
 }
 
+List<T> _byDate<T>(List<T> days, String Function(T) date) =>
+    [...days]..sort((a, b) => date(a).compareTo(date(b)));
+
+/// Attendance beside homework, the same height.
+class MonthCards extends StatelessWidget {
+  const MonthCards({
+    super.key,
+    required this.attendance,
+    required this.homework,
+  });
+  final AttendanceSummary attendance;
+  final HomeworkSummary homework;
+
+  @override
+  Widget build(BuildContext context) => IntrinsicHeight(
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: AttendanceCard(attendance)),
+        const SizedBox(width: MdSpace.s3),
+        Expanded(child: HomeworkCard(homework)),
+      ],
+    ),
+  );
+}
+
 class _SummaryCard extends StatelessWidget {
   const _SummaryCard({
+    super.key,
     required this.title,
-    required this.counts,
+    required this.icon,
+    required this.section,
+    required this.done,
+    required this.total,
+    required this.note,
+    required this.noteIsBad,
+    required this.allDone,
     required this.days,
   });
   final String title;
-  final List<Widget> counts;
+  final IconData icon;
+  final MdSection section;
+  final int done;
+  final int total;
+  final String note;
+  final bool noteIsBad;
+  final String allDone;
   final List<Widget> days;
 
   @override
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
     return MdCard(
+      padding: const EdgeInsetsDirectional.fromSTEB(13, 12, 10, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: MdType.bodyStrong.copyWith(color: c.text)),
-          const SizedBox(height: MdSpace.s3),
-          Row(children: counts),
-          if (days.isNotEmpty) ...[
-            const SizedBox(height: MdSpace.s3),
-            Text(
-              homeLastDays,
-              style: MdType.caption.copyWith(color: c.textMuted),
+          Row(
+            children: [
+              Icon(icon, size: 18, color: c.section(section).$1),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: MdType.caption.copyWith(color: c.textMuted),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          MdRollingText(
+            total == 0 ? '—' : '$done $homeOf $total',
+            style: MdType.titleL.copyWith(
+              color: c.text,
+              fontWeight: FontWeight.w700,
             ),
-            const SizedBox(height: MdSpace.s1),
-            Wrap(spacing: MdSpace.s2, runSpacing: MdSpace.s1, children: days),
+          ),
+          Text(
+            total == 0
+                ? homeNoSessions
+                : note.isEmpty
+                ? allDone
+                : note,
+            maxLines: 2,
+            style: MdType.caption.copyWith(
+              color: noteIsBad ? c.warn : c.textMuted,
+            ),
+          ),
+          if (days.isNotEmpty) ...[
+            const Spacer(),
+            const SizedBox(height: 10),
+            Row(children: days),
           ],
         ],
       ),
@@ -328,41 +334,92 @@ class _SummaryCard extends StatelessWidget {
   }
 }
 
+/// The latest exam, the first thing a parent asks about: solid in the
+/// teacher's colour with the score as the key number.
 class LatestExamCard extends StatelessWidget {
   const LatestExamCard(this.exam, {super.key});
   final ExamSummary? exam;
 
   @override
   Widget build(BuildContext context) {
-    final c = MdColors.of(context);
+    final outer = MdColors.of(context);
     final e = exam;
+    if (e == null) {
+      return const MdListRow(
+        leading: MdIconTile(Icons.quiz_outlined, section: MdSection.exam),
+        title: homeLatestExam,
+        subtitle: homeNoExam,
+      );
+    }
+    final hasScore = e.score != null && e.totalMarks != null;
     return MdCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            homeLatestExam,
-            style: MdType.caption.copyWith(color: c.textMuted),
-          ),
-          const SizedBox(height: MdSpace.s1),
-          if (e == null)
-            Text(homeNoExam, style: MdType.body.copyWith(color: c.textMuted))
-          else ...[
-            Text(e.title, style: MdType.titleM.copyWith(color: c.text)),
-            const SizedBox(height: MdSpace.s1),
-            Row(
-              children: [
-                ExamScore(e),
-                const Spacer(),
-                if (e.examDate != null)
-                  Text(
-                    fullDate(e.examDate!),
-                    style: MdType.caption.copyWith(color: c.textMuted),
+      fill: outer.accent,
+      onFill: outer.onAccent,
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 13, 16, 16),
+      child: Builder(
+        builder: (context) {
+          final c = MdColors.of(context);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      homeLatestExam,
+                      style: MdType.bodyS.copyWith(color: c.text),
+                    ),
                   ),
-              ],
-            ),
-          ],
-        ],
+                  if (e.examDate != null)
+                    Text(
+                      dayMonth(e.examDate!),
+                      style: MdType.bodyS.copyWith(color: c.text),
+                    ),
+                ],
+              ),
+              Text(e.title, style: MdType.titleM.copyWith(color: c.text)),
+              const SizedBox(height: 4),
+              if (hasScore) ...[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    MdRollingText(
+                      marksLabel(e.score!),
+                      key: const Key('home-exam-score'),
+                      style: MdType.displayXl.copyWith(
+                        color: c.text,
+                        height: 1.2,
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text(
+                        '$homeOf ${marksLabel(e.totalMarks!)}',
+                        style: MdType.titleM.copyWith(color: c.text),
+                      ),
+                    ),
+                    if (e.percent != null)
+                      Text(
+                        '${percentLabel(e.percent!)}%',
+                        style: MdType.titleM.copyWith(color: c.text),
+                      ),
+                  ],
+                ),
+                if (e.percent != null) ...[
+                  const SizedBox(height: 10),
+                  MdProgressBar(
+                    value: e.percent! / 100,
+                    color: c.text,
+                    track: c.outline,
+                    height: 9,
+                  ),
+                ],
+              ] else
+                MdPill(label: examStatusText(e)),
+            ],
+          );
+        },
       ),
     );
   }

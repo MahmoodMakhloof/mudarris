@@ -392,7 +392,7 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets('gold dot while sending', (tester) async {
+    testWidgets('green dot while sending', (tester) async {
       await pumpBadge(tester, status(sending: true));
       expect(find.byKey(const Key('sync-dot-sending')), findsOneWidget);
       expect(find.byKey(const Key('sync-dot-brick')), findsNothing);

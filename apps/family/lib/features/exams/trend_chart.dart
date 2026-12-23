@@ -39,7 +39,7 @@ class TrendChart extends StatelessWidget {
             painter: TrendPainter(
               rtl: Directionality.of(context) == TextDirection.rtl,
               percents: percents,
-              line: c.accent,
+              line: c.exam,
               grid: c.hairline,
               label: c.textMuted,
               high: c.ok,

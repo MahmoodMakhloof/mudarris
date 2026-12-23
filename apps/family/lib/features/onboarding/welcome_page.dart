@@ -28,7 +28,7 @@ class WelcomePage extends StatelessWidget {
                   onDismiss: getIt<RecoveryNotice>().dismiss,
                 ),
               const Spacer(),
-              const Center(child: MdMark(size: 72)),
+              const Center(child: MdLogo(height: 64, animate: true)),
               const SizedBox(height: MdSpace.s6),
               Text(
                 l.welcomeTitle,

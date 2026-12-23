@@ -25,7 +25,7 @@ Iterable<String> allText(WidgetTester t) => t
     .map((w) => w.data ?? w.textSpan?.toPlainText() ?? '');
 
 void main() {
-  testWidgets('teacher hero, group and schedule with Arabic day names', (
+  testWidgets('teacher, group and schedule with Arabic day names', (
     t,
   ) async {
     await pump(t, parentHome());
@@ -34,7 +34,7 @@ void main() {
     expect(find.text('أولى ثانوي - سبت'), findsOneWidget);
     expect(find.textContaining('السبت'), findsWidgets);
     expect(find.textContaining('الثلاثاء'), findsWidgets);
-    expect(find.textContaining('16:00'), findsOneWidget);
+    expect(find.textContaining('4:00 م'), findsOneWidget);
   });
 
   testWidgets('date header comes from the server today, never the clock', (
@@ -64,19 +64,12 @@ void main() {
     await pump(t, parentHome());
     expect(find.text(homeAttendance), findsOneWidget);
     expect(find.text(homeHomework), findsOneWidget);
-    expect(find.byKey(const Key('attendance-present')), findsOneWidget);
+    // 5 present and 2 late out of 8; 5 homeworks in out of 8.
+    expect(find.text('7 من 8'), findsOneWidget);
+    expect(find.text('1 غائب، 2 متأخر'), findsOneWidget);
+    expect(find.text('5 من 8'), findsOneWidget);
     expect(
-      find.descendant(
-        of: find.byKey(const Key('attendance-present')),
-        matching: find.text('5'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('homework-not_submitted')),
-        matching: find.text('2'),
-      ),
+      find.text('2 لم يُسلَّم، 1 لم يتم، 1 متأخر'),
       findsOneWidget,
     );
     expect(
@@ -92,7 +85,8 @@ void main() {
   testWidgets('latest exam shows title, marks and percent', (t) async {
     await pump(t, parentHome());
     expect(find.text('اختبار الجبر'), findsOneWidget);
-    expect(find.textContaining('17/20'), findsOneWidget);
+    expect(find.text('17'), findsOneWidget);
+    expect(find.text('من 20'), findsOneWidget);
     expect(find.textContaining('85%'), findsOneWidget);
   });
 

@@ -9,8 +9,16 @@ import 'month_data.dart';
 Color toneColor(MdColors c, DayTone t) => switch (t) {
   DayTone.good => c.ok,
   DayTone.bad => c.warn,
-  DayTone.mid => c.primaryText,
+  DayTone.mid => c.caution,
   DayTone.neutral => c.textMuted,
+};
+
+/// The same state as a dot or a day's circle, with the ink that reads on it.
+(Color, Color) toneFill(MdColors c, DayTone t) => switch (t) {
+  DayTone.good => (c.ok, c.surface),
+  DayTone.bad => (c.warnFill, c.onWarnFill),
+  DayTone.mid => (c.cautionFill, c.onCautionFill),
+  DayTone.neutral => (c.idle, c.text),
 };
 
 /// Month header, calendar with status dots, counts and the day list. Teacher
@@ -93,7 +101,7 @@ class MonthView extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    _Dot(color: toneColor(c, tone), size: 8),
+                    _Dot(color: toneFill(c, tone).$1, size: 9),
                     const SizedBox(width: MdSpace.s1),
                     Text(
                       label,
@@ -168,7 +176,7 @@ class MonthHeader extends StatelessWidget {
 }
 
 class _Dot extends StatelessWidget {
-  const _Dot({super.key, required this.color, required this.size});
+  const _Dot({required this.color, required this.size});
   final Color color;
   final double size;
 
@@ -223,28 +231,36 @@ class _Grid extends StatelessWidget {
     final date = '${data.month}-${day.toString().padLeft(2, '0')}';
     final mark = byDate[date];
     final isToday = date == data.today;
-    return SizedBox(
-      height: 36,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
+    final fill = mark == null ? null : toneFill(colors, mark.tone);
+    return Semantics(
+      label: mark == null ? '$day' : '$day ${mark.label}',
+      excludeSemantics: true,
+      child: Center(
+        child: Container(
+          key: mark == null ? null : Key('dot-$date'),
+          width: 32,
+          height: 32,
+          margin: const EdgeInsets.symmetric(vertical: 2),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: fill?.$1,
+            borderRadius: BorderRadius.circular(10),
+            border: isToday && fill == null
+                ? Border.all(color: colors.accent, width: 1.5)
+                : null,
+          ),
+          child: Text(
             '$day',
             style: MdType.bodyS.copyWith(
-              color: isToday ? colors.primaryText : colors.text,
-              fontWeight: isToday ? FontWeight.w700 : FontWeight.w400,
+              color:
+                  fill?.$2 ??
+                  (isToday ? colors.ink(colors.accent) : colors.text),
+              fontWeight: isToday || fill != null
+                  ? FontWeight.w700
+                  : FontWeight.w400,
             ),
           ),
-          const SizedBox(height: 2),
-          if (mark != null)
-            _Dot(
-              key: Key('dot-$date'),
-              color: toneColor(colors, mark.tone),
-              size: 8,
-            )
-          else
-            const SizedBox(height: 8),
-        ],
+        ),
       ),
     );
   }
@@ -270,19 +286,20 @@ class _DayRow extends StatelessWidget {
         children: [
           Row(
             children: [
-              _Dot(color: toneColor(colors, mark.tone), size: 10),
-              const SizedBox(width: MdSpace.s2),
               Expanded(
                 child: Text(
                   longDate(mark.date),
                   style: MdType.body.copyWith(color: colors.text),
                 ),
               ),
-              Text(
-                mark.label,
-                style: MdType.bodyS.copyWith(
-                  color: toneColor(colors, mark.tone),
-                ),
+              MdPill(
+                label: mark.label,
+                tone: switch (mark.tone) {
+                  DayTone.good => MdPillTone.ok,
+                  DayTone.mid => MdPillTone.caution,
+                  DayTone.bad => MdPillTone.warn,
+                  DayTone.neutral => MdPillTone.neutral,
+                },
               ),
             ],
           ),

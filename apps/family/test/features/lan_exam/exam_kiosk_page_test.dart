@@ -276,7 +276,8 @@ void main() {
         isForMainFrame: true,
       ),
     );
-    await t.pump();
+    // The page has slid in.
+    await t.pump(const Duration(milliseconds: 400));
     expect(find.byKey(const Key('kiosk-retry')), findsOneWidget);
     await t.tap(find.byKey(const Key('kiosk-retry')));
     await t.pump();

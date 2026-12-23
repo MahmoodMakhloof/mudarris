@@ -36,7 +36,7 @@ void main() {
     expect(text, isNot(contains('777.77')));
     expect(text, isNot(contains('888.88')));
     // Exam marks are not money (P4-4) and still render.
-    expect(find.textContaining('17/20'), findsOneWidget);
+    expect(find.text('من 20'), findsOneWidget);
   });
 
   testWidgets('the same learning content as the parent view', (t) async {
@@ -46,7 +46,7 @@ void main() {
     expect(find.textContaining('السبت'), findsWidgets);
     expect(find.textContaining('ديسمبر 2026'), findsWidgets);
     expect(find.text('اختبار الجبر'), findsOneWidget);
-    expect(find.byKey(const Key('attendance-late')), findsOneWidget);
+    expect(find.byKey(const Key('home-attendance')), findsOneWidget);
     expect(find.text(moneyOutstanding), findsNothing);
     expect(find.text(moneyCredit), findsNothing);
   });
