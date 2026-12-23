@@ -229,8 +229,9 @@ class GroupsRepository implements GroupsAccess {
       final grade =
           clean['gradeYear'] ??
           (cur.isEmpty ? null : cur.first.group.gradeYear);
-      if (stage != null && grade != null)
+      if (stage != null && grade != null) {
         _gradeYear(grade as String, stage as String);
+      }
     }
     await _outbox.enqueue('group.patch', {'id': id, 'fields': clean});
     _ticks.add(null);
