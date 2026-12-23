@@ -32,7 +32,7 @@ class TeacherAvatar extends StatelessWidget {
       child: Text(
         letter,
         style: MdType.displayL.copyWith(
-          color: c.gold,
+          color: c.primary,
           fontSize: size * 0.45,
           height: 1,
         ),
@@ -47,7 +47,7 @@ class TeacherAvatar extends StatelessWidget {
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: mdLight.surfaceInverse, // onyx in both brightnesses
-            border: Border.all(color: c.gold, width: 1.5),
+            border: Border.all(color: c.primary, width: 1.5),
           ),
           child: ClipOval(
             child: logo == null || logo.isEmpty

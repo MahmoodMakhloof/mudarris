@@ -170,7 +170,7 @@ class _RecoveryScreen extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.lock_reset, size: 48, color: c.goldText),
+                Icon(Icons.lock_reset, size: 48, color: c.primaryText),
                 const SizedBox(height: MdSpace.s4),
                 const Text(
                   startupFailedTitle,

@@ -225,7 +225,7 @@ class _LessonTile extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (entry.pending)
-            const MdPill(label: 'قيد المزامنة', tone: MdPillTone.gold),
+            const MdPill(label: 'قيد المزامنة', tone: MdPillTone.caution),
           IconButton(
             key: Key('editLesson:${l.id}'),
             tooltip: 'تعديل الدرس',

@@ -167,7 +167,7 @@ class _PrepCardState extends State<PrepCard> {
               child: Text(
                 kResumePromptAr,
                 key: const Key('resumePrompt'),
-                style: MdType.body.copyWith(color: c.goldText),
+                style: MdType.body.copyWith(color: c.primaryText),
               ),
             ),
           if (s == null)

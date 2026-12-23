@@ -92,7 +92,7 @@ void main() {
       await t.pumpWidget(_host(LatestExamCard(_exam(percent: 85))));
       expect(_hasPill(t, '85%', MdPillTone.ok), isTrue);
       await t.pumpWidget(_host(LatestExamCard(_exam(percent: 72.5))));
-      expect(_hasPill(t, '72.5%', MdPillTone.gold), isTrue);
+      expect(_hasPill(t, '72.5%', MdPillTone.caution), isTrue);
       await t.pumpWidget(_host(LatestExamCard(_exam(percent: 40))));
       expect(_hasPill(t, '40%', MdPillTone.warn), isTrue);
     });

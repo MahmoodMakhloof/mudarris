@@ -20,6 +20,6 @@ String homeworkLabelAr(HomeworkStatus s) => switch (s) {
 MdPillTone homeworkTone(HomeworkStatus s) => switch (s) {
   HomeworkStatus.done => MdPillTone.ok,
   HomeworkStatus.notDone || HomeworkStatus.notSubmitted => MdPillTone.warn,
-  HomeworkStatus.late => MdPillTone.gold,
+  HomeworkStatus.late => MdPillTone.caution,
   HomeworkStatus.unknown => MdPillTone.neutral,
 };

@@ -89,7 +89,7 @@ class InvoiceCard extends StatelessWidget {
               children: [
                 const MdPill(
                   label: kPendingPaymentLabel,
-                  tone: MdPillTone.goldOutline,
+                  tone: MdPillTone.soft,
                 ),
                 const SizedBox(width: MdSpace.s2),
                 Expanded(

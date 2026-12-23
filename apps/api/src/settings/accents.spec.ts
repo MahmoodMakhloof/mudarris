@@ -7,8 +7,8 @@ import { ACCENTS as COMMAND_ACCENTS } from './profile.commands';
 const TOKENS = join(__dirname, '../../../../packages/tokens/tokens.json');
 
 describe('teacher accents', () => {
-  it('ACCENTS are the 8 keys, each with a #RRGGBB colour in ACCENT_HEX', () => {
-    expect(ACCENTS).toEqual(['champagne', 'sapphire', 'emerald', 'ruby', 'amethyst', 'teal', 'copper', 'graphite']);
+  it('ACCENTS are the 9 keys, each with a #RRGGBB colour in ACCENT_HEX', () => {
+    expect(ACCENTS).toEqual(['green', 'blue', 'cyan', 'violet', 'pink', 'orange', 'brown', 'navy', 'slate']);
     expect(COMMAND_ACCENTS).toBe(ACCENTS);
     expect(Object.keys(ACCENT_HEX)).toEqual([...ACCENTS]);
     for (const hex of Object.values(ACCENT_HEX)) expect(hex).toMatch(/^#[0-9A-F]{6}$/);

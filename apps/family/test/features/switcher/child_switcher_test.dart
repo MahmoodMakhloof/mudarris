@@ -132,7 +132,7 @@ void main() {
     expect(find.text(tabAccounts), findsNothing);
     expect(find.text(tabExamNow), findsOneWidget);
     expect(colorsIn(t).accent, isNot(before));
-    expect(colorsIn(t).accent, MdAccent.ruby.color);
+    expect(colorsIn(t).accent, MdAccent.pink.color);
     // The platform gold never follows the teacher: Phase 0's constant.
     expect(colorsIn(t).gold, const Color(0xFFC9A45C));
     expect(

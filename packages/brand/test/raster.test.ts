@@ -93,7 +93,7 @@ describe('png exports', () => {
   it('icon-16.png shows the mark (>= 20 pixels differ from the background)', () => {
     const { width, height, px } = decode(read('png/icon-16.png'));
     const lum = (i: number) => (0.2126 * px[i]! + 0.7152 * px[i + 1]! + 0.0722 * px[i + 2]!) / 255;
-    // centre pixel is inside the tile, so the tile background is the reference
+    // the left edge at half height is inside the tile and off the mark
     const bg = lum(((height >> 1) * width + 1) * 4);
     let n = 0;
     for (let i = 0; i < width * height * 4; i += 4) if (px[i + 3]! > 128 && Math.abs(lum(i) - bg) > 0.3) n++;
@@ -120,19 +120,15 @@ describe('ios-1024.png', () => {
     expect([b[24], b[25]]).toEqual([8, 2]);
     expect(b.includes(Buffer.from('tRNS'))).toBe(false);
   });
-  it('is full-bleed onyx with the gold shadda in the middle', () => {
+  it('is full-bleed green with the white mark in the middle', () => {
     const b = buf();
     const raw = inflateSync(Buffer.concat(chunks(b, 'IDAT')));
     const stride = 1024 * 3 + 1;
     expect(raw.length).toBe(stride * 1024);
-    const corner = rgbAt(raw, stride, 0, 0);
-    expect(Math.max(...corner)).toBeLessThan(0x30); // onyx
-    let gold = 0;
-    for (let x = 0; x < 1024; x += 4) {
-      const [r, g, bl] = rgbAt(raw, stride, x, 512);
-      if (r > 150 && g > 100 && bl < r - 40) gold++;
-    }
-    expect(gold).toBeGreaterThan(20);
+    expect(rgbAt(raw, stride, 0, 0)).toEqual([0x0b, 0x7a, 0x5c]);
+    let white = 0;
+    for (let x = 0; x < 1024; x += 4) if (rgbAt(raw, stride, x, 380).every((v) => v > 240)) white++;
+    expect(white).toBeGreaterThan(20);
   });
   it('encodePngRgb flattens onto the given colour', () => {
     const rgba = Buffer.from([255, 0, 0, 255, 0, 0, 255, 0]); // red opaque, transparent blue
@@ -142,7 +138,7 @@ describe('ios-1024.png', () => {
   });
 });
 
-// Final review I4: Android notification small icon, white shadda on transparent, 24 dp.
+// Final review I4: Android notification small icon, the white mark on transparent, 24 dp.
 describe('notification small icon', () => {
   const DENSITIES = [['mdpi', 24], ['hdpi', 36], ['xhdpi', 48], ['xxhdpi', 72], ['xxxhdpi', 96]] as const;
   it.each(DENSITIES)('ic_stat_mudarris-%s.png is %i px, white on transparent', (d, s) => {

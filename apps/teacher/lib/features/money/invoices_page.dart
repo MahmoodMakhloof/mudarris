@@ -151,7 +151,7 @@ class _InvoicesPageState extends State<InvoicesPage> {
                         child: MdPill(
                           label: _filterLabel(f),
                           tone: _filter == f
-                              ? MdPillTone.gold
+                              ? MdPillTone.caution
                               : MdPillTone.neutral,
                         ),
                       ),
@@ -162,7 +162,7 @@ class _InvoicesPageState extends State<InvoicesPage> {
                         onTap: widget.onOpenUnpaid,
                         child: const MdPill(
                           label: 'المتأخرات',
-                          tone: MdPillTone.goldOutline,
+                          tone: MdPillTone.soft,
                         ),
                       ),
                   ],

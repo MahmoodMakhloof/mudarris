@@ -320,7 +320,7 @@ class _RegistrationsPageState extends State<RegistrationsPage> {
                     padding: const EdgeInsetsDirectional.only(end: MdSpace.s2),
                     child: Icon(
                       picked ? Icons.check_circle : Icons.circle_outlined,
-                      color: picked ? c.gold : c.textMuted,
+                      color: picked ? c.primary : c.textMuted,
                     ),
                   ),
                 Expanded(

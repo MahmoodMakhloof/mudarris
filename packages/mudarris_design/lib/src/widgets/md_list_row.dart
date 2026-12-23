@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../md_colors.dart';
 import '../tokens.g.dart';
+import 'md_list_group.dart';
 
-/// A bordered row: optional [leading], a title with an optional subtitle on
+/// A row; bordered on its own, plain inside an [MdListGroup]: optional [leading], a title with an optional subtitle on
 /// the start side, and [trailing] (usually an `MdPill`) on the end side.
 class MdListRow extends StatelessWidget {
   const MdListRow({
@@ -24,14 +25,17 @@ class MdListRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
-    final radius = BorderRadius.circular(MdRadius.lg);
+    final grouped = MdListGroup.contains(context);
+    final radius = grouped
+        ? BorderRadius.zero
+        : BorderRadius.circular(MdRadius.lg);
     return Material(
       type: MaterialType.transparency,
       child: Ink(
         decoration: BoxDecoration(
           color: c.surface,
           borderRadius: radius,
-          border: Border.all(color: c.hairline),
+          border: grouped ? null : Border.all(color: c.hairline),
         ),
         child: InkWell(
           onTap: onTap,
@@ -39,7 +43,7 @@ class MdListRow extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsetsDirectional.symmetric(
               horizontal: 14,
-              vertical: 12,
+              vertical: 11,
             ),
             child: IconTheme.merge(
               data: IconThemeData(color: c.text),

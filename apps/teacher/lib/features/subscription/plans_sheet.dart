@@ -203,7 +203,7 @@ class _PlanCard extends StatelessWidget {
                 ),
               ),
               if (current)
-                const MdPill(label: 'باقتك الحالية', tone: MdPillTone.gold),
+                const MdPill(label: 'باقتك الحالية', tone: MdPillTone.caution),
             ],
           ),
           const SizedBox(height: MdSpace.s1),

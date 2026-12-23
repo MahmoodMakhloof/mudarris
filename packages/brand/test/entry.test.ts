@@ -1,13 +1,13 @@
 // Final review I2: the root entry `@mudarris/brand` is pure (safe in client bundles and
-// edge runtimes); HarfBuzz, polygon-clipping and node:fs live behind `@mudarris/brand/shape`.
+// edge runtimes); HarfBuzz and node:fs live behind `@mudarris/brand/shape`.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { FONTS, mapPairs, shapeToPaths } from '../src/server';
+import { mapPairs, shapeToPaths } from '../src/server';
 
 const pkg = new URL('../', import.meta.url);
-const BANNED = /^(harfbuzzjs|polygon-clipping|svg-path-properties|@resvg\/resvg-js|node:fs|fs|node:child_process)$/;
+const BANNED = /^(harfbuzzjs|@resvg\/resvg-js|node:fs|fs|node:child_process)$/;
 
 /** Every bare specifier reachable from `entry` through relative imports (static graph). */
 function bareImports(entry: URL): Set<string> {
@@ -35,7 +35,7 @@ describe('package entry points', () => {
     expect(exp['./shape']).toBe('./src/server.ts');
   });
 
-  it('the "." module graph imports no fs, WASM or clipping library', () => {
+  it('the "." module graph imports no fs and no WASM', () => {
     const bare = [...bareImports(new URL('src/index.ts', pkg))];
     expect(bare.filter((s) => BANNED.test(s))).toEqual([]);
   });
@@ -45,42 +45,29 @@ describe('package entry points', () => {
     const out = execFileSync(
       process.execPath,
       ['--import', 'tsx', '--import', hooks, '--input-type=module', '-e',
-        "const m = await import('@mudarris/brand'); console.log(JSON.stringify([typeof m.ICON_COLORS, typeof m.WORDMARK, typeof m.SHADDA_D, 'shapeToPaths' in m]))"],
+        "const m = await import('@mudarris/brand'); console.log(JSON.stringify([typeof m.BRAND, typeof m.WORD_BOX, typeof m.MARK_D, 'shapeToPaths' in m]))"],
       { cwd: fileURLToPath(pkg), encoding: 'utf8' },
     );
     expect(JSON.parse(out.trim().split('\n').pop()!)).toEqual(['object', 'object', 'string', false]);
   });
 
-  it('LAUNCHER_BACKGROUND is onyx and documented for Phases 3 and 4', async () => {
+  it('LAUNCHER_BACKGROUND is the brand green and is documented for the apps', async () => {
     const m = await import('../src/index');
-    expect(m.LAUNCHER_BACKGROUND).toBe(m.ICON_COLORS.onyx);
-    expect(readFileSync(new URL('README.md', pkg), 'utf8')).toContain('#0A0A0B');
-    expect(readFileSync(new URL('README.md', pkg), 'utf8')).toContain('outputFileTracingIncludes');
+    expect(m.LAUNCHER_BACKGROUND).toBe(m.BRAND.green);
+    expect(readFileSync(new URL('README.md', pkg), 'utf8')).toContain(m.LAUNCHER_BACKGROUND);
   });
 
-  it('the server entry exposes shaping and the builders', async () => {
+  it('the server entry exposes shaping and the builder', async () => {
     const m = await import('../src/server');
-    for (const k of ['shapeToPaths', 'fontMetrics', 'buildWordmarks', 'buildIcons', 'outlineStroke', 'FONTS']) expect(m, k).toHaveProperty(k);
+    for (const k of ['shapeToPaths', 'fontMetrics', 'buildSvgs']) expect(m, k).toHaveProperty(k);
   });
 });
 
-describe('fonts resolve lazily from static URLs', () => {
-  it('no src module builds a font URL from a template literal', () => {
-    for (const f of ['shape.ts', 'wordmark.ts', 'server.ts']) {
-      const src = readFileSync(new URL(`src/${f}`, pkg), 'utf8');
-      expect(src, f).not.toMatch(/new URL\(`/);
-    }
-  });
-  it('FONTS are functions returning file URLs that exist', () => {
-    for (const get of Object.values(FONTS)) {
-      const u = get();
-      expect(u).toBeInstanceOf(URL);
-      expect(readFileSync(u).length).toBeGreaterThan(1000);
-    }
-  });
-  it('shapeToPaths accepts font bytes as well as a URL', () => {
-    const bytes = new Uint8Array(readFileSync(FONTS.elMessiriBold()));
-    expect(shapeToPaths(bytes, 'مدرس', 100)).toEqual(shapeToPaths(FONTS.elMessiriBold(), 'مدرس', 100));
+describe('shapeToPaths', () => {
+  it('gives the same outlines for a font URL and for its bytes', () => {
+    const url = new URL('../../mudarris_design/fonts/IBMPlexSansArabic-Bold.ttf', import.meta.url);
+    const bytes = new Uint8Array(readFileSync(url));
+    expect(shapeToPaths(bytes, 'مدرس', 100)).toEqual(shapeToPaths(url, 'مدرس', 100));
   });
 });
 

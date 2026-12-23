@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The logo's mark (packages/brand geometry, MARK_STROKES), white, for the launch screen. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="112dp" android:height="112dp"
+    android:viewportWidth="100" android:viewportHeight="100">
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="14.5"
+        android:pathData="M60,63.75 A16.75,16.75 0 1,1 60,30.25 A16.75,16.75 0 1,1 60,63.75 M60,63.75 L14,63.75" />
+</vector>

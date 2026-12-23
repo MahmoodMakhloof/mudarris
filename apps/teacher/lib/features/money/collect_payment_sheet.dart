@@ -255,7 +255,7 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
                       child: MdPill(
                         label: paymentMethodAr(m),
                         tone: _method == m
-                            ? MdPillTone.gold
+                            ? MdPillTone.caution
                             : MdPillTone.neutral,
                       ),
                     ),

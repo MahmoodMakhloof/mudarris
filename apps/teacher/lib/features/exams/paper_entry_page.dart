@@ -450,7 +450,7 @@ class _QuestionBox extends StatelessWidget {
                   style: MdType.titleM.copyWith(color: c.text),
                 ),
               ),
-              if (pq.bonus) const MdPill(label: 'إضافي', tone: MdPillTone.gold),
+              if (pq.bonus) const MdPill(label: 'إضافي', tone: MdPillTone.caution),
               if (q.cancelled)
                 const MdPill(label: 'ملغي', tone: MdPillTone.warn),
             ],

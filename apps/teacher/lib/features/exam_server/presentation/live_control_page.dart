@@ -380,7 +380,7 @@ class _BodyState extends State<_Body> {
             ),
             const SizedBox(width: MdSpace.s2),
             if (!state.started)
-              const MdPill(label: 'في انتظار البدء', tone: MdPillTone.gold)
+              const MdPill(label: 'في انتظار البدء', tone: MdPillTone.caution)
             else if (state.paused)
               const MdPill(label: 'متوقف مؤقتًا', tone: MdPillTone.warn)
             else

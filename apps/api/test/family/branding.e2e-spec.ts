@@ -51,25 +51,25 @@ describe('family teacher branding', () => {
     return { a, tok: await familyToken(app, a.accessToken, s.id, 'parent') };
   }
 
-  it('defaults: no logo -> logoUrl null, accentColor is the champagne hex', async () => {
+  it('defaults: no logo -> logoUrl null, accentColor is the brand green hex', async () => {
     const { tok } = await seed();
     const r = await familyGet(app, tok, '/family/teacher');
-    expect(r.body.branding).toEqual({ logoUrl: null, accentColor: '#C9A45C' });
+    expect(r.body.branding).toEqual({ logoUrl: null, accentColor: '#0B7A5C' });
   });
 
-  it("after a logo upload and accent:'teal': accentColor #1D6F78 and an absolute APP_WEB_URL logo URL", async () => {
+  it("after a logo upload and accent:'cyan': accentColor #097995 and an absolute APP_WEB_URL logo URL", async () => {
     const { a, tok } = await seed();
     await http().put('/profile/slug').set(bearer(a.accessToken)).send({ slug: 'mr-brand' }).expect(200);
     const up = await http().post('/profile/media/logo').set(bearer(a.accessToken)).set('Content-Type', 'image/png').send(png(256, 256));
     expect(up.status).toBe(200);
-    const r0 = await postCommands(app, a.accessToken, [cmd('profile.patch', { fields: { accent: 'teal' } })]);
+    const r0 = await postCommands(app, a.accessToken, [cmd('profile.patch', { fields: { accent: 'cyan' } })]);
     expect(r0.body.results[0].status).toBe('applied');
 
     for (const path of ['/family/teacher', '/family/home']) {
       const r = await familyGet(app, tok, path);
       expect(r.status).toBe(200);
       const branding = path === '/family/teacher' ? r.body.branding : r.body.teacher.branding;
-      expect(branding.accentColor).toBe('#1D6F78');
+      expect(branding.accentColor).toBe('#097995');
       expect(branding.logoUrl).toBe(`${APP_WEB_URL}/api/public/t/mr-brand/media/logo?v=${up.body.version}`);
       expect(branding.logoUrl.startsWith(APP_WEB_URL)).toBe(true);
     }

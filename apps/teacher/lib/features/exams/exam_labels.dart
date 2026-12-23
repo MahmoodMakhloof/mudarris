@@ -14,7 +14,7 @@ String examStatusLabel(ExamStatus s) => switch (s) {
 MdPillTone examStatusTone(ExamStatus s) => switch (s) {
   ExamStatus.running => MdPillTone.ok,
   ExamStatus.paused => MdPillTone.warn,
-  ExamStatus.ready => MdPillTone.gold,
+  ExamStatus.ready => MdPillTone.caution,
   ExamStatus.finished => MdPillTone.neutral,
   _ => MdPillTone.neutral,
 };

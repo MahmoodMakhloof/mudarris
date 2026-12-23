@@ -53,7 +53,7 @@ void main() {
 
   for (final (state, label, tone) in [
     ('overdue', 'متأخر', MdPillTone.warn),
-    ('due', 'مطلوب سداد', MdPillTone.gold),
+    ('due', 'مطلوب سداد', MdPillTone.caution),
     ('paid', 'مسدد', MdPillTone.ok),
   ]) {
     testWidgets('subscription $state shows «$label»', (t) async {

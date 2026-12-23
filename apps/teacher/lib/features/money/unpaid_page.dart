@@ -156,7 +156,7 @@ class _UnpaidPageState extends State<UnpaidPage> {
                       child: MdPill(
                         label: 'المتأخرة فقط',
                         tone: _scope == UnpaidScope.overdue
-                            ? MdPillTone.gold
+                            ? MdPillTone.caution
                             : MdPillTone.neutral,
                       ),
                     ),
@@ -168,7 +168,7 @@ class _UnpaidPageState extends State<UnpaidPage> {
                         child: MdPill(
                           label: 'ترتيب: ${_sortLabel(s)}',
                           tone: _sort == s
-                              ? MdPillTone.goldOutline
+                              ? MdPillTone.soft
                               : MdPillTone.neutral,
                         ),
                       ),
@@ -256,7 +256,7 @@ class _ReviewLinks extends StatelessWidget {
                 child: MdPill(
                   label: 'تعديلات مقترحة (${snap.data?.length ?? 0})',
                   tone: (snap.data?.isNotEmpty ?? false)
-                      ? MdPillTone.gold
+                      ? MdPillTone.caution
                       : MdPillTone.neutral,
                 ),
               ),

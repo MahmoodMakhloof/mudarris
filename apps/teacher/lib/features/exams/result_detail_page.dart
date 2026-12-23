@@ -181,9 +181,9 @@ class _ResultDetailPageState extends State<ResultDetailPage> {
             if (r.essayState == EssayState.approved)
               const MdPill(label: 'معتمد', tone: MdPillTone.ok),
             if (r.familyVisible)
-              const MdPill(label: 'ظاهر للأهل', tone: MdPillTone.gold),
+              const MdPill(label: 'ظاهر للأهل', tone: MdPillTone.caution),
             if (entry.pending)
-              const MdPill(label: 'قيد المزامنة', tone: MdPillTone.gold),
+              const MdPill(label: 'قيد المزامنة', tone: MdPillTone.caution),
           ],
         ),
         const SizedBox(height: MdSpace.s4),
@@ -352,7 +352,7 @@ class _AnswerCard extends StatelessWidget {
                   padding: const EdgeInsetsDirectional.only(start: MdSpace.s1),
                   child: MdPill(
                     label: answer.awardedMarks!.toWire(),
-                    tone: MdPillTone.gold,
+                    tone: MdPillTone.caution,
                   ),
                 ),
             ],

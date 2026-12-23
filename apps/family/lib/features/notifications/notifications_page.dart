@@ -192,7 +192,7 @@ class _Tile extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(kindIcon(n.kind), color: c.goldText),
+            Icon(kindIcon(n.kind), color: c.primaryText),
             const SizedBox(width: MdSpace.s3),
             Expanded(
               child: Column(
@@ -219,7 +219,7 @@ class _Tile extends StatelessWidget {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       if (item.fresh)
-                        const MdPill(label: inboxNew, tone: MdPillTone.gold),
+                        const MdPill(label: inboxNew, tone: MdPillTone.caution),
                       if (showKey) ...[
                         MdPill(label: item.entry.studentName),
                         MdPill(label: item.entry.tenantName),
@@ -227,7 +227,7 @@ class _Tile extends StatelessWidget {
                         // key at one teacher: the mode tells the rows apart.
                         MdPill(
                           label: _modeLabel(item.entry.scope),
-                          tone: MdPillTone.goldOutline,
+                          tone: MdPillTone.soft,
                         ),
                       ],
                       if (at != null)

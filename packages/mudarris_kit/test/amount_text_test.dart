@@ -44,31 +44,31 @@ void main() {
       expect(find.text('•••'), findsOneWidget);
     });
 
-    testWidgets('hero uses MdGoldText at MdType.displayL', (tester) async {
+    testWidgets('hero uses MdRollingText at MdType.displayL', (tester) async {
       await tester.pumpWidget(
         _wrap(AmountText(Money.parse('48250'), size: AmountSize.hero)),
       );
-      final gold = tester.widget<MdGoldText>(find.byType(MdGoldText));
-      expect(gold.text, '48,250 ج.م');
-      expect(gold.style!.fontSize, MdType.displayL.fontSize);
-      expect(gold.style!.fontFamily, MdType.displayL.fontFamily);
+      final hero = tester.widget<MdRollingText>(find.byType(MdRollingText));
+      expect(hero.text, '48,250 ج.م');
+      expect(hero.style!.fontSize, MdType.displayL.fontSize);
+      expect(hero.style!.fontFamily, MdType.displayL.fontFamily);
     });
 
-    testWidgets('hidden hero is still gold and shows no digit', (tester) async {
+    testWidgets('hidden hero still shows no digit', (tester) async {
       await tester.pumpWidget(
         _wrap(
           AmountText(Money.parse('48250'), size: AmountSize.hero, hidden: true),
         ),
       );
-      expect(tester.widget<MdGoldText>(find.byType(MdGoldText)).text, '•••');
+      expect(tester.widget<MdRollingText>(find.byType(MdRollingText)).text, '•••');
     });
 
-    testWidgets('body and title are not gold', (tester) async {
+    testWidgets('body and title do not roll', (tester) async {
       for (final size in [AmountSize.body, AmountSize.title]) {
         await tester.pumpWidget(
           _wrap(AmountText(Money.parse('10'), size: size)),
         );
-        expect(find.byType(MdGoldText), findsNothing);
+        expect(find.byType(MdRollingText), findsNothing);
       }
     });
 

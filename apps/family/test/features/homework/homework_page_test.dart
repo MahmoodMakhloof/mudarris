@@ -74,7 +74,7 @@ void main() {
     final c = MdColors.of(t.element(find.byKey(const Key('dot-2026-12-08'))));
     expect(_dot(t, '2026-12-08'), c.ok);
     expect(_dot(t, '2026-12-06'), c.warn);
-    expect(_dot(t, '2026-12-04'), c.goldText);
+    expect(_dot(t, '2026-12-04'), c.primaryText);
     expect(_dot(t, '2026-12-02'), c.textMuted);
   });
 

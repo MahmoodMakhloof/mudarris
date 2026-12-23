@@ -3,9 +3,9 @@ name: design
 on:
   workflow_dispatch:
   push:
-    paths: ["packages/**", "docs/brand/**", ".github/workflows/design.yml", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
+    paths: ["packages/**", ".github/workflows/design.yml", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
   pull_request:
-    paths: ["packages/**", "docs/brand/**", ".github/workflows/design.yml", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
+    paths: ["packages/**", ".github/workflows/design.yml", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
 
 jobs:
   node:

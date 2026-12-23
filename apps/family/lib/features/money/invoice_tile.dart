@@ -8,7 +8,7 @@ import '../../core/labels.dart';
 
 (String, MdPillTone) invoicePill(FamilyInvoice i) => switch (i.status) {
   FamilyInvoiceStatus.paid => (invoicePaid, MdPillTone.ok),
-  FamilyInvoiceStatus.partial => (invoicePartial, MdPillTone.gold),
+  FamilyInvoiceStatus.partial => (invoicePartial, MdPillTone.caution),
   FamilyInvoiceStatus.pending => (invoicePending, MdPillTone.neutral),
   FamilyInvoiceStatus.overdue => (invoiceOverdue, MdPillTone.warn),
   FamilyInvoiceStatus.cancelled => (invoiceCancelled, MdPillTone.neutral),

@@ -98,7 +98,7 @@ describe('GET /public/t/:slug and GET /public/sitemap', () => {
       slogan: 'العلم نور',
       bio: 'Bio',
       contactPhone: '01012345678',
-      accent: 'champagne',
+      accent: 'green',
       logoUrl: `/api/public/t/mr-page/media/logo?v=${logo.body.version}`,
       coverUrl: null,
       links: [

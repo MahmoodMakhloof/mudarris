@@ -141,7 +141,7 @@ class ChildSwitcher extends StatelessWidget {
                             const SizedBox(width: MdSpace.s2),
                             MdPill(
                               label: modeLabel(e.scope),
-                              tone: MdPillTone.goldOutline,
+                              tone: MdPillTone.soft,
                             ),
                           ],
                         ),
@@ -331,7 +331,7 @@ class _EntryChip extends StatelessWidget {
         color: fill,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(MdRadius.pill),
-          side: BorderSide(color: selected ? c.gold : c.hairline),
+          side: BorderSide(color: selected ? c.primary : c.hairline),
         ),
         child: InkWell(
           key: Key('entry-chip-${entry.entryId}'),

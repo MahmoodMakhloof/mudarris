@@ -38,7 +38,7 @@ class AuthScaffold extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Center(child: MdShaddaMark(size: 56)),
+                  const Center(child: MdMark(size: 56)),
                   const SizedBox(height: MdSpace.s4),
                   Text(
                     title,

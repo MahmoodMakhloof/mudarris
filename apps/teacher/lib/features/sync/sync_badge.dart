@@ -33,9 +33,9 @@ class SyncBadge extends StatelessWidget {
             : attention
             ? const Key('sync-dot-brick')
             : s.sending
-            ? const Key('sync-dot-gold')
+            ? const Key('sync-dot-sending')
             : null;
-        final dotColor = attention ? c.warn : c.gold;
+        final dotColor = attention ? c.warn : c.primary;
         return Semantics(
           button: true,
           label: 'حالة المزامنة',

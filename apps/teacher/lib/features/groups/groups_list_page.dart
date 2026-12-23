@@ -132,7 +132,7 @@ class GroupTile extends StatelessWidget {
           if (g.isOnline) const MdPill(label: 'أونلاين'),
           if (g.status == GroupStatus.archived) const MdPill(label: 'مؤرشفة'),
           if (entry.pending)
-            const MdPill(label: 'قيد المزامنة', tone: MdPillTone.gold),
+            const MdPill(label: 'قيد المزامنة', tone: MdPillTone.caution),
         ],
       ),
       onTap: onTap,

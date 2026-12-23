@@ -9,7 +9,7 @@ import 'month_data.dart';
 Color toneColor(MdColors c, DayTone t) => switch (t) {
   DayTone.good => c.ok,
   DayTone.bad => c.warn,
-  DayTone.mid => c.goldText,
+  DayTone.mid => c.primaryText,
   DayTone.neutral => c.textMuted,
 };
 
@@ -231,7 +231,7 @@ class _Grid extends StatelessWidget {
           Text(
             '$day',
             style: MdType.bodyS.copyWith(
-              color: isToday ? colors.goldText : colors.text,
+              color: isToday ? colors.primaryText : colors.text,
               fontWeight: isToday ? FontWeight.w700 : FontWeight.w400,
             ),
           ),

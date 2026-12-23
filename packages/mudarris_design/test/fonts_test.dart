@@ -7,26 +7,25 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('both brand families are bundled with exactly the token weights',
-      () async {
-    final manifest = jsonDecode(
-      await rootBundle.loadString('FontManifest.json'),
-    ) as List<dynamic>;
+  test('the brand family is bundled with exactly the token weights', () async {
+    final manifest =
+        jsonDecode(await rootBundle.loadString('FontManifest.json'))
+            as List<dynamic>;
     final families = {
       for (final f in manifest.cast<Map<String, dynamic>>())
         f['family'] as String: [
-          for (final font in (f['fonts'] as List<dynamic>)
-              .cast<Map<String, dynamic>>())
+          for (final font
+              in (f['fonts'] as List<dynamic>).cast<Map<String, dynamic>>())
             font['weight'] as int?,
         ],
     };
     // Weights come from tokens.json `font.*.weights` (family name minus spaces).
-    final tokens = jsonDecode(File('../tokens/tokens.json').readAsStringSync())
-        as Map<String, dynamic>;
-    final fonts = (tokens['font'] as Map<String, dynamic>)
-        .values
+    final tokens =
+        jsonDecode(File('../tokens/tokens.json').readAsStringSync())
+            as Map<String, dynamic>;
+    final fonts = (tokens['font'] as Map<String, dynamic>).values
         .cast<Map<String, dynamic>>();
-    expect(fonts, hasLength(2));
+    expect(fonts, hasLength(1));
     for (final f in fonts) {
       final family = (f['family'] as String).replaceAll(' ', '');
       expect(
@@ -35,12 +34,9 @@ void main() {
         reason: family,
       );
     }
-    expect(families.keys, containsAll(['ElMessiri', 'IBMPlexSansArabic']));
+    expect(families.keys, contains('IBMPlexSansArabic'));
 
     for (final path in [
-      'fonts/ElMessiri-SemiBold.ttf',
-      'fonts/ElMessiri-Bold.ttf',
-      'fonts/IBMPlexSansArabic-Light.ttf',
       'fonts/IBMPlexSansArabic-Regular.ttf',
       'fonts/IBMPlexSansArabic-Medium.ttf',
       'fonts/IBMPlexSansArabic-SemiBold.ttf',

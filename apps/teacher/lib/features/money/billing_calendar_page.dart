@@ -173,7 +173,7 @@ class _MonthRow extends StatelessWidget {
                   onTap: busy ? null : () => onSet(p),
                   child: MdPill(
                     label: percentLabelAr(p),
-                    tone: percent == p ? MdPillTone.gold : MdPillTone.neutral,
+                    tone: percent == p ? MdPillTone.caution : MdPillTone.neutral,
                   ),
                 ),
               InkWell(
@@ -184,7 +184,7 @@ class _MonthRow extends StatelessWidget {
                   label: presets.contains(percent) ? 'نسبة أخرى' : '$percent%',
                   tone: presets.contains(percent)
                       ? MdPillTone.neutral
-                      : MdPillTone.gold,
+                      : MdPillTone.caution,
                 ),
               ),
             ],

@@ -179,7 +179,7 @@ class _ReadyBody extends StatelessWidget {
                       label: statusLabelAr(status),
                       tone: switch (status) {
                         SubStatus.active => MdPillTone.ok,
-                        SubStatus.trial => MdPillTone.goldOutline,
+                        SubStatus.trial => MdPillTone.soft,
                         SubStatus.pastDue ||
                         SubStatus.suspended => MdPillTone.warn,
                         _ => MdPillTone.neutral,
@@ -504,7 +504,7 @@ class _ReferralSectionState extends State<_ReferralSection> {
               code,
               key: const Key('referralCode'),
               textDirection: TextDirection.ltr,
-              style: MdType.titleM.copyWith(color: c.goldText),
+              style: MdType.titleM.copyWith(color: c.primaryText),
             ),
             const SizedBox(height: MdSpace.s2),
             Text(

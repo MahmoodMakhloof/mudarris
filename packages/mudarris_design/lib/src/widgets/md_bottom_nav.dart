@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../md_colors.dart';
+import '../motion.dart';
 import '../tokens.g.dart';
 
 /// One destination of an [MdBottomNav].
@@ -12,27 +13,31 @@ class MdNavItem {
   final String label;
 }
 
-/// The app's bottom navigation bar. The active item is onyx in light mode
-/// and gold in dark mode, marked with a 4 px dot; the rest are muted.
+/// The app's bottom navigation bar. The active item is in the accent colour,
+/// under a short bar that slides from item to item.
 class MdBottomNav extends StatelessWidget {
   const MdBottomNav({
     super.key,
     required this.items,
     required this.index,
     required this.onChanged,
+    this.color,
   });
 
   final List<MdNavItem> items;
   final int index;
   final ValueChanged<int> onChanged;
 
-  static const _dot = 4.0;
+  /// The active colour; the primary green by default.
+  final Color? color;
+
+  static const _curve = Cubic(0.3, 0.9, 0.3, 1);
 
   @override
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final active = dark ? c.gold : c.text;
+    final active = color == null ? c.primaryText : c.ink(color!);
+    final n = items.length;
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -43,17 +48,55 @@ class MdBottomNav extends StatelessWidget {
         top: false,
         child: Material(
           type: MaterialType.transparency,
-          child: Row(
+          child: Stack(
             children: [
-              for (var i = 0; i < items.length; i++)
-                Expanded(
-                  child: _NavButton(
-                    item: items[i],
-                    selected: i == index,
-                    color: i == index ? active : c.textMuted,
-                    onTap: () => onChanged(i),
+              Row(
+                children: [
+                  for (var i = 0; i < n; i++)
+                    Expanded(
+                      child: _NavButton(
+                        item: items[i],
+                        selected: i == index,
+                        color: i == index ? active : c.textMuted,
+                        onTap: () => onChanged(i),
+                      ),
+                    ),
+                ],
+              ),
+              PositionedDirectional(
+                top: 0,
+                start: 0,
+                end: 0,
+                child: IgnorePointer(
+                  child: AnimatedAlign(
+                    duration: mdDuration(
+                      context,
+                      const Duration(milliseconds: 340),
+                    ),
+                    curve: _curve,
+                    alignment: AlignmentDirectional(
+                      n < 2 ? 0 : -1 + 2 * index / (n - 1),
+                      -1,
+                    ),
+                    child: FractionallySizedBox(
+                      widthFactor: 1 / n,
+                      child: Center(
+                        child: AnimatedContainer(
+                          duration: mdDuration(context, MdMotion.base),
+                          width: 36,
+                          height: 3,
+                          decoration: BoxDecoration(
+                            color: active,
+                            borderRadius: const BorderRadius.vertical(
+                              bottom: Radius.circular(3),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
+              ),
             ],
           ),
         ),
@@ -83,12 +126,19 @@ class _NavButton extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsetsDirectional.only(top: 10, bottom: 8),
+          padding: const EdgeInsetsDirectional.only(top: 11, bottom: 9),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(item.icon, size: 22, color: color),
-              const SizedBox(height: 2),
+              TweenAnimationBuilder<double>(
+                tween: Tween(end: selected ? 1 : 0),
+                duration: mdDuration(context, MdMotion.base),
+                curve: const Cubic(0.3, 1.5, 0.5, 1),
+                builder: (context, t, child) =>
+                    Transform.scale(scale: 1 + 0.08 * t, child: child),
+                child: Icon(item.icon, size: 23, color: color),
+              ),
+              const SizedBox(height: 4),
               Text(
                 item.label,
                 maxLines: 1,
@@ -96,15 +146,6 @@ class _NavButton extends StatelessWidget {
                 style: MdType.label.copyWith(
                   color: color,
                   fontWeight: selected ? FontWeight.w600 : null,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Container(
-                width: MdBottomNav._dot,
-                height: MdBottomNav._dot,
-                decoration: BoxDecoration(
-                  color: selected ? color : const Color(0x00000000),
-                  shape: BoxShape.circle,
                 ),
               ),
             ],

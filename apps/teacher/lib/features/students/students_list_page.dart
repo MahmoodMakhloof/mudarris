@@ -206,7 +206,7 @@ class _StudentsListPageState extends State<StudentsListPage> {
                                 if (e.pending)
                                   const MdPill(
                                     label: 'قيد المزامنة',
-                                    tone: MdPillTone.gold,
+                                    tone: MdPillTone.caution,
                                   ),
                               ],
                             ),

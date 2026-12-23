@@ -20,16 +20,8 @@ flutter:
   # Material icons in widget goldens (the consuming apps enable it too).
   uses-material-design: true
   fonts:
-    - family: ElMessiri
-      fonts:
-        - asset: fonts/ElMessiri-SemiBold.ttf
-          weight: 600
-        - asset: fonts/ElMessiri-Bold.ttf
-          weight: 700
     - family: IBMPlexSansArabic
       fonts:
-        - asset: fonts/IBMPlexSansArabic-Light.ttf
-          weight: 300
         - asset: fonts/IBMPlexSansArabic-Regular.ttf
           weight: 400
         - asset: fonts/IBMPlexSansArabic-Medium.ttf

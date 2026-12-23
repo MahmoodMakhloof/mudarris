@@ -1,4 +1,4 @@
-// Pixel goldens are rendered on macOS and compared locally only; CI runs
+// Pixel goldens are rendered on one machine and compared locally only; CI runs
 // `flutter test --exclude-tags golden` (preflight C3).
 @Tags(['golden'])
 library;
@@ -8,18 +8,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
-const _sheetSize = Size(390, 1600);
+const _sheetSize = Size(390, 1780);
 
 Future<void> _loadFonts() async {
   // Consumer apps see this package's fonts as packages/mudarris_design/<Family>
   // (final review C1), and MdType names them that way, so register them so.
   final families = <String, List<String>>{
-    'packages/mudarris_design/ElMessiri': [
-      'fonts/ElMessiri-SemiBold.ttf',
-      'fonts/ElMessiri-Bold.ttf',
-    ],
     'packages/mudarris_design/IBMPlexSansArabic': [
-      'fonts/IBMPlexSansArabic-Light.ttf',
       'fonts/IBMPlexSansArabic-Regular.ttf',
       'fonts/IBMPlexSansArabic-Medium.ttf',
       'fonts/IBMPlexSansArabic-SemiBold.ttf',
@@ -36,7 +31,7 @@ Future<void> _loadFonts() async {
   }
 }
 
-/// Every component and state on one 390×1600 RTL sheet (test-only).
+/// Every component and state on one 390×1780 RTL sheet (test-only).
 class ComponentSheet extends StatelessWidget {
   const ComponentSheet({super.key});
 
@@ -117,7 +112,7 @@ class ComponentSheet extends StatelessWidget {
                     keyboardType: TextInputType.phone,
                   ),
                   heading('الكروت'),
-                  const Row(
+                  Row(
                     children: [
                       Expanded(
                         child: MdCard(
@@ -131,7 +126,7 @@ class ComponentSheet extends StatelessWidget {
                       SizedBox(width: 8),
                       Expanded(
                         child: MdCard(
-                          inverse: true,
+                          fill: MdAccent.blue.color,
                           child: _CardBody(
                             caption: 'الواجب',
                             value: '6 / 7',
@@ -173,10 +168,7 @@ class ComponentSheet extends StatelessWidget {
                   const MdListRow(
                     title: 'امتحان الشهر – تالتة',
                     subtitle: '8:00 م – 62 طالب – 20 سؤال',
-                    trailing: MdPill(
-                      label: 'جاهز',
-                      tone: MdPillTone.goldOutline,
-                    ),
+                    trailing: MdPill(label: 'جاهز', tone: MdPillTone.soft),
                   ),
                   const SizedBox(height: 10),
                   const Wrap(
@@ -186,8 +178,8 @@ class ComponentSheet extends StatelessWidget {
                       MdPill(label: 'عادي'),
                       MdPill(label: 'مدفوعة', tone: MdPillTone.ok),
                       MdPill(label: 'متأخرة', tone: MdPillTone.warn),
-                      MdPill(label: 'مميز', tone: MdPillTone.gold),
-                      MdPill(label: 'جاهز', tone: MdPillTone.goldOutline),
+                      MdPill(label: 'مميز', tone: MdPillTone.caution),
+                      MdPill(label: 'جاهز', tone: MdPillTone.soft),
                       MdPill(label: 'عكسي', tone: MdPillTone.inverse),
                     ],
                   ),
@@ -276,7 +268,7 @@ Future<void> _pumpSheet(WidgetTester tester, ThemeData theme) async {
     ),
   );
   // Advance the fake clock so the indeterminate spinners show an arc.
-  await tester.pump(const Duration(milliseconds: 400));
+  await tester.pump(const Duration(milliseconds: 1000));
 }
 
 void main() {

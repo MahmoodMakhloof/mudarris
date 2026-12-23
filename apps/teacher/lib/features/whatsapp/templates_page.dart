@@ -57,7 +57,7 @@ class TemplatesPage extends StatelessWidget {
                   trailing: t.builtin
                       ? const MdPill(
                           label: 'أساسي',
-                          tone: MdPillTone.goldOutline,
+                          tone: MdPillTone.soft,
                         )
                       : null,
                   onTap: () => _edit(context, t),
@@ -181,7 +181,7 @@ class _EditDialogState extends State<_EditDialog> {
                       key: Key('var:$v'),
                       borderRadius: BorderRadius.circular(MdRadius.pill),
                       onTap: () => _insert(v),
-                      child: MdPill(label: v, tone: MdPillTone.goldOutline),
+                      child: MdPill(label: v, tone: MdPillTone.soft),
                     ),
                 ],
               ),

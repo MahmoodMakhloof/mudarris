@@ -115,7 +115,7 @@ class _ExamTiles extends StatelessWidget {
                       if (e.pending)
                         const MdPill(
                           label: 'قيد المزامنة',
-                          tone: MdPillTone.gold,
+                          tone: MdPillTone.caution,
                         ),
                     ],
                   ),

@@ -41,7 +41,7 @@ class _SubscriptionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final (label, tone) = switch (sub.state) {
       FamilySubscriptionState.overdue => (subOverdue, MdPillTone.warn),
-      FamilySubscriptionState.due => (subDue, MdPillTone.gold),
+      FamilySubscriptionState.due => (subDue, MdPillTone.caution),
       FamilySubscriptionState.paid => (subPaid, MdPillTone.ok),
       // `none` and anything unknown: nothing to remind about.
       _ => (null, MdPillTone.neutral),

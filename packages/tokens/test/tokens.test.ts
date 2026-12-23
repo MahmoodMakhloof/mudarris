@@ -16,17 +16,15 @@ describe('tokens', () => {
     expect(ok).toBe(true);
   });
 
-  it('spec palette verbatim', () => {
+  it('the brand palette: ink on white with one green', () => {
     expect(tokens.brand).toEqual({
-      onyx: '#0A0A0B', onyx2: '#161618', ivory: '#FAF7F0', paper: '#FFFFFF',
-      hairline: '#ECE6DA', muted: '#77716A', goldSolid: '#C9A45C',
-      champagneLight: '#F6E7C1', champagne: '#D9B46A', champagneDeep: '#A67C34',
-      ok: '#2F7D5B', brick: '#B5542F',
+      ink: '#111917', paper: '#FFFFFF', page: '#F5F7F6', line: '#E3E8E6', muted: '#55625D',
+      green: '#0B7A5C', greenLight: '#8FE0C4', greenSoft: '#E3F4EE',
     });
   });
 
   it('has all top-level keys', () => {
-    for (const k of ['color','gradient','brand','font','type','radius','space','shadow','motion','teacherAccents'])
+    for (const k of ['color','brand','font','type','radius','space','shadow','motion','teacherAccents'])
       expect(tokens).toHaveProperty(k);
   });
 
@@ -56,7 +54,10 @@ describe('tokens', () => {
     const c = tokens.color[mode];
     const pairs: [string, string][] = [
       ['text', 'bg'], ['textMuted', 'bg'], ['textMuted', 'surface'],
-      ['onGold', 'gold'], ['ok', 'okSoft'], ['warn', 'warnSoft'], ['goldText', 'surface'],
+      ['textMuted', 'surfaceSunken'], ['onPrimary', 'primary'], ['primaryText', 'primarySoft'], ['primaryText', 'surface'],
+      ['ok', 'okSoft'], ['warn', 'warnSoft'], ['caution', 'cautionSoft'], ['caution', 'surface'],
+      ['onWarnFill', 'warnFill'], ['onCautionFill', 'cautionFill'],
+      ...['attendance', 'money', 'exam', 'homework', 'message', 'info'].map((k) => [k, `${k}Soft`] as [string, string]),
     ];
     it.each(pairs)('%s on %s >= 4.5', (fg, bg) => {
       expect(contrastRatio(c[fg], c[bg])).toBeGreaterThanOrEqual(4.5);
@@ -67,8 +68,14 @@ describe('tokens', () => {
     expect(contrastRatio(v.on, v.color)).toBeGreaterThanOrEqual(4.5);
   });
 
+  // Green, amber and red always mean a state (present, late, absent), so a group is never amber or red.
+  it('no teacher accent is the amber or red of a state', () => {
+    for (const v of Object.values<any>(tokens.teacherAccents))
+      for (const s of ['warnFill', 'cautionFill']) expect(v.color).not.toBe(tokens.color.light[s]);
+  });
+
   it('contrastRatio known values', () => {
     expect(contrastRatio('#000000', '#FFFFFF')).toBe(21);
-    expect(contrastRatio('#77716A', '#FAF7F0').toFixed(2)).toBe('4.51');
+    expect(contrastRatio('#0B7A5C', '#FFFFFF').toFixed(2)).toBe('5.31');
   });
 });

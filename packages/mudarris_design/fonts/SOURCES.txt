@@ -4,23 +4,10 @@ No runtime font fetching: these files are bundled via pubspec.yaml.
 IBM Plex Sans Arabic — static TTFs copied unchanged from
   https://github.com/google/fonts/tree/main/ofl/ibmplexsansarabic
   (folder at commit 702964cf46bd1bf33d0745d24bbaac33edf8b8af)
-  Light 300, Regular 400, Medium 500, SemiBold 600, Bold 700.
+  Regular 400, Medium 500, SemiBold 600, Bold 700.
   OFL.txt -> IBMPlexSansArabic-OFL.txt
 
-El Messiri — google/fonts ships only the variable font
-  https://github.com/google/fonts/blob/main/ofl/elmessiri/ElMessiri%5Bwght%5D.ttf
-  (folder at commit 7380f7cebbf2250460c23fd301b51bcbab162edf; wght 400-700).
-  Flutter does not map FontWeight onto the wght axis, so static instances
-  were cut with fontTools 4.63.0:
-    fonttools varLib.instancer 'ElMessiri[wght].ttf' wght=600 --update-name-table -o ElMessiri-SemiBold.ttf
-    fonttools varLib.instancer 'ElMessiri[wght].ttf' wght=700 --update-name-table -o ElMessiri-Bold.ttf
-  OFL.txt -> ElMessiri-OFL.txt (the OFL permits modified versions; the
-  Reserved Font Name clause does not apply as no RFN is declared).
-
 SHA-256:
-  8e3b751596534bb2bb9fb5ea0805606b73e65a2bcba3b797780070c41cf17d9a  ElMessiri-SemiBold.ttf
-  f6f450c8976708775d82cdd99a0eed9e71fadff8ce75dcb448ca87352c3c03e9  ElMessiri-Bold.ttf
-  0af9d1effbb36ff74d13c64f752c771ecb9162a451cf151c5425f4d00d4daa7c  IBMPlexSansArabic-Light.ttf
   6f611412270a132bbac838da9259d4c68569b4175f3b3b8fa3fa36a30b56dab9  IBMPlexSansArabic-Regular.ttf
   b8363ab9f733dfa4f8e96b8b2102c24b5cf4110fb96d1d3d9a9412f6fb49cf74  IBMPlexSansArabic-Medium.ttf
   597bd5502e5997be4414e4c9c88834b30ff3784250c84f20bce2b20e53ebd467  IBMPlexSansArabic-SemiBold.ttf

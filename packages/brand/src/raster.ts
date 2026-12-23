@@ -4,7 +4,8 @@
 import { createHash } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
 import { Resvg } from '@resvg/resvg-js';
-import { champGradient, fitPath, ICON_COLORS, onyxGradient, shaddaOutline, svgDoc } from './svg';
+import { MARK_D } from './geometry';
+import { BRAND, fitPath, LAUNCHER_BACKGROUND, svgDoc } from './svg';
 
 export type Size = { width: number; height?: number };
 
@@ -34,13 +35,9 @@ export function writeIco(pngs: Buffer[]): Buffer {
   return Buffer.concat([head, ...pngs]);
 }
 
-/** Play Store icon: full-bleed onyx (Play applies its own mask), shadda on top. */
+/** Play Store icon: full-bleed green (Play applies its own mask), the mark on top. */
 export function playStoreSvg(): string {
-  return svgDoc(
-    '0 0 100 100',
-    [`<rect x="0" y="0" width="100" height="100" fill="url(#mdr-onyx)"/>`, `<path d="${shaddaOutline()}" fill="url(#mdr-champ)"/>`],
-    [champGradient(), onyxGradient()],
-  );
+  return svgDoc('0 0 100 100', [`<rect x="0" y="0" width="100" height="100" fill="${LAUNCHER_BACKGROUND}"/>`, `<path d="${MARK_D}" fill="${BRAND.paper}"/>`]);
 }
 
 const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
@@ -91,32 +88,32 @@ export function encodePngRgb(rgba: Uint8Array, width: number, height: number, bg
 
 const hexRgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
 
-/** iOS App Store / launcher icon: the Play Store art (full-bleed onyx, gold shadda), opaque RGB. */
+/** iOS App Store / launcher icon: the Play Store art (full-bleed green, white mark), opaque RGB. */
 export function renderIos1024(): Buffer {
   const r = new Resvg(playStoreSvg(), { fitTo: { mode: 'width', value: 1024 }, font: { loadSystemFonts: false } }).render();
-  return encodePngRgb(r.pixels, r.width, r.height, hexRgb(ICON_COLORS.onyx));
+  return encodePngRgb(r.pixels, r.width, r.height, hexRgb(LAUNCHER_BACKGROUND));
 }
 
 /** Android notification small icon sizes (24 dp) per density bucket. */
 export const NOTIFICATION_SIZES = { mdpi: 24, hdpi: 36, xhdpi: 48, xxhdpi: 72, xxxhdpi: 96 } as const;
 
 /**
- * Notification small icon: the shadda alone, solid white on transparent (Android tints it and
+ * Notification small icon: the mark alone, solid white on transparent (Android tints it and
  * uses only the alpha). 24-unit canvas with the 2-unit keyline padding: the mark is 20 wide.
  */
 export function notificationSvg(): string {
-  return svgDoc('0 0 24 24', [`<path d="${fitPath(shaddaOutline(), 20, 12, 12)}" fill="#FFFFFF"/>`]);
+  return svgDoc('0 0 24 24', [`<path d="${fitPath(MARK_D, 20, 12, 12)}" fill="#FFFFFF"/>`]);
 }
 
-/** Default Open Graph card: onyx with the centred dark wordmark. */
+/** Default Open Graph card: the white word on the brand green. */
 export function ogSvg(wordmarkDark: string): string {
   const vb = /viewBox="([^"]+)"/.exec(wordmarkDark)![1]!;
   const [, , w, h] = vb.split(' ').map(Number) as [number, number, number, number];
-  const inner = wordmarkDark.split('\n').slice(2, -2).join('\n'); // drop <svg>, note, </svg>, trailing ''
+  const inner = wordmarkDark.split('\n').slice(1, -2).join('\n'); // drop <svg>, </svg> and the trailing ''
   const width = 640;
   const height = (width * h) / w;
   return svgDoc('0 0 1200 630', [
-    `<rect x="0" y="0" width="1200" height="630" fill="${ICON_COLORS.onyx}"/>`,
+    `<rect x="0" y="0" width="1200" height="630" fill="${LAUNCHER_BACKGROUND}"/>`,
     `<svg x="${(1200 - width) / 2}" y="${((630 - height) / 2).toFixed(2)}" width="${width}" height="${height.toFixed(2)}" viewBox="${vb}">`,
     inner,
     '</svg>',

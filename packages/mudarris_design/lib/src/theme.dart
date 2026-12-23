@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 
 import 'md_colors.dart';
+import 'motion.dart';
 import 'tokens.g.dart';
 
 /// Light and dark Material 3 themes built from the generated tokens.
 ///
 /// Pass [MdAccent] to brand a theme for one teacher: it overrides
-/// `colorScheme.secondary` and `MdColors.accent`/`onAccent`; gold stays the
-/// primary colour.
+/// `colorScheme.secondary` and `MdColors.accent`/`onAccent`; green stays
+/// the primary colour.
 abstract final class MdTheme {
   /// The UI family, package-qualified (`packages/mudarris_design/...`) so it
   /// resolves in consumer apps, where this package's fonts are registered.
@@ -30,8 +31,8 @@ abstract final class MdTheme {
 
     final scheme = ColorScheme(
       brightness: brightness,
-      primary: c.gold,
-      onPrimary: c.onGold,
+      primary: c.primary,
+      onPrimary: c.onPrimary,
       secondary: colors.accent,
       onSecondary: colors.onAccent,
       error: c.warn,
@@ -45,8 +46,8 @@ abstract final class MdTheme {
       surfaceContainerLow: c.surface,
       surfaceContainer: c.surfaceRaised,
       surfaceContainerHigh: c.surfaceRaised,
-      surfaceContainerHighest: c.surfaceRaised,
-      outline: c.textMuted,
+      surfaceContainerHighest: c.surfaceSunken,
+      outline: c.outline,
       outlineVariant: c.hairline,
       inverseSurface: c.surfaceInverse,
       onInverseSurface: c.onSurfaceInverse,
@@ -107,8 +108,8 @@ abstract final class MdTheme {
         fillColor: c.surface,
         hintStyle: MdType.body.copyWith(color: c.textMuted),
         labelStyle: MdType.body.copyWith(color: c.textMuted),
-        border: inputBorder(c.hairline),
-        enabledBorder: inputBorder(c.hairline),
+        border: inputBorder(c.outline),
+        enabledBorder: inputBorder(c.outline),
         disabledBorder: inputBorder(c.hairline),
         focusedBorder: inputBorder(c.focus, _focusWidth),
         errorBorder: inputBorder(c.warn),
@@ -116,14 +117,80 @@ abstract final class MdTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: c.gold,
-          foregroundColor: c.onGold,
+          backgroundColor: c.primary,
+          foregroundColor: c.onPrimary,
           minimumSize: const Size(64, _buttonHeight),
           textStyle: MdType.bodyStrong,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(MdRadius.md),
           ),
         ),
+      ),
+      appBarTheme: AppBarTheme(
+        backgroundColor: c.bg,
+        foregroundColor: c.text,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        titleTextStyle: MdType.titleL.copyWith(color: c.text),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: c.text,
+          minimumSize: const Size(64, _buttonHeight),
+          textStyle: MdType.bodyStrong,
+          side: BorderSide(color: c.outline),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(MdRadius.md),
+          ),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: c.primaryText,
+          textStyle: MdType.bodyStrong,
+        ),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: c.primary,
+        foregroundColor: c.onPrimary,
+        elevation: 2,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(MdRadius.xl),
+        ),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: c.surfaceRaised,
+        surfaceTintColor: Colors.transparent,
+        modalBarrierColor: c.scrim,
+        dragHandleColor: c.outline,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(MdRadius.xxl),
+          ),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: c.surfaceInverse,
+        contentTextStyle: MdType.body.copyWith(color: c.onSurfaceInverse),
+        actionTextColor: brightness == Brightness.light
+            ? MdPalette.greenLight
+            : MdPalette.green,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(MdRadius.lg),
+        ),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(color: c.primary),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: MdPageTransitions(),
+          TargetPlatform.fuchsia: MdPageTransitions(),
+          TargetPlatform.linux: MdPageTransitions(),
+          TargetPlatform.macOS: MdPageTransitions(),
+          TargetPlatform.windows: MdPageTransitions(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        },
       ),
       extensions: <ThemeExtension<dynamic>>[colors],
     );

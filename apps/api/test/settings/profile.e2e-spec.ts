@@ -61,7 +61,7 @@ describe('teacher profile, slug and links', () => {
       slogan: null,
       bio: null,
       registrationOpen: true,
-      accent: 'champagne',
+      accent: 'green',
       pageShowSchedule: true,
       logoVersion: null,
       coverVersion: null,

@@ -4,18 +4,14 @@
 import 'package:flutter/widgets.dart';
 
 abstract final class MdPalette {
-  static const onyx = Color(0xFF0A0A0B);
-  static const onyx2 = Color(0xFF161618);
-  static const ivory = Color(0xFFFAF7F0);
+  static const ink = Color(0xFF111917);
   static const paper = Color(0xFFFFFFFF);
-  static const hairline = Color(0xFFECE6DA);
-  static const muted = Color(0xFF77716A);
-  static const goldSolid = Color(0xFFC9A45C);
-  static const champagneLight = Color(0xFFF6E7C1);
-  static const champagne = Color(0xFFD9B46A);
-  static const champagneDeep = Color(0xFFA67C34);
-  static const ok = Color(0xFF2F7D5B);
-  static const brick = Color(0xFFB5542F);
+  static const page = Color(0xFFF5F7F6);
+  static const line = Color(0xFFE3E8E6);
+  static const muted = Color(0xFF55625D);
+  static const green = Color(0xFF0B7A5C);
+  static const greenLight = Color(0xFF8FE0C4);
+  static const greenSoft = Color(0xFFE3F4EE);
 }
 
 final class MdColorSet {
@@ -23,108 +19,299 @@ final class MdColorSet {
     required this.bg,
     required this.surface,
     required this.surfaceRaised,
+    required this.surfaceSunken,
     required this.surfaceInverse,
     required this.onSurfaceInverse,
     required this.text,
     required this.textMuted,
     required this.hairline,
-    required this.gold,
-    required this.goldText,
-    required this.onGold,
+    required this.outline,
+    required this.primary,
+    required this.primaryText,
+    required this.onPrimary,
+    required this.primarySoft,
     required this.ok,
     required this.okSoft,
     required this.warn,
+    required this.warnFill,
+    required this.onWarnFill,
     required this.warnSoft,
+    required this.caution,
+    required this.cautionFill,
+    required this.onCautionFill,
+    required this.cautionSoft,
+    required this.idle,
+    required this.attendance,
+    required this.attendanceSoft,
+    required this.money,
+    required this.moneySoft,
+    required this.exam,
+    required this.examSoft,
+    required this.homework,
+    required this.homeworkSoft,
+    required this.message,
+    required this.messageSoft,
+    required this.info,
+    required this.infoSoft,
     required this.focus,
     required this.scrim,
   });
   final Color bg;
   final Color surface;
   final Color surfaceRaised;
+  final Color surfaceSunken;
   final Color surfaceInverse;
   final Color onSurfaceInverse;
   final Color text;
   final Color textMuted;
   final Color hairline;
-  final Color gold;
-  final Color goldText;
-  final Color onGold;
+  final Color outline;
+  final Color primary;
+  final Color primaryText;
+  final Color onPrimary;
+  final Color primarySoft;
   final Color ok;
   final Color okSoft;
   final Color warn;
+  final Color warnFill;
+  final Color onWarnFill;
   final Color warnSoft;
+  final Color caution;
+  final Color cautionFill;
+  final Color onCautionFill;
+  final Color cautionSoft;
+  final Color idle;
+  final Color attendance;
+  final Color attendanceSoft;
+  final Color money;
+  final Color moneySoft;
+  final Color exam;
+  final Color examSoft;
+  final Color homework;
+  final Color homeworkSoft;
+  final Color message;
+  final Color messageSoft;
+  final Color info;
+  final Color infoSoft;
   final Color focus;
   final Color scrim;
+
+  MdColorSet copyWith({
+    Color? bg,
+    Color? surface,
+    Color? surfaceRaised,
+    Color? surfaceSunken,
+    Color? surfaceInverse,
+    Color? onSurfaceInverse,
+    Color? text,
+    Color? textMuted,
+    Color? hairline,
+    Color? outline,
+    Color? primary,
+    Color? primaryText,
+    Color? onPrimary,
+    Color? primarySoft,
+    Color? ok,
+    Color? okSoft,
+    Color? warn,
+    Color? warnFill,
+    Color? onWarnFill,
+    Color? warnSoft,
+    Color? caution,
+    Color? cautionFill,
+    Color? onCautionFill,
+    Color? cautionSoft,
+    Color? idle,
+    Color? attendance,
+    Color? attendanceSoft,
+    Color? money,
+    Color? moneySoft,
+    Color? exam,
+    Color? examSoft,
+    Color? homework,
+    Color? homeworkSoft,
+    Color? message,
+    Color? messageSoft,
+    Color? info,
+    Color? infoSoft,
+    Color? focus,
+    Color? scrim,
+  }) => MdColorSet(
+    bg: bg ?? this.bg,
+    surface: surface ?? this.surface,
+    surfaceRaised: surfaceRaised ?? this.surfaceRaised,
+    surfaceSunken: surfaceSunken ?? this.surfaceSunken,
+    surfaceInverse: surfaceInverse ?? this.surfaceInverse,
+    onSurfaceInverse: onSurfaceInverse ?? this.onSurfaceInverse,
+    text: text ?? this.text,
+    textMuted: textMuted ?? this.textMuted,
+    hairline: hairline ?? this.hairline,
+    outline: outline ?? this.outline,
+    primary: primary ?? this.primary,
+    primaryText: primaryText ?? this.primaryText,
+    onPrimary: onPrimary ?? this.onPrimary,
+    primarySoft: primarySoft ?? this.primarySoft,
+    ok: ok ?? this.ok,
+    okSoft: okSoft ?? this.okSoft,
+    warn: warn ?? this.warn,
+    warnFill: warnFill ?? this.warnFill,
+    onWarnFill: onWarnFill ?? this.onWarnFill,
+    warnSoft: warnSoft ?? this.warnSoft,
+    caution: caution ?? this.caution,
+    cautionFill: cautionFill ?? this.cautionFill,
+    onCautionFill: onCautionFill ?? this.onCautionFill,
+    cautionSoft: cautionSoft ?? this.cautionSoft,
+    idle: idle ?? this.idle,
+    attendance: attendance ?? this.attendance,
+    attendanceSoft: attendanceSoft ?? this.attendanceSoft,
+    money: money ?? this.money,
+    moneySoft: moneySoft ?? this.moneySoft,
+    exam: exam ?? this.exam,
+    examSoft: examSoft ?? this.examSoft,
+    homework: homework ?? this.homework,
+    homeworkSoft: homeworkSoft ?? this.homeworkSoft,
+    message: message ?? this.message,
+    messageSoft: messageSoft ?? this.messageSoft,
+    info: info ?? this.info,
+    infoSoft: infoSoft ?? this.infoSoft,
+    focus: focus ?? this.focus,
+    scrim: scrim ?? this.scrim,
+  );
+
+  static MdColorSet lerp(MdColorSet a, MdColorSet b, double t) => MdColorSet(
+    bg: Color.lerp(a.bg, b.bg, t)!,
+    surface: Color.lerp(a.surface, b.surface, t)!,
+    surfaceRaised: Color.lerp(a.surfaceRaised, b.surfaceRaised, t)!,
+    surfaceSunken: Color.lerp(a.surfaceSunken, b.surfaceSunken, t)!,
+    surfaceInverse: Color.lerp(a.surfaceInverse, b.surfaceInverse, t)!,
+    onSurfaceInverse: Color.lerp(a.onSurfaceInverse, b.onSurfaceInverse, t)!,
+    text: Color.lerp(a.text, b.text, t)!,
+    textMuted: Color.lerp(a.textMuted, b.textMuted, t)!,
+    hairline: Color.lerp(a.hairline, b.hairline, t)!,
+    outline: Color.lerp(a.outline, b.outline, t)!,
+    primary: Color.lerp(a.primary, b.primary, t)!,
+    primaryText: Color.lerp(a.primaryText, b.primaryText, t)!,
+    onPrimary: Color.lerp(a.onPrimary, b.onPrimary, t)!,
+    primarySoft: Color.lerp(a.primarySoft, b.primarySoft, t)!,
+    ok: Color.lerp(a.ok, b.ok, t)!,
+    okSoft: Color.lerp(a.okSoft, b.okSoft, t)!,
+    warn: Color.lerp(a.warn, b.warn, t)!,
+    warnFill: Color.lerp(a.warnFill, b.warnFill, t)!,
+    onWarnFill: Color.lerp(a.onWarnFill, b.onWarnFill, t)!,
+    warnSoft: Color.lerp(a.warnSoft, b.warnSoft, t)!,
+    caution: Color.lerp(a.caution, b.caution, t)!,
+    cautionFill: Color.lerp(a.cautionFill, b.cautionFill, t)!,
+    onCautionFill: Color.lerp(a.onCautionFill, b.onCautionFill, t)!,
+    cautionSoft: Color.lerp(a.cautionSoft, b.cautionSoft, t)!,
+    idle: Color.lerp(a.idle, b.idle, t)!,
+    attendance: Color.lerp(a.attendance, b.attendance, t)!,
+    attendanceSoft: Color.lerp(a.attendanceSoft, b.attendanceSoft, t)!,
+    money: Color.lerp(a.money, b.money, t)!,
+    moneySoft: Color.lerp(a.moneySoft, b.moneySoft, t)!,
+    exam: Color.lerp(a.exam, b.exam, t)!,
+    examSoft: Color.lerp(a.examSoft, b.examSoft, t)!,
+    homework: Color.lerp(a.homework, b.homework, t)!,
+    homeworkSoft: Color.lerp(a.homeworkSoft, b.homeworkSoft, t)!,
+    message: Color.lerp(a.message, b.message, t)!,
+    messageSoft: Color.lerp(a.messageSoft, b.messageSoft, t)!,
+    info: Color.lerp(a.info, b.info, t)!,
+    infoSoft: Color.lerp(a.infoSoft, b.infoSoft, t)!,
+    focus: Color.lerp(a.focus, b.focus, t)!,
+    scrim: Color.lerp(a.scrim, b.scrim, t)!,
+  );
 }
 
 const mdLight = MdColorSet(
-  bg: Color(0xFFFAF7F0),
+  bg: Color(0xFFF5F7F6),
   surface: Color(0xFFFFFFFF),
   surfaceRaised: Color(0xFFFFFFFF),
-  surfaceInverse: Color(0xFF0A0A0B),
-  onSurfaceInverse: Color(0xFFF3E9D2),
-  text: Color(0xFF0A0A0B),
-  textMuted: Color(0xFF77716A),
-  hairline: Color(0xFFECE6DA),
-  gold: Color(0xFFC9A45C),
-  goldText: Color(0xFF8A6A2C),
-  onGold: Color(0xFF1A1408),
-  ok: Color(0xFF2F7D5B),
-  okSoft: Color(0xFFEEF6F1),
-  warn: Color(0xFFB5542F),
-  warnSoft: Color(0xFFFDF5F1),
-  focus: Color(0xFFA67C34),
-  scrim: Color(0x990A0A0B),
+  surfaceSunken: Color(0xFFEDF1F0),
+  surfaceInverse: Color(0xFF111917),
+  onSurfaceInverse: Color(0xFFFFFFFF),
+  text: Color(0xFF111917),
+  textMuted: Color(0xFF55625D),
+  hairline: Color(0xFFE3E8E6),
+  outline: Color(0xFFCBD4D0),
+  primary: Color(0xFF0B7A5C),
+  primaryText: Color(0xFF0B7A5C),
+  onPrimary: Color(0xFFFFFFFF),
+  primarySoft: Color(0xFFE3F4EE),
+  ok: Color(0xFF0B7A5C),
+  okSoft: Color(0xFFE3F4EE),
+  warn: Color(0xFFB4231D),
+  warnFill: Color(0xFFD1322B),
+  onWarnFill: Color(0xFFFFFFFF),
+  warnSoft: Color(0xFFFDEBE9),
+  caution: Color(0xFF8A5A00),
+  cautionFill: Color(0xFFF6B40E),
+  onCautionFill: Color(0xFF3A2A00),
+  cautionSoft: Color(0xFFFFF3D6),
+  idle: Color(0xFFC6CFCB),
+  attendance: Color(0xFF07697F),
+  attendanceSoft: Color(0xFFE0F4FA),
+  money: Color(0xFF0B7A5C),
+  moneySoft: Color(0xFFE3F4EE),
+  exam: Color(0xFF6F49C6),
+  examSoft: Color(0xFFF0EDFD),
+  homework: Color(0xFFA3460A),
+  homeworkSoft: Color(0xFFFEEEE3),
+  message: Color(0xFFBC2C74),
+  messageSoft: Color(0xFFFCEAF2),
+  info: Color(0xFF4A5E69),
+  infoSoft: Color(0xFFEAF0F3),
+  focus: Color(0xFF0B7A5C),
+  scrim: Color(0x8C111917),
 );
 
 const mdDark = MdColorSet(
-  bg: Color(0xFF0A0A0B),
-  surface: Color(0xFF141416),
-  surfaceRaised: Color(0xFF161618),
-  surfaceInverse: Color(0xFFFAF7F0),
-  onSurfaceInverse: Color(0xFF0A0A0B),
-  text: Color(0xFFF3E9D2),
-  textMuted: Color(0xFFA9A196),
-  hairline: Color(0xFF242427),
-  gold: Color(0xFFD9B46A),
-  goldText: Color(0xFFF1DDAE),
-  onGold: Color(0xFF1A1408),
-  ok: Color(0xFF9FD3B5),
-  okSoft: Color(0xFF1D2A22),
-  warn: Color(0xFFE39A7A),
-  warnSoft: Color(0xFF2A1D18),
-  focus: Color(0xFFF1DDAE),
+  bg: Color(0xFF0D1412),
+  surface: Color(0xFF151E1B),
+  surfaceRaised: Color(0xFF1B2622),
+  surfaceSunken: Color(0xFF0A100E),
+  surfaceInverse: Color(0xFFF1F5F3),
+  onSurfaceInverse: Color(0xFF111917),
+  text: Color(0xFFEDF3F0),
+  textMuted: Color(0xFFA5B3AD),
+  hairline: Color(0xFF26332E),
+  outline: Color(0xFF3A4A44),
+  primary: Color(0xFF3DBE93),
+  primaryText: Color(0xFF6FD6B1),
+  onPrimary: Color(0xFF06231A),
+  primarySoft: Color(0xFF133329),
+  ok: Color(0xFF6FD6B1),
+  okSoft: Color(0xFF133329),
+  warn: Color(0xFFFF9C93),
+  warnFill: Color(0xFFD1322B),
+  onWarnFill: Color(0xFFFFFFFF),
+  warnSoft: Color(0xFF3B1B18),
+  caution: Color(0xFFF7CB5E),
+  cautionFill: Color(0xFFF6B40E),
+  onCautionFill: Color(0xFF3A2A00),
+  cautionSoft: Color(0xFF352A0E),
+  idle: Color(0xFF4A5A54),
+  attendance: Color(0xFF7DCAE5),
+  attendanceSoft: Color(0xFF112F38),
+  money: Color(0xFF6FD6B1),
+  moneySoft: Color(0xFF133329),
+  exam: Color(0xFFBFB4F0),
+  examSoft: Color(0xFF292144),
+  homework: Color(0xFFF0B38F),
+  homeworkSoft: Color(0xFF3A2314),
+  message: Color(0xFFEAA7C4),
+  messageSoft: Color(0xFF3B1A2A),
+  info: Color(0xFFA9BFCA),
+  infoSoft: Color(0xFF1F2A30),
+  focus: Color(0xFF6FD6B1),
   scrim: Color(0xB3000000),
 );
 
-abstract final class MdGradients {
-  static const champagne = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFFF6E7C1), Color(0xFFD9B46A), Color(0xFFA67C34)],
-    stops: [0, 0.45, 1],
-  );
-  static const progress = LinearGradient(
-    begin: Alignment(-1, 0),
-    end: Alignment(1, 0),
-    colors: [Color(0xFFA67C34), Color(0xFFF1DDAE)],
-    stops: [0, 1],
-  );
-  static const onyxRadial = RadialGradient(
-    center: Alignment(-0.4, -0.6),
-    radius: 1,
-    colors: [Color(0xFF26262A), Color(0xFF0A0A0B)],
-    stops: [0, 1],
-  );
-}
-
 abstract final class MdRadius {
   static const xs = 6.0;
-  static const sm = 10.0;
-  static const md = 14.0;
-  static const lg = 16.0;
-  static const xl = 20.0;
-  static const xxl = 28.0;
+  static const sm = 8.0;
+  static const md = 12.0;
+  static const lg = 14.0;
+  static const xl = 16.0;
+  static const xxl = 20.0;
   static const pill = 999.0;
 }
 
@@ -143,15 +330,15 @@ abstract final class MdSpace {
 }
 
 abstract final class MdMotion {
-  static const fast = Duration(milliseconds: 120);
-  static const base = Duration(milliseconds: 200);
-  static const slow = Duration(milliseconds: 320);
-  static const easing = Cubic(0.2, 0, 0, 1);
+  static const fast = Duration(milliseconds: 140);
+  static const base = Duration(milliseconds: 260);
+  static const slow = Duration(milliseconds: 420);
+  static const easing = Cubic(0.2, 0.85, 0.25, 1);
 }
 
 abstract final class MdType {
   static const displayXl = TextStyle(
-    fontFamily: 'ElMessiri',
+    fontFamily: 'IBMPlexSansArabic',
     package: 'mudarris_design',
     fontSize: 40,
     height: 1.2,
@@ -159,34 +346,34 @@ abstract final class MdType {
     fontWeight: FontWeight.w700,
   );
   static const displayL = TextStyle(
-    fontFamily: 'ElMessiri',
+    fontFamily: 'IBMPlexSansArabic',
     package: 'mudarris_design',
-    fontSize: 34,
-    height: 1.2,
-    letterSpacing: 0,
-    fontWeight: FontWeight.w700,
-  );
-  static const titleL = TextStyle(
-    fontFamily: 'ElMessiri',
-    package: 'mudarris_design',
-    fontSize: 22,
+    fontSize: 32,
     height: 1.3,
     letterSpacing: 0,
     fontWeight: FontWeight.w700,
   );
-  static const titleM = TextStyle(
-    fontFamily: 'ElMessiri',
+  static const titleL = TextStyle(
+    fontFamily: 'IBMPlexSansArabic',
     package: 'mudarris_design',
-    fontSize: 16,
+    fontSize: 20,
     height: 1.4,
     letterSpacing: 0,
     fontWeight: FontWeight.w700,
+  );
+  static const titleM = TextStyle(
+    fontFamily: 'IBMPlexSansArabic',
+    package: 'mudarris_design',
+    fontSize: 17,
+    height: 1.4,
+    letterSpacing: 0,
+    fontWeight: FontWeight.w600,
   );
   static const bodyL = TextStyle(
     fontFamily: 'IBMPlexSansArabic',
     package: 'mudarris_design',
     fontSize: 16,
-    height: 1.7,
+    height: 1.6,
     letterSpacing: 0,
     fontWeight: FontWeight.w400,
   );
@@ -210,14 +397,14 @@ abstract final class MdType {
     fontFamily: 'IBMPlexSansArabic',
     package: 'mudarris_design',
     fontSize: 13,
-    height: 1.6,
+    height: 1.5,
     letterSpacing: 0,
     fontWeight: FontWeight.w400,
   );
   static const caption = TextStyle(
     fontFamily: 'IBMPlexSansArabic',
     package: 'mudarris_design',
-    fontSize: 12,
+    fontSize: 13,
     height: 1.5,
     letterSpacing: 0,
     fontWeight: FontWeight.w400,
@@ -225,7 +412,7 @@ abstract final class MdType {
   static const label = TextStyle(
     fontFamily: 'IBMPlexSansArabic',
     package: 'mudarris_design',
-    fontSize: 11,
+    fontSize: 12,
     height: 1.4,
     letterSpacing: 0,
     fontWeight: FontWeight.w500,
@@ -233,20 +420,17 @@ abstract final class MdType {
 }
 
 enum MdAccent {
-  champagne(Color(0xFFC9A45C), Color(0xFF0A0A0B)),
-  sapphire(Color(0xFF2B4C8C), Color(0xFFFFFFFF)),
-  emerald(Color(0xFF1F6B52), Color(0xFFFFFFFF)),
-  ruby(Color(0xFF9E2B3A), Color(0xFFFFFFFF)),
-  amethyst(Color(0xFF5B3F8C), Color(0xFFFFFFFF)),
-  teal(Color(0xFF1D6F78), Color(0xFFFFFFFF)),
-  copper(Color(0xFFA8613A), Color(0xFFFFFFFF)),
-  graphite(Color(0xFF3A3A3F), Color(0xFFFFFFFF));
+  green(Color(0xFF0B7A5C), Color(0xFFFFFFFF)),
+  blue(Color(0xFF255FCF), Color(0xFFFFFFFF)),
+  cyan(Color(0xFF097995), Color(0xFFFFFFFF)),
+  violet(Color(0xFF6F49C6), Color(0xFFFFFFFF)),
+  pink(Color(0xFFBC2C74), Color(0xFFFFFFFF)),
+  orange(Color(0xFFBF540C), Color(0xFFFFFFFF)),
+  brown(Color(0xFF805A32), Color(0xFFFFFFFF)),
+  navy(Color(0xFF1F3D69), Color(0xFFFFFFFF)),
+  slate(Color(0xFF4A5E69), Color(0xFFFFFFFF));
 
   const MdAccent(this.color, this.on);
   final Color color;
   final Color on;
 }
-
-/// The outlined brand shadda (packages/brand/assets/svg/shadda-gold.svg),
-/// absolute M/L/Z commands in the 100×100 icon space.
-const mdShaddaPath = 'M23.5 58 L23.53 57.54 L23.62 57.09 L23.75 56.7 L24.15 55.72 L24.46 55.01 L24.79 54.26 L25.12 53.54 L25.36 53.05 L25.61 52.55 L25.84 52.09 L26.11 51.58 L26.36 51.12 L26.63 50.66 L26.76 50.42 L26.94 50.13 L27.08 49.89 L27.23 49.66 L27.38 49.41 L27.51 49.23 L27.67 48.98 L27.83 48.73 L28.01 48.49 L28.18 48.24 L28.33 48.03 L28.52 47.78 L28.72 47.53 L28.88 47.32 L29.09 47.06 L29.28 46.84 L29.5 46.59 L29.7 46.36 L29.92 46.14 L30.14 45.92 L30.37 45.69 L30.61 45.47 L30.87 45.24 L31.13 45.02 L31.42 44.79 L31.71 44.57 L32.03 44.36 L32.36 44.15 L32.71 43.95 L33.02 43.79 L33.46 43.59 L33.82 43.44 L34.29 43.28 L34.78 43.16 L35.21 43.07 L35.73 43.01 L36.19 42.99 L36.73 43 L37.26 43.06 L37.79 43.16 L38.3 43.3 L38.86 43.51 L39.3 43.71 L39.68 43.92 L40.1 44.18 L40.48 44.46 L40.83 44.74 L41.15 45.04 L41.45 45.35 L41.7 45.62 L41.96 45.93 L42.03 46.03 L42.04 46.02 L42.27 45.73 L42.51 45.45 L42.77 45.17 L43.02 44.91 L43.35 44.61 L43.64 44.36 L44.02 44.08 L44.36 43.85 L44.78 43.6 L45.23 43.37 L45.7 43.18 L46.18 43.01 L46.69 42.89 L47.21 42.8 L47.77 42.75 L48.23 42.75 L48.79 42.8 L49.31 42.89 L49.82 43.01 L50.3 43.18 L50.77 43.37 L51.22 43.6 L51.64 43.85 L51.98 44.08 L52.36 44.36 L52.65 44.61 L52.98 44.91 L53.23 45.17 L53.49 45.45 L53.73 45.73 L53.9 45.95 L53.97 45.84 L54.15 45.59 L54.36 45.31 L54.57 45.03 L54.8 44.76 L54.98 44.54 L55.22 44.28 L55.47 44.02 L55.73 43.76 L55.95 43.55 L56.23 43.31 L56.52 43.08 L56.81 42.85 L57.12 42.63 L57.43 42.43 L57.74 42.23 L58.07 42.04 L58.4 41.87 L58.74 41.71 L59.08 41.56 L59.43 41.42 L59.79 41.3 L60.11 41.2 L60.53 41.08 L60.87 41 L61.22 40.93 L61.57 40.88 L62 40.82 L62.33 40.79 L62.69 40.77 L63.06 40.76 L63.42 40.76 L63.78 40.78 L64.14 40.8 L64.49 40.84 L64.77 40.87 L65.11 40.92 L65.45 40.98 L65.79 41.05 L66.12 41.12 L66.45 41.21 L66.78 41.3 L67.1 41.4 L67.36 41.48 L67.68 41.59 L67.98 41.7 L68.29 41.82 L68.59 41.95 L68.83 42.05 L69.12 42.18 L69.41 42.32 L69.69 42.46 L69.97 42.6 L70.19 42.71 L70.46 42.86 L70.73 43.02 L70.99 43.17 L71.26 43.33 L71.51 43.49 L71.71 43.62 L71.97 43.78 L72.21 43.95 L72.46 44.12 L72.7 44.29 L72.94 44.46 L73.18 44.63 L73.37 44.77 L73.6 44.95 L73.83 45.13 L74.25 45.47 L74.47 45.65 L74.9 46.02 L75.33 46.38 L75.32 46.39 L75.47 46.53 L75.78 46.87 L76.03 47.25 L76.23 47.66 L76.38 48.09 L76.47 48.54 L76.5 49 L76.47 49.46 L76.38 49.91 L76.23 50.34 L76.03 50.75 L75.78 51.13 L75.47 51.47 L75.13 51.78 L74.75 52.03 L74.34 52.23 L73.91 52.38 L73.46 52.47 L73 52.5 L72.54 52.47 L72.09 52.38 L71.66 52.23 L71.25 52.03 L70.87 51.78 L70.68 51.61 L70.67 51.62 L70.34 51.32 L70 51.03 L69.67 50.76 L69.5 50.63 L69.32 50.49 L69.14 50.36 L69 50.25 L68.82 50.12 L68.65 49.99 L68.47 49.86 L68.29 49.74 L68.11 49.62 L67.93 49.5 L67.78 49.41 L67.6 49.3 L67.42 49.19 L67.24 49.08 L67.05 48.98 L66.87 48.88 L66.73 48.8 L66.55 48.71 L66.36 48.62 L66.18 48.53 L66 48.45 L65.86 48.39 L65.68 48.32 L65.5 48.25 L65.32 48.18 L65.15 48.12 L65 48.07 L64.83 48.02 L64.66 47.97 L64.49 47.93 L64.32 47.89 L64.16 47.86 L64 47.83 L63.84 47.81 L63.72 47.79 L63.57 47.78 L63.42 47.77 L63.27 47.76 L63.13 47.76 L62.99 47.77 L62.85 47.77 L62.73 47.78 L62.58 47.8 L62.46 47.82 L62.34 47.85 L62.23 47.87 L62.09 47.91 L61.99 47.94 L61.87 47.98 L61.76 48.03 L61.65 48.08 L61.54 48.13 L61.43 48.19 L61.32 48.25 L61.21 48.32 L61.09 48.39 L60.98 48.47 L60.87 48.56 L60.76 48.65 L60.65 48.74 L60.56 48.83 L60.45 48.94 L60.34 49.05 L60.23 49.17 L60.15 49.27 L60.04 49.4 L59.94 49.54 L59.83 49.68 L59.74 49.81 L59.65 49.94 L59.55 50.1 L59.45 50.26 L59.36 50.4 L59.27 50.58 L59.19 50.72 L59.1 50.9 L59.01 51.09 L58.93 51.24 L58.85 51.44 L58.78 51.6 L58.69 51.79 L58.61 51.99 L58.55 52.16 L58.47 52.37 L58.41 52.54 L58.34 52.75 L58.27 52.96 L58.22 53.13 L58.15 53.35 L58.1 53.53 L58.04 53.74 L57.98 53.96 L57.93 54.18 L57.84 54.56 L57.79 54.78 L57.74 55 L57.69 55.22 L57.61 55.66 L57.53 56.1 L57.46 56.53 L57.38 56.91 L57.23 57.34 L57.03 57.75 L56.78 58.13 L56.47 58.47 L56.13 58.78 L55.75 59.03 L55.34 59.23 L54.91 59.38 L54.46 59.47 L54 59.5 L53.54 59.47 L53.09 59.38 L52.66 59.23 L52.25 59.03 L51.87 58.78 L51.53 58.47 L51.22 58.13 L50.97 57.75 L50.77 57.34 L50.62 56.91 L50.54 56.53 L50.47 56.09 L50.4 55.68 L50.36 55.47 L50.31 55.24 L50.26 55.02 L50.22 54.83 L50.17 54.61 L50.12 54.39 L50.07 54.2 L50.02 53.98 L49.97 53.81 L49.91 53.58 L49.85 53.39 L49.79 53.19 L49.72 53 L49.66 52.8 L49.6 52.64 L49.52 52.42 L49.46 52.26 L49.38 52.05 L49.31 51.89 L49.24 51.73 L49.15 51.54 L49.08 51.38 L49 51.23 L48.92 51.09 L48.82 50.91 L48.74 50.78 L48.66 50.64 L48.58 50.52 L48.49 50.4 L48.41 50.28 L48.33 50.18 L48.24 50.09 L48.17 50 L48.1 49.93 L48.02 49.86 L48 49.84 L47.98 49.86 L47.9 49.93 L47.83 50 L47.76 50.09 L47.67 50.18 L47.59 50.28 L47.51 50.4 L47.42 50.52 L47.34 50.64 L47.26 50.78 L47.18 50.91 L47.08 51.09 L47 51.23 L46.92 51.38 L46.85 51.54 L46.76 51.73 L46.69 51.89 L46.62 52.05 L46.54 52.26 L46.48 52.42 L46.4 52.64 L46.34 52.8 L46.28 53 L46.21 53.19 L46.15 53.39 L46.09 53.58 L46.03 53.81 L45.98 53.98 L45.93 54.2 L45.88 54.39 L45.83 54.61 L45.78 54.83 L45.74 55.02 L45.69 55.24 L45.64 55.47 L45.57 55.87 L45.49 56.31 L45.46 56.53 L45.38 56.91 L45.23 57.34 L45.03 57.75 L44.78 58.13 L44.47 58.47 L44.13 58.78 L43.75 59.03 L43.34 59.23 L42.91 59.38 L42.46 59.47 L42 59.5 L41.54 59.47 L41.09 59.38 L40.66 59.23 L40.25 59.03 L39.87 58.78 L39.53 58.47 L39.22 58.13 L38.97 57.75 L38.77 57.34 L38.62 56.91 L38.54 56.53 L38.47 56.1 L38.39 55.66 L38.31 55.21 L38.22 54.81 L38.18 54.58 L38.12 54.36 L38.07 54.14 L38.02 53.92 L37.97 53.76 L37.91 53.54 L37.85 53.32 L37.8 53.14 L37.74 52.95 L37.67 52.74 L37.6 52.54 L37.54 52.36 L37.48 52.18 L37.4 51.99 L37.34 51.84 L37.26 51.65 L37.18 51.47 L37.11 51.33 L37.03 51.16 L36.96 51.03 L36.87 50.87 L36.8 50.75 L36.71 50.62 L36.63 50.49 L36.57 50.4 L36.49 50.3 L36.41 50.21 L36.35 50.14 L36.29 50.08 L36.24 50.03 L36.22 50.02 L36.2 50.03 L36.13 50.06 L36.06 50.1 L35.97 50.15 L35.88 50.21 L35.77 50.28 L35.66 50.36 L35.55 50.45 L35.43 50.55 L35.31 50.65 L35.19 50.76 L35.08 50.88 L34.96 51 L34.84 51.12 L34.72 51.25 L34.58 51.41 L34.47 51.54 L34.34 51.71 L34.22 51.85 L34.09 52.02 L33.96 52.19 L33.86 52.33 L33.73 52.51 L33.61 52.69 L33.49 52.87 L33.37 53.05 L33.28 53.19 L33.16 53.37 L33.05 53.56 L32.93 53.74 L32.8 53.97 L32.58 54.34 L32.38 54.72 L32.15 55.13 L31.96 55.51 L31.74 55.93 L31.45 56.54 L31.16 57.16 L30.87 57.81 L30.6 58.44 L30.25 59.3 L30.23 59.34 L30.03 59.75 L29.78 60.13 L29.47 60.47 L29.13 60.78 L28.75 61.03 L28.34 61.23 L27.91 61.38 L27.46 61.47 L27 61.5 L26.54 61.47 L26.09 61.38 L25.66 61.23 L25.25 61.03 L24.87 60.78 L24.53 60.47 L24.22 60.13 L23.97 59.75 L23.77 59.34 L23.62 58.91 L23.53 58.46 Z';

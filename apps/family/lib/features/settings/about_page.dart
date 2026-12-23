@@ -17,7 +17,7 @@ class AboutPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsetsDirectional.all(MdSpace.s6),
         children: [
-          const Center(child: MdShaddaMark(size: 72)),
+          const Center(child: MdMark(size: 72)),
           const SizedBox(height: MdSpace.s4),
           Text(
             aboutName,

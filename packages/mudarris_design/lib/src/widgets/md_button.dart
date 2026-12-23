@@ -8,9 +8,9 @@ enum MdButtonKind { primary, secondary, ghost, danger }
 
 /// The Mudarris button: 48 px tall, `MdRadius.md` corners.
 ///
-/// - primary: gold fill, onGold text (the one main action on a screen);
-/// - secondary: onyx fill in light, ivory fill in dark;
-/// - ghost: transparent with a hairline border;
+/// - primary: green fill, white text (the one main action on a screen);
+/// - secondary: the accent's tint, for the second action;
+/// - ghost: the surface with an outline;
 /// - danger: warn text on warnSoft.
 ///
 /// A null [onPressed] disables the button at 40% opacity. [loading] swaps the
@@ -42,9 +42,9 @@ class MdButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
     final (Color fill, Color ink, Color? border) = switch (kind) {
-      MdButtonKind.primary => (c.gold, c.onGold, null),
-      MdButtonKind.secondary => (c.surfaceInverse, c.onSurfaceInverse, null),
-      MdButtonKind.ghost => (Colors.transparent, c.text, c.hairline),
+      MdButtonKind.primary => (c.primary, c.onPrimary, null),
+      MdButtonKind.secondary => (c.primarySoft, c.primaryText, null),
+      MdButtonKind.ghost => (c.surface, c.text, c.outline),
       MdButtonKind.danger => (c.warnSoft, c.warn, null),
     };
     final enabled = onPressed != null;

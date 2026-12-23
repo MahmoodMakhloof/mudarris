@@ -10,7 +10,7 @@ import '../../core/marks_text.dart';
 MdPillTone percentTone(num p) => p >= 85
     ? MdPillTone.ok
     : p >= 60
-    ? MdPillTone.gold
+    ? MdPillTone.caution
     : MdPillTone.warn;
 
 /// What replaces the score when there is none. Arabic only: a status this build

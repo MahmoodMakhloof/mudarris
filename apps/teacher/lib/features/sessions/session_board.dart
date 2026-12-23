@@ -203,7 +203,7 @@ abstract class SessionBoardState<W extends StatefulWidget, E> extends State<W>
               onTap: () => selectGroup(g.id),
               child: MdPill(
                 label: g.name,
-                tone: g.id == groupId ? MdPillTone.gold : MdPillTone.neutral,
+                tone: g.id == groupId ? MdPillTone.caution : MdPillTone.neutral,
               ),
             ),
         ],

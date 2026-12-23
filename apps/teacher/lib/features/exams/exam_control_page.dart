@@ -251,7 +251,7 @@ class _ExamControlPageState extends State<ExamControlPage> {
             ),
             MdPill(label: examKindLabel(e.kind)),
             if (entry.pending)
-              const MdPill(label: 'قيد المزامنة', tone: MdPillTone.gold),
+              const MdPill(label: 'قيد المزامنة', tone: MdPillTone.caution),
           ],
         ),
         const SizedBox(height: MdSpace.s3),

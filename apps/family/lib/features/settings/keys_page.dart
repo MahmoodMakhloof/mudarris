@@ -127,7 +127,7 @@ class _KeysPageState extends State<KeysPage> {
                                     children: [
                                       MdPill(
                                         label: modeLabel(r.entry.scope),
-                                        tone: MdPillTone.goldOutline,
+                                        tone: MdPillTone.soft,
                                       ),
                                       const SizedBox(width: MdSpace.s2),
                                       Text(

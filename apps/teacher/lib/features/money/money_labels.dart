@@ -49,7 +49,7 @@ String invoiceStatusAr(InvoiceStatus s) => switch (s) {
 
 MdPillTone invoiceStatusTone(InvoiceStatus s) => switch (s) {
   InvoiceStatus.paid => MdPillTone.ok,
-  InvoiceStatus.partial => MdPillTone.gold,
+  InvoiceStatus.partial => MdPillTone.caution,
   InvoiceStatus.pending => MdPillTone.warn,
   InvoiceStatus.cancelled || InvoiceStatus.unknown => MdPillTone.neutral,
 };

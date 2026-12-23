@@ -3,8 +3,8 @@
 // dimensions, manifest by its path/size keys; sha256 of binaries only with --strict).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { DART_FILE, logoDart } from './dart';
 import { OWNED_DIRS, outputs, rasters } from './outputs';
-import { docsAssets, staleDocsAssets } from './sync-docs';
 
 const root = (p: string) => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const strict = process.argv.includes('--strict');
@@ -39,13 +39,7 @@ for (const dir of OWNED_DIRS) {
   }
 }
 
-// docs/brand/assets: byte-for-byte copies (tokens.css, fonts, SVGs).
-for (const [rel, buf] of Object.entries(docsAssets())) {
-  const path = fileURLToPath(new URL(`../../../docs/brand/${rel}`, import.meta.url));
-  if (!existsSync(path)) bad.push(`missing: docs/brand/${rel}`);
-  else if (!readFileSync(path).equals(buf)) bad.push(`out of date: docs/brand/${rel}`);
-}
-for (const rel of staleDocsAssets()) bad.push(`unexpected: docs/brand/${rel}`);
+if (!existsSync(root(DART_FILE)) || readFileSync(root(DART_FILE), 'utf8') !== logoDart()) bad.push(`out of date: ${DART_FILE}`);
 
 if (bad.length) {
   for (const b of bad) console.error(`brand: ${b}`);

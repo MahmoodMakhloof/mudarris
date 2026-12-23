@@ -316,7 +316,7 @@ class _SendSheetState extends State<SendSheet> {
                         child: MdPill(
                           label: t.title,
                           tone: t.id == _selected
-                              ? MdPillTone.gold
+                              ? MdPillTone.caution
                               : MdPillTone.neutral,
                         ),
                       ),

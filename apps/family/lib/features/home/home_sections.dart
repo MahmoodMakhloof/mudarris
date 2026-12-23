@@ -85,7 +85,7 @@ class TeacherHero extends StatelessWidget {
                     const SizedBox(height: MdSpace.s1),
                     Text(
                       student.name,
-                      style: MdType.bodyStrong.copyWith(color: c.goldText),
+                      style: MdType.bodyStrong.copyWith(color: c.primaryText),
                     ),
                   ],
                 ),
@@ -167,7 +167,7 @@ String homeworkLabel(FamilyHomeworkStatus s) => switch (s) {
 
 MdPillTone homeworkTone(FamilyHomeworkStatus s) => switch (s) {
   FamilyHomeworkStatus.done => MdPillTone.ok,
-  FamilyHomeworkStatus.late => MdPillTone.gold,
+  FamilyHomeworkStatus.late => MdPillTone.caution,
   FamilyHomeworkStatus.notDone ||
   FamilyHomeworkStatus.notSubmitted => MdPillTone.warn,
   FamilyHomeworkStatus.unknown => MdPillTone.neutral,

@@ -6,7 +6,7 @@ void main() {
   test('invoiceTone follows the brief table', () {
     const table = {
       'paid': MdPillTone.ok,
-      'partial': MdPillTone.gold,
+      'partial': MdPillTone.caution,
       'pending': MdPillTone.neutral,
       'overdue': MdPillTone.warn,
       'cancelled': MdPillTone.neutral,
@@ -18,9 +18,9 @@ void main() {
     });
   });
 
-  test('attendanceTone: present ok, late gold, absent warn', () {
+  test('attendanceTone: present ok, late caution, absent warn', () {
     expect(attendanceTone('present'), MdPillTone.ok);
-    expect(attendanceTone('late'), MdPillTone.gold);
+    expect(attendanceTone('late'), MdPillTone.caution);
     expect(attendanceTone('absent'), MdPillTone.warn);
     expect(attendanceTone('excused'), MdPillTone.neutral);
   });
