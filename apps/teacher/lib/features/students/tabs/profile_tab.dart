@@ -3,6 +3,7 @@ import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../../app/permission_gate.dart';
+import '../../../core/day_label.dart';
 import '../../../data/repos/students_repository.dart';
 import '../../settings/settings_widgets.dart';
 import '../select_sibling_dialog.dart';
@@ -113,7 +114,7 @@ class _ProfileTabState extends State<ProfileTab> {
               width: 110,
               child: Text(
                 label,
-                style: MdType.caption.copyWith(color: c.textMuted),
+                style: MdType.body.copyWith(color: c.textMuted),
               ),
             ),
             Expanded(
@@ -121,7 +122,7 @@ class _ProfileTabState extends State<ProfileTab> {
                 value,
                 textDirection: ltr ? TextDirection.ltr : null,
                 textAlign: ltr ? TextAlign.start : null,
-                style: MdType.body.copyWith(color: c.text),
+                style: MdType.bodyStrong.copyWith(color: c.text),
               ),
             ),
           ],
@@ -140,8 +141,8 @@ class _ProfileTabState extends State<ProfileTab> {
                 children: [
                   Expanded(
                     child: Text(
-                      s.name,
-                      style: MdType.titleM.copyWith(color: c.text),
+                      'البيانات',
+                      style: MdType.titleL.copyWith(color: c.text),
                     ),
                   ),
                   MdPill(
@@ -158,7 +159,10 @@ class _ProfileTabState extends State<ProfileTab> {
               row('ولي الأمر', s.parentName),
               row('موبايل ولي الأمر', s.parentPhone, ltr: true),
               row('المجموعة', _groupName),
-              row('تاريخ الانضمام', s.joinDate, ltr: true),
+              row(
+                'تاريخ الانضمام',
+                s.joinDate == null ? null : fullDayAr(s.joinDate!),
+              ),
               row('ملاحظات', s.notes),
             ],
           ),

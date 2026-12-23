@@ -52,10 +52,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'This account is the teacher\'s. You add your assistants inside.';
 
   @override
-  String get authDisplayName => 'Your name';
-
-  @override
-  String get authTeacherName => 'Teacher name shown to families';
+  String get authDisplayName => 'Your name, as families see it';
 
   @override
   String get authTeacherNameHint => 'Name only, no title';
@@ -170,16 +167,4 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authRetry => 'Retry';
-
-  @override
-  String homeGroupsCount(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count groups',
-      one: '1 group',
-      zero: 'No groups',
-    );
-    return '$_temp0';
-  }
 }

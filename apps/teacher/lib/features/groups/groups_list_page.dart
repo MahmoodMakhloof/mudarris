@@ -61,33 +61,37 @@ class GroupsListPage extends StatelessWidget {
               );
             }
             return ListView(
-              padding: const EdgeInsetsDirectional.fromSTEB(
-                MdSpace.s4,
-                MdSpace.s1,
-                MdSpace.s4,
-                MdSpace.s16 * 2,
+              padding: const EdgeInsetsDirectional.only(
+                bottom: MdSpace.s16 * 2,
               ),
               children: [
-                WeekTimetable(
-                  groups: [
-                    for (final e in list)
-                      if (e.group.status == GroupStatus.active) e.group,
-                  ],
-                  onOpen: canEdit
-                      ? (g) => context.push('/groups/${g.id}')
-                      : null,
+                MdBand(
+                  section: MdSection.attendance,
+                  padding: EdgeInsetsDirectional.zero,
+                  overlap: WeekTimetable(
+                    groups: [
+                      for (final e in list)
+                        if (e.group.status == GroupStatus.active) e.group,
+                    ],
+                    onOpen: (g) => context.push('/groups/${g.id}'),
+                  ),
                 ),
-                const SizedBox(height: MdSpace.s3),
-                MdListGroup(
-                  children: [
-                    for (final e in list)
-                      GroupTile(
-                        entry: e,
-                        onTap: canEdit && e.group.status == GroupStatus.active
-                            ? () => context.push('/groups/${e.group.id}')
-                            : null,
-                      ),
-                  ],
+                const SizedBox(height: MdSpace.s4),
+                Padding(
+                  padding: const EdgeInsetsDirectional.symmetric(
+                    horizontal: MdSpace.s4,
+                  ),
+                  child: MdListGroup(
+                    children: [
+                      for (final e in list)
+                        GroupTile(
+                          entry: e,
+                          onTap: e.group.status == GroupStatus.active
+                              ? () => context.push('/groups/${e.group.id}')
+                              : null,
+                        ),
+                    ],
+                  ),
                 ),
               ],
             );
@@ -141,13 +145,14 @@ class GroupTile extends StatelessWidget {
     return MdListRow(
       title: g.name,
       subtitle: parts.isEmpty
-          ? EgyptDefaults.grades[g.gradeYear] ?? g.gradeYear
+          ? EgyptDefaults.gradeSpoken(g.gradeYear)
           : parts.join('، '),
       leading: MdColorTile(
         EgyptDefaults.gradeShort(g.gradeYear),
         color: archived ? c.idle : hue.color,
         on: archived ? c.text : hue.on,
-        width: 46,
+        width: 50,
+        height: 50,
       ),
       trailing: pills.isEmpty
           ? null

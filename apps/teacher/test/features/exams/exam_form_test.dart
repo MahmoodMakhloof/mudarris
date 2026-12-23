@@ -4,6 +4,9 @@ import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_teacher/app/app.dart';
 import 'package:mudarris_teacher/app/router.dart';
+import 'package:mudarris_teacher/core/day_label.dart';
+import 'package:mudarris_teacher/core/egypt_defaults.dart';
+import 'package:mudarris_teacher/core/tenant_clock.dart';
 import 'package:mudarris_teacher/data/repos/groups_repository.dart';
 import 'package:mudarris_teacher/data/repos/students_repository.dart';
 import 'package:mudarris_teacher/features/exams/exam_form_page.dart';
@@ -26,8 +29,15 @@ const _s3 = '00000000-0000-4000-8000-0000000000a3';
 Finder field(String key) =>
     find.descendant(of: find.byKey(Key(key)), matching: find.byType(TextField));
 
+const _otherGroup = '00000000-0000-4000-8000-000000000002';
+
+/// Two groups, so the teacher has to say which one.
 FakeGroupsAccess groups() => FakeGroupsAccess([
   GroupEntry(GroupRow.fromJson(groupJson(fakeGroupId)), pending: false),
+  GroupEntry(
+    GroupRow.fromJson(groupJson(_otherGroup, name: 'مجموعة الأحد')),
+    pending: false,
+  ),
 ]);
 
 FakeStudentsAccess students() => FakeStudentsAccess([
@@ -45,6 +55,7 @@ Future<void> pumpForm(
   List<String> perms = const [],
   FakeStaffAccess? staff,
   String? examId,
+  void Function(String id, ExamMode mode)? onCreated,
 }) async {
   tallScreen(tester);
   await tester.pumpWidget(
@@ -57,19 +68,32 @@ Future<void> pumpForm(
         staff: staff,
         profile: FakeProfileAccess(profileJson()),
         examId: examId,
+        onCreated: onCreated,
       ),
     ),
   );
   await tester.pumpAndSettle();
 }
 
-Future<void> fillBasics(WidgetTester tester) async {
-  await tester.enterText(field('title'), 'امتحان الباب الأول');
-  await tester.enterText(field('examDate'), '2026-12-10');
-  await tester.enterText(field('duration'), '45');
-  await tester.tap(find.byKey(const Key('group:$fakeGroupId')));
-  await tester.pump();
+Future<void> tapKey(WidgetTester tester, String key) async {
+  await tester.ensureVisible(find.byKey(Key(key)));
+  await tester.tap(find.byKey(Key(key)));
+  await tester.pumpAndSettle();
 }
+
+/// Online unless [mode] says otherwise, with the folded settings open.
+Future<void> fillBasics(WidgetTester tester, {String mode = 'online'}) async {
+  await tapKey(tester, 'kind:$mode');
+  await tester.enterText(field('title'), 'امتحان الباب الأول');
+  if (mode != 'marks') await tester.enterText(field('duration'), '45');
+  await tapKey(tester, 'group:$fakeGroupId');
+  if (find.byKey(const Key('subject')).evaluate().isEmpty) {
+    await tapKey(tester, 'formMore');
+  }
+}
+
+/// The day the app is on.
+String today() => tenantToday(EgyptDefaults.timezone);
 
 void main() {
   group('routes: /more/exams/* match by section prefix', () {
@@ -198,8 +222,9 @@ void main() {
       expect(d.title, 'امتحان الباب الأول');
       expect(d.subject, 'math');
       expect(d.term, 'term1');
-      expect(d.examDate, '2026-12-10');
+      expect(d.examDate, today());
       expect(d.durationMinutes, 45);
+      expect(d.paperTotal, isNull);
       expect(d.settings.allowBack, isTrue);
       expect(d.settings.shuffleQuestions, isFalse);
       expect(d.settings.questionsPerStudent, isNull);
@@ -211,8 +236,7 @@ void main() {
     ) async {
       final exams = FakeExamsAccess();
       await pumpForm(tester, exams);
-      await fillBasics(tester);
-      await tester.tap(find.byKey(const Key('kind:paper')));
+      await fillBasics(tester, mode: 'paper');
       await tester.tap(find.byKey(const Key('shuffleQuestions')));
       await tester.tap(find.byKey(const Key('shuffleOptions')));
       await tester.tap(find.byKey(const Key('allowBack')));
@@ -276,29 +300,92 @@ void main() {
     testWidgets('an incomplete form stays put with messages', (tester) async {
       final exams = FakeExamsAccess();
       await pumpForm(tester, exams);
+      await tester.enterText(field('paperTotal'), '0');
       await tester.tap(find.byKey(const Key('save')));
       await tester.pumpAndSettle();
-      expect(find.text('اكتب عنوان الامتحان'), findsOneWidget);
       expect(find.text('اختر المجموعة'), findsOneWidget);
-      expect(find.text('اكتب التاريخ بصيغة 2026-12-10'), findsOneWidget);
+      expect(find.text('اكتب الدرجة النهائية، زي 20'), findsOneWidget);
       expect(exams.created, isEmpty);
     });
 
-    testWidgets('a bad date or duration or count is refused with a message', (
+    testWidgets('a bad duration or count is refused with a message', (
       tester,
     ) async {
       final exams = FakeExamsAccess();
       await pumpForm(tester, exams);
       await fillBasics(tester);
-      await tester.enterText(field('examDate'), '2026-02-30');
       await tester.enterText(field('duration'), '0');
       await tester.enterText(field('questionsPerStudent'), '301');
-      await tester.tap(find.byKey(const Key('save')));
-      await tester.pumpAndSettle();
+      // Folded again: the message has to open it.
+      await tapKey(tester, 'formMore');
+      await tapKey(tester, 'save');
       expect(exams.created, isEmpty);
-      expect(find.text('اكتب التاريخ بصيغة 2026-12-10'), findsOneWidget);
       expect(find.text('المدة من 1 إلى 600 دقيقة'), findsOneWidget);
       expect(find.text('العدد من 1 إلى 300'), findsOneWidget);
+    });
+
+    testWidgets('marks only: the group and out of how many is enough', (
+      tester,
+    ) async {
+      final exams = FakeExamsAccess();
+      final opened = <(String, ExamMode)>[];
+      await pumpForm(
+        tester,
+        exams,
+        onCreated: (id, mode) => opened.add((id, mode)),
+      );
+      // Nothing about questions is asked.
+      expect(find.byKey(const Key('duration')), findsNothing);
+      await tapKey(tester, 'formMore');
+      for (final k in ['shuffleQuestions', 'questionsPerStudent']) {
+        expect(find.byKey(Key(k)), findsNothing, reason: k);
+      }
+      await tapKey(tester, 'group:$fakeGroupId');
+      await tester.enterText(field('paperTotal'), '٣٠');
+      await tapKey(tester, 'save');
+      final d = exams.created.single;
+      expect(d.kind, 'paper');
+      expect(d.paperTotal, Marks.parse('30'));
+      expect(d.title, 'امتحان ${shortDayAr(today())}');
+      expect(d.examDate, today());
+      expect(opened.single.$2, ExamMode.marks);
+    });
+
+    testWidgets('the day is tapped on a month', (tester) async {
+      final exams = FakeExamsAccess();
+      await pumpForm(tester, exams);
+      expect(find.text('النهارده'), findsOneWidget);
+      await tapKey(tester, 'group:$fakeGroupId');
+      final day = '${today().substring(0, 8)}15';
+      await tapKey(tester, 'examDate');
+      await tapKey(tester, 'day:$day');
+      await tapKey(tester, 'save');
+      expect(exams.created.single.examDate, day);
+      expect(exams.created.single.title, 'امتحان ${shortDayAr(day)}');
+    });
+
+    testWidgets('the only group is chosen already', (tester) async {
+      tallScreen(tester);
+      final exams = FakeExamsAccess();
+      await tester.pumpWidget(
+        wrapApp(
+          FakeAuthCubit(readyAs('owner')),
+          ExamFormPage(
+            exams: exams,
+            groups: FakeGroupsAccess([
+              GroupEntry(
+                GroupRow.fromJson(groupJson(fakeGroupId)),
+                pending: false,
+              ),
+            ]),
+            students: students(),
+            profile: FakeProfileAccess(profileJson()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'save');
+      expect(exams.created.single.groupId, fakeGroupId);
     });
   });
 
@@ -320,10 +407,10 @@ void main() {
         perms: const ['create_exams', 'manage_employees'],
         staff: staff,
       );
+      await fillBasics(tester);
       expect(find.byKey(const Key('grader:$staffUuid1')), findsOneWidget);
       expect(find.byKey(const Key('grader:$staffUuid2')), findsNothing);
       expect(find.byKey(const Key('grader:$staffUuid3')), findsOneWidget);
-      await fillBasics(tester);
       await tester.ensureVisible(find.byKey(const Key('grader:$staffUuid3')));
       await tester.tap(find.byKey(const Key('grader:$staffUuid3')));
       await tester.pump();
@@ -349,9 +436,9 @@ void main() {
           staff: fresh,
         );
         expect(fresh.lists, 0);
+        await fillBasics(tester);
         expect(find.byKey(const Key('grader:$staffUuid1')), findsNothing);
         expect(find.byKey(const Key('graderId')), findsOneWidget);
-        await fillBasics(tester);
         await tester.ensureVisible(find.byKey(const Key('graderId')));
         await tester.enterText(field('graderId'), 'not-a-uuid');
         await tester.tap(find.byKey(const Key('addGrader')));
@@ -360,7 +447,10 @@ void main() {
         await tester.enterText(field('graderId'), staffUuid1);
         await tester.tap(find.byKey(const Key('addGrader')));
         await tester.pump();
-        expect(find.byKey(const Key('removeGrader:$staffUuid1')), findsOneWidget);
+        expect(
+          find.byKey(const Key('removeGrader:$staffUuid1')),
+          findsOneWidget,
+        );
         await tester.ensureVisible(find.byKey(const Key('save')));
         await tester.tap(find.byKey(const Key('save')));
         await tester.pumpAndSettle();
@@ -388,6 +478,7 @@ void main() {
         perms: const ['create_exams', 'manage_employees'],
         staff: broken,
       );
+      await fillBasics(tester);
       expect(find.byKey(const Key('graderId')), findsOneWidget);
     });
   });
@@ -400,6 +491,7 @@ void main() {
       await pumpForm(tester, exams, examId: fakeExamId);
       expect(tester.widget<TextField>(field('title')).controller!.text, 'قديم');
       await tester.enterText(field('title'), 'جديد');
+      await tapKey(tester, 'formMore');
       await tester.enterText(field('questionsPerStudent'), '5');
       await tester.ensureVisible(find.byKey(const Key('save')));
       await tester.tap(find.byKey(const Key('save')));
@@ -418,6 +510,7 @@ void main() {
         exams: [examEntry(fakeExamId, status: 'running')],
       );
       await pumpForm(tester, exams, examId: fakeExamId);
+      await tapKey(tester, 'formMore');
       expect(
         tester.widget<TextField>(field('questionsPerStudent')).enabled,
         isFalse,
@@ -467,19 +560,28 @@ void main() {
     }
 
     testWidgets(
-      'add: the list opens the form, saving closes it back to the list',
+      'add: saving an exam goes on to its questions, or to its marks',
       (tester) async {
-        await pump(tester, kExamsRoute);
-        expect(find.text('امتحان الشهر'), findsOneWidget);
-        await tester.tap(find.byKey(const Key('addExam')));
-        await tester.pumpAndSettle();
-        expect(find.byKey(const Key('save')), findsOneWidget);
-        await fillBasics(tester);
-        await tester.tap(find.byKey(const Key('save')));
-        await tester.pumpAndSettle();
-        expect(exams.created.single.title, 'امتحان الباب الأول');
-        expect(find.byKey(const Key('save')), findsNothing);
-        expect(find.byKey(const Key('addExam')), findsOneWidget);
+        for (final (mode, path) in [
+          ('online', 'questions'),
+          ('marks', 'paper'),
+        ]) {
+          await pump(tester, kExamsRoute);
+          expect(find.text('امتحان الشهر'), findsOneWidget);
+          await tester.tap(find.byKey(const Key('addExam')));
+          await tester.pumpAndSettle();
+          expect(find.byKey(const Key('save')), findsOneWidget);
+          await fillBasics(tester, mode: mode);
+          await tapKey(tester, 'save');
+          final d = exams.created.single;
+          expect(d.title, 'امتحان الباب الأول');
+          expect(router.state.uri.path, startsWith('$kExamsRoute/'));
+          expect(router.state.uri.path, endsWith('/$path'), reason: mode);
+          // Back goes to the list, not to the form.
+          router.pop();
+          await tester.pumpAndSettle();
+          expect(find.byKey(const Key('save')), findsNothing);
+        }
       },
     );
 

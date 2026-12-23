@@ -36,7 +36,7 @@ const STEP_AR: Record<string, string> = {
   group_created: 'إنشاء أول مجموعة',
   students_added: 'إضافة 5 طلاب',
   attendance_taken: 'تسجيل حضور أول حصة',
-  invoices_issued: 'إصدار أول فواتير',
+  invoices_issued: 'بدء حسابات الشهر',
   family_code_shared: 'مشاركة كود الدخول مع طلابك',
 };
 export const missingStepLabel = (key: string | undefined): string | undefined => (key ? STEP_AR[key] ?? undefined : undefined);

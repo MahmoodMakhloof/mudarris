@@ -310,7 +310,7 @@ void main() {
       expect(field('marks:${_q[1]}'), findsOneWidget);
       expect(
         tester.widget<TextField>(field('marks:${_q[1]}')).controller!.text,
-        '3.00',
+        '3',
       );
       expect(find.byKey(const Key('unknownPicks')), findsNothing);
     });

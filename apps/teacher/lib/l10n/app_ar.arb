@@ -56,13 +56,9 @@
   "@authSignupSubtitle": {
     "description": "Signup screen subtitle."
   },
-  "authDisplayName": "اسمك",
+  "authDisplayName": "اسمك زي ما هيظهر لأولياء الأمور",
   "@authDisplayName": {
-    "description": "Signup: the user's own name."
-  },
-  "authTeacherName": "اسم المدرس كما يظهر لأولياء الأمور",
-  "@authTeacherName": {
-    "description": "Signup: the teacher name shown to families."
+    "description": "Signup: the teacher's own name, which families see too."
   },
   "authTeacherNameHint": "الاسم فقط، بدون لقب",
   "@authTeacherNameHint": {
@@ -217,14 +213,5 @@
   "authRetry": "إعادة المحاولة",
   "@authRetry": {
     "description": "Retry button."
-  },
-  "homeGroupsCount": "{count, plural, =0{لا مجموعات} =1{مجموعة واحدة} =2{مجموعتان} few{{count} مجموعات} many{{count} مجموعة} other{{count} مجموعة}}",
-  "@homeGroupsCount": {
-    "description": "Count of today's groups on the home screen (Arabic plural forms).",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
   }
 }

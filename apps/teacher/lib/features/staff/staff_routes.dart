@@ -1,4 +1,4 @@
-/// المزيد > الموظفون. The form is nested under it, so `_moreRedirect` matches it by
+/// المزيد > المساعدين. The form is nested under it, so `_moreRedirect` matches it by
 /// section prefix (both nested pages need the section's `manage_employees`).
 const kStaffRoute = '/more/employees';
 const kStaffNewRoute = '/more/employees/new';

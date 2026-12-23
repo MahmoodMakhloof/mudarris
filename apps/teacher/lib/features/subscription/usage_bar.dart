@@ -35,6 +35,11 @@ class UsageBar extends StatelessWidget {
     final tone = usageTone(used, limit);
     final fill = switch (tone) {
       UsageTone.normal => c.primary,
+      UsageTone.amber => c.cautionFill,
+      UsageTone.red => c.warnFill,
+    };
+    final ink = switch (tone) {
+      UsageTone.normal => c.text,
       UsageTone.amber => c.caution,
       UsageTone.red => c.warn,
     };
@@ -48,14 +53,15 @@ class UsageBar extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(label, style: MdType.body.copyWith(color: c.text)),
+                child: Text(
+                  label,
+                  style: MdType.bodyStrong.copyWith(color: c.text),
+                ),
               ),
               Text(
                 l == null ? '$used · بدون حد' : '$used/$l',
                 key: const Key('usageValue'),
-                style: MdType.bodyStrong.copyWith(
-                  color: tone == UsageTone.normal ? c.text : fill,
-                ),
+                style: MdType.titleM.copyWith(color: ink),
               ),
             ],
           ),
@@ -63,10 +69,10 @@ class UsageBar extends StatelessWidget {
           ClipRRect(
             borderRadius: BorderRadius.circular(MdRadius.pill),
             child: SizedBox(
-              height: 8,
+              height: 14,
               child: Stack(
                 children: [
-                  Positioned.fill(child: ColoredBox(color: c.hairline)),
+                  Positioned.fill(child: ColoredBox(color: c.surfaceSunken)),
                   Positioned.fill(
                     child: Align(
                       alignment: AlignmentDirectional.centerStart,

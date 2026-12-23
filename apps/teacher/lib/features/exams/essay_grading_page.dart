@@ -45,7 +45,7 @@ class _EssayGradingPageState extends State<EssayGradingPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('تصحيح المقالي')),
+      appBar: const MdAppBar(title: 'تصحيح المقالي', section: MdSection.exam),
       body: PermissionGate(
         perm: kGradeExams,
         // A Builder: the file is requested only once the gate lets the page in.
@@ -121,48 +121,62 @@ class _EssayGradingPageState extends State<EssayGradingPage> {
       orElse: () => mine.first,
     );
     return ListView(
-      padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+      padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s6),
       children: [
-        Text(exam.title, style: MdType.titleL.copyWith(color: c.text)),
-        const SizedBox(height: MdSpace.s3),
-        Wrap(
-          spacing: MdSpace.s2,
-          children: [
-            for (final e in mine)
-              ChoiceChip(
-                key: Key('essayQ:${e.id}'),
-                label: Text('سؤال ${e.position}'),
-                selected: e.id == q.id,
-                onSelected: (_) => setState(() => _selected = e.id),
-              ),
-          ],
-        ),
-        const SizedBox(height: MdSpace.s3),
-        MdCard(
+        MdBand(
+          section: MdSection.exam,
+          overlap: MdCard(
+            raised: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  q.text ?? 'سؤال ${q.position}',
+                  style: MdType.titleM.copyWith(color: c.text),
+                ),
+                const SizedBox(height: MdSpace.s1),
+                Text(
+                  'الدرجة: ${markText(q.marks)}',
+                  key: const Key('questionMarks'),
+                  style: MdType.bodyS.copyWith(color: c.textMuted),
+                ),
+              ],
+            ),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                q.text ?? 'سؤال ${q.position}',
-                style: MdType.body.copyWith(color: c.text),
+                exam.title,
+                style: MdType.displayL.copyWith(color: MdSection.exam.on),
               ),
-              const SizedBox(height: MdSpace.s1),
-              Text(
-                'الدرجة: ${q.marks.toWire()}',
-                key: const Key('questionMarks'),
-                style: MdType.bodyS.copyWith(color: c.textMuted),
+              const SizedBox(height: MdSpace.s3),
+              Wrap(
+                spacing: MdSpace.s2,
+                runSpacing: MdSpace.s2,
+                children: [
+                  for (final e in mine)
+                    MdChip(
+                      key: Key('essayQ:${e.id}'),
+                      label: 'سؤال ${e.position}',
+                      selected: e.id == q.id,
+                      onTap: () => setState(() => _selected = e.id),
+                    ),
+                ],
               ),
             ],
           ),
         ),
-        const SizedBox(height: MdSpace.s3),
-        _Answers(
-          key: ValueKey(q.id),
-          question: q,
-          examId: widget.examId,
-          results: widget.results,
-          files: widget.files,
-          students: widget.students,
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 16, 0),
+          child: _Answers(
+            key: ValueKey(q.id),
+            question: q,
+            examId: widget.examId,
+            results: widget.results,
+            files: widget.files,
+            students: widget.students,
+          ),
         ),
       ],
     );
@@ -303,7 +317,9 @@ class _GradeCard extends StatefulWidget {
 
 class _GradeCardState extends State<_GradeCard> {
   late final NormalizingController _marks = NormalizingController.money(
-    text: _answer.awardedMarks?.toWire(),
+    text: _answer.awardedMarks == null
+        ? null
+        : markText(_answer.awardedMarks!),
   );
   late final TextEditingController _note = TextEditingController(
     text: _answer.feedback,
@@ -368,13 +384,16 @@ class _GradeCardState extends State<_GradeCard> {
               if (a.awardedMarks != null)
                 MdPill(
                   key: const Key('gradedPill'),
-                  label: 'اتصحح ${a.awardedMarks!.toWire()}',
+                  label: 'اتصحح ${markText(a.awardedMarks!)}',
                   tone: MdPillTone.ok,
                 ),
               if (widget.entry.pending)
                 const Padding(
                   padding: EdgeInsetsDirectional.only(start: MdSpace.s1),
-                  child: MdPill(label: 'قيد المزامنة', tone: MdPillTone.caution),
+                  child: MdPill(
+                    label: 'قيد المزامنة',
+                    tone: MdPillTone.caution,
+                  ),
                 ),
             ],
           ),
@@ -398,7 +417,7 @@ class _GradeCardState extends State<_GradeCard> {
           const SizedBox(height: MdSpace.s3),
           MdTextField(
             key: const Key('marksField'),
-            label: 'الدرجة (من ${widget.question.marks.toWire()})',
+            label: 'الدرجة (من ${markText(widget.question.marks)})',
             controller: _marks,
             keyboardType: _marks.keyboardType,
             textDirection: TextDirection.ltr,

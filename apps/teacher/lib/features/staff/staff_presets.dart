@@ -70,6 +70,14 @@ String roleLabelAr(String role) => switch (role) {
   _ => role,
 };
 
+/// What a role is for, in one line, so nobody has to read the twenty-four permissions to choose.
+String roleNoteAr(String role) => switch (role) {
+  'supervisor' => 'كل حاجة زيك، حتى الإعدادات',
+  'cashier' => 'التحصيل والحضور والواجب',
+  'assistant' => 'الحضور والواجب، ويشوف الفواتير والنتايج',
+  _ => '',
+};
+
 /// One Arabic label per permission.
 const Map<String, String> kPermissionLabelsAr = {
   'view_students': 'عرض الطلاب',
@@ -92,7 +100,7 @@ const Map<String, String> kPermissionLabelsAr = {
   'view_homework': 'عرض الواجبات',
   'send_whatsapp': 'إرسال رسائل واتساب',
   'view_reports': 'عرض التقارير',
-  'manage_employees': 'إدارة الموظفين',
+  'manage_employees': 'إدارة المساعدين',
   'manage_settings': 'إدارة الإعدادات',
   'manage_backup': 'إدارة النسخ الاحتياطي',
   'manage_access_codes': 'إدارة أكواد العائلة',

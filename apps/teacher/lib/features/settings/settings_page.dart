@@ -35,14 +35,14 @@ class SettingsPage extends StatelessWidget {
   ]) => MdListRow(
     title: title,
     subtitle: sub,
-    leading: MdIconTile(icon, section: section, size: 40),
+    leading: MdIconTile(icon, section: section),
     trailing: const Icon(Icons.chevron_right_rounded, size: 20),
     onTap: () => onOpen(route),
   );
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('الإعدادات')),
+    appBar: const MdAppBar(title: 'الإعدادات'),
     body: ListView(
       padding: const EdgeInsetsDirectional.all(MdSpace.s4),
       children: [
@@ -108,7 +108,7 @@ class SettingsPage extends StatelessWidget {
                 'الباقة والاستخدام والدفع',
                 Icons.workspace_premium_outlined,
                 kSubscriptionRoute,
-                MdSection.money,
+                MdSection.home,
               ),
               StaffSettingsEntry(onOpen: onOpen),
             ],

@@ -41,7 +41,7 @@ class _FormState extends State<_Form> {
 
   Future<void> _save() async {
     if (_subjects.isEmpty) {
-      setState(() => _error = 'أضف مادة واحدة على الأقل');
+      setState(() => _error = 'اختار مادة واحدة على الأقل');
       return;
     }
     setState(() => _error = null);

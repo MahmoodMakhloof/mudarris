@@ -41,6 +41,7 @@ const List<MoreEntry> kMoreEntries = [
     Icons.how_to_reg_outlined,
     kRegistrationsRoute,
     perm: 'view_students',
+    section: MdSection.people,
   ),
   MoreEntry(
     'الواجب',
@@ -71,7 +72,7 @@ const List<MoreEntry> kMoreEntries = [
     section: MdSection.exam,
   ),
   MoreEntry(
-    'قوالب واتساب',
+    'رسائل واتساب',
     Icons.chat_outlined,
     kWhatsAppRoute,
     perm: kWhatsAppPermission,
@@ -82,9 +83,10 @@ const List<MoreEntry> kMoreEntries = [
     Icons.bar_chart_outlined,
     '/more/reports',
     perm: 'view_reports',
+    section: MdSection.money,
   ),
   MoreEntry(
-    'الموظفون',
+    'المساعدين',
     Icons.badge_outlined,
     '/more/employees',
     perm: 'manage_employees',
@@ -100,22 +102,22 @@ const List<MoreEntry> kMoreEntries = [
     'الاشتراك',
     Icons.workspace_premium_outlined,
     kSubscriptionRoute,
-    section: MdSection.money,
+    section: MdSection.home,
   ),
   MoreEntry('حالة المزامنة', Icons.sync, '/sync'),
 ];
 
-/// المزيد: every section as a tile in its own colour, three to a row.
+/// المزيد: every section as a solid block of its own colour, three to a row.
 class MorePage extends StatelessWidget {
   const MorePage({super.key});
 
   @override
   Widget build(BuildContext context) {
     return GridView(
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 20),
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 24),
       gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 150,
-        mainAxisExtent: 76 + MediaQuery.textScalerOf(context).scale(40),
+        mainAxisExtent: 66 + MediaQuery.textScalerOf(context).scale(40),
         mainAxisSpacing: 10,
         crossAxisSpacing: 10,
       ),
@@ -154,26 +156,34 @@ class _MoreTile extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    child: MdCard(
-      padding: const EdgeInsetsDirectional.symmetric(horizontal: 6),
-      onTap: onTap,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Center(child: MdIconTile(icon, section: section, size: 48)),
-          const SizedBox(height: 8),
-          Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: MdType.bodyS.copyWith(fontWeight: FontWeight.w500),
-          ),
-        ],
+  Widget build(BuildContext context) {
+    final (fill, on) = MdColors.of(context).solid(section);
+    return Semantics(
+      button: true,
+      child: MdCard(
+        fill: fill,
+        onFill: on,
+        padding: const EdgeInsetsDirectional.fromSTEB(12, 13, 8, 10),
+        onTap: onTap,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 29, color: on),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                title,
+                maxLines: 1,
+                style: MdType.body.copyWith(
+                  color: on,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

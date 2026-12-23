@@ -1,0 +1,513 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:mudarris_api/mudarris_api.dart';
+import 'package:mudarris_design/mudarris_design.dart';
+import 'package:mudarris_kit/mudarris_kit.dart';
+
+import '../../app/permission_gate.dart';
+import '../../core/teacher_copy.dart';
+import '../../data/repos/access_codes_repository.dart';
+import '../../data/repos/attendance_repository.dart';
+import '../../data/repos/exam_results_repository.dart';
+import '../../data/repos/exams_repository.dart';
+import '../../data/repos/groups_repository.dart';
+import '../../data/repos/money_repository.dart';
+import '../../data/repos/profile_repository.dart';
+import '../../data/repos/students_repository.dart';
+import '../money/receipt_share.dart';
+import 'send_round.dart';
+import 'send_sheet.dart' show kWhatsAppOpenFailedAr;
+import 'template_vars.dart';
+import 'templates_repository.dart';
+import 'whatsapp_routes.dart';
+
+String sendTitleAr(SendTo to) => switch (to) {
+  SendTo.absent => 'أهالي الغايبين',
+  SendTo.owing => 'تذكير بالمصروفات',
+  SendTo.group => 'رسالة لمجموعة',
+  SendTo.results => 'نتيجة الامتحان',
+  SendTo.codes => 'أكواد المتابعة',
+};
+
+/// One message to many parents, one tap each: the button at the bottom always holds the next parent, opens WhatsApp on
+/// their number with the text ready, and moves on. Nothing is sent from here: the teacher presses send in WhatsApp.
+///
+/// Needs `send_whatsapp` and the permission of [to] (fails closed).
+class SendRoundPage extends StatefulWidget {
+  const SendRoundPage({
+    super.key,
+    required this.to,
+    required this.templates,
+    required this.students,
+    required this.groups,
+    required this.profile,
+    this.attendance,
+    this.money,
+    this.accessCodes,
+    this.exams,
+    this.results,
+    this.examId,
+    this.groupId,
+    this.date,
+    this.launch,
+  });
+
+  final SendTo to;
+  final TemplatesAccess templates;
+  final StudentsAccess students;
+  final GroupsAccess groups;
+  final ProfileAccess profile;
+  final AttendanceAccess? attendance;
+  final MoneyAccess? money;
+  final AccessCodesAccess? accessCodes;
+  final ExamsAccess? exams;
+  final ExamResultsAccess? results;
+
+  /// The exam whose marks are sent.
+  final String? examId;
+  final String? groupId;
+
+  /// The day of the absent; the tenant's today when null.
+  final String? date;
+  final LinkLauncher? launch;
+
+  @override
+  State<SendRoundPage> createState() => _SendRoundPageState();
+}
+
+class _SendRoundPageState extends State<SendRoundPage> {
+  final _text = TextEditingController();
+  late String? _groupId = widget.groupId;
+  List<GroupEntry> _groups = const [];
+  TeacherCopy? _copy;
+  SendRound? _round;
+  Set<String> _sent = {};
+  bool _failed = false;
+  bool _editing = false;
+  String? _busy;
+  String? _error;
+
+  /// These two let the teacher choose the group here.
+  bool get _picksGroup =>
+      widget.groupId == null &&
+      (widget.to == SendTo.group || widget.to == SendTo.codes);
+
+  @override
+  void initState() {
+    super.initState();
+    _editing = widget.to == SendTo.group;
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() => _failed = false);
+    try {
+      final row = await widget.profile
+          .watch()
+          .firstWhere((r) => r != null)
+          .timeout(const Duration(seconds: 10));
+      final copy = TeacherCopy(row!);
+      final groups = await widget.groups.watchAll().first;
+      final today = await (widget.attendance?.today() ?? Future.value(''));
+      final round = await loadSendRound(
+        to: widget.to,
+        students: widget.students,
+        groups: widget.groups,
+        copy: copy,
+        today: today,
+        attendance: widget.attendance,
+        money: widget.money,
+        exams: widget.exams,
+        results: widget.results,
+        examId: widget.examId,
+        groupId: _groupId,
+        date: widget.date,
+      );
+      final sent = await widget.templates.sentIn(round.key);
+      if (_text.text.isEmpty && widget.to == SendTo.group) {
+        _text.text = sent.text ?? '';
+        _editing = sent.text == null;
+      } else if (_text.text.isEmpty && widget.to != SendTo.codes) {
+        final all = await widget.templates.list();
+        final t = all.where((t) => t.kind == round.kind);
+        if (t.isNotEmpty) _text.text = t.first.body;
+      }
+      if (!mounted) return;
+      setState(() {
+        _copy = copy;
+        _groups = [
+          for (final g in groups)
+            if (g.group.status == GroupStatus.active) g,
+        ];
+        _round = round;
+        _sent = sent.ids;
+      });
+    } on Object {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  WaRecipient? _recipient(SendItem i) => whatsAppRecipient(
+    i.student,
+    parentAddressed:
+        widget.to == SendTo.codes ||
+        isParentAddressed(_round!.kind, _text.text),
+  );
+
+  Future<Uri?> _uri(SendItem i) async {
+    if (widget.to == SendTo.codes) {
+      final codes = await widget.accessCodes!.codes(i.student.id);
+      return whatsAppShareUri(i.student, codes, _copy!);
+    }
+    return whatsAppUri(_recipient(i), renderTemplate(_text.text, i.values));
+  }
+
+  Future<void> _send(SendItem i) async {
+    if (_busy != null) return;
+    if (widget.to != SendTo.codes && _text.text.trim().isEmpty) {
+      setState(() {
+        _editing = true;
+        _error = 'اكتب الرسالة الأول.';
+      });
+      return;
+    }
+    setState(() {
+      _busy = i.student.id;
+      _error = null;
+    });
+    String? error;
+    try {
+      final uri = await _uri(i);
+      final ok = uri != null && await (widget.launch ?? launchExternal)(uri);
+      if (ok) {
+        await widget.templates.markSent(
+          _round!.key,
+          i.student.id,
+          text: widget.to == SendTo.group ? _text.text : null,
+        );
+        _sent = {..._sent, i.student.id};
+      } else {
+        error = kWhatsAppOpenFailedAr;
+      }
+    } on ApiException catch (e) {
+      error = e.status == 0
+          ? 'لا يوجد اتصال بالإنترنت.'
+          : errorMessageAr(e.code);
+    } on Object {
+      error = kWhatsAppOpenFailedAr;
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = null;
+      _error = error;
+      if (error == null) _editing = false;
+    });
+  }
+
+  /// Another message to the same group on the same day.
+  Future<void> _startOver() async {
+    await widget.templates.forgetRound(_round!.key);
+    if (!mounted) return;
+    setState(() {
+      _text.clear();
+      _sent = {};
+      _editing = true;
+      _error = null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: MdAppBar(title: sendTitleAr(widget.to), section: MdSection.message),
+    body: PermissionGate(
+      perm: kWhatsAppPermission,
+      child: PermissionGate(
+        perm: widget.to.perm,
+        child: Builder(builder: _content),
+      ),
+    ),
+  );
+
+  Widget _content(BuildContext context) {
+    if (_failed) {
+      return Center(
+        child: MdEmptyState(
+          title: 'تعذّر تحميل الأسماء',
+          action: MdButton(
+            key: const Key('retryRound'),
+            label: 'إعادة المحاولة',
+            onPressed: _load,
+          ),
+        ),
+      );
+    }
+    final round = _round;
+    if (round == null) return const Center(child: CircularProgressIndicator());
+    final reachable = [
+      for (final i in round.items)
+        if (_recipient(i) != null) i,
+    ];
+    final left = [
+      for (final i in reachable)
+        if (!_sent.contains(i.student.id)) i,
+    ];
+    return Column(
+      children: [
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s6),
+            children: [
+              if (round.items.isNotEmpty)
+                _Progress(
+                  done: reachable.length - left.length,
+                  total: reachable.length,
+                ),
+              if (_picksGroup)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(top: MdSpace.s3),
+                  child: MdChipBar(
+                    children: [
+                      for (final g in _groups)
+                        MdChip(
+                          key: Key('toGroup:${g.group.id}'),
+                          label: g.group.name,
+                          color: groupAccent(g.group.color, g.group.id).color,
+                          selected: _groupId == g.group.id,
+                          onTap: () {
+                            _groupId = _groupId == g.group.id
+                                ? null
+                                : g.group.id;
+                            _load();
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 16, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (widget.to != SendTo.codes) ...[
+                      _message(context, round),
+                      const SizedBox(height: MdSpace.s3),
+                    ],
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(
+                          bottom: MdSpace.s3,
+                        ),
+                        child: Text(
+                          _error!,
+                          key: const Key('roundError'),
+                          style: MdType.bodyStrong.copyWith(
+                            color: MdColors.of(context).warn,
+                          ),
+                        ),
+                      ),
+                    if (round.items.isEmpty)
+                      _nobody()
+                    else
+                      MdListGroup(
+                        children: [for (final i in round.items) _row(i)],
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (left.isNotEmpty)
+          _BottomAction(
+            key: const Key('sendNext'),
+            label: 'ابعت لولي أمر ${left.first.student.name}',
+            icon: Icons.send_rounded,
+            busy: _busy != null,
+            onTap: () => _send(left.first),
+          )
+        else if (widget.to == SendTo.group && reachable.isNotEmpty)
+          _BottomAction(
+            key: const Key('newRound'),
+            label: 'رسالة تانية للمجموعة',
+            icon: Icons.edit_outlined,
+            busy: false,
+            onTap: _startOver,
+          ),
+      ],
+    );
+  }
+
+  Widget _nobody() => switch (widget.to) {
+    SendTo.absent => const MdEmptyState(
+      icon: Icons.check_rounded,
+      title: 'مفيش غياب متسجّل',
+      body: 'لما تسجّل غايبين في الحضور هتلاقي أهاليهم هنا.',
+    ),
+    SendTo.owing => const MdEmptyState(
+      icon: Icons.check_rounded,
+      title: 'الكل دافع',
+      body: 'مفيش حد عليه فلوس دلوقتي.',
+    ),
+    SendTo.results => const MdEmptyState(
+      icon: Icons.quiz_outlined,
+      title: 'لا توجد نتائج بعد',
+    ),
+    SendTo.group when _groupId == null => const MdEmptyState(
+      icon: Icons.layers_outlined,
+      title: 'اختار المجموعة',
+    ),
+    _ => const MdEmptyState(
+      icon: Icons.people_outline_rounded,
+      title: 'لا يوجد طلاب في المجموعة',
+    ),
+  };
+
+  Widget _message(BuildContext context, SendRound round) {
+    final c = MdColors.of(context);
+    if (_editing) {
+      return MdTextField(
+        key: const Key('roundText'),
+        label: 'الرسالة',
+        hint: 'مثلًا: حصة بكرة الساعة 6 بدل 5.',
+        controller: _text,
+        maxLines: 6,
+        onChanged: (_) => setState(() => _error = null),
+      );
+    }
+    final sample = round.items.isEmpty
+        ? _text.text
+        : renderTemplate(_text.text, round.items.first.values);
+    return MdCard(
+      key: const Key('roundPreview'),
+      onTap: () => setState(() => _editing = true),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Text(
+              sample,
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+              style: MdType.body.copyWith(color: c.text),
+            ),
+          ),
+          const SizedBox(width: MdSpace.s2),
+          Icon(Icons.edit_outlined, size: 20, color: c.textMuted),
+        ],
+      ),
+    );
+  }
+
+  Widget _row(SendItem i) {
+    final s = i.student;
+    final reachable = _recipient(i) != null;
+    final sent = _sent.contains(s.id);
+    final owed = i.values[kVarRemaining] ?? '';
+    final score = i.values[kVarScore] ?? '';
+    return MdListRow(
+      key: Key('to:${s.id}'),
+      title: s.name,
+      subtitle: owed.isNotEmpty
+          ? 'عليه $owed'
+          : score.isNotEmpty
+          ? score
+          : i.values[kVarGroup],
+      leading: MdAvatar(name: s.name, size: 44, color: MdSection.message.color),
+      trailing: _busy == s.id
+          ? const SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            )
+          : !reachable
+          ? const MdPill(label: 'مفيش رقم', tone: MdPillTone.warn)
+          : sent
+          ? const MdPill(label: 'اتبعت', tone: MdPillTone.ok)
+          : const Icon(Icons.send_outlined, size: 20),
+      onTap: reachable
+          ? () => _send(i)
+          : context.can(kEditStudents)
+          ? () => context.push('/students/${s.id}/edit')
+          : null,
+    );
+  }
+}
+
+/// How far the round is, in figures.
+class _Progress extends StatelessWidget {
+  const _Progress({required this.done, required this.total});
+
+  final int done;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) => MdBand(
+    section: MdSection.message,
+    child: Builder(
+      builder: (context) {
+        final on = MdColors.of(context).text;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              total > 0 && done == total
+                  ? 'اتبعت للكل'
+                  : 'اتبعت $done من $total',
+              key: const Key('roundProgress'),
+              style: MdType.displayL.copyWith(color: on),
+            ),
+            const SizedBox(height: MdSpace.s2),
+            MdProgressBar(
+              value: total == 0 ? 0 : done / total,
+              height: 14,
+              color: on,
+              track: on.withValues(alpha: 0.24),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+class _BottomAction extends StatelessWidget {
+  const _BottomAction({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.busy,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool busy;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MdColors.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.surface,
+        border: Border(top: BorderSide(color: c.hairline)),
+      ),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 10),
+        child: MdButton(
+          label: label,
+          icon: icon,
+          expand: true,
+          loading: busy,
+          onPressed: busy ? null : onTap,
+        ),
+      ),
+    );
+  }
+}

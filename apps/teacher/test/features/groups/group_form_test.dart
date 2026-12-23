@@ -27,56 +27,104 @@ Widget app(
 GroupEntry entry({bool pending = false}) =>
     GroupEntry(GroupRow.fromJson(groupJson(_id)), pending: pending);
 
+Finder textField(String key) =>
+    find.descendant(of: find.byKey(Key(key)), matching: find.byType(TextField));
+
+String fieldText(WidgetTester tester, String key) =>
+    tester.widget<TextField>(textField(key)).controller!.text;
+
 void main() {
   group('create form', () {
-    testWidgets('defaults the subject to the first profile subject and saves', (
+    testWidgets('tapping makes a group: grade, days, hour and price', (
       tester,
     ) async {
       tallScreen(tester);
       final groups = FakeGroupsAccess();
+      final added = <String>[];
       final profile = FakeProfileAccess(
         profileJson(subjects: const ['physics', 'math']),
       );
       await tester.pumpWidget(
-        app(GroupFormPage(groups: groups, profile: profile)),
+        app(
+          GroupFormPage(
+            groups: groups,
+            profile: profile,
+            onAddStudents: added.add,
+          ),
+        ),
       );
       await tester.pumpAndSettle();
+      // Two subjects are offered, the first chosen.
       expect(
         tester
-            .widget<TextField>(
-              find.descendant(
-                of: find.byKey(const Key('subject')),
-                matching: find.byType(TextField),
-              ),
-            )
-            .controller!
-            .text,
-        'physics',
+            .widget<ChoiceChip>(find.byKey(const Key('subject:physics')))
+            .selected,
+        isTrue,
       );
-      await tester.enterText(
-        find.descendant(
-          of: find.byKey(const Key('name')),
-          matching: find.byType(TextField),
-        ),
-        'مجموعة السبت',
+      if (find.byKey(const Key('allGrades')).evaluate().isNotEmpty) {
+        await tester.tap(find.byKey(const Key('allGrades')));
+        await tester.pump();
+      }
+      await tester.tap(find.byKey(const Key('grade:3rd_secondary')));
+      await tester.pump();
+      expect(fieldText(tester, 'name'), 'تالتة ثانوي');
+      // The first day asks for the hour; the next one takes the same.
+      await tester.tap(find.byKey(const Key('slotDay:tuesday')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<MdButton>(find.byKey(const Key('saveSlot'))).onPressed,
+        isNull,
       );
-      await tester.enterText(
-        find.descendant(
-          of: find.byKey(const Key('pricePerMonth')),
-          matching: find.byType(TextField),
-        ),
-        '٢٥٠',
-      );
-      await tester.tap(find.text('الصف الثالث الثانوي'));
+      await tester.tap(find.byKey(const Key('hour:5')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('length:90')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('saveSlot')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('slotDay:saturday')));
+      await tester.pumpAndSettle();
+      expect(fieldText(tester, 'name'), 'تالتة ثانوي – السبت والثلاثاء');
+      await tester.enterText(textField('pricePerMonth'), '٢٥٠');
       await tester.tap(find.byKey(const Key('save')));
       await tester.pumpAndSettle();
       final d = groups.created.single;
-      expect(d.name, 'مجموعة السبت');
+      expect(d.name, 'تالتة ثانوي – السبت والثلاثاء');
       expect(d.subject, 'physics');
       expect(d.stage, 'secondary');
       expect(d.gradeYear, '3rd_secondary');
       expect(d.pricePerMonth, const Money(25000));
       expect(d.color, kGroupPalette.first, reason: 'no choice made');
+      expect(
+        [for (final i in d.schedule!) (i.day, i.time, i.durationMinutes)],
+        [('saturday', '17:00', 90), ('tuesday', '17:00', 90)],
+      );
+      // What comes next is offered.
+      await tester.tap(find.text('أضف طلابها'));
+      expect(added, hasLength(1));
+    });
+
+    testWidgets('a typed name stays when the days change', (tester) async {
+      tallScreen(tester);
+      await tester.pumpWidget(app(GroupFormPage(groups: FakeGroupsAccess())));
+      await tester.pumpAndSettle();
+      await tester.enterText(textField('name'), 'مجموعة السبت');
+      await tester.tap(find.byKey(const Key('grade:3rd_secondary')));
+      await tester.pump();
+      expect(fieldText(tester, 'name'), 'مجموعة السبت');
+    });
+
+    testWidgets('only the price of the chosen way is asked first', (
+      tester,
+    ) async {
+      tallScreen(tester);
+      await tester.pumpWidget(app(GroupFormPage(groups: FakeGroupsAccess())));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('pricePerMonth')), findsOneWidget);
+      expect(find.byKey(const Key('pricePerSession')), findsNothing);
+      await tester.tap(find.byKey(const Key('billing:per_session')));
+      await tester.pump();
+      expect(find.byKey(const Key('pricePerMonth')), findsNothing);
+      expect(find.byKey(const Key('pricePerSession')), findsOneWidget);
     });
 
     test('a new group takes the first colour no other group has', () {
@@ -129,36 +177,48 @@ void main() {
       },
     );
 
-    testWidgets('schedule slots are validated, added and removed', (
+    testWidgets('a class is changed, repeated and removed from its sheet', (
       tester,
     ) async {
       tallScreen(tester);
-      final groups = FakeGroupsAccess();
-      await tester.pumpWidget(app(GroupFormPage(groups: groups)));
+      final groups = FakeGroupsAccess([entry()]);
+      await tester.pumpWidget(app(GroupFormPage(groups: groups, groupId: _id)));
       await tester.pumpAndSettle();
-      await tester.enterText(
-        find.descendant(
-          of: find.byKey(const Key('slotTime')),
-          matching: find.byType(TextField),
-        ),
-        '25:00',
-      );
-      await tester.tap(find.byKey(const Key('addSlot')));
+      expect(find.text('السبت 5:00 م'), findsOneWidget);
+      Future<void> open(int n) async {
+        await tester.tap(find.byKey(Key('slot:$n')));
+        await tester.pumpAndSettle();
+      }
+
+      await open(0);
+      await tester.tap(find.byKey(const Key('hour:10')));
       await tester.pump();
-      expect(find.text('اكتب الوقت بصيغة 17:00'), findsOneWidget);
-      await tester.enterText(
-        find.descendant(
-          of: find.byKey(const Key('slotTime')),
-          matching: find.byType(TextField),
-        ),
-        '5:30',
-      );
-      await tester.tap(find.byKey(const Key('addSlot')));
+      await tester.tap(find.byKey(const Key('am')));
       await tester.pump();
-      expect(find.textContaining('05:30'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('removeSlot0')));
+      expect(find.text('الصبح'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('saveSlot')));
+      await tester.pumpAndSettle();
+      expect(find.text('السبت 10:00 ص'), findsOneWidget);
+      // A second class on the same day.
+      await open(0);
+      await tester.tap(find.byKey(const Key('repeatSlot')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('pm')));
       await tester.pump();
-      expect(find.textContaining('05:30'), findsNothing);
+      await tester.tap(find.byKey(const Key('saveSlot')));
+      await tester.pumpAndSettle();
+      expect(find.text('السبت 10:00 م'), findsOneWidget);
+      await open(0);
+      await tester.tap(find.byKey(const Key('removeSlot')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('save')));
+      await tester.pumpAndSettle();
+      final sent = groups.patches.single.$2['schedule'] as List<ScheduleItem>;
+      expect([for (final i in sent) i.time], ['22:00']);
+      // Tapping a day that is on takes its classes off.
+      await tester.tap(find.byKey(const Key('slotDay:saturday')));
+      await tester.pump();
+      expect(find.byKey(const Key('slot:0')), findsNothing);
     });
 
     testWidgets('without edit_groups the form is empty (fails closed)', (
@@ -194,6 +254,8 @@ void main() {
         ),
         'اسم جديد',
       );
+      await tester.tap(find.byKey(const Key('formMore')));
+      await tester.pump();
       await tester.tap(find.byKey(const Key('isOnline')));
       await tester.pump();
       await tester.tap(find.byKey(const Key('save')));
@@ -262,16 +324,21 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    String location() =>
-        router.routerDelegate.currentConfiguration.uri.toString();
+    String location() => router.state.uri.toString();
+
+    Future<void> openForm(WidgetTester tester) async {
+      await tester.tap(find.text('ثالثة ثانوي'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('editGroup')));
+      await tester.pumpAndSettle();
+    }
 
     testWidgets('open, delete via the confirm dialog, land back on the list', (
       tester,
     ) async {
       await pump(tester, readyAs('owner'));
       expect(find.text('ثالثة ثانوي'), findsOneWidget);
-      await tester.tap(find.text('ثالثة ثانوي'));
-      await tester.pumpAndSettle();
+      await openForm(tester);
       expect(find.byKey(const Key('deleteGroup')), findsOneWidget);
       await tester.tap(find.byKey(const Key('deleteGroup')));
       await tester.pumpAndSettle();
@@ -280,13 +347,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(groups.deleted, [_id]);
       expect(find.byKey(const Key('deleteGroup')), findsNothing);
+      expect(location(), '/groups');
       expect(find.text('لا توجد مجموعات بعد'), findsOneWidget);
     });
 
     testWidgets('cancelling the dialog keeps the group', (tester) async {
       await pump(tester, readyAs('owner'));
-      await tester.tap(find.text('ثالثة ثانوي'));
-      await tester.pumpAndSettle();
+      await openForm(tester);
       await tester.tap(find.byKey(const Key('deleteGroup')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('إلغاء'));
@@ -295,17 +362,33 @@ void main() {
       expect(find.byKey(const Key('deleteGroup')), findsOneWidget);
     });
 
-    testWidgets(
-      'a viewer is redirected away from /groups/new and /groups/<id>',
-      (tester) async {
-        await pump(tester, readyAs('assistant', ['view_groups']));
-        router.go('/groups/new');
-        await tester.pumpAndSettle();
-        expect(location(), '/groups');
-        router.go('/groups/$_id');
-        await tester.pumpAndSettle();
-        expect(location(), '/groups');
-      },
-    );
+    testWidgets('a viewer sees the group but not its form', (tester) async {
+      await pump(tester, readyAs('assistant', ['view_groups']));
+      router.go('/groups/new');
+      await tester.pumpAndSettle();
+      expect(location(), '/groups');
+      router.go('/groups/$_id/edit');
+      await tester.pumpAndSettle();
+      expect(location(), '/groups');
+      router.go('/groups/$_id');
+      await tester.pumpAndSettle();
+      expect(find.text('السبت 5:00 م'), findsOneWidget);
+      expect(find.byKey(const Key('editGroup')), findsNothing);
+      for (final k in ['Attendance', 'Homework', 'Message', 'AddStudent']) {
+        expect(find.byKey(Key('group$k')), findsNothing, reason: k);
+      }
+    });
+
+    testWidgets('the group is one tap from its roll call', (tester) async {
+      await pump(tester, readyAs('owner'));
+      await tester.tap(find.text('ثالثة ثانوي'));
+      await tester.pumpAndSettle();
+      for (final k in ['Attendance', 'Homework', 'Message', 'AddStudent']) {
+        expect(find.byKey(Key('group$k')), findsOneWidget, reason: k);
+      }
+      await tester.tap(find.byKey(const Key('groupAttendance')));
+      await tester.pumpAndSettle();
+      expect(location(), '/more/attendance?group=$_id');
+    });
   });
 }

@@ -198,6 +198,7 @@ Future<void> _applyPaper(
   final id = examResultId(examId, studentId);
   final rows = await tx.query(spec.table, where: 'id = ?', whereArgs: [id]);
   if (rows.isEmpty) {
+    final total = await _typedTotal(tx, examId);
     // Natural key (exam, student) is free: a pending row until the feed's arrives.
     final now = DateTime.now().toUtc().toIso8601String();
     await tx.insert(
@@ -221,7 +222,7 @@ Future<void> _applyPaper(
           'tabSwitches': <Object>[],
           'tabSwitchCount': 0,
           'offRoster': false,
-          'totalMarks': '0.00',
+          'totalMarks': total ?? '0.00',
           'autoScore': '0.00',
           'essayScore': '0.00',
           'score': '0.00',
@@ -250,6 +251,15 @@ Future<void> _applyPaper(
     if (d['source'] == 'online') return null;
     return change(d);
   });
+}
+
+/// What a paper exam without questions is marked out of; null for an exam with questions, whose total only the server knows.
+Future<String?> _typedTotal(Transaction tx, String examId) async {
+  final spec = feedTableFor('exams')!;
+  final rows = await tx.query(spec.table, where: 'id = ?', whereArgs: [examId]);
+  if (rows.isEmpty) return null;
+  final d = spec.decodeData(rows.first);
+  return d['questionCount'] == 0 ? d['paperTotal'] as String? : null;
 }
 
 /// Rewrites the stored result of (exam, student) through [change] (null = leave

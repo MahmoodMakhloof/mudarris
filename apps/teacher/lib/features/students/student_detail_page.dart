@@ -15,6 +15,7 @@ import '../../data/repos/homework_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
+import '../whatsapp/send_round.dart';
 import '../whatsapp/send_sheet.dart';
 import '../whatsapp/templates_repository.dart';
 import 'student_header.dart';
@@ -83,6 +84,36 @@ class _StudentDetailPageState extends State<StudentDetailPage> {
     }
   }
 
+  /// The message sheet, already filled with what this student owes and their latest result: each only when the user may
+  /// see it, so the page passes nothing else.
+  Future<void> _message(
+    StudentRow s, {
+    AttendanceAccess? attendance,
+    MoneyAccess? money,
+    ExamResultsAccess? results,
+  }) async {
+    var send = const SendContext(kind: TemplateKind.absence);
+    try {
+      send = await sendAboutStudent(
+        s,
+        attendance: attendance,
+        money: money,
+        results: results,
+        exams: widget.exams,
+      ).timeout(const Duration(seconds: 3));
+    } on Object {
+      // The sheet opens anyway; what is missing is typed.
+    }
+    if (!mounted) return;
+    await showSendSheet(
+      context,
+      canSend: true,
+      studentId: s.id,
+      send: send,
+      launch: widget.launch,
+    );
+  }
+
   Future<void> _delete(StudentRow s) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -132,6 +163,11 @@ class _StudentDetailPageState extends State<StudentDetailPage> {
     final canView = context.can(kViewStudents);
     final canEdit = context.can(kEditStudents);
     final canDelete = context.can(kDeleteStudents);
+    final attendance = context.can('view_attendance')
+        ? widget.attendance
+        : null;
+    final money = context.can('view_invoices') ? widget.money : null;
+    final results = context.can('view_results') ? widget.examResults : null;
     final visible = [
       for (final t in widget.tabs)
         if (context.can(t.permission)) t,
@@ -156,7 +192,10 @@ class _StudentDetailPageState extends State<StudentDetailPage> {
             : null;
         if (problem != null) {
           return Scaffold(
-            appBar: AppBar(title: Text(s?.name ?? 'الطالب')),
+            appBar: MdAppBar(
+              title: s?.name ?? 'الطالب',
+              section: MdSection.people,
+            ),
             body: Center(child: problem),
           );
         }
@@ -211,12 +250,11 @@ class _StudentDetailPageState extends State<StudentDetailPage> {
                   below: _Who(student: s, group: group, hue: hue),
                 ),
                 onMessage: context.can(kSendWhatsapp)
-                    ? () => showSendSheet(
-                        context,
-                        canSend: true,
-                        studentId: s.id,
-                        send: const SendContext(kind: TemplateKind.absence),
-                        launch: widget.launch,
+                    ? () => _message(
+                        s,
+                        attendance: attendance,
+                        money: money,
+                        results: results,
                       )
                     : null,
               ),
@@ -238,7 +276,7 @@ class _Who extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      MdAvatar(name: student.name, color: hue.color, size: 56, solid: true),
+      MdAvatar(name: student.name, color: hue.color, size: 60, solid: true),
       const SizedBox(width: 14),
       Expanded(
         child: Column(
@@ -248,13 +286,13 @@ class _Who extends StatelessWidget {
               student.name,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: MdType.titleL.copyWith(color: hue.on, height: 1.3),
+              style: MdType.headline.copyWith(color: hue.on, height: 1.3),
             ),
             Text(
               group?.name ?? 'بدون مجموعة',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: MdType.bodyS.copyWith(color: hue.on),
+              style: MdType.body.copyWith(color: hue.on),
             ),
           ],
         ),

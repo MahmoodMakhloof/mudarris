@@ -19,10 +19,8 @@ Widget app(
   List<String> perms = const [],
 }) => wrapApp(FakeAuthCubit(readyAs(role, perms)), page);
 
-Finder field(String key) => find.descendant(
-  of: find.byKey(Key(key)),
-  matching: find.byType(TextField),
-);
+Finder field(String key) =>
+    find.descendant(of: find.byKey(Key(key)), matching: find.byType(TextField));
 
 void main() {
   group('routes', () {
@@ -50,12 +48,15 @@ void main() {
       }
     });
 
-    test('create_exams alone reaches every page (the longest entry owns it)', () {
-      final state = readyAs('assistant', ['create_exams']);
-      for (final p in pages) {
-        expect(authRedirect(state, p), isNull, reason: p);
-      }
-    });
+    test(
+      'create_exams alone reaches every page (the longest entry owns it)',
+      () {
+        final state = readyAs('assistant', ['create_exams']);
+        for (final p in pages) {
+          expect(authRedirect(state, p), isNull, reason: p);
+        }
+      },
+    );
 
     test('view_exams alone is sent back to /more, nested pages too', () {
       final state = readyAs('assistant', ['view_exams']);
@@ -90,9 +91,7 @@ void main() {
     ) async {
       tallScreen(tester);
       final bank = FakeQuestionBankAccess(
-        lessons: [
-          lessonEntry(fakeLessonA, name: 'الباب الأول', pending: true),
-        ],
+        lessons: [lessonEntry(fakeLessonA, name: 'الباب الأول', pending: true)],
       );
       await tester.pumpWidget(app(LessonsPage(bank: bank)));
       await tester.pumpAndSettle();
@@ -124,11 +123,7 @@ void main() {
       tallScreen(tester);
       final bank = FakeQuestionBankAccess(
         questions: [
-          questionEntry(
-            fakeQuestionId,
-            text: 'ما ناتج الجمع؟',
-            pending: true,
-          ),
+          questionEntry(fakeQuestionId, text: 'ما ناتج الجمع؟', pending: true),
           questionEntry(
             '00000000-0000-4000-8000-0000000000b2',
             type: 'numeric',
@@ -345,6 +340,8 @@ void main() {
       await tester.tap(find.byKey(const Key('addQuestion')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('save')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('formMore')));
+      await tester.pumpAndSettle();
       expect(
         tester.widget<TextField>(field('subject')).controller!.text,
         'math',

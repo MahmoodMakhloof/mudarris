@@ -9,6 +9,7 @@ import '../../app/permission_gate.dart';
 import '../../data/repos/staff_repository.dart';
 import '../auth/auth_cubit.dart';
 import '../money/receipt_share.dart' show LinkLauncher;
+import '../settings/settings_widgets.dart';
 import '../subscription/upgrade_sheet.dart';
 import 'initial_password_sheet.dart';
 import 'staff_errors.dart';
@@ -59,6 +60,7 @@ class _FormBodyState extends State<_FormBody> {
   String _role = 'assistant';
   Set<String> _selected = {};
   bool _showErrors = false;
+  bool _more = false;
   bool _busy = false;
   bool _done = false;
   bool _loading = false;
@@ -112,7 +114,7 @@ class _FormBodyState extends State<_FormBody> {
       setState(() {
         _loading = false;
         if (m == null) {
-          _loadError = 'لم نجد هذا الموظف.';
+          _loadError = 'المساعد ده مش موجود.';
         } else if (m.role == 'owner' ||
             m.id == me ||
             !kStaffRoles.contains(m.role)) {
@@ -270,6 +272,70 @@ class _FormBodyState extends State<_FormBody> {
     if (nav.canPop()) nav.pop();
   }
 
+  Widget _permissions(MdColors c) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Row(
+        spacing: MdSpace.s2,
+        children: [
+          Expanded(
+            child: MdButton(
+              key: const Key('allPerms'),
+              label: 'الكل',
+              kind: MdButtonKind.ghost,
+              dense: true,
+              expand: true,
+              onPressed: () => setState(
+                () => _selected = {
+                  ..._selected,
+                  ...kAllPermissions.where(_offered),
+                },
+              ),
+            ),
+          ),
+          Expanded(
+            child: MdButton(
+              key: const Key('nonePerms'),
+              label: 'لا شيء',
+              kind: MdButtonKind.ghost,
+              dense: true,
+              expand: true,
+              onPressed: () => setState(
+                () => _selected = _selected.where((p) => !_offered(p)).toSet(),
+              ),
+            ),
+          ),
+        ],
+      ),
+      for (final g in kPermissionGroups)
+        if (g.permissions.any(_offered)) ...[
+          Padding(
+            padding: const EdgeInsetsDirectional.only(top: MdSpace.s3),
+            child: Text(
+              g.title,
+              style: MdType.bodyS.copyWith(color: c.textMuted),
+            ),
+          ),
+          for (final p in g.permissions.where(_offered))
+            CheckboxListTile(
+              key: Key('perm:$p'),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              dense: true,
+              title: Text(kPermissionLabelsAr[p]!, style: MdType.body),
+              value: _selected.contains(p),
+              onChanged: (v) => setState(() {
+                if (v ?? false) {
+                  _selected = {..._selected, p};
+                } else {
+                  _selected = {..._selected}..remove(p);
+                }
+              }),
+            ),
+        ],
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
@@ -302,8 +368,16 @@ class _FormBodyState extends State<_FormBody> {
           MdListRow(title: _member!.displayName, subtitle: _member!.email)
         else ...[
           MdTextField(
+            key: const Key('name'),
+            label: 'اسمه',
+            controller: _name,
+            error: _nameError,
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: MdSpace.s3),
+          MdTextField(
             key: const Key('email'),
-            label: 'البريد الإلكتروني',
+            label: 'البريد الإلكتروني (هيدخل بيه)',
             controller: _email,
             keyboardType: TextInputType.emailAddress,
             textDirection: TextDirection.ltr,
@@ -312,94 +386,49 @@ class _FormBodyState extends State<_FormBody> {
           ),
           const SizedBox(height: MdSpace.s3),
           MdTextField(
-            key: const Key('name'),
-            label: 'الاسم',
-            controller: _name,
-            error: _nameError,
-            onChanged: (_) => setState(() {}),
-          ),
-          const SizedBox(height: MdSpace.s3),
-          MdTextField(
             key: const Key('phone'),
-            label: 'رقم الهاتف (اختياري)',
-            hint: 'لمشاركة كلمة المرور على واتساب. لا يُحفظ.',
+            label: 'موبايله (اختياري)',
             controller: _phone,
             keyboardType: TextInputType.phone,
             textDirection: TextDirection.ltr,
             error: _phoneError,
             onChanged: (_) => setState(() {}),
           ),
+          const SizedBox(height: 6),
+          Text(
+            'عشان تبعتله كلمة المرور على واتساب. الرقم مش بيتحفظ.',
+            style: MdType.bodyS.copyWith(color: c.textMuted),
+          ),
         ],
         const SizedBox(height: MdSpace.s4),
-        Text('الدور', style: MdType.bodyStrong.copyWith(color: c.text)),
+        const SectionTitle('هيعمل إيه؟'),
         const SizedBox(height: MdSpace.s2),
-        Wrap(
-          spacing: MdSpace.s2,
+        MdListGroup(
           children: [
-            for (final r in kStaffRoles)
-              ChoiceChip(
+            for (final r in const ['assistant', 'cashier', 'supervisor'])
+              MdListRow(
                 key: Key('role:$r'),
-                label: Text(roleLabelAr(r)),
-                selected: _role == r,
-                onSelected: _busy ? null : (_) => _pickRole(r),
+                title: roleLabelAr(r),
+                subtitle: roleNoteAr(r),
+                trailing: Icon(
+                  r == _role
+                      ? Icons.radio_button_checked_rounded
+                      : Icons.radio_button_off_rounded,
+                  color: r == _role ? c.primary : c.textMuted,
+                ),
+                onTap: _busy ? null : () => _pickRole(r),
               ),
           ],
         ),
-        const SizedBox(height: MdSpace.s4),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'الصلاحيات',
-                style: MdType.bodyStrong.copyWith(color: c.text),
-              ),
-            ),
-            MdButton(
-              key: const Key('allPerms'),
-              label: 'الكل',
-              kind: MdButtonKind.ghost,
-              onPressed: () => setState(
-                () => _selected = {
-                  ..._selected,
-                  ...kAllPermissions.where(_offered),
-                },
-              ),
-            ),
-            MdButton(
-              key: const Key('nonePerms'),
-              label: 'لا شيء',
-              kind: MdButtonKind.ghost,
-              onPressed: () => setState(
-                () => _selected = _selected.where((p) => !_offered(p)).toSet(),
-              ),
-            ),
-          ],
+        const SizedBox(height: MdSpace.s3),
+        FormMore(
+          open: _more,
+          onToggle: () => setState(() => _more = !_more),
+          label: 'الصلاحيات بالتفصيل',
+          note:
+              '${_selected.where(_offered).length} من ${kAllPermissions.where(_offered).length}',
+          children: [_permissions(c)],
         ),
-        for (final g in kPermissionGroups)
-          if (g.permissions.any(_offered)) ...[
-            Padding(
-              padding: const EdgeInsetsDirectional.only(top: MdSpace.s3),
-              child: Text(
-                g.title,
-                style: MdType.bodyS.copyWith(color: c.textMuted),
-              ),
-            ),
-            for (final p in g.permissions.where(_offered))
-              CheckboxListTile(
-                key: Key('perm:$p'),
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                title: Text(kPermissionLabelsAr[p]!),
-                value: _selected.contains(p),
-                onChanged: (v) => setState(() {
-                  if (v ?? false) {
-                    _selected = {..._selected, p};
-                  } else {
-                    _selected = {..._selected}..remove(p);
-                  }
-                }),
-              ),
-          ],
         if (_error != null) ...[
           const SizedBox(height: MdSpace.s3),
           Text(_error!, style: MdType.bodyS.copyWith(color: c.warn)),

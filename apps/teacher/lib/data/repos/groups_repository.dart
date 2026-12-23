@@ -105,7 +105,9 @@ class GroupEntry {
 /// What the groups screens need; widget tests fake it.
 abstract interface class GroupsAccess {
   Stream<List<GroupEntry>> watchAll();
-  Future<void> create(GroupDraft draft);
+
+  /// Enqueues `group.create`; returns the new id.
+  Future<String> create(GroupDraft draft);
   Future<void> patch(String id, Map<String, dynamic> fields);
   Future<void> delete(String id);
 }
@@ -169,9 +171,10 @@ class GroupsRepository implements GroupsAccess {
   }
 
   @override
-  Future<void> create(GroupDraft d) async {
+  Future<String> create(GroupDraft d) async {
+    final id = newId();
     final payload = <String, dynamic>{
-      'id': newId(),
+      'id': id,
       'name': _name(d.name),
       'subject': _subject(d.subject),
       'stage': _stage(d.stage),
@@ -189,6 +192,7 @@ class GroupsRepository implements GroupsAccess {
     };
     await _outbox.enqueue('group.create', payload);
     _ticks.add(null);
+    return id;
   }
 
   /// Enqueues `group.patch`. [fields] takes the contract keys; [Money] values and

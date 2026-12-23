@@ -71,7 +71,8 @@ void main() {
       expect(find.byKey(Key('tile:$k')), findsOneWidget, reason: k);
     }
     expect(find.byKey(const Key('group:$_g1')), findsOneWidget);
-    expect(find.textContaining('5:00 م'), findsOneWidget);
+    expect(find.text('5:00'), findsOneWidget);
+    expect(find.text('العصر'), findsOneWidget);
   });
 
   testWidgets('each tile opens its feature screen', (tester) async {
@@ -105,7 +106,6 @@ void main() {
     expect(find.byKey(const Key('tile:attendance')), findsNothing);
     // Still allowed: unpaid tile and the groups list.
     expect(find.byKey(const Key('tile:unpaid')), findsOneWidget);
-    expect(find.byKey(const Key('hero:groups')), findsOneWidget);
     expect(find.byKey(const Key('group:$_g1')), findsOneWidget);
     // Without view_attendance a group opens the groups tab.
     await tester.tap(find.byKey(const Key('group:$_g1')));
@@ -117,7 +117,7 @@ void main() {
   ) async {
     await pump(tester, 'assistant', const []);
     expect(find.byKey(const Key('hero:collected')), findsNothing);
-    expect(find.byKey(const Key('hero:groups')), findsNothing);
+    expect(find.byKey(const Key('noClassLeft')), findsNothing);
     expect(find.byKey(const Key('group:$_g1')), findsNothing);
     expect(find.byType(MdListRow), findsNothing);
     expect(find.byType(MdStatCard), findsNothing);
@@ -176,7 +176,7 @@ void main() {
     auth.set(readyAs('assistant', const ['view_groups']));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('hero:collected')), findsNothing);
-    expect(find.byKey(const Key('hero:groups')), findsOneWidget);
+    expect(find.byKey(const Key('group:$_g1')), findsOneWidget);
   });
 
   testWidgets('unpaid is not called overdue unless it truly is', (
@@ -191,12 +191,16 @@ void main() {
     expect(find.textContaining('1 متأخرة'), findsOneWidget);
   });
 
-  testWidgets('groups count uses the Arabic plural', (tester) async {
+  testWidgets('a day without classes says so', (tester) async {
     await pump(tester, 'owner', const []);
-    expect(find.text('مجموعة واحدة'), findsOneWidget);
+    expect(find.byKey(const Key('noClassLeft')), findsNothing);
+    groups.entries = [];
+    groups.notify();
+    await tester.pumpAndSettle();
+    expect(find.text('مفيش حصص النهارده'), findsOneWidget);
   });
 
-  testWidgets('the next class is the solid card, with when it starts', (
+  testWidgets('the next class is a band in its colour, with its hour', (
     tester,
   ) async {
     await pump(tester, 'owner', const []);
@@ -204,7 +208,7 @@ void main() {
     expect(find.text('تسجيل الحضور'), findsOneWidget);
     final hue = groupAccent(groups.entries.first.group.color, _g1).color;
     expect(
-      find.byWidgetPredicate((w) => w is MdCard && w.fill == hue),
+      find.byWidgetPredicate((w) => w is MdBand && w.color == hue),
       findsOneWidget,
     );
   });
@@ -234,10 +238,7 @@ void main() {
     expect(opened.last, '/more/attendance/scan');
     await pump(tester, 'assistant', const ['view_exams']);
     expect(find.byKey(const Key('quick:/more/exams')), findsOneWidget);
-    expect(
-      find.byKey(const Key('quick:/more/attendance/scan')),
-      findsNothing,
-    );
+    expect(find.byKey(const Key('quick:/more/attendance/scan')), findsNothing);
   });
 
   test('startsInLabel uses the Arabic plural', () {

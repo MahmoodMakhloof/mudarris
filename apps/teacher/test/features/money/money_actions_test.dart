@@ -115,7 +115,7 @@ void main() {
     ) async {
       await open(tester);
       expect(find.textContaining('150 ج.م'), findsOneWidget);
-      expect(find.text('عدد المدفوعات المعروضة: 2'), findsOneWidget);
+      expect(find.text('عدد الدفعات: 2'), findsOneWidget);
       await tester.enterText(find.byKey(const Key('reopenReason')), 'خطأ');
       await tester.tap(find.byKey(const Key('reopenConfirm')));
       await tester.pumpAndSettle();
@@ -271,7 +271,7 @@ void main() {
         await pump(tester);
         await openMenu(tester, 'cancel');
         expect(find.byKey(const Key('confirmYes')), findsOneWidget);
-        expect(find.textContaining('مدفوعات 100 ج.م'), findsOneWidget);
+        expect(find.textContaining('مدفوع منها 100 ج.م'), findsOneWidget);
         await tester.tap(find.byKey(const Key('confirmNo')));
         await tester.pumpAndSettle();
         expect(money.invoiceCalls, isEmpty);
@@ -337,6 +337,50 @@ void main() {
       await tester.pumpAndSettle();
       expect(money.invoiceCalls.single, 'adjust:$_s1:2026-12:-25.50:خصم');
       expect(find.byKey(const Key('adjustConfirm')), findsNothing);
+    });
+
+    testWidgets(
+      'a discount: no minus sign, a usual reason in one tap, and what '
+      'the invoice becomes',
+      (tester) async {
+        await pump(tester);
+        await openMenu(tester, 'adjust');
+        expect(find.byKey(const Key('adjustAfter')), findsNothing);
+        await tester.enterText(find.byKey(const Key('adjustDelta')), '50');
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<Text>(find.byKey(const Key('adjustAfter'))).data,
+          'الفاتورة هتبقى 250 ج.م بدل 300 ج.م',
+        );
+        await tester.tap(find.byKey(const Key('adjustWhy:خصم خاص')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('adjustConfirm')));
+        await tester.pumpAndSettle();
+        expect(money.invoiceCalls.single, 'adjust:$_s1:2026-12:-50.00:خصم خاص');
+      },
+    );
+
+    testWidgets('an extra charge has its own reasons; a discount larger than '
+        'the invoice says so', (tester) async {
+      await pump(tester);
+      await openMenu(tester, 'adjust');
+      await tester.enterText(find.byKey(const Key('adjustDelta')), '400');
+      await tester.tap(find.byKey(const Key('adjustWhy:خصم خاص')));
+      await tester.pumpAndSettle();
+      expect(find.text('الخصم أكبر من الفاتورة (300 ج.م)'), findsOneWidget);
+      // The reason of a discount does not stay on an extra charge.
+      await tester.tap(find.byKey(const Key('adjustMore')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('adjustWhy:خصم خاص')), findsNothing);
+      expect(find.text('الفاتورة هتبقى 700 ج.م بدل 300 ج.م'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('adjustConfirm')));
+      await tester.pumpAndSettle();
+      expect(find.text('اكتب سبب التعديل'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('adjustWhy:كتاب')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('adjustConfirm')));
+      await tester.pumpAndSettle();
+      expect(money.invoiceCalls.single, 'adjust:$_s1:2026-12:400.00:كتاب');
     });
 
     testWidgets(
@@ -489,6 +533,7 @@ void main() {
       router.go('/more/unpaid');
       await tester.pumpAndSettle();
       await openMenu(tester, 'adjust');
+      await tester.tap(find.byKey(const Key('adjustMore')));
       await tester.enterText(find.byKey(const Key('adjustDelta')), '10');
       await tester.enterText(find.byKey(const Key('adjustReason')), 'كتاب');
       await tester.tap(find.byKey(const Key('adjustConfirm')));

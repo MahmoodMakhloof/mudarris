@@ -3,6 +3,8 @@ import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_kit/mudarris_kit.dart';
 
+import '../../core/count_label.dart';
+import '../../core/pick_sheets.dart';
 import 'profile_validation.dart';
 import 'settings_widgets.dart';
 
@@ -109,78 +111,144 @@ class BillingForm extends ChangeNotifier {
   }
 }
 
-/// The billing fields of [form].
+/// By the month or by the class.
+class BillingModeCells extends StatelessWidget {
+  const BillingModeCells({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final BillingMode value;
+  final ValueChanged<BillingMode> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: MdSpace.s2,
+    children: [
+      for (final (mode, label) in const [
+        (BillingMode.monthly, 'بالشهر'),
+        (BillingMode.perSession, 'بالحصة'),
+      ])
+        Expanded(
+          child: PickCell(
+            key: Key('billing:${mode.wire}'),
+            label: label,
+            section: MdSection.money,
+            selected: value == mode,
+            onTap: () => onChanged(mode),
+          ),
+        ),
+    ],
+  );
+}
+
+/// The billing fields of [form]. Under each number stands what it does, with the number in it.
 class BillingFields extends StatelessWidget {
-  const BillingFields({super.key, required this.form});
+  const BillingFields({super.key, required this.form, this.withMode = true});
 
   final BillingForm form;
 
+  /// False where the host asks for the mode itself.
+  final bool withMode;
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: form,
+    listenable: Listenable.merge([
+      form,
+      form.billDay,
+      form.halfMonthThreshold,
+      form.graceDays,
+      form.siblingDiscountPercent,
+    ]),
     builder: (context, _) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: MdSpace.s4,
       children: [
-        const SectionTitle('طريقة المحاسبة'),
-        const SizedBox(height: MdSpace.s2),
-        Wrap(
-          spacing: MdSpace.s2,
-          children: [
-            ChoiceChip(
-              label: const Text('شهري'),
-              selected: form.mode == BillingMode.monthly,
-              onSelected: (_) => form.setMode(BillingMode.monthly),
-            ),
-            ChoiceChip(
-              label: const Text('بالحصة'),
-              selected: form.mode == BillingMode.perSession,
-              onSelected: (_) => form.setMode(BillingMode.perSession),
-            ),
-          ],
+        if (withMode)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: MdSpace.s2,
+            children: [
+              const SectionTitle('بتحاسب إزاي؟'),
+              BillingModeCells(value: form.mode, onChanged: form.setMode),
+            ],
+          ),
+        _Rule(
+          fieldKey: const Key('billDay'),
+          label: 'يوم الفاتورة',
+          controller: form.billDay,
+          error: form.billDayError,
+          note: (v) => 'فاتورة الشهر بتنزل لوحدها يوم $v.',
         ),
-        const SizedBox(height: MdSpace.s4),
-        _field(
-          const Key('billDay'),
-          'يوم إصدار الفاتورة',
-          form.billDay,
-          form.billDayError,
+        _Rule(
+          fieldKey: const Key('halfMonthThreshold'),
+          label: 'نص شهر من يوم كام؟',
+          controller: form.halfMonthThreshold,
+          error: form.halfError,
+          note: (v) => 'الطالب اللي ينضم يوم $v أو بعده بيدفع نص الشهر.',
         ),
-        const SizedBox(height: MdSpace.s3),
-        _field(
-          const Key('halfMonthThreshold'),
-          'من أي يوم يُحاسب نصف شهر',
-          form.halfMonthThreshold,
-          form.halfError,
+        _Rule(
+          fieldKey: const Key('graceDays'),
+          label: 'أيام السماح',
+          controller: form.graceDays,
+          error: form.graceError,
+          note: (v) => v == '0'
+              ? 'الفاتورة بتبقى متأخرة أول ما الشهر يخلص.'
+              : 'الفاتورة بتبقى متأخرة بعد آخر الشهر بـ${daysAr(v)}.',
         ),
-        const SizedBox(height: MdSpace.s3),
-        _field(
-          const Key('graceDays'),
-          'أيام السماح',
-          form.graceDays,
-          form.graceError,
-        ),
-        const SizedBox(height: MdSpace.s3),
-        _field(
-          const Key('siblingDiscountPercent'),
-          'خصم الإخوة (%)',
-          form.siblingDiscountPercent,
-          form.percentError,
+        _Rule(
+          fieldKey: const Key('siblingDiscountPercent'),
+          label: 'خصم الإخوة (%)',
+          controller: form.siblingDiscountPercent,
+          error: form.percentError,
+          note: (v) => 'لما تختار «خصم إخوة» لطالب، بيدفع أقل بـ$v%.',
         ),
       ],
     ),
   );
+}
 
-  Widget _field(
-    Key key,
-    String label,
-    NormalizingController c,
-    String? error,
-  ) => MdTextField(
-    key: key,
-    label: label,
-    controller: c,
-    error: error,
-    keyboardType: c.keyboardType,
-    textDirection: TextDirection.ltr,
-  );
+class _Rule extends StatelessWidget {
+  const _Rule({
+    required this.fieldKey,
+    required this.label,
+    required this.controller,
+    required this.error,
+    required this.note,
+  });
+
+  final Key fieldKey;
+  final String label;
+  final TextEditingController controller;
+  final String? error;
+  final String Function(String value) note;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = normalizeDigits(controller.text.trim());
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        MdTextField(
+          key: fieldKey,
+          label: label,
+          controller: controller,
+          error: error,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          textDirection: TextDirection.ltr,
+        ),
+        if (error == null && value.isNotEmpty)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(top: 6),
+            child: Text(
+              note(value),
+              style: MdType.bodyS.copyWith(
+                color: MdColors.of(context).textMuted,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 }

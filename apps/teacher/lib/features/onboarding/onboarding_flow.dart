@@ -13,8 +13,8 @@ import '../settings/logout_flow.dart';
 import '../settings/profile_validation.dart';
 import '../settings/settings_widgets.dart';
 
-/// First run of the owner: name and honorific, subjects and grades, billing
-/// defaults. Finishes with ONE `profile.patch` holding every field.
+/// First run of the owner, a question a page: name and honorific, subjects and grades, how students pay (the rest of the
+/// billing defaults are folded). Finishes with ONE `profile.patch` holding every field.
 class OnboardingFlow extends StatefulWidget {
   const OnboardingFlow({
     super.key,
@@ -40,6 +40,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   List<String> _subjects = [];
   List<String> _grades = [];
   int _step = 0;
+  bool _moreBilling = false;
   String? _nameError;
   String? _subjectsError;
   String? _saveError;
@@ -76,7 +77,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       if (err != null) return;
     } else if (_step == 1) {
       if (_subjects.isEmpty) {
-        setState(() => _subjectsError = 'أضف مادة واحدة على الأقل');
+        setState(() => _subjectsError = 'اختار مادة واحدة على الأقل');
         return;
       }
       setState(() => _subjectsError = null);
@@ -86,7 +87,10 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
 
   Future<void> _finish() async {
     final billing = _billing.validate();
-    if (billing == null) return;
+    if (billing == null) {
+      setState(() => _moreBilling = true);
+      return;
+    }
     setState(() {
       _saving = true;
       _saveError = null;
@@ -103,29 +107,35 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       if (mounted) widget.onDone();
     } on Object {
       if (mounted) {
-        setState(() => _saveError = 'تعذّر الحفظ. راجع البيانات وحاول مرة أخرى.');
+        setState(
+          () => _saveError = 'تعذّر الحفظ. راجع البيانات وحاول مرة أخرى.',
+        );
       }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
+  static const _questions = [
+    'أهلًا بيك! نناديك إزاي؟',
+    'بتدرّس إيه، ولمين؟',
+    'بتحاسب طلابك إزاي؟',
+  ];
+
   Widget _stepBody(BuildContext context) => switch (_step) {
     0 => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        MdTextField(
-          key: const Key('displayName'),
-          label: 'الاسم',
-          controller: _name,
-          error: _nameError,
-        ),
-        const SizedBox(height: MdSpace.s4),
-        const SectionTitle('اللقب'),
-        const SizedBox(height: MdSpace.s2),
         HonorificPicker(
           value: _honorific,
           onChanged: (h) => setState(() => _honorific = h),
+        ),
+        const SizedBox(height: MdSpace.s4),
+        MdTextField(
+          key: const Key('displayName'),
+          label: 'اسمك زي ما هيظهر لأولياء الأمور',
+          controller: _name,
+          error: _nameError,
         ),
       ],
     ),
@@ -141,21 +151,44 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         }
       },
     ),
-    _ => BillingFields(form: _billing),
+    _ => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListenableBuilder(
+          listenable: _billing,
+          builder: (context, _) =>
+              BillingModeCells(value: _billing.mode, onChanged: _billing.setMode),
+        ),
+        const SizedBox(height: MdSpace.s2),
+        Text(
+          'لو عندك مجموعة بنظام تاني تقدر تحدده وانت بتعملها.',
+          style: MdType.bodyS.copyWith(color: MdColors.of(context).textMuted),
+        ),
+        const SizedBox(height: MdSpace.s3),
+        FormMore(
+          open: _moreBilling,
+          onToggle: () => setState(() => _moreBilling = !_moreBilling),
+          note: 'يوم الفاتورة، نص الشهر، خصم الإخوة',
+          children: [BillingFields(form: _billing, withMode: false)],
+        ),
+      ],
+    ),
   };
 
   @override
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
     final last = _step == 2;
+    final on = MdSection.home.on;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('إعداد حسابك'),
-        automaticallyImplyLeading: false,
+      appBar: MdAppBar(
+        title: 'إعداد حسابك',
+        section: MdSection.home,
         actions: [
           if (widget.onLogout != null)
             TextButton(
               key: const Key('onboardingLogout'),
+              style: TextButton.styleFrom(foregroundColor: on),
               onPressed: _saving ? null : widget.onLogout,
               child: const Text('تسجيل الخروج'),
             ),
@@ -163,32 +196,62 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       ),
       body: SafeArea(
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(
-                MdSpace.s4,
-                MdSpace.s4,
-                MdSpace.s4,
-                0,
-              ),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  'الخطوة ${_step + 1} من 3',
-                  style: MdType.bodyS.copyWith(color: c.textMuted),
-                ),
+            MdBand(
+              section: MdSection.home,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    _questions[_step],
+                    style: MdType.displayL.copyWith(color: on),
+                  ),
+                  const SizedBox(height: MdSpace.s3),
+                  Row(
+                    spacing: 6,
+                    children: [
+                      for (var i = 0; i < _questions.length; i++)
+                        Expanded(
+                          child: AnimatedContainer(
+                            duration: mdDuration(context, MdMotion.base),
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: i <= _step
+                                  ? on
+                                  : on.withValues(alpha: 0.28),
+                              borderRadius: BorderRadius.circular(
+                                MdRadius.pill,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: MdSpace.s2),
+                  Text(
+                    'الخطوة ${_step + 1} من ${_questions.length}',
+                    style: MdType.bodyS.copyWith(color: on),
+                  ),
+                ],
               ),
             ),
             Expanded(
               child: ListView(
+                key: ValueKey(_step),
                 padding: const EdgeInsetsDirectional.all(MdSpace.s4),
                 children: [_stepBody(context)],
               ),
             ),
             if (_saveError != null)
               Padding(
-                padding: const EdgeInsetsDirectional.symmetric(horizontal: MdSpace.s4),
-                child: Text(_saveError!, style: MdType.bodyS.copyWith(color: c.warn)),
+                padding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: MdSpace.s4,
+                ),
+                child: Text(
+                  _saveError!,
+                  style: MdType.bodyS.copyWith(color: c.warn),
+                ),
               ),
             Padding(
               padding: const EdgeInsetsDirectional.all(MdSpace.s4),
@@ -206,7 +269,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                   Expanded(
                     child: MdButton(
                       key: Key(last ? 'onboardingFinish' : 'onboardingNext'),
-                      label: last ? 'إنهاء' : 'التالي',
+                      label: last ? 'ابدأ' : 'التالي',
                       expand: true,
                       loading: _saving,
                       onPressed: _saving ? null : (last ? _finish : _next),

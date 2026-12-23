@@ -16,6 +16,7 @@ Map<String, dynamic> examJson(
   int? qps,
   int questionCount = 0,
   int essayCount = 0,
+  String? paperTotal,
   List<Map<String, dynamic>> graders = const [],
   List<String> participants = const [],
 }) => {
@@ -44,6 +45,7 @@ Map<String, dynamic> examJson(
   'essayCount': essayCount,
   'bonusCount': 0,
   'marksPool': '0.00',
+  'paperTotal': paperTotal,
   'createdAt': '2026-12-01T10:00:00.000Z',
   'updatedAt': '2026-12-01T10:00:00.000Z',
 };
@@ -55,6 +57,8 @@ ExamEntry examEntry(
   String title = 'امتحان الشهر',
   bool pending = false,
   int questionCount = 0,
+  String groupId = fakeGroupId,
+  String? paperTotal,
 }) => ExamEntry(
   ExamRow.fromJson(
     examJson(
@@ -63,6 +67,8 @@ ExamEntry examEntry(
       kind: kind,
       title: title,
       questionCount: questionCount,
+      groupId: groupId,
+      paperTotal: paperTotal,
     ),
   ),
   pending: pending,
@@ -112,6 +118,17 @@ class FakeExamsAccess implements ExamsAccess {
   Future<String> create(ExamDraft draft) async {
     if (saveError != null) throw saveError!;
     created.add(draft);
+    // As the outbox does: the new exam is there at once.
+    exams = [
+      ...exams,
+      examEntry(
+        fakeExamId2,
+        kind: draft.kind,
+        title: draft.title,
+        groupId: draft.groupId,
+        paperTotal: draft.paperTotal?.toWire(),
+      ),
+    ];
     return fakeExamId2;
   }
 

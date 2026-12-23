@@ -87,12 +87,15 @@ void main() {
       await open(tester);
       final a = adjustmentRow(_s1, n: 1).id;
       final b = adjustmentRow(_s1, n: 2).id;
+      // The button says what it does to the invoice.
+      expect(find.text('زوّد 20 ج.م'), findsOneWidget);
+      expect(find.text('نزّل 15.50 ج.م'), findsOneWidget);
       await tester.tap(find.byKey(Key('confirm:$a')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(Key('dismiss:$b')));
       await tester.pumpAndSettle();
       expect(money.decisions, ['confirm:$a', 'dismiss:$b']);
-      expect(find.text('لا توجد تعديلات مقترحة'), findsOneWidget);
+      expect(find.text('مفيش تعديلات مقترحة'), findsOneWidget);
     });
 
     testWidgets('a rejected decision shows the message and keeps the card', (
@@ -225,11 +228,6 @@ void main() {
       money = FakeMoneyAccess()..report = report();
       await open(tester);
       expect(money.reportCalls, ['2026-12']);
-      Text t(String k) => tester.widget<Text>(
-        find
-            .descendant(of: find.byKey(Key(k)), matching: find.byType(Text))
-            .last,
-      );
       expect(find.text('600 ج.م'), findsOneWidget);
       expect(find.text('350 ج.م'), findsOneWidget);
       expect(find.text('250 ج.م'), findsOneWidget);
@@ -240,8 +238,6 @@ void main() {
         tester.widget<Text>(find.byKey(const Key('cCancelled'))).data,
         '1',
       );
-      // keep t() referenced for a stat card
-      expect(t('reportExpected').data, isNotNull);
     });
 
     testWidgets('moving the month asks for that month', (tester) async {

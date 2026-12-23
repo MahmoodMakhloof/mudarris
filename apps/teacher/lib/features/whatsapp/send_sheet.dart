@@ -17,6 +17,7 @@ class SendContext {
     this.kind = TemplateKind.paymentReminder,
     this.groupName,
     this.month,
+    this.months = const [],
     this.amount,
     this.remaining,
     this.examName,
@@ -27,6 +28,9 @@ class SendContext {
   final TemplateKind kind;
   final String? groupName;
   final String? month;
+
+  /// Several months in one message, instead of [month].
+  final List<String> months;
   final Money? amount;
   final Money? remaining;
   final String? examName;
@@ -83,6 +87,7 @@ Future<void> showSendSheet(
           kind: send.kind,
           groupName: groupName,
           month: send.month,
+          months: send.months,
           amount: send.amount,
           remaining: send.remaining,
           examName: send.examName,
@@ -133,16 +138,20 @@ class _SendSheetState extends State<SendSheet> {
   String? _error;
   bool _busy = false;
 
-  late final Map<String, String> _values = templateValues(
-    student: widget.student,
-    copy: widget.copy,
-    groupName: widget.context.groupName,
-    month: widget.context.month,
-    amount: widget.context.amount,
-    remaining: widget.context.remaining,
-    examName: widget.context.examName,
-    score: widget.context.score,
-  );
+  late final Map<String, String> _values = {
+    ...templateValues(
+      student: widget.student,
+      copy: widget.copy,
+      groupName: widget.context.groupName,
+      month: widget.context.month,
+      amount: widget.context.amount,
+      remaining: widget.context.remaining,
+      examName: widget.context.examName,
+      score: widget.context.score,
+    ),
+    if (widget.context.months.isNotEmpty)
+      kVarMonth: monthsAr(widget.context.months),
+  };
   bool _loadFailed = false;
 
   WhatsAppTemplate? get _template {

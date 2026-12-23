@@ -49,6 +49,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.enterText(field('name'), 'منى');
+    await tester.tap(find.byKey(const Key('formMore')));
+    await tester.pumpAndSettle();
   }
 
   Future<void> edit(
@@ -176,20 +178,19 @@ void main() {
   });
 
   group('create form: private student', () {
-    testWidgets('fee and schedule are sent; bad time and fee are refused', (
+    testWidgets('fee and schedule are sent; a bad fee is refused', (
       tester,
     ) async {
       await create(tester);
       await tester.tap(find.byKey(const Key('isPrivate')));
       await tester.pumpAndSettle();
-      // a bad slot time
-      await tester.enterText(field('privateSlotTime'), '25:00');
-      await tester.tap(find.byKey(const Key('addPrivateSlot')));
+      await tester.tap(find.byKey(const Key('slotDay:monday')));
       await tester.pumpAndSettle();
-      expect(find.text('اكتب الوقت بصيغة 17:00'), findsOneWidget);
-      await tester.enterText(field('privateSlotTime'), '١٧:٣٠');
-      await tester.tap(find.byKey(const Key('privateDay:monday')));
-      await tester.tap(find.byKey(const Key('addPrivateSlot')));
+      await tester.tap(find.byKey(const Key('hour:5')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('minute:30')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('saveSlot')));
       await tester.pumpAndSettle();
       // a bad fee
       await tester.enterText(field('customMonthlyFee'), '12,5');
@@ -270,8 +271,10 @@ void main() {
           {'day': 'saturday', 'time': '17:00', 'durationMinutes': 60},
         ],
       });
-      expect(find.byKey(const Key('removePrivateSlot0')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('removePrivateSlot0')));
+      expect(find.text('السبت 5:00 م'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('slot:0')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('removeSlot')));
       await tester.pumpAndSettle();
       await save(tester);
       expect(students.patches.single.$2, {'privateSchedule': null});

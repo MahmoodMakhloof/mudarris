@@ -5,7 +5,7 @@ import '../../app/permission_gate.dart';
 import 'template_vars.dart';
 import 'templates_repository.dart';
 
-/// المزيد > قوالب واتساب (`/more/whatsapp`). Needs `send_whatsapp` (the section's
+/// المزيد > رسائل واتساب > نصوص الرسائل (`/more/whatsapp/templates`). Needs `send_whatsapp` (the section's
 /// permission, also enforced by the router; fails closed here too). Templates are
 /// kept on this device only.
 class TemplatesPage extends StatelessWidget {
@@ -33,7 +33,7 @@ class TemplatesPage extends StatelessWidget {
           children: [
             Text(
               'القوالب محفوظة على هذا الجهاز فقط. المتغيّرات بتتملّي لوحدها عند الإرسال.',
-              style: MdType.caption.copyWith(
+              style: MdType.bodyS.copyWith(
                 color: MdColors.of(context).textMuted,
               ),
             ),
@@ -42,27 +42,28 @@ class TemplatesPage extends StatelessWidget {
               key: const Key('addTemplate'),
               label: 'قالب جديد',
               icon: Icons.add,
-              kind: MdButtonKind.secondary,
               expand: true,
               onPressed: () => _edit(context, null),
             ),
             const SizedBox(height: MdSpace.s3),
-            for (final t in list)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
-                child: MdListRow(
-                  key: Key('tpl:${t.id}'),
-                  title: t.title,
-                  subtitle: t.body.replaceAll('\n', ' '),
-                  trailing: t.builtin
-                      ? const MdPill(
-                          label: 'أساسي',
-                          tone: MdPillTone.soft,
-                        )
-                      : null,
-                  onTap: () => _edit(context, t),
-                ),
-              ),
+            MdListGroup(
+              children: [
+                for (final t in list)
+                  MdListRow(
+                    key: Key('tpl:${t.id}'),
+                    leading: const MdIconTile(
+                      Icons.chat_outlined,
+                      section: MdSection.message,
+                    ),
+                    title: t.title,
+                    subtitle: t.body.replaceAll('\n', ' '),
+                    trailing: t.builtin
+                        ? const MdPill(label: 'أساسي', tone: MdPillTone.soft)
+                        : null,
+                    onTap: () => _edit(context, t),
+                  ),
+              ],
+            ),
           ],
         );
       },

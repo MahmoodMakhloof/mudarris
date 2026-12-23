@@ -18,6 +18,7 @@ import 'fake_results.dart';
 import 'fake_staff.dart';
 import 'fake_students.dart';
 import 'fake_sync.dart';
+import 'fake_templates.dart';
 import 'pump_app.dart';
 
 StudentEntry roster(String id, String name) => StudentEntry(
@@ -65,6 +66,7 @@ Future<ExamShell> pumpExamShell(
     ])
     ..students = students
     ..questionBank = FakeQuestionBankAccess()
+    ..templates = FakeTemplatesAccess()
     ..profile = FakeProfileAccess(profileJson());
   await tester.pumpWidget(
     TeacherApp(

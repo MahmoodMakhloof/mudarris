@@ -18,6 +18,40 @@ abstract final class EgyptDefaults {
     '3rd_secondary': 'الصف الثالث الثانوي',
   };
 
+  /// The subjects most teachers teach, to pick instead of typing; any other can be typed.
+  static const subjects = [
+    'رياضيات',
+    'فيزياء',
+    'كيمياء',
+    'أحياء',
+    'علوم',
+    'لغة عربية',
+    'لغة إنجليزية',
+    'لغة فرنسية',
+    'لغة ألمانية',
+    'دراسات اجتماعية',
+    'تاريخ',
+    'جغرافيا',
+    'فلسفة',
+    'علم نفس',
+    'جيولوجيا',
+    'إحصاء',
+    'برمجة',
+  ];
+
+  /// A grade the way teachers say it: `3rd_secondary` -> `تالتة ثانوي`.
+  static String gradeSpoken(String grade) {
+    const nth = ['أولى', 'تانية', 'تالتة', 'رابعة', 'خامسة', 'سادسة'];
+    final n = int.tryParse(RegExp(r'^\d+').stringMatch(grade) ?? '');
+    if (n == null || n < 1 || n > nth.length) return grades[grade] ?? grade;
+    final stage = grade.endsWith('_secondary')
+        ? 'ثانوي'
+        : grade.endsWith('_preparatory')
+        ? 'إعدادي'
+        : 'ابتدائي';
+    return '${nth[n - 1]} $stage';
+  }
+
   /// `3rd_secondary` -> `3ث`, for a small tile. An unknown key gives its first
   /// character.
   static String gradeShort(String grade) {

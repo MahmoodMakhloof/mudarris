@@ -106,7 +106,10 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
   Widget build(BuildContext context) {
     final lessonId = widget.lessonId;
     return Scaffold(
-      appBar: AppBar(title: Text(_lessonName ?? 'كل الأسئلة')),
+      appBar: MdAppBar(
+        title: _lessonName ?? 'كل الأسئلة',
+        section: MdSection.exam,
+      ),
       body: PermissionGate(
         perm: kCreateExams,
         child: Stack(
@@ -123,9 +126,9 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      MdTextField(
+                      MdSearchField(
                         key: const Key('search'),
-                        label: 'بحث في الأسئلة',
+                        hint: 'كلمة من السؤال',
                         controller: _search,
                         onChanged: (v) => setState(() => _query = v),
                       ),

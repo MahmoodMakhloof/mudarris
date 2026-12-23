@@ -36,6 +36,14 @@ class _StudentsListPageState extends State<StudentsListPage> {
     _stream = _open();
   });
 
+  /// A new student joins the group the list is narrowed to.
+  void _add(BuildContext context, {bool many = false}) => context.push(
+    Uri(
+      path: many ? '/students/import' : '/students/new',
+      queryParameters: _groupId == null ? null : {'group': _groupId},
+    ).toString(),
+  );
+
   @override
   Widget build(BuildContext context) {
     if (!context.can(kViewStudents)) {
@@ -60,30 +68,19 @@ class _StudentsListPageState extends State<StudentsListPage> {
         g.group.id: groupAccent(g.group.color, g.group.id).color,
     };
     final groupName = {for (final g in groups) g.group.id: g.group.name};
-    final c = MdColors.of(context);
     return Stack(
       children: [
         Column(
           children: [
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 8, 0),
+            MdBand(
+              section: MdSection.people,
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 8, 16),
               child: Row(
                 children: [
                   Expanded(
-                    child: TextField(
+                    child: MdSearchField(
                       key: const Key('search'),
-                      style: MdType.body.copyWith(color: c.text),
-                      decoration: InputDecoration(
-                        hintText: 'ابحث بالاسم أو الموبايل أو الكود',
-                        prefixIcon: Icon(
-                          Icons.search_rounded,
-                          color: c.textMuted,
-                        ),
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(
-                          vertical: 13,
-                        ),
-                      ),
+                      hint: 'الاسم أو الموبايل أو الكود',
                       onChanged: (v) => _refilter(() => _query = v),
                     ),
                   ),
@@ -91,12 +88,12 @@ class _StudentsListPageState extends State<StudentsListPage> {
                     key: const Key('printCards'),
                     tooltip: 'طباعة بطاقات الطلاب',
                     onPressed: () => context.push('/students/print-cards'),
-                    icon: Icon(Icons.print_outlined, color: c.textMuted),
+                    icon: const Icon(Icons.print_outlined, size: 25),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             MdChipBar(
               children: [
                 for (final g in groups)
@@ -152,12 +149,13 @@ class _StudentsListPageState extends State<StudentsListPage> {
                             ? 'لا يوجد طلاب مطابقون'
                             : 'لا يوجد طلاب بعد',
                         body: !filtering && canEdit
-                            ? 'أضف أول طالب لتبدأ.'
+                            ? 'ضيف طلابك كلهم مرة واحدة من Excel أو واتساب.'
                             : null,
                         action: !filtering && canEdit
                             ? MdButton(
-                                label: 'طالب جديد',
-                                onPressed: () => context.push('/students/new'),
+                                key: const Key('importStudents'),
+                                label: 'إضافة قائمة طلاب',
+                                onPressed: () => _add(context, many: true),
                               )
                             : null,
                       ),
@@ -201,6 +199,7 @@ class _StudentsListPageState extends State<StudentsListPage> {
                           subtitle:
                               groupName[s.groupId] ?? s.phone ?? s.parentPhone,
                           leading: MdAvatar(
+                            size: 44,
                             name: s.name,
                             color: hue[s.groupId] ?? MdAccent.slate.color,
                           ),
@@ -223,7 +222,7 @@ class _StudentsListPageState extends State<StudentsListPage> {
             bottom: MdSpace.s4,
             child: FloatingActionButton.extended(
               key: const Key('addStudent'),
-              onPressed: () => context.push('/students/new'),
+              onPressed: () => _add(context),
               icon: const Icon(Icons.add),
               label: const Text('طالب جديد'),
             ),

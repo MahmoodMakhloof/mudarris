@@ -6,6 +6,7 @@ import '../../../app/permission_gate.dart';
 import '../../../core/day_label.dart';
 import '../../../data/repos/attendance_repository.dart';
 import '../../attendance/attendance_labels.dart';
+import '../../sessions/state_counts.dart';
 import '../student_tabs.dart';
 
 /// The student's attendance history and a quick mark for today. Needs
@@ -77,29 +78,19 @@ class _AttendanceTabState extends State<AttendanceTab> {
         return ListView(
           padding: const EdgeInsetsDirectional.all(MdSpace.s4),
           children: [
-            Row(
-              children: [
-                for (final s in kMarkStatuses)
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsetsDirectional.only(
-                        end: MdSpace.s2,
-                      ),
-                      child: MdStatCard(
-                        key: Key('count:${s.wire}'),
-                        caption: statusLabelAr(s),
-                        value: '${count(s)}',
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+            StateCounts([
+              for (final s in kMarkStatuses)
+                (
+                  key: Key('count:${s.wire}'),
+                  label: statusLabelAr(s),
+                  n: count(s),
+                  ink: statusInk(c, s),
+                  fill: statusFill(c, s).$1,
+                ),
+            ]),
             if (canMark && widget.ctx.student.groupId != null) ...[
               const SizedBox(height: MdSpace.s4),
-              Text(
-                'تسجيل اليوم',
-                style: MdType.caption.copyWith(color: c.textMuted),
-              ),
+              Text('تسجيل اليوم', style: MdType.titleM.copyWith(color: c.text)),
               const SizedBox(height: MdSpace.s2),
               Row(
                 children: [
@@ -113,6 +104,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
                           key: Key('today:${s.wire}'),
                           label: statusLabelAr(s),
                           kind: MdButtonKind.ghost,
+                          dense: true,
                           onPressed: _busy ? null : () => _markToday(a, s),
                         ),
                       ),

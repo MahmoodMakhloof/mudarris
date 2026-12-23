@@ -98,6 +98,44 @@ void main() {
       expect(find.text('أنشئ مجموعة'), findsOneWidget);
     });
 
+    testWidgets('each line, and the button for the next, opens its page', (
+      tester,
+    ) async {
+      final opened = <String>[];
+      tallScreen(tester);
+      await tester.pumpWidget(
+        wrapApp(
+          FakeAuthCubit(readyAs('owner')),
+          OnboardingChecklistCard(
+            onboarding: onboardingOf(2),
+            onOpen: opened.add,
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('nextMilestone')));
+      await tester.tap(find.byKey(const Key('milestone:family_code_shared')));
+      expect(opened, ['attendance_taken', 'family_code_shared']);
+      expect(
+        [
+          for (final k in [
+            'group_created',
+            'students_added',
+            'attendance_taken',
+            'invoices_issued',
+            'family_code_shared',
+          ])
+            milestoneRoute(k),
+        ],
+        [
+          '/groups/new',
+          '/students/import',
+          '/more/attendance',
+          '/more/unpaid',
+          '/more/whatsapp/send?to=codes',
+        ],
+      );
+    });
+
     testWidgets('hidden when all five are reached', (tester) async {
       await pump(tester, onboardingOf(5));
       expect(find.byKey(const Key('onboardingChecklist')), findsNothing);

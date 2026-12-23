@@ -77,13 +77,14 @@ class _CreditSheetState extends State<CreditSheet> {
 
   String _initial() {
     final s = widget.suggested;
-    if (s != null && s.piastres > 0) return s.toWire();
+    if (s != null && s.piastres > 0) return plainAmount(s);
     final r = widget.remaining;
     if (widget.mode == CreditMode.apply && r != null && r.piastres > 0) {
-      return (r.piastres < widget.balance.piastres ? r : widget.balance)
-          .toWire();
+      return plainAmount(
+        r.piastres < widget.balance.piastres ? r : widget.balance,
+      );
     }
-    return widget.balance.piastres > 0 ? widget.balance.toWire() : '';
+    return widget.balance.piastres > 0 ? plainAmount(widget.balance) : '';
   }
 
   @override
@@ -148,7 +149,7 @@ class _CreditSheetState extends State<CreditSheet> {
     final c = MdColors.of(context);
     final apply = widget.mode == CreditMode.apply;
     return MoneyDialogShell(
-      title: apply ? 'استخدام الرصيد' : 'رد الرصيد',
+      title: apply ? 'ادفع من رصيد الطالب' : 'رجّع الفلوس للطالب',
       content: [
         Text(
           widget.studentName,
@@ -201,7 +202,7 @@ class _CreditSheetState extends State<CreditSheet> {
         ),
         MdButton(
           key: const Key('creditConfirm'),
-          label: apply ? 'استخدام' : 'رد',
+          label: apply ? 'ادفع من الرصيد' : 'رجّعتها كاش',
           onPressed: _busy ? null : _submit,
         ),
       ],

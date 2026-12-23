@@ -18,8 +18,11 @@ Widget app(
   List<String> perms = const [],
 }) => wrapApp(FakeAuthCubit(readyAs(role, perms)), page);
 
-Finder field(String key) =>
-    find.descendant(of: find.byKey(Key(key)), matching: find.byType(TextField));
+Finder field(String key) => find.descendant(
+  of: find.byKey(Key(key)),
+  matching: find.byType(TextField),
+  matchRoot: true,
+);
 
 Future<void> type(WidgetTester tester, String key, String text) async {
   await tester.ensureVisible(field(key));
@@ -41,10 +44,10 @@ Future<void> fillBasics(
   WidgetTester tester,
   FakeQuestionBankAccess bank,
 ) async {
-  await tester.tap(find.text('ثانوي'));
-  await tester.pump();
   await type(tester, 'text', 'ما ناتج 2+2؟');
 }
+
+Future<void> openMore(WidgetTester tester) => tapKey(tester, 'formMore');
 
 void main() {
   late FakeQuestionBankAccess bank;
@@ -61,6 +64,7 @@ void main() {
     String? questionId,
     String? lessonId,
     BankImagePicker? picker,
+    FakeProfileAccess? teacher,
     String role = 'owner',
     List<String> perms = const [],
   }) async {
@@ -69,7 +73,7 @@ void main() {
       app(
         QuestionFormPage(
           bank: bank,
-          profile: profile,
+          profile: teacher ?? profile,
           questionId: questionId,
           lessonId: lessonId,
           picker: picker,
@@ -107,18 +111,23 @@ void main() {
     testWidgets('missing answer key, blank option and no stage are refused', (
       tester,
     ) async {
-      await pumpForm(tester);
+      // A teacher of many stages has to say which; it is asked up front.
+      await pumpForm(
+        tester,
+        teacher: FakeProfileAccess(
+          profileJson(grades: const ['3rd_secondary', '1st_preparatory']),
+        ),
+      );
       await save(tester);
       expect(find.text('اختر المرحلة'), findsOneWidget);
       expect(find.text('اكتب نص السؤال أو أضف صورة'), findsOneWidget);
       expect(bank.createdQuestions, isEmpty);
 
+      await tester.tap(find.text('ثانوي'));
+      await tester.pump();
       await fillBasics(tester, bank);
       await save(tester);
-      expect(
-        find.text('اكتب نص كل اختيار أو فعّل «الاختيارات داخل الصورة»'),
-        findsOneWidget,
-      );
+      expect(find.text('اكتب كل الاختيارات، أو احذف الزيادة'), findsOneWidget);
       for (var i = 0; i < 4; i++) {
         await type(tester, 'option$i', 'x$i');
       }
@@ -128,8 +137,16 @@ void main() {
     });
 
     testWidgets('options in an image: blank options are fine', (tester) async {
-      await pumpForm(tester);
+      await pumpForm(
+        tester,
+        picker: () async =>
+            PickedBankImage(Uint8List.fromList([1, 2, 3]), 'image/png'),
+      );
       await fillBasics(tester, bank);
+      // Offered once there is an image to hold them.
+      expect(find.byKey(const Key('optionsInImage')), findsNothing);
+      await tapKey(tester, 'pickImage');
+      await tester.pumpAndSettle();
       await tapKey(tester, 'optionsInImage');
       await tapKey(tester, 'correct1');
       await save(tester);
@@ -228,6 +245,7 @@ void main() {
       await tester.tap(find.text('مقالي'));
       await tester.pump();
       await type(tester, 'marks', '٢٫٥');
+      await openMore(tester);
       await type(tester, 'tags', 'جبر، مراجعة');
       await type(tester, 'explanation', 'لأن كذا');
       await tapKey(tester, 'difficulty:hard');
@@ -237,6 +255,30 @@ void main() {
       expect(d.tags, ['جبر', 'مراجعة']);
       expect(d.explanation, 'لأن كذا');
       expect(d.difficulty, 'hard');
+    });
+
+    testWidgets('the next question keeps the lesson and starts empty', (
+      tester,
+    ) async {
+      await pumpForm(tester, lessonId: fakeLessonA);
+      for (var n = 1; n <= 2; n++) {
+        await type(tester, 'text', 'سؤال $n');
+        for (var i = 0; i < 4; i++) {
+          await type(tester, 'option$i', 'x$n$i');
+        }
+        await tapKey(tester, 'correct$n');
+        await tapKey(tester, 'saveAndNext');
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(field('text')).controller!.text, '');
+      }
+      final [a, b] = bank.createdQuestions;
+      expect(a.text, 'سؤال 1');
+      expect(a.correctOptions, [1]);
+      expect(b.text, 'سؤال 2');
+      expect(b.options, ['x20', 'x21', 'x22', 'x23']);
+      expect(b.correctOptions, [2]);
+      expect([a.lessonId, b.lessonId], [fakeLessonA, fakeLessonA]);
+      expect(b.stage, 'secondary');
     });
 
     testWidgets('marks of zero are refused', (tester) async {
@@ -257,7 +299,6 @@ void main() {
             PickedBankImage(Uint8List.fromList([1, 2, 3]), 'image/png'),
       );
       await tester.tap(find.text('مقالي'));
-      await tester.tap(find.text('ثانوي'));
       await tester.pump();
       await tapKey(tester, 'pickImage');
       await tester.pumpAndSettle();
@@ -286,8 +327,6 @@ void main() {
         findsOneWidget,
       );
       await type(tester, 'text', 'سؤال');
-      await tester.tap(find.text('ثانوي'));
-      await tester.pump();
       await save(tester);
       expect(bank.createdQuestions.single.imageId, isNull);
     });
@@ -330,6 +369,7 @@ void main() {
       await save(tester);
       expect(bank.questionPatches, isEmpty);
       await type(tester, 'text', 'نص جديد');
+      await openMore(tester);
       await tapKey(tester, 'difficulty:hard');
       await save(tester);
       expect(bank.questionPatches.single.$1, fakeQuestionId);

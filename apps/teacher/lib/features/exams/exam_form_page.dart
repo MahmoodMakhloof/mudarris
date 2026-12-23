@@ -3,28 +3,53 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
+import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/permission_gate.dart';
+import '../../core/day_label.dart';
 import '../../core/egypt_defaults.dart';
+import '../../core/pick_sheets.dart';
+import '../../core/tenant_clock.dart';
 import '../../data/repos/exams_repository.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/profile_repository.dart';
 import '../../data/repos/staff_repository.dart';
 import '../../data/repos/students_repository.dart';
 import '../auth/auth_cubit.dart';
+import '../settings/settings_widgets.dart';
 import 'exam_routes.dart';
+import 'result_labels.dart';
 import 'student_subset_dialog.dart';
 
-final _isoDate = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+final _marksFormat = RegExp(r'^\d{1,4}(\.\d{1,2})?$');
 final _uuid = RegExp(
   r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
 );
 
-/// The exam form (create and edit): kind, group, title, subject, term, date,
-/// duration and the settings of the contract table: shuffles, back button, the random
-/// counts per student, and the participant, smart, bonus and show-wrong subsets and
-/// the essay graders. Needs `create_exams` (fails closed: a user without it gets an
-/// empty page and nothing is loaded).
+/// How an exam is taken, as a teacher thinks of it.
+enum ExamMode {
+  /// Corrected by hand: the app only keeps each student's mark (a `paper` exam with a typed total and no questions).
+  marks('درجات بس', 'ورق متصحّح، وهسجّل الدرجات', Icons.edit_note_rounded),
+  online('أونلاين', 'يحلّوا من موبايلاتهم', Icons.phone_android_rounded),
+  paper(
+    'ورقي من بنك الأسئلة',
+    'أطبع النماذج وأصحّحها هنا',
+    Icons.print_outlined,
+  );
+
+  const ExamMode(this.title, this.note, this.icon);
+
+  final String title;
+  final String note;
+  final IconData icon;
+
+  String get kind => this == online ? 'online' : 'paper';
+}
+
+/// The exam form (create and edit): how it is taken, the group, title and date, and what it is marked out of or how long
+/// it takes. The rest of the contract table (subject, term, shuffles, back button, the random counts per student, the
+/// participant, smart, bonus and show-wrong subsets and the essay graders) is folded. Needs `create_exams` (fails closed:
+/// a user without it gets an empty page and nothing is loaded).
 ///
 /// Once the exam left draft/ready, the fields that decide which questions a student
 /// gets are locked (as on the server).
@@ -37,8 +62,11 @@ class ExamFormPage extends StatelessWidget {
     this.staff,
     this.profile,
     this.examId,
+    this.onCreated,
   });
 
+  /// Opens what comes after a new exam: its marks, or its questions. Without it the page just closes.
+  final void Function(String examId, ExamMode mode)? onCreated;
   final ExamsAccess exams;
   final GroupsAccess groups;
   final StudentsAccess students;
@@ -56,8 +84,9 @@ class ExamFormPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(examId == null ? 'امتحان جديد' : 'تعديل الامتحان'),
+      appBar: MdAppBar(
+        title: examId == null ? 'امتحان جديد' : 'تعديل الامتحان',
+        section: MdSection.exam,
       ),
       body: PermissionGate(
         perm: kCreateExamsPerm,
@@ -68,6 +97,7 @@ class ExamFormPage extends StatelessWidget {
           staff: staff,
           profile: profile,
           examId: examId,
+          onCreated: onCreated,
         ),
       ),
     );
@@ -82,8 +112,10 @@ class _ExamForm extends StatefulWidget {
     required this.staff,
     required this.profile,
     required this.examId,
+    required this.onCreated,
   });
 
+  final void Function(String examId, ExamMode mode)? onCreated;
   final ExamsAccess exams;
   final GroupsAccess groups;
   final StudentsAccess students;
@@ -98,7 +130,7 @@ class _ExamForm extends StatefulWidget {
 class _ExamFormState extends State<_ExamForm> {
   final _title = TextEditingController();
   final _subject = TextEditingController();
-  final _date = TextEditingController();
+  final _total = TextEditingController(text: '20');
   final _duration = TextEditingController(text: '45');
   final _qps = TextEditingController();
   final _essays = TextEditingController();
@@ -108,7 +140,10 @@ class _ExamFormState extends State<_ExamForm> {
   String? _loadError;
   ExamRow? _original;
   List<GroupEntry> _groups = const [];
-  String _kind = 'online';
+  ExamMode _mode = ExamMode.marks;
+  late String _today;
+  late String _date;
+  bool _more = false;
   String? _groupId;
   String? _term;
   bool _shuffleQuestions = false;
@@ -126,6 +161,9 @@ class _ExamFormState extends State<_ExamForm> {
   bool _busy = false;
   bool _done = false;
 
+  /// The name an exam gets when none is typed.
+  String get _defaultTitle => 'امتحان ${shortDayAr(_date)}';
+
   bool get _editing => widget.examId != null;
   bool get _locked =>
       _original != null && !examEditable(_original!.status.wire);
@@ -141,7 +179,7 @@ class _ExamFormState extends State<_ExamForm> {
     for (final c in [
       _title,
       _subject,
-      _date,
+      _total,
       _duration,
       _qps,
       _essays,
@@ -153,6 +191,7 @@ class _ExamFormState extends State<_ExamForm> {
   }
 
   Future<void> _load() async {
+    _today = _date = tenantToday(EgyptDefaults.timezone);
     try {
       _groups = (await widget.groups.watchAll().first)
           .where((e) => e.group.status == GroupStatus.active)
@@ -166,6 +205,8 @@ class _ExamFormState extends State<_ExamForm> {
         _fill(entry.exam);
       } else {
         final row = await widget.profile?.watch().first;
+        if (row != null) _today = _date = tenantToday(row.timezone);
+        if (_groups.length == 1) _groupId = _groups.single.group.id;
         final subjects = row?.subjects ?? const <String>[];
         if (subjects.isNotEmpty) _subject.text = subjects.first;
       }
@@ -179,12 +220,17 @@ class _ExamFormState extends State<_ExamForm> {
 
   void _fill(ExamRow e) {
     _original = e;
-    _kind = e.kind.wire;
+    _mode = e.kind == ExamKind.online
+        ? ExamMode.online
+        : e.paperTotal != null
+        ? ExamMode.marks
+        : ExamMode.paper;
+    if (e.paperTotal != null) _total.text = markText(e.paperTotal!);
     _groupId = e.groupId;
     _title.text = e.title;
     _subject.text = e.subject;
     _term = e.term?.wire;
-    _date.text = e.examDate;
+    _date = e.examDate;
     _duration.text = '${e.durationMinutes}';
     _shuffleQuestions = e.shuffleQuestions;
     _shuffleOptions = e.shuffleOptions;
@@ -229,28 +275,26 @@ class _ExamFormState extends State<_ExamForm> {
     return v;
   }
 
-  bool _validDate(String t) {
-    if (!_isoDate.hasMatch(t)) return false;
-    final y = int.parse(t.substring(0, 4));
-    final m = int.parse(t.substring(5, 7));
-    final d = int.parse(t.substring(8, 10));
-    final p = DateTime.utc(y, m, d);
-    return p.year == y && p.month == m && p.day == d;
-  }
-
   /// Every field as the contract names it, or null (with [_errors] filled) when
   /// something is invalid.
   Map<String, dynamic>? _read() {
     _errors.clear();
-    final title = _title.text.trim();
-    if (title.isEmpty) _errors['title'] = 'اكتب عنوان الامتحان';
-    if (title.length > 200) _errors['title'] = 'العنوان أطول من 200 حرف';
+    final typed = _title.text.trim();
+    final title = typed.isEmpty ? _defaultTitle : typed;
+    if (title.length > 200) _errors['title'] = 'الاسم أطول من 200 حرف';
     final subject = _subject.text.trim();
     if (subject.isEmpty) _errors['subject'] = 'اكتب المادة';
     if (subject.length > 100) _errors['subject'] = 'المادة أطول من 100 حرف';
     if (_groupId == null) _errors['group'] = 'اختر المجموعة';
-    final date = normalizeDigits(_date.text.trim());
-    if (!_validDate(date)) _errors['date'] = 'اكتب التاريخ بصيغة 2026-12-10';
+    Marks? total;
+    if (_mode == ExamMode.marks) {
+      final t = normalizeDigits(_total.text.trim());
+      if (_marksFormat.hasMatch(t) && Marks.parse(t).hundredths > 0) {
+        total = Marks.parse(t);
+      } else {
+        _errors['total'] = 'اكتب الدرجة النهائية، زي 20';
+      }
+    }
     final dur = int.tryParse(normalizeDigits(_duration.text.trim()));
     if (dur == null || dur < 1 || dur > 600) {
       _errors['duration'] = 'المدة من 1 إلى 600 دقيقة';
@@ -259,13 +303,14 @@ class _ExamFormState extends State<_ExamForm> {
     final essays = _intField(_essays, 0, 'essays', 'العدد من 0 إلى 300');
     if (_errors.isNotEmpty) return null;
     return {
-      'kind': _kind,
+      'kind': _mode.kind,
       'groupId': _groupId,
       'title': title,
       'subject': subject,
       'term': _term,
-      'examDate': date,
+      'examDate': _date,
       'durationMinutes': dur,
+      'paperTotal': total,
       'shuffleQuestions': _shuffleQuestions,
       'shuffleOptions': _shuffleOptions,
       'allowBack': _allowBack,
@@ -296,6 +341,7 @@ class _ExamFormState extends State<_ExamForm> {
       'term' => e.term?.wire,
       'examDate' => e.examDate,
       'durationMinutes' => e.durationMinutes,
+      'paperTotal' => e.paperTotal,
       'shuffleQuestions' => e.shuffleQuestions,
       'shuffleOptions' => e.shuffleOptions,
       'allowBack' => e.allowBack,
@@ -319,13 +365,20 @@ class _ExamFormState extends State<_ExamForm> {
     };
   }
 
+  static bool _same(Object? a, Object? b) =>
+      a is Marks || b is Marks ? a == b : canonicalJson(a) == canonicalJson(b);
+
   Future<void> _save() async {
     if (_busy || _done) return;
     final f = _read();
     if (f == null) {
-      setState(() {});
+      setState(
+        () => _more =
+            _more || _errors.keys.any({'subject', 'qps', 'essays'}.contains),
+      );
       return;
     }
+    String? created;
     setState(() {
       _busy = true;
       _saveError = null;
@@ -334,17 +387,21 @@ class _ExamFormState extends State<_ExamForm> {
       if (_editing) {
         final changed = <String, dynamic>{
           for (final e in f.entries)
-            if (canonicalJson(e.value) != canonicalJson(_storedValue(e.key)))
-              e.key: e.value,
+            if (!_same(e.value, _storedValue(e.key))) e.key: e.value,
         };
         if (changed.isNotEmpty) {
           await widget.exams.patch(widget.examId!, changed);
         }
       } else {
-        await widget.exams.create(_draftOf(f));
+        created = await widget.exams.create(_draftOf(f));
       }
       _done = true;
-      if (mounted && context.canPop()) context.pop();
+      if (!mounted) return;
+      if (created != null && widget.onCreated != null) {
+        widget.onCreated!(created, _mode);
+      } else if (context.canPop()) {
+        context.pop();
+      }
     } on ExamLockedException {
       if (mounted) {
         setState(
@@ -370,6 +427,7 @@ class _ExamFormState extends State<_ExamForm> {
     term: f['term'] as String?,
     examDate: f['examDate']! as String,
     durationMinutes: f['durationMinutes']! as int,
+    paperTotal: f['paperTotal'] as Marks?,
     settings: ExamSettingsDraft(
       shuffleQuestions: f['shuffleQuestions']! as bool,
       shuffleOptions: f['shuffleOptions']! as bool,
@@ -461,44 +519,51 @@ class _ExamFormState extends State<_ExamForm> {
               ),
             ),
           if (!locked) ...[
-            _label('نوع الامتحان'),
-            Wrap(
-              spacing: MdSpace.s2,
+            MdListGroup(
               children: [
-                ChoiceChip(
-                  key: const Key('kind:online'),
-                  label: const Text('أونلاين'),
-                  selected: _kind == 'online',
-                  onSelected: (_) => setState(() => _kind = 'online'),
-                ),
-                ChoiceChip(
-                  key: const Key('kind:paper'),
-                  label: const Text('ورقي'),
-                  selected: _kind == 'paper',
-                  onSelected: (_) => setState(() => _kind = 'paper'),
-                ),
+                for (final m in ExamMode.values)
+                  MdListRow(
+                    key: Key('kind:${m.name}'),
+                    title: m.title,
+                    subtitle: m.note,
+                    leading: MdIconTile(
+                      m.icon,
+                      section: MdSection.exam,
+                      quiet: m != _mode,
+                    ),
+                    trailing: Icon(
+                      m == _mode
+                          ? Icons.radio_button_checked_rounded
+                          : Icons.radio_button_off_rounded,
+                      color: m == _mode ? c.exam : c.textMuted,
+                    ),
+                    onTap: () => setState(() => _mode = m),
+                  ),
               ],
             ),
-            const SizedBox(height: MdSpace.s3),
+            const SizedBox(height: MdSpace.s4),
           ],
           MdTextField(
             key: const Key('title'),
-            label: 'عنوان الامتحان',
+            label: 'اسم الامتحان (اختياري)',
+            hint: _defaultTitle,
             controller: _title,
             error: _errors['title'],
             maxLength: 200,
           ),
+          const SizedBox(height: MdSpace.s4),
           _label('المجموعة'),
           Wrap(
             spacing: MdSpace.s2,
-            runSpacing: MdSpace.s1,
+            runSpacing: MdSpace.s2,
             children: [
               for (final g in _groups)
-                ChoiceChip(
+                MdChip(
                   key: Key('group:${g.group.id}'),
-                  label: Text(g.group.name),
+                  label: g.group.name,
+                  color: groupAccent(g.group.color, g.group.id).color,
                   selected: _groupId == g.group.id,
-                  onSelected: (_) => setState(() {
+                  onTap: () => setState(() {
                     if (_groupId != g.group.id) {
                       // Subsets name students of the group: a new group clears them.
                       _participants = [];
@@ -512,14 +577,100 @@ class _ExamFormState extends State<_ExamForm> {
             ],
           ),
           if (_errors['group'] != null) _error(_errors['group']!),
-          const SizedBox(height: MdSpace.s3),
-          MdTextField(
-            key: const Key('subject'),
-            label: 'المادة',
-            controller: _subject,
-            error: _errors['subject'],
-            maxLength: 100,
+          const SizedBox(height: MdSpace.s4),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: MdSpace.s2,
+            children: [
+              Expanded(
+                flex: 3,
+                child: MdPickField(
+                  key: const Key('examDate'),
+                  label: 'اليوم',
+                  value: _date == _today
+                      ? 'النهارده'
+                      : nearDayLabelAr(_date, _today).split('، ').first,
+                  icon: Icons.calendar_today_outlined,
+                  onTap: _pickDate,
+                ),
+              ),
+              Expanded(
+                flex: 2,
+                child: _mode == ExamMode.marks
+                    ? MdTextField(
+                        key: const Key('paperTotal'),
+                        label: 'من كام درجة؟',
+                        controller: _total,
+                        error: _errors['total'],
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        textDirection: TextDirection.ltr,
+                      )
+                    : MdTextField(
+                        key: const Key('duration'),
+                        label: 'المدة بالدقايق',
+                        controller: _duration,
+                        error: _errors['duration'],
+                        keyboardType: TextInputType.number,
+                        textDirection: TextDirection.ltr,
+                      ),
+              ),
+            ],
           ),
+          const SizedBox(height: MdSpace.s3),
+          FormMore(
+            open: _more,
+            onToggle: () => setState(() => _more = !_more),
+            note: _mode == ExamMode.marks
+                ? 'المادة، الترم، طلاب معيّنين'
+                : 'خلط الأسئلة، عدد لكل طالب، المصححين',
+            children: _moreFields(c, locked),
+          ),
+          if (_saveError != null) ...[
+            const SizedBox(height: MdSpace.s3),
+            _error(_saveError!),
+          ],
+          const SizedBox(height: MdSpace.s4),
+          MdButton(
+            key: const Key('save'),
+            label: _editing
+                ? 'حفظ التعديلات'
+                : _mode == ExamMode.marks
+                ? 'ابدأ رصد الدرجات'
+                : 'التالي: الأسئلة',
+            expand: true,
+            onPressed: _busy ? null : _save,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pickDate() async {
+    final d = await pickDay(
+      context,
+      title: 'يوم الامتحان',
+      initial: _date,
+      today: _today,
+      section: MdSection.exam,
+    );
+    if (d != null && mounted) setState(() => _date = d);
+  }
+
+  List<Widget> _moreFields(MdColors c, bool locked) {
+    final questions = _mode != ExamMode.marks;
+    return [
+      MdTextField(
+        key: const Key('subject'),
+        label: 'المادة',
+        controller: _subject,
+        error: _errors['subject'],
+        maxLength: 100,
+      ),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
           _label('الترم (اختياري)'),
           Wrap(
             spacing: MdSpace.s2,
@@ -534,59 +685,52 @@ class _ExamFormState extends State<_ExamForm> {
                 ),
             ],
           ),
-          const SizedBox(height: MdSpace.s3),
-          MdTextField(
-            key: const Key('examDate'),
-            label: 'تاريخ الامتحان (2026-12-10)',
-            controller: _date,
-            error: _errors['date'],
-            keyboardType: TextInputType.datetime,
-            textDirection: TextDirection.ltr,
-          ),
-          MdTextField(
-            key: const Key('duration'),
-            label: 'المدة بالدقائق',
-            controller: _duration,
-            error: _errors['duration'],
-            keyboardType: TextInputType.number,
-          ),
-          const SizedBox(height: MdSpace.s2),
-          _switch(
-            'shuffleQuestions',
-            'خلط ترتيب الأسئلة',
-            _shuffleQuestions,
-            locked ? null : (v) => setState(() => _shuffleQuestions = v),
-          ),
-          _switch(
-            'shuffleOptions',
-            'خلط ترتيب الاختيارات',
-            _shuffleOptions,
-            locked ? null : (v) => setState(() => _shuffleOptions = v),
-          ),
-          _switch(
-            'allowBack',
-            'السماح بالرجوع للسؤال السابق',
-            _allowBack,
-            (v) => setState(() => _allowBack = v),
-          ),
-          const SizedBox(height: MdSpace.s2),
-          MdTextField(
-            key: const Key('questionsPerStudent'),
-            label: 'عدد الأسئلة لكل طالب (فارغ = الكل)',
-            controller: _qps,
-            error: _errors['qps'],
-            keyboardType: TextInputType.number,
-            enabled: !locked,
-          ),
-          MdTextField(
-            key: const Key('essaysPerStudent'),
-            label: 'عدد الأسئلة المقالية لكل طالب (فارغ = الكل)',
-            controller: _essays,
-            error: _errors['essays'],
-            keyboardType: TextInputType.number,
-            enabled: !locked,
-          ),
-          const SizedBox(height: MdSpace.s2),
+        ],
+      ),
+      if (questions)
+        Column(
+          children: [
+            _switch(
+              'shuffleQuestions',
+              'خلط ترتيب الأسئلة',
+              _shuffleQuestions,
+              locked ? null : (v) => setState(() => _shuffleQuestions = v),
+            ),
+            _switch(
+              'shuffleOptions',
+              'خلط ترتيب الاختيارات',
+              _shuffleOptions,
+              locked ? null : (v) => setState(() => _shuffleOptions = v),
+            ),
+            _switch(
+              'allowBack',
+              'السماح بالرجوع للسؤال السابق',
+              _allowBack,
+              (v) => setState(() => _allowBack = v),
+            ),
+          ],
+        ),
+      if (questions) ...[
+        MdTextField(
+          key: const Key('questionsPerStudent'),
+          label: 'عدد الأسئلة لكل طالب (فارغ = الكل)',
+          controller: _qps,
+          error: _errors['qps'],
+          keyboardType: TextInputType.number,
+          enabled: !locked,
+        ),
+        MdTextField(
+          key: const Key('essaysPerStudent'),
+          label: 'عدد الأسئلة المقالية لكل طالب (فارغ = الكل)',
+          controller: _essays,
+          error: _errors['essays'],
+          keyboardType: TextInputType.number,
+          enabled: !locked,
+        ),
+      ],
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           _subsetButton(
             'participants',
             'الطلاب المشاركون (فارغ = كل المجموعة)',
@@ -597,58 +741,51 @@ class _ExamFormState extends State<_ExamForm> {
               apply: (r) => _participants = r.keys.toList(),
             ),
           ),
-          _subsetButton(
-            'smartStudents',
-            'طلاب بأسئلة صعبة إضافية (ذكي)',
-            _smart.length,
-            locked
-                ? null
-                : () => _pickSubset(
-                    title: 'الطلاب الأذكياء',
-                    initial: _smart,
-                    withHardCount: true,
-                    apply: (r) => _smart = r,
-                  ),
-          ),
-          _subsetButton(
-            'bonusStudents',
-            'طلاب بأسئلة إضافية (بونص)',
-            _bonus.length,
-            locked
-                ? null
-                : () => _pickSubset(
-                    title: 'طلاب البونص',
-                    initial: {for (final id in _bonus) id: null},
-                    apply: (r) => _bonus = r.keys.toList(),
-                  ),
-          ),
-          _subsetButton(
-            'showWrong',
-            'طلاب يرون إجاباتهم الخاطئة',
-            _showWrong.length,
-            () => _pickSubset(
-              title: 'طلاب يرون الإجابات الخاطئة',
-              initial: {for (final id in _showWrong) id: null},
-              apply: (r) => _showWrong = r.keys.toList(),
+          if (questions) ...[
+            _subsetButton(
+              'smartStudents',
+              'طلاب بأسئلة صعبة إضافية (ذكي)',
+              _smart.length,
+              locked
+                  ? null
+                  : () => _pickSubset(
+                      title: 'الطلاب الأذكياء',
+                      initial: _smart,
+                      withHardCount: true,
+                      apply: (r) => _smart = r,
+                    ),
             ),
-          ),
-          const SizedBox(height: MdSpace.s4),
-          _label('مصححو الأسئلة المقالية'),
-          _graderSection(c),
-          if (_saveError != null) ...[
-            const SizedBox(height: MdSpace.s3),
-            _error(_saveError!),
+            _subsetButton(
+              'bonusStudents',
+              'طلاب بأسئلة إضافية (بونص)',
+              _bonus.length,
+              locked
+                  ? null
+                  : () => _pickSubset(
+                      title: 'طلاب البونص',
+                      initial: {for (final id in _bonus) id: null},
+                      apply: (r) => _bonus = r.keys.toList(),
+                    ),
+            ),
+            _subsetButton(
+              'showWrong',
+              'طلاب يرون إجاباتهم الخاطئة',
+              _showWrong.length,
+              () => _pickSubset(
+                title: 'طلاب يرون الإجابات الخاطئة',
+                initial: {for (final id in _showWrong) id: null},
+                apply: (r) => _showWrong = r.keys.toList(),
+              ),
+            ),
           ],
-          const SizedBox(height: MdSpace.s4),
-          MdButton(
-            key: const Key('save'),
-            label: _editing ? 'حفظ التعديلات' : 'إنشاء الامتحان',
-            expand: true,
-            onPressed: _busy ? null : _save,
-          ),
         ],
       ),
-    );
+      if (questions)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [_label('مصححو الأسئلة المقالية'), _graderSection(c)],
+        ),
+    ];
   }
 
   Widget _graderSection(MdColors c) {
@@ -723,7 +860,7 @@ class _ExamFormState extends State<_ExamForm> {
       text,
       style: MdType.bodyS.copyWith(
         color: MdColors.of(context).text,
-        fontWeight: FontWeight.w500,
+        fontWeight: FontWeight.w700,
       ),
     ),
   );
@@ -759,7 +896,7 @@ class _ExamFormState extends State<_ExamForm> {
     child: MdButton(
       key: Key(key),
       label: count == 0 ? label : '$label ($count)',
-      kind: MdButtonKind.secondary,
+      kind: MdButtonKind.ghost,
       expand: true,
       onPressed: onPressed,
     ),

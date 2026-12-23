@@ -14,8 +14,7 @@
   "authHaveAccount": "Have an account? Sign in",
   "authSignupTitle": "New account",
   "authSignupSubtitle": "This account is the teacher's. You add your assistants inside.",
-  "authDisplayName": "Your name",
-  "authTeacherName": "Teacher name shown to families",
+  "authDisplayName": "Your name, as families see it",
   "authTeacherNameHint": "Name only, no title",
   "authAcceptTerms": "I agree to the terms and the privacy policy",
   "authTermsLink": "Terms",
@@ -49,6 +48,5 @@
   "pinUsePassword": "Sign in with password",
   "authOtherUserPendingUnknown": "Another user still has unsent operations on this phone. Sign in with that account first.",
   "authStartFailed": "Could not open the saved session.",
-  "authRetry": "Retry",
-  "homeGroupsCount": "{count, plural, =0{No groups} =1{1 group} other{{count} groups}}"
+  "authRetry": "Retry"
 }

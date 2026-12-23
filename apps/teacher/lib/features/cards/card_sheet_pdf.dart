@@ -120,7 +120,7 @@ const _fontDir = 'packages/mudarris_design/fonts/';
 
 /// An A4 portrait sheet of [cards], [kCardsPerPage] to a page, as PDF bytes.
 ///
-/// Arabic text uses the bundled IBM Plex Sans Arabic, right to
+/// Arabic text uses the bundled Zain, right to
 /// left; the codes are Latin in Courier. QR codes are drawn as vectors.
 /// [compress] only exists so tests can read the Latin text out of the bytes.
 Future<Uint8List> buildCardSheet(
@@ -132,8 +132,8 @@ Future<Uint8List> buildCardSheet(
   if (cards.isEmpty) throw ArgumentError('no cards to print');
   final load = loadAsset ?? rootBundle.load;
   final fonts = _Fonts(
-    body: pw.Font.ttf(await load('${_fontDir}IBMPlexSansArabic-Regular.ttf')),
-    bold: pw.Font.ttf(await load('${_fontDir}IBMPlexSansArabic-Bold.ttf')),
+    body: pw.Font.ttf(await load('${_fontDir}Zain-Regular.ttf')),
+    bold: pw.Font.ttf(await load('${_fontDir}Zain-Bold.ttf')),
     mono: pw.Font.courier(),
   );
   final doc = pw.Document(compress: compress);

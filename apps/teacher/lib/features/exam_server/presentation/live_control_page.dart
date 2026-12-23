@@ -46,7 +46,10 @@ class LiveControlPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('الامتحان المباشر')),
+      appBar: const MdAppBar(
+        title: 'الامتحان المباشر',
+        section: MdSection.exam,
+      ),
       body: PermissionGate(
         perm: kRunExams,
         child: BlocProvider<ExamServerCubit>.value(
@@ -241,7 +244,6 @@ class _BodyState extends State<_Body> {
   @override
   Widget build(BuildContext context) {
     final state = widget.state;
-    final c = MdColors.of(context);
     if (!state.live) {
       return Center(
         child: Column(
@@ -280,238 +282,262 @@ class _BodyState extends State<_Body> {
       for (final s in state.sessions)
         if (!s.pendingApproval) s,
     ];
+    final clock = clockText(
+      state.started && !state.paused
+          ? state.remaining - Duration(seconds: _elapsed)
+          : state.remaining,
+    );
     return ListView(
-      padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+      padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s6),
       children: [
-        MdCard(
+        MdBand(
+          section: MdSection.exam,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                kHotspotHintAr,
-                key: const Key('hotspotHint'),
-                style: MdType.body.copyWith(color: c.text),
-              ),
-              if (state.port != null) ...[
-                const SizedBox(height: MdSpace.s3),
-                if (state.studentUrl != null) ...[
-                  Text(
-                    'عنوان الطالب (اكتبه في المتصفح):',
-                    style: MdType.caption.copyWith(color: c.textMuted),
-                  ),
-                  const SizedBox(height: MdSpace.s1),
-                  Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: SelectableText(
-                      state.studentUrl!,
-                      key: const Key('studentUrl'),
-                      style: MdType.titleL.copyWith(color: c.text),
-                    ),
-                  ),
-                  const SizedBox(height: MdSpace.s2),
-                  Center(
-                    child: QrImageView(
-                      key: const Key('studentQr'),
-                      data: state.studentUrl!,
-                      size: 160,
-                      padding: const EdgeInsets.all(MdSpace.s2),
-                      backgroundColor: c.surface,
-                      eyeStyle: QrEyeStyle(
-                        eyeShape: QrEyeShape.square,
-                        color: c.text,
-                      ),
-                      dataModuleStyle: QrDataModuleStyle(
-                        dataModuleShape: QrDataModuleShape.square,
-                        color: c.text,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: MdSpace.s1),
+              if (!state.started)
+                const MdPill(label: 'في انتظار البدء', tone: MdPillTone.caution)
+              else if (state.paused)
+                const MdPill(label: 'متوقف مؤقتًا', tone: MdPillTone.warn)
+              else
+                const MdPill(label: 'جارٍ', tone: MdPillTone.ok),
+              MdClock(clock, key: const Key('clock'), part: 'فاضل'),
+              const SizedBox(height: MdSpace.s3),
+              if (!state.started)
+                MdButton(
+                  key: const Key('beginExam'),
+                  label: 'ابدأ الامتحان للطلاب',
+                  expand: true,
+                  onPressed: cubit.begin,
+                )
+              else ...[
+                if (state.paused)
                   MdButton(
-                    key: const Key('copyUrl'),
-                    label: 'نسخ العنوان',
-                    kind: MdButtonKind.ghost,
-                    onPressed: () => Clipboard.setData(
-                      ClipboardData(text: state.studentUrl!),
-                    ),
+                    key: const Key('resume'),
+                    label: 'استئناف',
+                    expand: true,
+                    onPressed: cubit.resume,
+                  )
+                else
+                  MdButton(
+                    key: const Key('pause'),
+                    label: 'إيقاف مؤقت',
+                    expand: true,
+                    onPressed: cubit.pause,
                   ),
-                ] else
-                  Text(
-                    'مش قادرين نعرف عنوان الهاتف على الشبكة. اتأكد إن الـ Hotspot شغّال.',
-                    key: const Key('noStudentUrl'),
-                    style: MdType.caption.copyWith(color: c.warn),
-                  ),
-                const SizedBox(height: MdSpace.s1),
-                Text(
-                  'المنفذ: ${state.port}',
-                  style: MdType.caption.copyWith(color: c.textMuted),
+                const SizedBox(height: MdSpace.s2),
+                Row(
+                  spacing: MdSpace.s2,
+                  children: [
+                    for (final minutes in const [5, 10])
+                      Expanded(
+                        child: MdButton(
+                          key: Key('extend:$minutes'),
+                          label: 'زوّد $minutes دقايق',
+                          kind: MdButtonKind.ghost,
+                          expand: true,
+                          onPressed: () => cubit.extend(minutes),
+                        ),
+                      ),
+                  ],
                 ),
               ],
             ],
           ),
         ),
-        const SizedBox(height: MdSpace.s3),
-        if (state.error != null) ...[
-          Text(
-            state.error!,
-            key: const Key('liveError'),
-            style: MdType.body.copyWith(color: c.warn),
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: _below(context, cubit, waiting, students),
           ),
-          const SizedBox(height: MdSpace.s3),
-        ],
-        if (state.problem != null) ...[
-          Text(
-            state.problem!,
-            key: const Key('serverProblem'),
-            style: MdType.body.copyWith(color: c.warn),
-          ),
-          const SizedBox(height: MdSpace.s3),
-        ],
-        Row(
-          children: [
-            Text(
-              clockText(
-                state.started && !state.paused
-                    ? state.remaining - Duration(seconds: _elapsed)
-                    : state.remaining,
-              ),
-              key: const Key('clock'),
-              style: MdType.titleL.copyWith(color: c.text),
-            ),
-            const SizedBox(width: MdSpace.s2),
-            if (!state.started)
-              const MdPill(label: 'في انتظار البدء', tone: MdPillTone.caution)
-            else if (state.paused)
-              const MdPill(label: 'متوقف مؤقتًا', tone: MdPillTone.warn)
-            else
-              const MdPill(label: 'جارٍ', tone: MdPillTone.ok),
-          ],
-        ),
-        const SizedBox(height: MdSpace.s3),
-        if (!state.started)
-          MdButton(
-            key: const Key('beginExam'),
-            label: 'ابدأ الامتحان للطلاب',
-            expand: true,
-            onPressed: cubit.begin,
-          )
-        else ...[
-          Wrap(
-            spacing: MdSpace.s2,
-            runSpacing: MdSpace.s2,
-            children: [
-              if (state.paused)
-                MdButton(
-                  key: const Key('resume'),
-                  label: 'استئناف',
-                  onPressed: cubit.resume,
-                )
-              else
-                MdButton(
-                  key: const Key('pause'),
-                  label: 'إيقاف مؤقت',
-                  kind: MdButtonKind.secondary,
-                  onPressed: cubit.pause,
-                ),
-              MdButton(
-                key: const Key('extend:5'),
-                label: 'زوّد 5 دقايق',
-                kind: MdButtonKind.ghost,
-                onPressed: () => cubit.extend(5),
-              ),
-              MdButton(
-                key: const Key('extend:10'),
-                label: 'زوّد 10 دقايق',
-                kind: MdButtonKind.ghost,
-                onPressed: () => cubit.extend(10),
-              ),
-            ],
-          ),
-        ],
-        const SizedBox(height: MdSpace.s4),
-        MdTextField(
-          key: const Key('broadcastText'),
-          label: 'رسالة لكل الطلاب',
-          controller: _text,
-          onSubmitted: (_) => _send(context),
-        ),
-        const SizedBox(height: MdSpace.s2),
-        MdButton(
-          key: const Key('sendBroadcast'),
-          label: 'إرسال',
-          kind: MdButtonKind.secondary,
-          onPressed: () => _send(context),
-        ),
-        if (waiting.isNotEmpty) ...[
-          const SizedBox(height: MdSpace.s6),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'في انتظار الموافقة (${waiting.length})',
-                  style: MdType.titleM.copyWith(color: c.text),
-                ),
-              ),
-              MdButton(
-                key: const Key('approveAll'),
-                label: 'وافق على الكل',
-                kind: MdButtonKind.ghost,
-                onPressed: cubit.approveAll,
-              ),
-            ],
-          ),
-          for (final s in waiting)
-            MdListRow(
-              key: Key('waiting:${s.studentId}'),
-              title: s.studentName,
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  MdButton(
-                    key: Key('reject:${s.studentId}'),
-                    label: 'رفض',
-                    kind: MdButtonKind.ghost,
-                    onPressed: () => cubit.reject(s.studentId),
-                  ),
-                  const SizedBox(width: MdSpace.s1),
-                  MdButton(
-                    key: Key('approve:${s.studentId}'),
-                    label: 'موافقة',
-                    onPressed: () => cubit.approve(s.studentId),
-                  ),
-                ],
-              ),
-            ),
-        ],
-        const SizedBox(height: MdSpace.s6),
-        Text(
-          'الطلاب (${students.length})',
-          style: MdType.titleM.copyWith(color: c.text),
-        ),
-        const SizedBox(height: MdSpace.s2),
-        if (students.isEmpty)
-          Text(
-            'لسه محدش دخل.',
-            style: MdType.body.copyWith(color: c.textMuted),
-          ),
-        for (final s in students)
-          _StudentRow(
-            session: s,
-            cubit: cubit,
-            onBlock: () => _block(context, s),
-            onUnblock: () => _unblock(context, s),
-            onForceSubmit: () => _forceSubmit(context, s),
-          ),
-        const SizedBox(height: MdSpace.s6),
-        MdButton(
-          key: const Key('endExam'),
-          label: 'إنهاء الامتحان',
-          kind: MdButtonKind.danger,
-          expand: true,
-          onPressed: () => _end(context),
         ),
       ],
     );
+  }
+
+  /// How students get in, what the teacher has to answer, and every student.
+  List<Widget> _below(
+    BuildContext context,
+    ExamServerCubit cubit,
+    List<StudentSessionInfo> waiting,
+    List<StudentSessionInfo> students,
+  ) {
+    final state = widget.state;
+    final c = MdColors.of(context);
+    return [
+      if (state.error != null) ...[
+        Text(
+          state.error!,
+          key: const Key('liveError'),
+          style: MdType.body.copyWith(color: c.warn),
+        ),
+        const SizedBox(height: MdSpace.s3),
+      ],
+      if (state.problem != null) ...[
+        Text(
+          state.problem!,
+          key: const Key('serverProblem'),
+          style: MdType.body.copyWith(color: c.warn),
+        ),
+        const SizedBox(height: MdSpace.s3),
+      ],
+      MdCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              kHotspotHintAr,
+              key: const Key('hotspotHint'),
+              style: MdType.body.copyWith(color: c.text),
+            ),
+            if (state.port != null) ...[
+              const SizedBox(height: MdSpace.s3),
+              if (state.studentUrl != null) ...[
+                Text(
+                  'عنوان الطالب (اكتبه في المتصفح):',
+                  style: MdType.bodyS.copyWith(color: c.textMuted),
+                ),
+                const SizedBox(height: MdSpace.s1),
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: SelectableText(
+                    state.studentUrl!,
+                    key: const Key('studentUrl'),
+                    style: MdType.titleL.copyWith(color: c.text),
+                  ),
+                ),
+                const SizedBox(height: MdSpace.s2),
+                Center(
+                  child: QrImageView(
+                    key: const Key('studentQr'),
+                    data: state.studentUrl!,
+                    size: 180,
+                    padding: const EdgeInsets.all(MdSpace.s2),
+                    backgroundColor: c.surface,
+                    eyeStyle: QrEyeStyle(
+                      eyeShape: QrEyeShape.square,
+                      color: c.text,
+                    ),
+                    dataModuleStyle: QrDataModuleStyle(
+                      dataModuleShape: QrDataModuleShape.square,
+                      color: c.text,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: MdSpace.s2),
+                MdButton(
+                  key: const Key('copyUrl'),
+                  label: 'نسخ العنوان',
+                  kind: MdButtonKind.ghost,
+                  dense: true,
+                  expand: true,
+                  onPressed: () =>
+                      Clipboard.setData(ClipboardData(text: state.studentUrl!)),
+                ),
+              ] else
+                Text(
+                  'مش قادرين نعرف عنوان الهاتف على الشبكة. اتأكد إن الـ Hotspot شغّال.',
+                  key: const Key('noStudentUrl'),
+                  style: MdType.bodyS.copyWith(color: c.warn),
+                ),
+              const SizedBox(height: MdSpace.s2),
+              Text(
+                'المنفذ: ${state.port}',
+                style: MdType.bodyS.copyWith(color: c.textMuted),
+              ),
+            ],
+          ],
+        ),
+      ),
+      const SizedBox(height: MdSpace.s4),
+      MdTextField(
+        key: const Key('broadcastText'),
+        label: 'رسالة لكل الطلاب',
+        controller: _text,
+        onSubmitted: (_) => _send(context),
+      ),
+      const SizedBox(height: MdSpace.s2),
+      MdButton(
+        key: const Key('sendBroadcast'),
+        label: 'إرسال',
+        kind: MdButtonKind.secondary,
+        onPressed: () => _send(context),
+      ),
+      if (waiting.isNotEmpty) ...[
+        const SizedBox(height: MdSpace.s6),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'في انتظار الموافقة (${waiting.length})',
+                style: MdType.titleL.copyWith(color: c.text),
+              ),
+            ),
+            MdButton(
+              key: const Key('approveAll'),
+              label: 'وافق على الكل',
+              kind: MdButtonKind.ghost,
+              dense: true,
+              onPressed: cubit.approveAll,
+            ),
+          ],
+        ),
+        const SizedBox(height: MdSpace.s2),
+        MdListGroup(
+          children: [
+            for (final s in waiting)
+              MdListRow(
+                key: Key('waiting:${s.studentId}'),
+                title: s.studentName,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    MdButton(
+                      key: Key('reject:${s.studentId}'),
+                      label: 'رفض',
+                      kind: MdButtonKind.ghost,
+                      dense: true,
+                      onPressed: () => cubit.reject(s.studentId),
+                    ),
+                    const SizedBox(width: MdSpace.s1),
+                    MdButton(
+                      key: Key('approve:${s.studentId}'),
+                      label: 'موافقة',
+                      dense: true,
+                      onPressed: () => cubit.approve(s.studentId),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ],
+      const SizedBox(height: MdSpace.s6),
+      Text(
+        'الطلاب (${students.length})',
+        style: MdType.titleL.copyWith(color: c.text),
+      ),
+      const SizedBox(height: MdSpace.s2),
+      if (students.isEmpty)
+        Text('لسه محدش دخل.', style: MdType.body.copyWith(color: c.textMuted)),
+      for (final s in students)
+        _StudentRow(
+          session: s,
+          cubit: cubit,
+          onBlock: () => _block(context, s),
+          onUnblock: () => _unblock(context, s),
+          onForceSubmit: () => _forceSubmit(context, s),
+        ),
+      const SizedBox(height: MdSpace.s6),
+      MdButton(
+        key: const Key('endExam'),
+        label: 'إنهاء الامتحان',
+        kind: MdButtonKind.danger,
+        expand: true,
+        onPressed: () => _end(context),
+      ),
+    ];
   }
 }
 
@@ -541,59 +567,109 @@ class _StudentRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = session;
     final c = MdColors.of(context);
-    return MdListRow(
-      key: Key('student:${s.studentId}'),
-      title: s.studentName,
-      subtitle:
-          '${_statusLabel(s)} · ${s.answeredCount}/${s.totalQuestions}'
-          '${s.handRaised && s.handNote != null ? '\n${s.handNote}' : ''}',
-      trailing: Wrap(
-        spacing: MdSpace.s1,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          if (s.isAway)
-            MdPill(
-              key: Key('away:${s.studentId}'),
-              label: 'خرج من الصفحة',
-              tone: MdPillTone.warn,
+    final violet = MdSection.exam.color;
+    final actions = [
+      if (s.handRaised)
+        MdButton(
+          key: Key('hand:${s.studentId}'),
+          label: 'رفع إيده',
+          dense: true,
+          onPressed: () => cubit.answerHand(s.studentId),
+        ),
+      if (s.status == SnapshotStatus.inProgress) ...[
+        MdButton(
+          key: Key('forceSubmit:${s.studentId}'),
+          label: 'تسليم',
+          kind: MdButtonKind.ghost,
+          dense: true,
+          onPressed: onForceSubmit,
+        ),
+        MdButton(
+          key: Key('block:${s.studentId}'),
+          label: 'حظر',
+          kind: MdButtonKind.ghost,
+          dense: true,
+          onPressed: onBlock,
+        ),
+      ],
+      if (s.isBlocked)
+        MdButton(
+          key: Key('unblock:${s.studentId}'),
+          label: 'فك الحظر',
+          kind: MdButtonKind.secondary,
+          dense: true,
+          onPressed: onUnblock,
+        ),
+    ];
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+      child: MdCard(
+        key: Key('student:${s.studentId}'),
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 14, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    s.studentName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: MdType.titleM.copyWith(color: c.text),
+                  ),
+                ),
+                if (s.isAway)
+                  MdPill(
+                    key: Key('away:${s.studentId}'),
+                    label: 'خرج من الصفحة',
+                    tone: MdPillTone.warn,
+                  )
+                else if (s.isHeartbeatLost)
+                  const MdPill(label: 'انقطع الاتصال', tone: MdPillTone.warn)
+                else
+                  MdPill(
+                    label: _statusLabel(s),
+                    tone: s.isBlocked
+                        ? MdPillTone.warn
+                        : s.isSubmitted
+                        ? MdPillTone.neutral
+                        : MdPillTone.ok,
+                  ),
+              ],
             ),
-          if (s.isHeartbeatLost)
-            const MdPill(label: 'انقطع الاتصال', tone: MdPillTone.warn),
-          if (s.handRaised)
-            MdButton(
-              key: Key('hand:${s.studentId}'),
-              label: 'رفع إيده',
-              kind: MdButtonKind.ghost,
-              onPressed: () => cubit.answerHand(s.studentId),
+            if (s.handRaised && s.handNote != null)
+              Text(s.handNote!, style: MdType.body.copyWith(color: c.text)),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: MdProgressBar(
+                    value: s.totalQuestions == 0
+                        ? 0
+                        : s.answeredCount / s.totalQuestions,
+                    height: 10,
+                    color: violet,
+                    track: c.tint(violet),
+                  ),
+                ),
+                const SizedBox(width: MdSpace.s3),
+                Text(
+                  '${s.answeredCount}/${s.totalQuestions}',
+                  style: MdType.bodyS.copyWith(color: c.textMuted),
+                ),
+              ],
             ),
-          if (s.status == SnapshotStatus.inProgress) ...[
-            MdButton(
-              key: Key('forceSubmit:${s.studentId}'),
-              label: 'تسليم',
-              kind: MdButtonKind.ghost,
-              onPressed: onForceSubmit,
-            ),
-            MdButton(
-              key: Key('block:${s.studentId}'),
-              label: 'حظر',
-              kind: MdButtonKind.ghost,
-              onPressed: onBlock,
-            ),
+            if (actions.isNotEmpty) ...[
+              const SizedBox(height: MdSpace.s2),
+              Wrap(
+                spacing: MdSpace.s2,
+                runSpacing: MdSpace.s2,
+                children: actions,
+              ),
+            ],
           ],
-          if (s.isBlocked)
-            MdButton(
-              key: Key('unblock:${s.studentId}'),
-              label: 'فك الحظر',
-              kind: MdButtonKind.secondary,
-              onPressed: onUnblock,
-            ),
-          if (!s.handRaised && !s.isAway && !s.isHeartbeatLost)
-            Icon(
-              Icons.circle,
-              size: 10,
-              color: s.isSubmitted ? c.textMuted : c.ok,
-            ),
-        ],
+        ),
       ),
     );
   }

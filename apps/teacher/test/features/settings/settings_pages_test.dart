@@ -19,7 +19,7 @@ void main() {
     testWidgets('choosing miss sends honorific miss and gender female', (
       tester,
     ) async {
-    tallScreen(tester);
+      tallScreen(tester);
       final fake = FakeProfileAccess(profileJson());
       await tester.pumpWidget(app(ProfileSettingsPage(profile: fake)));
       await tester.pumpAndSettle();
@@ -35,7 +35,7 @@ void main() {
     testWidgets('a blank name is refused and nothing is enqueued', (
       tester,
     ) async {
-    tallScreen(tester);
+      tallScreen(tester);
       final fake = FakeProfileAccess(profileJson());
       await tester.pumpWidget(app(ProfileSettingsPage(profile: fake)));
       await tester.pumpAndSettle();
@@ -49,7 +49,7 @@ void main() {
     testWidgets('a bad phone is refused; an Arabic-digit phone is accepted', (
       tester,
     ) async {
-    tallScreen(tester);
+      tallScreen(tester);
       final fake = FakeProfileAccess(profileJson());
       await tester.pumpWidget(app(ProfileSettingsPage(profile: fake)));
       await tester.pumpAndSettle();
@@ -68,30 +68,61 @@ void main() {
 
   group('teaching page', () {
     testWidgets('adds a subject chip and a grade, saves both', (tester) async {
-    tallScreen(tester);
+      tallScreen(tester);
       final fake = FakeProfileAccess(profileJson());
       await tester.pumpWidget(app(TeachingSettingsPage(profile: fake)));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('subjectInput')), 'فيزياء');
+      // A usual subject is a tap; any other is typed.
+      await tester.tap(find.byKey(const Key('subject:فيزياء')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('otherSubject')));
+      await tester.pump();
+      await tester.enterText(
+        find.byKey(const Key('subjectInput')),
+        'علم الاجتماع',
+      );
       await tester.tap(find.byKey(const Key('addSubject')));
       await tester.pump();
-      await tester.tap(find.text('الصف الثاني الثانوي'));
+      await tester.tap(find.byKey(const Key('grade:2nd_secondary')));
       await tester.pump();
       await tester.tap(find.text('حفظ'));
       await tester.pumpAndSettle();
       expect(fake.patches.single, {
-        'subjects': ['math', 'فيزياء'],
+        'subjects': ['math', 'فيزياء', 'علم الاجتماع'],
         'gradesTaught': ['1st_secondary', '2nd_secondary'],
       });
     });
 
+    testWidgets('a tap takes a subject or a grade off again', (tester) async {
+      tallScreen(tester);
+      final fake = FakeProfileAccess(
+        profileJson(
+          subjects: const ['math', 'فيزياء'],
+          grades: const ['1st_secondary', '3rd_secondary'],
+        ),
+      );
+      await tester.pumpWidget(app(TeachingSettingsPage(profile: fake)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('subject:فيزياء')));
+      await tester.tap(find.byKey(const Key('grade:1st_secondary')));
+      await tester.pump();
+      await tester.tap(find.text('حفظ'));
+      await tester.pumpAndSettle();
+      expect(fake.patches.single, {
+        'subjects': ['math'],
+        'gradesTaught': ['3rd_secondary'],
+      });
+    });
+
     testWidgets('refuses a 31st subject', (tester) async {
-    tallScreen(tester);
+      tallScreen(tester);
       final fake = FakeProfileAccess(
         profileJson(subjects: [for (var i = 0; i < 30; i++) 's$i']),
       );
       await tester.pumpWidget(app(TeachingSettingsPage(profile: fake)));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('otherSubject')));
+      await tester.pump();
       await tester.enterText(find.byKey(const Key('subjectInput')), 'زيادة');
       await tester.tap(find.byKey(const Key('addSubject')));
       await tester.pump();
@@ -108,24 +139,28 @@ void main() {
       final fake = FakeProfileAccess(profileJson());
       await tester.pumpWidget(app(TeachingSettingsPage(profile: fake)));
       await tester.pumpAndSettle();
-      tester.widget<InputChip>(find.byType(InputChip).first).onDeleted!();
+      await tester.tap(find.byKey(const Key('subject:math')));
       await tester.pump();
       await tester.tap(find.text('حفظ'));
       await tester.pumpAndSettle();
-      expect(find.text('أضف مادة واحدة على الأقل'), findsOneWidget);
+      expect(find.text('اختار مادة واحدة على الأقل'), findsOneWidget);
       expect(fake.patches, isEmpty);
     });
 
     testWidgets('a failing patch shows an Arabic message', (tester) async {
       tallScreen(tester);
-      final fake = FakeProfileAccess(profileJson())..patchError = StateError('x');
+      final fake = FakeProfileAccess(profileJson())
+        ..patchError = StateError('x');
       await tester.pumpWidget(app(TeachingSettingsPage(profile: fake)));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('الصف الثاني الثانوي'));
+      await tester.tap(find.byKey(const Key('grade:2nd_secondary')));
       await tester.pump();
       await tester.tap(find.text('حفظ'));
       await tester.pumpAndSettle();
-      expect(find.text('تعذّر الحفظ. راجع البيانات وحاول مرة أخرى.'), findsOneWidget);
+      expect(
+        find.text('تعذّر الحفظ. راجع البيانات وحاول مرة أخرى.'),
+        findsOneWidget,
+      );
     });
   });
 
@@ -133,11 +168,14 @@ void main() {
     testWidgets('a sibling discount of ١٢٫٥ sends the number 12.5', (
       tester,
     ) async {
-    tallScreen(tester);
+      tallScreen(tester);
       final fake = FakeProfileAccess(profileJson());
       await tester.pumpWidget(app(BillingRulesPage(profile: fake)));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('siblingDiscountPercent')), '١٢٫٥');
+      await tester.enterText(
+        find.byKey(const Key('siblingDiscountPercent')),
+        '١٢٫٥',
+      );
       await tester.tap(find.text('حفظ'));
       await tester.pumpAndSettle();
       final v = fake.patches.single['siblingDiscountPercent'];
@@ -146,20 +184,49 @@ void main() {
       expect(fake.patches.single.length, 1);
     });
 
+    testWidgets('each number says what it does, as it is typed', (
+      tester,
+    ) async {
+      tallScreen(tester);
+      await tester.pumpWidget(
+        app(BillingRulesPage(profile: FakeProfileAccess(profileJson()))),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('فاتورة الشهر بتنزل لوحدها يوم 1.'), findsOneWidget);
+      expect(
+        find.text('الفاتورة بتبقى متأخرة أول ما الشهر يخلص.'),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byKey(const Key('billDay')), '٢٥');
+      await tester.enterText(find.byKey(const Key('graceDays')), '5');
+      await tester.pump();
+      expect(find.text('فاتورة الشهر بتنزل لوحدها يوم 25.'), findsOneWidget);
+      expect(
+        find.text('الفاتورة بتبقى متأخرة بعد آخر الشهر بـ5 أيام.'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('three decimals and out-of-range days are refused', (
       tester,
     ) async {
-    tallScreen(tester);
+      tallScreen(tester);
       final fake = FakeProfileAccess(profileJson());
       await tester.pumpWidget(app(BillingRulesPage(profile: fake)));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('siblingDiscountPercent')), '12.555');
+      await tester.enterText(
+        find.byKey(const Key('siblingDiscountPercent')),
+        '12.555',
+      );
       await tester.enterText(find.byKey(const Key('billDay')), '29');
       await tester.enterText(find.byKey(const Key('graceDays')), '28');
       await tester.tap(find.text('حفظ'));
       await tester.pumpAndSettle();
       expect(fake.patches, isEmpty);
-      expect(find.text('من 0 إلى 100 وبحد أقصى رقمين بعد العلامة'), findsOneWidget);
+      expect(
+        find.text('من 0 إلى 100 وبحد أقصى رقمين بعد العلامة'),
+        findsOneWidget,
+      );
       expect(find.text('من 1 إلى 28'), findsOneWidget);
       expect(find.text('من 0 إلى 27'), findsOneWidget);
     });
@@ -167,7 +234,7 @@ void main() {
     testWidgets('switching to per-session sends billingMode per_session', (
       tester,
     ) async {
-    tallScreen(tester);
+      tallScreen(tester);
       final fake = FakeProfileAccess(profileJson());
       await tester.pumpWidget(app(BillingRulesPage(profile: fake)));
       await tester.pumpAndSettle();
@@ -181,11 +248,13 @@ void main() {
 
   group('exemption reasons', () {
     testWidgets('an Arabic label gets key reason_<n>', (tester) async {
-    tallScreen(tester);
+      tallScreen(tester);
       final fake = FakeProfileAccess(
-        profileJson(reasons: [
-          {'key': 'reason_1', 'label': 'يتيم'},
-        ]),
+        profileJson(
+          reasons: [
+            {'key': 'reason_1', 'label': 'يتيم'},
+          ],
+        ),
       );
       await tester.pumpWidget(app(ExemptionReasonsPage(profile: fake)));
       await tester.pumpAndSettle();
@@ -204,27 +273,41 @@ void main() {
   });
 
   group('notifications page', () {
-    testWidgets('quiet hours with only a start show the message and enqueue '
-        'nothing', (tester) async {
-    tallScreen(tester);
+    testWidgets('one switch turns the quiet hours on, night to morning', (
+      tester,
+    ) async {
+      tallScreen(tester);
       final fake = FakeProfileAccess(profileJson());
       await tester.pumpWidget(app(NotificationsSettingsPage(profile: fake)));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('quietStart')));
+      expect(find.byKey(const Key('quietStart')), findsNothing);
+      await tester.tap(find.byKey(const Key('quietHours')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('22:00').last);
+      expect(find.text('10:00 م'), findsOneWidget);
+      expect(find.text('8:00 ص'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('save')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('حفظ'));
+      expect(fake.patches.single, {'quietHoursStart': 22, 'quietHoursEnd': 8});
+    });
+
+    testWidgets('and off again, both together', (tester) async {
+      tallScreen(tester);
+      final fake = FakeProfileAccess(profileJson(quietStart: 22, quietEnd: 7));
+      await tester.pumpWidget(app(NotificationsSettingsPage(profile: fake)));
       await tester.pumpAndSettle();
-      expect(find.text('اختر بداية ونهاية مختلفتين'), findsOneWidget);
-      expect(fake.patches, isEmpty);
+      await tester.tap(find.byKey(const Key('quietHours')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('save')));
+      await tester.pumpAndSettle();
+      expect(fake.patches.single, {
+        'quietHoursStart': null,
+        'quietHoursEnd': null,
+      });
     });
 
     testWidgets('equal start and end are refused too', (tester) async {
-    tallScreen(tester);
-      final fake = FakeProfileAccess(
-        profileJson(quietStart: 22, quietEnd: 22),
-      );
+      tallScreen(tester);
+      final fake = FakeProfileAccess(profileJson(quietStart: 22, quietEnd: 22));
       await tester.pumpWidget(app(NotificationsSettingsPage(profile: fake)));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('save')));
@@ -233,18 +316,19 @@ void main() {
       expect(fake.patches, isEmpty);
     });
 
-    testWidgets('a valid pair is sent together', (tester) async {
-    tallScreen(tester);
+    testWidgets('an hour is picked by its square', (tester) async {
+      tallScreen(tester);
       final fake = FakeProfileAccess(profileJson());
       await tester.pumpWidget(app(NotificationsSettingsPage(profile: fake)));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('quietStart')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('22:00').last);
+      await tester.tap(find.byKey(const Key('quietHours')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('quietEnd')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('07:00').last);
+      expect(find.byKey(const Key('minute:30')), findsNothing);
+      await tester.tap(find.byKey(const Key('hour:7')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('saveHour')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('save')));
       await tester.pumpAndSettle();
@@ -254,7 +338,7 @@ void main() {
 
   group('links and slug', () {
     testWidgets('slug_taken shows الرابط ده مستخدم', (tester) async {
-    tallScreen(tester);
+      tallScreen(tester);
       final fake = FakeProfileAccess(profileJson())
         ..slugError = const ApiException(
           status: 409,
@@ -277,7 +361,7 @@ void main() {
     testWidgets('a reserved slug shows الرابط ده محجوز أو غير صالح', (
       tester,
     ) async {
-    tallScreen(tester);
+      tallScreen(tester);
       final fake = FakeProfileAccess(profileJson())
         ..slugError = const ApiException(
           status: 400,
@@ -295,7 +379,7 @@ void main() {
     });
 
     testWidgets('offline slug change says it needs internet', (tester) async {
-    tallScreen(tester);
+      tallScreen(tester);
       final fake = FakeProfileAccess(profileJson())
         ..slugError = NetworkException('down');
       await tester.pumpWidget(app(LinksPage(profile: fake)));
@@ -309,7 +393,7 @@ void main() {
     });
 
     testWidgets('a bad slug is refused before any request', (tester) async {
-    tallScreen(tester);
+      tallScreen(tester);
       final fake = FakeProfileAccess(profileJson());
       await tester.pumpWidget(app(LinksPage(profile: fake)));
       await tester.pumpAndSettle();
@@ -320,22 +404,58 @@ void main() {
       expect(fake.slugs, isEmpty);
     });
 
-    testWidgets('saving a link url and rejecting a non-https one', (
+    testWidgets('one button saves every link; an emptied one is removed', (
       tester,
     ) async {
-    tallScreen(tester);
-      final fake = FakeProfileAccess(profileJson());
+      tallScreen(tester);
+      final fake = FakeProfileAccess(profileJson())
+        ..links = [
+          TeacherLinkRow.fromJson({
+            'id': 'l1',
+            'sortOrder': 0,
+            'platform': 'facebook',
+            'url': 'https://facebook.com/old',
+          }),
+        ];
       await tester.pumpWidget(app(LinksPage(profile: fake)));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('link_youtube')), 'http://y.com');
-      await tester.tap(find.byKey(const Key('saveLink_youtube')));
-      await tester.pumpAndSettle();
+      Future<void> type(String platform, String text) =>
+          tester.enterText(find.byKey(Key('link_$platform')), text);
+      Future<void> save() async {
+        await tester.tap(find.byKey(const Key('saveLinks')));
+        await tester.pumpAndSettle();
+      }
+
+      await type('youtube', 'سامي');
+      await save();
+      expect(find.text('الرابط ده مش صحيح'), findsOneWidget);
       expect(fake.linkSets, isEmpty);
-      expect(find.text('اكتب رابطًا يبدأ بـ https://'), findsOneWidget);
-      await tester.enterText(find.byKey(const Key('link_youtube')), 'https://youtube.com/@sami');
-      await tester.tap(find.byKey(const Key('saveLink_youtube')));
-      await tester.pumpAndSettle();
-      expect(fake.linkSets, [('youtube', 'https://youtube.com/@sami')]);
+      await type('youtube', 'youtube.com/@sami');
+      await type('whatsapp', '٠١٠١٢٣٤٥٦٧٨');
+      await type('facebook', '');
+      await save();
+      expect(fake.linkSets, [
+        ('youtube', 'https://youtube.com/@sami'),
+        ('whatsapp', 'https://wa.me/201012345678'),
+      ]);
+      expect(fake.linkDeletes, ['facebook']);
+    });
+
+    test('a link is understood as people write it', () {
+      String? url(String s) => linkFrom(LinkPlatform.website, s);
+      expect(url('https://a.com/x'), 'https://a.com/x');
+      expect(url(' www.a.com '), 'https://www.a.com');
+      expect(url('http://a.com'), 'https://a.com');
+      for (final bad in [
+        'a',
+        'a b.com',
+        'javascript:alert(1)',
+        'ftp://a.com',
+      ]) {
+        expect(url(bad), isNull, reason: bad);
+      }
+      // A number is a chat only under WhatsApp.
+      expect(url('01012345678'), isNull);
     });
   });
 }

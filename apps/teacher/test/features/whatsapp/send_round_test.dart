@@ -1,0 +1,290 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mudarris_api/mudarris_api.dart';
+import 'package:mudarris_teacher/data/repos/groups_repository.dart';
+import 'package:mudarris_teacher/data/repos/money_repository.dart';
+import 'package:mudarris_teacher/data/repos/students_repository.dart';
+import 'package:mudarris_teacher/features/whatsapp/send_center_page.dart';
+import 'package:mudarris_teacher/features/whatsapp/send_round_page.dart';
+import 'package:mudarris_teacher/features/whatsapp/whatsapp_routes.dart';
+
+import '../../support/fake_attendance.dart';
+import '../../support/fake_auth_cubit.dart';
+import '../../support/fake_exam_results.dart';
+import '../../support/fake_exams.dart';
+import '../../support/fake_groups.dart';
+import '../../support/fake_money.dart';
+import '../../support/fake_profile.dart';
+import '../../support/fake_students.dart';
+import '../../support/fake_templates.dart';
+import '../../support/pump_app.dart';
+
+const _s1 = '00000000-0000-4000-8000-0000000000a1';
+const _s2 = '00000000-0000-4000-8000-0000000000a2';
+const _s3 = '00000000-0000-4000-8000-0000000000a3';
+const _g1 = '00000000-0000-4000-8000-000000000001';
+const _g2 = '00000000-0000-4000-8000-000000000002';
+const _today = '2026-12-04';
+
+void main() {
+  late FakeTemplatesAccess templates;
+  late List<Uri> opened;
+  late bool opens;
+
+  setUp(() {
+    templates = FakeTemplatesAccess();
+    opened = [];
+    opens = true;
+  });
+
+  StudentEntry student(
+    String id,
+    String name,
+    String group, {
+    String? parentPhone = '01012345678',
+  }) => StudentEntry(
+    StudentRow.fromJson(
+      studentJson(id, name: name, groupId: group, parentPhone: parentPhone),
+    ),
+    pending: false,
+  );
+
+  FakeStudentsAccess students() => FakeStudentsAccess([
+    student(_s1, 'أحمد علي', _g1),
+    student(_s2, 'منى سعيد', _g1, parentPhone: '01112345678'),
+    student(_s3, 'سارة حسن', _g2, parentPhone: null),
+  ]);
+
+  FakeGroupsAccess groups() => FakeGroupsAccess([
+    for (final (id, name) in [(_g1, 'السبت'), (_g2, 'الأحد')])
+      GroupEntry(GroupRow.fromJson(groupJson(id, name: name)), pending: false),
+  ]);
+
+  Future<void> pump(
+    WidgetTester tester,
+    SendTo to, {
+    FakeAttendanceAccess? attendance,
+    List<InvoiceView> invoices = const [],
+    String? groupId,
+    String role = 'owner',
+    List<String> perms = const [],
+  }) async {
+    tallScreen(tester);
+    await tester.pumpWidget(
+      wrapApp(
+        FakeAuthCubit(readyAs(role, perms)),
+        SendRoundPage(
+          key: UniqueKey(),
+          to: to,
+          templates: templates,
+          students: students(),
+          groups: groups(),
+          profile: FakeProfileAccess(profileJson(name: 'سامي')),
+          attendance: attendance ?? FakeAttendanceAccess(),
+          money: FakeMoneyAccess(initial: invoices),
+          accessCodes: FakeAccessCodes(),
+          exams: FakeExamsAccess(
+            exams: [
+              examEntry(
+                fakeExamId,
+                kind: 'paper',
+                status: 'finished',
+                title: 'امتحان الشهر',
+                paperTotal: '20.00',
+              ),
+            ],
+          ),
+          results: FakeExamResultsAccess([
+            resultEntry(_s1, source: 'paper', autoScore: '4.00'),
+          ]),
+          examId: fakeExamId,
+          groupId: groupId,
+          launch: (uri) async {
+            opened.add(uri);
+            return opens;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tap(WidgetTester tester, String key) async {
+    await tester.tap(find.byKey(Key(key)));
+    await tester.pumpAndSettle();
+  }
+
+  String progress(WidgetTester tester) =>
+      tester.widget<Text>(find.byKey(const Key('roundProgress'))).data!;
+
+  String body(Uri u) => u.queryParameters['text']!;
+
+  FakeAttendanceAccess absent(List<(String, String)> who) =>
+      FakeAttendanceAccess(
+        initial: [
+          for (final (s, g) in who)
+            attendanceEntry(s, g, _today, AttendanceStatus.absent),
+          attendanceEntry(_s2, _g1, '2026-12-01', AttendanceStatus.absent),
+        ],
+      );
+
+  testWidgets('one tap a parent: the next one waits on the button', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      SendTo.absent,
+      attendance: absent([(_s1, _g1), (_s2, _g1), (_s3, _g2)]),
+    );
+    // Sara has no number: she is listed, but the round is two.
+    expect(progress(tester), 'اتبعت 0 من 2');
+    expect(find.text('مفيش رقم'), findsOneWidget);
+    expect(find.text('ابعت لولي أمر أحمد علي'), findsOneWidget);
+    await tap(tester, 'sendNext');
+    expect(opened.single.host, 'wa.me');
+    expect(opened.single.path, '/201012345678');
+    expect(body(opened.single), contains('أحمد علي'));
+    expect(body(opened.single), contains('السبت'));
+    expect(body(opened.single), isNot(contains('{')));
+    expect(progress(tester), 'اتبعت 1 من 2');
+    expect(find.text('ابعت لولي أمر منى سعيد'), findsOneWidget);
+    await tap(tester, 'sendNext');
+    expect(opened.last.path, '/201112345678');
+    expect(progress(tester), 'اتبعت للكل');
+    expect(find.byKey(const Key('sendNext')), findsNothing);
+  });
+
+  testWidgets('coming back does not start over', (tester) async {
+    final marks = absent([(_s1, _g1), (_s2, _g1)]);
+    await pump(tester, SendTo.absent, attendance: marks, groupId: _g1);
+    await tap(tester, 'sendNext');
+    // The same day from the full list: Ahmed's parent was told already.
+    await pump(tester, SendTo.absent, attendance: marks);
+    expect(progress(tester), 'اتبعت 1 من 2');
+    expect(find.text('ابعت لولي أمر منى سعيد'), findsOneWidget);
+  });
+
+  testWidgets('when WhatsApp does not open nobody is marked as told', (
+    tester,
+  ) async {
+    opens = false;
+    await pump(tester, SendTo.absent, attendance: absent([(_s1, _g1)]));
+    await tap(tester, 'sendNext');
+    expect(find.byKey(const Key('roundError')), findsOneWidget);
+    expect(progress(tester), 'اتبعت 0 من 1');
+    expect(templates.sent, isEmpty);
+  });
+
+  testWidgets('a debt over many months is one message with the whole sum', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      SendTo.owing,
+      invoices: [
+        invoiceView(_s1, '2026-12', collected: '50.00'),
+        invoiceView(_s1, '2026-11'),
+        invoiceView(_s2, '2026-12', collected: '300.00', status: 'paid'),
+      ],
+    );
+    expect(progress(tester), 'اتبعت 0 من 1');
+    expect(find.text('عليه 550 ج.م'), findsOneWidget);
+    await tap(tester, 'sendNext');
+    expect(body(opened.single), contains('550'));
+    expect(body(opened.single), contains('نوفمبر 2026 وديسمبر 2026'));
+  });
+
+  testWidgets('a mark goes with the exam and out of how many', (tester) async {
+    await pump(tester, SendTo.results);
+    await tap(tester, 'sendNext');
+    expect(body(opened.single), contains('امتحان الشهر'));
+    expect(body(opened.single), contains('4/10 · 40%'));
+  });
+
+  group('a message to a group', () {
+    final box = find.descendant(
+      of: find.byKey(const Key('roundText')),
+      matching: find.byType(TextField),
+    );
+
+    testWidgets('typed once, kept, and a second one the same day', (
+      tester,
+    ) async {
+      await pump(tester, SendTo.group, groupId: _g1);
+      await tap(tester, 'sendNext');
+      expect(find.text('اكتب الرسالة الأول.'), findsOneWidget);
+      expect(opened, isEmpty);
+      await tester.enterText(box, 'حصة بكرة الساعة 6.');
+      await tester.pump();
+      await tap(tester, 'sendNext');
+      expect(body(opened.single), 'حصة بكرة الساعة 6.');
+      // The phone closed the app behind WhatsApp: the text and the place are still there.
+      await pump(tester, SendTo.group, groupId: _g1);
+      expect(progress(tester), 'اتبعت 1 من 2');
+      await tap(tester, 'sendNext');
+      expect(body(opened.last), 'حصة بكرة الساعة 6.');
+      expect(progress(tester), 'اتبعت للكل');
+      await tap(tester, 'newRound');
+      expect(progress(tester), 'اتبعت 0 من 2');
+      expect(tester.widget<TextField>(box).controller!.text, isEmpty);
+    });
+
+    testWidgets('the group can be chosen here', (tester) async {
+      await pump(tester, SendTo.group);
+      expect(find.text('اختار المجموعة'), findsOneWidget);
+      expect(find.byKey(const Key('sendNext')), findsNothing);
+      await tap(tester, 'toGroup:$_g1');
+      expect(progress(tester), 'اتبعت 0 من 2');
+    });
+  });
+
+  testWidgets('the codes go to the parent with the link', (tester) async {
+    await pump(tester, SendTo.codes);
+    await tap(tester, 'sendNext');
+    expect(body(opened.single), contains('AAAA-BBBB-CCCC'));
+  });
+
+  testWidgets('needs send_whatsapp and what the round is about', (
+    tester,
+  ) async {
+    for (final perms in [
+      ['view_attendance', 'view_students'],
+      ['send_whatsapp', 'view_students'],
+    ]) {
+      await pump(
+        tester,
+        SendTo.absent,
+        attendance: absent([(_s1, _g1)]),
+        role: 'assistant',
+        perms: perms,
+      );
+      expect(find.byKey(const Key('sendNext')), findsNothing, reason: '$perms');
+      expect(find.text('أحمد علي'), findsNothing, reason: '$perms');
+    }
+  });
+
+  testWidgets('the centre counts who is waiting to be told', (tester) async {
+    tallScreen(tester);
+    await tester.pumpWidget(
+      wrapApp(
+        FakeAuthCubit(readyAs('owner')),
+        SendCenterPage(
+          students: students(),
+          groups: groups(),
+          attendance: absent([(_s1, _g1), (_s2, _g1)]),
+          money: FakeMoneyAccess(
+            initial: [invoiceView(_s1, '2026-12'), invoiceView(_s1, '2026-11')],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Finder on(SendTo to, String text) => find.descendant(
+      of: find.byKey(Key('send:${to.name}')),
+      matching: find.text(text),
+    );
+    expect(on(SendTo.absent, '2'), findsOneWidget);
+    expect(on(SendTo.owing, '1'), findsOneWidget);
+    expect(find.byKey(const Key('openTemplates')), findsOneWidget);
+  });
+}

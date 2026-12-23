@@ -33,3 +33,11 @@ MdPillTone homeworkTone(HomeworkStatus s) => switch (s) {
   HomeworkStatus.notSubmitted => (c.warnFill, c.onWarnFill),
   HomeworkStatus.unknown => (c.idle, c.text),
 };
+
+/// The colour of a mark as text on paper.
+Color homeworkInk(MdColors c, HomeworkStatus s) => switch (s) {
+  HomeworkStatus.done => c.ok,
+  HomeworkStatus.late => c.caution,
+  HomeworkStatus.notDone || HomeworkStatus.notSubmitted => c.warn,
+  HomeworkStatus.unknown => c.text,
+};

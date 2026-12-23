@@ -37,3 +37,37 @@ Future<PlanLimitInfo?> planPreflight(
   }
   return null;
 }
+
+/// How many more students the plan takes, with what the upgrade sheet says when they do not fit.
+typedef StudentRoom = ({int left, PlanLimitInfo info});
+
+/// Asks the server (online only) how many students still fit, for adding many at once. Null when there is no limit, or
+/// when it cannot be asked in [timeout]: they are queued then, and the server decides.
+Future<StudentRoom?> studentRoom(
+  BillingAccess? billing, {
+  Duration timeout = const Duration(seconds: 3),
+}) async {
+  if (billing == null) return null;
+  try {
+    final i = await billing.subscription().timeout(timeout);
+    if (i.status == SubStatus.suspended || i.status == SubStatus.cancelled) {
+      return (
+        left: 0,
+        info: const PlanLimitInfo(suspended: true, resource: 'student'),
+      );
+    }
+    final max = i.maxStudents;
+    if (max == null) return null;
+    final left = max - i.usage.students;
+    return (
+      left: left < 0 ? 0 : left,
+      info: PlanLimitInfo(
+        resource: 'student',
+        limit: max,
+        used: i.usage.students,
+      ),
+    );
+  } on Object {
+    return null;
+  }
+}

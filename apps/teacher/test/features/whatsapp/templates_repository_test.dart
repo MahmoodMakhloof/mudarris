@@ -106,4 +106,45 @@ void main() {
     expect(seen.first, 3);
     expect(seen.last, 4);
   });
+
+  group('who was written to', () {
+    test('a round remembers its students and the text typed for it', () async {
+      expect((await repo.sentIn('absent:2026-12-04')).ids, isEmpty);
+      await repo.markSent('absent:2026-12-04', 's1');
+      await repo.markSent('absent:2026-12-04', 's2');
+      await repo.markSent('absent:2026-12-04', 's1');
+      await repo.markSent('group:g1:2026-12-04', 's1', text: 'حصة بكرة');
+      final absent = await repo.sentIn('absent:2026-12-04');
+      expect(absent.ids, {'s1', 's2'});
+      expect(absent.text, isNull);
+      final group = await repo.sentIn('group:g1:2026-12-04');
+      expect(group.ids, {'s1'});
+      expect(group.text, 'حصة بكرة');
+      // Still there after the app was closed.
+      final again = TemplatesRepository(db: db);
+      expect((await again.sentIn('absent:2026-12-04')).ids, {'s1', 's2'});
+    });
+
+    test('a round can start over without touching the others', () async {
+      await repo.markSent('group:g1:2026-12-04', 's1', text: 'حصة بكرة');
+      await repo.markSent('codes', 's1');
+      await repo.forgetRound('group:g1:2026-12-04');
+      final group = await repo.sentIn('group:g1:2026-12-04');
+      expect(group.ids, isEmpty);
+      expect(group.text, isNull);
+      expect((await repo.sentIn('codes')).ids, {'s1'});
+    });
+
+    test('old rounds are dropped, the codes never', () async {
+      Future<void> old(String round) => db.insert(LocalTables.localPrefs, {
+        'key': 'whatsapp_sent:$round',
+        'value': '{"at":"2020-01-01T00:00:00.000Z","ids":["s1"]}',
+      });
+      await old('absent:2020-01-01');
+      await old('codes');
+      await repo.markSent('absent:2026-12-04', 's1');
+      expect((await repo.sentIn('absent:2020-01-01')).ids, isEmpty);
+      expect((await repo.sentIn('codes')).ids, {'s1'});
+    });
+  });
 }

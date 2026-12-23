@@ -17,7 +17,10 @@ import 'package:mudarris_teacher/features/whatsapp/templates_page.dart';
 import 'package:mudarris_teacher/features/whatsapp/templates_repository.dart';
 import 'package:mudarris_teacher/features/whatsapp/whatsapp_routes.dart';
 
+import '../../support/fake_attendance.dart';
 import '../../support/fake_auth_cubit.dart';
+import '../../support/fake_exams.dart' show fakeGroupId;
+import '../../support/fake_groups.dart';
 import '../../support/fake_money.dart';
 import '../../support/fake_profile.dart';
 import '../../support/fake_students.dart';
@@ -318,10 +321,15 @@ void main() {
   });
 
   group('student screen entry', () {
-    Future<void> pumpStudent(WidgetTester tester, List<String> perms) async {
+    Future<void> pumpStudent(
+      WidgetTester tester,
+      List<String> perms, {
+      FakeMoneyAccess? money,
+      FakeAttendanceAccess? attendance,
+    }) async {
       tallScreen(tester);
       final students = FakeStudentsAccess([
-        studentEntry(_s1, parentPhone: '01012345678'),
+        studentEntry(_s1, parentPhone: '01012345678', groupId: fakeGroupId),
       ]);
       final profile = FakeProfileAccess(profileJson());
       final sync = FakeSyncAccess()
@@ -338,6 +346,8 @@ void main() {
               students: students,
               studentId: _s1,
               tabs: kStudentTabs,
+              money: money,
+              attendance: attendance,
               profile: profile,
               launch: launch,
             ),
@@ -359,6 +369,83 @@ void main() {
       expect(launched.single.path, '/201012345678');
       // The sheet closed on its own context.
       expect(find.byKey(const Key('messageText')), findsNothing);
+    });
+
+    FakeMoneyAccess owes() => FakeMoneyAccess(
+      initial: [
+        invoiceView(_s1, '2026-11', collected: '200.00', status: 'partial'),
+        invoiceView(_s1, '2026-12'),
+      ],
+    );
+    String text(WidgetTester tester) => tester
+        .widget<TextField>(
+          find.descendant(
+            of: find.byKey(const Key('messageText')),
+            matching: find.byType(TextField),
+            matchRoot: true,
+          ),
+        )
+        .controller!
+        .text;
+    const seesMoney = [
+      'view_students',
+      'send_whatsapp',
+      'view_invoices',
+      'view_attendance',
+    ];
+
+    testWidgets('someone who owes: the reminder, with the months and the sum', (
+      tester,
+    ) async {
+      await pumpStudent(tester, seesMoney, money: owes());
+      await tester.tap(find.byKey(const Key('whatsappStudent')));
+      await tester.pumpAndSettle();
+      expect(text(tester), contains('نوفمبر 2026 وديسمبر 2026'));
+      expect(text(tester), contains('400 ج.م'));
+    });
+
+    testWidgets('someone away today: the absence notice first', (tester) async {
+      await pumpStudent(
+        tester,
+        seesMoney,
+        money: owes(),
+        attendance: FakeAttendanceAccess(
+          todayValue: '2026-12-10',
+          initial: [
+            attendanceEntry(
+              _s1,
+              fakeGroupId,
+              '2026-12-10',
+              AttendanceStatus.absent,
+            ),
+          ],
+        ),
+      );
+      await tester.tap(find.byKey(const Key('whatsappStudent')));
+      await tester.pumpAndSettle();
+      expect(text(tester), contains('تغيّب'));
+      // The reminder is one tap away, and as full.
+      await tester.tap(
+        find.byKey(const Key('template:default-payment_reminder')),
+      );
+      await tester.pumpAndSettle();
+      expect(text(tester), contains('400 ج.م'));
+    });
+
+    testWidgets('a sum is never written for someone who may not see money', (
+      tester,
+    ) async {
+      await pumpStudent(tester, const [
+        'view_students',
+        'send_whatsapp',
+      ], money: owes());
+      await tester.tap(find.byKey(const Key('whatsappStudent')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const Key('template:default-payment_reminder')),
+      );
+      await tester.pumpAndSettle();
+      expect(text(tester), isNot(contains('ج.م')));
     });
 
     testWidgets('no button without send_whatsapp', (tester) async {
@@ -462,24 +549,30 @@ void main() {
       expect(authRedirect(sender, '/more/whatsappX'), '/more');
     });
 
-    testWidgets('opens the templates page under the real router', (
+    testWidgets('the texts are one page in, under the real router', (
       tester,
     ) async {
       tallScreen(tester);
       final auth = FakeAuthCubit(readyAs('staff', const ['send_whatsapp']));
       final router = buildRouter(auth: auth);
-      final sync = FakeSyncAccess()..templates = templates;
+      final sync = FakeSyncAccess()
+        ..templates = templates
+        ..groups = FakeGroupsAccess([])
+        ..students = FakeStudentsAccess([]);
       await tester.pumpWidget(
         TeacherApp(router: router, auth: auth, sync: sync),
       );
       await tester.pumpAndSettle();
       router.go(kWhatsAppRoute);
       await tester.pumpAndSettle();
+      // Without the permission behind a line, the line is not there.
+      for (final to in SendTo.values) {
+        expect(find.byKey(Key('send:${to.name}')), findsNothing);
+      }
+      await tester.tap(find.byKey(const Key('openTemplates')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('addTemplate')), findsOneWidget);
-      expect(
-        router.routerDelegate.currentConfiguration.uri.toString(),
-        kWhatsAppRoute,
-      );
+      expect(router.state.uri.toString(), kWhatsAppTemplatesRoute);
     });
   });
 

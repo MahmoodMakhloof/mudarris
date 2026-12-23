@@ -48,9 +48,10 @@ class FakeGroupsAccess implements GroupsAccess {
   }
 
   @override
-  Future<void> create(GroupDraft draft) async {
+  Future<String> create(GroupDraft draft) async {
     if (createError != null) throw createError!;
     created.add(draft);
+    return '00000000-0000-4000-8000-${'${900 + created.length}'.padLeft(12, '0')}';
   }
 
   @override

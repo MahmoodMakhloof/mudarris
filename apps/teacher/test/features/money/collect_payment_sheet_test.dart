@@ -216,11 +216,20 @@ void main() {
       expect(find.text('cancelled'), findsOneWidget);
     });
 
-    testWidgets('the remaining balance is shown and can be filled in', (
+    testWidgets('the whole rest is typed already: one tap collects it', (
       tester,
     ) async {
       await open(tester, remaining: const Money(12475));
-      expect(find.text('المتبقي 124.75 ج.م'), findsOneWidget);
+      expect(find.text('124.75 ج.م'), findsWidgets);
+      await confirm(tester);
+      expect(money.collected.single.amount, '124.75');
+    });
+
+    testWidgets('typing replaces the rest, and a tap brings it back', (
+      tester,
+    ) async {
+      await open(tester, remaining: const Money(12475));
+      await type(tester, '100');
       await tester.tap(find.byKey(const Key('fillRemaining')));
       await tester.pump();
       await confirm(tester);

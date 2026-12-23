@@ -104,7 +104,7 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
   Widget build(BuildContext context) {
     final snap = _snap;
     return Scaffold(
-      appBar: AppBar(title: const Text('حالة المزامنة')),
+      appBar: const MdAppBar(title: 'حالة المزامنة'),
       body: snap == null
           ? const Center(child: CircularProgressIndicator())
           : _body(context, snap),
@@ -112,7 +112,6 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
   }
 
   Widget _body(BuildContext context, SyncSnapshot snap) {
-    final c = MdColors.of(context);
     final st = snap.status;
     final quiet =
         st.pending == 0 &&
@@ -128,56 +127,70 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
     ];
 
     return ListView(
-      padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+      padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s6),
       children: [
-        if (st.updateRequired)
-          const _Notice(
-            'يلزم تحديث التطبيق لمتابعة المزامنة. حدّث مدرِس من المتجر.',
-            tone: _Tone.warn,
-          ),
-        if (st.blockedPermanent)
-          _Notice(
-            'المزامنة متوقفة لأن الخادم يرفض الإرسال (رمز ${st.blockedCode ?? '-'}). '
-            'بياناتك محفوظة على الجهاز. تواصل مع الدعم.',
-            tone: _Tone.warn,
-          ),
-        if (st.pullError != null)
-          const _Notice(
-            'تعذّر تحديث البيانات من الخادم. سنحاول مرة أخرى تلقائيًا.',
-            tone: _Tone.warn,
-          ),
-        if (st.stuckPhotos > 0)
-          _Notice('عمليات بانتظار رفع الصور: ${st.stuckPhotos}'),
-        MdCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                quiet
-                    ? 'كل شيء مُرسل ومحدّث'
-                    : st.pending > 0
-                    ? 'بانتظار الإرسال: ${st.pending}'
-                    : 'لا توجد عمليات بانتظار الإرسال',
-                style: MdType.titleM.copyWith(color: c.text),
-              ),
-              const SizedBox(height: MdSpace.s2),
-              Text(
-                snap.lastPullAt == null
-                    ? 'لم يتم تحديث البيانات بعد'
-                    : StaleBanner.ageLabel(snap.lastPullAt!, DateTime.now()),
-                style: MdType.bodyS.copyWith(color: c.textMuted),
-              ),
-              const SizedBox(height: MdSpace.s4),
-              MdButton(
-                label: 'مزامنة الآن',
-                icon: Icons.sync,
-                loading: _syncing,
-                expand: true,
-                onPressed: _syncing ? null : _syncNow,
-              ),
-            ],
+        MdBand(
+          section: MdSection.info,
+          child: Builder(
+            builder: (context) {
+              final on = MdColors.of(context).text;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    quiet
+                        ? 'كل شيء مُرسل ومحدّث'
+                        : st.pending > 0
+                        ? 'بانتظار الإرسال: ${st.pending}'
+                        : 'لا توجد عمليات بانتظار الإرسال',
+                    style: MdType.headline.copyWith(color: on),
+                  ),
+                  const SizedBox(height: MdSpace.s1),
+                  Text(
+                    snap.lastPullAt == null
+                        ? 'لم يتم تحديث البيانات بعد'
+                        : StaleBanner.ageLabel(
+                            snap.lastPullAt!,
+                            DateTime.now(),
+                          ),
+                    style: MdType.body.copyWith(color: on),
+                  ),
+                  const SizedBox(height: MdSpace.s4),
+                  MdButton(
+                    label: 'مزامنة الآن',
+                    icon: Icons.sync,
+                    loading: _syncing,
+                    expand: true,
+                    onPressed: _syncing ? null : _syncNow,
+                  ),
+                ],
+              );
+            },
           ),
         ),
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (st.updateRequired)
+                const _Notice(
+                  'يلزم تحديث التطبيق لمتابعة المزامنة. حدّث مدرِس من المتجر.',
+                  tone: _Tone.warn,
+                ),
+              if (st.blockedPermanent)
+                _Notice(
+                  'المزامنة متوقفة لأن الخادم يرفض الإرسال (رمز ${st.blockedCode ?? '-'}). '
+                  'بياناتك محفوظة على الجهاز. تواصل مع الدعم.',
+                  tone: _Tone.warn,
+                ),
+              if (st.pullError != null)
+                const _Notice(
+                  'تعذّر تحديث البيانات من الخادم. سنحاول مرة أخرى تلقائيًا.',
+                  tone: _Tone.warn,
+                ),
+              if (st.stuckPhotos > 0)
+                _Notice('عمليات بانتظار رفع الصور: ${st.stuckPhotos}'),
         if (parked.isNotEmpty) ...[
           const _Heading('عمليات متوقفة تحتاج إلى انتباه'),
           for (final q in parked) _quarantinedRow(context, q),
@@ -190,6 +203,9 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
           const _Heading('بانتظار الإرسال'),
           for (final p in snap.pending) _pendingRow(context, p),
         ],
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -241,7 +257,7 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
           const SizedBox(width: MdSpace.s3),
           MdButton(
             label: 'إعادة المحاولة',
-            kind: MdButtonKind.secondary,
+            dense: true,
             loading: _busy.contains(q.commandId),
             onPressed: _busy.contains(q.commandId)
                 ? null
@@ -260,7 +276,7 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
         key: Key('quarantine-highlight-${q.commandId}'),
         decoration: BoxDecoration(
           border: Border.all(color: c.primary, width: 2),
-          borderRadius: BorderRadius.circular(MdRadius.lg),
+          borderRadius: BorderRadius.circular(MdRadius.paper),
         ),
         child: row,
       ),
@@ -302,11 +318,13 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
               ),
             ),
             const SizedBox(width: MdSpace.s3),
-            if (PlanLimitInfo.fromRejection(l.code, l.details) case final limit?) ...[
+            if (PlanLimitInfo.fromRejection(l.code, l.details)
+                case final limit?) ...[
               MdButton(
                 key: Key('limit-${l.commandId}'),
                 label: 'التفاصيل',
                 kind: MdButtonKind.ghost,
+                dense: true,
                 onPressed: () => UpgradeSheet.show(context, limit),
               ),
               const SizedBox(width: MdSpace.s2),
@@ -314,6 +332,7 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
             MdButton(
               label: 'تم',
               kind: MdButtonKind.ghost,
+              dense: true,
               loading: _busy.contains(l.commandId),
               onPressed: _busy.contains(l.commandId)
                   ? null

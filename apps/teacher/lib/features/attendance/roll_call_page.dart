@@ -9,6 +9,8 @@ import '../../data/repos/attendance_repository.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/students_repository.dart';
 import '../sessions/session_board.dart';
+import '../sessions/state_counts.dart';
+import '../whatsapp/whatsapp_routes.dart';
 import 'attendance_labels.dart';
 import 'attendance_routes.dart';
 
@@ -38,8 +40,13 @@ class RollCallPage extends StatefulWidget {
   State<RollCallPage> createState() => _RollCallPageState();
 }
 
+/// A longer group gets a search box.
+const _searchFrom = 12;
+
 class _RollCallPageState
     extends SessionBoardState<RollCallPage, AttendanceEntry> {
+  String _query = '';
+
   @override
   GroupsAccess get groupsAccess => widget.groups;
   @override
@@ -71,7 +78,8 @@ class _RollCallPageState
     }
   });
 
-  Future<void> _markAllPresent() async {
+  /// Everyone not marked yet, in one tap: the rest came, or the rest did not.
+  Future<void> _markRest(AttendanceStatus status) async {
     final g = groupId!, d = date!;
     final done = <String>[];
     await run(() async {
@@ -81,7 +89,7 @@ class _RollCallPageState
           studentId: s.id,
           groupId: g,
           date: d,
-          status: AttendanceStatus.present,
+          status: status,
         );
         done.add(s.id);
       }
@@ -91,8 +99,12 @@ class _RollCallPageState
       ?..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          key: const Key('allPresentDone'),
-          content: Text('اتسجّل حضور ${done.length}'),
+          key: const Key('restDone'),
+          content: Text(
+            status == AttendanceStatus.present
+                ? 'اتسجّل حضور ${done.length}'
+                : 'اتسجّل غياب ${done.length}',
+          ),
           action: SnackBarAction(
             label: 'تراجع',
             onPressed: () => run(() async {
@@ -119,12 +131,18 @@ class _RollCallPageState
         ),
       );
     }
+    final c = MdColors.of(context);
     final canMark = context.can(kMarkAttendance);
     final g = group;
     final hue = g == null ? MdAccent.cyan : groupAccent(g.color, g.id);
-    int count(AttendanceStatus s) =>
-        roster.where((r) => marks[r.id]?.row.status == s).length;
     final missing = roster.where((s) => !marks.containsKey(s.id)).length;
+    int marked(AttendanceStatus status) =>
+        roster.where((s) => marks[s.id]?.row.status == status).length;
+    final absent = marked(AttendanceStatus.absent);
+    final shown = [
+      for (final s in roster)
+        if (studentMatches(s, _query)) s,
+    ];
     return Column(
       children: [
         MdHeader(
@@ -135,16 +153,27 @@ class _RollCallPageState
           below: groups.isEmpty ? null : Builder(builder: buildDayStepper),
           overlap: groups.isEmpty
               ? null
-              : _Summary(
-                  present: count(AttendanceStatus.present),
-                  late: count(AttendanceStatus.late),
-                  absent: count(AttendanceStatus.absent),
-                  missing: missing,
-                ),
+              : StateCounts(raised: true, [
+                  for (final s in kMarkStatuses)
+                    (
+                      key: Key('count:${statusLabelAr(s)}'),
+                      label: statusLabelAr(s),
+                      n: marked(s),
+                      ink: statusInk(c, s),
+                      fill: statusFill(c, s).$1,
+                    ),
+                  (
+                    key: const Key('count:لم يُسجَّل'),
+                    label: 'لم يُسجَّل',
+                    n: missing,
+                    ink: c.text,
+                    fill: c.idle,
+                  ),
+                ]),
         ),
         Expanded(
           child: ListView(
-            padding: const EdgeInsetsDirectional.only(top: 12, bottom: 16),
+            padding: const EdgeInsetsDirectional.only(top: 14, bottom: 16),
             children: [
               if (groups.isEmpty)
                 const MdEmptyState(
@@ -164,117 +193,161 @@ class _RollCallPageState
                     title: 'لا يوجد طلاب في المجموعة',
                     body: 'أضف طلابًا إلى هذه المجموعة أولًا.',
                   )
-                else
-                  Padding(
-                    padding: const EdgeInsetsDirectional.symmetric(
-                      horizontal: MdSpace.s4,
+                else ...[
+                  // For who came without the card, in a group too long to look through.
+                  if (roster.length > _searchFrom)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        MdSpace.s4,
+                        0,
+                        MdSpace.s4,
+                        MdSpace.s3,
+                      ),
+                      child: MdSearchField(
+                        key: const Key('rollSearch'),
+                        hint: 'الاسم أو الموبايل أو الكود',
+                        onChanged: (v) => setState(() => _query = v),
+                      ),
                     ),
-                    child: MdListGroup(
-                      children: [
-                        for (final s in roster)
-                          _StudentRow(
-                            student: s,
-                            entry: marks[s.id],
-                            hue: hue.color,
-                            canMark: canMark,
-                            busy: busy,
-                            onTap: (status) => _toggle(s, status),
-                          ),
-                      ],
+                  if (shown.isEmpty)
+                    const MdEmptyState(
+                      icon: Icons.search_off_rounded,
+                      title: 'مفيش طالب بالاسم ده في المجموعة',
+                    )
+                  else
+                    Padding(
+                      padding: const EdgeInsetsDirectional.symmetric(
+                        horizontal: MdSpace.s4,
+                      ),
+                      child: MdListGroup(
+                        children: [
+                          for (final s in shown)
+                            _StudentRow(
+                              student: s,
+                              entry: marks[s.id],
+                              hue: hue.color,
+                              canMark: canMark,
+                              busy: busy,
+                              onTap: (status) => _toggle(s, status),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
+                ],
               ],
             ],
           ),
         ),
         if (canMark && groups.isNotEmpty)
           _Actions(
-            onScan: () => context.push(kAttendanceScanRoute),
-            onAll: missing == 0 ? null : (busy ? () {} : _markAllPresent),
+            onScan: () => context.push(
+              '$kAttendanceScanRoute${groupId == null ? '' : '?group=$groupId'}',
+            ),
+            rest: missing == 0 ? null : (busy ? (_) {} : _markRest),
+            some: missing < roster.length,
+            // Whoever marks the ones who came leaves out the absent, and the other way round.
+            restCame: marked(AttendanceStatus.present) == 0,
+            absent: absent,
+            onTell:
+                absent == 0 || missing > 0 || !context.can(kWhatsAppPermission)
+                ? null
+                : () => context.push(
+                    sendRoute(SendTo.absent, groupId: groupId, date: date),
+                  ),
           ),
       ],
     );
   }
 }
 
-/// Four counts that roll as marks are made, over a bar in the same colours.
-class _Summary extends StatelessWidget {
-  const _Summary({
-    required this.present,
-    required this.late,
+/// Marking until everyone is marked, then writing to the parents of the absent.
+class _Actions extends StatelessWidget {
+  const _Actions({
+    required this.onScan,
+    required this.rest,
+    required this.some,
+    required this.restCame,
     required this.absent,
-    required this.missing,
+    required this.onTell,
   });
 
-  final int present;
-  final int late;
-  final int absent;
-  final int missing;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = MdColors.of(context);
-    final cells = [
-      ('حاضر', present, c.ok, c.ok),
-      ('متأخر', late, c.caution, c.cautionFill),
-      ('غائب', absent, c.warn, c.warnFill),
-      ('لم يُسجَّل', missing, c.text, c.idle),
-    ];
-    return MdCard(
-      padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 12, 14),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              for (final (label, n, ink, _) in cells)
-                Expanded(
-                  child: Semantics(
-                    label: '$label $n',
-                    excludeSemantics: true,
-                    child: Column(
-                      children: [
-                        MdRollingText(
-                          '$n',
-                          key: Key('count:$label'),
-                          rollIn: false,
-                          style: MdType.titleL.copyWith(
-                            color: ink,
-                            fontSize: 24,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          label,
-                          maxLines: 1,
-                          style: MdType.caption.copyWith(color: c.textMuted),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 9),
-          MdStackedBar(
-            segments: [
-              for (final (_, n, _, fill) in cells) (value: n, color: fill),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Actions extends StatelessWidget {
-  const _Actions({required this.onScan, required this.onAll});
-
   final VoidCallback onScan;
-  final VoidCallback? onAll;
+
+  /// Marks everyone left; null when nobody is.
+  final void Function(AttendanceStatus status)? rest;
+
+  /// Some are marked already: the buttons are about the rest.
+  final bool some;
+
+  /// The rest are likely the ones who came, so that button leads.
+  final bool restCame;
+  final int absent;
+  final VoidCallback? onTell;
 
   @override
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
+    final rest = this.rest;
+    final tell = onTell;
+    Widget restButton(AttendanceStatus status, {required bool lead}) {
+      final came = status == AttendanceStatus.present;
+      return Expanded(
+        child: MdButton(
+          key: Key(came ? 'restPresent' : 'restAbsent'),
+          label: came ? 'الباقي حاضر' : 'الباقي غايب',
+          kind: lead ? MdButtonKind.primary : MdButtonKind.ghost,
+          expand: true,
+          onPressed: () => rest!(status),
+        ),
+      );
+    }
+
+    final List<Widget> buttons;
+    if (tell != null) {
+      buttons = [
+        Expanded(
+          child: MdButton(
+            key: const Key('tellAbsent'),
+            label: 'بلّغ أهل الغايبين ($absent)',
+            icon: Icons.chat_outlined,
+            expand: true,
+            onPressed: tell,
+          ),
+        ),
+      ];
+    } else if (rest != null && some) {
+      buttons = [
+        restButton(AttendanceStatus.absent, lead: !restCame),
+        restButton(AttendanceStatus.present, lead: restCame),
+        IconButton(
+          key: const Key('openScan'),
+          tooltip: 'مسح الكارت',
+          iconSize: 28,
+          color: c.primary,
+          onPressed: onScan,
+          icon: const Icon(Icons.qr_code_scanner_rounded),
+        ),
+      ];
+    } else {
+      buttons = [
+        Expanded(
+          child: MdButton(
+            key: const Key('openScan'),
+            label: 'مسح الكارت',
+            icon: Icons.qr_code_scanner_rounded,
+            expand: true,
+            onPressed: onScan,
+          ),
+        ),
+        if (rest != null)
+          MdButton(
+            key: const Key('restPresent'),
+            label: 'الكل حاضر',
+            kind: MdButtonKind.ghost,
+            onPressed: () => rest(AttendanceStatus.present),
+          ),
+      ];
+    }
     return DecoratedBox(
       decoration: BoxDecoration(
         color: c.surface,
@@ -282,28 +355,7 @@ class _Actions extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 10),
-        child: Row(
-          children: [
-            Expanded(
-              child: MdButton(
-                key: const Key('openScan'),
-                label: 'مسح كارت الطالب',
-                icon: Icons.qr_code_scanner_rounded,
-                expand: true,
-                onPressed: onScan,
-              ),
-            ),
-            if (onAll != null) ...[
-              const SizedBox(width: 10),
-              MdButton(
-                key: const Key('markAllPresent'),
-                label: 'الكل حاضر',
-                kind: MdButtonKind.ghost,
-                onPressed: onAll,
-              ),
-            ],
-          ],
-        ),
+        child: Row(spacing: 10, children: buttons),
       ),
     );
   }
@@ -335,7 +387,7 @@ class _StudentRow extends StatelessWidget {
       padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 10, 8),
       child: Row(
         children: [
-          MdAvatar(name: student.name, color: hue, size: 38),
+          MdAvatar(name: student.name, color: hue, size: 40),
           const SizedBox(width: 11),
           Expanded(
             child: Column(

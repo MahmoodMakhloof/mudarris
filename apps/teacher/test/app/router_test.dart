@@ -18,6 +18,7 @@ import '../support/fake_money.dart';
 import '../support/fake_profile.dart';
 import '../support/fake_registrations.dart';
 import '../support/fake_sync.dart';
+import '../support/pump_app.dart';
 
 void main() {
   late FakeAuthCubit auth;
@@ -73,6 +74,7 @@ void main() {
     });
 
     testWidgets('login links to signup and forgot-password', (tester) async {
+      tallScreen(tester);
       await pump(tester, const AuthSignedOut());
       await tester.tap(find.text('إنشاء حساب جديد'));
       await tester.pumpAndSettle();
@@ -266,15 +268,24 @@ void main() {
       });
     });
 
-    test('nested /groups routes need edit_groups (section prefix)', () {
+    test('a group form needs edit_groups, a group page view_groups', () {
       final viewer = readyAs('assistant', ['view_groups']);
       final owner = readyAs('owner');
-      for (final loc in ['/groups/new', '/groups/abc', '/groups/abc/x']) {
+      for (final loc in ['/groups/new', '/groups/abc/edit']) {
         expect(authRedirect(viewer, loc), '/groups', reason: loc);
         expect(authRedirect(owner, loc), isNull, reason: loc);
       }
       expect(authRedirect(viewer, '/groups'), isNull);
-      expect(authRedirect(readyAs('cashier'), '/groups/new'), '/groups');
+      expect(authRedirect(viewer, '/groups/abc'), isNull);
+      for (final loc in ['/groups/new', '/groups/abc', '/groups/abc/x']) {
+        expect(authRedirect(readyAs('cashier'), loc), '/groups', reason: loc);
+      }
+    });
+
+    test('adding a list of students needs edit_students', () {
+      final viewer = readyAs('assistant', ['view_students']);
+      expect(authRedirect(viewer, '/students/import'), '/students');
+      expect(authRedirect(readyAs('owner'), '/students/import'), isNull);
     });
 
     group('nested /more/exams/* results, paper and essays match by prefix', () {

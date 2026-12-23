@@ -6,6 +6,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
 import '../../core/egypt_defaults.dart';
+import '../../core/pick_sheets.dart';
 import '../../data/repos/profile_repository.dart';
 import 'profile_validation.dart';
 
@@ -14,14 +15,20 @@ const kManageSettings = 'manage_settings';
 /// A settings screen: title bar plus [child], shown only to a holder of
 /// `manage_settings` (fails closed; the router also redirects).
 class SettingsScaffold extends StatelessWidget {
-  const SettingsScaffold({super.key, required this.title, required this.child});
+  const SettingsScaffold({
+    super.key,
+    required this.title,
+    this.section = MdSection.info,
+    required this.child,
+  });
 
   final String title;
+  final MdSection section;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(title)),
+    appBar: MdAppBar(title: title, section: section),
     body: PermissionGate(perm: kManageSettings, child: child),
   );
 }
@@ -30,10 +37,15 @@ class SettingsScaffold extends StatelessWidget {
 /// The form below owns its state from then on: later feed rows do not overwrite
 /// what the user is typing.
 class ProfileLoader extends StatefulWidget {
-  const ProfileLoader({super.key, required this.profile, required this.builder});
+  const ProfileLoader({
+    super.key,
+    required this.profile,
+    required this.builder,
+  });
 
   final ProfileAccess profile;
-  final Widget Function(BuildContext context, TeacherProfileRow profile) builder;
+  final Widget Function(BuildContext context, TeacherProfileRow profile)
+  builder;
 
   @override
   State<ProfileLoader> createState() => _ProfileLoaderState();
@@ -67,12 +79,14 @@ class _ProfileLoaderState extends State<ProfileLoader> {
 
 /// A scrolling form column with the standard page padding.
 class FormList extends StatelessWidget {
-  const FormList({super.key, required this.children});
+  const FormList({super.key, required this.children, this.controller});
 
   final List<Widget> children;
+  final ScrollController? controller;
 
   @override
   Widget build(BuildContext context) => ListView(
+    controller: controller,
     padding: const EdgeInsetsDirectional.all(MdSpace.s4),
     children: [
       for (final c in children)
@@ -94,6 +108,86 @@ class SectionTitle extends StatelessWidget {
     text,
     style: MdType.titleM.copyWith(color: MdColors.of(context).text),
   );
+}
+
+/// What a form rarely needs, folded under one line so the form stays short. The owner keeps [open], and opens it when a
+/// field inside has an error.
+class FormMore extends StatelessWidget {
+  const FormMore({
+    super.key,
+    required this.open,
+    required this.onToggle,
+    required this.children,
+    this.label = 'تفاصيل أكتر',
+    this.note,
+  });
+
+  final bool open;
+  final VoidCallback onToggle;
+  final List<Widget> children;
+  final String label;
+
+  /// What is inside, in a few words.
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MdColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          button: true,
+          expanded: open,
+          child: InkWell(
+            key: const Key('formMore'),
+            borderRadius: BorderRadius.circular(MdRadius.lg),
+            onTap: onToggle,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 52),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          label,
+                          style: MdType.titleM.copyWith(color: c.primaryText),
+                        ),
+                        if (note != null && !open)
+                          Text(
+                            note!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: MdType.bodyS.copyWith(color: c.textMuted),
+                          ),
+                      ],
+                    ),
+                  ),
+                  AnimatedRotation(
+                    turns: open ? 0.5 : 0,
+                    duration: mdDuration(context, MdMotion.base),
+                    child: Icon(
+                      Icons.expand_more_rounded,
+                      color: c.primaryText,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (open)
+          for (final w in children)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(top: MdSpace.s3),
+              child: w,
+            ),
+      ],
+    );
+  }
 }
 
 class SaveButton extends StatelessWidget {
@@ -118,10 +212,17 @@ class SaveButton extends StatelessWidget {
   );
 }
 
-/// Shows [message] and, when [pop] is set, leaves the screen.
-void savedFeedback(BuildContext context, {bool pop = true}) {
+/// Says that it was saved, with the likely next step in [action], and leaves the screen when [pop] is set.
+void savedFeedback(
+  BuildContext context, {
+  bool pop = true,
+  String message = 'تم الحفظ',
+  SnackBarAction? action,
+}) {
   final messenger = ScaffoldMessenger.maybeOf(context);
-  messenger?.showSnackBar(const SnackBar(content: Text('تم الحفظ')));
+  messenger
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message), action: action));
   if (pop) Navigator.of(context).maybePop();
 }
 
@@ -133,7 +234,11 @@ void noChangesFeedback(BuildContext context) {
 
 /// The four honorifics as chips. Choosing one also fixes the gender.
 class HonorificPicker extends StatelessWidget {
-  const HonorificPicker({super.key, required this.value, required this.onChanged});
+  const HonorificPicker({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
 
   final Honorific value;
   final ValueChanged<Honorific> onChanged;
@@ -153,7 +258,85 @@ class HonorificPicker extends StatelessWidget {
   );
 }
 
-/// Subject chips (add and remove, at most 30) and the grades taught.
+/// The grades as a small table, a row per stage: twelve long names become «ثانوي: أولى، تانية، تالتة». One or many can
+/// be [selected].
+class GradeCells extends StatelessWidget {
+  const GradeCells({
+    super.key,
+    required this.selected,
+    required this.onTap,
+    this.section = MdSection.people,
+  });
+
+  final Set<String> selected;
+  final ValueChanged<String> onTap;
+  final MdSection section;
+
+  static const _stages = {
+    'secondary': 'ثانوي',
+    'preparatory': 'إعدادي',
+    'primary': 'ابتدائي',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MdColors.of(context);
+    Widget cell(String key) => PickCell(
+      key: Key('grade:$key'),
+      label: EgyptDefaults.gradeSpoken(key).split(' ').first,
+      semanticLabel: EgyptDefaults.gradeSpoken(key),
+      section: section,
+      selected: selected.contains(key),
+      onTap: () => onTap(key),
+    );
+    return Column(
+      children: [
+        for (final MapEntry(key: stage, value: name) in _stages.entries) ...[
+          if (stage != 'secondary') const SizedBox(height: MdSpace.s3),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 66,
+                height: 48,
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    name,
+                    style: MdType.bodyStrong.copyWith(color: c.text),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: _threes([
+                  for (final k in EgyptDefaults.grades.keys)
+                    if (EgyptDefaults.stageOf(k) == stage) cell(k),
+                ]),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  static Widget _threes(List<Widget> cells) => Column(
+    children: [
+      for (var i = 0; i < cells.length; i += 3) ...[
+        if (i > 0) const SizedBox(height: MdSpace.s2),
+        Row(
+          spacing: MdSpace.s2,
+          children: [
+            for (final w in cells.skip(i).take(3)) Expanded(child: w),
+          ],
+        ),
+      ],
+    ],
+  );
+}
+
+/// The subjects and grades a teacher teaches, by tapping: the usual subjects are there to pick, any other is typed (at
+/// most 30).
 class SubjectsGradesEditor extends StatefulWidget {
   const SubjectsGradesEditor({
     super.key,
@@ -178,6 +361,7 @@ class _SubjectsGradesEditorState extends State<SubjectsGradesEditor> {
   final _input = TextEditingController();
   late List<String> _subjects = List.of(widget.subjects);
   late List<String> _grades = List.of(widget.grades);
+  bool _typing = false;
   String? _error;
 
   @override
@@ -188,18 +372,31 @@ class _SubjectsGradesEditorState extends State<SubjectsGradesEditor> {
 
   void _emit() => widget.onChanged(List.of(_subjects), List.of(_grades));
 
-  void _add() {
-    final err = validateSubject(_input.text, _subjects);
-    if (err != null) {
-      setState(() => _error = err);
-      return;
-    }
+  bool _add(String subject) {
+    final err = validateSubject(subject, _subjects);
     setState(() {
-      _subjects = [..._subjects, _input.text.trim()];
-      _input.clear();
+      _error = err;
+      if (err == null) _subjects = [..._subjects, subject.trim()];
+    });
+    if (err == null) _emit();
+    return err == null;
+  }
+
+  void _remove(String subject) {
+    setState(() {
       _error = null;
+      _subjects = [..._subjects]..remove(subject);
     });
     _emit();
+  }
+
+  void _addTyped() {
+    if (_add(_input.text)) {
+      setState(() {
+        _input.clear();
+        _typing = false;
+      });
+    }
   }
 
   @override
@@ -211,74 +408,77 @@ class _SubjectsGradesEditorState extends State<SubjectsGradesEditor> {
       children: [
         const SectionTitle('المواد'),
         const SizedBox(height: MdSpace.s2),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: MdTextField(
-                key: const Key('subjectInput'),
-                label: 'اسم المادة',
-                controller: _input,
-                error: error,
-                onSubmitted: (_) => _add(),
-                textInputAction: TextInputAction.done,
-              ),
-            ),
-            const SizedBox(width: MdSpace.s2),
-            Padding(
-              padding: const EdgeInsetsDirectional.only(top: 26),
-              child: IconButton(
-                key: const Key('addSubject'),
-                tooltip: 'إضافة',
-                icon: const Icon(Icons.add),
-                onPressed: _add,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: MdSpace.s2),
         Wrap(
           spacing: MdSpace.s2,
-          runSpacing: MdSpace.s2,
+          // A chip has its own room above and below for the finger.
           children: [
-            for (final s in _subjects)
-              InputChip(
-                label: Text(s),
-                onDeleted: () {
-                  setState(() => _subjects = [..._subjects]..remove(s));
-                  _emit();
-                },
-              ),
-          ],
-        ),
-        Text(
-          '${_subjects.length} من $kMaxSubjects',
-          style: MdType.caption.copyWith(color: c.textMuted),
-        ),
-        const SizedBox(height: MdSpace.s4),
-        const SectionTitle('المراحل والصفوف'),
-        const SizedBox(height: MdSpace.s2),
-        Wrap(
-          spacing: MdSpace.s2,
-          runSpacing: MdSpace.s2,
-          children: [
-            for (final e in EgyptDefaults.grades.entries)
+            for (final s in {..._subjects, ...EgyptDefaults.subjects})
               FilterChip(
-                label: Text(e.value),
-                selected: _grades.contains(e.key),
-                onSelected: (on) {
-                  setState(() {
-                    _grades = on
-                        ? [
-                            for (final k in EgyptDefaults.grades.keys)
-                              if (_grades.contains(k) || k == e.key) k,
-                          ]
-                        : ([..._grades]..remove(e.key));
-                  });
-                  _emit();
-                },
+                key: Key('subject:$s'),
+                label: Text(s),
+                selected: _subjects.contains(s),
+                onSelected: (on) => on ? _add(s) : _remove(s),
+              ),
+            if (!_typing)
+              ActionChip(
+                key: const Key('otherSubject'),
+                avatar: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('مادة تانية'),
+                onPressed: () => setState(() => _typing = true),
               ),
           ],
+        ),
+        if (_typing) ...[
+          const SizedBox(height: MdSpace.s3),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: MdSpace.s2,
+            children: [
+              Expanded(
+                child: MdTextField(
+                  key: const Key('subjectInput'),
+                  label: 'اسم المادة',
+                  controller: _input,
+                  autofocus: true,
+                  onSubmitted: (_) => _addTyped(),
+                  textInputAction: TextInputAction.done,
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsetsDirectional.only(top: 27),
+                child: MdButton(
+                  key: const Key('addSubject'),
+                  label: 'إضافة',
+                  kind: MdButtonKind.secondary,
+                  onPressed: _addTyped,
+                ),
+              ),
+            ],
+          ),
+        ],
+        if (error != null)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(top: MdSpace.s2),
+            child: Text(
+              error,
+              key: const Key('subjectsError'),
+              style: MdType.bodyS.copyWith(color: c.warn),
+            ),
+          ),
+        const SizedBox(height: MdSpace.s5),
+        const SectionTitle('الصفوف'),
+        const SizedBox(height: MdSpace.s3),
+        GradeCells(
+          selected: _grades.toSet(),
+          onTap: (key) {
+            setState(
+              () => _grades = [
+                for (final k in EgyptDefaults.grades.keys)
+                  if (_grades.contains(k) != (k == key)) k,
+              ],
+            );
+            _emit();
+          },
         ),
       ],
     );

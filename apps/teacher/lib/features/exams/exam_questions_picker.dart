@@ -13,6 +13,7 @@ import '../../data/repos/question_bank_repository.dart';
 import '../../data/repos/students_repository.dart' show normalizeArabic;
 import '../question_bank/question_labels.dart';
 import 'exam_routes.dart';
+import 'result_labels.dart';
 
 /// The text shown when the exam's earlier answer-key fixes (`exam.regrade`) would be
 /// lost: a new `exam.set_questions` snapshot is copied from the bank again.
@@ -47,7 +48,7 @@ class ExamQuestionsPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('أسئلة الامتحان')),
+      appBar: const MdAppBar(title: 'أسئلة الامتحان', section: MdSection.exam),
       body: PermissionGate(
         perm: kCreateExamsPerm,
         child: _Picker(
@@ -131,7 +132,7 @@ class _PickerState extends State<_Picker> {
         for (final p in snap.picks) {
           _order.add(p.bankQuestionId);
           final m = p.marks;
-          if (m != null) _marksOf(p.bankQuestionId).text = m.toWire();
+          if (m != null) _marksOf(p.bankQuestionId).text = markText(m);
           if (p.bonus) _bonus.add(p.bankQuestionId);
         }
         // A regrade sent from this device that the snapshot does not show yet
@@ -150,7 +151,7 @@ class _PickerState extends State<_Picker> {
           for (final p in picks) {
             _order.add(p.bankQuestionId);
             final m = p.marks;
-            if (m != null) _marksOf(p.bankQuestionId).text = m.toWire();
+            if (m != null) _marksOf(p.bankQuestionId).text = markText(m);
             if (p.bonus) _bonus.add(p.bankQuestionId);
           }
         }
@@ -339,10 +340,10 @@ class _PickerState extends State<_Picker> {
                   const SizedBox(height: MdSpace.s2),
                   for (var i = 0; i < _order.length; i++)
                     _selectedRow(i, byId[_order[i]], c),
-                  const Divider(height: MdSpace.s8),
-                  MdTextField(
+                  const SizedBox(height: MdSpace.s5),
+                  MdSearchField(
                     key: const Key('search'),
-                    label: 'بحث في البنك',
+                    hint: 'كلمة من السؤال',
                     controller: _search,
                     onChanged: (v) => setState(() => _query = v),
                   ),
@@ -390,27 +391,49 @@ class _PickerState extends State<_Picker> {
                   const SizedBox(height: MdSpace.s2),
                   if (visible.isEmpty)
                     const MdEmptyState(title: 'لا توجد أسئلة مطابقة'),
-                  for (final e in visible)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: Checkbox(
-                        key: Key('pick:${e.question.id}'),
-                        value: _order.contains(e.question.id),
-                        onChanged: (v) => _toggle(e.question.id, v ?? false),
-                      ),
-                      title: Text(
-                        e.question.text ?? 'سؤال بصورة',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text(
-                        '${questionTypeLabel(e.question.type)} · '
-                        '${e.question.defaultMarks.toWire()}',
-                      ),
-                      onTap: () => _toggle(
-                        e.question.id,
-                        !_order.contains(e.question.id),
-                      ),
+                  if (visible.isNotEmpty)
+                    MdListGroup(
+                      children: [
+                        for (final e in visible)
+                          Material(
+                            type: MaterialType.transparency,
+                            child: ListTile(
+                              contentPadding:
+                                  const EdgeInsetsDirectional.fromSTEB(
+                                    6,
+                                    2,
+                                    16,
+                                    2,
+                                  ),
+                              horizontalTitleGap: MdSpace.s1,
+                              leading: Checkbox(
+                                key: Key('pick:${e.question.id}'),
+                                value: _order.contains(e.question.id),
+                                onChanged: (v) =>
+                                    _toggle(e.question.id, v ?? false),
+                              ),
+                              title: Text(
+                                e.question.text ?? 'سؤال بصورة',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: MdType.bodyStrong.copyWith(
+                                  color: c.text,
+                                ),
+                              ),
+                              subtitle: Text(
+                                '${questionTypeLabel(e.question.type)} · '
+                                '${markText(e.question.defaultMarks)}',
+                                style: MdType.bodyS.copyWith(
+                                  color: c.textMuted,
+                                ),
+                              ),
+                              onTap: () => _toggle(
+                                e.question.id,
+                                !_order.contains(e.question.id),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                 ],
               ),
@@ -454,81 +477,93 @@ class _PickerState extends State<_Picker> {
   Widget _selectedRow(int index, QuestionRow? q, MdColors c) {
     final id = _order[index];
     return Padding(
-      padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s3),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '${index + 1}. ${q == null ? 'سؤال غير موجود في البنك' : (q.text ?? 'سؤال بصورة')}',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: MdType.body.copyWith(color: c.text),
-                ),
-              ),
-              IconButton(
-                key: Key('up:$id'),
-                icon: const Icon(Icons.arrow_upward),
-                tooltip: 'رفع',
-                onPressed: index == 0 ? null : () => _move(id, -1),
-              ),
-              IconButton(
-                key: Key('down:$id'),
-                icon: const Icon(Icons.arrow_downward),
-                tooltip: 'خفض',
-                onPressed: index == _order.length - 1
-                    ? null
-                    : () => _move(id, 1),
-              ),
-              IconButton(
-                key: Key('remove:$id'),
-                icon: const Icon(Icons.close),
-                tooltip: 'إزالة',
-                onPressed: () => _toggle(id, false),
-              ),
-            ],
-          ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: MdTextField(
-                  key: Key('marks:$id'),
-                  label: q == null
-                      ? 'الدرجة'
-                      : 'الدرجة (فارغ = ${q.defaultMarks.toWire()})',
-                  controller: _marksOf(id),
-                  error: _marksErrors[id],
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
+      padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+      child: MdCard(
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Text(
+                  '${index + 1}',
+                  style: MdType.titleL.copyWith(
+                    color: c.ink(MdSection.exam.color),
                   ),
                 ),
-              ),
-              const SizedBox(width: MdSpace.s2),
-              Column(
-                children: [
-                  Text(
-                    'بونص',
-                    style: MdType.bodyS.copyWith(color: c.textMuted),
+                const SizedBox(width: MdSpace.s3),
+                Expanded(
+                  child: Text(
+                    q == null
+                        ? 'سؤال غير موجود في البنك'
+                        : (q.text ?? 'سؤال بصورة'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: MdType.bodyStrong.copyWith(color: c.text),
                   ),
-                  Switch(
-                    key: Key('bonus:$id'),
-                    value: _bonus.contains(id),
-                    onChanged: (v) => setState(() {
-                      if (v) {
-                        _bonus.add(id);
-                      } else {
-                        _bonus.remove(id);
-                      }
-                    }),
+                ),
+                IconButton(
+                  key: Key('up:$id'),
+                  icon: const Icon(Icons.arrow_upward),
+                  tooltip: 'رفع',
+                  onPressed: index == 0 ? null : () => _move(id, -1),
+                ),
+                IconButton(
+                  key: Key('down:$id'),
+                  icon: const Icon(Icons.arrow_downward),
+                  tooltip: 'خفض',
+                  onPressed: index == _order.length - 1
+                      ? null
+                      : () => _move(id, 1),
+                ),
+                IconButton(
+                  key: Key('remove:$id'),
+                  icon: const Icon(Icons.close),
+                  tooltip: 'إزالة',
+                  onPressed: () => _toggle(id, false),
+                ),
+              ],
+            ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: MdTextField(
+                    key: Key('marks:$id'),
+                    label: q == null
+                        ? 'الدرجة'
+                        : 'الدرجة (فارغ = ${markText(q.defaultMarks)})',
+                    controller: _marksOf(id),
+                    error: _marksErrors[id],
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                   ),
-                ],
-              ),
-            ],
-          ),
-        ],
+                ),
+                const SizedBox(width: MdSpace.s2),
+                Column(
+                  children: [
+                    Text(
+                      'بونص',
+                      style: MdType.bodyS.copyWith(color: c.textMuted),
+                    ),
+                    Switch(
+                      key: Key('bonus:$id'),
+                      value: _bonus.contains(id),
+                      onChanged: (v) => setState(() {
+                        if (v) {
+                          _bonus.add(id);
+                        } else {
+                          _bonus.remove(id);
+                        }
+                      }),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

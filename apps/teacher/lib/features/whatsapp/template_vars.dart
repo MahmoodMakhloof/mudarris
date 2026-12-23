@@ -69,6 +69,9 @@ String renderTemplate(String template, Map<String, String?> values) {
 
 /// The values of one send. A fact that is not known is an empty string.
 /// `{المدرس}` is always `TeacherCopy.titleWithName`.
+/// `نوفمبر 2026 وديسمبر 2026`.
+String monthsAr(List<String> months) => months.map(monthLabelAr).join(' و');
+
 Map<String, String> templateValues({
   required StudentRow student,
   required TeacherCopy copy,

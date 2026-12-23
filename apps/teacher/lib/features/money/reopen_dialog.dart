@@ -8,7 +8,7 @@ import 'money_support.dart';
 /// Said when the user may not see payments: a reopen needs the list of payments
 /// the device shows (the server voids whatever is not listed).
 const kReopenNeedsPayments =
-    'إعادة الفتح محتاجة صلاحية «عرض المدفوعات» عشان تتسجل المدفوعات اللي ظاهرة قدامك.';
+    'إلغاء المدفوع محتاج صلاحية «عرض المدفوعات»، عشان يتسجّل إيه اللي كان ظاهر قدامك.';
 
 /// Opens the reopen dialog on the root navigator; resolves true when the reopen
 /// was queued. [canViewPayments] is read by the caller (fail closed: false means
@@ -123,7 +123,7 @@ class _ReopenDialogState extends State<ReopenDialog> {
     final c = MdColors.of(context);
     final seen = _seen;
     return MoneyDialogShell(
-      title: 'إعادة فتح الفاتورة',
+      title: 'إلغاء المدفوع؟',
       content: [
         Text(
           '${widget.studentName} - ${monthLabelAr(widget.month)}',
@@ -140,14 +140,14 @@ class _ReopenDialogState extends State<ReopenDialog> {
           const Center(child: CircularProgressIndicator())
         else ...[
           Text(
-            'هتتلغي المدفوعات المسجلة على الفاتورة دي (${egp(seen.collected)}) '
-            'ويرجع المتبقي كامل، وتقدر تسجل التحصيل من جديد.',
+            'هيتلغي ${egp(seen.collected)} اتسجّلوا على الفاتورة دي، والمتبقي '
+            'يرجع كامل. وبعدها سجّل التحصيل الصح.',
             key: const Key('reopenSummary'),
             style: MdType.body.copyWith(color: c.textMuted),
           ),
           const SizedBox(height: MdSpace.s2),
           Text(
-            'عدد المدفوعات المعروضة: ${seen.eventIds.length}',
+            'عدد الدفعات: ${seen.eventIds.length}',
             key: const Key('reopenCount'),
             style: MdType.caption.copyWith(color: c.textMuted),
           ),
@@ -172,13 +172,13 @@ class _ReopenDialogState extends State<ReopenDialog> {
       actions: [
         MdButton(
           key: const Key('reopenCancel'),
-          label: 'إلغاء',
+          label: 'رجوع',
           kind: MdButtonKind.ghost,
           onPressed: _busy ? null : () => Navigator.of(context).pop(false),
         ),
         MdButton(
           key: const Key('reopenConfirm'),
-          label: 'إعادة الفتح',
+          label: 'إلغاء المدفوع',
           kind: MdButtonKind.danger,
           onPressed: _busy || _blocked != null || seen == null ? null : _submit,
         ),

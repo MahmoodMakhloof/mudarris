@@ -86,6 +86,7 @@ class MoneyTab extends StatelessWidget {
                 MdButton(
                   key: const Key('collectCurrent'),
                   label: 'تحصيل دفعة',
+                  icon: Icons.payments_outlined,
                   onPressed: () => collect(null, null),
                 ),
               ],

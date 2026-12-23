@@ -8,6 +8,7 @@ import '../../data/repos/exam_files_repository.dart' show examFilesErrorAr;
 import '../../data/repos/exam_results_repository.dart';
 import '../../data/repos/exams_repository.dart';
 import '../../data/repos/students_repository.dart';
+import '../whatsapp/whatsapp_routes.dart';
 import 'exam_labels.dart';
 import 'exam_routes.dart';
 import 'result_labels.dart';
@@ -87,7 +88,7 @@ class _ResultsPageState extends State<ResultsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('النتائج')),
+      appBar: const MdAppBar(title: 'النتائج', section: MdSection.exam),
       body: PermissionGate(
         perm: kViewResults,
         child: StreamBuilder<ExamEntry?>(
@@ -151,90 +152,136 @@ class _ResultsPageState extends State<ResultsPage> {
     List<ResultEntry> list,
     Map<String, String> names,
   ) {
-    final c = MdColors.of(context);
     final sorted = _sorted(list, names);
     final ready = [
       for (final e in sorted)
         if (readyToApprove(e.row)) e,
     ];
+    return ListView(
+      padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s6),
+      children: [
+        MdBand(
+          section: MdSection.exam,
+          overlap: _SummaryCard(
+            future: _summary,
+            onRetry: () {
+              setState(() {
+                _summary = widget.results.summary(widget.examId);
+              });
+            },
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                exam.title,
+                style: MdType.displayL.copyWith(color: MdSection.exam.on),
+              ),
+              const SizedBox(height: MdSpace.s2),
+              Wrap(
+                spacing: MdSpace.s1,
+                children: [
+                  MdPill(
+                    label: examStatusLabel(exam.status),
+                    tone: examStatusTone(exam.status),
+                  ),
+                  MdPill(label: examKindLabel(exam.kind)),
+                ],
+              ),
+              if (exam.status != ExamStatus.finished) ...[
+                const SizedBox(height: MdSpace.s2),
+                Text(
+                  'النتائج بتظهر لأولياء الأمور بعد إنهاء الامتحان.',
+                  key: const Key('notFinishedNote'),
+                  style: MdType.body.copyWith(color: MdSection.exam.on),
+                ),
+              ],
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: MdSpace.s4,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: _below(exam, sorted, ready, names),
+          ),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _below(
+    ExamRow exam,
+    List<ResultEntry> sorted,
+    List<ResultEntry> ready,
+    Map<String, String> names,
+  ) {
     final canGrade = context.can(kGradeExams);
     final canApprove = context.can(kCreateExamsPerm);
-    return ListView(
-      padding: const EdgeInsetsDirectional.all(MdSpace.s4),
-      children: [
-        Text(exam.title, style: MdType.titleL.copyWith(color: c.text)),
-        const SizedBox(height: MdSpace.s1),
-        Wrap(
-          spacing: MdSpace.s1,
+    return [
+      const SizedBox(height: MdSpace.s3),
+      if (canGrade && exam.kind == ExamKind.paper)
+        Padding(
+          padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+          child: MdButton(
+            key: const Key('openPaper'),
+            label: exam.marksOnly ? 'رصد الدرجات' : 'إدخال الأوراق',
+            kind: MdButtonKind.secondary,
+            expand: true,
+            onPressed: () => context.push<void>(examPaperRoute(exam.id)),
+          ),
+        ),
+      if (canGrade && exam.essayCount > 0)
+        Padding(
+          padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+          child: MdButton(
+            key: const Key('openEssays'),
+            label: 'تصحيح الأسئلة المقالية',
+            kind: MdButtonKind.secondary,
+            expand: true,
+            onPressed: () => context.push<void>(examEssaysRoute(exam.id)),
+          ),
+        ),
+      if (canApprove && ready.isNotEmpty)
+        Padding(
+          padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+          child: MdButton(
+            key: const Key('approveReady'),
+            label: 'اعتماد الجاهز (${ready.length})',
+            expand: true,
+            onPressed: _busy ? null : () => _approve(ready),
+          ),
+        ),
+      if (exam.status == ExamStatus.finished &&
+          sorted.isNotEmpty &&
+          context.can(kWhatsAppPermission))
+        Padding(
+          padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+          child: MdButton(
+            key: const Key('sendResults'),
+            label: 'ابعت النتيجة لأولياء الأمور',
+            icon: Icons.chat_outlined,
+            kind: canApprove && ready.isNotEmpty
+                ? MdButtonKind.secondary
+                : MdButtonKind.primary,
+            expand: true,
+            onPressed: () =>
+                context.push<void>(sendRoute(SendTo.results, examId: exam.id)),
+          ),
+        ),
+      const SizedBox(height: MdSpace.s2),
+      if (sorted.isEmpty)
+        const MdEmptyState(
+          title: 'لا توجد نتائج بعد',
+          body: 'هتظهر هنا أول ما طالب يسلّم أو تسجّل ورقته.',
+        )
+      else
+        MdListGroup(
           children: [
-            MdPill(
-              label: examStatusLabel(exam.status),
-              tone: examStatusTone(exam.status),
-            ),
-            MdPill(label: examKindLabel(exam.kind)),
-          ],
-        ),
-        if (exam.status != ExamStatus.finished) ...[
-          const SizedBox(height: MdSpace.s3),
-          Text(
-            'النتائج بتظهر لأولياء الأمور بعد إنهاء الامتحان.',
-            key: const Key('notFinishedNote'),
-            style: MdType.bodyS.copyWith(color: c.textMuted),
-          ),
-        ],
-        const SizedBox(height: MdSpace.s3),
-        _SummaryCard(
-          future: _summary,
-          onRetry: () {
-            setState(() {
-              _summary = widget.results.summary(widget.examId);
-            });
-          },
-        ),
-        const SizedBox(height: MdSpace.s3),
-        if (canGrade && exam.kind == ExamKind.paper)
-          Padding(
-            padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
-            child: MdButton(
-              key: const Key('openPaper'),
-              label: 'إدخال الأوراق',
-              kind: MdButtonKind.secondary,
-              expand: true,
-              onPressed: () => context.push<void>(examPaperRoute(exam.id)),
-            ),
-          ),
-        if (canGrade && exam.essayCount > 0)
-          Padding(
-            padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
-            child: MdButton(
-              key: const Key('openEssays'),
-              label: 'تصحيح الأسئلة المقالية',
-              kind: MdButtonKind.secondary,
-              expand: true,
-              onPressed: () => context.push<void>(examEssaysRoute(exam.id)),
-            ),
-          ),
-        if (canApprove && ready.isNotEmpty)
-          Padding(
-            padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
-            child: MdButton(
-              key: const Key('approveReady'),
-              label: 'اعتماد الجاهز (${ready.length})',
-              expand: true,
-              onPressed: _busy ? null : () => _approve(ready),
-            ),
-          ),
-        const SizedBox(height: MdSpace.s2),
-        if (sorted.isEmpty)
-          const MdEmptyState(
-            title: 'لا توجد نتائج بعد',
-            body: 'هتظهر هنا أول ما طالب يسلّم أو تسجّل ورقته.',
-          )
-        else
-          for (final e in sorted)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
-              child: _ResultRow(
+            for (final e in sorted)
+              _ResultRow(
                 key: Key('result:${e.row.studentId}'),
                 entry: e,
                 name: names[e.row.studentId] ?? kUnknownStudentAr,
@@ -242,9 +289,9 @@ class _ResultsPageState extends State<ResultsPage> {
                   examResultRoute(widget.examId, e.row.studentId),
                 ),
               ),
-            ),
-      ],
-    );
+          ],
+        ),
+    ];
   }
 }
 
@@ -262,6 +309,7 @@ class _SummaryCard extends StatelessWidget {
       builder: (context, snap) {
         if (snap.hasError) {
           return MdCard(
+            raised: true,
             child: Row(
               children: [
                 Expanded(
@@ -275,6 +323,7 @@ class _SummaryCard extends StatelessWidget {
                   key: const Key('retrySummary'),
                   label: 'إعادة',
                   kind: MdButtonKind.ghost,
+                  dense: true,
                   onPressed: onRetry,
                 ),
               ],
@@ -284,24 +333,38 @@ class _SummaryCard extends StatelessWidget {
         final s = snap.data;
         if (s == null) {
           return const MdCard(
+            raised: true,
             child: Center(child: CircularProgressIndicator()),
           );
         }
         String pct(Marks? m) => m == null ? '—' : percentLine(m);
         return MdCard(
           key: const Key('summaryCard'),
-          child: Wrap(
-            spacing: MdSpace.s4,
-            runSpacing: MdSpace.s2,
+          raised: true,
+          child: Column(
+            spacing: MdSpace.s3,
             children: [
-              _Stat('المشاركون', '${s.participants}'),
-              _Stat('سلّموا', '${s.submitted + s.timedOut}'),
-              _Stat('غائبون', '${s.absent}'),
-              _Stat('بيحلّوا', '${s.inProgress}'),
-              _Stat('مقالي منتظر', '${s.pendingEssays}'),
-              _Stat('المتوسط', pct(s.average)),
-              _Stat('الأعلى', pct(s.highest)),
-              _Stat('الأدنى', pct(s.lowest)),
+              Row(
+                children: [
+                  _Stat('المتوسط', pct(s.average)),
+                  _Stat('الأعلى', pct(s.highest)),
+                  _Stat('الأدنى', pct(s.lowest)),
+                ],
+              ),
+              Row(
+                children: [
+                  _Stat('سلّموا', '${s.submitted + s.timedOut}'),
+                  _Stat('بيحلّوا', '${s.inProgress}'),
+                  _Stat('غائبون', '${s.absent}'),
+                ],
+              ),
+              Row(
+                children: [
+                  _Stat('المشاركون', '${s.participants}'),
+                  _Stat('مقالي منتظر', '${s.pendingEssays}'),
+                  const Spacer(),
+                ],
+              ),
             ],
           ),
         );
@@ -319,17 +382,32 @@ class _Stat extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(label, style: MdType.caption.copyWith(color: c.textMuted)),
-        Text(value, style: MdType.titleM.copyWith(color: c.text)),
-      ],
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              maxLines: 1,
+              style: MdType.titleL.copyWith(color: c.text, height: 1.3),
+            ),
+          ),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: MdType.bodyS.copyWith(color: c.textMuted),
+          ),
+        ],
+      ),
     );
   }
 }
 
+/// One student: the place in the class, the name and the mark over a bar of it. The first place has the solid colour.
 class _ResultRow extends StatelessWidget {
   const _ResultRow({
     super.key,
@@ -345,28 +423,97 @@ class _ResultRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = entry.row;
-    return MdListRow(
-      title: name,
-      subtitle:
-          '${resultSummaryLine(r)}'
-          '${r.rank == null ? '' : ' · الترتيب ${r.rank}'}',
+    final c = MdColors.of(context);
+    final violet = MdSection.exam.color;
+    final first = r.rank == 1;
+    return InkWell(
       onTap: onTap,
-      trailing: Wrap(
-        spacing: MdSpace.s1,
-        children: [
-          MdPill(
-            label: resultStatusLabel(r.status),
-            tone: resultStatusTone(r.status),
-          ),
-          if (r.source == ResultSource.paper) const MdPill(label: 'ورقي'),
-          if (r.essayState == EssayState.pending)
-            const MdPill(label: 'مقالي', tone: MdPillTone.warn),
-          if (r.essayState == EssayState.approved)
-            const MdPill(label: 'معتمد', tone: MdPillTone.ok),
-          if (entry.pending)
-            const MdPill(label: 'قيد المزامنة', tone: MdPillTone.caution),
-        ],
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(14, 13, 16, 13),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 30,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  r.rank == null ? '—' : '${r.rank}',
+                  semanticsLabel: r.rank == null ? null : 'الترتيب ${r.rank}',
+                  style: MdType.titleL.copyWith(color: c.ink(violet)),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: MdType.titleM.copyWith(color: c.text),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        scoreLine(r),
+                        style: MdType.titleM.copyWith(color: c.text),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  MdProgressBar(
+                    value: r.percentage.hundredths / 10000,
+                    height: 14,
+                    color: first ? violet : c.tint2(violet),
+                    track: c.tint(violet),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          totalUnknown(r) ? '' : percentLine(r.percentage),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: MdType.bodyS.copyWith(color: c.textMuted),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(flex: 4, child: _pills(r)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
+
+  Widget _pills(ExamResultRow r) => Wrap(
+    alignment: WrapAlignment.end,
+    spacing: MdSpace.s1,
+    runSpacing: MdSpace.s1,
+    children: [
+      MdPill(
+        label: resultStatusLabel(r.status),
+        tone: resultStatusTone(r.status),
+      ),
+      if (r.source == ResultSource.paper) const MdPill(label: 'ورقي'),
+      if (r.essayState == EssayState.pending)
+        const MdPill(label: 'مقالي', tone: MdPillTone.warn),
+      if (r.essayState == EssayState.approved)
+        const MdPill(label: 'معتمد', tone: MdPillTone.ok),
+      if (entry.pending)
+        const MdPill(label: 'قيد المزامنة', tone: MdPillTone.caution),
+    ],
+  );
 }

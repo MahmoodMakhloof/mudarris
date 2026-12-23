@@ -13,19 +13,23 @@ export 'exams_specs.dart' show examEditable, examSpecs, kExamLockedFields;
 
 /// The exam lifecycle moves the UI offers from [status] (a mirror of `TRANSITIONS`
 /// in `apps/api/src/exams/exam.commands.ts`, plus `ready -> finished` for paper).
-List<ExamStatus> allowedTransitions(ExamStatus status, ExamKind kind) =>
-    switch (status) {
-      ExamStatus.draft => const [ExamStatus.ready],
-      ExamStatus.ready => [
-        ExamStatus.draft,
-        ExamStatus.running,
-        if (kind == ExamKind.paper) ExamStatus.finished,
-      ],
-      ExamStatus.running => const [ExamStatus.paused, ExamStatus.finished],
-      ExamStatus.paused => const [ExamStatus.running, ExamStatus.finished],
-      ExamStatus.finished => const [ExamStatus.running],
-      ExamStatus.deleted || ExamStatus.unknown => const [],
-    };
+List<ExamStatus> allowedTransitions(
+  ExamStatus status,
+  ExamKind kind, {
+  bool marksOnly = false,
+}) => switch (status) {
+  // Marks written by hand have nothing to prepare or run.
+  ExamStatus.draft => [ExamStatus.ready, if (marksOnly) ExamStatus.finished],
+  ExamStatus.ready => [
+    ExamStatus.draft,
+    ExamStatus.running,
+    if (kind == ExamKind.paper) ExamStatus.finished,
+  ],
+  ExamStatus.running => const [ExamStatus.paused, ExamStatus.finished],
+  ExamStatus.paused => const [ExamStatus.running, ExamStatus.finished],
+  ExamStatus.finished => const [ExamStatus.running],
+  ExamStatus.deleted || ExamStatus.unknown => const [],
+};
 
 /// The staff an essay grader can be picked from: active members only.
 List<StaffMember> essayGraderCandidates(List<StaffMember> staff) => [
@@ -89,6 +93,7 @@ class ExamDraft {
     required this.examDate,
     required this.durationMinutes,
     this.term,
+    this.paperTotal,
     this.settings = const ExamSettingsDraft(),
   });
 
@@ -104,6 +109,9 @@ class ExamDraft {
   /// `YYYY-MM-DD`.
   final String examDate;
   final int durationMinutes;
+
+  /// What a paper exam without questions is marked out of; null otherwise.
+  final Marks? paperTotal;
   final ExamSettingsDraft settings;
 }
 
@@ -277,6 +285,7 @@ class ExamsRepository implements ExamsAccess {
       'term': d.term == null ? null : _oneOf(d.term, _terms, 'term'),
       'examDate': _date(d.examDate),
       'durationMinutes': _duration(d.durationMinutes),
+      if (d.paperTotal != null) 'paperTotal': _paperTotal(d.paperTotal, d.kind),
       'settings': _settings(d.settings),
     };
     await _outbox.enqueue('exam.create', payload);
@@ -300,6 +309,7 @@ class ExamsRepository implements ExamsAccess {
         'term' => v == null ? null : _oneOf(v, _terms, 'term'),
         'examDate' => _date(v),
         'durationMinutes' => _duration(v),
+        'paperTotal' => _paperTotal(v, fields['kind']),
         'shuffleQuestions' => _bool(v, 'shuffleQuestions'),
         'shuffleOptions' => _bool(v, 'shuffleOptions'),
         'allowBack' => _bool(v, 'allowBack'),
@@ -385,7 +395,13 @@ class ExamsRepository implements ExamsAccess {
       final current = ExamStatus.decode(stored['status']);
       if (current == status) return;
       final kind = ExamKind.decode(stored['kind']);
-      if (!allowedTransitions(current, kind).contains(status)) {
+      final marksOnly =
+          stored['questionCount'] == 0 && stored['paperTotal'] != null;
+      if (!allowedTransitions(
+        current,
+        kind,
+        marksOnly: marksOnly,
+      ).contains(status)) {
         throw ArgumentError.value(
           status.wire,
           'status',
@@ -519,6 +535,18 @@ class ExamsRepository implements ExamsAccess {
       throw ArgumentError.value(v, 'durationMinutes', '1..600');
     }
     return v;
+  }
+
+  /// A typed total belongs to a paper exam only.
+  static String? _paperTotal(Object? v, Object? kind) {
+    if (v == null) return null;
+    if (v is! Marks ||
+        v.hundredths <= 0 ||
+        v.hundredths > 999999 ||
+        kind == 'online') {
+      throw ArgumentError.value(v, 'paperTotal', 'above zero, on paper');
+    }
+    return v.toWire();
   }
 
   static int? _count(Object? v, String name, int min) {

@@ -206,7 +206,7 @@ void main() {
         ],
       );
       expect(chips(), {resQ2});
-      expect(find.text('الدرجة: 5.00'), findsOneWidget);
+      expect(find.text('الدرجة: 5'), findsOneWidget);
       expect(find.text('جواب أحمد ٢'), findsOneWidget);
       expect(find.text('جواب منى'), findsNothing);
     });
@@ -313,14 +313,14 @@ void main() {
         results.entries.last,
       ];
       await pump(tester, role: 'owner');
-      expect(find.text('اتصحح 7.50'), findsOneWidget);
+      expect(find.text('اتصحح 7.5'), findsOneWidget);
       final field = tester.widget<TextField>(
         find.descendant(
           of: inCard(resStudent1, 'marksField'),
           matching: find.byType(TextField),
         ),
       );
-      expect(field.controller!.text, '7.50');
+      expect(field.controller!.text, '7.5');
       expect(files.photoCalls, hasLength(1));
       expect(files.photoCalls.single.single.photoId, resQ3);
     });

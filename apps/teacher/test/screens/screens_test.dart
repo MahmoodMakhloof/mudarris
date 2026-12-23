@@ -3,13 +3,16 @@
 // `screens` workflow uploads them).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_teacher/app/app.dart';
 import 'package:mudarris_teacher/app/router.dart';
+import 'package:mudarris_teacher/data/repos/exam_results_repository.dart';
 import 'package:mudarris_teacher/data/repos/groups_repository.dart';
 import 'package:mudarris_teacher/data/repos/students_repository.dart';
 import 'package:mudarris_teacher/features/auth/auth_cubit.dart';
 import 'package:mudarris_teacher/features/subscription/subscription_page.dart';
+import 'package:mudarris_teacher/features/sync/sync_controls.dart';
 
 import '../support/fake_alerts.dart';
 import '../support/fake_attendance.dart';
@@ -100,7 +103,24 @@ FakeSyncAccess _sync() => FakeSyncAccess()
       invoiceView(_id(102), '2026-12'),
       invoiceView(_id(104), '2026-12', overdue: true),
     ],
-  )..conflicts = [conflictRow(_id(101))])
+  )
+    ..conflicts = [conflictRow(_id(101))]
+    ..report = MoneyReport.fromJson(const {
+      'month': '2026-12',
+      'expected': '57500.00',
+      'collected': '47500.00',
+      'outstanding': '10000.00',
+      'overdueOutstanding': '2400.00',
+      'creditTotal': '350.00',
+      'counts': {
+        'invoices': 142,
+        'paid': 110,
+        'partial': 13,
+        'pending': 11,
+        'overdue': 8,
+        'cancelled': 2,
+      },
+    }))
   ..registrations = FakeRegistrationsAccess([
     registrationRow(_id(300)),
     registrationRow(_id(301), name: 'كريم مصطفى عبد الحميد'),
@@ -121,9 +141,68 @@ FakeSyncAccess _sync() => FakeSyncAccess()
     exams: [
       examEntry(_id(600), status: 'running', title: 'امتحان شهر ديسمبر'),
       examEntry(_id(601), title: 'امتحان الباب الأول'),
+      examEntry(
+        _id(602),
+        kind: 'paper',
+        title: 'امتحان الباب الثاني',
+        groupId: _id(1),
+        paperTotal: '20.00',
+      ),
     ],
   )
-  ..examResults = FakeExamResultsAccess()
+  ..controls = FakeSyncControls(
+    SyncSnapshot(
+      status: status(pending: 1),
+      pending: [
+        QueuedCommand(
+          commandId: _id(700),
+          type: 'attendance.mark',
+          createdAt: DateTime.utc(2026, 12, 4, 15),
+        ),
+      ],
+      lastPullAt: DateTime.now().subtract(const Duration(minutes: 4)),
+    ),
+  )
+  ..examResults = FakeExamResultsAccess([
+    for (final (i, (score, pct)) in [
+      ('20.00', '100.00'),
+      ('19.00', '95.00'),
+      ('17.50', '87.50'),
+      ('9.00', '45.00'),
+    ].indexed)
+      ResultEntry(
+        ExamResultRow.fromJson({
+          ...resultJson(
+            _id(100 + i),
+            autoScore: score,
+            total: '20.00',
+            essaysTotal: 0,
+            essayState: 'none',
+          ),
+          'examId': _id(600),
+          'effectiveScore': score,
+          'percentage': pct,
+          'rank': i + 1,
+        }),
+        pending: i == 3,
+      ),
+    ResultEntry(
+      ExamResultRow.fromJson({
+        ...resultJson(
+          _id(100),
+          source: 'paper',
+          autoScore: '17.50',
+          total: '20.00',
+          essaysTotal: 0,
+          essayState: 'none',
+        ),
+        'examId': _id(602),
+        'effectiveScore': '17.50',
+        'percentage': '87.50',
+      }),
+      pending: true,
+    ),
+  ])
   ..examFiles = FakeExamFilesAccess();
 
 final _owner = <String, String>{
@@ -141,13 +220,43 @@ final _owner = <String, String>{
   '12-conflicts': '/more/unpaid/conflicts',
   '13-registrations': '/more/registrations',
   '14-subscription': '/more/subscription',
-  '15-whatsapp': '/more/whatsapp',
   '16-employees': '/more/employees',
   '17-exams': '/more/exams',
   '18-exam-bank': '/more/exams/bank',
   '19-settings': '/more/settings',
   '20-calendar': '/more/settings/calendar',
   '21-alerts': '/alerts',
+  '22-exam': '/more/exams/${_id(600)}',
+  '23-exam-results': '/more/exams/${_id(600)}/results',
+  '24-exam-new': '/more/exams/new',
+  '25-exam-questions': '/more/exams/bank/questions',
+  '26-question-new': '/more/exams/bank/questions/new',
+  '27-report': '/more/reports',
+  '28-adjustments': '/more/unpaid/adjustments',
+  '29-staff-new': '/more/employees/new',
+  '33-sync': '/sync',
+  '34-print-cards': '/students/print-cards',
+  '35-profile': '/more/settings/profile',
+  '36-teaching': '/more/settings/teaching',
+  '37-billing-rules': '/more/settings/billing',
+  '38-links': '/more/settings/links',
+  '39-notifications': '/more/settings/notifications',
+  '45-group': '/groups/${_id(1)}',
+  '46-group-edit': '/groups/${_id(1)}/edit',
+  '47-import': '/students/import?group=${_id(1)}',
+  '48-messages': '/more/whatsapp',
+  '49-message-texts': '/more/whatsapp/templates',
+  '50-tell-absent': '/more/whatsapp/send?to=absent',
+  '51-remind': '/more/whatsapp/send?to=owing',
+  '52-tell-group': '/more/whatsapp/send?to=group&group=${_id(1)}',
+  '53-codes': '/more/whatsapp/send?to=codes',
+  '54-marks': '/more/exams/${_id(602)}/paper',
+  '55-marks-exam': '/more/exams/${_id(602)}',
+  '56-result': '/more/exams/${_id(600)}/results/${_id(101)}',
+  '57-pick-questions': '/more/exams/${_id(601)}/questions',
+  '58-exam-edit': '/more/exams/${_id(601)}/edit',
+  '59-lan': '/more/settings/lan',
+  '60-exemptions': '/more/settings/exemptions',
 };
 
 Future<void> _show(
@@ -241,7 +350,7 @@ void main() {
     await tester.pumpAndSettle();
     router.go('/more/attendance');
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('markAllPresent')));
+    await tester.tap(find.byKey(const Key('restPresent')));
     for (var i = 0; i < 4; i++) {
       await tester.pump(const Duration(milliseconds: 60));
     }
@@ -267,5 +376,104 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));
+  });
+
+  Future<GoRouter> start(
+    WidgetTester tester, {
+    FakeSyncAccess? sync,
+    String location = '/home',
+  }) async {
+    usePhone(tester);
+    final auth = FakeAuthCubit(readyAs('owner'));
+    final router = buildRouter(auth: auth);
+    await tester.pumpWidget(
+      TeacherApp(
+        router: router,
+        auth: auth,
+        sync: sync ?? _sync(),
+        scannerFactory: FakeQrScanner.new,
+      ),
+    );
+    await tester.pumpAndSettle();
+    router.go(location);
+    await tester.pumpAndSettle();
+    return router;
+  }
+
+  Future<void> tapKey(WidgetTester tester, String key) async {
+    await tester.ensureVisible(find.byKey(Key(key)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key(key)));
+    await tester.pumpAndSettle();
+  }
+
+  Finder box(String key) => find.descendant(
+    of: find.byKey(Key(key)),
+    matching: find.byType(TextField),
+    matchRoot: true,
+  );
+
+  testWidgets('the door: a name, what is owed, who is next', (tester) async {
+    await start(tester, location: '/more/attendance/scan');
+    await saveScreen(tester, '61-door');
+    await tester.enterText(box('manualCode'), 'عمر');
+    await tester.pumpAndSettle();
+    await saveScreen(tester, '62-door-name');
+    await tester.tap(find.text('عمر طارق عبد العزيز السيد'));
+    await tester.pumpAndSettle();
+    await saveScreen(tester, '63-door-owes');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a group by tapping: grade, day, hour', (tester) async {
+    final router = await start(tester, location: '/groups/new');
+    await tapKey(tester, 'slotDay:saturday');
+    await saveScreen(tester, '64-hour');
+    await tapKey(tester, 'hour:5');
+    await tapKey(tester, 'saveSlot');
+    await tapKey(tester, 'slotDay:tuesday');
+    await saveScreen(tester, '65-group-filled');
+    router.go('/more/exams/new');
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'examDate');
+    await saveScreen(tester, '66-day');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a pasted list, and who is paying', (tester) async {
+    final router = await start(
+      tester,
+      location: '/students/import?group=${_id(1)}',
+    );
+    await tester.enterText(
+      box('studentLines'),
+      'كريم مصطفى 01012345678\nنور هاني 01112345678\nأحمد علي محمود',
+    );
+    await tester.pumpAndSettle();
+    await saveScreen(tester, '67-import-typed');
+    router.go('/more/unpaid');
+    await tester.pumpAndSettle();
+    await tester.enterText(box('unpaidSearch'), 'احمد');
+    await tester.pumpAndSettle();
+    await saveScreen(tester, '68-who-pays');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the first run', (tester) async {
+    await start(
+      tester,
+      sync: _sync()
+        ..profile = FakeProfileAccess(
+          profileJson(name: 'أحمد حسن', subjects: const [], grades: const []),
+        ),
+    );
+    await saveScreen(tester, '70-start-name');
+    await tapKey(tester, 'onboardingNext');
+    await tapKey(tester, 'subject:رياضيات');
+    await tapKey(tester, 'grade:3rd_secondary');
+    await saveScreen(tester, '71-start-work');
+    await tapKey(tester, 'onboardingNext');
+    await saveScreen(tester, '72-start-billing');
+    expect(tester.takeException(), isNull);
   });
 }
