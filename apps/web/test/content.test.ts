@@ -129,10 +129,12 @@ describe('attendance demo', () => {
     expect(counts()).toEqual(['1', '0', '0', '4']);
     fireEvent.click(within(screen.getByRole('group', { name: 'مريم خالد' })).getByRole('button', { name: 'متأخر' }));
     expect(counts()).toEqual(['1', '1', '0', '3']);
-    fireEvent.click(screen.getByRole('button', { name: attendanceDemo.allPresent }));
-    expect(counts()).toEqual(['4', '1', '0', '0']);
+    fireEvent.click(screen.getByRole('button', { name: attendanceDemo.restAbsent }));
+    expect(counts()).toEqual(['1', '1', '3', '0']);
     fireEvent.click(screen.getByRole('button', { name: attendanceDemo.reset }));
     expect(counts()).toEqual(['0', '0', '0', '5']);
+    fireEvent.click(screen.getByRole('button', { name: attendanceDemo.restPresent }));
+    expect(counts()).toEqual(['5', '0', '0', '0']);
   });
 });
 

@@ -61,7 +61,7 @@
 .md-top { position: relative; overflow: hidden; }
 .md-top__grid { display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 40px; align-items: center; min-block-size: 700px; }
 /* As large as the first line can be without reaching the note on the phone's corner. */
-.md-top h1 { font-size: clamp(64px, 7vw, 98px); line-height: 1.16; font-weight: 700; text-wrap: balance; }
+.md-top h1 { font-size: clamp(72px, 7.9vw, 108px); line-height: 1.12; font-weight: 700; text-wrap: balance; }
 .md-top__lead { margin-block-start: 26px; max-inline-size: 34ch; font-size: 21px; line-height: 1.75; color: var(--md-text-muted); }
 .md-top__cta { display: flex; flex-wrap: wrap; gap: 14px; margin-block-start: 36px; }
 .md-top__note { margin-block-start: 20px; font-size: 16px; color: var(--md-text-muted); }
@@ -99,14 +99,19 @@
 
 /* ---- One hour ---- */
 .md-scene { scroll-margin-block-start: 76px; }
-.md-scene__grid { display: grid; grid-template-columns: 5fr 7fr; gap: 64px; align-items: center; min-block-size: 740px; padding-block: 76px; }
+.md-scene__grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 64px; align-items: center; min-block-size: 740px; padding-block: 76px; }
 .md-scene h2 { margin-block-start: 26px; font-size: clamp(38px, 3.6vw, 46px); line-height: 1.32; font-weight: 700; text-wrap: balance; }
 .md-scene__body { margin-block-start: 16px; max-inline-size: 34ch; font-size: 20px; line-height: 1.8; text-wrap: pretty; }
 .md-scene__more { display: inline-flex; align-items: center; min-block-size: 44px; margin-block-start: 14px; font-size: 17px; font-weight: 600; text-decoration: underline; text-underline-offset: 7px; text-decoration-thickness: 2px; }
 .md-scene a:focus-visible, .md-foot a:focus-visible, .md-head a:focus-visible { outline: 3px solid var(--md-focus); outline-offset: 3px; border-radius: 6px; }
 .md-scene__picture { display: flex; justify-content: center; }
 .md-time { display: flex; align-items: baseline; gap: 18px; font-size: 30px; line-height: 1; font-weight: 600; }
-.md-time__clock { font-size: 168px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+/* As large as the widest hour, «10:00 بالليل», can be on the line it has. */
+.md-scene__grid > :first-child { container-type: inline-size; }
+.md-time__clock { position: relative; font-size: clamp(76px, calc((100vw - 124px) / 2.5), 150px); font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; }
+.md-time__clock::before { content: attr(data-time); visibility: hidden; }
+.md-time__now { position: absolute; inset-block-start: 0; inset-inline-end: 0; }
+.md-scene__grid .md-time__clock { font-size: min(150px, calc((100cqi - 106px) / 2.5)); }
 
 /* 3:50, the door */
 .md-door { position: relative; inline-size: 100%; max-inline-size: 640px; block-size: 500px; overflow: hidden; border-radius: 36px; background: var(--md-brand-ink); color: var(--md-brand-paper); }
@@ -300,7 +305,6 @@
   .md-chip:nth-of-type(3) { inset-inline-end: -20px; }
 }
 @media (max-width: 1100px) {
-  .md-time__clock { font-size: 128px; }
   .md-scene__grid { gap: 44px; }
   .md-strip a { padding-inline: 14px; font-size: 15px; }
   .md-part h2, .md-setup h2 { font-size: 44px; }
@@ -336,9 +340,10 @@
   .md-strip b { font-size: 18px; line-height: 1.3; }
 
   .md-scene { scroll-margin-block-start: 62px; }
-  .md-scene__grid { grid-template-columns: 1fr; gap: 40px; min-block-size: 0; padding-block: 60px 64px; }
+  .md-scene__grid { grid-template-columns: minmax(0, 1fr); gap: 40px; min-block-size: 0; padding-block: 60px 64px; }
   .md-time { font-size: 22px; }
-  .md-time__clock { font-size: 104px; }
+  .md-time__clock { font-size: clamp(76px, calc((100vw - 124px) / 2.5), 104px); }
+  .md-scene__grid .md-time__clock { font-size: min(104px, calc((100cqi - 84px) / 2.5)); }
   .md-scene h2 { margin-block-start: 16px; font-size: 32px; }
   .md-scene__body { margin-block-start: 12px; font-size: 18px; }
   .md-scene__more { margin-block-start: 8px; }

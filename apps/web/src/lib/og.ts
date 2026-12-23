@@ -94,12 +94,12 @@ export function capOgText({ name, subjects }: { name: string; subjects: string[]
 export async function buildTeacherOgSvg(page: PublicPage): Promise<string> {
   const text = capOgText({ name: teacherName(page), subjects: page.subjects });
   if (NEEDS_BIDI.test(text.name) || NEEDS_BIDI.test(text.subjects)) throw new OgGlyphError('mixed-direction text needs bidi');
-  const name = fit(font('IBMPlexSansArabic-Bold.ttf'), text.name, NAME.size, NAME.min, NAME.maxWidth);
+  const name = fit(font('Zain-ExtraBold.ttf'), text.name, NAME.size, NAME.min, NAME.maxWidth);
   if (name.shaped.missing > 0) throw new OgGlyphError('name has glyphs the brand font lacks');
 
   let subjects = '';
   if (text.subjects) {
-    const sub = fit(font('IBMPlexSansArabic-SemiBold.ttf'), text.subjects, SUB.size, SUB.min, SUB.maxWidth);
+    const sub = fit(font('Zain-Bold.ttf'), text.subjects, SUB.size, SUB.min, SUB.maxWidth);
     if (sub.shaped.missing === 0) subjects = runPath(sub.shaped, SUB.right, SUB.baseline, SUB.maxWidth, tokens.color.light.textMuted);
   }
 

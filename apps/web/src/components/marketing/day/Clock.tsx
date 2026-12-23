@@ -14,10 +14,11 @@ export function Clock({ time, from }: { time: string; from: string }) {
   const [a, b] = [minutes(from), minutes(time)];
   const now = Math.round(phase === 'rest' ? b : a + (b - a) * p);
   return (
-    // The hour is always there for a screen reader; only its drawing runs.
-    <b ref={ref} className="md-time__clock" dir="ltr">
+    // The hour is always there for a screen reader; only its drawing runs, in the room of the hour it ends on, so the
+    // word beside it stays where it is.
+    <b ref={ref} className="md-time__clock" dir="ltr" data-time={time}>
       <span className="sr-only">{time}</span>
-      <span aria-hidden="true">{`${Math.floor(now / 60)}:${String(now % 60).padStart(2, '0')}`}</span>
+      <span aria-hidden="true" className="md-time__now">{`${Math.floor(now / 60)}:${String(now % 60).padStart(2, '0')}`}</span>
     </b>
   );
 }

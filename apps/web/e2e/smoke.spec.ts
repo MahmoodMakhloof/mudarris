@@ -37,8 +37,8 @@ test.describe('smoke', () => {
       const root = getComputedStyle(document.documentElement);
       const first = (stack: string) => stack.split(',')[0].trim().replace(/^["']|["']$/g, '');
       return {
-        plexVar: root.getPropertyValue('--font-plex').trim(),
-        plexFamily: first(root.getPropertyValue('--font-plex')),
+        brandVar: root.getPropertyValue('--font-brand').trim(),
+        brandFamily: first(root.getPropertyValue('--font-brand')),
         body: getComputedStyle(document.body).fontFamily,
         bodyFirst: first(getComputedStyle(document.body).fontFamily),
         h1: getComputedStyle(document.querySelector('h1')!).fontFamily,
@@ -49,12 +49,12 @@ test.describe('smoke', () => {
         letterSpacing: getComputedStyle(document.body).letterSpacing,
       };
     });
-    expect(f.plexVar).not.toBe('');
+    expect(f.brandVar).not.toBe('');
     // The next/font family comes first, then the token fallback stack.
-    expect(f.bodyFirst).toBe(f.plexFamily);
-    expect(f.bodyFirst).not.toBe('IBM Plex Sans Arabic');
-    expect(f.body).toContain('IBM Plex Sans Arabic');
-    expect(f.h1First).toBe(f.plexFamily);
+    expect(f.bodyFirst).toBe(f.brandFamily);
+    expect(f.bodyFirst).not.toBe('Zain');
+    expect(f.body).toContain('Zain');
+    expect(f.h1First).toBe(f.brandFamily);
     expect(f.bodyFaces).toBeGreaterThan(0);
     expect(f.h1Faces).toBeGreaterThan(0);
     expect(['normal', '0px']).toContain(f.letterSpacing);

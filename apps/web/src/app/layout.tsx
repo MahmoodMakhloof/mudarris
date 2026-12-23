@@ -5,16 +5,16 @@ import type { ReactNode } from 'react';
 import { siteUrl } from '@/lib/site';
 import './globals.css';
 
-// Self-hosted from packages/mudarris_design/fonts (no third-party font requests).
-// next/font/local names the family after the const, so keep these names distinctive.
-const plexArabic = localFont({
+// Self-hosted from packages/mudarris_design/fonts (no third-party font requests). Zain has three weights: the pages'
+// 600 is its Bold, and their 700, the headings, its ExtraBold.
+// next/font/local names the family after the const, so keep the name distinctive.
+const brandFont = localFont({
   src: [
-    { path: '../../../../packages/mudarris_design/fonts/IBMPlexSansArabic-Regular.ttf', weight: '400', style: 'normal' },
-    { path: '../../../../packages/mudarris_design/fonts/IBMPlexSansArabic-Medium.ttf', weight: '500', style: 'normal' },
-    { path: '../../../../packages/mudarris_design/fonts/IBMPlexSansArabic-SemiBold.ttf', weight: '600', style: 'normal' },
-    { path: '../../../../packages/mudarris_design/fonts/IBMPlexSansArabic-Bold.ttf', weight: '700', style: 'normal' },
+    { path: '../../../../packages/mudarris_design/fonts/Zain-Regular-web.woff2', weight: '400 500', style: 'normal' },
+    { path: '../../../../packages/mudarris_design/fonts/Zain-Bold-web.woff2', weight: '600', style: 'normal' },
+    { path: '../../../../packages/mudarris_design/fonts/Zain-ExtraBold-web.woff2', weight: '700 800', style: 'normal' },
   ],
-  variable: '--font-plex',
+  variable: '--font-brand',
   display: 'swap',
 });
 
@@ -52,7 +52,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="ar" dir="rtl" className={plexArabic.variable}>
+    <html lang="ar" dir="rtl" className={brandFont.variable}>
       <body>{children}</body>
     </html>
   );

@@ -1,10 +1,10 @@
 @import "tailwindcss";
 @import "@mudarris/tokens/tokens.css";
 
-/* next/font/local sets --font-plex on <html> (preflight C12). Put it in front of the token stack; `html:root`
+/* next/font/local sets --font-brand on <html> (preflight C12). Put it in front of the token stack; `html:root`
    outranks tokens.css's `:root`, so this wins regardless of source order. */
 html:root {
-  --md-font-ui: var(--font-plex), "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --md-font-ui: var(--font-brand), "Zain", system-ui, sans-serif;
 }
 
 body {
