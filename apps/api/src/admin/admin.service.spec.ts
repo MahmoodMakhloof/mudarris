@@ -81,7 +81,7 @@ describe('record-payment', () => {
     const { svc, plans, repo } = setup({ status: 'trial' });
     plans.set('center', { visible: false, priceMonthEgp: '550.00' });
     expect(await svc.recordPayment(T, { ...pay, planCode: 'center' })).toMatchObject({ outcome: 'recorded', amountEgp: '550.00' });
-    expect(repo.summary).toMatchObject({ planCode: 'center', planName: 'سنتر', maxStudents: null });
+    expect(repo.summary).toMatchObject({ planCode: 'center', planName: 'خبير', maxStudents: null });
   });
   it('needs a reason', async () => {
     await expect(setup().svc.recordPayment(T, { ...pay, reason: ' ' })).rejects.toMatchObject({ response: { code: 'validation_failed' } });

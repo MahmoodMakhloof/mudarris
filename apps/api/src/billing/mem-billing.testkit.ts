@@ -14,7 +14,7 @@ export const TRX = {} as Transaction<DB>;
 export const SEEDED_PLANS: readonly Plan[] = [
   { code: 'basic', nameAr: 'أساسي', tagline: 'للمدرس اللي لسه بيبدأ أو مجموعاته قليلة.', recommended: false, visible: true, priceMonthEgp: '199.00', priceYearEgp: '1990.00', maxStudents: 120, maxAssistants: 1 },
   { code: 'pro', nameAr: 'محترف', tagline: 'لأغلب المدرسين: مجموعات كتير وفريق مساعدين.', recommended: true, visible: true, priceMonthEgp: '399.00', priceYearEgp: '3990.00', maxStudents: 400, maxAssistants: 5 },
-  { code: 'center', nameAr: 'سنتر', tagline: 'لفريق كامل وعدد طلاب مفتوح.', recommended: false, visible: true, priceMonthEgp: '699.00', priceYearEgp: '6990.00', maxStudents: null, maxAssistants: 15 },
+  { code: 'center', nameAr: 'خبير', tagline: 'للمدرس اللي طلابه كتير ومعاه فريق كامل.', recommended: false, visible: true, priceMonthEgp: '699.00', priceYearEgp: '6990.00', maxStudents: null, maxAssistants: 15 },
 ];
 
 /** The seeded catalogue; `set` changes a plan the way an admin would. */

@@ -3,7 +3,7 @@ import 'package:mudarris_teacher/data/repos/billing_repository.dart';
 
 /// What the plans of these tests are called; the server sends the name with everything.
 String _planName(String code) =>
-    const {'basic': 'أساسي', 'pro': 'محترف', 'center': 'سنتر'}[code] ?? code;
+    const {'basic': 'أساسي', 'pro': 'محترف', 'center': 'خبير'}[code] ?? code;
 
 Map<String, dynamic> subscriptionJson({
   String status = 'active',
@@ -98,7 +98,7 @@ class FakeBillingAccess implements BillingAccess {
   List<PlanInfo> planList = [
     planOf('basic', 'أساسي', '199.00', '1990.00', 120, 1),
     planOf('pro', 'محترف', '399.00', '3990.00', 400, 5, recommended: true),
-    planOf('center', 'سنتر', '699.00', '6990.00', null, 15),
+    planOf('center', 'خبير', '699.00', '6990.00', null, 15),
   ];
   Object? checkoutError;
   final calls = <String>[];

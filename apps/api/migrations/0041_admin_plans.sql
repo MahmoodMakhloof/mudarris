@@ -23,7 +23,8 @@ CREATE UNIQUE INDEX plans_visible_name_idx ON plans (name_ar) WHERE is_active;
 
 UPDATE plans SET tagline = 'للمدرس اللي لسه بيبدأ أو مجموعاته قليلة.' WHERE code = 'basic';
 UPDATE plans SET tagline = 'لأغلب المدرسين: مجموعات كتير وفريق مساعدين.', is_recommended = true WHERE code = 'pro';
-UPDATE plans SET tagline = 'لفريق كامل وعدد طلاب مفتوح.' WHERE code = 'center';
+-- Mudarris is one teacher's account; «سنتر» promised a centre of several teachers. The code stays, it is only an id.
+UPDATE plans SET name_ar = 'خبير', tagline = 'للمدرس اللي طلابه كتير ومعاه فريق كامل.' WHERE code = 'center';
 
 -- One row: what a new teacher's trial is, and whether the website shows prices (off until the owner says so).
 CREATE TABLE billing_settings (

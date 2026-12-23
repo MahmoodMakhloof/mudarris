@@ -8,6 +8,11 @@ were constants in the API, copied into the website and named again in the teache
   The API reads them through `PLAN_CATALOG`; the website, the app and the emails get names, prices and limits from the
   API and hold none of their own. Seeded with what was in the code (199 / 399 / 699 a month, a year for ten months, a
   30-day trial on محترف), so nothing changes until an admin changes it. Cost if wrong: none, it is the request.
+- **P-WHO.** Mudarris is for one teacher and their assistants, and says so (the owner confirmed it on 2026-12-23): in the
+  first lines of the website, its questions, the pricing page and the app's sign-up screen. A centre of several teachers
+  needs what the data does not have: a student in several groups, a teacher on each group and their share. So the top plan
+  is called خبير; «سنتر» would sell it to the wrong people. Its code is still `center`, which nobody sees. «السنتر» stays
+  wherever it is the place the teacher works in. Cost if wrong: words, until the day centres are a product of their own.
 - **P-PRICE.** A new price is for new subscriptions at once and for current ones from their next renewal. Nobody is
   charged an amount other than the one we wrote to them: the first time a renewal is priced, the amount is kept
   (`renewal_quoted`) and stands for its reminder, its link and its card charge. Revenue figures use the price each

@@ -26,7 +26,7 @@ export type SitePricing = {
 
 export const pricing = {
   title: 'الأسعار',
-  lead: 'كل مميزات مدرِس في كل الباقات. الفرق في عدد الطلاب والمساعدين بس.',
+  lead: 'كل باقة لمدرس واحد ومساعدينه، وفيها كل المميزات. الفرق في عدد الطلاب والمساعدين بس.',
   /** Lead shown while prices are off (must not promise a plan shape). */
   leadSoon: 'ابدأ بمدرِس دلوقتي مجاناً، والأسعار والباقات هتتعلن قريب.',
   /** What every plan has (plans differ only in their limits). */

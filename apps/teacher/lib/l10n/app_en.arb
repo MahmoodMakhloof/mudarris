@@ -13,7 +13,7 @@
   "authCreateAccount": "Create an account",
   "authHaveAccount": "Have an account? Sign in",
   "authSignupTitle": "New account",
-  "authSignupSubtitle": "Create your centre's workspace",
+  "authSignupSubtitle": "This account is the teacher's. You add your assistants inside.",
   "authDisplayName": "Your name",
   "authTeacherName": "Teacher name shown to families",
   "authTeacherNameHint": "Name only, no title",

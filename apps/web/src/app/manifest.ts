@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'مدرِس',
     short_name: 'مدرِس',
-    description: 'إدارة الدروس الخصوصية والسنتر: الحضور والحسابات والامتحانات ومتابعة ولي الأمر.',
+    description: 'إدارة الدروس الخصوصية للمدرس ومساعدينه: الحضور والحسابات والامتحانات ومتابعة ولي الأمر.',
     lang: 'ar',
     dir: 'rtl',
     start_url: '/',

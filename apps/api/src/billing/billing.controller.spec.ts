@@ -111,7 +111,7 @@ describe('BillingController', () => {
     plans.set('pro', { visible: false });
     plans.conf = { trialDays: 14, trialPlanCode: 'pro', pricesPublic: true };
     const r = await c.plans();
-    expect(r.plans.map((p) => p.nameAr)).toEqual(['سنتر', 'مميز']);
+    expect(r.plans.map((p) => p.nameAr)).toEqual(['خبير', 'مميز']);
     expect(r).toMatchObject({ trial: { days: 14, planName: null }, pricesPublic: true });
   });
 

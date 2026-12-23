@@ -35,7 +35,7 @@ describe('admin: plans', () => {
     await db.owner.query("delete from plans where code not in ('basic','pro','center')");
     await db.owner.query('update plans set is_active = false, is_recommended = false');
     await db.owner.query(`update plans p set name_ar = s.n, tagline = '', price_month_egp = s.m, price_year_egp = s.m * 10, max_students = s.st, max_assistants = s.a, is_active = true, is_recommended = (p.code = 'pro')
-      from (values ('basic','أساسي',199,120,1), ('pro','محترف',399,400,5), ('center','سنتر',699,null,15)) s(code, n, m, st, a) where s.code = p.code`);
+      from (values ('basic','أساسي',199,120,1), ('pro','محترف',399,400,5), ('center','خبير',699,null,15)) s(code, n, m, st, a) where s.code = p.code`);
   });
 
   const http = () => request(app.getHttpServer());
@@ -54,7 +54,7 @@ describe('admin: plans', () => {
   it('adds a plan: teachers see it in price order, and the history says who and why', async () => {
     const r = await http().post('/admin/plans').set(admin.bearer).send(plan({ nameAr: '  البداية ', priceMonthEgp: '99.5', priceYearEgp: '995', maxStudents: 40, maxAssistants: 0, recommended: false, reason: 'باقة صغيرة' })).expect(201);
     expect(r.body).toMatchObject({ nameAr: 'البداية', priceMonthEgp: '99.50', priceYearEgp: '995.00', visible: true });
-    expect((await onSale()).plans.map((p) => p.nameAr)).toEqual(['البداية', 'أساسي', 'محترف', 'سنتر']);
+    expect((await onSale()).plans.map((p) => p.nameAr)).toEqual(['البداية', 'أساسي', 'محترف', 'خبير']);
     const { history } = await list();
     expect(history[0]).toMatchObject({ action: 'admin.plan_created', by: admin.email, reason: 'باقة صغيرة', planName: 'البداية', changes: { priceMonthEgp: [null, '99.50'] } });
   });
@@ -114,7 +114,7 @@ describe('admin: plans', () => {
     const again = await http().post('/admin/plans').set(admin.bearer).send(plan({ priceMonthEgp: '499', priceYearEgp: '4990' })).expect(201);
     expect((await put('pro', plan())).body.error.code).toBe('plan_name_taken');
     await put('basic', plan({ nameAr: 'أساسي', visible: false, recommended: false })).expect(200);
-    await put('center', plan({ nameAr: 'سنتر', visible: false, recommended: false })).expect(200);
+    await put('center', plan({ nameAr: 'خبير', visible: false, recommended: false })).expect(200);
     expect((await put(again.body.code, plan({ priceMonthEgp: '499', priceYearEgp: '4990', visible: false }))).body.error.code).toBe('last_visible_plan');
   });
 

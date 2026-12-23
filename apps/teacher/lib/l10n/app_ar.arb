@@ -52,7 +52,7 @@
   "@authSignupTitle": {
     "description": "Signup screen title."
   },
-  "authSignupSubtitle": "أنشئ مساحة السنتر الخاصة بك",
+  "authSignupSubtitle": "هذا حساب المدرس، وتضيف مساعديك من داخل التطبيق.",
   "@authSignupSubtitle": {
     "description": "Signup screen subtitle."
   },

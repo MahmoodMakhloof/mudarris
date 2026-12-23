@@ -179,7 +179,7 @@ abstract class AppLocalizations {
   /// Signup screen subtitle.
   ///
   /// In ar, this message translates to:
-  /// **'أنشئ مساحة السنتر الخاصة بك'**
+  /// **'هذا حساب المدرس، وتضيف مساعديك من داخل التطبيق.'**
   String get authSignupSubtitle;
 
   /// Signup: the user's own name.

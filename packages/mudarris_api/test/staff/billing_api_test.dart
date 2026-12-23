@@ -97,7 +97,7 @@ void main() {
           },
           {
             'code': 'center',
-            'nameAr': 'سنتر',
+            'nameAr': 'خبير',
             'recommended': true,
             'priceMonthEgp': '699.00',
             'priceYearEgp': '6990.00',

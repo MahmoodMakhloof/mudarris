@@ -30,7 +30,7 @@ const referral = { id: 'cccccccc-0000-4000-8000-000000000001', referrerTenantId:
 
 const plan = (o: object) => ({ tagline: '', recommended: false, visible: true, priceMonthEgp: '199.00', priceYearEgp: '1990.00', maxStudents: 120, maxAssistants: 1, teachers: { paying: 0, trial: 0, suspended: 0 }, ...o });
 const pro = plan({ code: 'pro', nameAr: 'محترف', tagline: 'لأغلب المدرسين', recommended: true, priceMonthEgp: '399.00', priceYearEgp: '3990.00', maxStudents: 400, maxAssistants: 5, teachers: { paying: 12, trial: 4, suspended: 0 } });
-const plans = [plan({ code: 'basic', nameAr: 'أساسي' }), pro, plan({ code: 'p0a1b2c3d', nameAr: 'سنتر النور', visible: false, priceMonthEgp: '1200.00', priceYearEgp: '12000.00', maxStudents: null, maxAssistants: 30 })];
+const plans = [plan({ code: 'basic', nameAr: 'أساسي' }), pro, plan({ code: 'p0a1b2c3d', nameAr: 'سعر خاص', visible: false, priceMonthEgp: '1200.00', priceYearEgp: '12000.00', maxStudents: null, maxAssistants: 30 })];
 const settings = { trialDays: 30, trialPlanCode: 'pro', pricesPublic: false };
 
 async function signedIn() {
@@ -137,7 +137,7 @@ test.describe('platform admin', () => {
     await section.getByRole('button', { name: 'تسجيل دفعة' }).click();
     const dlg = page.getByRole('dialog');
     // A hidden plan can be recorded too: that is a price agreed with one teacher.
-    await expect(dlg.getByLabel('الباقة').getByRole('option')).toHaveText(['أساسي', 'محترف', 'سنتر النور (مخفية، 1,200 ج)']);
+    await expect(dlg.getByLabel('الباقة').getByRole('option')).toHaveText(['أساسي', 'محترف', 'سعر خاص (مخفية، 1,200 ج)']);
     await dlg.getByLabel('المدة').selectOption('year');
     await expect(dlg.getByText('المبلغ اللي هيتسجل: 3,990 ج')).toBeVisible();
     await expect(dlg.getByRole('button', { name: 'سجّل الدفعة' })).toBeDisabled();

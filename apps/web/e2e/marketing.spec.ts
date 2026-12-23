@@ -10,7 +10,7 @@ test.describe('marketing', () => {
     });
     const res = await page.goto('/');
     expect(res?.status()).toBe(200);
-    await expect(page.locator('h1')).toHaveText('يوم السنتر كله على موبايلك');
+    await expect(page.locator('h1')).toHaveText('يومك في السنتر على موبايلك');
     await expect(page.locator('main a[href="/signup"]').first()).toBeVisible();
     await expect(page.locator('#features')).toHaveCount(1);
     await expect(page.locator('details')).not.toHaveCount(0);

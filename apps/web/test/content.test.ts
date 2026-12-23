@@ -42,8 +42,8 @@ describe('home copy', () => {
   });
 
   it('says what the product is in the first two lines', () => {
-    expect(home.hero.title).toBe('يوم السنتر كله على موبايلك');
-    for (const w of ['الدروس الخصوصية', 'السنتر', 'الحضور', 'الفلوس', 'الامتحانات', 'ولي الأمر']) expect(home.hero.subtitle).toContain(w);
+    expect(home.hero.title).toBe('يومك في السنتر على موبايلك');
+    for (const w of ['الدروس الخصوصية', 'للمدرس ومساعدينه', 'الحضور', 'الفلوس', 'الامتحانات', 'ولي الأمر']) expect(home.hero.subtitle).toContain(w);
     expect(home.hero.primaryCta).toBe('ابدأ مجاناً');
     expect(home.setup.demoCta).toBe('شوف صفحة مدرس');
     expect(home.setup.steps).toHaveLength(3);
@@ -70,6 +70,12 @@ describe('home copy', () => {
 
   it('trust says one teacher never sees another teacher’s data', () => {
     expect(strings(home.trust).some((s) => s.value.includes('مدرس تاني'))).toBe(true);
+  });
+
+  it('says it is one teacher’s account before a centre with several teachers subscribes', () => {
+    const several = home.faq.items.find((f) => f.q.includes('كذا مدرس'));
+    expect(several?.a).toContain('لمدرس واحد ومساعدينه');
+    expect(pricing.lead).toContain('لمدرس واحد ومساعدينه');
   });
 
   it('every string is non-empty and Arabic (Latin only for QR, MUDARRIS, LAN)', () => {
@@ -137,7 +143,7 @@ const site = (o: Partial<SitePricing> = {}): SitePricing => ({
   plans: [
     plan({ code: 'basic', name: 'أساسي', tagline: 'للمدرس اللي شغال لوحده', priceMonthEgp: '199.00', priceYearEgp: '1990.00', students: 120, assistants: 1 }),
     plan({ recommended: true }),
-    plan({ code: 'center', name: 'سنتر', priceMonthEgp: '699.00', priceYearEgp: '6990.00', students: null, assistants: 15 }),
+    plan({ code: 'center', name: 'خبير', priceMonthEgp: '699.00', priceYearEgp: '6990.00', students: null, assistants: 15 }),
   ],
   ...o,
 });
@@ -146,7 +152,7 @@ const showPricing = (data: SitePricing | null) => render(createElement(PricingVi
 describe('pricing', () => {
   it('the switch on: one card per plan with its prices, yearly gift and limits, one recommended', () => {
     const { container } = showPricing(site());
-    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['أساسي', 'محترف', 'سنتر', 'في كل الباقات']);
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['أساسي', 'محترف', 'خبير', 'في كل الباقات']);
     expect([...container.querySelectorAll('.md-key-number')].map((n) => n.textContent)).toEqual(['199', '399', '699']);
     for (const t of ['أو 1,990 ج في السنة · شهرين هدية', 'أو 3,990 ج في السنة · شهرين هدية', 'أو 6,990 ج في السنة · شهرين هدية']) expect(screen.getByText(t)).toBeTruthy();
     for (const t of ['لحد 120 طالب', 'لحد 400 طالب', 'طلاب من غير حد', 'مساعد واحد', '5 مساعدين', '15 مساعد', 'للمدرس اللي شغال لوحده']) expect(screen.getByText(t)).toBeTruthy();
