@@ -7,8 +7,11 @@ import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/permission_gate.dart';
 import '../../core/egypt_defaults.dart';
+import '../../core/pick_sheets.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/profile_repository.dart';
+import '../money/class_account.dart';
+import '../money/money_labels.dart' show egp;
 import '../settings/billing_form.dart';
 import '../settings/settings_widgets.dart';
 import '../subscription/upgrade_sheet.dart';
@@ -178,8 +181,27 @@ class _GroupFormState extends State<_GroupForm> {
     text: _moneyText(widget.group?.pricePerMonth),
   );
   late final _session = TextEditingController(
-    text: _moneyText(widget.group?.pricePerSession),
+    text: _moneyText(
+      classesPrice(widget.group?.pricePerSession ?? Money.zero, _lot),
+    ),
   );
+
+  /// By the class: how many are paid at once. The price is typed for that many.
+  late int _together = widget.group?.sessionsPerPayment ?? 1;
+  late bool _chargeAbsence = widget.group?.chargeAbsence ?? false;
+
+  /// How many classes the price in the box is for.
+  int get _lot => _billing == 'monthly' ? 1 : _together;
+
+  /// What is typed stays the same price: 50 for a class is 400 for 8.
+  void _pay({String? billing, int? together}) => setState(() {
+    final was = _lot;
+    final typed = Money.tryParseInput(_session.text);
+    _billing = billing ?? _billing;
+    _together = together ?? _together;
+    if (typed == null || _lot == was) return;
+    _session.text = _moneyText(classesPrice(classPriceOf(typed, was), _lot));
+  });
 
   /// A teacher of one grade is not asked which.
   late String? _grade =
@@ -258,7 +280,8 @@ class _GroupFormState extends State<_GroupForm> {
       }
     }
     final month = _money(_month, 'month');
-    final session = _money(_session, 'session');
+    final typed = _money(_session, 'session');
+    final session = typed == null ? null : classPriceOf(typed, _lot);
     if (_errors.isNotEmpty) {
       setState(() {
         _formError = null;
@@ -292,6 +315,8 @@ class _GroupFormState extends State<_GroupForm> {
             billingMode: _billing,
             pricePerMonth: month ?? Money.zero,
             pricePerSession: session ?? Money.zero,
+            sessionsPerPayment: _lot,
+            chargeAbsence: _billing != 'monthly' && _chargeAbsence,
             isOnline: _online,
             color: _color,
           ),
@@ -318,6 +343,10 @@ class _GroupFormState extends State<_GroupForm> {
             'pricePerMonth': month ?? Money.zero,
           if ((session ?? Money.zero) != (g.pricePerSession ?? Money.zero))
             'pricePerSession': session ?? Money.zero,
+          if (_together != g.sessionsPerPayment)
+            'sessionsPerPayment': _together,
+          if (_chargeAbsence != g.chargeAbsence)
+            'chargeAbsence': _chargeAbsence,
           if (_online != g.isOnline) 'isOnline': _online,
           if (_color != g.color) 'color': _color,
         };
@@ -417,11 +446,14 @@ class _GroupFormState extends State<_GroupForm> {
       key: const Key('pricePerSession'),
       label: monthly
           ? 'سعر الحصة (اختياري)'
-          : 'سعر الحصة (${EgyptDefaults.currencyLabel})',
+          : _together == 1
+          ? 'سعر الحصة (${EgyptDefaults.currencyLabel})'
+          : 'سعر ${theClassesAr(_together)} (${EgyptDefaults.currencyLabel})',
       controller: _session,
       error: _errors['session'],
       keyboardType: TextInputType.number,
       inputFormatters: money,
+      onChanged: (_) => setState(() {}),
     );
     return FormList(
       children: [
@@ -448,10 +480,10 @@ class _GroupFormState extends State<_GroupForm> {
             const SizedBox(height: MdSpace.s2),
             BillingModeCells(
               value: monthly ? BillingMode.monthly : BillingMode.perSession,
-              onChanged: (m) => setState(() => _billing = m.wire),
+              onChanged: (m) => _pay(billing: m.wire),
             ),
             const SizedBox(height: MdSpace.s3),
-            if (monthly) priceMonth else priceSession,
+            if (monthly) priceMonth else ..._byClass(c, priceSession),
           ],
         ),
         MdTextField(
@@ -538,6 +570,56 @@ class _GroupFormState extends State<_GroupForm> {
           ),
       ],
     );
+  }
+
+  /// How a group that pays by the class pays: how many at once, for how much, and whether a missed one counts.
+  List<Widget> _byClass(MdColors c, Widget price) {
+    final typed = Money.tryParseInput(_session.text);
+    final one = typed == null ? Money.zero : classPriceOf(typed, _together);
+    return [
+      Text(
+        'الطالب بيدفع كام حصة مع بعض؟',
+        style: MdType.body.copyWith(color: c.text),
+      ),
+      const SizedBox(height: MdSpace.s2),
+      Row(
+        spacing: MdSpace.s2,
+        children: [
+          for (final n in {1, 4, 8, 12, _together}.toList()..sort())
+            Expanded(
+              child: PickCell(
+                key: Key('together:$n'),
+                label: n == 1 ? 'واحدة' : '$n',
+                semanticLabel: n == 1 ? 'كل حصة لوحدها' : classesAr(n),
+                section: MdSection.money,
+                selected: _together == n,
+                onTap: () => _pay(together: n),
+              ),
+            ),
+        ],
+      ),
+      const SizedBox(height: MdSpace.s3),
+      price,
+      const SizedBox(height: MdSpace.s2),
+      Text(
+        _together == 1
+            ? 'اللي يدفع مقدم، حصصه بتتخصم لوحدها، وبتشوف باقي له كام حصة.'
+            : [
+                if (one.piastres > 0) 'الحصة بـ ${egp(one)}.',
+                'كل حصة بتتخصم لوحدها، وبتشوف كل طالب باقي له كام حصة.',
+              ].join(' '),
+        key: const Key('byClassNote'),
+        style: MdType.bodyS.copyWith(color: c.textMuted),
+      ),
+      SwitchListTile(
+        key: const Key('chargeAbsence'),
+        contentPadding: EdgeInsets.zero,
+        title: const Text('الغياب بيتحسب'),
+        subtitle: const Text('الحصة اللي يغيبها بتتخصم زي اللي حضرها'),
+        value: _chargeAbsence,
+        onChanged: (v) => setState(() => _chargeAbsence = v),
+      ),
+    ];
   }
 
   /// Whether [field] is under «تفاصيل أكتر»: the subject only when the teacher has one and this is it.

@@ -40,7 +40,7 @@ class CollectInputError implements Exception {
 /// A credit command for the student is still waiting to be sent: a second one
 /// would race the balance (a double refund).
 const kCreditAlreadyQueuedMessage =
-    'فيه طلب رصيد لنفس الطالب لسه متبعتش. استنى لما يتبعت وبعدين جرّب تاني';
+    'فيه طلب على المدفوع مقدم لنفس الطالب لسه متبعتش. استنى لما يتبعت وجرّب تاني';
 
 const kAmountInvalidMessage =
     'اكتب مبلغ صحيح بالجنيه، ورقمين بعد العلامة على الأكتر';

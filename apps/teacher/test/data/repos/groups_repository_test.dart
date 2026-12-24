@@ -11,7 +11,7 @@ import '../../support/ffi_db_opener.dart';
 
 const _contractKeys = {
   'id', 'name', 'subject', 'stage', 'gradeYear', 'schedule', 'maxStudents',
-  'billingMode', 'pricePerMonth', 'pricePerSession', 'isOnline', 'color',
+  'billingMode', 'pricePerMonth', 'pricePerSession', 'sessionsPerPayment', 'chargeAbsence', 'isOnline', 'color',
   'sortOrder',
 };
 
@@ -204,6 +204,46 @@ void main() {
     await repo.patch(_g1, {'stage': 'primary', 'gradeYear': '1st_primary'});
     g = (await repo.watchAll().first).single;
     expect(g.group.stage, Stage.primary);
+  });
+
+  test('how a group pays by the class goes with it, and shows at once', () async {
+    await repo.create(
+      const GroupDraft(
+        name: 'أ',
+        subject: 'math',
+        stage: 'secondary',
+        gradeYear: '3rd_secondary',
+        billingMode: 'per_session',
+        pricePerSession: Money(5000),
+        sessionsPerPayment: 8,
+        chargeAbsence: true,
+      ),
+    );
+    final p = await lastPayload();
+    expect((p['sessionsPerPayment'], p['chargeAbsence']), (8, true));
+    final id = p['id'] as String;
+    var g = (await repo.watchAll().first).single.group;
+    expect((g.sessionsPerPayment, g.chargeAbsence), (8, true));
+    await repo.patch(id, {'sessionsPerPayment': 4, 'chargeAbsence': false});
+    expect((await lastPayload())['fields'], {
+      'sessionsPerPayment': 4,
+      'chargeAbsence': false,
+    });
+    g = (await repo.watchAll().first).single.group;
+    expect((g.sessionsPerPayment, g.chargeAbsence), (4, false));
+    for (final bad in [0, 61, '4', null]) {
+      expect(
+        () => repo.patch(id, {'sessionsPerPayment': bad}),
+        throwsArgumentError,
+      );
+    }
+    expect(() => repo.patch(id, {'chargeAbsence': 1}), throwsArgumentError);
+    // A row written before the two were known: a class at a time, and only the ones he comes to.
+    await seed(feedGroup(_g1));
+    g = (await repo.watchAll().first)
+        .firstWhere((e) => e.group.id == _g1)
+        .group;
+    expect((g.sessionsPerPayment, g.chargeAbsence), (1, false));
   });
 
   test('patch of a pending create follows the latest command id', () async {

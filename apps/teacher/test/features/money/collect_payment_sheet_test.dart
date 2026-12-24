@@ -216,6 +216,7 @@ void main() {
           figures: (month) async => (
             remaining: month == '2026-11' ? Money.parse('120.00') : null,
             usual: (price: Money.parse('125.00'), name: 'نص الشهر'),
+            account: null,
           ),
         ),
       ),

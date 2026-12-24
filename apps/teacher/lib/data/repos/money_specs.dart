@@ -32,13 +32,13 @@ final Map<String, CommandSpec> moneySpecs = {
   'credit.apply': const CommandSpec(
     type: 'credit.apply',
     permission: kEditInvoices,
-    labelAr: 'استخدام رصيد',
+    labelAr: 'دفع من المدفوع مقدم',
     applyLocal: _noLocalEffect,
   ),
   'credit.refund': const CommandSpec(
     type: 'credit.refund',
     permission: kEditInvoices,
-    labelAr: 'رد رصيد',
+    labelAr: 'رجوع فلوس للطالب',
     applyLocal: _noLocalEffect,
   ),
   'invoice.create': const CommandSpec(

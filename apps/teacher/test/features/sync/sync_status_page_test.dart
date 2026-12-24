@@ -86,7 +86,7 @@ void main() {
         'already_exists': 'موجود قبل كده',
         'invalid_transition': 'الحالة مبتتغيّرش كده',
         'invoice_has_payments': 'الفاتورة اللي عليها مدفوعات مبتتلغيش',
-        'insufficient_credit': 'الرصيد مش كفاية',
+        'insufficient_credit': 'المدفوع مقدم مش كفاية',
         'exceeds_remaining': 'المبلغ أكبر من المتبقي',
         'net_would_be_negative': 'الصافي هيبقى بالسالب',
         'adjustment_not_open': 'التعديل ده اتقرر فيه قبل كده',

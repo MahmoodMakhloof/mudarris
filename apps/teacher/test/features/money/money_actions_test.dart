@@ -422,7 +422,7 @@ void main() {
       await tester.tap(find.byKey(const Key('removeExtra:x1')));
       await tester.pumpAndSettle();
       expect(find.text('تشيل ملزمة الباب الأول؟'), findsOneWidget);
-      expect(find.textContaining('هيبقى رصيد'), findsNothing);
+      expect(find.textContaining('هيتخصم لوحده'), findsNothing);
       await tester.tap(find.byKey(const Key('confirmNo')));
       await tester.pumpAndSettle();
       expect(money.extrasRemoved, isEmpty);
@@ -441,7 +441,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('removeExtra:x1')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('(30 ج.م) هيبقى رصيد'), findsOneWidget);
+      expect(find.textContaining('(30 ج.م) هيتخصم لوحده'), findsOneWidget);
       await tester.tap(find.byKey(const Key('confirmYes')));
       await tester.pumpAndSettle();
       expect(money.extrasRemoved, ['x1']);
@@ -452,7 +452,7 @@ void main() {
       (tester) async {
         await pump(tester);
         await openMenu(tester, 'applyCredit');
-        expect(find.text('رصيد الطالب 50 ج.م'), findsOneWidget);
+        expect(find.text('مدفوع مقدم 50 ج.م'), findsOneWidget);
         // remaining is 200, balance 50: the sheet suggests 50
         await tester.tap(find.byKey(const Key('creditConfirm')));
         await tester.pumpAndSettle();

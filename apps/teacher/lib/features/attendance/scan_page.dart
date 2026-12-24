@@ -14,6 +14,7 @@ import '../../data/repos/groups_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
+import '../money/class_account.dart';
 import '../money/collect_payment_sheet.dart';
 import '../money/money_labels.dart';
 import '../money/money_support.dart';
@@ -64,8 +65,29 @@ class ScanPage extends StatefulWidget {
   State<ScanPage> createState() => _ScanPageState();
 }
 
-/// What a student still owes: every month's rest, and the oldest month to collect first.
-typedef _Owing = ({Money all, int months, String month, Money left});
+/// What a student still owes: every month's rest, and the oldest month to collect first. By the class, his whole account, with the class he
+/// has just been marked in.
+typedef _Owing = ({
+  Money all,
+  int months,
+  String month,
+  Money left,
+  ClassAccount? account,
+});
+
+extension on _Owing {
+  /// Whether there is something to collect now.
+  bool get asks => account == null || account!.left == 0;
+
+  /// The line under the sum.
+  String? get note => switch (account) {
+    null when months == 1 => monthLabelAr(month),
+    null => '$months شهور، أولهم ${monthLabelAr(month)}',
+    final a when a.left == 0 && a.together > 1 =>
+      '${classesAr(a.together)} بـ ${egp(a.usual)}',
+    _ => null,
+  };
+}
 
 /// The last thing that happened at the door.
 class _Outcome {
@@ -315,6 +337,25 @@ class _ScanPageState extends State<ScanPage> {
     final money = widget.money;
     if (money == null || !_seesMoney) return null;
     try {
+      final account = await readClassAccount(
+        s,
+        money: money,
+        groups: widget.groups,
+        profile: widget.profile,
+        attendance: widget.attendance,
+      );
+      if (account != null) {
+        // Who pays each class at its time and owes none has nothing to be told.
+        return account.words == null
+            ? null
+            : (
+                all: account.owed,
+                months: 0,
+                month: (await money.today()).substring(0, 7),
+                left: account.owed,
+                account: account,
+              );
+      }
       final open = [
         for (final v in await money.invoices(
           studentId: s.id,
@@ -332,6 +373,7 @@ class _ScanPageState extends State<ScanPage> {
         months: open.length,
         month: open.first.row.month,
         left: open.first.displayRemaining,
+        account: null,
       );
     } on Object {
       return null; // Attendance never waits for the money.
@@ -349,7 +391,9 @@ class _ScanPageState extends State<ScanPage> {
         student: s,
         month: owing.month,
         remaining: owing.left,
+        groups: widget.groups,
         profile: widget.profile,
+        attendance: widget.attendance,
         copy: _copy,
       );
     } finally {
@@ -543,19 +587,22 @@ class _ScanPageState extends State<ScanPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'عليه ${egp(owing.all)}',
-                      style: MdType.titleM.copyWith(color: c.warn),
+                      owing.account == null
+                          ? 'عليه ${egp(owing.all)}'
+                          : owing.account!.atTheDoor,
+                      style: MdType.titleM.copyWith(
+                        color: owing.asks ? c.warn : c.ok,
+                      ),
                     ),
-                    Text(
-                      owing.months == 1
-                          ? monthLabelAr(owing.month)
-                          : '${owing.months} شهور، أولهم ${monthLabelAr(owing.month)}',
-                      style: MdType.bodyS.copyWith(color: c.textMuted),
-                    ),
+                    if (owing.note case final note?)
+                      Text(
+                        note,
+                        style: MdType.bodyS.copyWith(color: c.textMuted),
+                      ),
                   ],
                 ),
               ),
-              if (context.can(kCollectPayments))
+              if (owing.asks && context.can(kCollectPayments))
                 MdButton(
                   key: const Key('collectAtDoor'),
                   label: 'تحصيل',

@@ -139,6 +139,24 @@ void main() {
         'تالتة ثانوي، كان 250 ج.م في الشهر، وبقى 40 ج.م في الحصة',
       ),
     );
+    expect(
+      words('group.terms_changed', {
+        'about': {'kind': 'group', 'id': 'g', 'name': 'تالتة ثانوي'},
+        'terms': {
+          for (final (side, charged) in const [
+            ('before', false),
+            ('after', true),
+          ])
+            side: {
+              'billingMode': 'per_session',
+              'pricePerMonth': '0.00',
+              'pricePerSession': '50.00',
+              'chargeAbsence': charged,
+            },
+        },
+      }).$2,
+      'تالتة ثانوي، كان 50 ج.م في الحصة، وبقى 50 ج.م في الحصة، والغياب بيتحسب',
+    );
   });
 
   test('expenses, months, exams, assistants and the page', () {

@@ -5,6 +5,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 import '../../app/permission_gate.dart';
 import '../../core/teacher_copy.dart';
 import '../../data/repos/cash_repository.dart';
+import '../../data/repos/groups_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
@@ -39,6 +40,7 @@ class InvoicesPage extends StatefulWidget {
     required this.money,
     required this.students,
     this.profile,
+    this.groups,
     this.launch,
     this.onOpenUnpaid,
     this.cash,
@@ -54,6 +56,9 @@ class InvoicesPage extends StatefulWidget {
   final MoneyAccess money;
   final StudentsAccess students;
   final ProfileAccess? profile;
+
+  /// How a student's group pays, for the payment sheet.
+  final GroupsAccess? groups;
   final LinkLauncher? launch;
   final VoidCallback? onOpenUnpaid;
 
@@ -281,6 +286,7 @@ class _InvoicesPageState extends State<InvoicesPage> with FollowsBillDays {
                                 student: byId[v.row.studentId]!.student,
                                 month: v.row.month,
                                 remaining: v.displayRemaining,
+                                groups: widget.groups,
                                 profile: widget.profile,
                                 copy: _copy,
                                 launch: widget.launch,

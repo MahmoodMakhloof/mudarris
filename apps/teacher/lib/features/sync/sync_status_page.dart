@@ -30,7 +30,7 @@ const Map<String, String> _messages = {
   'already_exists': 'موجود قبل كده',
   'invalid_transition': 'الحالة مبتتغيّرش كده',
   'invoice_has_payments': 'الفاتورة اللي عليها مدفوعات مبتتلغيش',
-  'insufficient_credit': 'الرصيد مش كفاية',
+  'insufficient_credit': 'المدفوع مقدم مش كفاية',
   'exceeds_remaining': 'المبلغ أكبر من المتبقي',
   'net_would_be_negative': 'الصافي هيبقى بالسالب',
   'adjustment_not_open': 'التعديل ده اتقرر فيه قبل كده',
@@ -200,18 +200,18 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
                 ),
               if (st.stuckPhotos > 0)
                 _Notice('عمليات مستنية رفع الصور: ${st.stuckPhotos}'),
-        if (parked.isNotEmpty) ...[
-          const _Heading('عمليات واقفة محتاجة تبص عليها'),
-          for (final q in parked) _quarantinedRow(context, q),
-        ],
-        if (snap.log.isNotEmpty) ...[
-          const _Heading('عمليات متمتش'),
-          for (final l in snap.log) _logRow(context, l),
-        ],
-        if (snap.pending.isNotEmpty) ...[
-          const _Heading('مستنية تتبعت'),
-          for (final p in snap.pending) _pendingRow(context, p),
-        ],
+              if (parked.isNotEmpty) ...[
+                const _Heading('عمليات واقفة محتاجة تبص عليها'),
+                for (final q in parked) _quarantinedRow(context, q),
+              ],
+              if (snap.log.isNotEmpty) ...[
+                const _Heading('عمليات متمتش'),
+                for (final l in snap.log) _logRow(context, l),
+              ],
+              if (snap.pending.isNotEmpty) ...[
+                const _Heading('مستنية تتبعت'),
+                for (final p in snap.pending) _pendingRow(context, p),
+              ],
             ],
           ),
         ),

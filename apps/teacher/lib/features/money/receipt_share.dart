@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/teacher_copy.dart';
 import '../whatsapp/template_vars.dart';
+import 'class_account.dart';
 import 'money_labels.dart';
 
 /// Opens [uri] outside the app; true when something handled it. Injected so tests
@@ -13,24 +14,31 @@ Future<bool> launchExternal(Uri uri) =>
     launchUrl(uri, mode: LaunchMode.externalApplication);
 
 /// The receipt text: student, month, the amount just collected, what is still
-/// owed (when known) and the teacher's title and name.
+/// owed (when known) and the teacher's title and name. For who pays by the class
+/// it says how many classes he has paid ([account], this payment in it) in place of the month.
 String receiptText({
   required StudentRow student,
   required String month,
   required Money amount,
   required Money? remaining,
   required TeacherCopy copy,
+  ClassAccount? account,
 }) {
+  final owed = account == null ? remaining : account.owed;
   // The balance line is stated only when the balance is known: a null
   // [remaining] (placeholder invoice, failed read) never claims "paid in full".
-  final left = remaining == null
+  final left = owed == null
       ? null
-      : remaining.piastres > 0
-      ? 'المتبقي: ${egp(remaining)}'
-      : 'تم سداد الشهر بالكامل';
+      : owed.piastres > 0
+      ? 'المتبقي: ${egp(owed)}'
+      : account == null
+      ? 'تم سداد الشهر بالكامل'
+      : account.left == 0
+      ? 'كل اللي عليه مدفوع'
+      : 'مدفوع له ${account.ahead}';
   return 'إيصال استلام\n'
       'الطالب: ${student.name}\n'
-      'الشهر: ${monthLabelAr(month)}\n'
+      '${account == null ? 'الشهر: ${monthLabelAr(month)}\n' : ''}'
       'المبلغ المدفوع: ${egp(amount)}\n'
       '${left == null ? '' : '$left\n'}'
       'مع ${copy.titleWithName}';
@@ -45,6 +53,7 @@ Uri? receiptUri({
   required Money amount,
   required Money? remaining,
   required TeacherCopy copy,
+  ClassAccount? account,
 }) {
   final text = receiptText(
     student: student,
@@ -52,6 +61,7 @@ Uri? receiptUri({
     amount: amount,
     remaining: remaining,
     copy: copy,
+    account: account,
   );
   return whatsAppUri(whatsAppRecipient(student, parentAddressed: true), text);
 }
@@ -64,6 +74,7 @@ Future<bool> shareReceiptWhatsApp({
   required Money amount,
   required Money? remaining,
   required TeacherCopy copy,
+  ClassAccount? account,
   LinkLauncher? launch,
 }) async {
   final uri = receiptUri(
@@ -72,6 +83,7 @@ Future<bool> shareReceiptWhatsApp({
     amount: amount,
     remaining: remaining,
     copy: copy,
+    account: account,
   );
   if (uri == null) return false;
   return (launch ?? launchExternal)(uri);

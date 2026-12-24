@@ -702,7 +702,7 @@ class _Payment extends StatelessWidget {
       title: s?.name ?? 'طالب مش موجود',
       subtitle: [
         if (e.back)
-          'رصيد رجع'
+          'فلوس رجعت له'
         else ...[
           paymentMethodAr(e.method ?? PaymentMethod.cash),
           // Said only of a payment for another month than the one it was taken in.

@@ -66,7 +66,7 @@ const kPendingPaymentLabel = 'لسه ماتأكدتش';
 String conflictKindAr(MoneyConflictKind k) => switch (k) {
   MoneyConflictKind.overpayment => 'مدفوع زيادة',
   MoneyConflictKind.voidedPayment => 'دفعة اتلغت',
-  MoneyConflictKind.creditOverdrawn => 'رصيد بالسالب',
+  MoneyConflictKind.creditOverdrawn => 'بقى عليه فرق',
   MoneyConflictKind.unknown => 'محتاجة مراجعة',
 };
 

@@ -350,8 +350,11 @@ GoRouter buildRouter({required AuthCubit auth}) {
                   ),
                   GoRoute(
                     path: ':id',
-                    builder: (context, state) =>
-                        _studentDetail(context, state.pathParameters['id']!),
+                    builder: (context, state) => _studentDetail(
+                      context,
+                      state.pathParameters['id']!,
+                      state.uri.queryParameters['tab'],
+                    ),
                     routes: [
                       GoRoute(
                         path: 'edit',
@@ -799,6 +802,7 @@ Widget _invoices(BuildContext context) {
           money: money,
           students: students,
           profile: sync?.profile,
+          groups: sync?.groups,
           onOpenUnpaid: () => context.push('/more/unpaid'),
           cash: sync?.cash,
           onOpenCash: () => context.push(kReportsRoute),
@@ -875,7 +879,11 @@ Widget _conflicts(BuildContext context) {
             title: 'دفعات للمراجعة',
             section: MdSection.money,
           ),
-          body: ConflictsPage(money: money, students: students),
+          body: ConflictsPage(
+            money: money,
+            students: students,
+            onOpenAccount: (id) => context.push('/students/$id?tab=money'),
+          ),
         );
 }
 
@@ -1445,7 +1453,7 @@ Widget _printCards(BuildContext context, String? studentId) {
         );
 }
 
-Widget _studentDetail(BuildContext context, String id) {
+Widget _studentDetail(BuildContext context, String id, String? tab) {
   final services = AppServices.of(context);
   final sync = services.sync;
   final students = sync?.students;
@@ -1457,6 +1465,7 @@ Widget _studentDetail(BuildContext context, String id) {
           students: students,
           studentId: id,
           tabs: kStudentTabs,
+          tab: tab,
           groups: sync?.groups,
           attendance: sync?.attendance,
           homework: sync?.homework,

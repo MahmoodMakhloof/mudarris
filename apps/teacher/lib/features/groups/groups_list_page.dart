@@ -12,6 +12,7 @@ import '../../core/tenant_clock.dart';
 import '../../data/repos/classes_repository.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/students_repository.dart';
+import '../money/class_account.dart' show groupPriceAr;
 import 'group_labels.dart';
 import 'week_timetable.dart';
 
@@ -228,14 +229,9 @@ class GroupTile extends StatelessWidget {
     final c = MdColors.of(context);
     final hue = groupAccent(g.color, g.id);
     final archived = g.status == GroupStatus.archived;
-    final price = g.billingMode == BillingMode.perSession
-        ? g.pricePerSession
-        : g.pricePerMonth;
-    final unit = g.billingMode == BillingMode.perSession ? 'للحصة' : 'شهريًا';
     final parts = [
       if (g.schedule.isNotEmpty) scheduleSummary(g.schedule),
-      if (price != null)
-        '${price.display()} ${EgyptDefaults.currencyLabel} $unit',
+      ?groupPriceAr(g, monthly: 'شهريًا'),
     ];
     final pills = [
       if (g.isOnline) const MdPill(label: 'أونلاين', tone: MdPillTone.info),

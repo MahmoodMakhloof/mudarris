@@ -13,6 +13,7 @@ import '../../data/repos/question_bank_repository.dart';
 import '../../data/repos/students_repository.dart';
 import '../attendance/attendance_routes.dart';
 import '../classes/group_classes.dart';
+import '../money/class_account.dart' show groupPriceAr;
 import '../money/money_routes.dart';
 import '../money/receipt_share.dart' show LinkLauncher;
 import '../whatsapp/whatsapp_routes.dart';
@@ -80,8 +81,6 @@ class GroupPage extends StatelessWidget {
   );
 
   Widget _body(BuildContext context, GroupRow g, MdAccent hue) {
-    final perSession = g.billingMode == BillingMode.perSession;
-    final price = perSession ? g.pricePerSession : g.pricePerMonth;
     final actions = <QuickAction>[
       if (context.can('view_attendance'))
         (
@@ -142,8 +141,7 @@ class GroupPage extends StatelessWidget {
               Text(
                 [
                   EgyptDefaults.gradeSpoken(g.gradeYear),
-                  if (price != null && price.piastres > 0)
-                    '${price.display()} ${EgyptDefaults.currencyLabel} ${perSession ? 'للحصة' : 'في الشهر'}',
+                  ?groupPriceAr(g),
                 ].join('، '),
                 style: MdType.bodyL.copyWith(color: hue.on),
               ),

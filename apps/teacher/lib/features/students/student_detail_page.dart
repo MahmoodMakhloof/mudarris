@@ -34,6 +34,7 @@ class StudentDetailPage extends StatefulWidget {
     required this.students,
     required this.studentId,
     required this.tabs,
+    this.tab,
     this.groups,
     this.attendance,
     this.homework,
@@ -50,6 +51,9 @@ class StudentDetailPage extends StatefulWidget {
   final StudentsAccess students;
   final String studentId;
   final List<StudentTab> tabs;
+
+  /// The id of the tab to open on; the first one when it is null or not his to see.
+  final String? tab;
   final GroupsAccess? groups;
   final AttendanceAccess? attendance;
   final HomeworkAccess? homework;
@@ -223,6 +227,7 @@ class _StudentDetailPageState extends State<StudentDetailPage> {
               body: _Body(
                 key: ValueKey(visible.map((t) => t.id).join(',')),
                 tabs: visible,
+                first: visible.indexWhere((t) => t.id == widget.tab),
                 ctx: ctx,
                 color: hue.color,
                 header: MdHeader(
@@ -305,6 +310,7 @@ class _Body extends StatelessWidget {
   const _Body({
     super.key,
     required this.tabs,
+    required this.first,
     required this.ctx,
     required this.header,
     required this.color,
@@ -312,6 +318,9 @@ class _Body extends StatelessWidget {
   });
 
   final List<StudentTab> tabs;
+
+  /// The tab to open on; below zero, the first.
+  final int first;
   final StudentTabContext ctx;
   final Widget header;
 
@@ -326,6 +335,7 @@ class _Body extends StatelessWidget {
     final pinned = tabs.length > 1;
     return DefaultTabController(
       length: tabs.length,
+      initialIndex: first < 0 ? 0 : first,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

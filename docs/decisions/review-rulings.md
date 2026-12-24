@@ -39,6 +39,14 @@ it costs if it is wrong.
   next one: they paid this one on paper. Cost if wrong: the join date of the students, which can be changed.
 - **V-EARLY.** A bill day up to the 15th means he collects at the start of the month, and its invoice is due that day; later means the end
   of the month, due on its last day. The first run asks him which, in those words. Cost if wrong: `dueDay`.
+- **V-ADVANCE.** Money over the sum pays for what comes next by itself, the oldest open month first. It used to wait for the teacher to
+  press «ادفع من رصيد الطالب», so a family that had paid two months was asked for the second, and every advance payment was put to him as a
+  mistake. It is a question only when two people took the same month; until he answers it the money is not spent, for it may not be there.
+  Credit he takes off a month by hand stays off. Cost if wrong: `spendCredit` and its list of commands.
+- **V-LOT.** A group that pays every 4, 8 or 12 classes is still billed by the class; it only says how many are paid at once. So a price that
+  changes, a class marked late or a student who moves in the middle breaks nothing, and «باقي له 5 حصص» is his money over the price of a
+  class. A lot that does not divide is rounded down to the piastre, never against the family. Whether a missed class counts is one switch, off
+  by default. Cost if wrong: two columns (0056).
 - **V-SOON.** A student who is added, moved or priced has his invoice in seconds, not with the next hourly run: a teacher who adds a
   student looks at his account at once. Cost if wrong: one timer.
 

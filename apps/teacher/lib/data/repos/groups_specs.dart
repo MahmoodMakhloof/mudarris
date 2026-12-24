@@ -44,6 +44,8 @@ Map<String, dynamic> groupDataFromCreate(Map<String, dynamic> p) => {
   'billingMode': p['billingMode'] ?? 'monthly',
   'pricePerMonth': p['pricePerMonth'] ?? '0.00',
   'pricePerSession': p['pricePerSession'] ?? '0.00',
+  'sessionsPerPayment': p['sessionsPerPayment'] ?? 1,
+  'chargeAbsence': p['chargeAbsence'] ?? false,
   'isOnline': p['isOnline'] ?? false,
   'color': p['color'],
   'sortOrder': p['sortOrder'] ?? 0,

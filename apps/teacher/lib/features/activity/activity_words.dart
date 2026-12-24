@@ -26,8 +26,8 @@ const kActivityLabels = {
   'invoice.extra_removed': 'إلغاء إضافة',
   'adjustment.confirmed': 'موافقة على سعر جديد',
   'adjustment.dismissed': 'رفض سعر جديد',
-  'credit.applied': 'دفع من الرصيد',
-  'credit.refunded': 'رجوع فلوس من الرصيد',
+  'credit.applied': 'دفع من المدفوع مقدم',
+  'credit.refunded': 'رجوع فلوس مدفوعة مقدم',
   'money_conflict.resolved': 'مراجعة دفعة عليها خلاف',
   'expense.saved': 'مصروف',
   'expense.deleted': 'حذف مصروف',
@@ -176,6 +176,7 @@ String _plain(String v) => v.replaceFirst(RegExp(r'\.?0+$'), '');
 String _groupTermsAr(Map<String, dynamic> t) =>
     t['billingMode'] == 'per_session'
     ? '${_egp('${t['pricePerSession'] ?? '0'}')} في الحصة'
+          '${t['chargeAbsence'] == true ? '، والغياب بيتحسب' : ''}'
     : '${_egp('${t['pricePerMonth'] ?? '0'}')} في الشهر';
 
 /// What stands under the headline: who it was about, what it was and became, and the words typed with it.

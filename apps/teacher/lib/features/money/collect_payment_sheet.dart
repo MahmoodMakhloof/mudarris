@@ -4,10 +4,12 @@ import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
 import '../../core/teacher_copy.dart';
+import '../../data/repos/attendance_repository.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../../data/repos/profile_repository.dart';
 import '../settings/billing_form.dart' show BillingDefaults;
+import 'class_account.dart';
 import 'money_labels.dart';
 import 'receipt_share.dart';
 
@@ -35,6 +37,7 @@ Future<CollectedPayment?> showCollectPaymentSheet(
   required String month,
   Money? remaining,
   UsualPrice? usual,
+  ClassAccount? account,
   Future<MonthFigures> Function(String month)? figures,
 }) => showModalBottomSheet<CollectedPayment>(
   context: context,
@@ -54,6 +57,7 @@ Future<CollectedPayment?> showCollectPaymentSheet(
       month: month,
       remaining: remaining,
       usual: usual,
+      account: account,
       figures: figures,
     ),
   ),
@@ -72,6 +76,7 @@ class CollectPaymentSheet extends StatefulWidget {
     required this.month,
     this.remaining,
     this.usual,
+    this.account,
     this.figures,
   });
 
@@ -81,10 +86,14 @@ class CollectPaymentSheet extends StatefulWidget {
   final String month;
   final Money? remaining;
 
-  /// What a month costs this student, offered in one tap while there is no invoice to read the rest from.
+  /// What this student usually pays, offered in one tap: the month while there is no invoice to read the rest from, or the classes a
+  /// student who pays by the class pays at once.
   final UsualPrice? usual;
 
-  /// The same two for another month, when the teacher steps to it.
+  /// Where a student who pays by the class stands; null for everybody else.
+  final ClassAccount? account;
+
+  /// The same for another month, when the teacher steps to it.
   final Future<MonthFigures> Function(String month)? figures;
 
   @override
@@ -94,14 +103,25 @@ class CollectPaymentSheet extends StatefulWidget {
 class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
   late Money? _remaining = widget.remaining;
   late UsualPrice? _usual = widget.usual;
+  late ClassAccount? _account = widget.account;
 
-  /// Most pay all that is left, so it is typed already, and selected: a digit replaces it.
-  late String _filled = _all(_remaining);
+  /// Most pay all that is left, or the classes they always pay at once, so it is typed already, and selected: a digit replaces it.
+  late String _filled = _start();
   late final _amount = TextEditingController(text: _filled)
     ..selection = TextSelection(baseOffset: 0, extentOffset: _filled.length);
 
-  static String _all(Money? left) =>
-      left == null || left.piastres <= 0 ? '' : plainAmount(left);
+  String _start() {
+    final left = _remaining ?? Money.zero;
+    final account = _account;
+    // Eight classes at once cover the ones he owes too, unless he owes more than that.
+    final sum =
+        account != null &&
+            account.together > 1 &&
+            account.usual.piastres > left.piastres
+        ? account.usual
+        : left;
+    return sum.piastres <= 0 ? '' : plainAmount(sum);
+  }
 
   /// The keyboard comes by itself only for an amount that has to be typed. With the rest written in already, or the price a tap
   /// away, it would only cover how he pays.
@@ -129,9 +149,10 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
     setState(() {
       _remaining = f.remaining;
       _usual = f.usual;
-      if (_amount.text == _filled) {
-        _amount.text = _filled = _all(f.remaining);
-      }
+      _account = f.account;
+      final was = _filled;
+      _filled = _start();
+      if (_amount.text == was) _amount.text = _filled;
     });
   }
 
@@ -316,6 +337,48 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
     ],
   );
 
+  /// What the typed amount does beyond the month: nobody has to wonder where the rest of it went.
+  String? get _effect {
+    final typed = _typed;
+    if (typed == null || typed.piastres <= 0) return null;
+    if (_account case final account?) {
+      final after = account.plus(typed);
+      return after.owed.piastres > 0
+          ? 'هيفضل عليه ${egp(after.owed)}.'
+          : after.left == 0
+          ? 'كده مفيش عليه حاجة.'
+          : 'كده مدفوع له ${after.ahead}، وبتتخصم لوحدها.';
+    }
+    final asked = _remaining ?? _usual?.price;
+    final over = typed.piastres - (asked?.piastres ?? typed.piastres);
+    if (over <= 0) return null;
+    return over == typed.piastres
+        ? 'الشهر ده مدفوع. المبلغ هيتخصم لوحده من أول شهر عليه.'
+        : 'الزيادة ${egp(Money(over))} هتتخصم لوحدها من أول شهر عليه.';
+  }
+
+  /// The one other amount he may want, inside the box: what is owed, or what he usually pays.
+  Widget? get _offer {
+    final left = _remaining;
+    final rest = left != null && left.piastres > 0 ? left : null;
+    final usual = _usual != null && _usual!.price.piastres > 0 ? _usual : null;
+    final typed = _amount.text;
+    if (rest != null && (usual == null || typed == plainAmount(usual.price))) {
+      return _fill(
+        'fillRemaining',
+        _account == null ? 'المتبقي كله' : 'اللي عليه ${rest.display()}',
+        rest,
+      );
+    }
+    return usual == null
+        ? null
+        : _fill(
+            'fillUsual',
+            '${usual.name} ${usual.price.display()}',
+            usual.price,
+          );
+  }
+
   Widget _fill(String key, String label, Money amount) => TextButton(
     key: Key(key),
     onPressed: _busy
@@ -335,21 +398,17 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
       enabled: !_busy,
       focusNode: _amountFocus,
       autofocus: _mustType,
-      suffix: switch ((remaining, _usual)) {
-        (final left?, _) when left.piastres > 0 => _fill(
-          'fillRemaining',
-          'المتبقي كله',
-          left,
-        ),
-        (null, (:final price, :final name)) when price.piastres > 0 => _fill(
-          'fillUsual',
-          '$name ${price.display()}',
-          price,
-        ),
-        _ => null,
-      },
+      suffix: _offer,
       onChanged: (_) => setState(() => _error = null),
     ),
+    if (_effect case final effect?) ...[
+      const SizedBox(height: MdSpace.s2),
+      Text(
+        effect,
+        key: const Key('payNote'),
+        style: MdType.bodyS.copyWith(color: c.textMuted),
+      ),
+    ],
     const SizedBox(height: MdSpace.s4),
     Text(
       'طريقة الدفع',
@@ -560,8 +619,13 @@ class _Method extends StatelessWidget {
   }
 }
 
-/// What the sheet starts a month with: what is left of its invoice, or, before there is one, what the month costs.
-typedef MonthFigures = ({Money? remaining, UsualPrice? usual});
+/// What the sheet starts a month with: what is left of its invoice, or, before there is one, what the month costs. By the class: what is
+/// owed whatever the month, what is paid at once, and the whole account.
+typedef MonthFigures = ({
+  Money? remaining,
+  UsualPrice? usual,
+  ClassAccount? account,
+});
 
 /// What a month costs, and what to call it: half the price he set needs a word, or it looks like a mistake.
 typedef UsualPrice = ({Money price, String name});
@@ -572,19 +636,35 @@ Future<MonthFigures> monthFigures({
   required String month,
   GroupsAccess? groups,
   ProfileAccess? profile,
+  AttendanceAccess? attendance,
 }) async {
   try {
+    final account = await readClassAccount(
+      student,
+      money: money,
+      groups: groups,
+      profile: profile,
+      attendance: attendance,
+    );
+    if (account != null) {
+      return (
+        remaining: account.owed,
+        usual: (price: account.usual, name: classesAr(account.together)),
+        account: account,
+      );
+    }
     final v = await money.invoices(studentId: student.id, month: month);
     if (v.isNotEmpty && !v.first.isPlaceholder) {
-      return (remaining: v.first.displayRemaining, usual: null);
+      return (remaining: v.first.displayRemaining, usual: null, account: null);
     }
     return (
       remaining: null,
       usual: await _monthPrice(money, student, month, groups, profile),
+      account: null,
     );
   } on Object {
     // Without them the amount is typed by hand.
-    return (remaining: null, usual: null);
+    return (remaining: null, usual: null, account: null);
   }
 }
 
@@ -642,6 +722,7 @@ Future<void> collectThisMonth(
   required StudentRow student,
   GroupsAccess? groups,
   ProfileAccess? profile,
+  AttendanceAccess? attendance,
   TeacherCopy? copy,
   LinkLauncher? launch,
 }) async {
@@ -654,6 +735,7 @@ Future<void> collectThisMonth(
     month: month,
     groups: groups,
     profile: profile,
+    attendance: attendance,
     copy: copy,
     launch: launch,
   );
@@ -670,6 +752,7 @@ Future<void> runCollectFlow(
   Money? remaining,
   GroupsAccess? groups,
   ProfileAccess? profile,
+  AttendanceAccess? attendance,
   TeacherCopy? copy,
   LinkLauncher? launch,
 }) async {
@@ -682,10 +765,13 @@ Future<void> runCollectFlow(
     month: month,
     groups: groups,
     profile: profile,
+    attendance: attendance,
   );
-  final first = remaining == null
-      ? await figures(month)
-      : (remaining: remaining, usual: null);
+  final known = await figures(month);
+  // By the class the whole account is asked for, whichever month's row was touched.
+  final first = remaining == null || known.account != null
+      ? known
+      : (remaining: remaining, usual: null, account: null);
   if (!context.mounted) return;
   final done = await showCollectPaymentSheet(
     context,
@@ -695,6 +781,7 @@ Future<void> runCollectFlow(
     month: month,
     remaining: first.remaining,
     usual: first.usual,
+    account: first.account,
     figures: figures,
   );
   if (done == null || !context.mounted) return;
@@ -721,6 +808,8 @@ Future<void> runCollectFlow(
     } on Object {
       // Without the balance the receipt still states what was paid.
     }
+    // The account as it stood, and this payment on it: the classes since then are not on this receipt.
+    final account = first.account?.plus(done.amount);
     final hasGuardian =
         receiptUri(
           student: student,
@@ -728,6 +817,7 @@ Future<void> runCollectFlow(
           amount: done.amount,
           remaining: left,
           copy: title,
+          account: account,
         ) !=
         null;
     var opened = false;
@@ -738,6 +828,7 @@ Future<void> runCollectFlow(
         amount: done.amount,
         remaining: left,
         copy: title,
+        account: account,
         launch: launch,
       );
     } on Object {

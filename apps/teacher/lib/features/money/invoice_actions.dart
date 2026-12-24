@@ -25,7 +25,7 @@ enum InvoiceAction { reopen, applyCredit, adjust, cancel, uncancel }
 
 String invoiceActionLabel(InvoiceAction a) => switch (a) {
   InvoiceAction.reopen => 'إلغاء المدفوع',
-  InvoiceAction.applyCredit => 'ادفع من رصيد الطالب',
+  InvoiceAction.applyCredit => 'ادفع من المدفوع مقدم',
   InvoiceAction.adjust => 'خصم أو زيادة',
   InvoiceAction.cancel => 'إلغاء الفاتورة',
   InvoiceAction.uncancel => 'استرجاع الفاتورة',
@@ -132,7 +132,7 @@ Future<void> runInvoiceAction(
         month: row.month,
         remaining: view.displayRemaining,
       );
-      if (ok && context.mounted) _toast(context, 'اتدفعت من الرصيد');
+      if (ok && context.mounted) _toast(context, 'اتدفعت من المدفوع مقدم');
     case InvoiceAction.adjust:
       final ok = await showAdjustInvoiceDialog(
         context,
@@ -641,7 +641,7 @@ class ActionableInvoiceCard extends StatelessWidget {
         '${egp(x.amount)} هيتشال من حساب $studentName عن '
             '${monthLabelAr(view.row.month)}.',
         if (over.piastres > 0)
-          'واللي اتدفع زيادة (${egp(over)}) هيبقى رصيد للطالب.',
+          'واللي اتدفع زيادة (${egp(over)}) هيتخصم لوحده من أول شهر عليه.',
       ].join(' '),
       confirmLabel: 'شيله',
       cancelLabel: 'رجوع',

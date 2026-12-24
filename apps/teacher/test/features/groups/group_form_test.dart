@@ -129,6 +129,75 @@ void main() {
       expect(find.byKey(const Key('pricePerSession')), findsOneWidget);
     });
 
+    testWidgets('by the class, eight at once: the price is for the eight', (
+      tester,
+    ) async {
+      tallScreen(tester);
+      final groups = FakeGroupsAccess();
+      await tester.pumpWidget(
+        app(
+          GroupFormPage(
+            groups: groups,
+            profile: FakeProfileAccess(profileJson()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(textField('name'), 'أ');
+      await tester.tap(find.byKey(const Key('billing:per_session')));
+      await tester.pump();
+      await tester.enterText(textField('pricePerSession'), '50');
+      await tester.pump();
+      // The same price, said for eight.
+      await tester.tap(find.byKey(const Key('together:8')));
+      await tester.pump();
+      expect(fieldText(tester, 'pricePerSession'), '400');
+      expect(find.text('سعر الـ 8 حصص (ج.م)'), findsOneWidget);
+      expect(find.textContaining('الحصة بـ 50 ج.م.'), findsOneWidget);
+      await tester.enterText(textField('pricePerSession'), '٣٤٥');
+      await tester.tap(find.byKey(const Key('chargeAbsence')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('save')));
+      await tester.pumpAndSettle();
+      final d = groups.created.single;
+      expect(d.billingMode, 'per_session');
+      // Eight of them never come to more than what he asks for.
+      expect(d.pricePerSession, const Money(4312));
+      expect((d.sessionsPerPayment, d.chargeAbsence), (8, true));
+    });
+
+    testWidgets('a monthly group asks for nothing by the class', (
+      tester,
+    ) async {
+      tallScreen(tester);
+      final groups = FakeGroupsAccess();
+      await tester.pumpWidget(
+        app(
+          GroupFormPage(
+            groups: groups,
+            profile: FakeProfileAccess(profileJson()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(textField('name'), 'أ');
+      // He looked at the other way and came back.
+      await tester.tap(find.byKey(const Key('billing:per_session')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('together:8')));
+      await tester.tap(find.byKey(const Key('chargeAbsence')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('billing:monthly')));
+      await tester.pump();
+      expect(find.byKey(const Key('together:8')), findsNothing);
+      await tester.enterText(textField('pricePerMonth'), '250');
+      await tester.tap(find.byKey(const Key('save')));
+      await tester.pumpAndSettle();
+      final d = groups.created.single;
+      expect(d.pricePerMonth, const Money(25000));
+      expect((d.sessionsPerPayment, d.chargeAbsence), (1, false));
+    });
+
     test('a new group takes the first colour no other group has', () {
       GroupRow g(String id, String? color) =>
           GroupRow.fromJson(groupJson(id, color: color!));
@@ -264,6 +333,40 @@ void main() {
       await tester.pumpAndSettle();
       expect(groups.patches.single.$1, _id);
       expect(groups.patches.single.$2, {'name': 'اسم جديد', 'isOnline': true});
+    });
+
+    testWidgets('a lot that does not divide opens as it was said', (
+      tester,
+    ) async {
+      tallScreen(tester);
+      final groups = FakeGroupsAccess([
+        GroupEntry(
+          GroupRow.fromJson({
+            ...groupJson(_id),
+            'billingMode': 'per_session',
+            'pricePerSession': '43.12',
+            'sessionsPerPayment': 8,
+          }),
+          pending: false,
+        ),
+      ]);
+      await tester.pumpWidget(app(GroupFormPage(groups: groups, groupId: _id)));
+      await tester.pumpAndSettle();
+      expect(fieldText(tester, 'pricePerSession'), '345');
+      // Nothing touched, nothing sent.
+      await tester.tap(find.byKey(const Key('save')));
+      await tester.pumpAndSettle();
+      expect(groups.patches, isEmpty);
+      await tester.tap(find.byKey(const Key('together:4')));
+      await tester.pump();
+      expect(fieldText(tester, 'pricePerSession'), '172.48');
+      await tester.enterText(textField('pricePerSession'), '180');
+      await tester.tap(find.byKey(const Key('save')));
+      await tester.pumpAndSettle();
+      expect(groups.patches.single.$2, {
+        'pricePerSession': const Money(4500),
+        'sessionsPerPayment': 4,
+      });
     });
   });
 
