@@ -4,6 +4,7 @@ import { KyselyLifecycleStore, LIFECYCLE_STORE } from '../billing/lifecycle/life
 import { CLOCK } from '../common/clock';
 import { EmailModule } from '../email/email.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { PrivacyModule } from '../privacy/privacy.module';
 import { BillingJob } from './billing.job';
 import { BillingScheduler } from './billing.scheduler';
 import { LifecycleJob } from './lifecycle.job';
@@ -12,7 +13,7 @@ import { RetentionScheduler } from './retention.scheduler';
 
 /** Background maintenance jobs (AuditModule, DbModule and EnvModule are global). */
 @Module({
-  imports: [BillingModule, NotificationsModule, EmailModule],
+  imports: [BillingModule, NotificationsModule, EmailModule, PrivacyModule],
   providers: [RetentionJob, RetentionScheduler, BillingJob, BillingScheduler, LifecycleJob, { provide: LIFECYCLE_STORE, useClass: KyselyLifecycleStore }, { provide: CLOCK, useValue: () => Date.now() }],
   exports: [RetentionJob, BillingJob, LifecycleJob],
 })

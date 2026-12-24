@@ -329,4 +329,38 @@ describe('platform admin tenants (/admin/stats, /admin/tenants*)', () => {
       await tdb.owner.query(`revoke all on schema public from ${role}; revoke all on database ${url.pathname.slice(1)} from ${role}; drop role ${role}`);
     }
   });
+
+  it('POST /admin/tenants/:id/password-link: the owner gets in with a new password; one use, 24 hours, audited, never logged', async () => {
+    const { id: adminId, token } = await adminToken();
+    const { a, b } = await seed();
+    const link = (tenantId: string) => http().post(`/admin/tenants/${tenantId}/password-link`).set(bearer(token)).send({});
+    const login = (email: string, password: string) => http().post('/auth/login').send({ email, password, deviceName: 'test' });
+
+    const first = await link(a.tenantId).expect(200);
+    const res = await link(a.tenantId).expect(200);
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.body.email).toBe('sami@mail.com');
+    expect(res.body.link).toMatch(/^https?:\/\/[^#]+\/reset-password#token=[A-Za-z0-9_-]{43}$/);
+    const hours = (Date.parse(res.body.expiresAt) - Date.now()) / 3_600_000;
+    expect(hours).toBeGreaterThan(23.9);
+    expect(hours).toBeLessThanOrEqual(24);
+
+    const confirm = (l: string) => http().post('/auth/password-reset/confirm').send({ token: l.split('#token=')[1], newPassword: 'New-pass-2026' });
+    // Only the newest link works, and once.
+    await confirm(first.body.link).expect(400);
+    await confirm(res.body.link).expect(204);
+    await confirm(res.body.link).expect(400);
+    await login('sami@mail.com', 'New-pass-2026').expect(200);
+    // Nobody else's password moved.
+    expect((await login('nour@mail.com', 'New-pass-2026')).status).toBe(401);
+
+    const log = await tdb.owner.query("select actor_type, actor_id, tenant_id, data from audit_log where action = 'admin.password_link_issued'");
+    expect(log.rows).toHaveLength(2);
+    expect(log.rows[0]).toMatchObject({ actor_type: 'admin', actor_id: adminId, tenant_id: a.tenantId });
+    expect(JSON.stringify(log.rows)).not.toContain(res.body.link.split('#token=')[1]);
+
+    await http().post(`/admin/tenants/${b.tenantId}/password-link`).set(bearer(b.accessToken)).send({}).expect(401);
+    await link(randomUUID()).expect(404);
+    await http().post(`/admin/tenants/${a.tenantId}/password-link`).set(bearer(token)).send({ email: 'x@y.z' }).expect(400);
+  });
 });

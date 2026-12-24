@@ -30,6 +30,10 @@ export class MemoryObjectStore implements ObjectStore {
     this.objects.delete(key);
   }
 
+  async *list(prefix: string): AsyncIterable<string> {
+    for (const key of [...this.objects.keys()].sort()) if (key.startsWith(prefix)) yield key;
+  }
+
   async presignGet(key: string, ttlSeconds: number, signedAt?: Date) {
     const e = Math.floor((signedAt ? signedAt.getTime() : this.clock()) / 1000) + ttlSeconds;
     return { url: this.sign('GET', key, e, '', ''), expiresAt: new Date(e * 1000) };

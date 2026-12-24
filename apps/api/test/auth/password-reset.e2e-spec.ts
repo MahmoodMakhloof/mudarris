@@ -112,10 +112,10 @@ describe('staff password reset', () => {
     await requestReset({ email: 'ahmed@mail.com' });
     await email().settled();
     const m = email().sent[0];
-    expect(m.subject).toBe('إعادة تعيين كلمة المرور — مدرِس');
+    expect(m.subject).toBe('تغيير كلمة السر — مدرِس');
     expect(m.text).toContain('30 دقيقة');
     expect(m.text).toContain(`${loadEnv().APP_WEB_URL}/reset-password#token=`);
-    expect(m.text).toMatch(/تجاهل/);
+    expect(m.text).toMatch(/لو مش إنت اللي طلبت/);
   });
 
   it('stores only sha256(token) (32 random bytes, base64url), expiring in 30 min', async () => {

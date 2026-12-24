@@ -10,6 +10,7 @@ import {
   type FamilyExamResultSummary,
   type FamilyExamsSource,
 } from '../../src/family/exams.source';
+import { FamilyConsentController } from '../../src/family/family-consent.controller';
 import { FamilyController } from '../../src/family/family.controller';
 import { FamilyExamLanController } from '../../src/family/family-exam-lan.controller';
 import { FamilyNotificationsController } from '../../src/family/family-notifications.controller';
@@ -162,6 +163,8 @@ describe('docs/FAMILY_API.md matches the live family responses', () => {
   let fixtureP: ReturnType<typeof buildFixture> | undefined;
   const fixture = () => (fixtureP ??= buildFixture());
   async function buildFixture() {
+    // Guardians are asked for their consent, so its answer has something in it.
+    await tdb.owner.query('update consent_settings set asked = true');
     const t = await signupTeacher(app, 'doc@mail.com');
     const A = await seedBillableStudent(app, t.accessToken, { price: '300.00', joinDate: '2025-01-01' });
     await tdb.owner.query(`update groups set schedule = $1::jsonb where id = $2`, [
@@ -232,8 +235,8 @@ describe('docs/FAMILY_API.md matches the live family responses', () => {
 
   const livePath = (heading: string) => heading.replace(/^GET /, '').replace(':examId', EXAM_ID);
 
-  it('headings equal every routed method of FamilyController, FamilyNotificationsController and FamilyExamLanController plus POST /family/redeem', () => {
-    const routed = [FamilyController, FamilyNotificationsController, FamilyExamLanController].flatMap((ctrl) => {
+  it('headings equal every routed method of the family controllers plus POST /family/redeem', () => {
+    const routed = [FamilyController, FamilyNotificationsController, FamilyExamLanController, FamilyConsentController].flatMap((ctrl) => {
       const proto = ctrl.prototype as unknown as Record<string, unknown>;
       return Object.getOwnPropertyNames(proto)
         .filter((n) => n !== 'constructor' && Reflect.getMetadata(METHOD_METADATA, proto[n] as object) !== undefined)

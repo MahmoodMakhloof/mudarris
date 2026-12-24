@@ -1,5 +1,6 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Param, Post, Query, Req } from '@nestjs/common';
 import { z } from 'zod';
+import { PasswordResetService } from '../auth/password-reset.service';
 import { ParseUuidOr404Pipe } from '../common/uuid';
 import { parseBody } from '../common/validate';
 import type { AdminIdentity } from './admin-auth.service';
@@ -9,18 +10,29 @@ import { AdminTenantsService } from './admin-tenants.service';
 const noQuery = z.object({}).strict();
 
 /**
- * Platform admin pages' data: platform stats, the tenant list/detail, a tenant's audit log and suspend/restore.
+ * Platform admin pages' data: platform stats, the tenant list/detail, a tenant's audit log, suspend/restore, and a new-password
+ * link for an owner who is locked out.
  * Bearer admin access token only (AdminJwtGuard); staff tokens are 401. No cookie, so no CSRF guard.
  */
 @Controller('admin')
 @AdminAuthenticated()
 export class AdminTenantsController {
-  constructor(private readonly tenants: AdminTenantsService) {}
+  constructor(
+    private readonly tenants: AdminTenantsService,
+    private readonly passwords: PasswordResetService,
+  ) {}
 
   @Get('stats')
   stats(@Query() query: unknown) {
     parseBody(noQuery, query);
     return this.tenants.stats();
+  }
+
+  /** The teachers who asked to be erased and still wait. Erasing itself happens on the server (mudarris erase-teacher). */
+  @Get('erasures')
+  erasures(@Query() query: unknown) {
+    parseBody(noQuery, query);
+    return this.tenants.erasures();
   }
 
   @Get('tenants')
@@ -47,5 +59,17 @@ export class AdminTenantsController {
     @Body() body: unknown,
   ) {
     return this.tenants.setStatus(req.admin.id, id.toLowerCase(), body);
+  }
+
+  @Post('tenants/:id/password-link')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  passwordLink(
+    @Req() req: { admin: AdminIdentity },
+    @Param('id', new ParseUuidOr404Pipe('Tenant')) id: string,
+    @Body() body: unknown,
+  ) {
+    parseBody(noQuery, body ?? {});
+    return this.passwords.linkForOwner(req.admin.id, id.toLowerCase());
   }
 }

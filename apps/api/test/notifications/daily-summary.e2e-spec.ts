@@ -195,12 +195,12 @@ describe('daily summary job', () => {
       expect(parent.audience).toBe('parent');
       expect(parent.contains_money).toBe(true);
       expect(parent.body).toContain('الحضور: حاضر');
-      expect(parent.body).toContain('الواجب: تم التسليم');
+      expect(parent.body).toContain('الواجب: اتسلّم');
       expect(parent.body).toContain('المتبقي 150.00 ج.م');
       expect(studentRow.audience).toBe('student');
       expect(studentRow.contains_money).toBe(false);
       expect(studentRow.body).toContain('الحضور: حاضر');
-      expect(studentRow.body).toContain('الواجب: تم التسليم');
+      expect(studentRow.body).toContain('الواجب: اتسلّم');
       expect(studentRow.body).not.toContain('ج.م');
     });
 

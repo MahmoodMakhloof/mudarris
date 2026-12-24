@@ -67,12 +67,22 @@ export const AUDIT_ACTIONS = [
   'auth.password_reset_requested',
   'auth.password_reset',
   'retention.pruned',
+  // The guardian's consent (0043)
+  'consent.given',
+  'consent.withdrawn',
+  // Erasing (0044). A teacher's own rows go with him, so tenant.erased has no tenant; the function writes it itself.
+  'student.erased',
+  'tenant.erased',
+  'account.erasure_requested',
+  'account.erasure_withdrawn',
+  'account.exported',
   // Phase 6 (billing / admin)
   'billing.subscription_changed',
   'billing.payment_recorded',
   'billing.webhook_rejected',
   'admin.tenant_suspended',
   'admin.tenant_restored',
+  'admin.password_link_issued',
   'admin.trial_extended',
   'admin.months_granted',
   'admin.referral_resolved',
@@ -82,6 +92,9 @@ export const AUDIT_ACTIONS = [
   'admin.plan_created',
   'admin.plan_updated',
   'admin.billing_settings_changed',
+  // The consent page (tenant null)
+  'admin.consent_text_added',
+  'admin.consent_switched',
   // Phase 5 (platform admin; tenant null, actorType 'admin')
   'admin.login',
   'admin.login_failed',

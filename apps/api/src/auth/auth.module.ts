@@ -31,6 +31,6 @@ import { WebSessionController } from './web-session.controller';
     { provide: CLOCK, useValue: () => Date.now() },
     { provide: TURNSTILE_VERIFIER, useClass: CloudflareTurnstileVerifier },
   ],
-  exports: [TokensService, CsrfGuard],
+  exports: [TokensService, CsrfGuard, PasswordResetService],
 })
 export class AuthModule {}

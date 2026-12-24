@@ -1,9 +1,19 @@
-import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  ListObjectsV2Command,
+  type ListObjectsV2CommandOutput,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import type { ObjectStore } from './object-store';
 
 export interface S3Config {
   endpoint?: string;
+  /** The address signed links carry, when it is not `endpoint` (a signature covers the host, so it cannot be swapped later). */
+  publicEndpoint?: string;
   region: string;
   bucket: string;
   accessKeyId: string;
@@ -26,12 +36,19 @@ export const S3_MAX_ATTEMPTS = 3;
 
 export class S3ObjectStore implements ObjectStore {
   private readonly client: S3Client;
+  /** Signs links and never connects. */
+  private readonly signer: S3Client;
   private readonly bucket: string;
 
   constructor(cfg: S3Config) {
     this.bucket = cfg.bucket;
-    this.client = new S3Client({
-      endpoint: cfg.endpoint || undefined,
+    this.client = S3ObjectStore.connect(cfg, cfg.endpoint);
+    this.signer = cfg.publicEndpoint ? S3ObjectStore.connect(cfg, cfg.publicEndpoint) : this.client;
+  }
+
+  private static connect(cfg: S3Config, endpoint: string | undefined): S3Client {
+    return new S3Client({
+      endpoint: endpoint || undefined,
       region: cfg.region,
       forcePathStyle: cfg.forcePathStyle,
       credentials: { accessKeyId: cfg.accessKeyId, secretAccessKey: cfg.secretAccessKey },
@@ -79,15 +96,26 @@ export class S3ObjectStore implements ObjectStore {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
   }
 
+  async *list(prefix: string): AsyncIterable<string> {
+    let after: string | undefined;
+    do {
+      const page: ListObjectsV2CommandOutput = await this.client.send(
+        new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, ContinuationToken: after }),
+      );
+      for (const o of page.Contents ?? []) if (o.Key) yield o.Key;
+      after = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (after);
+  }
+
   async presignGet(key: string, ttlSeconds: number, signedAt?: Date) {
     const signingDate = signedAt ?? new Date();
-    const url = await getSignedUrl(this.client, new GetObjectCommand({ Bucket: this.bucket, Key: key }), { expiresIn: ttlSeconds, signingDate });
+    const url = await getSignedUrl(this.signer, new GetObjectCommand({ Bucket: this.bucket, Key: key }), { expiresIn: ttlSeconds, signingDate });
     return { url, expiresAt: new Date(signingDate.getTime() + ttlSeconds * 1000) };
   }
 
   async presignPut(key: string, ttlSeconds: number, contentType: string, bytes: number) {
     const url = await getSignedUrl(
-      this.client,
+      this.signer,
       new PutObjectCommand({ Bucket: this.bucket, Key: key, ContentType: contentType, ContentLength: bytes }),
       { expiresIn: ttlSeconds, signableHeaders: new Set(['content-type', 'content-length']) },
     );

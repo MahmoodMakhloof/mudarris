@@ -149,7 +149,7 @@ describe('notification sources', () => {
         data: { studentId: w.studentId, month, invoiceId: invoiceId(w.studentId, month) },
       });
       expect(ns[0].body).toContain('250.00 ج.م');
-      expect(ns[0].body).toContain('تم السداد بالكامل');
+      expect(ns[0].body).toContain('كده الشهر اتدفع كله');
       expect(Object.keys(ns[0].data).sort()).toEqual(['invoiceId', 'month', 'studentId']);
       expect(await deliveries()).toEqual([{ notification_id: ns[0].id, device_id: w.parentDev }]);
     });
@@ -271,13 +271,13 @@ describe('notification sources', () => {
       expect(await notifications()).toHaveLength(1);
     });
 
-    it('homework.mark done → homework notification "… تم التسليم"', async () => {
+    it('homework.mark done → homework notification "… اتسلّم"', async () => {
       const w = await world();
       const date = cairoDay();
       expect(await one(w.a.accessToken, mark('homework', w, 'done', date))).toMatchObject({ status: 'applied' });
       const [n] = await notifications('homework');
       expect(n).toMatchObject({ audience: 'both', dedupe_key: `homework|${sessionRowId('homework', w.studentId, w.groupId, date)}|done` });
-      expect(n.body.endsWith('تم التسليم')).toBe(true);
+      expect(n.body.endsWith('اتسلّم')).toBe(true);
     });
 
     it('a notification that aborts the transaction (SQL error inside enqueue) → the command still applies and its row persists', async () => {

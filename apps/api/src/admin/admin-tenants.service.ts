@@ -9,6 +9,7 @@ import { UUID_RE } from '../common/uuid';
 import { parseBody } from '../common/validate';
 import { KYSELY } from '../db/kysely';
 import type { DB } from '../db/schema';
+import { withPlatform } from '../tenancy/with-platform';
 import { withTenant } from '../tenancy/with-tenant';
 
 export const TENANT_STATUSES = ['trial', 'active', 'past_due', 'suspended', 'cancelled'] as const;
@@ -129,6 +130,18 @@ export class AdminTenantsService {
       signups30d: r.signups_30d,
       activeStudentsTotal: r.active_students_total,
     };
+  }
+
+  /** Who asked first is first (0044). */
+  async erasures() {
+    const { rows } = await withPlatform(this.db, (trx) =>
+      sql<{ id: string; display_name: string; owner_email: string | null; requested_at: Date }>`
+        select t.id, t.display_name, t.owner_email, e.requested_at
+        from erasures e cross join lateral admin_tenant_detail(e.owner_tenant_id) t
+        where e.student_id is null and e.erased_at is null
+        order by e.requested_at, e.id`.execute(trx),
+    );
+    return { items: rows.map((r) => ({ tenantId: r.id, displayName: r.display_name, ownerEmail: r.owner_email, requestedAt: iso(r.requested_at) })) };
   }
 
   async list(query: unknown) {

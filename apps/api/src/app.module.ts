@@ -23,6 +23,8 @@ import { MoneyModule } from './money/money.module';
 import { JobsModule } from './jobs/jobs.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PublicModule } from './public/public.module';
+import { ConsentModule } from './consent/consent.module';
+import { PrivacyModule } from './privacy/privacy.module';
 import { RegistrationsModule } from './registrations/registrations.module';
 import { SessionsModule } from './sessions/sessions.module';
 import { SettingsModule } from './settings/settings.module';
@@ -61,6 +63,8 @@ import { RateLimitModule } from './rate-limit/rate-limit.module';
     LessonsModule,
     ExamsModule,
     SessionsModule,
+    ConsentModule,
+    PrivacyModule,
     RegistrationsModule,
     PublicModule,
     MoneyModule,

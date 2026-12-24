@@ -412,8 +412,55 @@ export interface PendingRegistrationsTable {
   parent_phone: string;
   area_name: string;
   exemption_reason: string | null;
+  /** The guardian who agreed on the form, and to which text (0043); null while guardians are not asked. */
+  guardian_name: string | null;
+  consent_version: number | null;
   /** Server time. */
   submitted_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+/** Who was erased and which teacher waits to be (0044): ids only. */
+export interface ErasuresTable {
+  id: Generated<Uuid>;
+  /** Not tenant_id: the list is the platform's own (0044). */
+  owner_tenant_id: Uuid;
+  /** Null: the teacher's whole account. */
+  student_id: Uuid | null;
+  requested_at: Timestamp;
+  /** Null: a teacher who asked and is still here. */
+  erased_at: NullableTimestamp;
+  files_erased_at: NullableTimestamp;
+}
+
+/** The guardian's consent (0043). Rows are only added: the latest one of a student is where he stands. */
+export interface GuardianConsentsTable {
+  id: Uuid;
+  tenant_id: Uuid;
+  student_id: Uuid;
+  decision: 'given' | 'withdrawn';
+  source: 'registration' | 'link' | 'family_app' | 'paper';
+  text_version: number;
+  guardian_name: string | null;
+  /** The staff member who holds the signed paper; null for the other ways. */
+  recorded_by: Uuid | null;
+  decided_at: Timestamp;
+  created_at: Timestamp;
+}
+
+/** What guardians agree to, in versions that are never edited (0043). */
+export interface ConsentTextsTable {
+  version: number;
+  body: string;
+  created_at: Timestamp;
+}
+
+/** One row (0043): whether guardians are asked, what they read, and the oldest text whose consent still counts. */
+export interface ConsentSettingsTable {
+  id: Generated<boolean>;
+  asked: Generated<boolean>;
+  version: number;
+  accepted_from: number;
   updated_at: Timestamp;
 }
 
@@ -881,6 +928,10 @@ export interface DB {
   invoice_adjustments: InvoiceAdjustmentsTable;
   plans: PlansTable;
   billing_settings: BillingSettingsTable;
+  consent_texts: ConsentTextsTable;
+  consent_settings: ConsentSettingsTable;
+  guardian_consents: GuardianConsentsTable;
+  erasures: ErasuresTable;
   subscriptions: SubscriptionsTable;
   billing_cards: BillingCardsTable;
   billing_payments: BillingPaymentsTable;

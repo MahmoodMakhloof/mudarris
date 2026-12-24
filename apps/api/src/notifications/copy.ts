@@ -53,7 +53,7 @@ export function arabicMonth(month: string): string {
 }
 
 const ATTENDANCE_LABEL = { present: 'حاضر', late: 'متأخر', absent: 'غائب' } as const;
-export const HOMEWORK_LABEL = { done: 'تم التسليم', not_submitted: 'لم يُسلّم', not_done: 'غير مكتمل', late: 'تم التسليم متأخرًا' } as const;
+export const HOMEWORK_LABEL = { done: 'اتسلّم', not_submitted: 'ماتسلّمش', not_done: 'ماتعملش', late: 'اتسلّم متأخر' } as const;
 
 /** Keep whole lines while they fit, then end with an ellipsis line. */
 function truncateLines(lines: string[]): string {
@@ -74,10 +74,10 @@ export const copy = {
   attendance(t: TeacherVoice, a: { student: string; date: string; status: 'present' | 'late' | 'absent' }): Rendered {
     const d = arabicDate(a.date);
     if (a.status === 'absent') {
-      return { title: 'تسجيل غياب', body: `تم تسجيل غياب ${a.student} عن حصة ${teacherRef(t)} يوم ${d}`, containsMoney: false };
+      return { title: 'تسجيل غياب', body: `اتسجّل غياب ${a.student} عن حصة ${teacherRef(t)} يوم ${d}`, containsMoney: false };
     }
     const late = a.status === 'late' ? ' (متأخر)' : '';
-    return { title: 'تسجيل حضور', body: `تم تسجيل حضور ${a.student}${late} حصة ${teacherRef(t)} يوم ${d}`, containsMoney: false };
+    return { title: 'تسجيل حضور', body: `اتسجّل حضور ${a.student}${late} في حصة ${teacherRef(t)} يوم ${d}`, containsMoney: false };
   },
 
   homework(_t: TeacherVoice, h: { student: string; date: string; status: 'not_submitted' | 'done' | 'not_done' | 'late' }): Rendered {
@@ -85,10 +85,10 @@ export const copy = {
   },
 
   paymentRecorded(_t: TeacherVoice, p: { student: string; month: string; amount: string; remaining: string }): Rendered {
-    const tail = p.remaining === '0.00' ? ' تم السداد بالكامل.' : ` المتبقي ${p.remaining} ج.م.`;
+    const tail = p.remaining === '0.00' ? ' كده الشهر اتدفع كله.' : ` المتبقي ${p.remaining} ج.م.`;
     return {
-      title: 'تم استلام الدفع',
-      body: `تم استلام ${p.amount} ج.م من مصروفات ${arabicMonth(p.month)} لـ${p.student}.${tail}`,
+      title: 'الدفعة وصلت',
+      body: `وصلت دفعة ${p.amount} ج.م من مصاريف ${arabicMonth(p.month)} لـ${p.student}.${tail}`,
       containsMoney: true,
     };
   },
@@ -118,8 +118,8 @@ export const copy = {
     if (s.homework.length) lines.push(`الواجب: ${s.homework.join('، ')}`);
     for (const r of s.results) lines.push(`الامتحانات: ${r.examTitle} ${r.score} من ${r.total}`);
     const dues = s.audience === 'parent' ? s.dues : [];
-    for (const d of dues) lines.push(`مصروفات مستحقة: ${arabicMonth(d.month)} — المتبقي ${d.remaining} ج.م`);
-    lines.push(`${teacherRef(t)} ${t.gender === 'female' ? 'تتمنى' : 'يتمنى'} لكم يومًا سعيدًا`);
+    for (const d of dues) lines.push(`مصاريف مستحقة: ${arabicMonth(d.month)} — المتبقي ${d.remaining} ج.م`);
+    lines.push(`${teacherRef(t)} ${t.gender === 'female' ? 'بتتمنى' : 'بيتمنى'} لكم يوم سعيد`);
     return { title: 'ملخص اليوم', body: truncateLines(lines), containsMoney: dues.length > 0 };
   },
 
@@ -128,6 +128,6 @@ export const copy = {
   },
 
   planLimit(): Rendered {
-    return { title: 'تجاوزت حد خطتك', body: 'عدد الطلاب عدّى حد خطتك الحالية. رقّي خطتك عشان تقدر تضيف طلاب جدد.', containsMoney: false };
+    return { title: 'عدّيت حد باقتك', body: 'عدد الطلاب عدّى حد باقتك الحالية. رقّي باقتك عشان تقدر تضيف طلاب جدد.', containsMoney: false };
   },
 };

@@ -78,6 +78,11 @@ const schema = z
     /** Object storage for exam images/files. `memory` is in-process (dev/tests only; refused in production). */
     STORAGE_DRIVER: z.enum(['s3', 'memory']).default('memory'),
     S3_ENDPOINT: opt(z.string().min(1)),
+    /**
+     * Where phones reach the same bucket, when the API itself uses another address (the file server beside it on the
+     * compose network, deploy/docker-compose.yml). Only signed links carry it. Unset = S3_ENDPOINT.
+     */
+    S3_PUBLIC_ENDPOINT: opt(z.string().regex(/^https?:\/\/[^/\s]+$/, 'S3_PUBLIC_ENDPOINT must be an origin (scheme://host[:port])')),
     S3_REGION: z.string().min(1).default('us-east-1'),
     S3_BUCKET: opt(z.string().min(1)),
     S3_ACCESS_KEY_ID: opt(z.string().min(1)),

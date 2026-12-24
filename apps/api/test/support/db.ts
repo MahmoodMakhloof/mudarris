@@ -63,11 +63,11 @@ export async function createTestDb(): Promise<TestDb> {
     app,
     ownerUrl,
     appUrl,
-    /** Empties every table except schema_migrations, `plans` and `billing_settings` (migration-seeded reference data sign-up needs). */
+    /** Empties every table except schema_migrations and what the migrations put in: plans, the trial, the consent text. */
     async truncate() {
       const { rows } = await owner.query<{ t: string }>(
         `select format('%I.%I', schemaname, tablename) as t from pg_tables
-         where schemaname = 'public' and tablename not in ('schema_migrations', 'plans', 'billing_settings')`,
+         where schemaname = 'public' and tablename not in ('schema_migrations', 'plans', 'billing_settings', 'consent_texts', 'consent_settings')`,
       );
       if (rows.length === 0) return;
       await owner.query(`truncate ${rows.map((r) => r.t).join(', ')} restart identity cascade`);

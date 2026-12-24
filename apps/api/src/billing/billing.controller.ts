@@ -12,7 +12,7 @@ import { OnboardingService } from './onboarding.service';
 import { requireOwner } from './owner';
 import { PLAN_CATALOG, type PlanCatalog } from './plan-catalog';
 import { PlanLimitsService } from './plan-limits.service';
-import { cairoDaysBetween, type SubState } from './subscription-machine';
+import { daysLeftUntil, type SubState } from './subscription-machine';
 import { SubscriptionService, type Trx } from './subscription.service';
 
 const autoRenewBody = z.object({ enabled: z.boolean() }).strict();
@@ -140,10 +140,10 @@ export class BillingController {
     return out;
   }
 
-  /** Cairo calendar days until the paid period (or trial) ends; never negative. */
+  /** Days left of the paid period (or trial) after today; 0 on its last day. */
   private daysLeft(s: SubState): number | null {
     const end = s.status === 'trial' ? s.trialEndsAt : s.currentPeriodEnd;
     if (!end) return null;
-    return Math.max(0, cairoDaysBetween(this.now(), end));
+    return daysLeftUntil(this.now(), end);
   }
 }

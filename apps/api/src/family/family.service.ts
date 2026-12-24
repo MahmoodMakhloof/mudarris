@@ -22,7 +22,8 @@ export class FamilyService {
     private readonly onboarding: OnboardingService,
   ) {}
 
-  async redeem(rawCode: unknown, deviceName: string | null) {
+  /** Whose code this is. Anything that is not a live code is the same 404. */
+  async lookUp(rawCode: unknown) {
     const invalid = () => apiError(404, 'invalid_code', 'Invalid code');
     const code = typeof rawCode === 'string' ? normalizeCode(rawCode) : null;
     if (!code) throw invalid();
@@ -30,7 +31,11 @@ export class FamilyService {
       select * from redeem_lookup(${hmacCode(code, this.env.CODE_PEPPER)})`.execute(this.db);
     const hit = r.rows[0];
     if (!hit) throw invalid();
+    return hit;
+  }
 
+  async redeem(rawCode: unknown, deviceName: string | null) {
+    const hit = await this.lookUp(rawCode);
     const token = randomBytes(32).toString('base64url');
     const deviceId = newId();
     return withTenant(this.db, hit.tenant_id, async (trx) => {

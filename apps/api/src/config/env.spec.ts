@@ -225,6 +225,10 @@ describe('loadEnv', () => {
     const s3 = { ...valid(), STORAGE_DRIVER: 's3', S3_ENDPOINT: 'http://m:9000', S3_BUCKET: 'b', S3_ACCESS_KEY_ID: 'k', S3_SECRET_ACCESS_KEY: 's', S3_FORCE_PATH_STYLE: 'true' };
     expect(loadEnv(s3)).toMatchObject({ STORAGE_DRIVER: 's3', S3_BUCKET: 'b', S3_FORCE_PATH_STYLE: true });
     expect(() => loadEnv({ ...s3, STORAGE_DRIVER: 'disk' })).toThrow(/STORAGE_DRIVER/);
+    expect(loadEnv({ ...s3, S3_PUBLIC_ENDPOINT: 'https://files.example.com' }).S3_PUBLIC_ENDPOINT).toBe('https://files.example.com');
+    expect(loadEnv({ ...s3, S3_PUBLIC_ENDPOINT: '' }).S3_PUBLIC_ENDPOINT).toBeUndefined();
+    // A path would be signed and then not found.
+    expect(() => loadEnv({ ...s3, S3_PUBLIC_ENDPOINT: 'https://files.example.com/x' })).toThrow(/S3_PUBLIC_ENDPOINT/);
   });
 
   it('refuses the memory storage driver in production', () => {

@@ -11,7 +11,7 @@ describe('kinds', () => {
     for (const k of [...FAMILY_KINDS, ...STAFF_KINDS]) expect(['money', 'school', 'staff']).toContain(CHANNEL[k]);
     expect(STAFF_KIND_PERMISSION.pending_registration).toBe(Permission.ViewStudents);
     expect(STAFF_KIND_PERMISSION.plan_limit).toBe(Permission.ManageSettings);
-    expect(copy.planLimit()).toMatchObject({ title: 'تجاوزت حد خطتك', containsMoney: false });
+    expect(copy.planLimit()).toMatchObject({ title: 'عدّيت حد باقتك', containsMoney: false });
   });
 });
 
@@ -35,17 +35,17 @@ describe('teacherRef / dates', () => {
 describe('attendance', () => {
   const base = { student: 'علي', date: '2026-11-30' };
   it('present / late / absent', () => {
-    expect(copy.attendance(mister, { ...base, status: 'present' })).toEqual({ title: 'تسجيل حضور', body: 'تم تسجيل حضور علي حصة مستر أحمد يوم الاثنين 30 نوفمبر', containsMoney: false });
-    expect(copy.attendance(ustaza, { ...base, status: 'late' }).body).toBe('تم تسجيل حضور علي (متأخر) حصة أستاذة سارة يوم الاثنين 30 نوفمبر');
+    expect(copy.attendance(mister, { ...base, status: 'present' })).toEqual({ title: 'تسجيل حضور', body: 'اتسجّل حضور علي في حصة مستر أحمد يوم الاثنين 30 نوفمبر', containsMoney: false });
+    expect(copy.attendance(ustaza, { ...base, status: 'late' }).body).toBe('اتسجّل حضور علي (متأخر) في حصة أستاذة سارة يوم الاثنين 30 نوفمبر');
     const a = copy.attendance(mister, { ...base, status: 'absent' });
     expect(a.title).toBe('تسجيل غياب');
-    expect(a.body).toBe('تم تسجيل غياب علي عن حصة مستر أحمد يوم الاثنين 30 نوفمبر');
+    expect(a.body).toBe('اتسجّل غياب علي عن حصة مستر أحمد يوم الاثنين 30 نوفمبر');
   });
 });
 
 describe('homework', () => {
   it('labels', () => {
-    const labels = { done: 'تم التسليم', not_submitted: 'لم يُسلّم', not_done: 'غير مكتمل', late: 'تم التسليم متأخرًا' } as const;
+    const labels = { done: 'اتسلّم', not_submitted: 'ماتسلّمش', not_done: 'ماتعملش', late: 'اتسلّم متأخر' } as const;
     for (const [status, label] of Object.entries(labels)) {
       const r = copy.homework(mister, { student: 'علي', date: '2026-11-30', status: status as keyof typeof labels });
       expect(r.title).toBe('الواجب');
@@ -57,14 +57,14 @@ describe('homework', () => {
 describe('paymentRecorded', () => {
   it('fully paid', () => {
     const r = copy.paymentRecorded(mister, { student: 'علي', month: '2026-11', amount: '250.00', remaining: '0.00' });
-    expect(r.title).toBe('تم استلام الدفع');
-    expect(r.body).toBe('تم استلام 250.00 ج.م من مصروفات نوفمبر 2026 لـعلي. تم السداد بالكامل.');
-    expect(r.body.endsWith('تم السداد بالكامل.')).toBe(true);
+    expect(r.title).toBe('الدفعة وصلت');
+    expect(r.body).toBe('وصلت دفعة 250.00 ج.م من مصاريف نوفمبر 2026 لـعلي. كده الشهر اتدفع كله.');
+    expect(r.body.endsWith('كده الشهر اتدفع كله.')).toBe(true);
     expect(r.containsMoney).toBe(true);
   });
   it('remaining', () => {
     const r = copy.paymentRecorded(mister, { student: 'علي', month: '2026-11', amount: '100.00', remaining: '150.00' });
-    expect(r.body).toBe('تم استلام 100.00 ج.م من مصروفات نوفمبر 2026 لـعلي. المتبقي 150.00 ج.م.');
+    expect(r.body).toBe('وصلت دفعة 100.00 ج.م من مصاريف نوفمبر 2026 لـعلي. المتبقي 150.00 ج.م.');
   });
 });
 
@@ -82,7 +82,7 @@ describe('examResult', () => {
 describe('dailySummary', () => {
   const s = {
     student: 'علي', date: '2026-11-30', audience: 'parent' as const, attendance: 'late' as const,
-    homework: ['تم التسليم', 'غير مكتمل'], results: [{ examTitle: 'امتحان', score: '17.00', total: '20.00' }],
+    homework: ['اتسلّم', 'ماتعملش'], results: [{ examTitle: 'امتحان', score: '17.00', total: '20.00' }],
     dues: [{ month: '2026-11', remaining: '150.00' }],
   };
   it('parent, male footer', () => {
@@ -91,16 +91,16 @@ describe('dailySummary', () => {
     expect(r.body.split('\n')).toEqual([
       'ملخص يوم الاثنين 30 نوفمبر — علي',
       'الحضور: متأخر',
-      'الواجب: تم التسليم، غير مكتمل',
+      'الواجب: اتسلّم، ماتعملش',
       'الامتحانات: امتحان 17.00 من 20.00',
-      'مصروفات مستحقة: نوفمبر 2026 — المتبقي 150.00 ج.م',
-      'مستر أحمد يتمنى لكم يومًا سعيدًا',
+      'مصاريف مستحقة: نوفمبر 2026 — المتبقي 150.00 ج.م',
+      'مستر أحمد بيتمنى لكم يوم سعيد',
     ]);
     expect(r.containsMoney).toBe(true);
   });
   it('female footer, optional lines omitted', () => {
     const r = copy.dailySummary(ustaza, { ...s, attendance: null, homework: [], results: [], dues: [] });
-    expect(r.body.split('\n')).toEqual(['ملخص يوم الاثنين 30 نوفمبر — علي', 'أستاذة سارة تتمنى لكم يومًا سعيدًا']);
+    expect(r.body.split('\n')).toEqual(['ملخص يوم الاثنين 30 نوفمبر — علي', 'أستاذة سارة بتتمنى لكم يوم سعيد']);
     expect(r.containsMoney).toBe(false);
   });
   it('attendance labels', () => {

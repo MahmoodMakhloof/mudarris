@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { Kysely } from 'kysely';
+import { Kysely, type Transaction } from 'kysely';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service';
 import { apiError } from '../common/api-error';
@@ -15,6 +15,8 @@ import { hashPassword } from './passwords';
 import { membershipForUser, sha256 } from './tokens';
 
 export const RESET_TTL_MS = 30 * 60_000;
+/** A link the platform admin hands over himself waits in a chat until the teacher opens it. */
+export const ADMIN_LINK_TTL_MS = 24 * 60 * 60_000;
 
 const requestBody = z.object({ email: z.string().trim().toLowerCase().pipe(z.email()) });
 
@@ -25,20 +27,20 @@ const escapeHtml = (s: string) =>
 
 /** The Arabic reset email (RTL html plus plain text). Pure; the link is the only secret in it. */
 export function resetEmail(to: string, displayName: string, link: string): EmailMessage {
-  const subject = 'إعادة تعيين كلمة المرور — مدرِس';
+  const subject = 'تغيير كلمة السر — مدرِس';
   const lines = [
-    `مرحبًا ${displayName}،`,
-    'وصلنا طلب لإعادة تعيين كلمة المرور لحسابك على مدرِس.',
-    'لتعيين كلمة مرور جديدة افتح الرابط التالي. الرابط صالح لمدة 30 دقيقة ولمرة واحدة فقط:',
+    `أهلاً ${displayName}،`,
+    'وصلنا طلب تغيير كلمة السر لحسابك على مدرِس.',
+    'افتح الرابط ده واختار كلمة سر جديدة. بيشتغل مرة واحدة، ولمدة 30 دقيقة:',
     link,
-    'إذا لم تطلب إعادة تعيين كلمة المرور، يمكنك تجاهل هذه الرسالة، ولن تتغير كلمة المرور.',
+    'لو مش إنت اللي طلبت، سيب الرسالة دي، وكلمة السر هتفضل زي ما هي.',
   ];
   const [hello, why, how, , ignore] = lines.map(escapeHtml);
   const href = escapeHtml(link);
   const html =
     `<!doctype html><html lang="ar" dir="rtl"><body dir="rtl" style="font-family:Tahoma,Arial,sans-serif;text-align:right">` +
     `<p>${hello}</p><p>${why}</p><p>${how}</p>` +
-    `<p><a href="${href}" style="display:inline-block;padding:10px 18px;background:#1c1b19;color:#f3e7c9;text-decoration:none;border-radius:6px">إعادة تعيين كلمة المرور</a></p>` +
+    `<p><a href="${href}" style="display:inline-block;padding:12px 22px;background:#0B7A5C;color:#FFFFFF;font-weight:bold;text-decoration:none;border-radius:12px">اختار كلمة سر جديدة</a></p>` +
     `<p style="direction:ltr;text-align:left;word-break:break-all;font-size:12px">${href}</p>` +
     `<p>${ignore}</p></body></html>`;
   return { to, subject, text: lines.join('\n\n'), html };
@@ -48,6 +50,7 @@ export function resetEmail(to: string, displayName: string, link: string): Email
  * Staff password reset by email (Phase 2d). The token is 32 random bytes (base64url), stored only as
  * its sha256, valid 30 minutes and single use. `request` answers the same way whether or not the
  * email belongs to anyone, and never waits for the email to go out. Tokens are never logged.
+ * `linkForOwner` is the same link for a teacher the email cannot reach, given to the platform admin.
  */
 @Injectable()
 export class PasswordResetService {
@@ -74,26 +77,8 @@ export class PasswordResetService {
     const m = await membershipForUser(this.db, user?.id ?? newId());
     if (!user || !m || m.status !== 'active') return;
 
-    const token = randomBytes(32).toString('base64url');
-    const now = new Date(this.clock());
-    await withTenant(this.db, m.tenant_id, async (trx) => {
-      await trx
-        .updateTable('password_reset_tokens')
-        .set({ used_at: now })
-        .where('user_id', '=', user.id)
-        .where('used_at', 'is', null)
-        .execute();
-      await trx
-        .insertInto('password_reset_tokens')
-        .values({
-          id: newId(),
-          user_id: user.id,
-          token_hash: sha256(token),
-          created_at: now,
-          expires_at: new Date(now.getTime() + RESET_TTL_MS),
-          used_at: null,
-        })
-        .execute();
+    const { token, link } = await withTenant(this.db, m.tenant_id, async (trx) => {
+      const issued = await this.issue(trx, user.id, RESET_TTL_MS);
       await this.audit.record(trx, {
         tenantId: m.tenant_id,
         actorType: 'staff',
@@ -102,17 +87,64 @@ export class PasswordResetService {
         entity: 'staff_user',
         entityId: user.id,
       });
+      return issued;
     });
 
     // Off the request path (C12): the 202 never depends on the provider. Never awaited, never logs the token.
     // M2: started in a microtask, so even a sender that throws synchronously lands in the catch.
-    const link = `${this.env.APP_WEB_URL}/reset-password#token=${token}`;
     void Promise.resolve()
       .then(() => this.email.send(resetEmail(user.email, user.display_name, link)))
       .catch((err: unknown) => {
         const msg = (err instanceof Error ? err.message : 'unknown error').split(token).join('[redacted]');
         this.logger.warn(`password reset email failed: ${msg}`);
       });
+  }
+
+  /** The user's one live token: an older link stops working when a new one is made. */
+  private async issue(trx: Transaction<DB>, userId: string, ttlMs: number) {
+    const token = randomBytes(32).toString('base64url');
+    const now = new Date(this.clock());
+    const expiresAt = new Date(now.getTime() + ttlMs);
+    await trx
+      .updateTable('password_reset_tokens')
+      .set({ used_at: now })
+      .where('user_id', '=', userId)
+      .where('used_at', 'is', null)
+      .execute();
+    await trx
+      .insertInto('password_reset_tokens')
+      .values({ id: newId(), user_id: userId, token_hash: sha256(token), created_at: now, expires_at: expiresAt, used_at: null })
+      .execute();
+    return { token, link: `${this.env.APP_WEB_URL}/reset-password#token=${token}`, expiresAt };
+  }
+
+  /**
+   * A reset link for the owner of a tenant, for the platform admin to hand over: he forgot the password and the email
+   * does not reach him (or email is not set up at all). It opens the account, so it is audited under the admin's name,
+   * and the answer is the only place it ever appears.
+   */
+  async linkForOwner(adminId: string, tenantId: string) {
+    return withTenant(this.db, tenantId, async (trx) => {
+      const owner = await trx
+        .selectFrom('memberships')
+        .innerJoin('staff_users', 'staff_users.id', 'memberships.user_id')
+        .select(['staff_users.id', 'staff_users.email'])
+        .where('memberships.tenant_id', '=', tenantId)
+        .where('memberships.role', '=', 'owner')
+        .where('memberships.status', '=', 'active')
+        .executeTakeFirst();
+      if (!owner) throw apiError(404, 'not_found', 'Tenant not found');
+      const { link, expiresAt } = await this.issue(trx, owner.id, ADMIN_LINK_TTL_MS);
+      await this.audit.record(trx, {
+        tenantId,
+        actorType: 'admin',
+        actorId: adminId,
+        action: 'admin.password_link_issued',
+        entity: 'staff_user',
+        entityId: owner.id,
+      });
+      return { email: owner.email, link, expiresAt: expiresAt.toISOString() };
+    });
   }
 
   /**

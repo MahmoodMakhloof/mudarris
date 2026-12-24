@@ -8,6 +8,8 @@ import { newId } from '../common/ids';
 import { stripBidiControls } from '../common/text';
 import { parseBody } from '../common/validate';
 import { ENV, type Env } from '../config/env.module';
+import { ConsentService } from '../consent/consent.service';
+import { guardianName } from '../consent/guardian-name';
 import { KYSELY } from '../db/kysely';
 import { copy } from '../notifications/copy';
 import { NotificationService } from '../notifications/notification.service';
@@ -40,6 +42,9 @@ const submitSchema = z.object({
   parentPhone: phone,
   areaName: z.string().transform(spaces).pipe(cpLen(2, 60)),
   exemptionReason: z.string().overwrite(stripBidiControls).trim().max(100).nullable().optional(),
+  // Only while guardians are asked (0043): who agrees, and to which text.
+  guardianName: guardianName.nullish(),
+  consentVersion: z.number().int().min(1).nullish(),
   formToken: z.string().max(512),
   website: z.string().max(500).nullish(),
   turnstileToken: z.string().max(4096).nullish(),
@@ -57,6 +62,7 @@ export class RegistrationsService {
     private readonly limiter: RateLimiter,
     private readonly writer: SyncWriter,
     private readonly notifications: NotificationService,
+    private readonly consent: ConsentService,
   ) {}
 
   /** Slug -> tenant id (the tenants table is global, outside RLS); null when unknown. */
@@ -79,12 +85,19 @@ export class RegistrationsService {
             .selectFrom('teacher_profiles')
             .select(['registration_open', 'grades_taught', 'exemption_reasons'])
             .where('tenant_id', '=', tenantId)
-            .executeTakeFirst(),
+            .executeTakeFirst()
+            .then(async (p) => p && { ...p, consent: await this.consent.rules(trx) }),
         )
       : undefined;
     if (!tenantId || !profile || !profile.registration_open)
       throw apiError(404, 'not_found', 'Registration page not found');
-    return { tenantId, gradesTaught: profile.grades_taught, exemptionReasons: profile.exemption_reasons };
+    const { asked, version, text } = profile.consent;
+    return {
+      tenantId,
+      gradesTaught: profile.grades_taught,
+      exemptionReasons: profile.exemption_reasons,
+      consent: asked ? { version, text } : null,
+    };
   }
 
   async form(slug: string) {
@@ -94,6 +107,7 @@ export class RegistrationsService {
       gradeYears: p.gradesTaught.length ? GRADES.filter((g) => p.gradesTaught.includes(g)) : [...GRADES],
       exemptionReasons: p.exemptionReasons,
       turnstileSiteKeyRequired: this.env.TURNSTILE_ENABLED,
+      consent: p.consent,
     };
   }
 
@@ -108,6 +122,13 @@ export class RegistrationsService {
     }
     if (b.exemptionReason && !p.exemptionReasons.some((r) => r.key === b.exemptionReason)) {
       throw apiError(400, 'validation_failed', 'exemptionReason: unknown reason');
+    }
+
+    if (p.consent) {
+      if (!b.guardianName) throw apiError(400, 'validation_failed', 'guardianName: required');
+      if (b.consentVersion == null) throw apiError(400, 'validation_failed', 'consentVersion: required');
+      // The text changed while the form was open: it is read again before anybody agrees to it.
+      if (b.consentVersion !== p.consent.version) throw apiError(409, 'consent_changed', 'The consent text has changed');
     }
 
     const tokenStatus = verifyFormToken(this.env.FORM_TOKEN_SECRET, b.formToken, p.tenantId, this.clock());
@@ -152,6 +173,8 @@ export class RegistrationsService {
             parent_phone: b.parentPhone,
             area_name: b.areaName,
             exemption_reason: b.exemptionReason || null,
+            guardian_name: p.consent ? b.guardianName : null,
+            consent_version: p.consent?.version ?? null,
           })
           .execute();
         // Staff alert in the same transaction: a failure rolls the registration back (500, or 400 for a

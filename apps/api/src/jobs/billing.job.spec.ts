@@ -57,7 +57,7 @@ describe('BillingJob timeline (card + auto-renew)', () => {
     const r = await s.run('2027-01-07T08:00:00Z');
     expect(r.reminded).toBe(1);
     expect(s.sent).toHaveLength(1);
-    expect(s.sent[0].text).toContain('تلقائيًا');
+    expect(s.sent[0].text).toContain('هيتخصم لوحده');
     expect(s.alerts.map((a) => a.kind)).toEqual(['billing']);
     expect(s.charges()).toHaveLength(0);
     expect(s.renewals()).toHaveLength(0);
@@ -111,7 +111,7 @@ describe('BillingJob timeline (card + auto-renew)', () => {
     expect(d6.suspended).toBe(1);
     expect(s.repo.rec.state.status).toBe('suspended');
     expect(s.repo.tenantStatus).toBe('suspended');
-    expect(s.sent.at(-1)!.subject).toContain('إيقاف');
+    expect(s.sent.at(-1)!.subject).toContain('وقف مؤقتًا');
     expect(s.charges()).toHaveLength(3);
   });
 
