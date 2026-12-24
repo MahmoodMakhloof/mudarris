@@ -1,4 +1,5 @@
-import { canonicalEgyptPhone, GRADES, STAGES, TERMS } from './egypt';
+import VECTORS from '../../../../packages/mudarris_api/test/fixtures/instapay.vectors.json';
+import { canonicalEgyptPhone, canonicalInstapay, GRADES, STAGES, TERMS } from './egypt';
 
 describe('canonicalEgyptPhone', () => {
   it.each([
@@ -20,6 +21,13 @@ describe('canonicalEgyptPhone', () => {
       expect(canonicalEgyptPhone(input)).toBeNull();
     },
   );
+});
+
+describe('canonicalInstapay', () => {
+  // The same cases hold the app's own reading of it (packages/mudarris_api).
+  it.each(VECTORS as [string, string | null][])('%j -> %j', (input, out) => {
+    expect(canonicalInstapay(input)).toBe(out);
+  });
 });
 
 describe('egypt enums', () => {

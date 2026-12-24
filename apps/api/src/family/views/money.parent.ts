@@ -38,12 +38,20 @@ export interface FamilyPaymentView {
   paidOn: string;
 }
 
+/** A phone wallet, and an InstaPay address, mobile or link. */
+export interface PayTo {
+  wallet: string | null;
+  instapay: string | null;
+}
+
 export interface FamilyMoneyView {
   today: string;
   /** student_credits.balance; '0.00' when no row (may be negative: shown as is). */
   creditBalance: string;
   /** Σ remaining of live invoices that are overdue/pending/partial with month <= current month. */
   outstandingTotal: string;
+  /** Where the teacher takes transfers; null when he named nothing. Either of the two may be null. */
+  payTo: PayTo | null;
   /** All months, newest first. */
   invoices: FamilyInvoiceView[];
   /** Counted only, newest first. */
@@ -116,6 +124,7 @@ export function familyMoneyView(input: {
   currentMonth: string;
   graceDays: number;
   creditBalance: string | null;
+  payTo: PayTo | null;
   invoices: MoneyInvoiceRow[];
   events: MoneyEventRow[];
 }): FamilyMoneyView {
@@ -172,6 +181,7 @@ export function familyMoneyView(input: {
     today: input.today,
     creditBalance: input.creditBalance === null ? '0.00' : formatMoney(parseMoney(input.creditBalance)),
     outstandingTotal: formatMoney(outstanding),
+    payTo: input.payTo,
     invoices,
     payments,
   };

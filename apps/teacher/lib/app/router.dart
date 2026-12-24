@@ -68,6 +68,7 @@ import '../features/settings/exemption_reasons_page.dart';
 import '../features/settings/lan_exam_settings_page.dart';
 import '../features/settings/links_page.dart';
 import '../features/settings/notifications_settings_page.dart';
+import '../features/settings/pay_to_page.dart';
 import '../features/settings/profile_settings_page.dart';
 import '../features/settings/settings_page.dart';
 import '../features/settings/teaching_settings_page.dart';
@@ -90,6 +91,7 @@ import '../features/whatsapp/templates_page.dart';
 import '../features/whatsapp/whatsapp_routes.dart';
 import '../l10n/gen/app_localizations.dart';
 import 'app.dart';
+import 'permission_gate.dart' show kOwnerOnly;
 
 /// Routes a signed-out user may reach.
 const _guestRoutes = {'/login', '/signup', '/forgot-password'};
@@ -147,6 +149,10 @@ String? _moreRedirect(Claims claims, String location) {
   final perm = section.perm;
   if (perm != null && !PermissionSet.fromClaims(claims).has(perm)) {
     return '/more';
+  }
+  if (location == kPayToRoute &&
+      !PermissionSet.fromClaims(claims).has(kOwnerOnly)) {
+    return section.route;
   }
   if (location == section.route || kSettingsRoutes.contains(location)) {
     return null;
@@ -437,6 +443,7 @@ GoRouter buildRouter({required AuthCubit auth}) {
                         'billing',
                         (p) => BillingRulesPage(profile: p),
                       ),
+                      _settingsRoute('pay-to', (p) => PayToPage(profile: p)),
                       GoRoute(
                         path: 'exemptions',
                         builder: (context, state) {
@@ -975,6 +982,7 @@ Widget _sendRound(BuildContext context, Map<String, String> query) {
           groupId: query['group'],
           date: query['date'],
           month: query['month'],
+          onPayTo: () => context.push<void>(kPayToRoute),
         );
 }
 

@@ -385,6 +385,8 @@ final Map<String, _Key> _profileFields = {
   'timezone': _opt(_str(min: 1, max: 64)),
   'currency': _opt(_enum({'EGP'})),
   'contactPhone': _opt(_nul(_phone)),
+  'payWallet': _opt(_nul(_phone)),
+  'payInstapay': _opt(_nul(_str(min: 3, max: 200))),
   'slogan': _opt(_nul(_str(max: 200))),
   'bio': _opt(_nul(_str(max: 2000))),
   'registrationOpen': _opt(_bool),

@@ -141,6 +141,15 @@ const subDue = 'مطلوب سداد';
 const subPaid = 'مسدد';
 
 // Month screens (attendance and homework).
+/// Where to transfer the fees.
+const payToTitle = 'للتحويل';
+const payToWallet = 'محفظة موبايل';
+const payToInstapay = 'إنستاباي';
+const payToCopy = 'نسخ';
+const payToCopied = 'اتنسخ';
+const payToOpen = 'فتح';
+const payToAfter = 'بعد التحويل ابعت صورته للمدرس، عشان يسجّل الدفعة.';
+
 const monthPrev = 'الشهر اللي قبله';
 const monthNext = 'الشهر اللي بعده';
 const monthEmpty = 'الشهر ده مفيهوش حاجة متسجّلة';

@@ -135,6 +135,9 @@ export interface TeacherProfilesTable {
   timezone: Generated<string>;
   currency: Generated<'EGP'>;
   contact_phone: string | null;
+  /** Where parents transfer the fees: a phone wallet, and an InstaPay address, mobile or link. Written by the owner only. */
+  pay_wallet: string | null;
+  pay_instapay: string | null;
   slogan: string | null;
   bio: string | null;
   registration_open: Generated<boolean>;

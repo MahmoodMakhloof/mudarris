@@ -80,6 +80,7 @@ class SendRoundPage extends StatefulWidget {
     this.groupId,
     this.date,
     this.month,
+    this.onPayTo,
     this.launch,
   });
 
@@ -106,6 +107,9 @@ class SendRoundPage extends StatefulWidget {
 
   /// The month (`YYYY-MM`) of the report; the one that is ending when null.
   final String? month;
+
+  /// Opens the page where the owner names what the fees are transferred to.
+  final Future<void> Function()? onPayTo;
   final LinkLauncher? launch;
 
   @override
@@ -401,6 +405,30 @@ class _SendRoundPageState extends State<SendRoundPage> {
                           ),
                         ),
                       ),
+                    if (widget.to == SendTo.owing &&
+                        widget.onPayTo != null &&
+                        round.items.isNotEmpty &&
+                        _copy!.payTo.isEmpty &&
+                        context.can(kOwnerOnly)) ...[
+                      MdListRow(
+                        key: const Key('addPayTo'),
+                        title: 'ضيف رقم محفظتك أو إنستاباي',
+                        subtitle: 'مرة واحدة، ويتكتب لوحده في كل تذكير',
+                        leading: const MdIconTile(
+                          Icons.send_to_mobile_outlined,
+                          section: MdSection.money,
+                        ),
+                        trailing: const Icon(
+                          Icons.chevron_right_rounded,
+                          size: 20,
+                        ),
+                        onTap: () async {
+                          await widget.onPayTo!();
+                          if (mounted) await _load();
+                        },
+                      ),
+                      const SizedBox(height: MdSpace.s3),
+                    ],
                     if (round.items.isEmpty)
                       _nobody()
                     else

@@ -114,7 +114,7 @@ describe('notification inboxes, devices and preferences', () => {
       const payItem = p.body.items.find((i: { id: string }) => i.id === pay);
       expect(payItem).toMatchObject({ kind: 'payment_recorded', seen: false, data: { studentId: w.studentId } });
       expect(Object.keys(payItem).sort()).toEqual(['body', 'createdAt', 'data', 'id', 'kind', 'seen', 'title']);
-      expect(payItem.body).toContain('250.00');
+      expect(payItem.body).toContain('250 ج.م');
       expect(p.body.unseen).toBe(2);
 
       // Seen marks and cursors only accept visible rows.

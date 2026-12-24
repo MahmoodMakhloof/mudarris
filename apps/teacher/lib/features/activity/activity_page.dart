@@ -172,36 +172,40 @@ class _BodyState extends State<_Body> {
       padding: const EdgeInsetsDirectional.symmetric(vertical: MdSpace.s4),
       children: [
         if (_people.length > 1) ...[
-          _Chips([
-            MdChip(
-              label: 'الكل',
-              selected: _who == null,
-              onTap: () => _pick(topic: _topic),
-            ),
-            for (final p in _people)
+          MdChipBar(
+            children: [
               MdChip(
-                key: Key('who:${p.id}'),
-                label: p.displayName,
-                selected: _who == p.id,
-                onTap: () => _pick(who: p.id, topic: _topic),
+                label: 'الكل',
+                selected: _who == null,
+                onTap: () => _pick(topic: _topic),
               ),
-          ]),
+              for (final p in _people)
+                MdChip(
+                  key: Key('who:${p.id}'),
+                  label: p.displayName,
+                  selected: _who == p.id,
+                  onTap: () => _pick(who: p.id, topic: _topic),
+                ),
+            ],
+          ),
           const SizedBox(height: MdSpace.s2),
         ],
-        _Chips([
-          MdChip(
-            label: 'كل حاجة',
-            selected: _topic == null,
-            onTap: () => _pick(who: _who),
-          ),
-          for (final t in kActivityTopics.entries)
+        MdChipBar(
+          children: [
             MdChip(
-              key: Key('topic:${t.key}'),
-              label: t.value,
-              selected: _topic == t.key,
-              onTap: () => _pick(who: _who, topic: t.key),
+              label: 'كل حاجة',
+              selected: _topic == null,
+              onTap: () => _pick(who: _who),
             ),
-        ]),
+            for (final t in kActivityTopics.entries)
+              MdChip(
+                key: Key('topic:${t.key}'),
+                label: t.value,
+                selected: _topic == t.key,
+                onTap: () => _pick(who: _who, topic: t.key),
+              ),
+          ],
+        ),
         Padding(
           padding: const EdgeInsetsDirectional.symmetric(horizontal: 16),
           child: _content(),
@@ -307,25 +311,4 @@ class _BodyState extends State<_Body> {
       onTap: route == null ? null : () => widget.page.onOpen(route),
     );
   }
-}
-
-/// One line of chips that scrolls to the edges of the screen.
-class _Chips extends StatelessWidget {
-  const _Chips(this.chips);
-
-  final List<Widget> chips;
-
-  @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    padding: const EdgeInsetsDirectional.symmetric(horizontal: 16),
-    child: Row(
-      children: [
-        for (final (i, c) in chips.indexed) ...[
-          if (i > 0) const SizedBox(width: MdSpace.s2),
-          c,
-        ],
-      ],
-    ),
-  );
 }

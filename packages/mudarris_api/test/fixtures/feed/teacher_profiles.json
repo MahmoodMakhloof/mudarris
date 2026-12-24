@@ -8,6 +8,8 @@
   "timezone": "Africa/Cairo",
   "currency": "EGP",
   "contactPhone": "01012345670",
+  "payWallet": "01012345671",
+  "payInstapay": "ahmed@instapay",
   "slogan": "الرياضيات بسهولة",
   "bio": null,
   "registrationOpen": true,

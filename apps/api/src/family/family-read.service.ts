@@ -23,7 +23,7 @@ import {
   type FamilyHomeworkView,
   type HomeworkStatus,
 } from './views/sessions.view';
-import { familyMoneyView, type FamilyMoneyView, type MoneyEventRow, type MoneyInvoiceRow } from './views/money.parent';
+import { familyMoneyView, type FamilyMoneyView, type MoneyEventRow, type MoneyInvoiceRow, type PayTo } from './views/money.parent';
 import { subscriptionOf, type FamilySubscriptionView } from './views/money.student';
 import { displayStatus } from '../money/ledger';
 import { familyStudentView, type FamilyStudentView } from './views/student.view';
@@ -34,6 +34,8 @@ import { FAMILY_EXAMS_SOURCE, type FamilyExamsSource } from './exams.source';
 export interface TenantReadContext {
   tz: string;
   graceDays: number;
+  /** Where parents transfer the fees. For the parent's money view only. */
+  payTo: PayTo | null;
   /** Tenant-local calendar date, YYYY-MM-DD. */
   today: string;
   /** Tenant-local calendar month, YYYY-MM. */
@@ -302,6 +304,7 @@ export class FamilyReadService {
       today: ctx.today,
       currentMonth: ctx.currentMonth,
       graceDays: ctx.graceDays,
+      payTo: ctx.payTo,
       creditBalance: credit?.balance ?? null,
       invoices: invoices as MoneyInvoiceRow[],
       events: events as MoneyEventRow[],
@@ -325,13 +328,14 @@ export class FamilyReadService {
   /** One query: profile tz + grace days and the tenant's today/month at the CLOCK instant. Missing profile fails closed (401). */
   async tenantContext(trx: Transaction<DB>, f: FamilyContext): Promise<TenantReadContext> {
     const now = new Date(this.clock());
-    const r = await sql<{ tz: string; grace: number; today: string; month: string }>`
-      select timezone as tz, grace_days as grace,
+    const r = await sql<{ tz: string; grace: number; wallet: string | null; instapay: string | null; today: string; month: string }>`
+      select timezone as tz, grace_days as grace, pay_wallet as wallet, pay_instapay as instapay,
              to_char((${now}::timestamptz at time zone timezone)::date, 'YYYY-MM-DD') as today,
              to_char((${now}::timestamptz at time zone timezone)::date, 'YYYY-MM') as month
       from teacher_profiles where tenant_id = ${f.tenantId}`.execute(trx);
     const p = r.rows[0];
     if (!p) throw apiError(401, 'unauthorized', 'Invalid device token');
-    return { tz: p.tz, graceDays: p.grace, today: p.today, currentMonth: p.month, now };
+    const payTo = p.wallet === null && p.instapay === null ? null : { wallet: p.wallet, instapay: p.instapay };
+    return { tz: p.tz, graceDays: p.grace, payTo, today: p.today, currentMonth: p.month, now };
   }
 }

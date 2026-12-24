@@ -26,6 +26,8 @@ final Set<String> kProfilePatchFields = {
   'timezone',
   'currency',
   'contactPhone',
+  'payWallet',
+  'payInstapay',
   'slogan',
   'bio',
   'registrationOpen',

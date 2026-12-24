@@ -54,6 +54,7 @@ export const ACTIVITY: Partial<Record<AuditAction, ActivityTopic>> = {
   'staff.disabled': 'settings',
   'staff.enabled': 'settings',
   'staff.password_reset': 'settings',
+  'settings.pay_to_changed': 'settings',
   'settings.slug_changed': 'settings',
   'settings.media_changed': 'settings',
   'teacher_link.deleted': 'settings',
@@ -148,6 +149,10 @@ function facts(action: string, d: Data): Pick<ActivityItem, 'month' | 'amount' |
       return { ...out, to: text(d.role) };
     case 'staff.permissions_changed':
       return { ...out, from: text(before.role), to: text(after.role) };
+    case 'settings.pay_to_changed': {
+      const at = (p: Data) => [text(p.wallet), text(p.instapay)].filter((v) => v !== null).join('، ') || null;
+      return { ...out, from: at(before), to: at(after) };
+    }
     case 'settings.slug_changed':
       return { ...out, from: text(d.before), to: text(d.after) };
     case 'settings.media_changed':

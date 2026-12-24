@@ -234,6 +234,8 @@ void main() {
       final p = TeacherProfileRow.fromJson(feedFixture('teacher_profiles'));
       expect(p.honorific, Honorific.mister);
       expect(p.gender, Gender.male);
+      expect(p.payWallet, '01012345671');
+      expect(p.payInstapay, 'ahmed@instapay');
       expect(p.quietHoursEnd, 7);
       expect(p.billing.mode, BillingMode.monthly);
       expect(p.billing.graceDays, 5);

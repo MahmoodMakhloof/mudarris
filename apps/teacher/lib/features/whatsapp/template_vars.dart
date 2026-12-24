@@ -17,6 +17,9 @@ const kVarRemaining = '{المتبقي}';
 
 /// What of the remaining is a booklet or a book, by name.
 const kVarExtras = '{إضافي}';
+
+/// Where the fees are transferred to; empty when the teacher named nothing.
+const kVarPayTo = '{التحويل}';
 const kVarTeacher = '{المدرس}';
 
 /// Exam-result sends also know the exam and the score.
@@ -37,6 +40,7 @@ const kTemplateVariables = <String>[
   kVarAmount,
   kVarRemaining,
   kVarExtras,
+  kVarPayTo,
   kVarTeacher,
   kVarExam,
   kVarScore,
@@ -57,6 +61,7 @@ List<String> variablesOf(TemplateKind kind) => [
       kVarAmount,
       kVarRemaining,
       kVarExtras,
+      kVarPayTo,
     ],
     TemplateKind.absence => const <String>[],
     TemplateKind.homework => const [kVarHomework],
@@ -73,6 +78,7 @@ List<String> variablesOf(TemplateKind kind) => [
       kVarMonth,
       kVarAmount,
       kVarRemaining,
+      kVarPayTo,
       kVarExam,
       kVarScore,
     ],
@@ -88,6 +94,7 @@ const kSampleValues = <String, String>{
   kVarMonth: 'نوفمبر 2026',
   kVarAmount: '300 ج.م',
   kVarRemaining: '150 ج.م',
+  kVarPayTo: 'محفظة 01012345678',
   kVarExam: 'الباب التاني',
   kVarScore: '18/20 (90%)',
   kVarAttendance: '7 من 8',
@@ -171,6 +178,7 @@ Map<String, String> templateValues({
   kVarAmount: amount == null ? '' : egp(amount),
   kVarRemaining: remaining == null ? '' : egp(remaining),
   kVarExtras: _extrasAr(extras, remaining),
+  kVarPayTo: copy.payTo,
   kVarTeacher: copy.titleWithName,
   kVarExam: examName ?? '',
   kVarScore: score ?? '',

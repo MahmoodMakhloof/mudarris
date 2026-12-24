@@ -605,6 +605,8 @@ The teacher profile is one row per tenant; its id is the **tenant id**. Payload:
 | `timezone` | IANA time zone name |
 | `currency` | `"EGP"` |
 | `contactPhone` | Egyptian mobile or null |
+| `payWallet` | Egyptian mobile or null: the phone wallet parents transfer the fees to. **Owner only** (`forbidden` for anyone else, whatever their permissions): whoever changes it changes whose pocket the fees go to |
+| `payInstapay` | null, or where InstaPay sends money: an address (`ahmed@instapay`; a bare `ahmed` is completed, stored in lower case), an Egyptian mobile, or a link `https://ipn.eg/...`. Owner only |
 | `slogan` | string or null, max 200 |
 | `bio` | string or null, max 2000 |
 | `registrationOpen` | boolean |
@@ -622,7 +624,8 @@ The teacher profile is one row per tenant; its id is the **tenant id**. Payload:
 | `exemptionReasons` | array (max 50) of `{ "key": "^[a-z0-9_]{1,32}$", "label": string 1 to 100 }`, keys unique; replaces the whole list |
 
 Note the asymmetry: billing fields are sent flat here (`billingMode`, `billDay`, ...) but the feed carries them
-nested under `billing` (`billing.mode`, ...). Changing a billing field writes an audit entry.
+nested under `billing` (`billing.mode`, ...). Changing a billing field writes an audit entry, and so does `payWallet` or
+`payInstapay` (`settings.pay_to_changed`).
 
 Side effect: `siblingDiscountPercent`/`halfMonthThreshold` reprice the tenant's invoices (see Repricing).
 
@@ -1611,7 +1614,7 @@ Entity names are table names. "View permission": the permission the user needs t
 | `question_bank` | `create_exams` | `id` | `id`, `subject`, `stage`, `gradeYear`, `term`, `lessonId`, `type`, `text`, `textAr`, `imageId`, `optionCount`, `options`, `optionsAr`, `optionsInImage`, `correctOptions`, `acceptedAnswers` (the answer key: only `create_exams` holders receive this entity), `explanation`, `explanationImageId`, `difficulty`, `tags`, `defaultMarks` (marks string), `timesUsed`, `deletedAt` (ISO or null), `updatedAt` |
 | `exams` | `view_exams` | `id` | `id`, `groupId`, `kind`, `title`, `subject`, `term`, `examDate`, `durationMinutes`, `shuffleQuestions`, `shuffleOptions`, `allowBack`, `questionsPerStudent`, `essaysPerStudent`, `participantStudentIds`, `smartStudents`, `bonusStudentIds`, `showWrongAnswersStudentIds`, `essayGraders`, `status` (`draft`/`ready`/`running`/`paused`/`finished`/`deleted`), `questionsHash`, `essaysHash` (sha256 hex or null; see "Exam question files"), `questionCount`, `essayCount`, `bonusCount`, `marksPool` (marks string), `paperTotal` (marks string or null: the typed total of a paper exam without questions), `createdAt`, `updatedAt`. Never question content or answer keys |
 | `exam_results` | `view_results` | natural-key id (`examResultId`) | `id`, `examId`, `studentId`, the winning submission's `source` (`online`/`paper`), `attempt`, `revision`, `status` (`in_progress`/`submitted`/`timed_out`/`blocked`), `answers` (in `questionId` order, each answer as sent plus `isCorrect`, `awardedMarks` (marks string), `feedback`, `gradedBy`, `gradedAt`; null for an answer outside the student's set; for a non-essay answer `isCorrect`, `awardedMarks` and `numericMarkedCorrect` are null until the exam is `finished`), `unknownAnswerIds`, `startedAt`, `submittedAt`, `timeTakenSeconds`, `blockedReason`, `tabSwitches`, `tabSwitchCount`, `paperModel` (the printed model a paper was entered for, from 1, or null), `offRoster`, `totalMarks`, `autoScore`, `essayScore`, `score`, `bonusEarned`, `manualBonus`, `bonus`, `effectiveScore` (marks strings; `effectiveScore` = score + bonus capped to 0..totalMarks), `percentage` (string `0.00`..`100.00`), `rank` (int or null), `essayState` (`none`/`pending`/`approved`), `essaysTotal`, `essaysGraded`, `approvedBy`, `approvedAt`, `familyVisible`, `familyVisibleAt` (first time visible), `updatedAt`. Never answer keys |
-| `teacher_profiles` | any staff | tenant id | `id`, `displayName`, `honorific`, `gender`, `subjects`, `gradesTaught`, `timezone`, `currency`, `contactPhone`, `slogan`, `bio`, `registrationOpen`, `accent`, `pageShowSchedule`, `logoVersion`, `coverVersion` (16 lowercase hex, the `v` of the public media URL, or null when unset), `dailySummaryEnabled`, `dailySummaryHour`, `quietHoursStart`, `quietHoursEnd` (int or null), `billing` { `mode`, `billDay`, `halfMonthThreshold`, `graceDays`, `siblingDiscountPercent` (decimal string, 2 places), `exemptionReasons` }, plus `id` (= the tenant id, same as the entry's `id`) |
+| `teacher_profiles` | any staff | tenant id | `id`, `displayName`, `honorific`, `gender`, `subjects`, `gradesTaught`, `timezone`, `currency`, `contactPhone`, `payWallet`, `payInstapay` (strings or null), `slogan`, `bio`, `registrationOpen`, `accent`, `pageShowSchedule`, `logoVersion`, `coverVersion` (16 lowercase hex, the `v` of the public media URL, or null when unset), `dailySummaryEnabled`, `dailySummaryHour`, `quietHoursStart`, `quietHoursEnd` (int or null), `billing` { `mode`, `billDay`, `halfMonthThreshold`, `graceDays`, `siblingDiscountPercent` (decimal string, 2 places), `exemptionReasons` }, plus `id` (= the tenant id, same as the entry's `id`) |
 | `teacher_links` | any staff | `id` | `id`, `platform`, `url`, `sortOrder` |
 | `attendance` | `view_attendance` | natural-key id | `id`, `studentId`, `groupId`, `date`, `status`, `notes`, `markedBy` |
 | `homework` | `view_homework` | natural-key id | `id`, `studentId`, `groupId`, `date`, `status`, `notes`, `markedBy` |

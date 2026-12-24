@@ -245,7 +245,8 @@ class ProfileRepository implements ProfileAccess {
         throw ArgumentError.value(e.key, 'fields', 'not a profile.patch field');
       }
       clean[e.key] = switch (e.key) {
-        'contactPhone' => _phone(e.value),
+        'contactPhone' || 'payWallet' => _phone(e.value, e.key),
+        'payInstapay' => _instapay(e.value),
         'siblingDiscountPercent' => _percent(e.value),
         _ => e.value,
       };
@@ -296,15 +297,25 @@ class ProfileRepository implements ProfileAccess {
     if (!ok) throw ArgumentError.value(platform, 'platform', 'unknown');
   }
 
-  static String? _phone(Object? v) {
+  static String? _phone(Object? v, String field) {
     if (v == null) return null;
     final s = (v as String).trim();
     if (s.isEmpty) return null;
     final p = canonicalPhone(s);
     if (p == null) {
-      throw ArgumentError.value(v, 'contactPhone', 'not an Egyptian mobile');
+      throw ArgumentError.value(v, field, 'not an Egyptian mobile');
     }
     return p;
+  }
+
+  static String? _instapay(Object? v) {
+    if (v == null || (v as String).trim().isEmpty) return null;
+    return canonicalInstapay(v) ??
+        (throw ArgumentError.value(
+          v,
+          'payInstapay',
+          'not an InstaPay address',
+        ));
   }
 
   /// A JSON number 0..100 with at most 2 decimals (ledger P3-11).

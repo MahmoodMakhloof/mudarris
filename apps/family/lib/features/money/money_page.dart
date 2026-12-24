@@ -15,6 +15,7 @@ import '../shell/shell_cubit.dart';
 import 'contact.dart';
 import 'invoice_tile.dart';
 import 'money_cubit.dart';
+import 'pay_to_card.dart';
 import 'payment_tile.dart';
 
 /// The month the contact text is about: the OLDEST unpaid invoice (not
@@ -69,7 +70,10 @@ class _MoneyPageState extends State<MoneyPage> {
       phone,
       contactText(widget.entry.studentName, contactMonth(m)),
     );
-    if (url == null) return;
+    if (url != null) await _open(url);
+  }
+
+  Future<void> _open(String url) async {
     final ok = await getIt<UrlOpener>().open(Uri.parse(url));
     if (!ok && mounted) {
       ScaffoldMessenger.maybeOf(
@@ -94,6 +98,7 @@ class _MoneyPageState extends State<MoneyPage> {
               ? null
               : _Loaded(
                   m,
+                  onOpenLink: _open,
                   banner: s.error != null
                       ? StaleBanner(s.fetchedAt, error: homeRefreshFailed)
                       : null,
@@ -112,8 +117,14 @@ class _MoneyPageState extends State<MoneyPage> {
 }
 
 class _Loaded extends StatelessWidget {
-  const _Loaded(this.m, {this.banner, this.onContact});
+  const _Loaded(
+    this.m, {
+    required this.onOpenLink,
+    this.banner,
+    this.onContact,
+  });
   final MoneyView m;
+  final void Function(String link) onOpenLink;
   final Widget? banner;
   final VoidCallback? onContact;
 
@@ -183,6 +194,10 @@ class _Loaded extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ?banner,
+              if (m.payTo case final payTo?) ...[
+                heading(payToTitle),
+                PayToCard(payTo, onOpen: onOpenLink),
+              ],
               heading(moneyInvoicesTitle),
               if (m.invoices.isEmpty)
                 Text(moneyNoInvoices, style: muted)

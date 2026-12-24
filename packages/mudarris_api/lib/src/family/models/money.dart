@@ -142,17 +142,36 @@ class FamilyPayment {
   final String paidOn;
 }
 
+/// Where the teacher takes transfers. At least one of the two is set.
+class PayTo {
+  const PayTo({this.wallet, this.instapay});
+
+  PayTo.fromJson(Map<String, dynamic> j)
+    : wallet = j['wallet'] as String?,
+      instapay = j['instapay'] as String?;
+
+  /// An Egyptian mobile: Vodafone Cash and the like.
+  final String? wallet;
+
+  /// `ahmed@instapay`, an Egyptian mobile, or a link `https://ipn.eg/...`.
+  final String? instapay;
+}
+
 /// `GET /family/money` (parent scope only).
 class MoneyView {
   MoneyView.fromJson(Map<String, dynamic> j)
     : today = j['today'] as String,
       creditBalance = _m(j['creditBalance']),
       outstandingTotal = _m(j['outstandingTotal']),
+      payTo = j['payTo'] == null ? null : PayTo.fromJson(jsonMap(j['payTo'])),
       invoices = mapList(j['invoices'], FamilyInvoice.fromJson),
       payments = mapList(j['payments'], FamilyPayment.fromJson);
   final String today;
   final Money creditBalance;
   final Money outstandingTotal;
+
+  /// Null when the teacher named nothing.
+  final PayTo? payTo;
   final List<FamilyInvoice> invoices;
   final List<FamilyPayment> payments;
 }

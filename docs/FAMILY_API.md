@@ -701,8 +701,9 @@ Student scope: `403 forbidden_scope`. All amounts are decimal strings. Rules:
 - `invoices[].extras`: what the teacher added to the month under a name (a booklet, a book), oldest first, `[]` without any. Their sum is inside `adjustmentsTotal`; what is left of `adjustmentsTotal` is a plain correction, whose reason is never sent.
 - `payments`: newest first, only what currently counts: payments and applied credit (`credit_applied`) plus refunds. Voided and reopened payments are hidden; a restored payment appears once, with the original's method and date. `kind` is `payment | credit_applied | refund`; `month` is `null` for refunds; `method` is `cash | instapay | wallet | other`, `null` for credit and refunds. `paidOn` is the tenant-local date.
 - `outstandingTotal`: sum of `remaining` over overdue, pending and partial invoices up to the current month. `creditBalance` may be negative and is shown as is.
+- `payTo`: where the teacher takes transfers, `null` when he named nothing. `wallet` is an Egyptian mobile (Vodafone Cash and the like); `instapay` is an address (`ahmed@instapay`), an Egyptian mobile or a link (`https://ipn.eg/...`). Either may be `null`. No payment goes through us: the parent transfers, and the teacher records it.
 
-Nullable: `invoices[].sessionCount`, `invoices[].cancelReason`, `payments[].month`, `payments[].method`
+Nullable: `payTo`, `payTo.wallet`, `payTo.instapay`, `invoices[].sessionCount`, `invoices[].cancelReason`, `payments[].month`, `payments[].method`
 
 Response (parent):
 
@@ -711,6 +712,10 @@ Response (parent):
   "today": "2026-12-10",
   "creditBalance": "50.00",
   "outstandingTotal": "200.00",
+  "payTo": {
+    "wallet": "01012345678",
+    "instapay": "ahmed@instapay"
+  },
   "invoices": [
     {
       "id": "6e04df33-74d0-5f53-8481-6eec8cbdfb48",

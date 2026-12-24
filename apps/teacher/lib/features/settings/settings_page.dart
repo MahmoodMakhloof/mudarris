@@ -8,6 +8,7 @@ import '../money/receipt_share.dart' show LinkLauncher, launchExternal;
 import '../public_page/public_page_page.dart';
 import '../subscription/subscription_routes.dart';
 import 'logout_flow.dart';
+import 'pay_to_page.dart';
 import 'settings_widgets.dart';
 import 'staff_settings_entry.dart';
 
@@ -18,6 +19,7 @@ const kSettingsRoutes = {
   '/more/settings/profile',
   '/more/settings/teaching',
   '/more/settings/billing',
+  kPayToRoute,
   '/more/settings/exemptions',
   '/more/settings/notifications',
   '/more/settings/links',
@@ -106,6 +108,14 @@ class SettingsPage extends StatelessWidget {
                     '/more/settings/calendar',
                     MdSection.money,
                   ),
+                  if (context.can(kOwnerOnly))
+                    _row(
+                      'أرقام التحويل',
+                      'محفظتك وإنستاباي، يشوفهم ولي الأمر جنب المطلوب',
+                      Icons.send_to_mobile_outlined,
+                      kPayToRoute,
+                      MdSection.money,
+                    ),
                   _row(
                     'أسباب الإعفاء',
                     'ليه طالب مابيدفعش مصاريف',

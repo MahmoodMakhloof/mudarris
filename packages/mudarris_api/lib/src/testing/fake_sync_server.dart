@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 
 import '../core/canonical_json.dart';
+import '../core/instapay.dart';
 import '../core/money.dart';
 import '../core/phone.dart';
 import '../ids/codes.dart';
@@ -875,6 +876,8 @@ class FakeSyncServer {
     'timezone': 'Africa/Cairo',
     'currency': 'EGP',
     'contactPhone': null,
+    'payWallet': null,
+    'payInstapay': null,
     'slogan': null,
     'bio': null,
     'registrationOpen': false,
@@ -1937,6 +1940,8 @@ class FakeSyncServer {
     'timezone',
     'currency',
     'contactPhone',
+    'payWallet',
+    'payInstapay',
     'slogan',
     'bio',
     'registrationOpen',
@@ -1970,8 +1975,12 @@ class FakeSyncServer {
           }, 'honorific');
         case 'gender':
           next['gender'] = _enum(v, {'male', 'female'}, 'gender');
-        case 'contactPhone':
-          next['contactPhone'] = _phone(v, 'contactPhone');
+        case 'contactPhone' || 'payWallet':
+          next[e.key] = _phone(v, e.key);
+        case 'payInstapay':
+          next['payInstapay'] = v == null
+              ? null
+              : canonicalInstapay(v as String) ?? _invalid('payInstapay');
         case 'billingMode':
           billing['mode'] = _enum(v, {'monthly', 'per_session'}, 'billingMode');
         case 'billDay':

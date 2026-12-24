@@ -53,6 +53,7 @@ const kActivityLabels = {
   'staff.disabled': 'إيقاف حساب مساعد',
   'staff.enabled': 'تفعيل حساب مساعد',
   'staff.password_reset': 'كلمة سر جديدة لمساعد',
+  'settings.pay_to_changed': 'تغيير أرقام التحويل',
   'settings.slug_changed': 'تغيير رابط الصفحة',
   'settings.media_changed': 'تغيير صور الصفحة',
   'teacher_link.deleted': 'حذف رابط من الصفحة',
@@ -214,6 +215,10 @@ String activityLine(ActivityEntry e, {Map<String, String> reasons = const {}}) {
       'staff.created' when e.to != null => [roleLabelAr(e.to!)],
       'staff.permissions_changed' when change != null && e.from != e.to => [
         'من ${roleLabelAr(change.$1)} لـ ${roleLabelAr(change.$2)}',
+      ],
+      'settings.pay_to_changed' => [
+        if (e.from != null) 'كان ${e.from}',
+        e.to == null ? 'اتشالت' : 'بقى ${e.to}',
       ],
       'settings.slug_changed' when change != null => [
         'من ${change.$1} لـ ${change.$2}',

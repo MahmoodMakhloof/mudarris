@@ -30,6 +30,7 @@ const ACTION: Record<string, string> = {
   'group.deleted': 'حذف مجموعة',
   'lesson.deleted': 'حذف درس',
   'settings.billing_rules_changed': 'تغيير قواعد الحساب',
+  'settings.pay_to_changed': 'تغيير أرقام التحويل',
   'settings.slug_changed': 'تغيير رابط الصفحة',
   'settings.media_changed': 'تغيير صور الصفحة',
   'pending_registration.converted': 'قبول طلب تسجيل',

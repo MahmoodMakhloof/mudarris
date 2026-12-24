@@ -77,6 +77,8 @@ void main() {
     String? groupId,
     String role = 'owner',
     List<String> perms = const [],
+    Map<String, dynamic>? profile,
+    Future<void> Function()? onPayTo,
   }) async {
     tallScreen(tester);
     await tester.pumpWidget(
@@ -88,7 +90,8 @@ void main() {
           templates: templates,
           students: students(),
           groups: groups(),
-          profile: FakeProfileAccess(profileJson(name: 'سامي')),
+          profile: FakeProfileAccess(profile ?? profileJson(name: 'سامي')),
+          onPayTo: onPayTo,
           attendance: attendance ?? FakeAttendanceAccess(),
           homework: homework,
           classes: classes,
@@ -282,6 +285,48 @@ void main() {
     await tap(tester, 'sendNext');
     expect(body(opened.single), contains('550'));
     expect(body(opened.single), contains('نوفمبر 2026 وديسمبر 2026'));
+  });
+
+  testWidgets('a reminder says where to transfer, once the owner named it', (
+    tester,
+  ) async {
+    final owes = [invoiceView(_s1, '2026-12')];
+    var asked = 0;
+    Future<void> add() async => asked++;
+    await pump(tester, SendTo.owing, invoices: owes, onPayTo: add);
+    await tap(tester, 'addPayTo');
+    expect(asked, 1);
+    await tap(tester, 'sendNext');
+    expect(body(opened.single), isNot(contains('للتحويل')));
+
+    templates.sent.clear();
+    await pump(
+      tester,
+      SendTo.owing,
+      invoices: owes,
+      onPayTo: add,
+      profile: profileJson(
+        payWallet: '01012345678',
+        payInstapay: 'sami@instapay',
+      ),
+    );
+    expect(find.byKey(const Key('addPayTo')), findsNothing);
+    await tap(tester, 'sendNext');
+    expect(
+      body(opened.last),
+      contains('للتحويل: محفظة 01012345678، أو إنستاباي sami@instapay\n'),
+    );
+
+    // Not an assistant's to name.
+    await pump(
+      tester,
+      SendTo.owing,
+      invoices: owes,
+      onPayTo: add,
+      role: 'assistant',
+      perms: const ['send_whatsapp', 'view_invoices', 'manage_settings'],
+    );
+    expect(find.byKey(const Key('addPayTo')), findsNothing);
   });
 
   testWidgets('a mark goes with the exam and out of how many', (tester) async {

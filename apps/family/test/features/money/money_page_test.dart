@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_family/app/app.dart';
@@ -127,6 +128,27 @@ Future<(MonthHarness, FakeUrlOpener)> _open(
   return (h, opener);
 }
 
+/// What was copied since the test began.
+List<String> _clipboard(WidgetTester t) {
+  final copied = <String>[];
+  t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    SystemChannels.platform,
+    (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied.add((call.arguments as Map)['text'] as String);
+      }
+      return null;
+    },
+  );
+  addTearDown(
+    () => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      null,
+    ),
+  );
+  return copied;
+}
+
 void main() {
   setUp(() async => resetDependencies());
   tearDown(() async => resetDependencies());
@@ -170,6 +192,48 @@ void main() {
         reason: 'decodes back to the text',
       );
     });
+  });
+
+  testWidgets(
+    'where to transfer: a number and an address are copied, a link is opened',
+    (t) async {
+      final copied = _clipboard(t);
+      final (_, opener) = await _open(
+        t,
+        money: {
+          ..._money(),
+          'payTo': {'wallet': '01012345678', 'instapay': 'sami@instapay'},
+        },
+      );
+      expect(find.text('01012345678'), findsOneWidget);
+      await t.tap(find.byKey(const Key('payWallet')));
+      await t.tap(find.byKey(const Key('payInstapay')));
+      await t.pump();
+      expect(copied, ['01012345678', 'sami@instapay']);
+      expect(opener.opened, isEmpty);
+    },
+  );
+
+  testWidgets('an InstaPay link is opened, and nothing is shown without any', (
+    t,
+  ) async {
+    final (_, opener) = await _open(
+      t,
+      money: {
+        ..._money(),
+        'payTo': {
+          'wallet': null,
+          'instapay': 'https://ipn.eg/S/sami/instapay/3AbC',
+        },
+      },
+    );
+    expect(find.byKey(const Key('payWallet')), findsNothing);
+    await t.tap(find.text(payToOpen));
+    await t.pump();
+    expect(
+      opener.opened.single.toString(),
+      'https://ipn.eg/S/sami/instapay/3AbC',
+    );
   });
 
   testWidgets('parent: summary, invoices and payments from the server', (

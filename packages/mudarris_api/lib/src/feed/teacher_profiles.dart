@@ -56,6 +56,8 @@ class TeacherProfileRow extends FeedRow {
       timezone = raw['timezone'] as String,
       currency = raw['currency'] as String,
       contactPhone = raw['contactPhone'] as String?,
+      payWallet = raw['payWallet'] as String?,
+      payInstapay = raw['payInstapay'] as String?,
       slogan = raw['slogan'] as String?,
       bio = raw['bio'] as String?,
       registrationOpen = raw['registrationOpen'] as bool,
@@ -82,6 +84,10 @@ class TeacherProfileRow extends FeedRow {
   final String timezone;
   final String currency;
   final String? contactPhone;
+
+  /// Where parents transfer the fees: a phone wallet, and an InstaPay address, mobile or link.
+  final String? payWallet;
+  final String? payInstapay;
   final String? slogan;
   final String? bio;
   final bool registrationOpen;

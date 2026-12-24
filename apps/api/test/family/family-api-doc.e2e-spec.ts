@@ -177,7 +177,7 @@ describe('docs/FAMILY_API.md matches the live family responses', () => {
       ]),
       A.groupId,
     ]);
-    await one(t.accessToken, cmd('profile.patch', { fields: { graceDays: 5 } }));
+    await one(t.accessToken, cmd('profile.patch', { fields: { graceDays: 5, payWallet: '01012345678', payInstapay: 'ahmed' } }));
     await one(t.accessToken, cmd('teacher_link.set', { platform: 'whatsapp', url: 'https://wa.me/201000000000' }));
     for (const m of ['2026-11', '2026-12'])
       await one(t.accessToken, cmd('invoice.create', { studentId: A.studentId, month: m }));

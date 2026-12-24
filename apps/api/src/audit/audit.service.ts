@@ -27,6 +27,7 @@ export const AUDIT_ACTIONS = [
   'lesson.deleted',
   'settings.billing_rules_changed',
   'settings.slug_changed',
+  'settings.pay_to_changed',
   'settings.media_changed',
   'pending_registration.converted',
   'pending_registration.dismissed',

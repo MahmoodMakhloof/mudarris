@@ -191,6 +191,7 @@ final Map<String, Object?> _bodies = {
     'today': '2026-12-10',
     'creditBalance': '50.00',
     'outstandingTotal': '200.00',
+    'payTo': {'wallet': '01012345678', 'instapay': 'sami.math@instapay'},
     'invoices': [
       _invoice(
         'i1',

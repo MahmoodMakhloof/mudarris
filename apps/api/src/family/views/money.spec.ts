@@ -67,12 +67,12 @@ describe('familyMoneyView (parent scope)', () => {
     paid_on: o.ts.slice(0, 10),
     ...o,
   });
-  const base = { today: '2026-12-10', currentMonth: '2026-12', graceDays: 5, creditBalance: null as string | null };
+  const base = { today: '2026-12-10', currentMonth: '2026-12', graceDays: 5, creditBalance: null as string | null, payTo: null };
 
   it('paid is capped at net; excess not double-counted; cancelled invoice paid/remaining 0.00', () => {
     const v = familyMoneyView({
       ...base,
-      creditBalance: '70.00',
+      creditBalance: '70.00', payTo: null,
       invoices: [
         inv({ id: 'a', month: '2026-10', status: 'paid', collected: '320.00', due_on: '2026-10-31', pay_by: '2026-11-05' }),
         inv({ id: 'c', month: '2026-09', status: 'cancelled', collected: '40.00', cancel_reason: 'holiday' }),

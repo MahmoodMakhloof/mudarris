@@ -168,7 +168,7 @@ describe('family money (parent) and subscription (student)', () => {
     const a = await signupTeacher(app, 'a@mail.com');
     const { studentId } = await seedBillableStudent(app, a.accessToken, { price: '250.00', joinDate: '2025-01-01' });
     const r = await familyGet(app, await familyToken(app, a.accessToken, studentId, 'parent'), '/family/money');
-    expect(r.body).toEqual({ today: '2026-12-01', creditBalance: '0.00', outstandingTotal: '0.00', invoices: [], payments: [] });
+    expect(r.body).toEqual({ today: '2026-12-01', creditBalance: '0.00', outstandingTotal: '0.00', payTo: null, invoices: [], payments: [] });
     expect(await app.get(FamilyReadService).subscription({ tenantId: a.tenantId, studentId, scope: 'student', deviceId: 'x' })).toEqual({ state: 'none', month: null });
   });
 });

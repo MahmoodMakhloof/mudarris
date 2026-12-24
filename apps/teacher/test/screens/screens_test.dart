@@ -81,7 +81,7 @@ final _groups = [
 ];
 
 FakeSyncAccess _sync() => FakeSyncAccess()
-  ..profile = FakeProfileAccess(profileJson(name: 'أحمد حسن'))
+  ..profile = FakeProfileAccess(profileJson(name: 'أحمد حسن', payWallet: '01012345678', payInstapay: 'ahmed.hassan@instapay'))
   ..groups = FakeGroupsAccess(_groups)
   ..students = FakeStudentsAccess([
     for (var i = 0; i < _names.length; i++)
@@ -383,6 +383,7 @@ final _owner = <String, String>{
   '35-profile': '/more/settings/profile',
   '36-teaching': '/more/settings/teaching',
   '37-billing-rules': '/more/settings/billing',
+  '37b-pay-to': '/more/settings/pay-to',
   '38-links': '/more/settings/links',
   '38b-page': '/more/settings/page',
   '38c-page-words': '/more/settings/page/words',

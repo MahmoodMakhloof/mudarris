@@ -17,6 +17,8 @@ Map<String, dynamic> profileJson({
   String accent = 'green',
   String? slogan,
   String? logoVersion,
+  String? payWallet,
+  String? payInstapay,
 }) => {
   'id': 't1',
   'displayName': name,
@@ -27,6 +29,8 @@ Map<String, dynamic> profileJson({
   'timezone': 'Africa/Cairo',
   'currency': 'EGP',
   'contactPhone': null,
+  'payWallet': payWallet,
+  'payInstapay': payInstapay,
   'slogan': slogan,
   'bio': null,
   'registrationOpen': true,

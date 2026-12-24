@@ -209,6 +209,18 @@ void main() {
       }),
       ('شيل الشعار من الصفحة', ''),
     );
+    String payTo(String? from, String? to) => words('settings.pay_to_changed', {
+      'topic': 'settings',
+      'about': null,
+      'from': from,
+      'to': to,
+    }).$2;
+    expect(payTo(null, '01012345678'), 'بقى 01012345678');
+    expect(
+      payTo('01012345678', '01112345678'),
+      'كان 01012345678، بقى 01112345678',
+    );
+    expect(payTo('01012345678', null), 'كان 01012345678، اتشالت');
   });
 
   test('an action of a newer server still says what part it is about', () {
