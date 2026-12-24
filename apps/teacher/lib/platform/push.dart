@@ -9,7 +9,7 @@ import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../app/env.dart';
 import '../data/db/tables.dart';
-import '../features/registrations/registrations_routes.dart';
+import '../features/alerts/alerts_page.dart' show alertTapRoute;
 
 // Optional staff push (docs/NOTIFICATIONS.md). Everything here is a no-op until
 // the four FCM_* dart-defines are supplied at build time: no google-services.json,
@@ -249,7 +249,7 @@ class StaffPush {
   }
 
   void _tap(PushMessage m) {
-    if (m.kind == 'pending_registration') openRoute(kRegistrationsRoute);
+    openRoute(alertTapRoute(m.kind));
   }
 }
 

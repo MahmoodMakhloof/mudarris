@@ -66,6 +66,7 @@ void main() {
     String amount = '100.00',
     String? month = '2026-12',
     String? restores,
+    String by = 'u1',
   }) => put('payment_events', _uuid(i), {
     'id': _uuid(i),
     'studentId': studentId,
@@ -81,11 +82,17 @@ void main() {
     'clientTs': at,
     'effectiveTs': at,
     'receivedAt': at,
-    'actorId': 'u1',
+    'actorId': by,
   });
 
   Future<List<CashEntry>> read(String from, [String? to]) =>
       repo.watch(from, to ?? from).first;
+
+  /// What the sums are made of.
+  Future<List<String>> counted(String from, [String? to]) async => [
+    for (final e in await read(from, to))
+      if (!e.undone) e.id,
+  ];
 
   test('a payment is of the day it was taken on in Egypt, whatever month it '
       'pays', () async {
@@ -131,7 +138,22 @@ void main() {
     await event(1, '2026-12-01T10:00:00.000Z');
     await event(2, '2026-12-01T11:00:00.000Z');
     await event(3, '2026-12-03T10:00:00.000Z', amount: '70.00');
-    expect(await read('2026-12-01'), isEmpty);
+    await event(
+      9,
+      '2026-12-02T12:00:00.000Z',
+      kind: 'reopen',
+      method: null,
+      amount: '0.00',
+      by: 'u2',
+    );
+    // Out of every sum, and still there to be seen with who undid it.
+    expect(
+      [
+        for (final e in await read('2026-12-01'))
+          (e.undone, e.actorId, e.undoneBy),
+      ],
+      [(true, 'u1', 'u2'), (true, 'u1', 'u2')],
+    );
     expect((await read('2026-12-03')).single.amount.toWire(), '70.00');
 
     await event(
@@ -140,23 +162,20 @@ void main() {
       method: 'restore',
       restores: _uuid(1),
     );
-    expect((await read('2026-12-01')).single.id, _uuid(1));
+    expect(await counted('2026-12-01'), [_uuid(1)]);
     // No money moved on the day it was put back.
     expect(await read('2026-12-04'), isEmpty);
 
     // Undone with the rest and put back again: it still counts once, on its own day.
     await invoice(_s1, '2026-12', undone: '2026-12-05T10:00:00.000Z');
-    expect(await read('2026-12-01', '2026-12-31'), isEmpty);
+    expect(await counted('2026-12-01', '2026-12-31'), isEmpty);
     await event(
       5,
       '2026-12-06T10:00:00.000Z',
       method: 'restore',
       restores: _uuid(4),
     );
-    expect(
-      [for (final e in await read('2026-12-01', '2026-12-31')) e.id],
-      [_uuid(1)],
-    );
+    expect(await counted('2026-12-01', '2026-12-31'), [_uuid(1)]);
   });
 
   test('a payment taken without the net is in the drawer at once', () async {

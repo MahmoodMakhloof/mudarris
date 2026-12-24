@@ -50,6 +50,10 @@ String countAr(
 String pagesAr(int n) =>
     countAr(n, one: 'صفحة واحدة', two: 'صفحتين', few: 'صفحات', many: 'صفحة');
 
+/// `دفعة واحدة`, `دفعتين`, `3 دفعات`, `12 دفعة`.
+String paymentsAr(int n) =>
+    countAr(n, one: 'دفعة واحدة', two: 'دفعتين', few: 'دفعات', many: 'دفعة');
+
 /// `بطاقة واحدة`, `بطاقتين`, `3 بطاقات`, `12 بطاقة`.
 String cardsAr(int n) => countAr(
   n,

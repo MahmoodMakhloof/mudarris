@@ -45,19 +45,20 @@ const Map<String, List<String>> kRolePresets = {
     'view_attendance',
     'mark_homework',
     'view_homework',
+    'send_whatsapp',
   ],
   'assistant': [
     'view_students',
     'view_groups',
     'view_invoices',
     'view_payments',
-    'edit_invoices',
     'view_exams',
     'view_results',
     'mark_attendance',
     'view_attendance',
     'mark_homework',
     'view_homework',
+    'send_whatsapp',
   ],
 };
 
@@ -73,8 +74,9 @@ String roleLabelAr(String role) => switch (role) {
 /// What a role is for, in one line, so nobody has to read the twenty-four permissions to choose.
 String roleNoteAr(String role) => switch (role) {
   'supervisor' => 'كل حاجة زيك، والإعدادات كمان',
-  'cashier' => 'التحصيل والحضور والواجب',
-  'assistant' => 'الحضور والواجب، ويشوف الفواتير والنتايج',
+  'cashier' => 'التحصيل والحضور والواجب، ويبعت للأهالي',
+  'assistant' =>
+    'الحضور والواجب، ويبعت للأهالي، ويشوف الفواتير والنتايج من غير ما يغيّرها',
   _ => '',
 };
 

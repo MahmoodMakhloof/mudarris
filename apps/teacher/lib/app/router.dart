@@ -1132,6 +1132,7 @@ Widget _examResults(BuildContext context, String id) {
           results: results,
           examId: id,
           students: sync?.students,
+          profile: sync?.profile,
         );
 }
 

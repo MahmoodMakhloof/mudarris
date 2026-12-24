@@ -169,6 +169,7 @@ class _ReportsPageState extends State<ReportsPage> {
               expenses: widget.expenses,
               today: today,
               people: people,
+              students: _students,
               onDay: (d) => setState(() {
                 _view = ReportView.day;
                 _day = d;
@@ -676,6 +677,7 @@ class _DayState extends State<_Day> {
                     ],
                   ),
                 ],
+                _Undone(s, widget.people, widget.students),
               ],
             ),
           ),
@@ -721,12 +723,74 @@ class _Payment extends StatelessWidget {
   }
 }
 
+/// Payments that were written and undone later, with who did each: a mistake put right, or something to ask about.
+class _Undone extends StatelessWidget {
+  const _Undone(this.sums, this.people, this.students, {this.withDay = false});
+
+  final CashSums sums;
+  final _People people;
+  final Map<String, StudentRow> students;
+
+  /// The list is of more than one day.
+  final bool withDay;
+
+  @override
+  Widget build(BuildContext context) {
+    final list = sums.undone;
+    if (list.isEmpty) return const SizedBox.shrink();
+    final c = MdColors.of(context);
+    return Padding(
+      key: const Key('undone'),
+      padding: const EdgeInsetsDirectional.only(top: MdSpace.s4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'اتلغى بعد ما اتسجّل',
+            style: MdType.titleL.copyWith(color: c.text),
+          ),
+          Text(
+            '${paymentsAr(list.length)}، ${egp(sums.undoneSum)}. مش محسوبة فوق.',
+            style: MdType.bodyS.copyWith(color: c.textMuted),
+          ),
+          const SizedBox(height: MdSpace.s2),
+          MdListGroup(
+            children: [
+              for (final e in list)
+                MdListRow(
+                  key: Key('undone:${e.id}'),
+                  title: students[e.studentId]?.name ?? 'طالب مش موجود',
+                  subtitle: [
+                    if (withDay) dayLabelAr(e.date),
+                    'التحصيل: ${people.of(e.actorId ?? people.me)}',
+                    'الإلغاء: ${people.of(e.undoneBy ?? people.me)}',
+                  ].join('، '),
+                  trailing: Text(
+                    egp(e.amount),
+                    style: MdType.titleM.copyWith(
+                      color: c.textMuted,
+                      decoration: TextDecoration.lineThrough,
+                    ),
+                  ),
+                  onTap: students[e.studentId] == null
+                      ? null
+                      : () => context.push('/students/${e.studentId}'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _Month extends StatefulWidget {
   const _Month({
     required this.cash,
     required this.expenses,
     required this.today,
     required this.people,
+    required this.students,
     required this.onDay,
   });
 
@@ -734,6 +798,7 @@ class _Month extends StatefulWidget {
   final ExpensesAccess expenses;
   final String today;
   final _People people;
+  final Map<String, StudentRow> students;
   final void Function(String date) onDay;
 
   @override
@@ -906,6 +971,7 @@ class _MonthState extends State<_Month> {
                   const SizedBox(height: MdSpace.s2),
                   _Days(s.byDay, onOpen: widget.onDay),
                 ],
+                _Undone(s, widget.people, widget.students, withDay: true),
               ],
             ),
           ),

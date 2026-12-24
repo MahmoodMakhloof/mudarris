@@ -145,7 +145,7 @@ void main() {
       await tester.tap(find.byKey(const Key('role:cashier')));
       await tester.pumpAndSettle();
       expect(ticked(tester), kRolePresets['cashier']!.toSet());
-      expect(ticked(tester), hasLength(10));
+      expect(ticked(tester), hasLength(11));
       await tester.tap(find.byKey(const Key('role:supervisor')));
       await tester.pumpAndSettle();
       expect(ticked(tester), kAllPermissions.toSet());
@@ -164,7 +164,7 @@ void main() {
     ) async {
       await pumpForm(tester, FakeStaffAccess());
       await openPerms(tester);
-      await tester.tap(find.byKey(const Key('perm:send_whatsapp')));
+      await tester.tap(find.byKey(const Key('perm:view_reports')));
       await tester.pump();
       await tester.tap(find.byKey(const Key('role:cashier')));
       await tester.pumpAndSettle();
@@ -172,7 +172,7 @@ void main() {
       await tester.tap(find.byKey(const Key('keepPerms')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('keepPerms')), findsNothing);
-      expect(ticked(tester), contains('send_whatsapp'));
+      expect(ticked(tester), contains('view_reports'));
       await tester.tap(find.byKey(const Key('role:supervisor')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('usePreset')));
@@ -691,7 +691,7 @@ void main() {
     ) async {
       await pump(tester, kStaffNewRoute);
       await openPerms(tester);
-      await tester.tap(find.byKey(const Key('perm:send_whatsapp')));
+      await tester.tap(find.byKey(const Key('perm:view_reports')));
       await tester.pump();
       await tester.tap(find.byKey(const Key('role:cashier')));
       await tester.pumpAndSettle();

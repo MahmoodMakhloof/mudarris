@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_teacher/features/registrations/registrations_routes.dart';
+import 'package:mudarris_teacher/features/subscription/subscription_routes.dart';
 import 'package:mudarris_teacher/platform/push.dart';
 
 class _Facade implements FirebaseFacade {
@@ -208,14 +209,20 @@ void main() {
     expect(body, {'token': 'tok-1', 'platform': 'android'});
   });
 
-  test('a pending_registration tap opens the registrations page', () async {
+  test('a tap opens what it is about, and else the alerts', () async {
     final push = make();
     await push.init();
     notifier.taps.add(msg('n9', kind: 'pending_registration'));
     fb.opened.add(msg('n10', kind: 'pending_registration'));
-    fb.opened.add(msg('n11', kind: 'payment_due'));
+    fb.opened.add(msg('n11', kind: 'billing'));
+    fb.opened.add(msg('n13', kind: 'something_new'));
     await pumpEventQueue();
-    expect(routes, [kRegistrationsRoute, kRegistrationsRoute]);
+    expect(routes, [
+      kRegistrationsRoute,
+      kRegistrationsRoute,
+      kSubscriptionRoute,
+      '/alerts',
+    ]);
   });
 
   test('a cold-start tap (getInitialMessage) also routes', () async {

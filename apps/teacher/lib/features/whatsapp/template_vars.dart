@@ -80,6 +80,22 @@ List<String> variablesOf(TemplateKind kind) => [
   kVarTeacher,
 ];
 
+/// A student who is not there, so that a text can be read the way it arrives.
+const kSampleValues = <String, String>{
+  kVarStudent: 'أحمد علي',
+  kVarGuardian: 'علي حسن',
+  kVarGroup: 'السبت 5 م',
+  kVarMonth: 'نوفمبر 2026',
+  kVarAmount: '300 ج.م',
+  kVarRemaining: '150 ج.م',
+  kVarExam: 'الباب التاني',
+  kVarScore: '18/20 (90%)',
+  kVarAttendance: '7 من 8',
+  kVarHomework: '6 من 8',
+  kVarExams: '- الباب التاني: 18/20',
+  kVarConcern: '- غياب آخر حصتين.',
+};
+
 /// Shown when neither the guardian's nor the student's number is a valid
 /// Egyptian mobile; no link is ever built then.
 const kInvalidPhoneAr =

@@ -198,19 +198,20 @@ const Map<String, List<String>> kFakeRolePresets = {
     'view_attendance',
     'mark_homework',
     'view_homework',
+    'send_whatsapp',
   ],
   'assistant': [
     'view_students',
     'view_groups',
     'view_invoices',
     'view_payments',
-    'edit_invoices',
     'view_exams',
     'view_results',
     'mark_attendance',
     'view_attendance',
     'mark_homework',
     'view_homework',
+    'send_whatsapp',
   ],
 };
 

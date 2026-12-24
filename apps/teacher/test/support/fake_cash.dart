@@ -58,6 +58,7 @@ CashEntry cashEntry(
   String? month,
   bool back = false,
   bool pending = false,
+  String? undoneBy,
 }) => CashEntry(
   id: id ?? 'cash-${_n++}',
   date: date,
@@ -69,4 +70,6 @@ CashEntry cashEntry(
   month: back ? null : month ?? date.substring(0, 7),
   back: back,
   pending: pending,
+  undone: undoneBy != null,
+  undoneBy: undoneBy,
 );

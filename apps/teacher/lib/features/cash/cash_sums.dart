@@ -10,9 +10,20 @@ typedef Taken = ({Money all, Money cash});
 
 /// The drawer of a day or a month: what was taken, given back and spent.
 class CashSums {
-  CashSums(this.entries, this.expenses);
+  CashSums(List<CashEntry> all, this.expenses)
+    : entries = [
+        for (final e in all)
+          if (!e.undone) e,
+      ],
+      undone = [
+        for (final e in all)
+          if (e.undone) e,
+      ];
 
   final List<CashEntry> entries;
+
+  /// Payments that were written and then undone. In no sum: they are shown apart, so that none goes away unseen.
+  final List<CashEntry> undone;
   final List<ExpenseRow> expenses;
 
   static Money _sum(Iterable<Money> all) =>
@@ -27,6 +38,8 @@ class CashSums {
       if (e.back) e.amount,
   ]);
   late final Money spent = _sum([for (final x in expenses) x.amount]);
+
+  late final Money undoneSum = _sum([for (final e in undone) e.amount]);
 
   Money get net => taken - back - spent;
 
@@ -118,6 +131,8 @@ String daySummary(
     if (people.length > 1)
       for (final e in people.entries)
         '${names[e.key] ?? 'مساعد'}: ${egp(e.value.all)}',
+    if (s.undone.isNotEmpty)
+      'اتلغى بعد ما اتسجّل: ${paymentsAr(s.undone.length)}، ${egp(s.undoneSum)}',
     if (s.back.piastres > 0) 'رجع للأهالي: ${egp(s.back)}',
     if (s.spent.piastres > 0) 'مصروفات: ${egp(s.spent)}',
     if (s.back.piastres > 0 || s.spent.piastres > 0)

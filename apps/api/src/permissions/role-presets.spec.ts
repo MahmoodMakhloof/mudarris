@@ -9,6 +9,13 @@ describe('ROLE_PRESETS', () => {
       expect(p).toContain(Permission.ViewInvoices);
     }
   });
+  it('only who takes money can change or undo it, and both write to the parents', () => {
+    for (const role of STAFF_ROLES) {
+      const p = ROLE_PRESETS[role];
+      expect([role, p.includes(Permission.EditInvoices)]).toEqual([role, p.includes(Permission.CollectPayments)]);
+      expect(p).toContain(Permission.SendWhatsapp);
+    }
+  });
   it('cashier and assistant can see payments; neither has duplicates', () => {
     for (const role of ['cashier', 'assistant'] as const) {
       expect(ROLE_PRESETS[role]).toContain(Permission.ViewPayments);

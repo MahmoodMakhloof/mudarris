@@ -7,6 +7,7 @@ import '../../core/teacher_copy.dart';
 import '../../core/tenant_clock.dart';
 import '../../data/repos/alerts_repository.dart';
 import '../alerts/alerts_bell.dart';
+import '../alerts/alerts_page.dart' show kAlertsRoute;
 import '../exam_server/presentation/exam_strip.dart';
 import '../exams/exam_routes.dart';
 import '../home/home_page.dart';
@@ -85,7 +86,7 @@ class ShellPage extends StatelessWidget {
                   AlertsBell(
                     alerts: alerts!,
                     refreshOn: controls?.watch().map((_) {}),
-                    onOpen: () => context.push<void>('/alerts'),
+                    onOpen: () => context.push<void>(kAlertsRoute),
                   ),
                 if (controls != null)
                   SyncBadge(

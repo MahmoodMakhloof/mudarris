@@ -21,7 +21,7 @@ const outFile = process.env.PRESETS_OUT
 
 const EXPECTED_ROLES = ['supervisor', 'cashier', 'assistant'];
 // Tokens per role in role-presets.ts: `...ALL_PERMISSIONS` is one token.
-const EXPECTED_TOKENS = { supervisor: 1, cashier: 10, assistant: 11 };
+const EXPECTED_TOKENS = { supervisor: 1, cashier: 11, assistant: 11 };
 const EXPECTED_PERMISSIONS = 24;
 
 function fail(message) {

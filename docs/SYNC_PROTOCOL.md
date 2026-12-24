@@ -1317,9 +1317,9 @@ collected), `adjustment_not_open` (confirm/dismiss a decided or superseded propo
 (`invoice.add_extra` on an invoice cancelled by hand).
 
 Permissions note: a role that has `edit_invoices` (reopen, resolve conflicts) also needs `view_payments` to see the
-`payment_events` and `money_conflicts` it acts on (and to build `seenEventIds`). The built-in presets that include
-`edit_invoices` (`cashier`, `assistant`) include `view_payments`; custom permission sets should be granted both. Money commands are never
-rejected for tenant status or plan.
+`payment_events` and `money_conflicts` it acts on (and to build `seenEventIds`). The built-in preset that includes
+`edit_invoices` (`cashier`; the `assistant` only looks at money) includes `view_payments`; custom permission sets should
+be granted both. Money commands are never rejected for tenant status or plan.
 
 ### Server-side behaviour
 

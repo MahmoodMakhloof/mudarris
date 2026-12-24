@@ -84,14 +84,25 @@ void main() {
           kDefaultTemplates[TemplateKind.monthReport]!.body,
           values,
         ),
-        'ولي أمر الطالب/ـة أحمد علي،\n'
-        'تقرير ديسمبر 2026\n'
+        'أهلًا بحضرتك،\n'
+        'تقرير أحمد علي عن ديسمبر 2026\n'
         'الحضور: 7 من 8 حصص\n'
         'الامتحانات:\nكهربية: 27.5 من 30 (92%)\n'
         'مستر سامي',
       );
     },
   );
+
+  test('the default texts are right for a son and a daughter', () {
+    for (final e in kDefaultTemplates.entries) {
+      expect(e.value.body, startsWith('أهلًا بحضرتك،'), reason: '${e.key}');
+      expect(e.value.body, isNot(contains('الطالب/ـة')), reason: '${e.key}');
+      // Read with every fact in it, nothing is left as a variable.
+      final read = renderTemplate(e.value.body, kSampleValues);
+      expect(read, contains('أحمد علي'), reason: '${e.key}');
+      expect(read, isNot(contains('{')), reason: '${e.key}');
+    }
+  });
 
   test(
     'every default text uses only variables that can have a value in it',

@@ -13,6 +13,7 @@ import 'package:mudarris_teacher/data/repos/alerts_repository.dart';
 import 'package:mudarris_teacher/features/alerts/alerts_bell.dart';
 import 'package:mudarris_teacher/features/alerts/alerts_page.dart';
 import 'package:mudarris_teacher/features/registrations/registrations_routes.dart';
+import 'package:mudarris_teacher/features/subscription/subscription_routes.dart';
 
 import '../../support/fake_alerts.dart';
 import '../../support/fake_auth_cubit.dart';
@@ -207,6 +208,24 @@ void main() {
         expect(opened, [kRegistrationsRoute]);
       },
     );
+
+    testWidgets('one about the plan opens the subscription', (tester) async {
+      for (final kind in ['plan_limit', 'billing', 'billing_notice']) {
+        opened.clear();
+        await pump(
+          tester,
+          FakeAlertsAccess(
+            pages: [
+              [alertItem(_a1, kind: kind, title: 'اشتراكك هيتجدد قريب')],
+            ],
+            unseen: 1,
+          ),
+        );
+        await tester.tap(find.text('اشتراكك هيتجدد قريب'));
+        await tester.pumpAndSettle();
+        expect(opened, [kSubscriptionRoute], reason: kind);
+      }
+    });
 
     testWidgets('without view_students the registration alert does not link', (
       tester,

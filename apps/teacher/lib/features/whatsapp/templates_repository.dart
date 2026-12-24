@@ -50,61 +50,62 @@ class TemplateInputError implements Exception {
   final String messageAr;
 }
 
-/// The built-in texts (Egyptian Arabic, no teacher or centre names). An optional
-/// fact sits on a line of its own with its label, so it disappears when unknown.
+/// The built-in texts (Egyptian Arabic, no teacher or centre names), short, and worded so that they are right for a son and
+/// a daughter without «الطالب/ـة». An optional fact sits on a line of its own with its label, so it disappears when unknown.
 const kDefaultTemplates = <TemplateKind, ({String title, String body})>{
   TemplateKind.paymentReminder: (
     title: 'تذكير بالمصروفات',
     body:
-        'ولي أمر الطالب/ـة {اسم_الطالب}،\n'
-        'نذكّركم بمصروفات الشهر.\n'
+        'أهلًا بحضرتك،\n'
+        'ده تذكير بمصروفات {اسم_الطالب}.\n'
         'الشهر: {الشهر}\n'
         'المجموعة: {المجموعة}\n'
         'المبلغ المتبقي: {المتبقي}\n'
         'منه: {إضافي}\n'
-        'شكرًا لتعاونكم.\n'
+        'شكرًا لحضرتك.\n'
         '{المدرس}',
   ),
   TemplateKind.absence: (
     title: 'إشعار غياب',
     body:
-        'ولي أمر الطالب/ـة {اسم_الطالب}،\n'
-        'نفيدكم بأن الطالب/ـة تغيّب عن الحصة.\n'
+        'أهلًا بحضرتك،\n'
+        'بنبلّغ حضرتك بغياب {اسم_الطالب} عن الحصة.\n'
         'المجموعة: {المجموعة}\n'
-        'برجاء الاطمئنان على الطالب/ـة.\n'
+        'يا ريت تطمّنونا.\n'
         '{المدرس}',
   ),
   TemplateKind.homework: (
     title: 'واجب ماتعملش',
     body:
-        'ولي أمر الطالب/ـة {اسم_الطالب}،\n'
-        'نفيدكم بأن واجب الحصة ماتعملش.\n'
+        'أهلًا بحضرتك،\n'
+        'واجب {اسم_الطالب} ماتعملش.\n'
         'المجموعة: {المجموعة}\n'
         'الواجب: {الواجب}\n'
-        'برجاء المتابعة مع الطالب/ـة.\n'
+        'محتاجين متابعة حضرتك في البيت.\n'
         '{المدرس}',
   ),
   TemplateKind.examResult: (
     title: 'نتيجة امتحان',
     body:
-        'ولي أمر الطالب/ـة {اسم_الطالب}،\n'
-        'نتيجة الطالب/ـة في امتحان: {الامتحان}\n'
+        'أهلًا بحضرتك،\n'
+        'نتيجة {اسم_الطالب}\n'
+        'الامتحان: {الامتحان}\n'
         'الدرجة: {الدرجة}\n'
         '{المدرس}',
   ),
   TemplateKind.followUp: (
     title: 'متابعة طالب',
     body:
-        'ولي أمر الطالب/ـة {اسم_الطالب}،\n'
-        'حابين نطمّن معاكم على مستوى الطالب/ـة:\n{المتابعة}\n'
-        'محتاجين تعاونكم نتابع سوا، وتحت أمركم في أي وقت.\n'
+        'أهلًا بحضرتك،\n'
+        'حابين نطمّن مع حضرتك على {اسم_الطالب}:\n{المتابعة}\n'
+        'محتاجين نتابع سوا، وتحت أمر حضرتك في أي وقت.\n'
         '{المدرس}',
   ),
   TemplateKind.monthReport: (
     title: 'تقرير الشهر',
     body:
-        'ولي أمر الطالب/ـة {اسم_الطالب}،\n'
-        'تقرير {الشهر}\n'
+        'أهلًا بحضرتك،\n'
+        'تقرير {اسم_الطالب} عن {الشهر}\n'
         'الحضور: {الحضور}\n'
         'الواجب: {الواجب}\n'
         'الامتحانات:\n{الامتحانات}\n'
@@ -282,7 +283,7 @@ class TemplatesRepository implements TemplatesAccess {
   }) async {
     await _ensureSeeded();
     final t = title.trim();
-    if (t.isEmpty) throw const TemplateInputError('اكتب اسم القالب.');
+    if (t.isEmpty) throw const TemplateInputError('اكتب اسم الرسالة.');
     final template = WhatsAppTemplate(
       id: _newId(),
       kind: TemplateKind.custom,
@@ -311,7 +312,7 @@ class TemplatesRepository implements TemplatesAccess {
     await _ensureSeeded();
     final title = template.title.trim();
     if (template.kind == TemplateKind.custom && title.isEmpty) {
-      throw const TemplateInputError('اكتب اسم القالب.');
+      throw const TemplateInputError('اكتب اسم الرسالة.');
     }
     await _write(
       WhatsAppTemplate(

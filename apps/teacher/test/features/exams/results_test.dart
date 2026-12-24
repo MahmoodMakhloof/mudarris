@@ -66,8 +66,10 @@ void main() {
   _followUps();
   late FakeExamResultsAccess results;
   late FakeExamsAccess exams;
+  late List<Uri> opened;
 
   setUp(() {
+    opened = [];
     results = FakeExamResultsAccess([
       result(resStudent2, rank: 2, autoScore: '6.00'),
       result(resStudent1, rank: 1, autoScore: '9.00', pending: true),
@@ -93,7 +95,18 @@ void main() {
           students: FakeStudentsAccess([
             roster(resStudent1, 'أحمد علي'),
             roster(resStudent2, 'منى سعيد'),
+            for (final (id, name) in [
+              ('s3', 'يوسف حسن'),
+              ('s4', 'كريم سمير'),
+              ('s5', 'هنا علي'),
+            ])
+              roster(id, name),
           ]),
+          profile: FakeProfileAccess(profileJson()),
+          launch: (uri) async {
+            opened.add(uri);
+            return true;
+          },
         ),
       ),
     );
@@ -116,6 +129,60 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('لسه بيتزامن'), findsOneWidget);
+    });
+
+    testWidgets('the best go on the group chat, only when it is worth it', (
+      tester,
+    ) async {
+      const wa = [..._viewer, 'send_whatsapp'];
+      final button = find.byKey(const Key('sendTop'));
+      // Two are not a list.
+      await pumpResults(tester, perms: wa);
+      expect(button, findsNothing);
+
+      results.entries = [
+        result(resStudent1, rank: 1, autoScore: '9.50'),
+        result(resStudent2, rank: 1, autoScore: '9.50'),
+        result('s3', rank: 3, autoScore: '7.00'),
+        // Under half, and one who left: neither is named.
+        ResultEntry(
+          ExamResultRow.fromJson({
+            ...result('s4', rank: 4, autoScore: '3.00').row.raw,
+            'percentage': '30.00',
+          }),
+          pending: false,
+        ),
+        result('gone', rank: 5),
+      ];
+      await pumpResults(tester);
+      expect(button, findsNothing, reason: 'needs send_whatsapp');
+      await pumpResults(
+        tester,
+        perms: wa,
+        entry: exam(status: 'running'),
+      );
+      expect(button, findsNothing, reason: 'not finished');
+      await pumpResults(tester, perms: wa, entry: exam());
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(opened.single.path, '/', reason: 'the teacher picks the chat');
+      expect(
+        opened.single.queryParameters['text'],
+        'أوائل امتحان «${exam().exam.title}»\n'
+        '1. أحمد علي (9.5 من 10)\n'
+        '1. منى سعيد (9.5 من 10)\n'
+        '3. يوسف حسن (7 من 10)\n'
+        'مبروك ليهم، والمرة الجاية الدور على الكل.\n'
+        'مستر سامي',
+      );
+
+      // The places can still change while an essay waits.
+      results.entries = [
+        ...results.entries,
+        result('s5', rank: 6, essaysTotal: 2, essaysGraded: 1),
+      ];
+      await pumpResults(tester, perms: wa);
+      expect(button, findsNothing);
     });
 
     testWidgets('the summary card shows the server numbers', (tester) async {

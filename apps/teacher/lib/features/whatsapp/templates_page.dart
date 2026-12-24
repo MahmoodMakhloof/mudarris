@@ -40,7 +40,7 @@ class TemplatesPage extends StatelessWidget {
             const SizedBox(height: MdSpace.s3),
             MdButton(
               key: const Key('addTemplate'),
-              label: 'قالب جديد',
+              label: 'رسالة جديدة',
               icon: Icons.add,
               expand: true,
               onPressed: () => _edit(context, null),
@@ -56,10 +56,12 @@ class TemplatesPage extends StatelessWidget {
                       section: MdSection.message,
                     ),
                     title: t.title,
-                    subtitle: t.body.replaceAll('\n', ' '),
-                    trailing: t.builtin
-                        ? const MdPill(label: 'أساسي', tone: MdPillTone.soft)
-                        : null,
+                    subtitle: _arrives(t.body).replaceAll('\n', ' '),
+                    subtitleLines: 3,
+                    trailing:
+                        t.builtin && t.body != kDefaultTemplates[t.kind]?.body
+                        ? const MdPill(label: 'عدّلتها', tone: MdPillTone.soft)
+                        : const Icon(Icons.edit_outlined, size: 20),
                     onTap: () => _edit(context, t),
                   ),
               ],
@@ -78,6 +80,8 @@ class TemplatesPage extends StatelessWidget {
             _EditDialog(templates: templates, template: t),
       );
 }
+
+String _arrives(String body) => renderTemplate(body, kSampleValues);
 
 class _EditDialog extends StatefulWidget {
   const _EditDialog({required this.templates, required this.template});
@@ -153,14 +157,14 @@ class _EditDialogState extends State<_EditDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                t == null ? 'قالب جديد' : 'تعديل القالب',
+                t?.title ?? 'رسالة جديدة',
                 style: MdType.titleM.copyWith(color: c.text),
               ),
               const SizedBox(height: MdSpace.s3),
               if (t == null || !t.builtin) ...[
                 MdTextField(
                   key: const Key('templateTitle'),
-                  label: 'اسم القالب',
+                  label: 'اسم الرسالة',
                   controller: _title,
                 ),
                 const SizedBox(height: MdSpace.s3),
@@ -185,6 +189,20 @@ class _EditDialogState extends State<_EditDialog> {
                       child: MdPill(label: v, tone: MdPillTone.soft),
                     ),
                 ],
+              ),
+              const SizedBox(height: MdSpace.s4),
+              Text(
+                'هتوصل كده',
+                style: MdType.bodyStrong.copyWith(color: c.text),
+              ),
+              const SizedBox(height: MdSpace.s1),
+              ListenableBuilder(
+                listenable: _body,
+                builder: (context, _) => Text(
+                  _arrives(_body.text),
+                  key: const Key('templatePreview'),
+                  style: MdType.bodyS.copyWith(color: c.textMuted),
+                ),
               ),
               const SizedBox(height: MdSpace.s4),
               Wrap(

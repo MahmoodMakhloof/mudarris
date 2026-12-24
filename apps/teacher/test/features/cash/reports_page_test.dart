@@ -148,6 +148,40 @@ void main() {
       expect(find.byKey(const Key('cashInHand')), findsNothing);
     });
 
+    testWidgets('an undone payment is in no sum, and its two names are there', (
+      tester,
+    ) async {
+      final taken = find.descendant(
+        of: find.byKey(const Key('cashTaken')),
+        matching: find.text('400 ج.م'),
+      );
+      await pump(tester);
+      expect(find.byKey(const Key('undone')), findsNothing);
+      expect(taken, findsOneWidget);
+      cash.add(
+        cashEntry(
+          _s1,
+          '2026-12-04',
+          '250',
+          id: 'x1',
+          by: 'u2',
+          undoneBy: 'owner-of-test',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(taken, findsOneWidget);
+      expect(find.byKey(const Key('payment:x1')), findsNothing);
+      expect(find.byKey(const Key('undone:x1')), findsOneWidget);
+      expect(find.textContaining('التحصيل: سارة محمد'), findsOneWidget);
+      expect(find.text('دفعة واحدة، 250 ج.م. مش محسوبة فوق.'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('shareDay')));
+      await tester.pumpAndSettle();
+      expect(
+        launched.single.queryParameters['text'],
+        contains('اتلغى بعد ما اتسجّل: دفعة واحدة، 250 ج.م'),
+      );
+    });
+
     testWidgets('one written from the day takes from what is in hand', (
       tester,
     ) async {

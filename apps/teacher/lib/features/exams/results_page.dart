@@ -4,14 +4,20 @@ import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
+import '../../core/teacher_copy.dart';
 import '../../data/repos/exam_files_repository.dart' show examFilesErrorAr;
 import '../../data/repos/exam_results_repository.dart';
 import '../../data/repos/exams_repository.dart';
+import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
+import '../classes/class_words.dart' show chatPickerUri;
+import '../money/receipt_share.dart' show LinkLauncher, launchExternal;
+import '../whatsapp/send_sheet.dart' show kWhatsAppOpenFailedAr;
 import '../whatsapp/whatsapp_routes.dart';
 import 'exam_labels.dart';
 import 'exam_routes.dart';
 import 'result_labels.dart';
+import 'top_students.dart';
 
 /// The results of one exam: the server summary, one row per student, the entry
 /// points to paper sheets and essay grading, and "approve the ready ones".
@@ -24,12 +30,18 @@ class ResultsPage extends StatefulWidget {
     required this.results,
     required this.examId,
     this.students,
+    this.profile,
+    this.launch,
   });
 
   final ExamsAccess exams;
   final ExamResultsAccess results;
   final String examId;
   final StudentsAccess? students;
+
+  /// Signs the list of the best.
+  final ProfileAccess? profile;
+  final LinkLauncher? launch;
 
   @override
   State<ResultsPage> createState() => _ResultsPageState();
@@ -144,6 +156,28 @@ class _ResultsPageState extends State<ResultsPage> {
       );
     });
     return out;
+  }
+
+  /// The best of the exam on the group's own chat, which the teacher picks in WhatsApp.
+  Future<void> _sendTop(
+    ExamRow exam,
+    List<ResultEntry> list,
+    Map<String, String> names,
+  ) async {
+    var ok = false;
+    try {
+      final row = await widget.profile!.watch().firstWhere((r) => r != null);
+      final text = topStudentsAr(
+        exam: exam,
+        results: list,
+        names: names,
+        copy: TeacherCopy(row!),
+      );
+      ok = await (widget.launch ?? launchExternal)(chatPickerUri(text!));
+    } on Object {
+      // Said below.
+    }
+    if (!ok && mounted) _snack(kWhatsAppOpenFailedAr);
   }
 
   Widget _body(
@@ -269,6 +303,21 @@ class _ResultsPageState extends State<ResultsPage> {
             expand: true,
             onPressed: () =>
                 context.push<void>(sendRoute(SendTo.results, examId: exam.id)),
+          ),
+        ),
+      if (exam.status == ExamStatus.finished &&
+          widget.profile != null &&
+          hasTopStudents(sorted, names) &&
+          context.can(kWhatsAppPermission))
+        Padding(
+          padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+          child: MdButton(
+            key: const Key('sendTop'),
+            label: 'الأوائل على جروب المجموعة',
+            icon: Icons.emoji_events_outlined,
+            kind: MdButtonKind.secondary,
+            expand: true,
+            onPressed: () => _sendTop(exam, sorted, names),
           ),
         ),
       const SizedBox(height: MdSpace.s2),

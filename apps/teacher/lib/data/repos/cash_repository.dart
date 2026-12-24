@@ -22,6 +22,8 @@ class CashEntry {
     this.month,
     this.back = false,
     this.pending = false,
+    this.undone = false,
+    this.undoneBy,
   });
 
   final String id;
@@ -46,6 +48,11 @@ class CashEntry {
   /// A credit given back to the family.
   final bool back;
   final bool pending;
+
+  /// Written, then undone: no money of the drawer, but the teacher sees it and who did it. [undoneBy] is null while that
+  /// waits on this phone.
+  final bool undone;
+  final String? undoneBy;
 }
 
 /// What the cash pages need; widget tests fake it.
@@ -53,8 +60,8 @@ abstract interface class CashAccess {
   /// Today (`YYYY-MM-DD`) in the tenant's timezone.
   Future<String> today();
 
-  /// What was taken and given back from [from] to [to] (days, both included), the latest first. A payment that was undone
-  /// is not in it.
+  /// What was taken and given back from [from] to [to] (days, both included), the latest first, and what was undone since,
+  /// marked so.
   Stream<List<CashEntry>> watch(String from, String to);
 
   /// The names of the people who take money, as last heard from the server.
@@ -99,7 +106,10 @@ class CashRepository implements CashAccess {
     // The stored times are of several offsets: a day more on each side, then the day itself decides.
     final rows = await _db.rawQuery(
       'SELECT e.id, e.data, e.$kPendingColumn AS waiting, '
-      "json_extract(i.data, '\$.lastReopenTs') AS undone "
+      "json_extract(i.data, '\$.lastReopenTs') AS undone, "
+      "(SELECT json_extract(o.data, '\$.actorId') FROM payment_events o "
+      "WHERE o.invoice_id = e.invoice_id AND o.kind = 'reopen' "
+      'ORDER BY o.effective_ts DESC LIMIT 1) AS undone_by '
       'FROM payment_events e LEFT JOIN invoices i ON i.id = e.invoice_id '
       "WHERE e.kind IN ('payment', 'refund') "
       'AND e.effective_ts >= ? AND e.effective_ts < ? '
@@ -120,11 +130,10 @@ class CashRepository implements CashAccess {
       if (method == PaymentMethod.restore || amount.piastres <= 0) continue;
       final at = d['effectiveTs']! as String;
       final waiting = r['waiting'] == 1;
-      if (!waiting &&
+      final undone =
+          !waiting &&
           !again.contains(id) &&
-          _isUndone(at, r['undone'] as String?)) {
-        continue;
-      }
+          _isUndone(at, r['undone'] as String?);
       final local = tenantWallClock(zone, DateTime.parse(at).toUtc());
       final date = ymd(local);
       if (date.compareTo(from) < 0 || date.compareTo(to) > 0) continue;
@@ -143,6 +152,8 @@ class CashRepository implements CashAccess {
           month: d['month'] as String?,
           back: back,
           pending: waiting,
+          undone: undone,
+          undoneBy: undone ? r['undone_by'] as String? : null,
         ),
       );
     }

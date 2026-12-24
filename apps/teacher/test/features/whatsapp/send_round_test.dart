@@ -158,7 +158,7 @@ void main() {
     expect(find.byKey(const Key('to:$_s2')), findsNothing);
     expect(find.text('حضور 7 من 8 حصص، واجب اتعمل كله (6)'), findsNWidgets(2));
     await tap(tester, 'sendNext');
-    expect(body(opened.single), contains('تقرير نوفمبر 2026'));
+    expect(body(opened.single), contains('تقرير أحمد علي عن نوفمبر 2026'));
     expect(body(opened.single), contains('المتبقي من المصروفات:'));
     // Kept under the month's own name, so December starts from nobody.
     expect(templates.sent.keys, ['report:2026-11']);
