@@ -48,6 +48,8 @@ export interface FamilyMoneyView {
   today: string;
   /** student_credits.balance; '0.00' when no row (may be negative: shown as is). */
   creditBalance: string;
+  /** How many more classes the credit covers; null when the student does not pay by the class. */
+  classesLeft: number | null;
   /** Σ remaining of live invoices that are overdue/pending/partial with month <= current month. */
   outstandingTotal: string;
   /** Where the teacher takes transfers; null when he named nothing. Either of the two may be null. */
@@ -124,6 +126,8 @@ export function familyMoneyView(input: {
   currentMonth: string;
   graceDays: number;
   creditBalance: string | null;
+  /** What one more class costs him, for who pays by the class. */
+  classPrice: bigint | null;
   payTo: PayTo | null;
   invoices: MoneyInvoiceRow[];
   events: MoneyEventRow[];
@@ -177,9 +181,11 @@ export function familyMoneyView(input: {
     .sort((a, b) => (a.ts === b.ts ? (a.view.id < b.view.id ? -1 : 1) : a.ts < b.ts ? 1 : -1))
     .map((p) => p.view);
 
+  const credit = parseMoney(input.creditBalance ?? '0.00');
   return {
     today: input.today,
-    creditBalance: input.creditBalance === null ? '0.00' : formatMoney(parseMoney(input.creditBalance)),
+    creditBalance: formatMoney(credit),
+    classesLeft: input.classPrice === null ? null : Number(maxMoney(0n, credit) / input.classPrice),
     outstandingTotal: formatMoney(outstanding),
     payTo: input.payTo,
     invoices,

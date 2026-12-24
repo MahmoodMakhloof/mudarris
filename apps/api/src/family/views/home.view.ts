@@ -26,7 +26,7 @@ export interface FamilyHomeBase {
 
 export interface FamilyHomeParent extends FamilyHomeBase {
   scope: 'parent';
-  money: { currentInvoice: FamilyInvoiceView | null; outstandingTotal: string; creditBalance: string; lastPayment: FamilyPaymentView | null };
+  money: { currentInvoice: FamilyInvoiceView | null; outstandingTotal: string; creditBalance: string; classesLeft: number | null; lastPayment: FamilyPaymentView | null };
 }
 
 export interface FamilyHomeStudent extends FamilyHomeBase {

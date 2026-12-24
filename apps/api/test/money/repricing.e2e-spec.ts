@@ -111,7 +111,7 @@ describe('repricing, adjustment proposals, billing calendar', () => {
     expect(await adjustments(s2)).toEqual([]);
   });
 
-  it('discount change after full payment: proposal; confirm → overpaid, credit and an overpayment conflict', async () => {
+  it('discount change after full payment: proposal; confirm → overpaid and credit, with nothing to review', async () => {
     const { a, token, studentId } = await teacher('250.00');
     await invoice(token, studentId);
     await pay(token, studentId, '250.00');
@@ -125,7 +125,7 @@ describe('repricing, adjustment proposals, billing calendar', () => {
     await applied(token, cmd('invoice_adjustment.confirm', { id: p.id }));
     expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ net: '200.00', overpaid: '50.00', status: 'paid' });
     expect((await tdb.owner.query('select balance from student_credits where student_id = $1', [studentId])).rows).toEqual([{ balance: '50.00' }]);
-    expect((await tdb.owner.query("select amount, status from money_conflicts where kind = 'overpayment'")).rows).toEqual([{ amount: '50.00', status: 'open' }]);
+    expect((await tdb.owner.query('select 1 from money_conflicts')).rows).toEqual([]);
   });
 
   it('a dismissal sticks: the identical change sent again does not re-propose', async () => {

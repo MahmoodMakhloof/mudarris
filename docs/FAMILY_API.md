@@ -284,7 +284,7 @@ One call for the home screen. No query keys. `attendance` and `homework` cover t
 
 `classChanges`: the classes of the group that are not held as `student.group.schedule` says, from today to 14 days ahead, by day. `plan` is `cancelled` (off), `moved` (held on `newDate` at `newTime` instead of `date`; both days may be the same) or `extra` (one more class, on `date` at `newTime`). `durationMinutes` is `null` when it is the usual one. `lastClass`: the newest class (two months back at most) with something written: what was taught, the homework.
 
-Nullable: `teacher.slug`, `teacher.slogan`, `teacher.bio`, `teacher.contactPhone`, `teacher.branding.logoUrl`, `student.joinDate`, `student.group`, `student.privateSchedule`, `latestExam`, `latestExam.subject`, `latestExam.examDate`, `latestExam.score`, `latestExam.totalMarks`, `latestExam.percent`, `latestExam.submittedAt`, `classChanges[].newDate`, `classChanges[].newTime`, `classChanges[].durationMinutes`, `classChanges[].note`, `lastClass`, `lastClass.topic`, `lastClass.homework`, `money.currentInvoice`, `money.currentInvoice.sessionCount`, `money.currentInvoice.cancelReason`, `money.lastPayment`, `money.lastPayment.method`, `subscription.month` (null exactly when `subscription.state` is `none`)
+Nullable: `teacher.slug`, `teacher.slogan`, `teacher.bio`, `teacher.contactPhone`, `teacher.branding.logoUrl`, `student.joinDate`, `student.group`, `student.privateSchedule`, `latestExam`, `latestExam.subject`, `latestExam.examDate`, `latestExam.score`, `latestExam.totalMarks`, `latestExam.percent`, `latestExam.submittedAt`, `classChanges[].newDate`, `classChanges[].newTime`, `classChanges[].durationMinutes`, `classChanges[].note`, `lastClass`, `lastClass.topic`, `lastClass.homework`, `money.currentInvoice`, `money.currentInvoice.sessionCount`, `money.currentInvoice.cancelReason`, `money.classesLeft`, `money.lastPayment`, `money.lastPayment.method`, `subscription.month` (null exactly when `subscription.state` is `none`)
 
 Response (parent):
 
@@ -408,14 +408,15 @@ Response (parent):
       "adjustmentsTotal": "60.00",
       "extras": [{ "title": "Chapter 1 booklet", "amount": "60.00" }],
       "net": "300.00",
-      "paid": "100.00",
-      "remaining": "200.00",
+      "paid": "150.00",
+      "remaining": "150.00",
       "dueOn": "2026-12-31",
       "payBy": "2027-01-05",
       "cancelReason": null
     },
-    "outstandingTotal": "200.00",
-    "creditBalance": "50.00",
+    "outstandingTotal": "150.00",
+    "creditBalance": "0.00",
+    "classesLeft": null,
     "lastPayment": {
       "id": "5dab9cda-6d8d-4da7-a348-1f3fe9fe9fe8",
       "kind": "payment",
@@ -700,18 +701,20 @@ Student scope: `403 forbidden_scope`. All amounts are decimal strings. Rules:
 - `invoices`: every month, newest first. `status` is `pending | partial | paid | cancelled | overdue` (overdue derived at tenant `today`). `mode` is `monthly | per_session` (`sessionCount` is set for per-session). `paid` is capped at the amount due (a cancelled invoice has `remaining` and `paid` of `0.00`); any overpayment shows up as `creditBalance`, so a parent never sees "paid 320 of 250". `cancelReason` is `manual | holiday | no_sessions | null`.
 - `invoices[].extras`: what the teacher added to the month under a name (a booklet, a book), oldest first, `[]` without any. Their sum is inside `adjustmentsTotal`; what is left of `adjustmentsTotal` is a plain correction, whose reason is never sent.
 - `payments`: newest first, only what currently counts: payments and applied credit (`credit_applied`) plus refunds. Voided and reopened payments are hidden; a restored payment appears once, with the original's method and date. `kind` is `payment | credit_applied | refund`; `month` is `null` for refunds; `method` is `cash | instapay | wallet | other`, `null` for credit and refunds. `paidOn` is the tenant-local date.
-- `outstandingTotal`: sum of `remaining` over overdue, pending and partial invoices up to the current month. `creditBalance` may be negative and is shown as is.
+- `outstandingTotal`: sum of `remaining` over overdue, pending and partial invoices up to the current month. `creditBalance` may be negative and is shown as is; the server spends it on the next month by itself (`credit_applied`).
+- `classesLeft`: how many more classes the credit covers, for a student who pays by the class (`0` when none); `null` for everybody else.
 - `payTo`: where the teacher takes transfers, `null` when he named nothing. `wallet` is an Egyptian mobile (Vodafone Cash and the like); `instapay` is an address (`ahmed@instapay`), an Egyptian mobile or a link (`https://ipn.eg/...`). Either may be `null`. No payment goes through us: the parent transfers, and the teacher records it.
 
-Nullable: `payTo`, `payTo.wallet`, `payTo.instapay`, `invoices[].sessionCount`, `invoices[].cancelReason`, `payments[].month`, `payments[].method`
+Nullable: `classesLeft`, `payTo`, `payTo.wallet`, `payTo.instapay`, `invoices[].sessionCount`, `invoices[].cancelReason`, `payments[].month`, `payments[].method`
 
 Response (parent):
 
 ```json
 {
   "today": "2026-12-10",
-  "creditBalance": "50.00",
-  "outstandingTotal": "200.00",
+  "creditBalance": "0.00",
+  "classesLeft": null,
+  "outstandingTotal": "150.00",
   "payTo": {
     "wallet": "01012345678",
     "instapay": "ahmed@instapay"
@@ -728,14 +731,22 @@ Response (parent):
       "adjustmentsTotal": "60.00",
       "extras": [{ "title": "Chapter 1 booklet", "amount": "60.00" }],
       "net": "300.00",
-      "paid": "100.00",
-      "remaining": "200.00",
+      "paid": "150.00",
+      "remaining": "150.00",
       "dueOn": "2026-12-31",
       "payBy": "2027-01-05",
       "cancelReason": null
     }
   ],
   "payments": [
+    {
+      "id": "0193f6b2-7c1e-7a44-9d0a-5b1f0c3f2e11",
+      "kind": "credit_applied",
+      "month": "2026-12",
+      "amount": "50.00",
+      "method": null,
+      "paidOn": "2026-12-01"
+    },
     {
       "id": "5dab9cda-6d8d-4da7-a348-1f3fe9fe9fe8",
       "kind": "payment",

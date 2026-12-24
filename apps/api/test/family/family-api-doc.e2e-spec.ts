@@ -179,14 +179,15 @@ describe('docs/FAMILY_API.md matches the live family responses', () => {
     ]);
     await one(t.accessToken, cmd('profile.patch', { fields: { graceDays: 5, payWallet: '01012345678', payInstapay: 'ahmed' } }));
     await one(t.accessToken, cmd('teacher_link.set', { platform: 'whatsapp', url: 'https://wa.me/201000000000' }));
-    for (const m of ['2026-11', '2026-12'])
-      await one(t.accessToken, cmd('invoice.create', { studentId: A.studentId, month: m }));
-    await one(t.accessToken, cmd('invoice.add_extra', { studentId: A.studentId, month: '2026-12', title: 'Chapter 1 booklet', amount: '60.00' }));
+    // November paid over, some of it handed back; what is left goes to December by itself.
+    await one(t.accessToken, cmd('invoice.create', { studentId: A.studentId, month: '2026-11' }));
     await one(
       t.accessToken,
       cmd('payment.record', { studentId: A.studentId, month: '2026-11', amount: '370.00', method: 'cash' }),
     );
     await one(t.accessToken, cmd('credit.refund', { studentId: A.studentId, amount: '20.00', note: 'x' }));
+    await one(t.accessToken, cmd('invoice.create', { studentId: A.studentId, month: '2026-12' }));
+    await one(t.accessToken, cmd('invoice.add_extra', { studentId: A.studentId, month: '2026-12', title: 'Chapter 1 booklet', amount: '60.00' }));
     await one(
       t.accessToken,
       cmd('payment.record', { studentId: A.studentId, month: '2026-12', amount: '100.00', method: 'instapay' }),

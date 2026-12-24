@@ -90,9 +90,11 @@ describe('family scope and isolation matrix', () => {
       const refund = cmd('credit.refund', { studentId, amount: '20.00', note: 'x' });
       await one(token, refund);
       await one(token, cmd('invoice.create', { studentId, month: '2026-12' }));
-      const p2 = cmd('payment.record', { studentId, month: '2026-12', amount: '100.00', method: 'instapay' });
+      // November's 50.00 over went to December by itself, so 50.00 of this is over again.
+      const p2 = cmd('payment.record', { studentId, month: '2026-12', amount: '300.00', method: 'instapay' });
       await one(token, p2);
-      return [p1.commandId, refund.commandId, p2.commandId];
+      const spent = await tdb.owner.query("select id from payment_events where student_id = $1 and kind = 'credit'", [studentId]);
+      return [p1.commandId, refund.commandId, p2.commandId, ...spent.rows.map((r: { id: string }) => r.id)];
     };
     ids.push(...(await money(t.accessToken, A.studentId)));
     await money(t.accessToken, B);

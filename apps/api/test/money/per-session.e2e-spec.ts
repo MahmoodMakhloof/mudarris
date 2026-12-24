@@ -182,17 +182,53 @@ describe('per-session invoices follow attendance', () => {
     expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toBeUndefined();
   });
 
-  it('a prepayment before any session is overpaid until the sessions catch up', async () => {
+  it('a prepayment before any session is credit that the sessions eat, never something to review', async () => {
     const { a, token, studentId, groupId } = await teacher();
     await pay(token, studentId, '300.00');
     expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ net: '0.00', overpaid: '300.00', status: 'paid' });
-    expect(await conflicts('overpayment')).toEqual([{ amount: '300.00', status: 'open', resolution: null }]);
 
     for (const x of await slots(token, groupId, 4)) await mark(token, studentId, x);
     expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ net: '300.00', collected: '300.00', overpaid: '0.00', status: 'paid' });
-    // The conflict followed the excess down (300 → 225 → 150 → 75) and cleared at 0.
-    expect(await conflicts('overpayment')).toEqual([{ amount: '75.00', status: 'resolved', resolution: 'cleared' }]);
+    expect(await conflicts('overpayment')).toEqual([]);
     expect((await tdb.owner.query('select balance from student_credits where student_id = $1', [studentId])).rows).toEqual([{ balance: '0.00' }]);
+  });
+
+  it('a group that charges for absence: a missed class is billed too, a paid month asks before it changes, and none of it is for others', async () => {
+    const { a, token, studentId, groupId } = await teacher();
+    const s = await slots(token, groupId, 4);
+    await mark(token, studentId, s[0]);
+    await mark(token, studentId, s[1], 'absent');
+    expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ net: '75.00' });
+
+    // Nothing paid yet: the month is worked out again, with the class he missed.
+    await applied(token, cmd('group.patch', { id: groupId, fields: { chargeAbsence: true, sessionsPerPayment: 8 } }));
+    expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ net: '150.00', status: 'pending' });
+    expect(await sessionCount(studentId)).toMatchObject({ session_count: 2 });
+    await mark(token, studentId, s[2], 'absent');
+    expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ net: '225.00' });
+    await clear(token, studentId, s[2]);
+    expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ net: '150.00' });
+
+    // Paid at that: turning it off is a proposal, and the paid month still counts by what it was billed at.
+    await pay(token, studentId, '150.00');
+    await applied(token, cmd('group.patch', { id: groupId, fields: { chargeAbsence: false } }));
+    expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ net: '150.00', status: 'paid' });
+    expect(await open(studentId)).toEqual([expect.objectContaining({ delta: '-75.00', proposed_gross: '75.00', reason: 'group_changed' })]);
+    await mark(token, studentId, s[3], 'absent');
+    expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ net: '225.00' });
+    const [p] = await open(studentId);
+    expect(p).toMatchObject({ proposed_gross: '75.00' });
+    await applied(token, cmd('invoice_adjustment.confirm', { id: p.id }));
+    expect(await invoiceOf(tdb, a.tenantId, studentId, M)).toMatchObject({ net: '75.00', overpaid: '75.00', status: 'paid' });
+    expect(await sessionCount(studentId)).toMatchObject({ session_count: 1 });
+    // How many are paid at once bills nothing and is nobody's decision to look back at.
+    const log = await audits('group.terms_changed');
+    expect(log.map((x) => x.data.after.chargeAbsence)).toEqual([true, false]);
+    await applied(token, cmd('group.patch', { id: groupId, fields: { sessionsPerPayment: 4 } }));
+    expect(await audits('group.terms_changed')).toHaveLength(2);
+    for (const bad of [{ sessionsPerPayment: 0 }, { sessionsPerPayment: 61 }, { sessionsPerPayment: 1.5 }, { chargeAbsence: 'yes' }]) {
+      expect(await one(token, cmd('group.patch', { id: groupId, fields: bad }))).toMatchObject({ status: 'rejected', code: 'validation_failed' });
+    }
   });
 
   it("a monthly-group student's attendance never creates or touches an invoice", async () => {

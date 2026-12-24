@@ -266,6 +266,8 @@ Payload (strict):
 | `maxStudents` | integer or null | no | 1 to 10000: the places in the group. Null or omitted: no limit. Nothing is refused past it; the public page says the group is full |
 | `billingMode` | `monthly` or `per_session` | no | |
 | `pricePerMonth`, `pricePerSession` | money string | no | |
+| `sessionsPerPayment` | integer | no | 1 to 60, default 1. By the class: how many the teacher collects at once (4, 8, 12). It bills nothing; the apps offer that sum |
+| `chargeAbsence` | boolean | no | default `false`. By the class: one the student missed (`absent`) is billed like one he came to |
 | `isOnline` | boolean | no | |
 | `color` | `#RRGGBB` uppercase hex or null | no | not a Flutter ARGB int |
 | `sortOrder` | integer | no | 0 to 100000 |
@@ -280,11 +282,11 @@ Side effect: records the `group_created` onboarding milestone (best effort: a mi
 Permission: `edit_groups`
 
 Payload: `{ "id": uuid, "fields": { ... } }`; `fields` any of `name`, `subject`, `stage`, `gradeYear`,
-`schedule`, `maxStudents`, `billingMode`, `pricePerMonth`, `pricePerSession`, `isOnline`, `color`, `sortOrder`
-(same types as `group.create`, no `status`: deletion goes through `entity.delete`). The stage/grade pairing is
+`schedule`, `maxStudents`, `billingMode`, `pricePerMonth`, `pricePerSession`, `sessionsPerPayment`, `chargeAbsence`, `isOnline`,
+`color`, `sortOrder` (same types as `group.create`, no `status`: deletion goes through `entity.delete`). The stage/grade pairing is
 checked against the merged result.
 
-Side effect: `billingMode`/`pricePerMonth`/`pricePerSession` reprice the group's invoices (see Repricing).
+Side effect: `billingMode`/`pricePerMonth`/`pricePerSession`/`chargeAbsence` reprice the group's invoices (see Repricing).
 
 Result: `applied`, `entityId = id`.
 Rejections: `validation_failed`, `forbidden`, `not_found`, `entity_deleted`.
@@ -851,8 +853,10 @@ command replays it and never adds a second event). `clientTs` is stored as sent;
 created first from the current billing rules with `origin: "payment"` (an unbillable month gets a `0.00` invoice).
 
 **Money is never refused**: the payment is accepted for a cancelled, holiday, unbillable or soft-deleted-student
-invoice and whatever the tenant's status or plan. Anything above the net becomes `overpaid`, the student's credit and
-an open `overpayment` conflict. A payment whose `effectiveTs` is **before the invoice's `lastReopenTs`** is stored but
+invoice and whatever the tenant's status or plan. Anything above the net becomes `overpaid` and the student's credit. It is
+also an open `overpayment` conflict when the invoice is monthly and more than one person took its counted payments (a payment put
+back counts for whoever took it): then the same month may have been collected twice. One person who takes more than what is asked
+is paid in advance. A payment whose `effectiveTs` is **before the invoice's `lastReopenTs`** is stored but
 does not count; unless a later reopen listed it as seen, it joins the invoice's derived `voided_payment` conflict
 (see `payment.reopen`).
 
@@ -861,7 +865,8 @@ paying the same invoice offline both count (sums are commutative); arrival order
 
 Side effect: a **counted** payment notifies the student's parent devices only (`payment_recorded`, with the amount and
 the remaining balance; once per payment event). A payment that does not count, or one for a soft-deleted student, is
-not notified. A notification failure never rejects the payment.
+not notified. A notification failure never rejects the payment. What is over the sum goes to the student's other open months by
+itself (see Money in advance).
 
 Constraints: `month` from `2020-01` up to the tenant's current month + 2 (profile time zone). The student must exist
 in the tenant (soft-deleted students are accepted).
@@ -925,6 +930,9 @@ Result: `applied`, `entityId` = the invoice id, `data: { status, collected, rema
 Rejections: `validation_failed` (incl. missing `seenEventIds`, more than 200, a non-uuid), `forbidden`, `not_found`
 (student), `already_exists`, `not_billable` (as above).
 
+Side effect: credit the reopen gave back while it undid a payment pays the month again by itself; credit that was all it undid stays
+off that month (see Money in advance).
+
 ### `invoice.create`
 
 Permission: `edit_invoices`
@@ -938,6 +946,8 @@ private with a custom fee, or a monthly holiday month at 0%). A per-session stud
 gets a `0.00` invoice. An invoice created with net `0.00` (a free student, 0 sessions, an unbillable month taking a
 payment) is stored `paid` from the start (status is always derived: nothing owed), never `pending`, so it is never
 overdue; the same holds for the monthly job.
+
+Side effect: money the student has over goes to the invoice by itself (see Money in advance).
 
 ### `invoice.cancel`
 
@@ -958,6 +968,8 @@ Payload (strict): `studentId`, `month`. Clears the cancellation and re-derives t
 cancelled count again; their overpayment and credit clear). Not cancelled is `applied` with no write. Audited
 `invoice.uncancelled` (`cancelReason`: the previous `manual`/`holiday`/`no_sessions`, `before`/`after`).
 
+Side effect: money the student has over goes to the invoice by itself (see Money in advance).
+
 Result: `applied`, `entityId` = the invoice id, `data: { status, collected, remaining, overpaid }`.
 Rejections: `validation_failed`, `forbidden`, `not_found`.
 
@@ -971,6 +983,8 @@ below zero is rejected `net_would_be_negative`.
 Audited `invoice.adjusted` (`delta`, `reason`, `before`/`after`). Also records an `invoice_adjustments` row
 `{ kind: "manual", reason: "manual", note: <reason>, status: "confirmed" }` (feed entity; informational, the amount
 is already in `adjustmentsTotal`).
+
+Side effect: money the student has over goes to the invoice by itself (see Money in advance).
 
 Result: `applied`, `entityId` = the invoice id, `data: { status, collected, remaining, overpaid }`.
 Rejections: `validation_failed`, `forbidden`, `not_found`, `net_would_be_negative`.
@@ -995,7 +1009,7 @@ family (`GET /family/money` `extras`); the `reason` of `invoice.adjust` never is
 Audited `invoice.extra_added` (`title`, `amount`, `extraId`, `before`/`after`).
 
 Side effect: the student's parent devices are told (`invoice_extra`, with the title, the amount and what is owed now); see
-`docs/NOTIFICATIONS.md`.
+`docs/NOTIFICATIONS.md`. Money he has over goes to it by itself (see Money in advance).
 
 Result: `applied`, `entityId` = the invoice id, `data: { status, collected, remaining, overpaid, extraId }`.
 Rejections: `validation_failed`, `forbidden`, `not_found` (student), `invoice_cancelled`.
@@ -1007,6 +1021,8 @@ Permission: `edit_invoices`
 Payload (strict): `{ "id": uuid }`, the extra's id. Takes `delta` out of `adjustmentsTotal` again and sets the row's `status`
 to `dismissed`; the family no longer sees it. What was paid for it is overpaid, so it becomes credit. One that is off already
 is `applied` with no write. Audited `invoice.extra_removed`.
+
+Side effect: that credit goes to the student's other open months by itself (see Money in advance).
 
 Result: `applied`, `entityId` = the invoice id, `data: { status, collected, remaining, overpaid }`.
 Rejections: `validation_failed`, `forbidden`, `not_found` (unknown id, or an adjustment without a title),
@@ -1030,6 +1046,27 @@ audited `invoice.generated` with `actorType: "system"`); clients see them throug
 A late joiner is caught up: on `2026-12-03` a student who joined `2026-11-20` gets a November invoice (half month by
 the threshold rule) and no December one before the bill day.
 
+Every run then spends the credit of whoever has an open month (next section), so a family that paid ahead is never asked again.
+
+### Money in advance (server-side)
+
+Not a command. Whatever a family pays over is the student's credit, and the server spends it on what comes next (`kind: "credit"`
+events, audited `credit.spent`): after every command that may leave money over or an invoice asking for more (their `Side effect:`
+lines say so) and after the monthly job.
+
+- The student's `pending`/`partial` invoices, the oldest month first. A monthly one takes what it asks and no more.
+- A per-session invoice of the student's newest month takes **all that is left** in one event: it is then `overpaid`, and the classes
+  to come eat from it. So a new month adds one line to the family's list, not one for each class.
+- An invoice whose credit somebody took off by hand (a `payment.reopen` that showed credit and no payment) is left alone from then on:
+  the staff meant to hand the money back (`credit.refund`), or will use `credit.apply`.
+- While an `overpayment` conflict of the student is open, none of his credit is spent: two people may have written the same money down,
+  and then it is not there. Resolving the conflict, by itself or with a refund, spends what is left.
+- The event's `clientTs` = `effectiveTs` = server now (raised to the invoice's `lastReopenTs` if that is later); `actorId` is whoever's
+  command brought it, or the owner in the monthly job.
+
+The credit balance never changes by it: what was over in one month is over, or spent, in another. A mark corrected in a month whose
+money was already spent can leave the balance below zero: that is the `credit_overdrawn` conflict of `credit.refund` below.
+
 ### Repricing (side effect of billing edits)
 
 Not a command: these edits reprice existing invoices **in the same command**. The repricing runs in its own nested
@@ -1040,7 +1077,7 @@ back, an `invoice.refresh_skipped` audit `{ ...scope, trigger, code }` is writte
 | Edit | When | Invoices | `reason` |
 |---|---|---|---|
 | `student.patch` | `fields` has `groupId`, `discountType`, `discountValue`, `discountIsPercent`, `isPrivate`, `customMonthlyFee` or `joinDate` | the student's, month >= tenant current month | `student_changed` |
-| `group.patch` | `fields` has `billingMode`, `pricePerMonth` or `pricePerSession` | billed to the group or of its current students, month >= current | `group_changed` |
+| `group.patch` | `fields` has `billingMode`, `pricePerMonth`, `pricePerSession` or `chargeAbsence` | billed to the group or of its current students, month >= current | `group_changed` |
 | `profile.patch` | `fields` has `siblingDiscountPercent` or `halfMonthThreshold` | all, month >= current | `rules_changed` |
 | `billing_calendar.set` | always | exactly that month, past months included (the window does not apply) | `calendar_changed` |
 
@@ -1062,8 +1099,8 @@ Per invoice, with `fresh` = the current rules for that student-month:
   amounts, or when the latest **dismissed** one did (a dismissal is not re-proposed). A net back at the billed amount
   supersedes the open proposal.
 - **Per-session (ruling R11)**: when both the invoice and the rules are per-session, the proposal is keyed on the
-  **pricing** (mode, unit price and the *effective* discount: the sibling percent only for a `sibling` discount,
-  value/isPercent only for a `custom` one), not on the net delta. Editing a discount field that does not apply raises
+  **pricing** (mode, unit price, whether absences count, and the *effective* discount: the sibling percent only for a `sibling`
+  discount, value/isPercent only for a `custom` one), not on the net delta. Editing a discount field that does not apply raises
   nothing. A snapshot that differs from the rules always has
   one open proposal, even at 0 sessions (then `delta: "0.00"`, e.g. a prepaid month before any session); it is
   superseded only when the rules return to the snapshot pricing, and attendance keeps it at the current count. A
@@ -1083,8 +1120,9 @@ Every kept-amount rewrite (a per-session count change on an invoice with money o
 ### Per-session invoices (side effect of attendance)
 
 Not a command: `attendance.mark` and `attendance.clear` refresh the student's invoice of `monthOf(date)` **in the
-same command**. Sessions = the student's `present`/`late` attendance rows in that month across **all** groups
-(`absent` does not count; homework never does), an integer count. Gross = `pricing.unitPrice` x sessions.
+same command**. Sessions = the student's `present`/`late` attendance rows in that month across **all** groups, an integer
+count (homework never counts). `absent` rows count too when his group charges for absence (`pricing.absences: true` in the
+snapshot; an invoice keeps to its own). Gross = `pricing.unitPrice` x sessions.
 
 It runs only when the student bills per session now (the current pricing mode: a group with `billingMode:
 "per_session"` and no private custom fee) or that month's invoice already has `mode: "per_session"`. A monthly
@@ -1097,8 +1135,8 @@ student's attendance never creates or touches an invoice.
   - an **unpaid** invoice whose count drops to **0** is cancelled with `cancelReason: "no_sessions"` (audited
     `invoice.cancelled`); the next session restores it (`pending`, audited `invoice.uncancelled`);
   - an invoice **with money on it** follows the count in place (`kept`; e.g. `150.00` paid on 3 x `75.00` →
-    `net 225.00`, `partial`); a prepayment on a 0-session invoice is `overpaid` until the sessions catch up, and its
-    `overpayment` conflict follows the excess and is `cleared` at 0;
+    `net 225.00`, `partial`); a prepayment is `overpaid` until the sessions catch up, in this month or in the next one (see Money
+    in advance), and never a conflict;
   - a count change is not a rule change: an open proposal (from a `pricePerSession` change, say) is refreshed to
     the new count (superseded by one with the same `reason` and the new `delta`), and stays open at 0 sessions.
     For a per-session invoice whose snapshot pricing differs from the rules with no open proposal (and not
@@ -1121,10 +1159,12 @@ Permission: `edit_invoices`
 Payload (strict): `{ "id": uuid }` (an `invoice_adjustments` id). Only a `proposed` adjustment of a non-cancelled
 invoice (`invoice.cancel` supersedes the invoice's open proposal): copies its proposed
 pricing, `gross` and `discount` into the invoice, marks it `confirmed` and re-derives the invoice (a lower net over
-what was collected becomes `overpaid`, credit and an `overpayment` conflict). A **per-session** proposal is priced at
+what was collected becomes `overpaid` and credit). A **per-session** proposal is priced at
 confirm time from the current session count (`gross = unitPrice x sessionCount`, `sessionCount` written with it), so
 the invoice never holds a gross that disagrees with its count. Audited `adjustment.confirmed` (`before`/`after`,
 `proposedGross`, `appliedGross`, `sessionCount`).
+
+Side effect: money the student has over goes to the invoice by itself (see Money in advance).
 
 Result: `applied`, `entityId` = the adjustment id, `data: { invoiceId, status, collected, remaining, overpaid }`.
 Rejections: `validation_failed`, `forbidden`, `not_found`, `adjustment_not_open` (confirmed, dismissed or superseded,
@@ -1146,7 +1186,8 @@ Rejections: `validation_failed`, `forbidden`, `not_found`, `adjustment_not_open`
 Permission: `edit_invoices`
 
 Payload (strict): `studentId` (uuid), `month` (`YYYY-MM`, same range as `payment.record`), `amount` (money string,
-> 0, at most `1000000.00`). **Credit is never applied automatically**; this command is the only way to spend it.
+> 0, at most `1000000.00`). The server spends credit by itself (see Money in advance); this is for a month whose credit was taken off
+by hand, or one that has no invoice yet.
 
 Ensures the `(studentId, month)` invoice (`origin: "manual"` if created; an unbillable month is `not_billable`),
 then appends one `payment_events` row with `kind: "credit"`, `id` = the commandId, `effectiveTs` as for
@@ -1170,12 +1211,15 @@ Permission: `edit_invoices`
 
 Payload (strict): `studentId` (uuid), `amount` (money string, > 0, at most `1000000.00`), optional `note` (string,
 trimmed, max 500; empty = none). Cash handed back to the family: appends a student-level `kind: "refund"` event (`invoiceId` and `month`
-null, `id` = commandId) and re-derives the credit balance. Audited `credit.refunded` (entity `student`).
+null, `id` = commandId) and re-derives the credit balance. Audited `credit.refunded` (entity `student`). The student's open
+`overpayment` conflicts that `amount` covers, or all of them when nothing is left, are `acknowledged` with it.
 
     balance = Σ invoices.overpaid − Σ counted credit events − Σ refunds
 
 A negative balance (credit spent, then its source payment reopened) opens the student's `credit_overdrawn`
 conflict for the deficit.
+
+Side effect: with no such conflict left, the rest of his credit goes to his open months by itself (see Money in advance).
 
 Result: `applied`, `entityId` = the student id, `data: { balance }`.
 Rejections: `validation_failed`, `forbidden`, `not_found` (student), `insufficient_credit` (`amount` above the
@@ -1216,6 +1260,9 @@ do, the conflict is resolved `cleared` and nothing is written.
   conflict, so it is never turned into cash. A restore that a later reopen voids without seeing it becomes its own
   `voided_payment` event and can be restored once in turn.
 
+Side effect: what a restored payment leaves over, or an `overpayment` that is acknowledged, goes to the student's other open months by
+itself (see Money in advance).
+
 Result: `applied`, `entityId` = the conflict id, `data: { status: "resolved", resolution, invoiceId (null for
 credit_overdrawn), restoredPaymentEventIds (the appended restore event ids; empty unless restore_payment) }`.
 Rejections: `validation_failed` (bad action, or `restore_payment` on a kind other than `voided_payment`),
@@ -1230,6 +1277,8 @@ month) deletes the month's row (feed `op: "delete"`); anything else upserts the 
 A monthly fee is billed at `percent`, rounded half-up to a whole pound; `0` is a holiday (not billable). Then that
 month's invoices are repriced (see Repricing). Audited `billing_calendar.changed` (`before`/`after` percent) when the
 percent changes.
+
+Side effect: a month that asks for less leaves money over, and it goes to the open months by itself (see Money in advance).
 
 Result: `applied`, `entityId` = `calendarRowId(month)`, `data: { percent, repriced, proposed, cancelled, restored,
 refreshSkipped }` (invoice counts; `refreshSkipped: true` when the month's repricing was rejected and rolled back,
@@ -1310,8 +1359,10 @@ recompute it from events. Two things are derived locally:
   of `invoice.adjust`); above that is `validation_failed`.
 - **Never refuse money**: a payment is accepted for a cancelled, holiday, unbillable or soft-deleted-student
   invoice, and whatever the tenant's status (`trial`/`past_due`/`suspended`) or plan limits. The excess becomes
-  student credit plus an `overpayment` conflict. A client must never block or drop a queued payment locally.
-- Credit is applied (`credit.apply`) or returned (`credit.refund`) only by explicit command. Check `counted` in the
+  student credit, and an `overpayment` conflict when two people may have collected the same month. A client must never block or drop
+  a queued payment locally.
+- Credit pays for what comes next by itself (see Money in advance); it is returned (`credit.refund`), or put on a month it was taken
+  off (`credit.apply`), only by explicit command. Check `counted` in the
   `credit.apply` result: `false` means it landed before a reopen and spent nothing. A reopen may take the
   balance negative, which raises a `credit_overdrawn` conflict instead of refusing the reopen.
 - Paid invoices keep their pricing snapshot; fee/discount changes on them arrive as `invoice_adjustments` with
@@ -1615,7 +1666,7 @@ Entity names are table names. "View permission": the permission the user needs t
 | Entity | View permission | Id column | Key fields in `data` |
 |---|---|---|---|
 | `students` | `view_students` | `id` | `id`, `name`, `cardCode`, `phone`, `parentName`, `parentPhone`, `groupId`, `discountType`, `discountValue` (money string), `discountIsPercent`, `exemptionReason`, `familyId`, `isPrivate`, `customMonthlyFee` (money string or null), `privateSchedule`, `status`, `notes`, `joinDate`, `deletedAt` (ISO or null), `overLimitAt` (ISO or null: created or re-activated past the plan limit, never cleared), `updatedAt` |
-| `groups` | `view_groups` | `id` | `id`, `name`, `subject`, `stage`, `gradeYear`, `schedule`, `maxStudents` (null: no limit), `billingMode`, `pricePerMonth`, `pricePerSession` (money strings), `isOnline`, `color`, `sortOrder`, `status` (includes `deleted`) |
+| `groups` | `view_groups` | `id` | `id`, `name`, `subject`, `stage`, `gradeYear`, `schedule`, `maxStudents` (null: no limit), `billingMode`, `pricePerMonth`, `pricePerSession` (money strings), `sessionsPerPayment`, `chargeAbsence`, `isOnline`, `color`, `sortOrder`, `status` (includes `deleted`) |
 | `lessons` | `view_exams` | `id` | `id`, `subject`, `stage`, `gradeYear`, `term`, `name`, `sortOrder` |
 | `question_bank` | `create_exams` | `id` | `id`, `subject`, `stage`, `gradeYear`, `term`, `lessonId`, `type`, `text`, `textAr`, `imageId`, `optionCount`, `options`, `optionsAr`, `optionsInImage`, `correctOptions`, `acceptedAnswers` (the answer key: only `create_exams` holders receive this entity), `explanation`, `explanationImageId`, `difficulty`, `tags`, `defaultMarks` (marks string), `timesUsed`, `deletedAt` (ISO or null), `updatedAt` |
 | `exams` | `view_exams` | `id` | `id`, `groupId`, `kind`, `title`, `subject`, `term`, `examDate`, `durationMinutes`, `shuffleQuestions`, `shuffleOptions`, `allowBack`, `questionsPerStudent`, `essaysPerStudent`, `participantStudentIds`, `smartStudents`, `bonusStudentIds`, `showWrongAnswersStudentIds`, `essayGraders`, `status` (`draft`/`ready`/`running`/`paused`/`finished`/`deleted`), `questionsHash`, `essaysHash` (sha256 hex or null; see "Exam question files"), `questionCount`, `essayCount`, `bonusCount`, `marksPool` (marks string), `paperTotal` (marks string or null: the typed total of a paper exam without questions), `createdAt`, `updatedAt`. Never question content or answer keys |
@@ -1797,8 +1848,8 @@ own screens), nor is what the server does by itself (an invoice cancelled becaus
   picture's kind, a link's platform, how a conflict was settled), `from`/`to` (a sum, a mark, a percentage, a role, a state, an
   address): `null` where the action has none.
 - `terms`: for `student.terms_changed` and `group.terms_changed`, `{ "before": {...} | null, "after": {...} }` with `discountType`,
-  `discountValue`, `discountIsPercent`, `exemptionReason` and `customMonthlyFee`, or `billingMode`, `pricePerMonth` and
-  `pricePerSession`. `before` is `null` for a new student who starts with a discount. What the audit kept beyond these fields is
+  `discountValue`, `discountIsPercent`, `exemptionReason` and `customMonthlyFee`, or `billingMode`, `pricePerMonth`,
+  `pricePerSession` and `chargeAbsence`. `before` is `null` for a new student who starts with a discount. What the audit kept beyond these fields is
   never sent.
 
 ## Public teacher page and sitemap (public, unauthenticated)

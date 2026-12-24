@@ -32,6 +32,8 @@ const fields = {
   billingMode: z.enum(['monthly', 'per_session']),
   pricePerMonth: zMoney,
   pricePerSession: zMoney,
+  sessionsPerPayment: z.number().int().min(1).max(60),
+  chargeAbsence: z.boolean(),
   isOnline: z.boolean(),
   color: z.string().regex(/^#[0-9A-F]{6}$/, 'must be #RRGGBB (uppercase)').nullable(),
   sortOrder: z.number().int().min(0).max(100000),
@@ -47,6 +49,8 @@ const createSchema = z
     billingMode: fields.billingMode.optional(),
     pricePerMonth: fields.pricePerMonth.optional(),
     pricePerSession: fields.pricePerSession.optional(),
+    sessionsPerPayment: fields.sessionsPerPayment.optional(),
+    chargeAbsence: fields.chargeAbsence.optional(),
     isOnline: fields.isOnline.optional(),
     color: fields.color.optional(),
     sortOrder: fields.sortOrder.optional(),
@@ -75,17 +79,20 @@ const COLUMNS = {
   billingMode: 'billing_mode',
   pricePerMonth: 'price_per_month',
   pricePerSession: 'price_per_session',
+  sessionsPerPayment: 'sessions_per_payment',
+  chargeAbsence: 'charge_absence',
   isOnline: 'is_online',
   color: 'color',
   sortOrder: 'sort_order',
 } as const;
 
 /** What a group's students pay. */
-const TERMS = ['billing_mode', 'price_per_month', 'price_per_session'] as const;
-const termsOf = (g: { billing_mode: string; price_per_month: string | null; price_per_session: string | null }) => ({
+const TERMS = ['billing_mode', 'price_per_month', 'price_per_session', 'charge_absence'] as const;
+const termsOf = (g: { billing_mode: string; price_per_month: string | null; price_per_session: string | null; charge_absence: boolean }) => ({
   billingMode: g.billing_mode,
   pricePerMonth: g.price_per_month,
   pricePerSession: g.price_per_session,
+  chargeAbsence: g.charge_absence,
 });
 
 /** group.create / group.patch + the `groups` feed entity. (group delete lives in entity.delete.) */
@@ -127,6 +134,8 @@ export class GroupCommands implements OnModuleInit {
             ...(p.billingMode !== undefined ? { billing_mode: p.billingMode } : {}),
             ...(p.pricePerMonth !== undefined ? { price_per_month: p.pricePerMonth } : {}),
             ...(p.pricePerSession !== undefined ? { price_per_session: p.pricePerSession } : {}),
+            ...(p.sessionsPerPayment !== undefined ? { sessions_per_payment: p.sessionsPerPayment } : {}),
+            ...(p.chargeAbsence !== undefined ? { charge_absence: p.chargeAbsence } : {}),
             ...(p.isOnline !== undefined ? { is_online: p.isOnline } : {}),
             ...(p.sortOrder !== undefined ? { sort_order: p.sortOrder } : {}),
           })

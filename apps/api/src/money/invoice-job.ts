@@ -28,6 +28,8 @@ export interface InvoiceJobResult {
  * ON CONFLICT DO NOTHING on (tenant, student, month). Existing invoices (cancelled included) are
  * never touched, so a rerun writes nothing (no seq, no audit). A tenant that throws is rolled
  * back as a whole and reported in `failed`; the run moves on.
+ *
+ * What families paid ahead goes to the new invoices in the same run (V-ADVANCE), so nobody is asked for a month he has paid.
  */
 @Injectable()
 export class InvoiceJob {
@@ -97,6 +99,7 @@ export class InvoiceJob {
         hooks.onInvoice?.(tenantId, n);
       }
     }
+    await this.ledger.spendCredit(trx, tenantId, { type: 'system' });
     return n;
   }
 }

@@ -25,7 +25,7 @@ const HOMEWORK = { done: 'تم', not_done: 'ماتعملش', late: 'متأخر',
 const PLAN = { cancelled: 'اتلغت', moved: 'اتنقلت لـ', extra: 'حصة زيادة' };
 const EXPENSE = { rent: 'إيجار', staff: 'مساعدين', printing: 'طباعة وورق', transport: 'مواصلات', other: 'حاجة تانية' };
 const INVOICE = { pending: 'غير مسدد', partial: 'مسدد جزئيًا', paid: 'مسدد', cancelled: 'ملغاة' };
-const EVENT = { payment: 'دفعة', credit: 'من رصيد الطالب', refund: 'فلوس رجعت للطالب', reopen: 'إلغاء اللي اتحصّل قبلها' };
+const EVENT = { payment: 'دفعة', credit: 'من المدفوع مقدم', refund: 'فلوس رجعت للطالب', reopen: 'إلغاء اللي اتحصّل قبلها' };
 const METHOD = { cash: 'كاش', instapay: 'إنستا باي', wallet: 'محفظة', other: 'أخرى' };
 const EXAM = { draft: 'مسودة', ready: 'جاهز', running: 'شغال', paused: 'متوقف مؤقتًا', finished: 'خلص', deleted: 'محذوف' };
 const QUESTION = { mcq: 'اختيارات', numeric: 'رقم', essay: 'مقالي' };
@@ -75,7 +75,10 @@ interface ClassRow {
   new_time: string | null; note: string | null;
 }
 interface ExpenseRow { date: string; category: string; amount: string; note: string | null; by: string }
-interface GroupRow { name: string; subject: string; grade: string; schedule: Slot[] | null; mode: string; month: string; session: string; status: string }
+interface GroupRow {
+  name: string; subject: string; grade: string; schedule: Slot[] | null; mode: string; month: string; session: string; pay_every: number;
+  charge_absence: boolean; status: string;
+}
 interface InvoiceRow {
   month: string; student: string; group_name: string | null; gross: string; discount: string; adjustments: string; extras: string | null; net: string;
   collected: string; due: string; status: string;
@@ -126,13 +129,15 @@ const PARTS: Part<never>[] = [
       ['الحساب', 12, (r) => (r.mode === 'per_session' ? 'بالحصة' : 'بالشهر')],
       ['سعر الشهر', 11, (r) => money(r.month)],
       ['سعر الحصة', 11, (r) => money(r.session)],
+      ['بيدفع كل كام حصة', 16, (r) => (r.mode === 'per_session' ? r.pay_every : null)],
+      ['الغياب بيتحسب', 14, (r) => (r.mode === 'per_session' ? (r.charge_absence ? 'أيوه' : 'لا') : null)],
       ['الحالة', 10, (r) => word(GROUP, r.status)],
     ],
     rows: async (trx) =>
       (
         await sql<GroupRow>`
           select name, subject, grade_year as grade, schedule, billing_mode as mode, price_per_month as month,
-                 price_per_session as session, status
+                 price_per_session as session, sessions_per_payment as pay_every, charge_absence, status
           from groups order by status = 'deleted', sort_order, name, id`.execute(trx)
       ).rows,
   }),

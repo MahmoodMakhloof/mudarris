@@ -99,7 +99,7 @@ describe('payment.record / payment.reopen', () => {
     expect(await invoiceOf(tdb, a.tenantId, studentId, next)).toMatchObject({ origin: 'payment', net: '250.00', collected: '50.00', status: 'partial' });
   });
 
-  it('a payment for a holiday (unbillable) month is accepted: net 0.00, overpaid → credit + overpayment conflict', async () => {
+  it('a payment for a holiday (unbillable) month is accepted: net 0.00, all of it credit, and nothing to review', async () => {
     const { a, studentId } = await teacher();
     const holiday = currentCairoMonth(1);
     await tdb.owner.query('insert into billing_calendar(id, tenant_id, month, percent) values ($1, $2, $3, 0)', [calendarRowId(holiday), a.tenantId, holiday]);
@@ -109,14 +109,15 @@ describe('payment.record / payment.reopen', () => {
     });
     expect(await invoiceOf(tdb, a.tenantId, studentId, holiday)).toMatchObject({ net: '0.00', overpaid: '200.00' });
     expect((await tdb.owner.query('select balance from student_credits')).rows).toEqual([{ balance: '200.00' }]);
-    expect(await conflicts('overpayment')).toEqual([{ amount: '200.00', payment_event_id: null, status: 'open' }]);
+    expect(await conflicts('overpayment')).toEqual([]);
   });
 
-  it('Review Focus 1: two devices each pay 250.00 on a 250.00 invoice → paid, overpaid/credit 250.00, one conflict; replay changes nothing', async () => {
+  it('Review Focus 1: two people each take 250.00 on a 250.00 invoice → paid, overpaid/credit 250.00, one conflict; replay changes nothing', async () => {
     const { a, studentId } = await teacher();
+    const cashier = await staffSession(app, a.accessToken, { email: 'cashier@mail.com', role: 'cashier' });
     const batchA = [pay(studentId, '250.00')];
     const batchB = [pay(studentId, '250.00')];
-    const [ra, rb] = await Promise.all([postCommands(app, a.accessToken, batchA), postCommands(app, a.accessToken, batchB)]);
+    const [ra, rb] = await Promise.all([postCommands(app, a.accessToken, batchA), postCommands(app, cashier, batchB)]);
     expect([ra.body.results[0].status, rb.body.results[0].status]).toEqual(['applied', 'applied']);
 
     expect(await invoiceOf(tdb, a.tenantId, studentId, month)).toMatchObject({ collected: '500.00', status: 'paid', overpaid: '250.00' });
@@ -125,8 +126,11 @@ describe('payment.record / payment.reopen', () => {
 
     const seq = await lastSeq(a.tenantId);
     const audits = await count('select 1 from audit_log');
-    for (const batch of [batchA, batchB]) {
-      const again = await postCommands(app, a.accessToken, batch);
+    for (const [who, batch] of [
+      [a.accessToken, batchA],
+      [cashier, batchB],
+    ] as const) {
+      const again = await postCommands(app, who, batch);
       expect(again.body.results[0]).toMatchObject({ status: 'applied', replayed: true });
     }
     expect(await count('select 1 from payment_events')).toBe(2);

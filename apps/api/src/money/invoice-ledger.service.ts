@@ -7,7 +7,7 @@ import { newId } from '../common/ids';
 import { formatMoney, parseMoney, sumMoney } from '../common/money';
 import type { DB, InvoicesTable } from '../db/schema';
 import { CommandRejection } from '../sync/commands/command.types';
-import { deriveInvoiceState, type InvoiceStatus, type LedgerEvent, voidedPaymentConflict } from './ledger';
+import { collectedByTwo, creditUndoneByHand, deriveInvoiceState, type InvoiceStatus, type LedgerEvent, voidedPaymentConflict } from './ledger';
 import { invoiceId } from './money-ids';
 import { computeInvoiceAmount, dueDay, type PricingInputs, type PricingSource, pricingInputsFor, unbillablePricing } from './pricing';
 
@@ -84,7 +84,7 @@ export class InvoiceLedger {
       if (!opts.allowUnbillable) return null;
       pricing = unbillablePricing(billing.src);
     } else if (pricing.mode === 'per_session') {
-      sessionCount = await this.sessionCount(trx, studentId, month);
+      sessionCount = await this.sessionCount(trx, studentId, month, pricing.absences);
       if (sessionCount === 0 && opts.skipEmptySessions) return null;
     }
     const created = await this.insert(trx, [this.draft(tenantId, studentId, billing, pricing, sessionCount, origin, opts.actor)]);
@@ -108,7 +108,8 @@ export class InvoiceLedger {
         const pricing = b ? pricingInputsFor(b.src) : null;
         return b && pricing ? [{ id, b, pricing }] : [];
       });
-      const sessions = await this.sessionCounts(trx, priced.filter((x) => x.pricing.mode === 'per_session').map((x) => x.id), month);
+      const byClass = (absences: boolean) => priced.filter((x) => x.pricing.mode === 'per_session' && !!x.pricing.absences === absences).map((x) => x.id);
+      const sessions = new Map([...(await this.sessionCounts(trx, byClass(false), month, false)), ...(await this.sessionCounts(trx, byClass(true), month, true))]);
       const drafts = priced.flatMap(({ id, b, pricing }) => {
         const count = pricing.mode === 'per_session' ? (sessions.get(id) ?? 0) : null;
         return count === 0 ? [] : [this.draft(tenantId, id, b, pricing, count, 'job')];
@@ -203,11 +204,14 @@ export class InvoiceLedger {
    * Re-derives the invoice cache (collected, overpaid, last_reopen_ts, status) from its full
    * event ledger, maintains the overpayment conflict and recomputes the student's credit.
    * Idempotent: an unchanged state rewrites identical values (no feed seq, no audit).
+   *
+   * V-ADVANCE: money over the sum is credit, and credit pays for what comes next (spendCredit). It is a conflict only when it may be
+   * the same month collected twice: a monthly invoice paid to two people. By the class, whatever is over covers the next class.
    */
   async recompute(trx: Transaction<DB>, tenantId: string, id: string, actor: AuditActor): Promise<{ before: InvoiceMoney; after: InvoiceMoney }> {
     const inv = await trx
       .selectFrom('invoices')
-      .select(['id', 'student_id', 'gross', 'discount', 'net', 'collected', 'overpaid', 'status', 'last_reopen_ts', 'cancelled_at'])
+      .select(['id', 'student_id', 'mode', 'gross', 'discount', 'net', 'collected', 'overpaid', 'status', 'last_reopen_ts', 'cancelled_at'])
       .where('id', '=', id)
       .forUpdate()
       .executeTakeFirst();
@@ -237,7 +241,7 @@ export class InvoiceLedger {
       kind: 'overpayment',
       studentId: inv.student_id,
       invoiceId: id,
-      amount: state.overpaid,
+      amount: inv.mode === 'monthly' && collectedByTwo(events, state.countedIds) ? state.overpaid : 0n,
     });
     // R13: derived per event from the event set (never raised at arrival time), so arrival order cannot change it.
     await this.syncVoidedConflict(trx, tenantId, actor, inv.student_id, id, events);
@@ -250,7 +254,7 @@ export class InvoiceLedger {
   async ledgerEvents(trx: Transaction<DB>, id: string): Promise<LedgerEvent[]> {
     const rows = await trx
       .selectFrom('payment_events')
-      .select(['id', 'kind', 'amount', 'effective_ts', 'seen_event_ids', 'restores_event_id'])
+      .select(['id', 'kind', 'amount', 'effective_ts', 'seen_event_ids', 'restores_event_id', 'actor_id'])
       .where('invoice_id', '=', id)
       .where('kind', 'in', ['payment', 'credit', 'reopen'])
       .execute();
@@ -261,7 +265,114 @@ export class InvoiceLedger {
       effectiveTs: e.effective_ts,
       seenEventIds: e.seen_event_ids,
       restoresEventId: e.restores_event_id,
+      actorId: e.actor_id,
     }));
+  }
+
+  /**
+   * V-ADVANCE: what a family paid over goes to whatever is open, the oldest month first, without anybody asking for it. For one student,
+   * or for all of the tenant's with credit left. By the class, all that is left moves to the newest month in one line, and the classes to
+   * come eat from it; by the month, only what the invoice asks. An invoice whose credit was taken off by hand is left alone. While two
+   * people may have written the same money down, none of the student's is spent: it may not be there.
+   */
+  async spendCredit(trx: Transaction<DB>, tenantId: string, actor: AuditActor, studentId?: string): Promise<void> {
+    const { rows } = await sql<{ student_id: string; balance: string }>`
+      select c.student_id, c.balance::text as balance
+      from student_credits c
+      where c.tenant_id = ${tenantId} and c.balance > 0 ${studentId ? sql`and c.student_id = ${studentId}` : sql``}
+        and exists (
+          select 1 from invoices i
+          where i.tenant_id = c.tenant_id and i.student_id = c.student_id and i.status in ('pending', 'partial') and i.net > i.collected)
+        and not exists (
+          select 1 from money_conflicts m
+          where m.tenant_id = c.tenant_id and m.student_id = c.student_id and m.kind = 'overpayment' and m.status = 'open')
+      order by c.student_id`.execute(trx);
+    if (rows.length === 0) return;
+    // The line of the ledger needs a name: whoever's work brought it, or the teacher when it is the monthly run.
+    const by =
+      actor.type === 'staff'
+        ? actor.id
+        : (await trx.selectFrom('memberships').select('user_id').where('tenant_id', '=', tenantId).where('role', '=', 'owner').executeTakeFirstOrThrow()).user_id;
+
+    for (const { student_id: student, balance } of rows) {
+      let left = parseMoney(balance);
+      const open = await trx
+        .selectFrom('invoices')
+        .select(['id', 'month', 'mode', 'net', 'collected', 'last_reopen_ts'])
+        .where('student_id', '=', student)
+        .where('status', 'in', ['pending', 'partial'])
+        .orderBy('month')
+        .forUpdate()
+        .execute();
+      const newest = await trx.selectFrom('invoices').select('month').where('student_id', '=', student).where('status', '!=', 'cancelled').orderBy('month', 'desc').limit(1).executeTakeFirst();
+      for (const inv of open) {
+        const remaining = parseMoney(inv.net) - parseMoney(inv.collected);
+        if (left <= 0n || remaining <= 0n || creditUndoneByHand(await this.ledgerEvents(trx, inv.id))) continue;
+        const amount = remaining >= left || (inv.mode === 'per_session' && inv.month === newest?.month) ? left : remaining;
+        const eventId = newId();
+        const { rows: at } = await sql<{ ts: Date }>`select greatest(date_trunc('milliseconds', now()), ${inv.last_reopen_ts}::timestamptz) as ts`.execute(trx);
+        await trx
+          .insertInto('payment_events')
+          .values({
+            id: eventId,
+            tenant_id: tenantId,
+            student_id: student,
+            invoice_id: inv.id,
+            month: inv.month,
+            kind: 'credit',
+            amount: formatMoney(amount),
+            client_ts: at[0].ts,
+            effective_ts: at[0].ts,
+            actor_id: by,
+          })
+          .execute();
+        const { before, after } = await this.recompute(trx, tenantId, inv.id, actor);
+        await this.audit.record(trx, {
+          tenantId,
+          ...auditActor(actor),
+          action: 'credit.spent',
+          entity: 'invoice',
+          entityId: inv.id,
+          data: { studentId: student, month: inv.month, creditEventId: eventId, amount: formatMoney(amount), before, after },
+        });
+        left -= amount;
+      }
+    }
+  }
+
+  /**
+   * Handing back what was over answers the question of who took the same month twice: the open overpayments a refund covers, or all of
+   * them when it leaves nothing, are acknowledged with it.
+   */
+  async settleOverpayments(trx: Transaction<DB>, tenantId: string, studentId: string, actor: AuditActor, cash: { refunded: bigint; left: bigint }): Promise<void> {
+    const open = await trx
+      .selectFrom('money_conflicts')
+      .select(['id', 'invoice_id', 'amount'])
+      .where('student_id', '=', studentId)
+      .where('kind', '=', 'overpayment')
+      .where('status', '=', 'open')
+      .orderBy('created_at')
+      .orderBy('id')
+      .forUpdate()
+      .execute();
+    let refunded = cash.refunded;
+    for (const c of open) {
+      if (cash.left > 0n && parseMoney(c.amount) > refunded) continue;
+      refunded -= parseMoney(c.amount);
+      await trx
+        .updateTable('money_conflicts')
+        .set({ status: 'resolved', resolution: 'acknowledged', acknowledged_amount: c.amount, resolved_by: actor.type === 'staff' ? actor.id : null, resolved_at: sql<Date>`now()` })
+        .where('id', '=', c.id)
+        .execute();
+      await this.audit.record(trx, {
+        tenantId,
+        ...auditActor(actor),
+        action: 'money_conflict.resolved',
+        entity: 'money_conflict',
+        entityId: c.id,
+        data: { kind: 'overpayment', studentId, invoiceId: c.invoice_id, resolution: 'acknowledged', amount: c.amount, by: 'refund' },
+      });
+    }
   }
 
   /** Event ids staff acknowledged on the invoice's resolved voided_payment conflicts (R13). */
@@ -468,7 +579,7 @@ export class InvoiceLedger {
 
     const groupIds = [...new Set(students.flatMap((s) => s.group_id ?? []))];
     const groups = groupIds.length
-      ? await trx.selectFrom('groups').select(['id', 'status', 'billing_mode', 'price_per_month', 'price_per_session']).where('id', 'in', groupIds).execute()
+      ? await trx.selectFrom('groups').select(['id', 'status', 'billing_mode', 'price_per_month', 'price_per_session', 'charge_absence']).where('id', 'in', groupIds).execute()
       : [];
     const groupOf = new Map(groups.map((g) => [g.id, g]));
     const profile = await trx
@@ -503,6 +614,7 @@ export class InvoiceLedger {
                     billingMode: group.billing_mode,
                     pricePerMonth: group.price_per_month,
                     pricePerSession: group.price_per_session,
+                    chargeAbsence: group.charge_absence,
                   }
                 : null,
               profile: { halfMonthThreshold: profile.half_month_threshold, siblingDiscountPercent: profile.sibling_discount_percent },
@@ -514,19 +626,19 @@ export class InvoiceLedger {
     );
   }
 
-  /** Present or late attendance of the student in `month` (any group); an integer from SQL count. */
-  async sessionCount(trx: Transaction<DB>, studentId: string, month: string): Promise<number> {
-    return (await this.sessionCounts(trx, [studentId], month)).get(studentId.toLowerCase()) ?? 0;
+  /** The classes the student came to in `month` (any group), and with [absences] the ones he missed too; an integer from SQL count. */
+  async sessionCount(trx: Transaction<DB>, studentId: string, month: string, absences = false): Promise<number> {
+    return (await this.sessionCounts(trx, [studentId], month, absences)).get(studentId.toLowerCase()) ?? 0;
   }
 
   /** The same for many students; one without a class is missing from the answer. */
-  private async sessionCounts(trx: Transaction<DB>, studentIds: string[], month: string): Promise<Map<string, number>> {
+  private async sessionCounts(trx: Transaction<DB>, studentIds: string[], month: string, absences: boolean): Promise<Map<string, number>> {
     if (studentIds.length === 0) return new Map();
     const rows = await trx
       .selectFrom('attendance')
       .select(['student_id', sql<number>`count(*)::int`.as('n')])
       .where('student_id', 'in', studentIds)
-      .where('status', 'in', ['present', 'late'])
+      .where('status', 'in', absences ? ['present', 'late', 'absent'] : ['present', 'late'])
       .where('date', '>=', `${month}-01`)
       .where('date', '<', `${addMonths(month, 1)}-01`)
       .groupBy('student_id')

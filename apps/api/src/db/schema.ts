@@ -194,6 +194,10 @@ export interface GroupsTable {
   billing_mode: Generated<'monthly' | 'per_session'>;
   price_per_month: ColumnType<string, string | undefined, string>;
   price_per_session: ColumnType<string, string | undefined, string>;
+  /** By the class: how many the teacher collects at once. It bills nothing by itself. */
+  sessions_per_payment: Generated<number>;
+  /** By the class: a class the student missed is billed like one he came to. */
+  charge_absence: Generated<boolean>;
   is_online: Generated<boolean>;
   color: string | null;
   sort_order: Generated<number>;

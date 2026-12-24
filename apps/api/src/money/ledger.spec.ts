@@ -1,4 +1,15 @@
-import { deriveInvoiceState, displayStatus, LedgerEvent, reopenEffectiveTs, unseenVoidedEvents, voidedBy, voidedPaymentConflict, withDerivedReopenTs } from './ledger';
+import {
+  collectedByTwo,
+  creditUndoneByHand,
+  deriveInvoiceState,
+  displayStatus,
+  LedgerEvent,
+  reopenEffectiveTs,
+  unseenVoidedEvents,
+  voidedBy,
+  voidedPaymentConflict,
+  withDerivedReopenTs,
+} from './ledger';
 
 const at = (iso: string): Date => new Date(iso);
 const pay = (id: string, amount: bigint, ts: string): LedgerEvent => ({ id, kind: 'payment', amount, effectiveTs: at(ts) });
@@ -216,6 +227,30 @@ describe('voidedPaymentConflict (R13: per-event voided_payment)', () => {
 
   it('a reopen without seenEventIds is a corrupt ledger', () => {
     expect(() => unseenVoidedEvents([P0, reopen('r', '2026-11-01T10:00:00Z')])).toThrow(/seenEventIds/);
+  });
+});
+
+describe('money in advance (V-ADVANCE)', () => {
+  const by = (id: string, actorId: string, extra: Partial<LedgerEvent> = {}): LedgerEvent => ({ ...pay(id, 100n, '2026-11-01T10:00:00Z'), actorId, ...extra });
+
+  it('only two people make a month that may have been collected twice', () => {
+    expect(collectedByTwo([by('a', 'sami'), by('b', 'sami')], ['a', 'b'])).toBe(false);
+    expect(collectedByTwo([by('a', 'sami'), by('b', 'mona')], ['a', 'b'])).toBe(true);
+    // One that no longer counts, and credit, are nobody's collecting.
+    expect(collectedByTwo([by('a', 'sami'), by('b', 'mona')], ['a'])).toBe(false);
+    expect(collectedByTwo([by('a', 'sami'), { ...credit('c', 100n, '2026-11-01T10:00:00Z'), actorId: 'mona' }], ['a', 'c'])).toBe(false);
+    // Put back by Mona, taken by Sami: Sami's.
+    expect(collectedByTwo([by('a', 'sami'), by('b', 'sami'), by('r', 'mona', { restoresEventId: 'b' })], ['a', 'r'])).toBe(false);
+  });
+
+  it('credit is off by hand once a reopen showed credit and no payment', () => {
+    const undo = (seen: string[]): LedgerEvent => ({ ...reopen('r', '2026-11-02T10:00:00Z'), seenEventIds: seen });
+    const events = [by('p', 'sami'), credit('c', 100n, '2026-11-01T10:00:00Z')];
+    expect(creditUndoneByHand([...events, undo(['c'])])).toBe(true);
+    expect(creditUndoneByHand([...events, undo(['p', 'c'])])).toBe(false);
+    expect(creditUndoneByHand([...events, undo(['p'])])).toBe(false);
+    expect(creditUndoneByHand([...events, undo([])])).toBe(false);
+    expect(creditUndoneByHand(events)).toBe(false);
   });
 });
 

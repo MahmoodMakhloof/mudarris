@@ -48,6 +48,7 @@ export const AUDIT_ACTIONS = [
   'payment.recorded',
   'payment.reopened',
   'credit.applied',
+  'credit.spent',
   'credit.refunded',
   'money_conflict.raised',
   'money_conflict.resolved',

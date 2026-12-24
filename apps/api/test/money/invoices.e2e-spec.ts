@@ -86,7 +86,7 @@ describe('invoice.create / cancel / uncancel / adjust', () => {
     expect((await invoiceOf(tdb, a.tenantId, b.studentId, month))?.status).toBe('partial');
   });
 
-  it('payment on a cancelled invoice → overpaid + credit + conflict; uncancel clears them', async () => {
+  it('payment on a cancelled invoice → overpaid + credit; uncancel takes it back', async () => {
     const { a, studentId } = await teacher();
     await one(a.accessToken, cmd('invoice.create', key(studentId)));
     await one(a.accessToken, cmd('invoice.cancel', key(studentId)));
@@ -94,15 +94,12 @@ describe('invoice.create / cancel / uncancel / adjust', () => {
     expect(p).toMatchObject({ status: 'applied', data: { overpaid: '100.00', remaining: '0.00' } });
     const credit = () => tdb.owner.query('select balance from student_credits where student_id = $1', [studentId]);
     expect((await credit()).rows[0].balance).toBe('100.00');
-    const conf = await tdb.owner.query("select amount, status from money_conflicts where kind = 'overpayment'");
-    expect(conf.rows).toEqual([{ amount: '100.00', status: 'open' }]);
 
     const u = await one(a.accessToken, cmd('invoice.uncancel', key(studentId)));
     expect(u).toMatchObject({ status: 'applied', data: { status: 'partial', collected: '100.00', remaining: '150.00', overpaid: '0.00' } });
     const inv = await invoiceOf(tdb, a.tenantId, studentId, month);
     expect(inv).toMatchObject({ status: 'partial', net: '250.00', overpaid: '0.00' });
-    const after = await tdb.owner.query("select status, resolution from money_conflicts where kind = 'overpayment'");
-    expect(after.rows).toEqual([{ status: 'resolved', resolution: 'cleared' }]);
+    expect((await tdb.owner.query('select 1 from money_conflicts')).rows).toEqual([]);
     expect((await credit()).rows[0].balance).toBe('0.00');
     const un = await tdb.owner.query("select data from audit_log where action = 'invoice.uncancelled'");
     expect(un.rows).toHaveLength(1);

@@ -37,9 +37,10 @@ async function balanceOf(ctx: CommandContext, studentId: string): Promise<bigint
 }
 
 /**
- * credit.apply / credit.refund / money_conflict.resolve (all edit_invoices). Credit is never
- * applied automatically: it is spent only by an explicit credit.apply. Every change is an
- * appended payment event; balances and conflicts are re-derived (R7) from the event set.
+ * credit.apply / credit.refund / money_conflict.resolve (all edit_invoices). Credit is spent by
+ * itself (V-ADVANCE, InvoiceLedger.spendCredit); credit.apply is for a month it was taken off by
+ * hand. Every change is an appended payment event; balances and conflicts are re-derived (R7)
+ * from the event set.
  */
 @Injectable()
 export class CreditCommands implements OnModuleInit {
@@ -147,6 +148,7 @@ export class CreditCommands implements OnModuleInit {
         })
         .execute();
       const balanceAfter = await this.ledger.recomputeCredit(trx, tenantId, p.studentId, staff(ctx));
+      await this.ledger.settleOverpayments(trx, tenantId, p.studentId, staff(ctx), { refunded: amount, left: parseMoney(balanceAfter) });
       await ctx.audit.record(trx, {
         tenantId,
         actorType: 'staff',

@@ -51,6 +51,7 @@ const ACTION: Record<string, string> = {
   'payment.recorded': 'تسجيل دفعة طالب',
   'payment.reopened': 'إعادة فتح فاتورة مدفوعة',
   'credit.applied': 'خصم من رصيد طالب',
+  'credit.spent': 'رصيد طالب اتخصم لوحده',
   'credit.refunded': 'رد رصيد لطالب',
   'money_conflict.raised': 'تعارض في الدفع محتاج مراجعة',
   'money_conflict.resolved': 'حل تعارض في الدفع',

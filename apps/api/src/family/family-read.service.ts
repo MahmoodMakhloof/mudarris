@@ -26,6 +26,7 @@ import {
 import { familyMoneyView, type FamilyMoneyView, type MoneyEventRow, type MoneyInvoiceRow, type PayTo } from './views/money.parent';
 import { subscriptionOf, type FamilySubscriptionView } from './views/money.student';
 import { displayStatus } from '../money/ledger';
+import { classPrice } from '../money/pricing';
 import { familyStudentView, type FamilyStudentView } from './views/student.view';
 import { familyTeacherView, type FamilyTeacherView } from './views/teacher.view';
 import { homeDays, type FamilyHomeBase, type FamilyHomeParent, type FamilyHomeStudent } from './views/home.view';
@@ -151,7 +152,13 @@ export class FamilyReadService {
         return {
           ...base,
           scope: 'parent' as const,
-          money: { currentInvoice, outstandingTotal: money.outstandingTotal, creditBalance: money.creditBalance, lastPayment: money.payments.find((x) => x.kind === 'payment') ?? null },
+          money: {
+            currentInvoice,
+            outstandingTotal: money.outstandingTotal,
+            creditBalance: money.creditBalance,
+            classesLeft: money.classesLeft,
+            lastPayment: money.payments.find((x) => x.kind === 'payment') ?? null,
+          },
         };
       },
       { isolation: 'repeatable read' },
@@ -294,18 +301,42 @@ export class FamilyReadService {
       .where('pe.tenant_id', '=', f.tenantId)
       .where('pe.student_id', '=', f.studentId)
       .execute();
-    const credit = await trx
-      .selectFrom('student_credits')
-      .select('balance')
-      .where('tenant_id', '=', f.tenantId)
-      .where('student_id', '=', f.studentId)
-      .executeTakeFirst();
+    // The credit, and what a class costs him: how many more classes it covers is all the family is told of the price.
+    const s = await trx
+      .selectFrom('students as s')
+      .innerJoin('teacher_profiles as p', 'p.tenant_id', 's.tenant_id')
+      .leftJoin('groups as g', (j) => j.onRef('g.id', '=', 's.group_id').onRef('g.tenant_id', '=', 's.tenant_id'))
+      .leftJoin('student_credits as c', (j) => j.onRef('c.student_id', '=', 's.id').onRef('c.tenant_id', '=', 's.tenant_id'))
+      .select(['c.balance', 's.group_id', 's.is_private', 's.custom_monthly_fee', 's.discount_type', 's.discount_value', 's.discount_is_percent', 'p.sibling_discount_percent'])
+      .select(['g.status', 'g.billing_mode', 'g.price_per_month', 'g.price_per_session'])
+      .where('s.tenant_id', '=', f.tenantId)
+      .where('s.id', '=', f.studentId)
+      .executeTakeFirstOrThrow();
+    const price = classPrice({
+      month: ctx.currentMonth,
+      student: {
+        joinDate: null,
+        groupId: s.group_id,
+        isPrivate: s.is_private,
+        customMonthlyFee: s.custom_monthly_fee,
+        discountType: s.discount_type,
+        discountValue: s.discount_value,
+        discountIsPercent: s.discount_is_percent,
+      },
+      group:
+        s.group_id && s.status && s.billing_mode && s.price_per_month && s.price_per_session
+          ? { id: s.group_id, status: s.status, billingMode: s.billing_mode, pricePerMonth: s.price_per_month, pricePerSession: s.price_per_session }
+          : null,
+      profile: { halfMonthThreshold: 1, siblingDiscountPercent: s.sibling_discount_percent },
+      calendarPercent: 100,
+    });
     return familyMoneyView({
       today: ctx.today,
       currentMonth: ctx.currentMonth,
       graceDays: ctx.graceDays,
       payTo: ctx.payTo,
-      creditBalance: credit?.balance ?? null,
+      classPrice: price,
+      creditBalance: s.balance,
       invoices: invoices as MoneyInvoiceRow[],
       events: events as MoneyEventRow[],
     });

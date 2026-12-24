@@ -67,7 +67,16 @@ describe('familyMoneyView (parent scope)', () => {
     paid_on: o.ts.slice(0, 10),
     ...o,
   });
-  const base = { today: '2026-12-10', currentMonth: '2026-12', graceDays: 5, creditBalance: null as string | null, payTo: null };
+  const base = { today: '2026-12-10', currentMonth: '2026-12', graceDays: 5, creditBalance: null as string | null, classPrice: null as bigint | null, payTo: null };
+
+  it('the classes his credit covers, for who pays by the class only', () => {
+    const left = (creditBalance: string | null, classPrice: bigint | null) => familyMoneyView({ ...base, creditBalance, classPrice, invoices: [], events: [] }).classesLeft;
+    expect(left('150.00', 5000n)).toBe(3);
+    expect(left('149.99', 5000n)).toBe(2);
+    expect(left(null, 5000n)).toBe(0);
+    expect(left('-50.00', 5000n)).toBe(0);
+    expect(left('150.00', null)).toBeNull();
+  });
 
   it('paid is capped at net; excess not double-counted; cancelled invoice paid/remaining 0.00', () => {
     const v = familyMoneyView({
