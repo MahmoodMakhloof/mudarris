@@ -116,14 +116,17 @@ class Walk:
         p.press(p.reach("تحصيل دفعة"))
         p.see("طريقة الدفع")
         p.settle()
-        # Half the month for who joins from the 15th on, so the sum depends on today.
+        # The server bills a new student within seconds. When his invoice came down before the network went, the sheet opens with what is
+        # left of it written in; until then it offers the price. Half the month for who joins from the 15th on, so the sum depends on today.
         price = next((n for n in p.nodes() if re.search("(سعر|نص) الشهر", n.text)), None)
-        if not price:
-            raise Lost("the price of the month is not offered")
-        p.press(price)
-        p.settle()
+        if price:
+            p.press(price)
+            p.settle()
         p.shot("payment")
-        p.press(p.reach("تحصيل " + re.search(r"\d+", price.text).group()))
+        collect = next((n for n in p.nodes() if re.search(r"تحصيل \d", n.text)), None)
+        if not collect:
+            raise Lost("no sum is written in to collect, and none is offered")
+        p.press(collect)
         p.see("واتساب", 60)
         p.press(p.see("الحسابات", exact=True, nth=0))
         p.settle()
