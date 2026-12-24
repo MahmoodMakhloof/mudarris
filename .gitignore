@@ -8,6 +8,10 @@ coverage/
 .DS_Store
 *.tsbuildinfo
 deploy/backup/.tmp.*
+deploy/downloads/*
+!deploy/downloads/.gitkeep
+deploy/ops/*
+!deploy/ops/.gitkeep
 
 # generated token outputs are committed (pnpm -r check diffs them)
 !packages/tokens/dist/
@@ -18,3 +22,6 @@ deploy/backup/.tmp.*
 **/android/key.properties
 **/google-services.json
 **/android/local.properties
+
+# Python
+__pycache__/

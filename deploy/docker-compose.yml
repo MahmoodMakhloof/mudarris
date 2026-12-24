@@ -86,6 +86,7 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-1}
       STORAGE_DRIVER: ${STORAGE_DRIVER:-s3}
       S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-}
       S3_REGION: ${S3_REGION:-us-east-1}
       S3_BUCKET: ${S3_BUCKET:?}
       S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?}
@@ -113,6 +114,30 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
+      files:
+        condition: service_healthy
+        required: false
+
+  # The exam photos on this server's own disk, for whoever starts without a storage account: on when deploy/.env has
+  # COMPOSE_PROFILES=files (setup.sh puts it there), off with a bucket elsewhere. A bucket is a folder to it, made before
+  # it starts. It publishes no port: the API talks to it here, and phones reach it through Caddy with signed links only.
+  files:
+    image: versity/versitygw:v1.12.0
+    profiles: ["files"]
+    restart: unless-stopped
+    logging: *logging
+    entrypoint: ["sh", "-c", 'mkdir -p "/data/$$BUCKET" && exec versitygw --port :7070 --health /health --quiet posix --fsync /data']
+    environment:
+      BUCKET: ${S3_BUCKET:?}
+      ROOT_ACCESS_KEY: ${S3_ACCESS_KEY_ID:?}
+      ROOT_SECRET_KEY: ${S3_SECRET_ACCESS_KEY:?}
+    volumes:
+      - filesdata:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7070/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
   web:
     build:
@@ -141,9 +166,12 @@ services:
       API_DOMAIN: ${API_DOMAIN:-api.mudarris.online}
       WEB_DOMAIN: ${WEB_DOMAIN:-mudarris.online}
       WWW_DOMAIN: ${WWW_DOMAIN:-www.mudarris.online}
+      # Only used with the `files` service. The default is a name that no certificate is asked for.
+      FILES_DOMAIN: ${FILES_DOMAIN:-files.localhost}
       WEB_ORIGIN: ${WEB_ORIGIN:-https://mudarris.online}
     volumes:
       - ./downloads:/srv/downloads:ro
+      - ./ops:/srv/ops:ro
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddydata:/data
       - caddyconfig:/config
@@ -154,5 +182,6 @@ services:
 volumes:
   pgdata:
   redisdata:
+  filesdata:
   caddydata:
   caddyconfig:

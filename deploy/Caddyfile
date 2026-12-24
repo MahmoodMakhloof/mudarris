@@ -36,8 +36,34 @@
 		header /downloads/manifest.json Cache-Control "no-cache"
 		file_server
 	}
+	# What `mudarris check` finds on this server every five minutes (disk, backups, containers), for the watcher outside it.
+	handle /ops/status.json {
+		root * /srv
+		header Cache-Control "no-store"
+		file_server
+	}
 	handle {
 		reverse_proxy web:3000
+	}
+}
+
+# Exam photos kept on this server (the `files` service): signed links only, so whatever has no valid signature is refused
+# there. Phones put a photo and get it back, nothing else. 5 MB is the API's limit for one photo (UPLOAD_LIMITS).
+{$FILES_DOMAIN:files.localhost} {
+	header Strict-Transport-Security "max-age=31536000"
+	header X-Content-Type-Options nosniff
+	@photo {
+		method GET HEAD PUT
+		path_regexp ^/[a-z0-9.-]+/t/.+
+	}
+	handle @photo {
+		request_body {
+			max_size 5242880
+		}
+		reverse_proxy files:7070
+	}
+	handle {
+		respond 404
 	}
 }
 

@@ -1,0 +1,56 @@
+name: watch
+
+# Looks at the live server from outside every 15 minutes, so that the owner hears it from us and not from a teacher.
+# It is off until the repository has the variable WATCH_DOMAIN (Settings > Secrets and variables > Actions > Variables),
+# for example mudarris.online. What is wrong opens one issue, assigned to the owner, and the issue closes by itself when it is
+# over: GitHub sends an email for both. The repository is public, so the words in the issue are too (deploy/watch.sh).
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  actions: write # only to keep this schedule alive: GitHub stops the schedules of a repository that nobody touched for 60 days
+
+concurrency:
+  group: watch
+
+jobs:
+  look:
+    if: vars.WATCH_DOMAIN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DOMAIN: ${{ vars.WATCH_DOMAIN }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+      TITLE: "السيستم محتاج حد يبص عليه"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: deploy
+      - name: look, and tell the owner once
+        run: |
+          found=$(deploy/watch.sh "$DOMAIN")
+          open=$(gh issue list --state open --label watch --json number --jq '.[0].number // empty')
+          if [ -z "$found" ]; then
+            echo "all is well"
+            [ -z "$open" ] || gh issue close "$open" --comment "كله رجع يشتغل. $(TZ=Africa/Cairo date '+%Y-%m-%d %H:%M')"
+            exit 0
+          fi
+          echo "$found"
+          body=$(printf '@%s\n\n%s\n\nعلى السيرفر: `sudo mudarris status` بيقول إيه اللي واقف، و`sudo mudarris logs` بيقول ليه. الخطوات في docs/RUNBOOK.md.\n\nالبلاغ ده بيتقفل لوحده لما المشكلة تخلص.\n' "$OWNER" "$(sed 's/^/- /' <<<"$found")")
+          if [ -n "$open" ]; then
+            # The same trouble is told once. Something new in it is a comment.
+            last=$(gh issue view "$open" --json body,comments --jq '[.body, .comments[].body] | last')
+            [ "$last" = "$body" ] || gh issue comment "$open" --body "$body"
+          else
+            gh label create watch --color D93F0B --force >/dev/null
+            gh issue create --title "$TITLE" --label watch --assignee "$OWNER" --body "$body"
+          fi
+      - name: keep the schedule alive
+        if: always()
+        run: gh api -X PUT "repos/$GH_REPO/actions/workflows/watch.yml/enable"
