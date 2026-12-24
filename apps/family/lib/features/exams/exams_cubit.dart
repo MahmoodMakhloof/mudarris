@@ -26,8 +26,8 @@ class ExamsState {
 
   final List<ExamSummary> items;
 
-  /// `trend[].percent` of the first page, oldest first (nulls dropped).
-  final List<num> trend;
+  /// The first page's trend, oldest first (without the ones that have no percent).
+  final List<TrendPoint> trend;
   final DateTime? fetchedAt;
   final bool refreshing;
   final FamilyReadError? error;
@@ -139,7 +139,7 @@ class ExamsCubit extends Cubit<ExamsState> {
         items: items,
         trend: [
           for (final t in first?.data?.trend ?? const <TrendPoint>[])
-            if (t.percent != null) t.percent!,
+            if (t.percent != null) t,
         ],
         fetchedAt: first?.fetchedAt,
         refreshing: first?.refreshing ?? false,

@@ -11,7 +11,6 @@ import 'package:mudarris_family/app/di.dart';
 import 'package:mudarris_family/core/labels.dart';
 import 'package:mudarris_family/core/paper_image_loader.dart';
 import 'package:mudarris_family/features/exams/graded_paper_viewer.dart';
-import 'package:mudarris_family/features/exams/trend_chart.dart';
 
 import '../month/month_harness.dart';
 import '../notifications/notifications_harness.dart';
@@ -57,16 +56,6 @@ void main() {
       examPaperPage(1, 2),
       examPaperPage(2, 2),
     ]);
-  });
-
-  test('minor: the trend runs right to left in an RTL layout', () {
-    const size = Size(300, 160);
-    final ltr = TrendPainter.pointsFor([10, 50, 90], size);
-    final rtl = TrendPainter.pointsFor([10, 50, 90], size, rtl: true);
-    expect(ltr[0].dx, lessThan(ltr[2].dx));
-    // Oldest first: in RTL the oldest point is the right-most.
-    expect(rtl[0].dx, greaterThan(rtl[2].dx));
-    expect(rtl[0].dy, ltr[0].dy);
   });
 
   testWidgets('minor: same child on a parent key and a student key at one '

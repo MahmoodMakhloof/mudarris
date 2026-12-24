@@ -174,6 +174,13 @@ class LanCubit extends Cubit<LanState> {
         .listen(_onServer, onError: (_) {});
   }
 
+  /// The phone's list of networks, to join the teacher's.
+  Future<void> openNetworks() async {
+    try {
+      await _wifi?.openNetworks();
+    } catch (_) {}
+  }
+
   Future<void> _topUpAll() async {
     try {
       for (final e in await _keyring.entries()) {

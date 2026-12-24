@@ -7,20 +7,35 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:mudarris_family/app/app.dart';
+import 'package:mudarris_family/core/labels.dart';
 import 'package:mudarris_family/features/lan_exam/lan_connect_page.dart';
 import 'package:mudarris_family/features/lan_exam/lan_cubit.dart';
 import 'package:mudarris_family/features/lan_exam/lan_discovery.dart';
+import 'package:mudarris_family/platform/wifi_binder.dart';
 
 import '../month/month_harness.dart' show settleMonth;
 import 'lan_discovery_test.dart' show beacon;
 import 'lan_harness.dart';
 
+/// Counts what the page asks of the phone's Wi-Fi.
+class _Wifi implements WifiBinder {
+  int binds = 0;
+  int opened = 0;
+  @override
+  Future<bool> bind() async => ++binds > 0;
+  @override
+  Future<bool> unbind() async => true;
+  @override
+  Future<bool> openNetworks() async => ++opened > 0;
+}
+
 class _P {
-  _P(this.h, this.src, this.cubit, this.router);
+  _P(this.h, this.src, this.cubit, this.router, this.wifi);
   final LanHarness h;
   final StreamController<LanDatagram> src;
   final LanCubit cubit;
   final GoRouter router;
+  final _Wifi wifi;
 }
 
 /// The page inside a real go_router ShellRoute (as in the app).
@@ -38,6 +53,7 @@ Future<_P> _open(
   HttpOverrides.global = null;
   final h = LanHarness();
   final src = StreamController<LanDatagram>.broadcast();
+  final wifi = _Wifi();
   late LanCubit cubit;
   await t.runAsync(() async {
     await h.setUp(serverSecret: serverSecret);
@@ -52,6 +68,7 @@ Future<_P> _open(
       store: h.store,
       client: h.client,
       keyring: h.keyring,
+      wifi: wifi,
       searchTimeout: timeout,
     );
   });
@@ -78,7 +95,7 @@ Future<_P> _open(
   await t.pumpWidget(FamilyApp(router: router));
   await t.runAsync(cubit.start);
   await settleMonth(t);
-  return _P(h, src, cubit, router);
+  return _P(h, src, cubit, router, wifi);
 }
 
 Future<void> _done(WidgetTester t, _P p) => t.runAsync(p.cubit.close);
@@ -103,6 +120,53 @@ void main() {
       findsOneWidget,
     );
     expect(p.cubit.state.phase, LanPhase.searching);
+    // Half a minute without the teacher's phone: the search can be started over.
+    await t.tap(find.byKey(const Key('lan-again')));
+    await t.pump();
+    expect(p.cubit.state.timedOut, isFalse);
+    expect(find.byKey(const Key('lan-hint')), findsNothing);
+    await _done(t, p);
+  });
+
+  testWidgets('the three steps are on the page, and the phone\'s networks are '
+      'one tap away; back from them the search starts over', (t) async {
+    final p = await _open(t);
+    for (final s in [lanStepFind, lanStepCheck, lanStepApprove]) {
+      expect(find.text(s), findsOneWidget);
+    }
+    expect(p.wifi.binds, 1);
+    void life(AppLifecycleState s) =>
+        t.binding.handleAppLifecycleStateChanged(s);
+    // The shade pulled down and let go is not a trip to the settings.
+    life(AppLifecycleState.inactive);
+    life(AppLifecycleState.resumed);
+    await settleMonth(t);
+    expect(p.wifi.binds, 1);
+
+    await t.tap(find.byKey(const Key('lan-open-wifi')));
+    await settleMonth(t);
+    expect(p.wifi.opened, 1);
+    life(AppLifecycleState.inactive);
+    life(AppLifecycleState.resumed);
+    await settleMonth(t);
+    expect(p.wifi.binds, 2, reason: 'listening on the network just joined');
+    expect(p.cubit.state.phase, LanPhase.searching);
+    await _done(t, p);
+  });
+
+  testWidgets('waiting for the teacher: who is waiting, and to leave the page '
+      'open', (t) async {
+    final p = await _open(t);
+    p.cubit.emit(LanState(phase: LanPhase.awaitingApproval, entry: p.h.entry));
+    await t.pump();
+    await t.pump();
+    expect(find.text('مستنيين موافقة المدرس…'), findsOneWidget);
+    expect(find.text(lanKeepOpen), findsOneWidget);
+    expect(
+      find.text('${p.h.entry.studentName}، ${p.h.entry.tenantName}'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('lan-open-wifi')), findsNothing);
     await _done(t, p);
   });
 

@@ -31,13 +31,38 @@ Map<String, Object?> examList(
   'items': items,
   'trend': [
     for (var i = 0; i < trend.length; i++)
-      {'examId': 'ex-$i', 'percent': trend[i]},
+      {
+        'examId': 'ex-$i',
+        'title': 'اختبار ${i + 1}',
+        'date': '2026-11-${(i * 7 + 1).toString().padLeft(2, '0')}',
+        'percent': trend[i],
+      },
   ],
 };
 
 /// The body key for the page after [before].
 String pageKey({String? before, int limit = 20}) =>
     cacheKey(examsPath, {'limit': '$limit', 'before': ?before});
+
+/// Question [n] of the student's own paper.
+Map<String, Object?> examAnswer(
+  int n, {
+  String kind = 'mcq',
+  bool answered = true,
+  bool? correct = false,
+  String? marks = '0.00',
+  String max = '1.00',
+  String? note,
+}) => {
+  'questionId': 'q$n',
+  'number': n,
+  'kind': kind,
+  'answered': answered,
+  'correct': correct,
+  'marks': marks,
+  'maxMarks': max,
+  'note': note,
+};
 
 Map<String, Object?> examDetail(
   String id, {
@@ -53,27 +78,9 @@ Map<String, Object?> examDetail(
   'answers':
       answers ??
       [
-        {
-          'questionId': 'q1',
-          'kind': 'mcq',
-          'correct': true,
-          'marks': '2.00',
-          'maxMarks': '2.00',
-        },
-        {
-          'questionId': 'q2',
-          'kind': 'numeric',
-          'correct': false,
-          'marks': '0.00',
-          'maxMarks': '3.00',
-        },
-        {
-          'questionId': 'q3',
-          'kind': 'essay',
-          'correct': null,
-          'marks': null,
-          'maxMarks': '5.00',
-        },
+        examAnswer(1, kind: 'mcq', correct: true, marks: '2.00', max: '2.00'),
+        examAnswer(2, kind: 'numeric', correct: false, max: '3.00'),
+        examAnswer(3, kind: 'essay', correct: null, marks: null, max: '5.00'),
       ],
   'gradedPaperUrls': urls,
 };

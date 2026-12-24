@@ -11,6 +11,10 @@ abstract interface class WifiBinder {
 
   /// Releases the binding. Safe to call when nothing is bound.
   Future<bool> unbind();
+
+  /// Opens the phone's own list of networks, so the student joins the teacher's
+  /// without going to look for the settings.
+  Future<bool> openNetworks();
 }
 
 /// The Android implementation over the exam-guard channel. It only invokes
@@ -35,4 +39,6 @@ class ChannelWifiBinder implements WifiBinder {
   Future<bool> bind() => _call('bindToWifi');
   @override
   Future<bool> unbind() => _call('unbindWifi');
+  @override
+  Future<bool> openNetworks() => _call('openWifi');
 }

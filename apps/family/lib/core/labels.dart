@@ -36,6 +36,17 @@ const scanCameraDenied =
 const scanCameraUnavailable = 'الكاميرا مش متاحة. اكتب الكود بإيدك.';
 const scanTitleFallback = 'مسح الكود';
 
+// The way into an exam on the teacher's network: the three things that happen, and what the student does.
+const lanStepFind = 'نلاقي موبايل المدرس';
+const lanStepCheck = 'نتأكد إنه هو';
+const lanStepApprove = 'المدرس يوافق على دخولك';
+const lanKeepOpen = 'خلي الصفحة دي مفتوحة، وهتدخل لوحدك أول ما المدرس يوافق.';
+const lanJoinTitle = 'اتوصّل بالواي فاي بتاع المدرس';
+const lanJoinBody =
+    'اسم الشبكة وكلمة السر مع المدرس. اتوصّل وارجع هنا، وهنلاقي الامتحان لوحدنا.';
+const lanOpenWifi = 'افتح الواي فاي';
+const lanSearchAgain = 'دوّر تاني';
+
 // LAN login refusals (docs/LAN_EXAM_PROTOCOL.md, the 403 bodies).
 const lanOtherPhone =
     'الامتحان مفتوح على موبايل تاني. بلّغنا المدرس إنك عايز تكمّل من هنا، وهتدخل لوحدك أول ما يوافق.';
@@ -147,6 +158,10 @@ const payMethodOther = 'أخرى';
 // Exams (Task 12).
 const examsTrendTitle = 'مستوى الدرجات';
 const examsTrendEmpty = 'لسه مفيش نتايج امتحانات';
+const examsTrendNewest = 'آخر امتحان';
+const examsTrendSame = 'زي اللي قبله';
+String examsTrendUp(String n) => 'أعلى من اللي قبله بـ$n%';
+String examsTrendDown(String n) => 'أقل من اللي قبله بـ$n%';
 const examsEmpty = 'لسه مفيش نتايج امتحانات';
 const examsLoadMore = 'عرض المزيد';
 const examsLoadMoreFailed = 'الباقي محمّلش';
@@ -161,6 +176,14 @@ const examNoAnswers = 'مفيش إجابات تتعرض';
 const examAwaitingGrading = 'لسه ما اتصحّحش';
 const examCorrectLabel = 'إجابة صحيحة';
 const examWrongLabel = 'إجابة غلط';
+const examBlank = 'ما اتحلّش';
+const examRightCount = 'صح';
+const examPartLabel = 'الدرجة مش كاملة';
+const examWrongCount = 'غلط';
+const examPartCount = 'درجته مش كاملة';
+const examBlankCount = 'فاضي';
+const examTeacherNote = 'ملاحظة المدرس';
+String examQuestionLabel(int n) => 'سؤال $n';
 const examKindMcq = 'اختيار من متعدد';
 const examKindNumeric = 'إجابة رقمية';
 const examKindEssay = 'مقالي';

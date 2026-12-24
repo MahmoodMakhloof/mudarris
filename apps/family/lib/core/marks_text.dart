@@ -22,5 +22,9 @@ class MarksText extends StatelessWidget {
       Text('${marksLabel(score)}/${marksLabel(total)}', style: style);
 }
 
-/// `85` or `62.5` (Western digits, no trailing `.0`), without the `%`.
-String percentLabel(num p) => p == p.roundToDouble() ? '${p.round()}' : '$p';
+/// `85`, `62.5` or `91.7` (Western digits, one place at most, no trailing `.0`), without the `%`. Only a full mark
+/// reads `100`.
+String percentLabel(num p) {
+  final r = p < 100 && p > 99.9 ? 99.9 : (p * 10).round() / 10;
+  return r == r.roundToDouble() ? '${r.round()}' : '$r';
+}

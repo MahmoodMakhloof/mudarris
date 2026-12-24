@@ -234,8 +234,16 @@ class _Loaded extends StatelessWidget {
                     examNoAnswers,
                     style: MdType.body.copyWith(color: c.textMuted),
                   )
-                else
-                  for (final a in d.answers) _AnswerRow(a),
+                else ...[
+                  _Tally(d.answers),
+                  const SizedBox(height: MdSpace.s3),
+                  MdListGroup(
+                    children: [
+                      for (final (i, a) in d.answers.indexed)
+                        _AnswerRow(a, number: a.number ?? i + 1),
+                    ],
+                  ),
+                ],
               ],
               if (d.gradedPaperUrls.isNotEmpty) ...[
                 Padding(
@@ -326,54 +334,163 @@ class _ScoreBand extends StatelessWidget {
   );
 }
 
-class _AnswerRow extends StatelessWidget {
-  const _AnswerRow(this.a);
-  final ExamAnswer a;
+/// How one question went. An essay that earned some of its marks is neither right nor wrong.
+enum _Went { right, part, wrong, blank, waiting }
+
+_Went _went(ExamAnswer a) => switch (a.correct) {
+  null => _Went.waiting,
+  true => _Went.right,
+  false when !a.answered => _Went.blank,
+  false when (a.marks?.hundredths ?? 0) > 0 => _Went.part,
+  false => _Went.wrong,
+};
+
+/// What a parent asks first: how many were right, and which questions to go over again.
+class _Tally extends StatelessWidget {
+  const _Tally(this.answers);
+  final List<ExamAnswer> answers;
 
   @override
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
-    final Widget verdict = switch (a.correct) {
-      true => Icon(
-        Icons.check_rounded,
-        color: c.ok,
-        semanticLabel: examCorrectLabel,
+    List<int> of(_Went w) => [
+      for (final (i, a) in answers.indexed)
+        if (_went(a) == w) a.number ?? i + 1,
+    ];
+    final right = of(_Went.right);
+    final part = of(_Went.part);
+    final wrong = of(_Went.wrong);
+    final blank = of(_Went.blank);
+    Widget line(IconData icon, Color tone, String word, List<int> at) =>
+        Padding(
+          padding: const EdgeInsetsDirectional.symmetric(vertical: 3),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 20, color: tone),
+              const SizedBox(width: MdSpace.s2),
+              Text(
+                '${at.length} $word',
+                style: MdType.bodyStrong.copyWith(color: c.text),
+              ),
+              if (tone != c.ok && at.isNotEmpty) ...[
+                const SizedBox(width: MdSpace.s3),
+                Expanded(
+                  child: Text(
+                    '${at.length == 1 ? 'السؤال' : 'الأسئلة'} ${at.join('، ')}',
+                    style: MdType.body.copyWith(color: c.textMuted),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+    return MdCard(
+      key: const Key('exam-tally'),
+      padding: const EdgeInsetsDirectional.symmetric(
+        horizontal: MdSpace.s4,
+        vertical: MdSpace.s3,
       ),
-      false => Icon(
-        Icons.close_rounded,
-        color: c.warn,
-        semanticLabel: examWrongLabel,
+      child: Column(
+        children: [
+          line(Icons.check_circle_rounded, c.ok, examRightCount, right),
+          if (part.isNotEmpty)
+            line(Icons.contrast_rounded, c.caution, examPartCount, part),
+          if (wrong.isNotEmpty)
+            line(Icons.cancel_rounded, c.warn, examWrongCount, wrong),
+          if (blank.isNotEmpty)
+            line(
+              Icons.remove_circle_rounded,
+              c.textMuted,
+              examBlankCount,
+              blank,
+            ),
+        ],
       ),
-      null => Text(
-        examAwaitingGrading,
-        style: MdType.caption.copyWith(color: c.textMuted),
-      ),
+    );
+  }
+}
+
+/// One question of the student's paper: its number on their paper, what it is, how it went and what it earned.
+class _AnswerRow extends StatelessWidget {
+  const _AnswerRow(this.a, {required this.number});
+  final ExamAnswer a;
+  final int number;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MdColors.of(context);
+    final went = _went(a);
+    final (tone, soft) = switch (went) {
+      _Went.right => (c.ok, c.okSoft),
+      _Went.part => (c.caution, c.cautionSoft),
+      _Went.wrong => (c.warn, c.warnSoft),
+      _Went.blank || _Went.waiting => (c.textMuted, c.surfaceSunken),
     };
+    final under = switch (went) {
+      _Went.waiting => examAwaitingGrading,
+      _Went.blank => examBlank,
+      _ => null,
+    };
+    final verdict = switch (went) {
+      _Went.right => (Icons.check_rounded, examCorrectLabel),
+      _Went.part => (Icons.contrast_rounded, examPartLabel),
+      _Went.wrong => (Icons.close_rounded, examWrongLabel),
+      _Went.blank || _Went.waiting => null,
+    };
+    final note = a.note?.trim() ?? '';
     return Padding(
-      padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
-      child: MdCard(
-        padding: const EdgeInsetsDirectional.symmetric(
-          horizontal: MdSpace.s4,
-          vertical: MdSpace.s3,
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                _kindLabel(a),
-                style: MdType.body.copyWith(color: c.text),
+      padding: const EdgeInsetsDirectional.symmetric(
+        horizontal: MdSpace.s4,
+        vertical: MdSpace.s3,
+      ),
+      child: Row(
+        children: [
+          Semantics(
+            label: examQuestionLabel(number),
+            child: ExcludeSemantics(
+              child: Container(
+                width: 34,
+                height: 34,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: soft, shape: BoxShape.circle),
+                child: Text(
+                  '$number',
+                  textScaler: TextScaler.noScaling,
+                  style: MdType.bodyStrong.copyWith(color: tone),
+                ),
               ),
             ),
-            verdict,
-            const SizedBox(width: MdSpace.s3),
-            Text(
-              '${_marks(a.marks)}/${_marks(a.maxMarks)}',
-              // Also with a dash for a mark, «—/5».
-              textDirection: TextDirection.ltr,
-              style: MdType.bodyStrong.copyWith(color: c.text),
+          ),
+          const SizedBox(width: MdSpace.s3),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(_kindLabel(a), style: MdType.body.copyWith(color: c.text)),
+                if (under != null)
+                  Text(
+                    under,
+                    style: MdType.caption.copyWith(color: c.textMuted),
+                  ),
+                if (note.isNotEmpty)
+                  Text(
+                    '$examTeacherNote: $note',
+                    style: MdType.bodyS.copyWith(color: c.text),
+                  ),
+              ],
             ),
-          ],
-        ),
+          ),
+          if (verdict case (final icon, final label))
+            Icon(icon, color: tone, semanticLabel: label),
+          const SizedBox(width: MdSpace.s3),
+          Text(
+            '${_marks(a.marks)}/${_marks(a.maxMarks)}',
+            // Also with a dash for a mark, «—/5».
+            textDirection: TextDirection.ltr,
+            style: MdType.bodyStrong.copyWith(color: c.text),
+          ),
+        ],
       ),
     );
   }

@@ -32,6 +32,12 @@ class _Wifi implements WifiBinder {
     calls.add('unbind');
     return true;
   }
+
+  @override
+  Future<bool> openNetworks() async {
+    calls.add('open');
+    return true;
+  }
 }
 
 class _B {

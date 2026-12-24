@@ -81,12 +81,45 @@ void main() {
     expect(find.text(examKindMcq), findsOneWidget);
     expect(find.text(examKindNumeric), findsOneWidget);
     expect(find.text(examKindEssay), findsOneWidget);
+    for (final n in ['1', '2', '3']) {
+      expect(find.text(n), findsOneWidget, reason: 'the number on the paper');
+    }
     expect(find.byIcon(Icons.check_rounded), findsOneWidget);
     expect(find.byIcon(Icons.close_rounded), findsOneWidget);
     expect(find.text(examAwaitingGrading), findsOneWidget);
     expect(find.text('2/2'), findsOneWidget);
     expect(find.text('0/3'), findsOneWidget);
     expect(find.text('—/5'), findsOneWidget, reason: 'null marks: a dash');
+  });
+
+  testWidgets('the tally says which questions to go over again, and the '
+      "teacher's note is there to read", (t) async {
+    await _open(
+      t,
+      detail: examDetail(
+        _id,
+        answers: [
+          examAnswer(1, correct: true, marks: '1.00'),
+          examAnswer(2),
+          examAnswer(3, correct: true, marks: '1.00'),
+          examAnswer(4, answered: false),
+          examAnswer(5, kind: 'essay', marks: '0.50', note: 'اكتب الخطوات'),
+        ],
+      ),
+    );
+    final tally = find.byKey(const Key('exam-tally'));
+    Finder inTally(String s) =>
+        find.descendant(of: tally, matching: find.text(s));
+    expect(inTally('2 $examRightCount'), findsOneWidget);
+    // Half the marks of an essay is not a wrong answer.
+    expect(inTally('1 $examPartCount'), findsOneWidget);
+    expect(inTally('السؤال 5'), findsOneWidget);
+    expect(inTally('1 $examWrongCount'), findsOneWidget);
+    expect(inTally('السؤال 2'), findsOneWidget);
+    expect(inTally('1 $examBlankCount'), findsOneWidget);
+    expect(inTally('السؤال 4'), findsOneWidget);
+    expect(find.text(examBlank), findsOneWidget);
+    expect(find.text('$examTeacherNote: اكتب الخطوات'), findsOneWidget);
   });
 
   testWidgets('essay_pending with a null score renders قيد التصحيح', (t) async {
