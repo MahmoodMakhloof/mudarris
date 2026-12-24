@@ -98,6 +98,17 @@ class FakeStudentsAccess implements StudentsAccess {
   );
 
   @override
+  Stream<Map<String, int>> watchCounts() => _live(() {
+    final out = <String, int>{};
+    for (final e in entries) {
+      final g = e.student.groupId;
+      if (g == null || e.student.status != StudentStatus.active) continue;
+      out[g] = (out[g] ?? 0) + 1;
+    }
+    return out;
+  });
+
+  @override
   Stream<StudentEntry?> watchOne(String id) => _live(() {
     for (final e in entries) {
       if (e.student.id == id) return e;

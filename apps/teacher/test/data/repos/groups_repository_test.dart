@@ -193,6 +193,10 @@ void main() {
     expect(g.group.name, 'جديد');
     expect(g.group.pricePerMonth, const Money(30000));
     expect(g.pending, isFalse);
+    // A limit may be taken off; zero is not one.
+    await repo.patch(_g1, {'maxStudents': null});
+    expect((await repo.watchAll().first).single.group.maxStudents, isNull);
+    expect(() => repo.patch(_g1, {'maxStudents': 0}), throwsArgumentError);
     expect(() => repo.patch(_g1, {}), throwsArgumentError);
     expect(() => repo.patch(_g1, {'status': 'archived'}), throwsArgumentError);
     expect(() => repo.patch(_g1, {'gradeYear': '3rd_primary'}), throwsArgumentError);

@@ -10,7 +10,7 @@ import '../students/student_form_page.dart';
 import '../subscription/upgrade_sheet.dart';
 
 /// Converts a registration: the student form, prefilled from the registration
-/// (name, phones, exemption reason). The teacher picks the group; saving queues
+/// (name, phones, exemption reason) and in the group asked for. Saving queues
 /// one `pending_registration.convert`, never a separate `student.create`.
 ///
 /// The registration is read once: converting removes it from the live list, and
@@ -40,11 +40,15 @@ class ConvertRegistrationPage extends StatefulWidget {
 
 class _ConvertRegistrationPageState extends State<ConvertRegistrationPage> {
   late final Future<PendingRegistrationRow?> _row = _find();
+  String? _groupId;
 
   Future<PendingRegistrationRow?> _find() async {
     try {
       for (final r in await widget.registrations.watch().first) {
-        if (r.id == widget.registrationId) return r;
+        if (r.id != widget.registrationId) continue;
+        final groups = await widget.groups?.watchAll().first;
+        _groupId = groupForRegistration(r, groups ?? const []);
+        return r;
       }
     } on Object {
       // Treated like a missing registration.
@@ -82,6 +86,8 @@ class _ConvertRegistrationPageState extends State<ConvertRegistrationPage> {
         title: 'تحويل لطالب',
         planPreflight: widget.planPreflight,
         prefill: draftFromRegistration(r),
+        groupId: _groupId,
+        gradeYear: r.gradeYear,
         onCreate: (draft) async {
           await widget.registrations.convert(r.id, draft);
         },

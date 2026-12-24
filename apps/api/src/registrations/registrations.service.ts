@@ -6,6 +6,7 @@ import { CLOCK, type Clock } from '../common/clock';
 import { canonicalEgyptPhone, GRADES } from '../common/egypt';
 import { newId } from '../common/ids';
 import { stripBidiControls } from '../common/text';
+import { zUuid } from '../common/uuid';
 import { parseBody } from '../common/validate';
 import { ENV, type Env } from '../config/env.module';
 import { ConsentService } from '../consent/consent.service';
@@ -14,6 +15,7 @@ import { KYSELY } from '../db/kysely';
 import { copy } from '../notifications/copy';
 import { NotificationService } from '../notifications/notification.service';
 import type { DB } from '../db/schema';
+import { publicGroups } from '../public/public-groups';
 import { RateLimiter, rateLimited } from '../rate-limit/rate-limiter';
 import { SyncWriter } from '../sync/sync-writer';
 import { withTenant } from '../tenancy/with-tenant';
@@ -42,6 +44,7 @@ const submitSchema = z.object({
   parentPhone: phone,
   areaName: z.string().transform(spaces).pipe(cpLen(2, 60)),
   exemptionReason: z.string().overwrite(stripBidiControls).trim().max(100).nullable().optional(),
+  groupId: zUuid.nullish(),
   // Only while guardians are asked (0043): who agrees, and to which text.
   guardianName: guardianName.nullish(),
   consentVersion: z.number().int().min(1).nullish(),
@@ -83,10 +86,17 @@ export class RegistrationsService {
       ? await withTenant(this.db, tenantId, (trx) =>
           trx
             .selectFrom('teacher_profiles')
-            .select(['registration_open', 'grades_taught', 'exemption_reasons'])
+            .select(['registration_open', 'grades_taught', 'exemption_reasons', 'page_show_schedule'])
             .where('tenant_id', '=', tenantId)
             .executeTakeFirst()
-            .then(async (p) => p && { ...p, consent: await this.consent.rules(trx) }),
+            .then(
+              async (p) =>
+                p && {
+                  ...p,
+                  consent: await this.consent.rules(trx),
+                  groups: p.page_show_schedule ? await publicGroups(trx, tenantId) : [],
+                },
+            ),
         )
       : undefined;
     if (!tenantId || !profile || !profile.registration_open)
@@ -97,6 +107,7 @@ export class RegistrationsService {
       gradesTaught: profile.grades_taught,
       exemptionReasons: profile.exemption_reasons,
       consent: asked ? { version, text } : null,
+      groups: profile.groups,
     };
   }
 
@@ -108,6 +119,7 @@ export class RegistrationsService {
       exemptionReasons: p.exemptionReasons,
       turnstileSiteKeyRequired: this.env.TURNSTILE_ENABLED,
       consent: p.consent,
+      groups: p.groups,
     };
   }
 
@@ -143,6 +155,8 @@ export class RegistrationsService {
     if (b.website || tokenStatus === 'too_fast') return RECEIVED;
 
     const nameNorm = b.name.toLowerCase();
+    // The group he asks for, while the page shows it for that grade. A request is never refused over it.
+    const group = p.groups.find((g) => g.id === b.groupId && g.gradeYear === b.gradeYear) ?? null;
     const outcome = await this.writer
       .run(p.tenantId, async (trx) => {
         const dup = await trx
@@ -151,7 +165,16 @@ export class RegistrationsService {
           .where('parent_phone', '=', b.parentPhone)
           .where('name_norm', '=', nameNorm)
           .executeTakeFirst();
-        if (dup) return 'duplicate' as const;
+        if (dup) {
+          // Sent again with a group: he changed his mind about the time.
+          if (group)
+            await trx
+              .updateTable('pending_registrations')
+              .set({ grade_year: b.gradeYear, group_id: group.id })
+              .where('id', '=', dup.id)
+              .execute();
+          return 'duplicate' as const;
+        }
         const waiting = await trx
           .selectFrom('pending_registrations')
           .select((eb) => eb.fn.countAll<string>().as('n'))
@@ -173,6 +196,7 @@ export class RegistrationsService {
             parent_phone: b.parentPhone,
             area_name: b.areaName,
             exemption_reason: b.exemptionReason || null,
+            group_id: group?.id ?? null,
             guardian_name: p.consent ? b.guardianName : null,
             consent_version: p.consent?.version ?? null,
           })
@@ -185,7 +209,7 @@ export class RegistrationsService {
           {
             recipient: 'staff',
             kind: 'pending_registration',
-            rendered: copy.pendingRegistration({ name: b.name, gradeYear: b.gradeYear }),
+            rendered: copy.pendingRegistration({ name: b.name, gradeYear: b.gradeYear, group: group?.name ?? null }),
             data: { registrationId: id },
             dedupeKey: `pending_registration|${id}`,
           },

@@ -187,7 +187,8 @@ export interface GroupsTable {
   grade_year: string;
   /** jsonb: write JSON.stringify(...). */
   schedule: Generated<unknown[]>;
-  max_students: Generated<number>;
+  /** The teacher's limit; null: none (0052). */
+  max_students: number | null;
   billing_mode: Generated<'monthly' | 'per_session'>;
   price_per_month: ColumnType<string, string | undefined, string>;
   price_per_session: ColumnType<string, string | undefined, string>;
@@ -422,6 +423,8 @@ export interface PendingRegistrationsTable {
   /** The guardian who agreed on the form, and to which text (0043); null while guardians are not asked. */
   guardian_name: string | null;
   consent_version: number | null;
+  /** The group asked for (0052); null: any. */
+  group_id: Uuid | null;
   /** Server time. */
   submitted_at: Timestamp;
   updated_at: Timestamp;

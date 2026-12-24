@@ -373,7 +373,11 @@ GoRouter buildRouter({required AuthCubit auth}) {
                   final groups = sync?.groups;
                   return groups == null
                       ? const _ComingSoon()
-                      : GroupsListPage(groups: groups, classes: sync?.classes);
+                      : GroupsListPage(
+                          groups: groups,
+                          classes: sync?.classes,
+                          students: sync?.students,
+                        );
                 },
                 routes: [
                   GoRoute(
@@ -899,6 +903,9 @@ Widget _registrations(BuildContext context) {
           body: RegistrationsPage(
             registrations: registrations,
             profile: AppServices.of(context).sync?.profile,
+            groups: AppServices.of(context).sync?.groups,
+            students: AppServices.of(context).sync?.students,
+            templates: AppServices.of(context).sync?.templates,
             onConvert: (id) => context.push(registrationConvertRoute(id)),
           ),
         );

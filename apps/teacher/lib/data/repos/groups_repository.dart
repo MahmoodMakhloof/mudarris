@@ -212,7 +212,7 @@ class GroupsRepository implements GroupsAccess {
         'stage' => _stage(e.value),
         'gradeYear' => _gradeKey(e.value),
         'schedule' => _schedule(e.value as List<ScheduleItem>),
-        'maxStudents' => _maxStudents(e.value),
+        'maxStudents' => e.value == null ? null : _maxStudents(e.value),
         'billingMode' => _billingMode(e.value),
         'pricePerMonth' => _money(e.value as Money, 'pricePerMonth'),
         'pricePerSession' => _money(e.value as Money, 'pricePerSession'),

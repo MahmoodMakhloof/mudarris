@@ -14,6 +14,7 @@ import 'package:mudarris_teacher/data/sync/command_specs.dart';
 import 'package:mudarris_teacher/data/sync/outbox.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
+import '../../support/eventually.dart';
 import '../../support/fake_profile.dart';
 import '../../support/ffi_db_opener.dart';
 
@@ -206,6 +207,20 @@ void main() {
       [_s2],
     );
     expect(await repo.watch().first, hasLength(2));
+  });
+
+  test('watchCounts: the active students of each group, kept current', () async {
+    await seed(feedStudent(_s1, groupId: _g1));
+    await seed(feedStudent(_s2, groupId: _g1, status: 'inactive'));
+    final seen = <Map<String, int>>[];
+    final sub = repo.watchCounts().listen(seen.add);
+    addTearDown(sub.cancel);
+    await eventually(() => seen.isNotEmpty);
+    expect(seen.last, {_g1: 1});
+    await repo.patch(_s2, {'status': 'active'});
+    await eventually(() => seen.last[_g1] == 2);
+    await repo.delete(_s1);
+    await eventually(() => seen.last[_g1] == 1);
   });
 
   test('patch enqueues {id, fields}; validates; projects', () async {

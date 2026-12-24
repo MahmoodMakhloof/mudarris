@@ -263,7 +263,7 @@ Payload (strict):
 | `stage` | enum | yes | |
 | `gradeYear` | grade key | yes | must end in `_<stage>` else `validation_failed` |
 | `schedule` | array (max 14) of schedule items | no | |
-| `maxStudents` | integer | no | 1 to 10000 |
+| `maxStudents` | integer or null | no | 1 to 10000: the places in the group. Null or omitted: no limit. Nothing is refused past it; the public page says the group is full |
 | `billingMode` | `monthly` or `per_session` | no | |
 | `pricePerMonth`, `pricePerSession` | money string | no | |
 | `isOnline` | boolean | no | |
@@ -1610,7 +1610,7 @@ Entity names are table names. "View permission": the permission the user needs t
 | Entity | View permission | Id column | Key fields in `data` |
 |---|---|---|---|
 | `students` | `view_students` | `id` | `id`, `name`, `cardCode`, `phone`, `parentName`, `parentPhone`, `groupId`, `discountType`, `discountValue` (money string), `discountIsPercent`, `exemptionReason`, `familyId`, `isPrivate`, `customMonthlyFee` (money string or null), `privateSchedule`, `status`, `notes`, `joinDate`, `deletedAt` (ISO or null), `overLimitAt` (ISO or null: created or re-activated past the plan limit, never cleared), `updatedAt` |
-| `groups` | `view_groups` | `id` | `id`, `name`, `subject`, `stage`, `gradeYear`, `schedule`, `maxStudents`, `billingMode`, `pricePerMonth`, `pricePerSession` (money strings), `isOnline`, `color`, `sortOrder`, `status` (includes `deleted`) |
+| `groups` | `view_groups` | `id` | `id`, `name`, `subject`, `stage`, `gradeYear`, `schedule`, `maxStudents` (null: no limit), `billingMode`, `pricePerMonth`, `pricePerSession` (money strings), `isOnline`, `color`, `sortOrder`, `status` (includes `deleted`) |
 | `lessons` | `view_exams` | `id` | `id`, `subject`, `stage`, `gradeYear`, `term`, `name`, `sortOrder` |
 | `question_bank` | `create_exams` | `id` | `id`, `subject`, `stage`, `gradeYear`, `term`, `lessonId`, `type`, `text`, `textAr`, `imageId`, `optionCount`, `options`, `optionsAr`, `optionsInImage`, `correctOptions`, `acceptedAnswers` (the answer key: only `create_exams` holders receive this entity), `explanation`, `explanationImageId`, `difficulty`, `tags`, `defaultMarks` (marks string), `timesUsed`, `deletedAt` (ISO or null), `updatedAt` |
 | `exams` | `view_exams` | `id` | `id`, `groupId`, `kind`, `title`, `subject`, `term`, `examDate`, `durationMinutes`, `shuffleQuestions`, `shuffleOptions`, `allowBack`, `questionsPerStudent`, `essaysPerStudent`, `participantStudentIds`, `smartStudents`, `bonusStudentIds`, `showWrongAnswersStudentIds`, `essayGraders`, `status` (`draft`/`ready`/`running`/`paused`/`finished`/`deleted`), `questionsHash`, `essaysHash` (sha256 hex or null; see "Exam question files"), `questionCount`, `essayCount`, `bonusCount`, `marksPool` (marks string), `paperTotal` (marks string or null: the typed total of a paper exam without questions), `createdAt`, `updatedAt`. Never question content or answer keys |
@@ -1620,7 +1620,7 @@ Entity names are table names. "View permission": the permission the user needs t
 | `attendance` | `view_attendance` | natural-key id | `id`, `studentId`, `groupId`, `date`, `status`, `notes`, `markedBy` |
 | `homework` | `view_homework` | natural-key id | `id`, `studentId`, `groupId`, `date`, `status`, `notes`, `markedBy` |
 | `class_days` | `view_groups` | natural-key id (`classDayId`) | `id`, `groupId`, `date`, `topic`, `homework`, `plan` (`cancelled`/`moved`/`extra` or null), `newDate`, `newTime`, `durationMinutes`, `note` (null when not given; see `class.plan`), `updatedBy` |
-| `pending_registrations` | `view_students` | `id` | `id`, `name`, `gradeYear`, `phone`, `parentPhone`, `areaName`, `exemptionReason`, `guardianName` (who agreed to the data being kept; null when nobody was asked), `submittedAt` |
+| `pending_registrations` | `view_students` | `id` | `id`, `name`, `gradeYear`, `phone`, `parentPhone`, `areaName`, `exemptionReason`, `groupId` (the group asked for on the form; null: any), `guardianName` (who agreed to the data being kept; null when nobody was asked), `submittedAt` |
 | `invoices` | `view_invoices` | natural-key id (`invoiceId`) | `id`, `studentId`, `month`, `groupId`, `mode`, `sessionCount`, `pricing` (snapshot object), `gross`, `discount`, `adjustmentsTotal`, `net`, `collected`, `overpaid`, `remaining` (money strings; `remaining` is `"0.00"` when cancelled), `status` (`pending`/`partial`/`paid`/`cancelled`; overdue is never stored), `lastReopenTs` (ISO or null), `issuedOn`, `dueOn`, `origin`, `cancelledAt`, `cancelReason`, `updatedAt` |
 | `invoice_adjustments` | `view_invoices` | `id` | `id`, `invoiceId`, `studentId`, `month`, `kind` (`rules`/`manual`), `delta` (signed money string), `proposedGross`, `proposedDiscount` (money strings; null for `manual`), `reason` (`student_changed`/`group_changed`/`rules_changed`/`calendar_changed`/`manual`), `note`, `title` (an extra of `invoice.add_extra`; else null), `status` (`proposed`/`confirmed`/`dismissed`/`superseded`), `createdBy` (null = system), `decidedBy`, `decidedAt`, `createdAt`. At most one `proposed` per invoice; an extra taken off is `dismissed` |
 | `billing_calendar` | `view_invoices` | natural-key id (`calendarRowId`) | `id`, `month`, `percent` (integer 0..100; a full month has no row) |
@@ -1669,7 +1669,8 @@ Used by the teacher's public page (`mudarris.online/<slug>`), not by the Flutter
 the teacher through the `pending_registrations` feed entity.
 
 `GET /public/t/:slug/registration-form` returns
-`{ "formToken": "...", "gradeYears": [grade keys offered], "exemptionReasons": [{key,label}], "turnstileSiteKeyRequired": bool, "consent": {version, text} | null }`.
+`{ "formToken": "...", "gradeYears": [grade keys offered], "exemptionReasons": [{key,label}], "turnstileSiteKeyRequired": bool, "consent": {version, text} | null, "groups": [...] }`.
+`groups` are the `schedule` of the public page (below), always fresh: what the visitor can ask for; `[]` while the teacher hides it.
 `404 not_found` if the slug is unknown, `registrationOpen` is false or the tenant is suspended (both routes; the
 answer is the same, so a suspension is not visible from outside).
 
@@ -1683,6 +1684,7 @@ answer is the same, so a suspension is not visible from outside).
 | `parentPhone` | required Egyptian mobile |
 | `areaName` | 2 to 60 chars |
 | `exemptionReason` | optional; must be one of the teacher's reason keys |
+| `groupId` | optional uuid: the group asked for. Kept while the page shows it and it is of `gradeYear`; otherwise the request is taken without it (never refused over it) |
 | `formToken` | the token from the form endpoint (HMAC bound to the tenant) |
 | `website` | honeypot, must be empty |
 | `turnstileToken` | required only when Turnstile is enabled |
@@ -1696,7 +1698,7 @@ Anti-abuse:
 - Rate limits: 5 submissions per 10 minutes per client IP (all tenants), 60 created registrations per hour per
   tenant (`429 rate_limited`). At most **5 waiting registrations per parent phone** per tenant
   (`422 too_many_pending`). A duplicate (same parent phone and same name, case-insensitive) answers 202 and is not
-  stored again.
+  stored again; when it asks for a group, that wish and its grade replace the earlier ones.
 - `403 captcha_failed` when Turnstile is enabled and the token fails verification.
 
 Env (server side): `FORM_TOKEN_SECRET` (at least 32 chars, required), `TURNSTILE_ENABLED` (default `false`),
@@ -1814,8 +1816,10 @@ without a database read. Otherwise:
   - `registrationOpen`: the profile's `registrationOpen` and the tenant is not suspended (a suspended tenant's
     page is still served);
   - `schedule`: `[]` when `pageShowSchedule` is false; else the `active` groups by `sortOrder`, then `name`, each
-    `{ name, subject, gradeYear, isOnline, slots }` where `slots` are the group's stored schedule items
-    `{ day, time, durationMinutes, location? }` (an item without a valid day, time and duration is left out). No prices, capacities, counts or ids;
+    `{ id, name, subject, gradeYear, isOnline, full, slots }` where `slots` are the group's stored schedule items
+    `{ day, time, durationMinutes, location? }` (an item without a valid day, time and duration is left out), `id` is what the
+    registration form takes as `groupId`, and `full` says the active students reached the group's `maxStudents`. No prices,
+    limits or counts;
   - `updatedAt`: ISO time of the latest `updated_at` of the profile, its links and its groups;
 - an **old** slug (in the slug history, any age) of a tenant that still has a current slug:
   `200 { "kind": "moved", "slug": "<current>" }` (the web answers a 308);

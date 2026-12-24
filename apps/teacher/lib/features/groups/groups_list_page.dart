@@ -11,15 +11,24 @@ import '../../core/egypt_defaults.dart';
 import '../../core/tenant_clock.dart';
 import '../../data/repos/classes_repository.dart';
 import '../../data/repos/groups_repository.dart';
+import '../../data/repos/students_repository.dart';
 import 'group_labels.dart';
 import 'week_timetable.dart';
 
 /// The Groups tab: the list needs `view_groups`; adding and editing need
 /// `edit_groups` (fails closed).
 class GroupsListPage extends StatefulWidget {
-  const GroupsListPage({super.key, required this.groups, this.classes});
+  const GroupsListPage({
+    super.key,
+    required this.groups,
+    this.classes,
+    this.students,
+  });
 
   final GroupsAccess groups;
+
+  /// How many are in each group; null leaves it out.
+  final StudentsAccess? students;
 
   /// Where each group stopped, and the week as it really is; null leaves both out.
   final ClassesAccess? classes;
@@ -36,6 +45,9 @@ class _GroupsListPageState extends State<GroupsListPage> {
   /// The last thing taught to each group.
   Map<String, String> _stopped = const {};
 
+  /// The active students of each group; null until known.
+  Map<String, int>? _counts;
+
   @override
   void initState() {
     super.initState();
@@ -43,6 +55,14 @@ class _GroupsListPageState extends State<GroupsListPage> {
   }
 
   Future<void> _watch() async {
+    final students = widget.students;
+    if (students != null) {
+      _subs.add(
+        students.watchCounts().listen((m) {
+          if (mounted) setState(() => _counts = m);
+        }),
+      );
+    }
     final classes = widget.classes;
     if (classes == null) return;
     final today = await classes.today();
@@ -88,6 +108,8 @@ class _GroupsListPageState extends State<GroupsListPage> {
       );
     }
     final canEdit = context.can(kEditGroups);
+    // Whoever may not see students has none on the phone, which is not the same as an empty group.
+    final counts = context.can(kViewStudents) ? _counts : null;
     return Stack(
       children: [
         StreamBuilder<List<GroupEntry>>(
@@ -149,6 +171,10 @@ class _GroupsListPageState extends State<GroupsListPage> {
                         GroupTile(
                           entry: e,
                           stoppedAt: _stopped[e.group.id],
+                          students: switch (counts) {
+                            final m? => m[e.group.id] ?? 0,
+                            null => null,
+                          },
                           onTap: e.group.status == GroupStatus.active
                               ? () => context.push('/groups/${e.group.id}')
                               : null,
@@ -176,12 +202,21 @@ class _GroupsListPageState extends State<GroupsListPage> {
   }
 }
 
-/// One group row: its grade on a tile in its colour, name, schedule, price and
-/// state pills.
+/// One group row: its grade on a tile in its colour, name, schedule, price,
+/// state pills and how many students it has.
 class GroupTile extends StatelessWidget {
-  const GroupTile({super.key, required this.entry, this.stoppedAt, this.onTap});
+  const GroupTile({
+    super.key,
+    required this.entry,
+    this.stoppedAt,
+    this.students,
+    this.onTap,
+  });
 
   final GroupEntry entry;
+
+  /// Null when it is not known.
+  final int? students;
 
   /// The last thing taught to it.
   final String? stoppedAt;
@@ -224,9 +259,27 @@ class GroupTile extends StatelessWidget {
         width: 50,
         height: 50,
       ),
-      trailing: pills.isEmpty
+      trailing: pills.isEmpty && students == null
           ? null
-          : Wrap(spacing: MdSpace.s1, children: pills),
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: MdSpace.s2,
+              children: [
+                if (pills.isNotEmpty)
+                  Wrap(spacing: MdSpace.s1, children: pills),
+                if (students case final n? when !archived)
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('$n', style: MdType.titleL.copyWith(color: c.text)),
+                      Text(
+                        g.maxStudents == null ? 'طالب' : 'من ${g.maxStudents}',
+                        style: MdType.caption.copyWith(color: c.textMuted),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
       onTap: onTap,
     );
   }

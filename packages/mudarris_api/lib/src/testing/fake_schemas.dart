@@ -243,7 +243,7 @@ final Map<String, _Key> _groupFields = {
   'stage': _opt(_stage),
   'gradeYear': _opt(_grade),
   'schedule': _opt(_arr(_scheduleItem, max: 14)),
-  'maxStudents': _opt(_int(1, 10000)),
+  'maxStudents': _opt(_nul(_int(1, 10000))),
   'billingMode': _opt(_enum({'monthly', 'per_session'})),
   'pricePerMonth': _opt(_money),
   'pricePerSession': _opt(_money),

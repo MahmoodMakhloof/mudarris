@@ -1181,7 +1181,8 @@ class FakeSyncServer {
         'stage' => _enum(e.value, _stages, 'stage'),
         'gradeYear' => _str(e.value, 'gradeYear', max: 40),
         'schedule' => e.value is List ? e.value : _invalid('schedule'),
-        'maxStudents' => _int(e.value, 'maxStudents', 1, 10000),
+        'maxStudents' =>
+          e.value == null ? null : _int(e.value, 'maxStudents', 1, 10000),
         'billingMode' => _enum(e.value, {
           'monthly',
           'per_session',

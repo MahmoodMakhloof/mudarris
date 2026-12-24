@@ -167,7 +167,7 @@ class GroupPage extends StatelessWidget {
   }
 }
 
-class _Students extends StatelessWidget {
+class _Students extends StatefulWidget {
   const _Students({
     required this.students,
     required this.group,
@@ -179,14 +179,51 @@ class _Students extends StatelessWidget {
   final Color hue;
 
   @override
+  State<_Students> createState() => _StudentsState();
+}
+
+class _StudentsState extends State<_Students> {
+  late Stream<List<StudentEntry>> _stream = widget.students.watch(
+    groupId: widget.group.id,
+  );
+
+  /// Those who stopped coming are kept apart, folded: the group is who comes to it.
+  bool _showLeft = false;
+
+  @override
+  void didUpdateWidget(_Students old) {
+    super.didUpdateWidget(old);
+    if (old.group.id != widget.group.id || old.students != widget.students) {
+      _stream = widget.students.watch(groupId: widget.group.id);
+    }
+  }
+
+  Widget _row(StudentEntry e) => MdListRow(
+    key: Key('student:${e.student.id}'),
+    title: e.student.name,
+    subtitle: e.student.parentPhone ?? e.student.phone,
+    leading: MdAvatar(name: e.student.name, color: widget.hue, size: 44),
+    onTap: () => context.push('/students/${e.student.id}'),
+  );
+
+  @override
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
     final canEdit = context.can(kEditStudents);
+    final limit = widget.group.maxStudents;
     return StreamBuilder<List<StudentEntry>>(
-      stream: students.watch(groupId: group.id),
+      stream: _stream,
       builder: (context, snap) {
-        final list = snap.data;
-        if (list == null) return const SizedBox.shrink();
+        final all = snap.data;
+        if (all == null) return const SizedBox.shrink();
+        final list = [
+          for (final e in all)
+            if (e.student.status == StudentStatus.active) e,
+        ];
+        final left = [
+          for (final e in all)
+            if (e.student.status != StudentStatus.active) e,
+        ];
         return Padding(
           padding: const EdgeInsetsDirectional.symmetric(
             horizontal: MdSpace.s4,
@@ -197,16 +234,25 @@ class _Students extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      'الطلاب (${list.length})',
-                      style: MdType.titleL.copyWith(color: c.text),
+                    child: Wrap(
+                      spacing: MdSpace.s2,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          'الطلاب (${placesAr(list.length, limit)})',
+                          style: MdType.titleL.copyWith(color: c.text),
+                        ),
+                        if (isFull(list.length, limit))
+                          const MdPill(label: 'مكتملة', tone: MdPillTone.info),
+                      ],
                     ),
                   ),
                   if (canEdit)
                     TextButton(
                       key: const Key('groupImport'),
-                      onPressed: () =>
-                          context.push('/students/import?group=${group.id}'),
+                      onPressed: () => context.push(
+                        '/students/import?group=${widget.group.id}',
+                      ),
                       child: const Text('إضافة قايمة'),
                     ),
                 ],
@@ -220,22 +266,22 @@ class _Students extends StatelessWidget {
                   ),
                 )
               else
-                MdListGroup(
-                  children: [
-                    for (final e in list)
-                      MdListRow(
-                        key: Key('student:${e.student.id}'),
-                        title: e.student.name,
-                        subtitle: e.student.parentPhone ?? e.student.phone,
-                        leading: MdAvatar(
-                          name: e.student.name,
-                          color: hue,
-                          size: 44,
-                        ),
-                        onTap: () => context.push('/students/${e.student.id}'),
-                      ),
-                  ],
+                MdListGroup(children: [for (final e in list) _row(e)]),
+              if (left.isNotEmpty) ...[
+                const SizedBox(height: MdSpace.s2),
+                TextButton.icon(
+                  key: const Key('showLeft'),
+                  onPressed: () => setState(() => _showLeft = !_showLeft),
+                  icon: Icon(
+                    _showLeft
+                        ? Icons.expand_less_rounded
+                        : Icons.expand_more_rounded,
+                  ),
+                  label: Text('متوقفين (${left.length})'),
                 ),
+                if (_showLeft)
+                  MdListGroup(children: [for (final e in left) _row(e)]),
+              ],
             ],
           ),
         );

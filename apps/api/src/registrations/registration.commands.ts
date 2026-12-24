@@ -27,6 +27,8 @@ export const registrationView = (r: Row) => ({
   parentPhone: r.parent_phone,
   areaName: r.area_name,
   exemptionReason: r.exemption_reason,
+  // The group he asked for on the form; null: any (0052).
+  groupId: r.group_id,
   submittedAt: r.submitted_at,
   // Who agreed on the form, when guardians are asked (0043); the student gets the consent when the request is accepted.
   guardianName: r.guardian_name,

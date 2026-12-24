@@ -4,6 +4,7 @@ import '../../core/teacher_copy.dart';
 import '../../data/repos/follow_up_repository.dart';
 import '../../data/repos/money_repository.dart' show InvoiceExtra;
 import '../followup/record_words.dart';
+import '../groups/group_labels.dart' show scheduleSummary;
 import '../money/money_labels.dart';
 import 'templates_repository.dart';
 
@@ -11,6 +12,9 @@ import 'templates_repository.dart';
 const kVarStudent = '{اسم_الطالب}';
 const kVarGuardian = '{اسم_ولي_الأمر}';
 const kVarGroup = '{المجموعة}';
+
+/// The days and hours of the group.
+const kVarSchedule = '{الميعاد}';
 const kVarMonth = '{الشهر}';
 const kVarAmount = '{المبلغ}';
 const kVarRemaining = '{المتبقي}';
@@ -36,6 +40,7 @@ const kTemplateVariables = <String>[
   kVarStudent,
   kVarGuardian,
   kVarGroup,
+  kVarSchedule,
   kVarMonth,
   kVarAmount,
   kVarRemaining,
@@ -74,7 +79,9 @@ List<String> variablesOf(TemplateKind kind) => [
       kVarExams,
       kVarRemaining,
     ],
+    TemplateKind.registration => const [kVarSchedule],
     TemplateKind.custom => const [
+      kVarSchedule,
       kVarMonth,
       kVarAmount,
       kVarRemaining,
@@ -90,7 +97,8 @@ List<String> variablesOf(TemplateKind kind) => [
 const kSampleValues = <String, String>{
   kVarStudent: 'أحمد علي',
   kVarGuardian: 'علي حسن',
-  kVarGroup: 'السبت 5 م',
+  kVarGroup: 'تالتة ثانوي، السبت',
+  kVarSchedule: 'السبت 5:00 م',
   kVarMonth: 'نوفمبر 2026',
   kVarAmount: '300 ج.م',
   kVarRemaining: '150 ج.م',
@@ -161,6 +169,7 @@ Map<String, String> templateValues({
   required StudentRow student,
   required TeacherCopy copy,
   String? groupName,
+  List<ScheduleItem> schedule = const [],
   String? month,
   Money? amount,
   Money? remaining,
@@ -174,6 +183,7 @@ Map<String, String> templateValues({
   kVarStudent: student.name,
   kVarGuardian: student.parentName ?? '',
   kVarGroup: groupName ?? '',
+  kVarSchedule: scheduleSummary(schedule),
   kVarMonth: month == null ? '' : monthLabelAr(month),
   kVarAmount: amount == null ? '' : egp(amount),
   kVarRemaining: remaining == null ? '' : egp(remaining),
@@ -190,7 +200,7 @@ Map<String, String> templateValues({
 
 /// Shown when a message addressed to the parent has no usable guardian number.
 const kGuardianPhoneMissingAr =
-    'رقم ولي الأمر مش متسجّل أو غلط — عدّله من صفحة الطالب';
+    'رقم ولي الأمر مش متسجّل أو غلط. عدّله من صفحة الطالب.';
 
 /// Who a message goes to: [phone] is the canonical mobile as WhatsApp wants it
 /// (`20` + the number without its leading 0).

@@ -18,6 +18,7 @@ class SendContext {
   const SendContext({
     this.kind = TemplateKind.paymentReminder,
     this.groupName,
+    this.schedule = const [],
     this.month,
     this.months = const [],
     this.amount,
@@ -33,6 +34,9 @@ class SendContext {
   /// The template chosen first.
   final TemplateKind kind;
   final String? groupName;
+
+  /// The days and hours of that group.
+  final List<ScheduleItem> schedule;
   final String? month;
 
   /// Several months in one message, instead of [month].
@@ -54,9 +58,10 @@ class SendContext {
   /// What the family is followed up about.
   final String? concern;
 
-  SendContext named(String? groupName) => SendContext(
+  SendContext of(GroupRow? group) => SendContext(
     kind: kind,
-    groupName: groupName,
+    groupName: groupName ?? group?.name,
+    schedule: schedule.isEmpty ? group?.schedule ?? const [] : schedule,
     month: month,
     months: months,
     amount: amount,
@@ -70,13 +75,14 @@ class SendContext {
   );
 }
 
-/// Opens the send sheet for [studentId]. True once WhatsApp was opened from it. [canSend] is the caller's
-/// `send_whatsapp` check; without it nothing opens (fail closed). The student,
+/// Opens the send sheet for [studentId], or for a [student] who is not among them yet. True once WhatsApp was opened from
+/// it. [canSend] is the caller's `send_whatsapp` check; without it nothing opens (fail closed). The student,
 /// group, templates and the teacher's title come from the sync layer.
 Future<bool> showSendSheet(
   BuildContext context, {
   required bool canSend,
-  required String studentId,
+  String? studentId,
+  StudentRow? student,
   SendContext send = const SendContext(),
   LinkLauncher? launch,
   Duration loadTimeout = const Duration(seconds: 10),
@@ -89,19 +95,21 @@ Future<bool> showSendSheet(
   final messenger = ScaffoldMessenger.maybeOf(context);
   if (templates == null || students == null || profile == null) return false;
   try {
-    final entry = await students.watchOne(studentId).first.timeout(loadTimeout);
+    final to =
+        student ??
+        (await students.watchOne(studentId!).first.timeout(loadTimeout))
+            ?.student;
     final row = await profile
         .watch()
         .firstWhere((r) => r != null)
         .timeout(loadTimeout);
-    if (entry == null || !context.mounted) return false;
-    var groupName = send.groupName;
-    final groupId = entry.student.groupId;
+    if (to == null || !context.mounted) return false;
+    GroupRow? group;
     final groups = sync?.groups;
-    if (groupName == null && groupId != null && groups != null) {
+    if (to.groupId != null && groups != null) {
       final all = await groups.watchAll().first.timeout(loadTimeout);
       for (final g in all) {
-        if (g.group.id == groupId) groupName = g.group.name;
+        if (g.group.id == to.groupId) group = g.group;
       }
     }
     if (!context.mounted) return false;
@@ -113,10 +121,10 @@ Future<bool> showSendSheet(
       barrierColor: MdColors.of(context).scrim,
       builder: (sheetContext) => SendSheet(
         templates: templates,
-        student: entry.student,
+        student: to,
         copy: TeacherCopy(row!),
         canSend: canSend,
-        context: send.named(groupName),
+        context: send.of(group),
         launch: launch,
         onClose: () => Navigator.of(sheetContext).pop(true),
       ),
@@ -169,6 +177,7 @@ class _SendSheetState extends State<SendSheet> {
       student: widget.student,
       copy: widget.copy,
       groupName: widget.context.groupName,
+      schedule: widget.context.schedule,
       month: widget.context.month,
       amount: widget.context.amount,
       remaining: widget.context.remaining,

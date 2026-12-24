@@ -12,6 +12,7 @@ enum TemplateKind {
   examResult('exam_result'),
   followUp('follow_up'),
   monthReport('month_report'),
+  registration('registration'),
   custom('custom');
 
   const TemplateKind(this.wire);
@@ -113,15 +114,26 @@ const kDefaultTemplates = <TemplateKind, ({String title, String body})>{
         'المتبقي من المصروفات: {المتبقي}\n'
         '{المدرس}',
   ),
+  TemplateKind.registration: (
+    title: 'رد على طلب تسجيل',
+    body:
+        'أهلًا بحضرتك،\n'
+        'وصلنا طلب تسجيل {اسم_الطالب}.\n'
+        'المجموعة: {المجموعة}\n'
+        'الميعاد: {الميعاد}\n'
+        'محتاجين نأكد مع حضرتك الميعاد وأول حصة.\n'
+        '{المدرس}',
+  ),
 };
 
 /// Which texts a phone already has: `1` is the first three, each later number added its own.
 const _seededKey = 'whatsapp_templates_seeded';
-const _seededNow = 3;
+const _seededNow = 4;
 const _seededSince = {
   TemplateKind.followUp: 2,
   TemplateKind.monthReport: 2,
   TemplateKind.homework: 3,
+  TemplateKind.registration: 4,
 };
 const _maxBody = 1000;
 const _sentPrefix = 'whatsapp_sent:';

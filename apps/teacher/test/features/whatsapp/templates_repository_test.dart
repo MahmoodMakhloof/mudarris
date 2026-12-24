@@ -20,7 +20,7 @@ void main() {
   tearDown(() => db.close());
 
   /// The built-in texts.
-  const builtin = 6;
+  const builtin = 7;
 
   test('seeds the defaults, once', () async {
     final first = await repo.list();
@@ -33,6 +33,7 @@ void main() {
         TemplateKind.examResult,
         TemplateKind.followUp,
         TemplateKind.monthReport,
+        TemplateKind.registration,
       ],
     );
     // A second repository over the same database does not seed again.
@@ -44,7 +45,12 @@ void main() {
   test('a phone from before the newer texts gets those alone', () async {
     await repo.list();
     // As it was with three texts, one of them edited.
-    for (final k in ['follow_up', 'month_report', 'homework']) {
+    for (final k in [
+      'follow_up',
+      'month_report',
+      'homework',
+      'registration',
+    ]) {
       await db.delete(
         LocalTables.whatsappTemplates,
         where: 'id = ?',

@@ -69,12 +69,14 @@ StudentRow _student(int i) => StudentRow.fromJson(
 
 final _groups = [
   GroupEntry(
-    GroupRow.fromJson(groupJson(_id(1), name: 'ثالثة ثانوي – السبت')),
+    GroupRow.fromJson(
+      groupJson(_id(1), name: 'تالتة ثانوي، السبت', maxStudents: 30),
+    ),
     pending: false,
   ),
   GroupEntry(
     GroupRow.fromJson(
-      groupJson(_id(2), name: 'تانية ثانوي – سنتر النور', color: '#2A4B8D'),
+      groupJson(_id(2), name: 'تانية ثانوي، سنتر النور', color: '#2A4B8D'),
     ),
     pending: false,
   ),
@@ -230,8 +232,13 @@ FakeSyncAccess _sync() => FakeSyncAccess()
     ],
   )
   ..registrations = FakeRegistrationsAccess([
-    registrationRow(_id(300)),
-    registrationRow(_id(301), name: 'كريم مصطفى عبد الحميد'),
+    registrationRow(
+      _id(300),
+      name: 'منى سعيد إبراهيم حسن',
+      groupId: _id(1),
+      submittedAt: '2026-12-04T15:20:00.000Z',
+    ),
+    registrationRow(_id(301), name: 'كريم مصطفى عبد الحميد', phone: null),
   ])
   ..billingSummary = FakeBillingSummaryAccess(
     summaryOf(

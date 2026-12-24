@@ -95,6 +95,9 @@ abstract interface class StudentsAccess {
   });
   Stream<StudentEntry?> watchOne(String id);
 
+  /// How many active students each group has, by its id.
+  Stream<Map<String, int>> watchCounts();
+
   /// Enqueues `student.create`; returns the new id.
   Future<String> create(StudentDraft draft);
 
@@ -169,6 +172,15 @@ class StudentsRepository implements StudentsAccess {
     );
     return out.stream;
   }
+
+  @override
+  Stream<Map<String, int>> watchCounts() => _live(() async {
+    final rows = await _db.rawQuery(
+      'SELECT group_id, COUNT(*) AS n FROM students '
+      "WHERE status = 'active' AND deleted_at IS NULL AND group_id IS NOT NULL GROUP BY group_id",
+    );
+    return {for (final r in rows) r['group_id']! as String: r['n']! as int};
+  });
 
   @override
   Stream<List<StudentEntry>> watch({

@@ -85,12 +85,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('slotDay:saturday')));
       await tester.pumpAndSettle();
-      expect(fieldText(tester, 'name'), 'تالتة ثانوي – السبت والثلاثاء');
+      expect(fieldText(tester, 'name'), 'تالتة ثانوي، السبت والثلاثاء');
       await tester.enterText(textField('pricePerMonth'), '٢٥٠');
       await tester.tap(find.byKey(const Key('save')));
       await tester.pumpAndSettle();
       final d = groups.created.single;
-      expect(d.name, 'تالتة ثانوي – السبت والثلاثاء');
+      expect(d.name, 'تالتة ثانوي، السبت والثلاثاء');
       expect(d.subject, 'physics');
       expect(d.stage, 'secondary');
       expect(d.gradeYear, '3rd_secondary');

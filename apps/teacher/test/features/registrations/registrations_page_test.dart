@@ -5,6 +5,7 @@ import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_teacher/app/app.dart';
 import 'package:mudarris_teacher/app/router.dart';
 import 'package:mudarris_teacher/data/repos/groups_repository.dart';
+import 'package:mudarris_teacher/data/repos/registrations_repository.dart';
 import 'package:mudarris_teacher/features/registrations/registrations_page.dart';
 import 'package:mudarris_teacher/features/registrations/registrations_routes.dart';
 import 'package:mudarris_teacher/features/shell/more_page.dart';
@@ -15,6 +16,7 @@ import '../../support/fake_profile.dart';
 import '../../support/fake_registrations.dart';
 import '../../support/fake_students.dart';
 import '../../support/fake_sync.dart';
+import '../../support/fake_templates.dart';
 import '../../support/pump_app.dart';
 
 const _r1 = '00000000-0000-4000-8000-0000000000c1';
@@ -171,6 +173,159 @@ void main() {
       expect(find.text('مش متاح ليك'), findsOneWidget);
     });
   });
+
+  group('answering a request', () {
+    late FakeTemplatesAccess templates;
+    late List<Uri> opened;
+    const g2 = '00000000-0000-4000-8000-000000000002';
+
+    Future<void> pump(
+      WidgetTester tester, {
+      String role = 'owner',
+      List<String> perms = const [],
+    }) async {
+      tallScreen(tester);
+      opened = [];
+      final sync = FakeSyncAccess()
+        ..templates = templates
+        ..profile = FakeProfileAccess(
+          profileJson(
+            reasons: const [
+              {'key': 'orphan', 'label': 'يتيم'},
+            ],
+          ),
+        )
+        ..groups = FakeGroupsAccess([
+          GroupEntry(
+            GroupRow.fromJson(groupJson(_g1, name: 'السبت', maxStudents: 1)),
+            pending: false,
+          ),
+          GroupEntry(
+            GroupRow.fromJson(groupJson(g2, name: 'الأحد')),
+            pending: false,
+          ),
+        ])
+        ..students = FakeStudentsAccess([
+          studentEntry('00000000-0000-4000-8000-0000000000a1', groupId: _g1),
+        ]);
+      await tester.pumpWidget(
+        wrapApp(
+          FakeAuthCubit(readyAs(role, perms)),
+          AppServices(
+            sync: sync,
+            recovery: null,
+            child: RegistrationsPage(
+              registrations: FakeRegistrationsAccess([
+                registrationRow(_r1, groupId: _g1, exemptionReason: 'orphan'),
+                registrationRow(_r2, name: 'علي حسن', groupId: _r3),
+              ]),
+              onConvert: (_) {},
+              profile: sync.profile,
+              groups: sync.groups,
+              students: sync.students,
+              templates: templates,
+              launch: (u) async {
+                opened.add(u);
+                return true;
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    setUp(() => templates = FakeTemplatesAccess());
+
+    testWidgets(
+      'the group asked for shows with its times, and when it is full',
+      (tester) async {
+        await pump(tester);
+        expect(find.text('عايز السبت'), findsOneWidget);
+        expect(find.text('السبت 5:00 م'), findsOneWidget);
+        expect(find.text('مكتملة'), findsOneWidget);
+        expect(find.text('طلب إعفاء: يتيم'), findsOneWidget);
+        // A group that is not there any more is not mentioned.
+        expect(find.textContaining('عايز'), findsOneWidget);
+      },
+    );
+
+    testWidgets('the message is written for him, and the card remembers it', (
+      tester,
+    ) async {
+      await pump(tester);
+      expect(find.byKey(const Key('written:$_r1')), findsNothing);
+      await tester.tap(find.byKey(const Key('message:$_r1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('sendWhatsapp')));
+      await tester.pumpAndSettle();
+      final text = opened.single.queryParameters['text']!;
+      expect(opened.single.path, '/201112345678');
+      expect(text, contains('وصلنا طلب تسجيل منى سعيد.'));
+      expect(text, contains('المجموعة: السبت\nالميعاد: السبت 5:00 م\n'));
+      expect(find.byKey(const Key('written:$_r1')), findsOneWidget);
+      // It is still marked the next time the page opens.
+      await tester.pumpWidget(const SizedBox());
+      await pump(tester);
+      expect(find.byKey(const Key('written:$_r1')), findsOneWidget);
+      expect(find.byKey(const Key('written:$_r2')), findsNothing);
+    });
+
+    testWidgets('without a group the message says nothing about one', (
+      tester,
+    ) async {
+      await pump(tester);
+      await tester.tap(find.byKey(const Key('message:$_r2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('sendWhatsapp')));
+      await tester.pumpAndSettle();
+      final text = opened.single.queryParameters['text']!;
+      expect(text, isNot(contains('المجموعة')));
+      expect(text, contains('محتاجين نأكد مع حضرتك الميعاد وأول حصة.'));
+    });
+
+    testWidgets(
+      'a call goes to the parent; no message without the permission',
+      (tester) async {
+        await pump(tester, role: 'staff', perms: ['view_students']);
+        expect(find.byKey(const Key('message:$_r1')), findsNothing);
+        await tester.tap(find.byKey(const Key('call:$_r1')));
+        await tester.pumpAndSettle();
+        expect(opened, [Uri(scheme: 'tel', path: '01112345678')]);
+      },
+    );
+  });
+
+  test(
+    'a request starts in the group asked for, or in the only one of its grade',
+    () {
+      GroupEntry g(
+        String id, {
+        String grade = '2nd_secondary',
+        String? status,
+      }) => GroupEntry(
+        GroupRow.fromJson({
+          ...groupJson(id),
+          'gradeYear': grade,
+          'status': status ?? 'active',
+        }),
+        pending: false,
+      );
+      final wish = registrationRow(_r1, groupId: _g1);
+      final any = registrationRow(_r1);
+      expect(groupForRegistration(wish, [g(_g1), g(_r2)]), _g1);
+      expect(
+        groupForRegistration(wish, [g(_g1, status: 'archived'), g(_r2)]),
+        _r2,
+      );
+      expect(groupForRegistration(any, [g(_g1), g(_r2)]), isNull);
+      expect(
+        groupForRegistration(any, [g(_g1), g(_r2, grade: '3rd_secondary')]),
+        _g1,
+      );
+      expect(groupForRegistration(any, const []), isNull);
+    },
+  );
 
   group('routes: /more/registrations and its nested pages', () {
     final owner = readyAs('owner');

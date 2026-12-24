@@ -499,7 +499,7 @@ void main() {
         await tester.pump();
         expect(
           tester.widget<Text>(find.byKey(const Key('templatePreview'))).data,
-          'السبت 5 م',
+          'تالتة ثانوي، السبت',
         );
       },
     );

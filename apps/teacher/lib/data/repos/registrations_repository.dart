@@ -5,6 +5,7 @@ import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../db/tables.dart';
 import '../sync/outbox.dart';
+import 'groups_repository.dart';
 import 'students_repository.dart';
 
 export 'registrations_specs.dart' show registrationSpecs;
@@ -37,6 +38,38 @@ StudentDraft draftFromRegistration(PendingRegistrationRow r) => StudentDraft(
   parentPhone: r.parentPhone,
   exemptionReason: r.exemptionReason,
 );
+
+/// The group a request starts in: the one asked for while it is there, or the only one of its grade.
+String? groupForRegistration(
+  PendingRegistrationRow r,
+  Iterable<GroupEntry> groups,
+) {
+  final ofGrade = [
+    for (final g in groups)
+      if (g.group.status == GroupStatus.active &&
+          g.group.gradeYear == r.gradeYear)
+        g.group.id,
+  ];
+  if (ofGrade.contains(r.groupId)) return r.groupId;
+  return ofGrade.length == 1 ? ofGrade.single : null;
+}
+
+/// Whoever asks, as a student who is not there yet: what a message to his family is written from.
+StudentRow applicant(PendingRegistrationRow r) => StudentRow.fromJson({
+  'id': r.id,
+  'name': r.name,
+  'cardCode': '',
+  'phone': r.phone,
+  'parentName': r.guardianName,
+  'parentPhone': r.parentPhone,
+  'groupId': r.groupId,
+  'discountType': 'none',
+  'discountValue': '0.00',
+  'discountIsPercent': true,
+  'isPrivate': false,
+  'status': 'active',
+  'updatedAt': r.submittedAt,
+});
 
 final _uuidRe = RegExp(
   r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',

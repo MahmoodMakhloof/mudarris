@@ -205,8 +205,10 @@ export const copy = {
     return { title: 'ملخص اليوم', body: truncateLines(lines), containsMoney: false };
   },
 
-  pendingRegistration(r: { name: string; gradeYear: string }): Rendered {
-    return { title: 'طلب تسجيل جديد', body: `${r.name}، ${gradeLabelAr(r.gradeYear)}`, containsMoney: false };
+  /** `group` is the one asked for on the form. */
+  pendingRegistration(r: { name: string; gradeYear: string; group: string | null }): Rendered {
+    const wish = r.group === null ? '' : `. عايز مجموعة ${r.group}`;
+    return { title: 'طلب تسجيل جديد', body: `${r.name}، ${gradeLabelAr(r.gradeYear)}${wish}`, containsMoney: false };
   },
 
   planLimit(): Rendered {

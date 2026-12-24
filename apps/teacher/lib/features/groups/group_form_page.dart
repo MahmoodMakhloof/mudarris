@@ -312,7 +312,7 @@ class _GroupFormState extends State<_GroupForm> {
           if (grade != g.gradeYear) 'gradeYear': grade,
           if (stage != g.stage.wire) 'stage': stage,
           if (!_sameSchedule(_schedule, g.schedule)) 'schedule': _schedule,
-          if (max != null && max != g.maxStudents) 'maxStudents': max,
+          if (max != g.maxStudents) 'maxStudents': max,
           if (_billing != g.billingMode.wire) 'billingMode': _billing,
           if ((month ?? Money.zero) != (g.pricePerMonth ?? Money.zero))
             'pricePerMonth': month ?? Money.zero,
@@ -457,7 +457,7 @@ class _GroupFormState extends State<_GroupForm> {
         MdTextField(
           key: const Key('name'),
           label: 'اسم المجموعة',
-          hint: 'مثلًا: تالتة ثانوي – السبت',
+          hint: 'مثلًا: تالتة ثانوي، السبت',
           controller: _name,
           error: _errors['name'],
           maxLength: 200,
@@ -497,12 +497,23 @@ class _GroupFormState extends State<_GroupForm> {
                 ),
               ],
             ),
-            MdTextField(
-              key: const Key('maxStudents'),
-              label: 'أقصى عدد للطلاب (اختياري)',
-              controller: _max,
-              error: _errors['max'],
-              keyboardType: TextInputType.number,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: MdSpace.s1,
+              children: [
+                MdTextField(
+                  key: const Key('maxStudents'),
+                  label: 'أقصى عدد للطلاب (اختياري)',
+                  controller: _max,
+                  error: _errors['max'],
+                  hint: 'من غير حد',
+                  keyboardType: TextInputType.number,
+                ),
+                Text(
+                  'لما العدد يكتمل، صفحتك بتقول «مكتملة» ومحدش يطلبها.',
+                  style: MdType.bodyS.copyWith(color: c.textMuted),
+                ),
+              ],
             ),
             if (monthly) priceSession else priceMonth,
             SwitchListTile(

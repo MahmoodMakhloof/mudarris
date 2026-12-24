@@ -28,7 +28,7 @@ const fields = {
   stage: z.enum(STAGES),
   gradeYear: z.enum(GRADES),
   schedule: z.array(scheduleItem).max(14),
-  maxStudents: z.number().int().min(1).max(10000),
+  maxStudents: z.number().int().min(1).max(10000).nullable(),
   billingMode: z.enum(['monthly', 'per_session']),
   pricePerMonth: zMoney,
   pricePerSession: zMoney,

@@ -188,6 +188,7 @@ describe('feesDue', () => {
 
 describe('pendingRegistration', () => {
   it('renders', () => {
-    expect(copy.pendingRegistration({ name: 'علي', gradeYear: '1st_secondary' })).toEqual({ title: 'طلب تسجيل جديد', body: 'علي، الصف الأول الثانوي', containsMoney: false });
+    expect(copy.pendingRegistration({ name: 'علي', gradeYear: '1st_secondary', group: null })).toEqual({ title: 'طلب تسجيل جديد', body: 'علي، الصف الأول الثانوي', containsMoney: false });
+    expect(copy.pendingRegistration({ name: 'علي', gradeYear: '1st_secondary', group: 'السبت والتلات' }).body).toBe('علي، الصف الأول الثانوي. عايز مجموعة السبت والتلات');
   });
 });

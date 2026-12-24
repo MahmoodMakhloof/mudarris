@@ -36,7 +36,7 @@ void main() {
     final week = [at('saturday', '17:00'), at('tuesday', '17:00')];
     expect(suggestGroupName(null, week), '');
     expect(suggestGroupName(grade, const []), 'تالتة ثانوي');
-    const name = 'تالتة ثانوي – السبت والثلاثاء';
+    const name = 'تالتة ثانوي، السبت والثلاثاء';
     expect(suggestGroupName(grade, week), name);
     // Two classes on the same days are told apart by the hour.
     expect(suggestGroupName(grade, week, taken: [name]), '$name 5:00 م');

@@ -29,6 +29,7 @@ class StudentFormPage extends StatefulWidget {
     this.title,
     this.planPreflight,
     this.groupId,
+    this.gradeYear,
     this.onImport,
   });
 
@@ -40,6 +41,9 @@ class StudentFormPage extends StatefulWidget {
 
   /// The group a new student starts in.
   final String? groupId;
+
+  /// His grade, when it is known before he has a group: its groups are offered first.
+  final String? gradeYear;
 
   /// Where the exemption reasons (for a free student) come from.
   final ProfileAccess? profile;
@@ -89,7 +93,14 @@ class _StudentFormPageState extends State<StudentFormPage> {
       }
     }
     try {
-      _groups = await widget.groups?.watchAll().first ?? const [];
+      final all = await widget.groups?.watchAll().first ?? const [];
+      final grade = widget.gradeYear;
+      _groups = [
+        for (final g in all)
+          if (grade != null && g.group.gradeYear == grade) g,
+        for (final g in all)
+          if (grade == null || g.group.gradeYear != grade) g,
+      ];
     } on Object {
       // No group choice: the student stays without a group.
     }

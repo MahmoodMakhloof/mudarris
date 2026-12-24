@@ -38,10 +38,6 @@ class SendRound {
   final List<SendItem> items;
 }
 
-Map<String, String> _groupNames(List<GroupEntry> groups) => {
-  for (final g in groups) g.group.id: g.group.name,
-};
-
 /// The students marked absent on [date], in [groupId] or in any group.
 Future<List<StudentRow>> absentStudents({
   required AttendanceAccess attendance,
@@ -220,7 +216,9 @@ Future<SendRound> loadSendRound({
   String? date,
   String? month,
 }) async {
-  final names = _groupNames(await groups.watchAll().first);
+  final byId = {
+    for (final g in await groups.watchAll().first) g.group.id: g.group,
+  };
   SendItem item(
     StudentRow s, {
     List<String> months = const [],
@@ -235,7 +233,8 @@ Future<SendRound> loadSendRound({
     ...templateValues(
       student: s,
       copy: copy,
-      groupName: names[s.groupId],
+      groupName: byId[s.groupId]?.name,
+      schedule: byId[s.groupId]?.schedule ?? const [],
       month: month,
       remaining: remaining,
       extras: extras,

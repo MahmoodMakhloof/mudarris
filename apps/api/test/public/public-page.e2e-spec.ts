@@ -80,7 +80,7 @@ describe('GET /public/t/:slug and GET /public/sitemap', () => {
     return a;
   }
 
-  it('a current slug returns exactly the page keys, active groups only, and no price/max/count/id key at any depth', async () => {
+  it('a current slug returns exactly the page keys, active groups only, and no price/max/count key at any depth', async () => {
     const a = await seedTeacher('a@mail.com', 'mr-page');
     const logo = await http().post('/profile/media/logo').set(bearer(a.accessToken)).set('Content-Type', 'image/png').send(png(256, 256));
     expect(logo.status).toBe(200);
@@ -109,14 +109,34 @@ describe('GET /public/t/:slug and GET /public/sitemap', () => {
     });
     expect(r.body.schedule).toHaveLength(1);
     expect(r.body.schedule[0]).toEqual({
+      id: expect.any(String),
       name: 'Sat group',
       subject: 'Math',
       gradeYear: '1st_secondary',
       isOnline: true,
+      full: false,
       slots: [{ day: 'saturday', time: '16:00', durationMinutes: 90, location: 'Hall A' }],
     });
-    expect(deepKeys(r.body).filter((k) => /price|max|count|id$/i.test(k))).toEqual([]);
+    // The only id is the group's own, for the registration form.
+    expect(deepKeys(r.body).filter((k) => /price|max|count|id$/i.test(k))).toEqual(['id']);
     expect(new Date(r.body.updatedAt).toISOString()).toBe(r.body.updatedAt);
+  });
+
+  it('a group is full at the limit the teacher set, and never without one', async () => {
+    const a = await seedTeacher('a@mail.com', 'mr-full');
+    const full = async () => (await http().get('/public/t/mr-full')).body.schedule[0].full;
+    const group = (await tdb.owner.query(`select id from groups where tenant_id = $1 and status = 'active'`, [a.tenantId])).rows[0].id;
+    const students = [randomUUID(), randomUUID()];
+    await applied(a.accessToken, [
+      cmd('group.patch', { id: group, fields: { maxStudents: 2 } }),
+      ...students.map((id, i) => cmd('student.create', { id, cardCode: `M7K2000${i}`, name: `Student ${i}`, groupId: group })),
+    ]);
+    expect(await full()).toBe(true);
+    // One who left makes room.
+    await applied(a.accessToken, [cmd('student.patch', { id: students[0], fields: { status: 'inactive' } })]);
+    expect(await full()).toBe(false);
+    await applied(a.accessToken, [cmd('student.patch', { id: students[0], fields: { status: 'active' } }), cmd('group.patch', { id: group, fields: { maxStudents: null } })]);
+    expect(await full()).toBe(false);
   });
 
   it('pageShowSchedule:false gives schedule: []', async () => {

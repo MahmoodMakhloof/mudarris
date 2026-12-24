@@ -35,7 +35,14 @@ String scheduleSummary(List<ScheduleItem> items) {
 /// `السبت والاثنين والأربعاء`.
 String joinDaysAr(List<String> days) => days.join(' و');
 
-/// A name for a new group from what is already chosen, as teachers name them: `تالتة ثانوي – السبت والثلاثاء`. With the
+/// `24` students, or `24 من 30` when the group has a limit.
+String placesAr(int students, int? limit) =>
+    limit == null ? '$students' : '$students من $limit';
+
+/// As many students as the teacher's limit, or more.
+bool isFull(int students, int? limit) => limit != null && students >= limit;
+
+/// A name for a new group from what is already chosen, as teachers name them: `تالتة ثانوي، السبت والثلاثاء`. With the
 /// hour when [taken] already has that name. Empty until a grade is chosen.
 String suggestGroupName(
   String? grade,
@@ -46,7 +53,7 @@ String suggestGroupName(
   final base = EgyptDefaults.gradeSpoken(grade);
   if (schedule.isEmpty) return base;
   final days = <String>{for (final i in schedule) kDayLabels[i.day] ?? i.day};
-  final name = '$base – ${joinDaysAr(days.toList())}';
+  final name = '$base، ${joinDaysAr(days.toList())}';
   return taken.contains(name)
       ? '$name ${timeLabelAr(schedule.first.time)}'
       : name;
