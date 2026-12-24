@@ -24,6 +24,18 @@
   "@authPassword": {
     "description": "Password field label."
   },
+  "authPhone": "رقم الواتساب بتاعك (اختياري)",
+  "@authPhone": {
+    "description": "Signup: the teacher's own number, never on his page."
+  },
+  "authPhoneWhy": "لو نسيت كلمة السر أو وقفت في حاجة، نكلّمك عليه. مش بيظهر لأولياء الأمور.",
+  "@authPhoneWhy": {
+    "description": "Under the signup phone field: what the number is for."
+  },
+  "authInvalidPhone": "ده مش رقم موبايل مصري.",
+  "@authInvalidPhone": {
+    "description": "The signup phone is not an Egyptian mobile."
+  },
   "authShowPassword": "إظهار كلمة السر",
   "@authShowPassword": {
     "description": "Tooltip of the show-password toggle."

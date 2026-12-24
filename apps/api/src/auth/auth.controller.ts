@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
+import { canonicalEgyptPhone } from '../common/egypt';
 import { stripBidiControls } from '../common/text';
 import { parseBody } from '../common/validate';
 import { slugRule } from '../settings/profile.service';
@@ -31,6 +32,17 @@ export const signupSchema = z.object({
   slug: slugRule.optional(),
   /** Optional title, chosen on the form. It wins over a title typed into teacherName; the gender follows it. */
   honorific: z.enum(HONORIFICS).optional(),
+  /** His own WhatsApp number, for whoever runs the platform and never for his page (0053). Empty means none. */
+  phone: z
+    .string()
+    .max(40)
+    .nullish()
+    .transform((v, ctx) => {
+      if (v == null || v.trim() === '') return null;
+      const p = canonicalEgyptPhone(v);
+      if (p === null) ctx.addIssue({ code: 'custom', message: 'must be an Egyptian mobile number' });
+      return p;
+    }),
 });
 /** Web signup adds the Turnstile token (required and verified only when TURNSTILE_ENABLED). The in-app route has none. */
 export const webSignupSchema = signupSchema.extend({ turnstileToken: z.string().max(4096).optional() });
@@ -60,6 +72,7 @@ export class AuthController {
       displayName: b.displayName,
       teacherName: b.teacherName,
       honorific: b.honorific,
+      phone: b.phone,
       slug: b.slug,
       ref: b.ref,
     });

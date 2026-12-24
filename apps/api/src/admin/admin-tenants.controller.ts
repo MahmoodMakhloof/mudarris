@@ -35,6 +35,13 @@ export class AdminTenantsController {
     return this.tenants.erasures();
   }
 
+  /** New teachers who stopped somewhere on the first steps. */
+  @Get('newcomers')
+  newcomers(@Query() query: unknown) {
+    parseBody(noQuery, query);
+    return this.tenants.newcomers();
+  }
+
   @Get('tenants')
   list(@Query() query: unknown) {
     return this.tenants.list(query);
@@ -59,6 +66,17 @@ export class AdminTenantsController {
     @Body() body: unknown,
   ) {
     return this.tenants.setStatus(req.admin.id, id.toLowerCase(), body);
+  }
+
+  @Post('tenants/:id/contacted')
+  @HttpCode(200)
+  contacted(
+    @Req() req: { admin: AdminIdentity },
+    @Param('id', new ParseUuidOr404Pipe('Tenant')) id: string,
+    @Body() body: unknown,
+  ) {
+    parseBody(noQuery, body ?? {});
+    return this.tenants.contacted(req.admin.id, id.toLowerCase());
   }
 
   @Post('tenants/:id/password-link')

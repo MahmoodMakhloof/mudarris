@@ -1,20 +1,36 @@
 // Display helpers for the admin pages. Western digits always.
 import { egpNumber } from '@/lib/plan-labels';
 
-const REL = new Intl.RelativeTimeFormat('ar-EG-u-nu-latn', { numeric: 'auto' });
 const DATE = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { dateStyle: 'medium' });
 const DATETIME = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' });
+const DAY = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' });
 
+/** One, two, three to ten, and more: «يوم»، «يومين»، «3 أيام»، «11 يوم». */
+type Counted = [one: string, two: string, few: string, many: string];
+const UNITS: [seconds: number, words: Counted][] = [
+  [86400, ['يوم', 'يومين', 'أيام', 'يوم']],
+  [3600, ['ساعة', 'ساعتين', 'ساعات', 'ساعة']],
+  [60, ['دقيقة', 'دقيقتين', 'دقايق', 'دقيقة']],
+];
+const counted = (n: number, [one, two, few, many]: Counted) => (n === 1 ? one : n === 2 ? two : `${n} ${n <= 10 ? few : many}`);
+
+/** «من 3 أيام», «أمبارح», «دلوقتي», «بكرة», «بعد 5 أيام»: the way a person says it, so it also reads inside a sentence. */
 export function relativeAr(iso: string | null, now = Date.now()): string {
   if (!iso) return '—';
   const diff = (Date.parse(iso) - now) / 1000;
-  const units: [Intl.RelativeTimeFormatUnit, number][] = [['day', 86400], ['hour', 3600], ['minute', 60]];
-  for (const [u, s] of units) if (Math.abs(diff) >= s) return REL.format(Math.round(diff / s), u);
-  return REL.format(0, 'second');
+  for (const [size, words] of UNITS) {
+    if (Math.abs(diff) < size) continue;
+    const n = Math.round(Math.abs(diff) / size);
+    if (size === 86400 && n === 1) return diff < 0 ? 'أمبارح' : 'بكرة';
+    return `${diff < 0 ? 'من' : 'بعد'} ${counted(n, words)}`;
+  }
+  return 'دلوقتي';
 }
 export const dateAr = (iso: string | null) => (iso ? DATE.format(new Date(iso)) : '—');
 /** The last day of something that ends at [iso]: an end at midnight closes the day before it. */
 export const lastDayAr = (iso: string | null) => (iso ? DATE.format(new Date(Date.parse(iso) - 1)) : '—');
+/** «الأحد 27 ديسمبر»: the last day of something that ends at [iso], for a message a person reads. */
+export const lastDayInWords = (iso: string) => DAY.format(new Date(Date.parse(iso) - 1)).replace('،', '');
 export const dateTimeAr = (iso: string) => DATETIME.format(new Date(iso));
 
 export type TenantStatus = 'trial' | 'active' | 'past_due' | 'suspended' | 'cancelled';

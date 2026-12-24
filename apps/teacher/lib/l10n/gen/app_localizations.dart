@@ -134,6 +134,24 @@ abstract class AppLocalizations {
   /// **'كلمة السر'**
   String get authPassword;
 
+  /// Signup: the teacher's own number, never on his page.
+  ///
+  /// In ar, this message translates to:
+  /// **'رقم الواتساب بتاعك (اختياري)'**
+  String get authPhone;
+
+  /// Under the signup phone field: what the number is for.
+  ///
+  /// In ar, this message translates to:
+  /// **'لو نسيت كلمة السر أو وقفت في حاجة، نكلّمك عليه. مش بيظهر لأولياء الأمور.'**
+  String get authPhoneWhy;
+
+  /// The signup phone is not an Egyptian mobile.
+  ///
+  /// In ar, this message translates to:
+  /// **'ده مش رقم موبايل مصري.'**
+  String get authInvalidPhone;
+
   /// Tooltip of the show-password toggle.
   ///
   /// In ar, this message translates to:

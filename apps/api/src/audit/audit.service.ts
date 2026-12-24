@@ -92,6 +92,7 @@ export const AUDIT_ACTIONS = [
   'admin.tenant_suspended',
   'admin.tenant_restored',
   'admin.password_link_issued',
+  'admin.teacher_contacted',
   'admin.trial_extended',
   'admin.months_granted',
   'admin.referral_resolved',

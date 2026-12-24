@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { actionAr } from '../src/app/admin/audit-labels';
-import { dateAr, egpAr, errorAr, lastDayAr, memberStatusAr, methodAr, pageWindow, piastersAr, roleAr } from '../src/app/admin/format';
+import { dateAr, egpAr, errorAr, lastDayAr, lastDayInWords, memberStatusAr, methodAr, pageWindow, piastersAr, relativeAr, roleAr } from '../src/app/admin/format';
 import { changeAr, teachersAr, type Change } from '../src/app/admin/plans/plan';
 
 describe('admin format helpers', () => {
@@ -56,6 +56,16 @@ describe('admin format helpers', () => {
     expect(teachersAr({ paying: 12, trial: 4, suspended: 1 })).toBe('12 مشترك، 4 في التجربة، 1 موقوف');
     expect(teachersAr({ paying: 2, trial: 0, suspended: 0 })).toBe('مشتركين اتنين');
   });
+});
+
+it('says how long ago, and how soon, the way a person does', () => {
+  const now = Date.parse('2026-12-24T12:00:00Z');
+  const at = (hours: number) => relativeAr(new Date(now + hours * 3_600_000).toISOString(), now);
+  expect([at(0), at(-0.05), at(-1), at(-2), at(-5), at(-12)]).toEqual(['دلوقتي', 'من 3 دقايق', 'من ساعة', 'من ساعتين', 'من 5 ساعات', 'من 12 ساعة']);
+  expect([at(-24), at(-48), at(-96), at(-24 * 27)]).toEqual(['أمبارح', 'من يومين', 'من 4 أيام', 'من 27 يوم']);
+  expect([at(24), at(72)]).toEqual(['بكرة', 'بعد 3 أيام']);
+  expect(relativeAr(null)).toBe('—');
+  expect(lastDayInWords(new Date(2026, 11, 28).toISOString())).toBe('الأحد 27 ديسمبر');
 });
 
 it('what ends at midnight is said by the day it closes', () => {

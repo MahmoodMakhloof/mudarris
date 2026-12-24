@@ -9,11 +9,24 @@ import { Pill } from '@/components/ui/Pill';
 import { adminFetch } from '@/lib/admin-session';
 import { ApiError } from '@/lib/api';
 import { PAYMENT_STATUS_LABEL, PAYMENT_STATUS_TONE, STATUS_LABEL, STATUS_TONE, dateAr, egpAr, intervalAr, methodAr, piastersAr, relativeAr, type PaymentStatus, type TenantStatus } from '../format';
+import { Reach, dueText, type Owner } from '../reach';
 import { ActionDialog, Alert, SelectField, Table, cellCls, linkCls, rowButtonCls, rowCls } from '../ui';
 
 type Mrr = { mrrPiasters: string; activeSubscriptions: number; newMrr: string; churnedMrr: string };
 type Funnel = { signups: number; milestones: { key: string; count: number }[]; paid: number };
-type Due = { tenantId: string; tenantName: string; status: TenantStatus; planName: string; interval: string; priceEgp: string; endsAt: string };
+type Due = {
+  tenantId: string;
+  tenantName: string;
+  status: TenantStatus;
+  planName: string;
+  interval: string;
+  priceEgp: string;
+  endsAt: string;
+  honorific: string | null;
+  ownerEmail: string | null;
+  ownerPhone: string | null;
+  contactedAt: string | null;
+};
 type Payment = { id: string; tenantId: string; tenantName: string; planName: string; interval: string; amountEgp: string; status: PaymentStatus; method: string | null; createdAt: string; paidAt: string | null };
 type Reconcile = { outcome: 'noop' | 'applied' | 'unknown'; paymentStatus: PaymentStatus };
 
@@ -36,6 +49,36 @@ function Tile({ label, value }: { label: string; value: string | number | undefi
       <span className="text-[13px] text-text-muted">{label}</span>
       {value === undefined ? <span className="text-[28px] leading-[1.3] text-text-muted">—</span> : <KeyNumber value={value} className="text-[28px] leading-[1.3]" />}
     </Card>
+  );
+}
+
+function DueRow({ d, onSent }: { d: Due; onSent: (contactedAt: string) => void }) {
+  const owner: Owner = { tenantId: d.tenantId, name: d.tenantName, honorific: d.honorific, phone: d.ownerPhone, email: d.ownerEmail };
+  return (
+    <tr className={rowCls}>
+      <td className={cellCls}>
+        <Link href={`/admin/tenants/${d.tenantId}`} className={linkCls}>
+          {d.tenantName}
+        </Link>
+      </td>
+      <td className={cellCls}>
+        {relativeAr(d.endsAt)}
+        <span className="block text-[13px] text-text-muted">{dateAr(d.endsAt)}</span>
+      </td>
+      <td className={cellCls}>
+        <Pill tone={STATUS_TONE[d.status]}>{STATUS_LABEL[d.status]}</Pill>
+      </td>
+      <td className={cellCls}>
+        {d.planName}
+        {d.status !== 'trial' && `، ${egpAr(d.priceEgp)}`}
+      </td>
+      <td className={cellCls}>
+        <div className="flex flex-wrap items-center gap-3">
+          <Reach owner={owner} text={dueText(owner, d.status, d.endsAt)} onSent={onSent} />
+          {d.contactedAt && <span className="text-[13px] text-text-muted">كلّمته {relativeAr(d.contactedAt)}</span>}
+        </div>
+      </td>
+    </tr>
   );
 }
 
@@ -131,26 +174,13 @@ export function BillingView() {
           <h2 className="text-[20px] font-bold">محتاجين متابعة</h2>
           <p className="text-[14px] text-text-muted">تجربة أو اشتراك خلص، أو هيخلص خلال أسبوع.</p>
         </div>
-        <Table head={['المدرس', 'بيخلص', 'الحالة', 'الباقة']} minWidth="min-w-[520px]" empty={due?.length === 0}>
+        <Table head={['المدرس', 'بيخلص', 'الحالة', 'الباقة', 'كلّمه']} minWidth="min-w-[640px]" empty={due?.length === 0}>
           {due?.map((d) => (
-            <tr key={d.tenantId} className={rowCls}>
-              <td className={cellCls}>
-                <Link href={`/admin/tenants/${d.tenantId}`} className={linkCls}>
-                  {d.tenantName}
-                </Link>
-              </td>
-              <td className={cellCls}>
-                {relativeAr(d.endsAt)}
-                <span className="block text-[13px] text-text-muted">{dateAr(d.endsAt)}</span>
-              </td>
-              <td className={cellCls}>
-                <Pill tone={STATUS_TONE[d.status]}>{STATUS_LABEL[d.status]}</Pill>
-              </td>
-              <td className={cellCls}>
-                {d.planName}
-                {d.status !== 'trial' && `، ${egpAr(d.priceEgp)}`}
-              </td>
-            </tr>
+            <DueRow
+              key={d.tenantId}
+              d={d}
+              onSent={(contactedAt) => setDue((cur) => cur && cur.map((x) => (x.tenantId === d.tenantId ? { ...x, contactedAt } : x)))}
+            />
           ))}
         </Table>
       </section>

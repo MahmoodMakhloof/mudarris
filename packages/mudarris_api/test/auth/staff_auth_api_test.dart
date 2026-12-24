@@ -166,6 +166,15 @@ void main() {
           'acceptTerms': true,
         });
         expect(s.mustChangePassword, isFalse);
+        await auth.signup(
+          email: 'a@b.co',
+          password: 'longpassword',
+          displayName: 'أحمد',
+          teacherName: 'مستر أحمد',
+          acceptTerms: true,
+          phone: '01012345678',
+        );
+        expect(body(seen.last)['phone'], '01012345678');
       },
     );
 

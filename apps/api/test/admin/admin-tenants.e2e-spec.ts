@@ -117,6 +117,41 @@ describe('platform admin tenants (/admin/stats, /admin/tenants*)', () => {
     }
   });
 
+  it('finds a teacher by the number he writes from, and by his name however its letters are written', async () => {
+    const { token } = await adminToken();
+    const { a, b } = await seed();
+    await tdb.owner.query("update tenants set display_name = 'أحمد عطية' where id = $1", [a.tenantId]);
+    await tdb.owner.query("update staff_users set phone = '01012345678' where id = $1", [a.userId]);
+    await tdb.owner.query("update teacher_profiles set contact_phone = '01512345678' where tenant_id = $1", [b.tenantId]);
+    const find = async (q: string) =>
+      (await http().get('/admin/tenants').query({ q }).set(bearer(token))).body.items.map((x: { id: string }) => x.id);
+    expect(await find('احمد عطيه')).toEqual([a.tenantId]);
+    expect(await find('+20 101 234 5678')).toEqual([a.tenantId]);
+    expect(await find('2345')).toEqual([b.tenantId, a.tenantId]);
+    expect(await find('٠١٥١٢٣٤٥٦٧٨')).toEqual([b.tenantId]);
+  });
+
+  it('the last activity is what the teacher did: a class taken counts, the server and the admin do not', async () => {
+    const { token } = await adminToken();
+    const { a } = await seed();
+    const last = async () => (await http().get(`/admin/tenants/${a.tenantId}`).set(bearer(token))).body.lastActivityAt as string;
+    const [longAgo, lately] = [20, 2].map((n) => new Date(Date.now() - n * 86_400_000).toISOString());
+    await tdb.owner.query('update audit_log set at = $2 where tenant_id = $1', [a.tenantId, longAgo]);
+    expect(await last()).toBe(longAgo);
+    // Attendance leaves no line in the log: only the command that reached the server says he was here.
+    await tdb.owner.query(
+      `insert into sync_commands(tenant_id, command_id, type, payload_hash, actor_id, client_ts, received_at, status, result)
+       values ($1, $2, 'attendance.record', '\\x00', $3, now(), $4, 'applied', '{}')`,
+      [a.tenantId, randomUUID(), a.userId, lately],
+    );
+    for (const [actor, action] of [['system', 'invoice.generated'], ['admin', 'admin.trial_extended']]) {
+      await tdb.owner.query("insert into audit_log(id, tenant_id, actor_type, action, entity, data) values ($1, $2, $3, $4, 'tenant', '{}')", [randomUUID(), a.tenantId, actor, action]);
+    }
+    expect(await last()).toBe(lately);
+    const row = (await http().get('/admin/tenants?q=mr-sami').set(bearer(token))).body.items[0];
+    expect(row.lastActivityAt).toBe(await last());
+  });
+
   it('GET /admin/tenants/:id: detail with staff and counts; 404 for unknown or non-uuid ids', async () => {
     const { token } = await adminToken();
     const { a } = await seed();
@@ -133,7 +168,7 @@ describe('platform admin tenants (/admin/stats, /admin/tenants*)', () => {
     const r = await http().get(`/admin/tenants/${a.tenantId}`).set(bearer(token));
     expect(r.status).toBe(200);
     expect(Object.keys(r.body).sort()).toEqual(
-      [...TENANT_KEYS, 'groupsActive', 'studentsTotal', 'familyDevices', 'pendingRegistrations', 'staff'].sort(),
+      [...TENANT_KEYS, 'honorific', 'ownerPhone', 'contactedAt', 'steps', 'reached', 'groupsActive', 'studentsTotal', 'familyDevices', 'pendingRegistrations', 'staff'].sort(),
     );
     expect(r.body).toMatchObject({
       id: a.tenantId,
@@ -149,6 +184,56 @@ describe('platform admin tenants (/admin/stats, /admin/tenants*)', () => {
 
     expect((await http().get(`/admin/tenants/${randomUUID()}`).set(bearer(token))).status).toBe(404);
     expect((await http().get('/admin/tenants/not-a-uuid').set(bearer(token))).status).toBe(404);
+  });
+
+  it('GET /admin/newcomers: who signed up this month and stopped halfway, where, and the number to write to', async () => {
+    const { token } = await adminToken();
+    const signup = async (email: string, phone?: string) =>
+      (
+        await http()
+          .post('/auth/signup')
+          .set({ 'X-Forwarded-For': `10.78.0.${++ipN}` })
+          .send({ email, password: 'secret123', displayName: 'Owner', teacherName: 'مستر سامي', acceptTerms: true, phone })
+          .expect(201)
+      ).body as { accessToken: string; tenant: { id: string } };
+    const stuck = await signup('stuck@mail.com', '+20 101 234 5678');
+    const quiet = await signup('quiet@mail.com');
+    const done = await signup('done@mail.com', '');
+    const old = await signup('old@mail.com');
+    await tdb.owner.query("update tenants set created_at = now() - interval '31 days' where id = $1", [old.tenant.id]);
+    const reach = (id: string, ...keys: string[]) =>
+      Promise.all(keys.map((k) => tdb.owner.query('insert into onboarding_milestones(tenant_id, key, reached_at) values ($1, $2, now())', [id, k])));
+    await reach(stuck.tenant.id, 'students_added', 'group_created');
+    // A redeemed family code means the codes were sent.
+    await reach(done.tenant.id, 'group_created', 'students_added', 'attendance_taken', 'invoices_issued', 'family_code_redeemed');
+    // The number on his page is used only when he gave none of his own.
+    await tdb.owner.query("update teacher_profiles set contact_phone = '01512345678' where tenant_id = any($1)", [[quiet.tenant.id, stuck.tenant.id]]);
+
+    const r = await http().get('/admin/newcomers').set(bearer(token));
+    expect(r.status).toBe(200);
+    expect(r.body.steps).toEqual(['group_created', 'students_added', 'attendance_taken', 'invoices_issued', 'family_code_shared']);
+    expect(r.body.items.map((x: { ownerEmail: string }) => x.ownerEmail)).toEqual(['quiet@mail.com', 'stuck@mail.com']);
+    expect(r.body.items[0]).toMatchObject({ ownerPhone: '01512345678', reached: [], contactedAt: null });
+    expect(r.body.items[1]).toMatchObject({ id: stuck.tenant.id, displayName: 'سامي', honorific: 'mister', ownerPhone: '01012345678', reached: ['group_created', 'students_added'] });
+
+    const detail = await http().get(`/admin/tenants/${stuck.tenant.id}`).set(bearer(token));
+    expect(detail.body).toMatchObject({ ownerPhone: '01012345678', reached: ['group_created', 'students_added'] });
+
+    // The admin wrote to him: both places say when, and it is not taken for something the teacher did.
+    const before = detail.body.lastActivityAt;
+    const said = await http().post(`/admin/tenants/${stuck.tenant.id}/contacted`).set(bearer(token)).send({});
+    expect(said.status).toBe(200);
+    const after = (await http().get('/admin/newcomers').set(bearer(token))).body.items[1];
+    expect(Math.abs(Date.parse(after.contactedAt) - Date.parse(said.body.contactedAt))).toBeLessThan(5000);
+    expect(after.lastActivityAt).toBe(before);
+    expect((await http().get(`/admin/tenants/${stuck.tenant.id}`).set(bearer(token))).body.contactedAt).toBe(after.contactedAt);
+    expect((await http().post(`/admin/tenants/${randomUUID()}/contacted`).set(bearer(token)).send({})).status).toBe(404);
+    expect((await http().post(`/admin/tenants/${stuck.tenant.id}/contacted`).send({})).status).toBe(401);
+
+    expect((await http().get('/admin/newcomers')).status).toBe(401);
+    expect((await http().get('/admin/newcomers?x=1').set(bearer(token))).status).toBe(400);
+    const bad = await http().post('/auth/signup').set({ 'X-Forwarded-For': `10.78.0.${++ipN}` }).send({ email: 'x@mail.com', password: 'secret123', displayName: 'Owner', teacherName: 'T', acceptTerms: true, phone: '12' });
+    expect([bad.status, bad.body.error.code]).toEqual([400, 'validation_failed']);
   });
 
   it('suspend and restore: registration closes, audited with the reason, 409 on no change', async () => {

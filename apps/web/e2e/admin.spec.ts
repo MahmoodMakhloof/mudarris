@@ -17,7 +17,14 @@ const row = (i: number) => ({
   activeStudents: i,
   lastActivityAt: '2026-12-01T10:00:00.000Z',
 });
-const detail = { ...row(0), groupsActive: 3, studentsTotal: 40, familyDevices: 12, pendingRegistrations: 1, staff: [{ email: 't0@example.com', role: 'owner', status: 'active' }] };
+const STEPS = ['group_created', 'students_added', 'attendance_taken', 'invoices_issued', 'family_code_shared'];
+const detail = {
+  ...row(0), honorific: 'mister', ownerPhone: '01012345678', contactedAt: null, steps: STEPS, reached: STEPS, groupsActive: 3, studentsTotal: 40, familyDevices: 12, pendingRegistrations: 1, staff: [{ email: 't0@example.com', role: 'owner', status: 'active' }],
+};
+const newcomer = {
+  id: TENANT_ID, displayName: 'سامي', honorific: 'mister', ownerEmail: 't0@example.com', ownerPhone: '01012345678', createdAt: '2026-12-20T10:00:00.000Z',
+  lastActivityAt: '2026-12-21T10:00:00.000Z', contactedAt: null, reached: ['group_created'],
+};
 const auditItem = (n: number) => ({ id: `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, '0')}`, createdAt: '2026-12-01T10:00:00.000Z', actorType: 'staff', actorId: null, action: `student.created.${n}`, entity: 'student', entityId: null, data: { name: 'سر الطالب' } });
 
 const billing = (o: object = {}) => ({
@@ -36,6 +43,7 @@ const settings = { trialDays: 30, trialPlanCode: 'pro', pricesPublic: false };
 async function signedIn() {
   await mock.on('POST', '/admin/auth/refresh', { body: { accessToken: token() } });
   await mock.on('GET', '/admin/stats', { body: { tenantsByStatus: { active: 7, trial: 2, past_due: 1, suspended: 0 }, signups7d: 4, signups30d: 15, activeStudentsTotal: 321 } });
+  await mock.on('GET', '/admin/newcomers', { body: { steps: STEPS, items: [newcomer] } });
   await mock.on('GET', '/admin/tenants', {
     body: { items: Array.from({ length: 25 }, (_, i) => row(i)), total: 60, page: 1 },
   });
@@ -45,7 +53,7 @@ async function signedIn() {
   await mock.on('GET', '/admin/plans', { body: { plans, history: [] } });
   await mock.on('GET', '/admin/metrics/mrr', { body: { mrrPiasters: '1234500', activeSubscriptions: 31, newMrr: '79800', churnedMrr: '19900' } });
   await mock.on('GET', '/admin/metrics/funnel', { body: { signups: 40, milestones: [{ key: 'group_created', count: 30 }], paid: 10 } });
-  await mock.on('GET', '/admin/billing/due', { body: { due: [{ tenantId: TENANT_ID, tenantName: 'معلم 0', status: 'trial', planName: 'محترف', interval: 'month', priceEgp: '399.00', endsAt: '2026-12-20T10:00:00.000Z' }] } });
+  await mock.on('GET', '/admin/billing/due', { body: { due: [{ tenantId: TENANT_ID, tenantName: 'معلم 0', status: 'trial', planName: 'محترف', interval: 'month', priceEgp: '399.00', endsAt: '2026-12-20T10:00:00.000Z', honorific: 'mister', ownerEmail: 't0@example.com', ownerPhone: null, contactedAt: null }] } });
   await mock.on('GET', '/admin/billing/payments', { body: { payments: [payment] } });
   await mock.on('GET', '/admin/referrals', { body: { referrals: [referral] } });
   await mock.on('GET', `/admin/tenants/${TENANT_ID}/audit`, { body: { items: [auditItem(1), auditItem(2)], nextBefore: '2026-12-01T10:00:00.123456Z~aaaaaaaa-0000-4000-8000-000000000002' } });
@@ -86,6 +94,23 @@ test.describe('platform admin', () => {
     await expect(page.getByText('321')).toBeVisible();
     await expect(page.locator('tbody tr')).toHaveCount(25);
     await expect(page.getByRole('button', { name: 'صفحة 2' })).toBeVisible();
+  });
+
+  test('a new teacher who stopped halfway is one tap from a message about his next step, and the tap is remembered', async ({ page }) => {
+    await signedIn();
+    await mock.on('POST', `/admin/tenants/${TENANT_ID}/contacted`, { body: { contactedAt: new Date().toISOString() } });
+    await page.goto('/admin');
+    const list = page.getByRole('region', { name: /مدرسين جداد/ });
+    await expect(list.getByText('ناقص يضيف طلابه')).toBeVisible();
+    const wa = list.getByRole('link', { name: 'واتساب لـمستر سامي' });
+    const href = new URL((await wa.getAttribute('href'))!);
+    expect(href.pathname).toBe('/201012345678');
+    expect(href.searchParams.get('text')).toContain('إضافة قايمة طلاب');
+    // The message itself opens at WhatsApp: only the note of it is ours.
+    await page.context().route('https://wa.me/**', (r) => r.fulfill({ body: '' }));
+    await wa.click();
+    await expect(list.getByText(/^كلّمته/)).toBeVisible();
+    expect((await mock.calls()).filter((c) => c.path.endsWith('/contacted'))).toHaveLength(1);
   });
 
   test('typing sami requests ?q=sami (debounced)', async ({ page }) => {
@@ -137,7 +162,7 @@ test.describe('platform admin', () => {
     const dlg = page.getByRole('dialog');
     await dlg.getByRole('button', { name: 'اعمل الرابط' }).click();
     await expect(dlg.getByTestId('password-link')).toHaveText(link);
-    await expect(dlg.getByRole('link', { name: 'ابعته واتساب' })).toHaveAttribute('href', new RegExp(`^https://wa\\.me/\\?text=.*${encodeURIComponent(link).slice(-20)}$`));
+    await expect(dlg.getByRole('link', { name: 'ابعته واتساب' })).toHaveAttribute('href', new RegExp(`^https://wa\\.me/201012345678\\?text=.*${encodeURIComponent(link).slice(-20)}$`));
     await page.keyboard.press('Escape');
     await expect(dlg).toBeHidden();
     await page.getByRole('button', { name: 'رابط كلمة سر جديدة' }).click();

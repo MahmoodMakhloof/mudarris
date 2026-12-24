@@ -81,6 +81,7 @@ const ACTION: Record<string, string> = {
   'admin.tenant_suspended': 'إيقاف الحساب',
   'admin.tenant_restored': 'رفع الإيقاف',
   'admin.password_link_issued': 'رابط كلمة سر جديدة لصاحب الحساب',
+  'admin.teacher_contacted': 'الإدارة كلّمت المدرس',
   'admin.trial_extended': 'مدّ التجربة',
   'admin.months_granted': 'إضافة شهور هدية',
   'admin.referral_resolved': 'مراجعة مكافأة إحالة',

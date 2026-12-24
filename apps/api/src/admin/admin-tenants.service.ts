@@ -3,8 +3,10 @@ import { Kysely, sql } from 'kysely';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service';
 import { BILLING_STORE, type BillingStore } from '../billing/billing.store';
+import { CHECKLIST_KEYS, checklistReached } from '../billing/onboarding.service';
 import { SubscriptionService } from '../billing/subscription.service';
 import { apiError } from '../common/api-error';
+import { canonicalEgyptPhone } from '../common/egypt';
 import { UUID_RE } from '../common/uuid';
 import { parseBody } from '../common/validate';
 import { KYSELY } from '../db/kysely';
@@ -56,6 +58,26 @@ export const statusBodySchema = z
   })
   .strict();
 
+/** How long a teacher counts as new. */
+export const NEWCOMER_DAYS = 30;
+
+interface NewcomerRow {
+  id: string;
+  display_name: string;
+  honorific: string | null;
+  owner_email: string | null;
+  owner_phone: string | null;
+  created_at: Date;
+  last_activity_at: Date | null;
+  contacted_at: Date | null;
+  milestones: string[];
+}
+interface OwnerRow {
+  email: string;
+  phone: string | null;
+  honorific: string | null;
+  contacted_at: Date | null;
+}
 interface TenantRow {
   id: string;
   slug: string | null;
@@ -104,7 +126,7 @@ const notFound = () => apiError(404, 'not_found', 'Tenant not found');
 
 /**
  * Platform admin reads and the suspend/restore switch. Cross-tenant reads go only through the owner-owned
- * SECURITY DEFINER functions of migration 0034 (aggregates, no student PII, no money); per-tenant reads and
+ * SECURITY DEFINER functions of migrations 0036 and 0053 (aggregates, no student PII, no money); per-tenant reads and
  * the status write run inside withTenant(id), so the app role's RLS is never widened.
  */
 @Injectable()
@@ -144,10 +166,33 @@ export class AdminTenantsService {
     return { items: rows.map((r) => ({ tenantId: r.id, displayName: r.display_name, ownerEmail: r.owner_email, requestedAt: iso(r.requested_at) })) };
   }
 
+  /**
+   * The teachers of the last `NEWCOMER_DAYS` who did not finish the first steps, newest first: who to call, on which number, and
+   * where he stopped.
+   */
+  async newcomers() {
+    const { rows } = await sql<NewcomerRow>`select * from admin_newcomers(${NEWCOMER_DAYS})`.execute(this.db);
+    const items = rows
+      .map((r) => ({
+        id: r.id,
+        displayName: r.display_name,
+        honorific: r.honorific,
+        ownerEmail: r.owner_email,
+        ownerPhone: r.owner_phone,
+        createdAt: iso(r.created_at),
+        lastActivityAt: iso(r.last_activity_at),
+        contactedAt: iso(r.contacted_at),
+        reached: checklistReached(r.milestones),
+      }))
+      .filter((x) => x.reached.length < CHECKLIST_KEYS.length);
+    return { steps: CHECKLIST_KEYS, items };
+  }
+
   async list(query: unknown) {
     const q = parseBody(listQuerySchema, query);
     const page = q.page ? Number(q.page) : 1;
-    const text = q.q ?? '';
+    // A number is stored one way, however the admin pastes it (+20 101 234 5678).
+    const text = canonicalEgyptPhone(q.q ?? '') ?? q.q ?? '';
     const status = q.status ?? null;
     const call = (limit: number, offset: number) =>
       sql<TenantRow>`select * from admin_list_tenants(${text}, ${status}, ${limit}, ${offset})`.execute(this.db);
@@ -165,14 +210,31 @@ export class AdminTenantsService {
     const { rows } = await sql<TenantDetailRow>`select * from admin_tenant_detail(${id})`.execute(this.db);
     const r = rows[0];
     if (!r) throw notFound();
+    const owner = (await sql<OwnerRow>`select * from admin_owner(${id})`.execute(this.db)).rows[0];
+    const milestones = await withTenant(this.db, id, (trx) => trx.selectFrom('onboarding_milestones').select('key').where('tenant_id', '=', id).execute());
     return {
       ...tenantView(r),
+      honorific: owner?.honorific ?? null,
+      ownerPhone: owner?.phone ?? null,
+      contactedAt: iso(owner?.contacted_at ?? null),
+      steps: CHECKLIST_KEYS,
+      reached: checklistReached(milestones.map((m) => m.key)),
       groupsActive: r.groups_active,
       studentsTotal: r.students_total,
       familyDevices: r.family_devices,
       pendingRegistrations: r.pending_registrations,
       staff: r.staff,
     };
+  }
+
+  /** The admin wrote to the teacher (on WhatsApp or by mail, from his own phone): kept so nobody writes to him twice. */
+  async contacted(adminId: string, id: string) {
+    await this.assertTenant(id);
+    const at = new Date();
+    await withTenant(this.db, id, (trx) =>
+      this.audit.record(trx, { tenantId: id, actorType: 'admin', actorId: adminId, action: 'admin.teacher_contacted', entity: 'tenant', entityId: id }),
+    );
+    return { contactedAt: at.toISOString() };
   }
 
   /** The tenant's audit log, newest first (`at DESC, id DESC`), keyset-paged by `before`. */

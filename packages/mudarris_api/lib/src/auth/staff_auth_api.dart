@@ -32,13 +32,15 @@ class StaffAuthApi {
 
   /// `POST /auth/signup` -> 201 (a new tenant with this user as owner). `409 email_taken`.
   /// [acceptTerms] must be true (the server requires `acceptTerms: true`); a false
-  /// value fails before any request.
+  /// value fails before any request. [phone] is the teacher's own number, for whoever
+  /// runs the platform; it is never on his page.
   Future<StaffSession> signup({
     required String email,
     required String password,
     required String displayName,
     required String teacherName,
     required bool acceptTerms,
+    String? phone,
   }) async {
     if (!acceptTerms) {
       throw ArgumentError.value(acceptTerms, 'acceptTerms', 'must be true');
@@ -52,6 +54,7 @@ class StaffAuthApi {
         'password': password,
         'displayName': displayName,
         'teacherName': teacherName,
+        'phone': ?phone,
         'acceptTerms': true,
       },
       auth: AuthMode.none,

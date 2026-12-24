@@ -27,6 +27,8 @@ export interface SignupInput {
   teacherName: string;
   /** The title chosen on the form; without it a title typed into teacherName is used, else the column default. */
   honorific?: Honorific;
+  /** Canonical Egyptian mobile (validated by the caller), or null. */
+  phone?: string | null;
   /** Referral/invite code from the join link (`T-…` or `fam_…`); stored as typed, resolved after the first payment. */
   ref?: string;
   /** Page address to claim in the signup transaction (validated by the caller). */
@@ -124,7 +126,7 @@ export class AuthService {
           .execute();
         await trx
           .insertInto('staff_users')
-          .values({ id: userId, email: input.email, password_hash: passwordHash, display_name: input.displayName })
+          .values({ id: userId, email: input.email, password_hash: passwordHash, display_name: input.displayName, phone: input.phone ?? null })
           .execute();
         await trx
           .insertInto('memberships')

@@ -203,18 +203,22 @@ export class KyselyAdminReadRepo implements AdminReadRepo {
     return withPlatform(this.db, async (trx) => {
       const { rows } = await sql<{
         id: string; display_name: string; slug: string | null; status: string; plan_code: string; plan_name: string; interval: string; price_egp: string; ends_at: Date;
+        honorific: string | null; email: string | null; phone: string | null; contacted_at: Date | null;
       }>`
         select t.id, t.display_name, t.slug, s.status, s.plan_code, pl.name_ar as plan_name, s.interval, s.price_egp,
-          case when s.status = 'trial' then s.trial_ends_at else s.current_period_end end as ends_at
+          case when s.status = 'trial' then s.trial_ends_at else s.current_period_end end as ends_at,
+          o.honorific, o.email, o.phone, o.contacted_at
         from subscriptions s
         join tenants t on t.id = s.tenant_id
         join plans pl on pl.code = s.plan_code
+        left join lateral admin_owner(t.id) o on true
         where (s.status = 'trial' and s.trial_ends_at <= now() + make_interval(days => ${days}))
            or (s.status in ('active', 'past_due') and s.current_period_end <= now() + make_interval(days => ${days}))
         order by ends_at, t.id
         limit 200`.execute(trx);
       return rows.map((r) => ({
         tenantId: r.id, tenantName: r.display_name, slug: r.slug, status: r.status, planCode: r.plan_code, planName: r.plan_name, interval: r.interval, priceEgp: r.price_egp, endsAt: r.ends_at.toISOString(),
+        honorific: r.honorific, ownerEmail: r.email, ownerPhone: r.phone, contactedAt: iso(r.contacted_at),
       }));
     });
   }

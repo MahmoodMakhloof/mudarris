@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:mudarris_api/mudarris_api.dart' show canonicalPhone;
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/env.dart';
@@ -25,6 +26,7 @@ class _SignupPageState extends State<SignupPage> {
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _phone = TextEditingController();
   final Map<String, String?> _errors = {};
   String? _error;
   bool _busy = false;
@@ -32,7 +34,7 @@ class _SignupPageState extends State<SignupPage> {
 
   @override
   void dispose() {
-    for (final c in [_name, _email, _password]) {
+    for (final c in [_name, _email, _password, _phone]) {
       c.dispose();
     }
     super.dispose();
@@ -47,7 +49,11 @@ class _SignupPageState extends State<SignupPage> {
       _errors
         ..['name'] = required(_name)
         ..['email'] = validateEmail(l10n, _email.text)
-        ..['password'] = validateNewPassword(l10n, _password.text);
+        ..['password'] = validateNewPassword(l10n, _password.text)
+        ..['phone'] =
+            _phone.text.trim().isEmpty || canonicalPhone(_phone.text) != null
+            ? null
+            : l10n.authInvalidPhone;
       _error = null;
     });
     if (_errors.values.any((e) => e != null)) return;
@@ -58,6 +64,7 @@ class _SignupPageState extends State<SignupPage> {
       displayName: _name.text,
       teacherName: _name.text,
       acceptTerms: _acceptTerms,
+      phone: canonicalPhone(_phone.text),
     );
     if (!mounted) return;
     setState(() {
@@ -106,8 +113,23 @@ class _SignupPageState extends State<SignupPage> {
           label: l10n.authPassword,
           controller: _password,
           error: _errors['password'],
+          textInputAction: TextInputAction.next,
+        ),
+        gap,
+        MdTextField(
+          key: const Key('signupPhone'),
+          label: l10n.authPhone,
+          controller: _phone,
+          error: _errors['phone'],
+          keyboardType: TextInputType.phone,
+          textDirection: TextDirection.ltr,
           textInputAction: TextInputAction.done,
           onSubmitted: (_) => _submit(),
+        ),
+        const SizedBox(height: MdSpace.s1),
+        Text(
+          l10n.authPhoneWhy,
+          style: MdType.bodyS.copyWith(color: MdColors.of(context).textMuted),
         ),
         gap,
         CheckboxListTile(

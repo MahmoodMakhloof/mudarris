@@ -6,6 +6,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { adminFetch } from '@/lib/admin-session';
 import { ApiError } from '@/lib/api';
 import { dateTimeAr } from '../../format';
+import { waTo } from '../../reach';
 
 type Issued = { email: string; link: string; expiresAt: string };
 
@@ -14,7 +15,7 @@ export const passwordMessage = (link: string) =>
   `ده رابط كلمة سر جديدة لحسابك على مدرِس. افتحه واكتب كلمة السر، وبعدها ادخل بيها من التطبيق.\nالرابط بيشتغل مرة واحدة ولمدة 24 ساعة، وماتبعتوش لحد:\n${link}`;
 
 /** A teacher who forgot the password and whom the email does not reach: the admin makes the link and sends it himself. */
-export function PasswordLink({ id, onIssued }: { id: string; onIssued: () => void }) {
+export function PasswordLink({ id, phone, onIssued }: { id: string; phone: string | null; onIssued: () => void }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -64,7 +65,12 @@ export function PasswordLink({ id, onIssued }: { id: string; onIssued: () => voi
         actions={
           issued ? (
             <>
-              <Button href={`https://wa.me/?text=${encodeURIComponent(passwordMessage(issued.link))}`} target="_blank" rel="noopener noreferrer">
+              {/* To his own number when it is known: the link opens the account, so it must not go to whoever asked. */}
+              <Button
+                href={phone ? waTo(phone, passwordMessage(issued.link)) : `https://wa.me/?text=${encodeURIComponent(passwordMessage(issued.link))}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
                 ابعته واتساب
               </Button>
               <Button kind="ghost" onClick={() => void copy()}>
@@ -93,7 +99,16 @@ export function PasswordLink({ id, onIssued }: { id: string; onIssued: () => voi
             </p>
           </div>
         ) : (
-          <p>للمدرس اللي نسي كلمة السر والإيميل مش واصله. اللي معاه الرابط يدخل على الحساب، فاتأكد إنك بتكلم صاحبه وابعته له هو بس.</p>
+          <div className="flex flex-col gap-3">
+            <p>للمدرس اللي نسي كلمة السر والإيميل مش واصله. اللي معاه الرابط يدخل على الحساب، فاتأكد إنك بتكلم صاحبه وابعته له هو بس.</p>
+            {phone ? (
+              <p>
+                رقمه المتسجّل عندنا <b dir="ltr">{phone}</b>. لو اللي بيكلمك من رقم تاني، ابعت الرابط على الرقم ده برضه.
+              </p>
+            ) : (
+              <p>مفيش رقم متسجّل للمدرس ده. اسأله عن حاجة ميعرفهاش غيره، زي اسم مجموعة عنده.</p>
+            )}
+          </div>
         )}
         {error && (
           <p role="alert" className="mt-3 text-[13px] text-warn">

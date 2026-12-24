@@ -56,7 +56,7 @@ export class WebSessionController {
   async signup(@Body() body: unknown, @Req() req: WebRequest, @Res({ passthrough: true }) res: Response) {
     const b = parseBody(webSignupSchema, body);
     const s = await this.auth.signup(
-      { email: b.email, password: b.password, displayName: b.displayName, teacherName: b.teacherName, honorific: b.honorific, slug: b.slug, ref: b.ref },
+      { email: b.email, password: b.password, displayName: b.displayName, teacherName: b.teacherName, honorific: b.honorific, phone: b.phone, slug: b.slug, ref: b.ref },
       { turnstileToken: b.turnstileToken, ip: req.ip ?? 'unknown' },
     );
     this.setSession(req, res, s.refreshToken);

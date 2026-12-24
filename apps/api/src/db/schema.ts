@@ -61,6 +61,8 @@ export interface StaffUsersTable {
   password_hash: string;
   display_name: string;
   must_change_password: Generated<boolean>;
+  /** His own number, for whoever runs the platform (0053); never on his page. */
+  phone: string | null;
   created_at: Timestamp;
 }
 

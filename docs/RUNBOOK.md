@@ -187,7 +187,7 @@ Both share `AuthService` (same rotation, reuse detection, revocation, login thro
 
 | Route | Body | Answer |
 |---|---|---|
-| `POST /auth/web/signup` | the `/auth/signup` body (`acceptTerms`, `slug`, `honorific`) plus `turnstileToken` | `201 {accessToken, user, tenant}` + cookie |
+| `POST /auth/web/signup` | the `/auth/signup` body (`acceptTerms`, `slug`, `honorific`, and `phone`: the teacher's own number, optional, seen by the platform admin only) plus `turnstileToken` | `201 {accessToken, user, tenant}` + cookie |
 | `POST /auth/web/login` | `{email, password}` (device name `web`, login throttle 10/min/IP, 5/min/email) | `200 {accessToken, user, tenant, mustChangePassword}` + cookie |
 | `POST /auth/web/refresh` | none; reads the cookie | `200 {accessToken}` + rotated cookie; missing/invalid/reused cookie: `401 unauthorized` + cleared cookie |
 | `POST /auth/web/logout` | none; reads the cookie | `204` + cleared cookie; revokes the refresh family; idempotent |
@@ -279,8 +279,10 @@ no CSRF header. Errors are the usual `{error:{code,message}}`; a query or body t
 | Route | Answer |
 |---|---|
 | `GET /admin/stats` | `{tenantsByStatus:{trial,active,past_due,suspended}, signups7d, signups30d, activeStudentsTotal}` |
-| `GET /admin/tenants?q=&status=&page=1` | `{items:[{id, slug, displayName, status, createdAt, ownerEmail, staffCount, activeStudents, lastActivityAt}], total, page}`; 25 per page, newest first. `q` matches display name, slug or owner email (case-insensitive, `%` and `_` literal); `status` is one of the four statuses |
-| `GET /admin/tenants/:id` | the list fields plus `groupsActive, studentsTotal, familyDevices, pendingRegistrations, staff:[{email, role, status}]`; `404 not_found` |
+| `GET /admin/tenants?q=&status=&page=1` | `{items:[{id, slug, displayName, status, createdAt, ownerEmail, staffCount, activeStudents, lastActivityAt}], total, page}`; 25 per page, newest first. `q` matches display name (whichever way أ, ة and ى are written), slug, owner email or the owner's number, however it is typed (`%` and `_` literal); `status` is one of the four statuses. `lastActivityAt` is the last command from an app or act of the staff in the log: not the server's jobs, not the admin's own acts |
+| `GET /admin/tenants/:id` | the list fields plus `honorific, ownerPhone, contactedAt, steps, reached, groupsActive, studentsTotal, familyDevices, pendingRegistrations, staff:[{email, role, status}]`; `404 not_found`. `ownerPhone` is the number given at sign-up, else the one on his page |
+| `GET /admin/newcomers` | `{steps, items:[{id, displayName, honorific, ownerEmail, ownerPhone, createdAt, lastActivityAt, contactedAt, reached}]}`: the teachers of the last 30 days (trial or active) who have not reached all five first steps, newest first |
+| `POST /admin/tenants/:id/contacted` | empty body → `200 {contactedAt}`: the admin opened a message to the teacher from the panel (WhatsApp or mail; the server sends nothing). Audited as `admin.teacher_contacted` |
 | `GET /admin/tenants/:id/audit?before=&limit=50` | `{items:[{id, createdAt, actorType, actorId, actorEmail, action, entity, entityId, data}], nextBefore}`, newest first; `limit` 1..100; pass `nextBefore` back as `before` (opaque `<ISO µs>~<id>`; a plain ISO timestamp also works); `nextBefore: null` on the last page. `actorEmail` names the platform admin who acted (null for anyone else, and for the shared API token). Keys in `data` that look like credentials (`password`, `secret`, `token`, `hash`, ...) or exam answer keys (`correctOptions`, `acceptedAnswers`) come back as `"[redacted]"` at any depth |
 | `POST /admin/tenants/:id/status` | body `{status:'active'|'suspended', reason}` (reason 3..500 chars) → `200 {id, status}`; `409 no_change` if already in that status; `trial`/`past_due` are refused (`400`, billing owns them in Phase 6) |
 | `POST /admin/tenants/:id/password-link` | empty body → `200 {email, link, expiresAt}`: a new-password link for the owner, for a teacher the email does not reach. One use, 24 hours, and an older link stops working. **Whoever holds it can open the account**: the answer is the only place it appears (`no-store`, never logged), and `admin.password_link_issued` records who asked for it |
@@ -293,11 +295,13 @@ no CSRF header. Errors are the usual `{error:{code,message}}`; a query or body t
 - **Audit data is sensitive.** A tenant's `audit_log.data` can hold student names, phones and money amounts. Only a platform admin
   reads it through the viewer (collapsed by default in the UI); do not copy it into tickets or chat. The viewer redacts credential and
   answer-key keys only, not personal data.
-- **How the cross-tenant reads work:** the app role stays under RLS. The list, detail and stats come from three
-  `SECURITY DEFINER` functions owned by the migrating role (migration `0034`: `admin_list_tenants`, `admin_tenant_detail`,
-  `admin_platform_stats`; `search_path` pinned, `EXECUTE` revoked from `PUBLIC`, granted to `mudarris_app`) that return
-  counts and tenant/staff identity only, never student names, phones or money. The audit viewer and the status change run
-  inside `withTenant(id)`.
+- **How the cross-tenant reads work:** the app role stays under RLS. The list, detail, stats and new teachers come from
+  `SECURITY DEFINER` functions owned by the migrating role (migrations `0036` and `0053`: `admin_list_tenants`,
+  `admin_tenant_detail`, `admin_platform_stats`, `admin_newcomers`, `admin_owner`; `search_path` pinned, `EXECUTE` revoked from
+  `PUBLIC`, granted to `mudarris_app`) that return counts and tenant/staff identity only (the owner's own number included), never
+  student names, phones or money. The audit viewer and the status change run inside `withTenant(id)`.
+- **A teacher who writes that he forgot his password:** search for him by the number he writes from. If it is not the number on his
+  page of the panel, send the link to the registered number anyway, never to the one that asked.
 
 ## Guardian's consent
 `/admin/consent` («موافقة ولي الأمر») holds the text a guardian agrees to before a student's data is kept, and the switch.

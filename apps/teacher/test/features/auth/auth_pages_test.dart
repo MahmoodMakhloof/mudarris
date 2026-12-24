@@ -308,6 +308,51 @@ void main() {
       },
     );
 
+    testWidgets(
+      'his own number is optional: a wrong one stops the form, a right one is sent the way it is stored',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 2400);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        when(
+          () => cubit.signup(
+            email: any(named: 'email'),
+            password: any(named: 'password'),
+            displayName: any(named: 'displayName'),
+            teacherName: any(named: 'teacherName'),
+            acceptTerms: any(named: 'acceptTerms'),
+            phone: any(named: 'phone'),
+          ),
+        ).thenAnswer((_) async => null);
+        await tester.pumpWidget(_app(cubit, const SignupPage()));
+        await fillSignup(tester);
+        await tester.tap(find.byKey(const Key('acceptTerms')));
+        final field = find.descendant(
+          of: find.byKey(const Key('signupPhone')),
+          matching: find.byType(TextField),
+        );
+        await tester.enterText(field, '0101234');
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('signupSubmit')));
+        await tester.pumpAndSettle();
+        expect(find.text('ده مش رقم موبايل مصري.'), findsOneWidget);
+
+        await tester.enterText(field, '٠١٠١٢٣٤٥٦٧٨');
+        await tester.tap(find.byKey(const Key('signupSubmit')));
+        await tester.pumpAndSettle();
+        verify(
+          () => cubit.signup(
+            email: 'a@b.test',
+            password: 'signup-pass-1',
+            displayName: 'أ. سارة',
+            teacherName: 'أ. سارة',
+            acceptTerms: true,
+            phone: '01012345678',
+          ),
+        ).called(1);
+      },
+    );
+
     testWidgets('the terms and privacy links open the legal pages', (
       tester,
     ) async {

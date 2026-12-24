@@ -15,6 +15,7 @@ const open = async (items: object[]) => {
   adminFetch.mockImplementation(async (path: string) => {
     if (path === '/admin/erasures') return { items };
     if (path === '/admin/stats') return { tenantsByStatus: { active: 1, trial: 0, past_due: 0, suspended: 0, cancelled: 0 }, signups7d: 0, signups30d: 0, activeStudentsTotal: 0 };
+    if (path === '/admin/newcomers') return { steps: [], items: [] };
     return { items: [], total: 0, page: 1 };
   });
   await act(async () => void render(<AdminDashboard />));

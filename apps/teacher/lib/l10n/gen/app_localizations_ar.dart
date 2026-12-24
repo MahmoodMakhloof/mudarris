@@ -27,6 +27,16 @@ class AppLocalizationsAr extends AppLocalizations {
   String get authPassword => 'كلمة السر';
 
   @override
+  String get authPhone => 'رقم الواتساب بتاعك (اختياري)';
+
+  @override
+  String get authPhoneWhy =>
+      'لو نسيت كلمة السر أو وقفت في حاجة، نكلّمك عليه. مش بيظهر لأولياء الأمور.';
+
+  @override
+  String get authInvalidPhone => 'ده مش رقم موبايل مصري.';
+
+  @override
   String get authShowPassword => 'إظهار كلمة السر';
 
   @override

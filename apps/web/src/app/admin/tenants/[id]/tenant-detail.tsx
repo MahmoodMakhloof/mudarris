@@ -10,6 +10,7 @@ import { adminFetch } from '@/lib/admin-session';
 import { ApiError } from '@/lib/api';
 import { actionAr } from '../../audit-labels';
 import { STATUS_LABEL, STATUS_TONE, dateAr, dateTimeAr, memberStatusAr, relativeAr, roleAr, type TenantStatus } from '../../format';
+import { OwnerPhone, Reach, Steps, newcomerText, stepLabel, type Owner } from '../../reach';
 import { REASON_MAX, REASON_MIN } from '../../ui';
 import { PasswordLink } from './password-link';
 import { TenantBilling } from './tenant-billing';
@@ -20,7 +21,12 @@ type Detail = {
   displayName: string;
   status: TenantStatus;
   createdAt: string;
+  honorific: string | null;
   ownerEmail: string | null;
+  ownerPhone: string | null;
+  contactedAt: string | null;
+  steps: string[];
+  reached: string[];
   staffCount: number;
   activeStudents: number;
   lastActivityAt: string | null;
@@ -138,6 +144,8 @@ export function TenantDetail({ id }: { id: string }) {
   };
   const trimmed = reason.trim();
   const valid = trimmed.length >= REASON_MIN && trimmed.length <= REASON_MAX;
+  const owner: Owner = { tenantId: id, name: t.displayName, honorific: t.honorific, phone: t.ownerPhone, email: t.ownerEmail };
+  const nextStep = t.steps.find((s) => !t.reached.includes(s));
 
   async function submit() {
     if (!valid || !t) return;
@@ -177,7 +185,7 @@ export function TenantDetail({ id }: { id: string }) {
             </Pill>
           </div>
           <div className="flex flex-wrap gap-3">
-            <PasswordLink id={id} onIssued={() => void loadAudit(null)} />
+            <PasswordLink id={id} phone={t.ownerPhone} onIssued={() => void loadAudit(null)} />
             {/* A cancelled subscription is already closed: there is nothing to suspend. */}
             {t.status !== 'cancelled' && (
               <Button
@@ -195,6 +203,7 @@ export function TenantDetail({ id }: { id: string }) {
         <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">
           <Stat label="الرابط"><span dir="ltr">{t.slug ?? '—'}</span></Stat>
           <Stat label="إيميل المالك"><span dir="ltr">{t.ownerEmail ?? '—'}</span></Stat>
+          <Stat label="واتساب المالك"><OwnerPhone phone={t.ownerPhone} /></Stat>
           <Stat label="تاريخ التسجيل">{dateAr(t.createdAt)}</Stat>
           <Stat label="آخر نشاط">{relativeAr(t.lastActivityAt)}</Stat>
           <Stat label="طلاب نشطين">{t.activeStudents.toLocaleString('en-US')}</Stat>
@@ -204,6 +213,25 @@ export function TenantDetail({ id }: { id: string }) {
           <Stat label="طلبات تسجيل معلّقة">{t.pendingRegistrations.toLocaleString('en-US')}</Stat>
           <Stat label="الفريق">{t.staffCount.toLocaleString('en-US')}</Stat>
         </dl>
+        {nextStep && (
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-hairline pt-4">
+            <div className="flex flex-1 basis-56 flex-col gap-0.5">
+              <Steps steps={t.steps} reached={t.reached} />
+              <span className="text-[15px]">أول خطوات: ناقص {stepLabel(nextStep)}</span>
+            </div>
+            <div className="flex items-center gap-3">
+              {t.contactedAt && <span className="text-[13px] text-text-muted">كلّمته {relativeAr(t.contactedAt)}</span>}
+              <Reach
+                owner={owner}
+                text={newcomerText(owner, nextStep)}
+                onSent={(contactedAt) => {
+                  setT((cur) => cur && { ...cur, contactedAt });
+                  void loadAudit(null);
+                }}
+              />
+            </div>
+          </div>
+        )}
       </Card>
 
       <TenantBilling
