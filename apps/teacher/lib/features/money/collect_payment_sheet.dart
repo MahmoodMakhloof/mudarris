@@ -103,6 +103,23 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
   static String _all(Money? left) =>
       left == null || left.piastres <= 0 ? '' : plainAmount(left);
 
+  /// The keyboard comes by itself only for an amount that has to be typed. With the rest written in already, or the price a tap
+  /// away, it would only cover how he pays.
+  late final bool _mustType = _filled.isEmpty && _usual == null;
+  late final _amountFocus = FocusNode()..addListener(_onAmountFocus);
+
+  /// A touch puts the cursor inside what was written in for him; the next digit replaces it all the same.
+  void _onAmountFocus() {
+    if (!_amountFocus.hasFocus) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _filled.isEmpty || _amount.text != _filled) return;
+      _amount.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _filled.length,
+      );
+    });
+  }
+
   /// Another month has its own rest and its own price. What the teacher typed himself stays.
   Future<void> _step(int by) async {
     final month = shiftMonth(_month, by);
@@ -131,6 +148,7 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
 
   @override
   void dispose() {
+    _amountFocus.dispose();
     _amount.dispose();
     _note.dispose();
     super.dispose();
@@ -315,7 +333,8 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       textDirection: TextDirection.ltr,
       enabled: !_busy,
-      autofocus: true,
+      focusNode: _amountFocus,
+      autofocus: _mustType,
       suffix: switch ((remaining, _usual)) {
         (final left?, _) when left.piastres > 0 => _fill(
           'fillRemaining',

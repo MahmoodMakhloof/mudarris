@@ -45,10 +45,11 @@ Widget app(
 
 /// A page with one button that opens the collect dialog and records its result.
 class _Launcher extends StatefulWidget {
-  const _Launcher(this.money, {this.remaining});
+  const _Launcher(this.money, {this.remaining, this.usual});
 
   final MoneyAccess money;
   final Money? remaining;
+  final UsualPrice? usual;
 
   @override
   State<_Launcher> createState() => _LauncherState();
@@ -71,6 +72,7 @@ class _LauncherState extends State<_Launcher> {
             studentName: 'أحمد',
             month: '2026-12',
             remaining: widget.remaining,
+            usual: widget.usual,
           );
           setState(() {
             result = r;
@@ -252,6 +254,41 @@ void main() {
     expect(money.collected.single.amount, '75.00');
   });
 
+  testWidgets(
+    'the keyboard waits when there is nothing to type, and a digit replaces the rest that was written in',
+    (tester) async {
+      Finder field() => find.descendant(
+        of: find.byKey(const Key('amountField')),
+        matching: find.byType(EditableText),
+      );
+      EditableText text() => tester.widget<EditableText>(field());
+      Future<void> open({Money? remaining, UsualPrice? usual}) async {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(
+          app(_Launcher(FakeMoneyAccess(), remaining: remaining, usual: usual)),
+        );
+        await tester.tap(find.byKey(const Key('open')));
+        await tester.pumpAndSettle();
+      }
+
+      tallScreen(tester);
+      await open(remaining: Money.parse('300.00'));
+      expect(text().focusNode.hasFocus, isFalse);
+      await tester.tap(field());
+      await tester.pumpAndSettle();
+      expect(text().focusNode.hasFocus, isTrue);
+      expect(
+        text().controller.selection,
+        const TextSelection(baseOffset: 0, extentOffset: 3),
+      );
+
+      await open(usual: (price: Money.parse('250.00'), name: 'سعر الشهر'));
+      expect(text().focusNode.hasFocus, isFalse);
+      await open();
+      expect(text().focusNode.hasFocus, isTrue);
+    },
+  );
+
   testWidgets('the collect button stays over the keyboard of a small phone', (
     tester,
   ) async {
@@ -266,6 +303,21 @@ void main() {
       app(_Launcher(money, remaining: Money.parse('300.00'))),
     );
     await tester.tap(find.byKey(const Key('open')));
+    await tester.pumpAndSettle();
+    // Before any keyboard, how he pays is in sight, and so is the button.
+    final methods = tester.getRect(find.byKey(const Key('method:cash')));
+    expect(
+      methods.bottom,
+      lessThanOrEqualTo(
+        tester.getRect(find.byKey(const Key('collectConfirm'))).top,
+      ),
+    );
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('amountField')),
+        matching: find.byType(EditableText),
+      ),
+    );
     await tester.pumpAndSettle();
     tester.view.viewInsets = const FakeViewPadding(bottom: 280);
     await tester.pumpAndSettle();
