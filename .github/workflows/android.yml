@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["apps/teacher/**", "apps/family/**", "packages/mudarris_*/**", ".github/workflows/android.yml"]
+    paths: ["apps/**", "!apps/api/**", "!apps/web/**", "packages/mudarris_*/**", ".github/workflows/android.yml"]
   pull_request:
-    paths: ["apps/teacher/**", "apps/family/**", "packages/mudarris_*/**", ".github/workflows/android.yml"]
+    paths: ["apps/**", "!apps/api/**", "!apps/web/**", "packages/mudarris_*/**", ".github/workflows/android.yml"]
 
 permissions:
   contents: read
@@ -33,23 +33,29 @@ jobs:
           flutter-version: 3.38.9
           cache: true
       - name: build script tests
-        run: bash apps/${{ matrix.app }}/tool/build_release_test.sh
+        run: |
+          shellcheck -S warning apps/tool/*.sh apps/tool/device/*.sh
+          bash apps/tool/build_release_test.sh
       - name: throwaway signing key
         run: |
           keytool -genkeypair -keystore "$RUNNER_TEMP/ci.jks" -alias ci -keyalg RSA -keysize 2048 -validity 2 \
             -storepass ci-only-pass -keypass ci-only-pass -dname "CN=CI throwaway"
           printf 'storeFile=%s\nstorePassword=ci-only-pass\nkeyAlias=ci\nkeyPassword=ci-only-pass\n' "$RUNNER_TEMP/ci.jks" \
             > apps/${{ matrix.app }}/android/key.properties
-      - name: release APK
-        run: MUDARRIS_FREE_GB=10 apps/${{ matrix.app }}/tool/build_release.sh
+      - name: release APK, and the bundle for Google Play
+        run: AAB=1 BUILD_NAME=1.2.3 BUILD_NUMBER=42 apps/tool/build_release.sh ${{ matrix.app }}
       - name: check the APK
         run: |
-          apk=$(ls dist/mudarris-${{ matrix.app }}-*-arm64.apk)
+          apk=dist/mudarris-${{ matrix.app }}-1.2.3.apk
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$tools/apksigner" verify --print-certs "$apk" | head -3
           "$tools/aapt2" dump badging "$apk" | grep -E "^package|^sdkVersion|targetSdkVersion|application-label:"
           "$tools/aapt2" dump badging "$apk" | grep -q "application-debuggable" && { echo "debuggable release"; exit 1; }
-          du -h "$apk"
+          "$tools/aapt2" dump badging "$apk" | grep -E "^package: .*versionCode='42' versionName='1.2.3'" >/dev/null || { echo "the version did not reach the APK"; exit 1; }
+          # Old and cheap phones are 32 bit, and one file has to fit them all.
+          for f in dist/*; do apps/tool/check_native.py "$f" arm64-v8a armeabi-v7a; done
+          du -h dist/*
+          size=$(stat -c %s "$apk"); [ "$size" -lt 80000000 ] || { echo "the APK is over 80 MB"; exit 1; }
 
   screens:
     runs-on: ubuntu-latest
