@@ -42,6 +42,7 @@ String? _monthOf(Map<String, String> data, String? serverMonth) {
 /// | `exam_result` | the exam detail (`data.examId`), else the child home |
 /// | `payment_recorded` | money for a parent key; a student key goes home |
 /// | `attendance_*` / `homework` | that tab at the month of `data.date` / `data.month` |
+/// | `homework_set` / `class_change` | the classes at the month of `data.date` |
 /// | `daily_summary` | the child home |
 /// | anything else | the inbox |
 ///
@@ -90,6 +91,9 @@ NotificationLink notificationLink(
       return NotificationLink(tab('attendance'));
     case FamilyNotificationKind.homework:
       return NotificationLink(tab('homework'));
+    case FamilyNotificationKind.homeworkSet:
+    case FamilyNotificationKind.classChange:
+      return NotificationLink(tab('classes'));
     case FamilyNotificationKind.dailySummary:
       return home;
     case FamilyNotificationKind.unknown:

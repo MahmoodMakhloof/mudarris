@@ -15,6 +15,7 @@ import '../../data/expired_keys.dart';
 import '../../data/keyring_store.dart';
 import '../../data/recovery_notice.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../classes/classes_page.dart' show ClassesArgs;
 import '../consent/consent_page.dart';
 import '../month/month_deep_link.dart';
 import '../notifications/unseen_totals.dart';
@@ -148,6 +149,11 @@ class _ChildShellState extends State<ChildShell> {
     ),
   );
 
+  void _openClasses(KeyEntry entry, TeacherBrand brand) => context.push(
+    '/child/${widget.groupId}/classes?entry=${Uri.encodeQueryComponent(entry.entryId)}',
+    extra: ClassesArgs(_cubit.recheckScope, accent: teacherAccent(brand)),
+  );
+
   @override
   Widget build(BuildContext context) {
     return BlocProvider.value(
@@ -190,6 +196,7 @@ class _ChildShellState extends State<ChildShell> {
                     if (tabs.contains(t)) _openTab(t);
                   },
                   openTeacher: () => _openTeacher(entry, brand),
+                  openClasses: () => _openClasses(entry, brand),
                   child: Column(
                     children: [
                       _Header(

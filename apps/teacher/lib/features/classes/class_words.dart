@@ -84,7 +84,7 @@ List<ComingClass> comingClasses(
         return [
           if (away[date] case final c?)
             for (final s in week)
-              if (s.day == weekdayOf(date))
+              if (s.day == weekdayKeyOf(date))
                 ComingClass(date: date, time: s.time, change: c),
           for (final h in classesOn(date, week, changes))
             if (i > 0 || h.endMinute > minute)

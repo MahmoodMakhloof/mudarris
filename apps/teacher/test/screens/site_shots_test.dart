@@ -64,7 +64,7 @@ void main() {
     final now = DateTime.now();
     final today = '${now.year}-${_two(now.month)}-${_two(now.day)}';
     final month = today.substring(0, 7);
-    final day = weekdayOf(today);
+    final day = weekdayKeyOf(today);
     // A class that starts within the hour, whatever the clock says.
     final soon = now.toUtc().add(const Duration(hours: 2, minutes: 25));
     final time = '${_two(soon.hour)}:${_two(soon.minute ~/ 10 * 10)}';

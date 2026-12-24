@@ -36,13 +36,13 @@ class MonthTab extends StatefulWidget {
 }
 
 class _MonthTabState extends State<MonthTab> {
-  late final MonthCubit _cubit;
+  late final MonthCubit<MonthData> _cubit;
   late final bool _parent = widget.entry.scope == FamilyScope.parent;
 
   @override
   void initState() {
     super.initState();
-    _cubit = MonthCubit(
+    _cubit = MonthCubit<MonthData>(
       reads: getIt<FamilyReadRepository>(),
       entryId: widget.entry.entryId,
       path: widget.path,
@@ -60,7 +60,7 @@ class _MonthTabState extends State<MonthTab> {
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<MonthCubit, MonthState>(
+    return BlocBuilder<MonthCubit<MonthData>, MonthState<MonthData>>(
       bloc: _cubit,
       builder: (context, s) {
         final d = s.data;

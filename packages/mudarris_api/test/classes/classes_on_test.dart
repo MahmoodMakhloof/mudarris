@@ -29,8 +29,8 @@ void main() {
       ];
 
   test('the timetable alone', () {
-    expect(weekdayOf('2026-12-26'), 'saturday');
-    expect(weekdayOf('2026-12-29'), 'tuesday');
+    expect(weekdayKeyOf('2026-12-26'), 'saturday');
+    expect(weekdayKeyOf('2026-12-29'), 'tuesday');
     expect(on('2026-12-26'), [('17:00', 90)]);
     expect(on('2026-12-27'), isEmpty);
   });

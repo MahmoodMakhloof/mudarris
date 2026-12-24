@@ -112,7 +112,7 @@ const _days = [
 DateTime _utc(String date) => DateTime.parse('${date}T00:00:00Z');
 
 /// The timetable's name of [date]'s weekday: `saturday`…
-String weekdayOf(String date) => _days[_utc(date).weekday - 1];
+String weekdayKeyOf(String date) => _days[_utc(date).weekday - 1];
 
 /// The usual length when nothing says another.
 const _usualMinutes = 60;
@@ -126,7 +126,7 @@ List<HeldClass> classesOn(
 ) {
   List<WeekSlot> slots(String d) => [
     for (final s in week)
-      if (s.day == weekdayOf(d)) s,
+      if (s.day == weekdayKeyOf(d)) s,
   ];
   final gone = changes.any(
     (c) =>

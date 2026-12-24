@@ -102,6 +102,20 @@ const homeworkNotDone = 'ماتعملش';
 const homeworkLate = 'متأخر';
 const homeworkNotSubmitted = 'ماتسلّمش';
 
+// Classes: the next one, what the last one was about, and a month of them.
+const classNext = 'الحصة الجاية';
+const classToday = 'النهارده';
+const classTomorrow = 'بكرة';
+const classInsteadOf = 'بدل حصة';
+const classExtra = 'حصة زيادة';
+const classHomework = 'الواجب';
+const classTopic = 'اتشرح';
+const classFrom = 'من حصة';
+const classesAll = 'كل الحصص والواجبات';
+const classesTitle = 'الحصص والواجبات';
+const classesEmpty = 'المدرس لسه ماكتبش حاجة عن حصص الشهر ده';
+const classesLoadFailed = 'الحصص محمّلتش';
+
 // Money card (parent only).
 const moneyTitle = 'الحساب';
 const moneyNoInvoice = 'الشهر ده من غير فاتورة';
@@ -255,7 +269,9 @@ const prefsSaveFailed = 'متحفظش. جرّب تاني.';
 String notificationKindLabel(String wire) => switch (wire) {
   'attendance_present' => 'تسجيل الحضور',
   'attendance_absent' => 'تسجيل الغياب',
-  'homework' => 'الواجب',
+  'homework' => 'الواجب اتعمل ولا لأ',
+  'homework_set' => 'واجب جديد',
+  'class_change' => 'حصة اتلغت أو ميعادها اتغيّر',
   'payment_recorded' => 'المدفوعات',
   'exam_result' => 'نتايج الامتحانات',
   'daily_summary' => 'الملخص اليومي',

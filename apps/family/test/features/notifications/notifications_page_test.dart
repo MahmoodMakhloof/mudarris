@@ -186,7 +186,7 @@ void main() {
     await t.tap(find.byKey(const Key('open-prefs')));
     await settleMonth(t);
     expect(_loc(), '/notifications/prefs/${b.entries.single.entryId}');
-    expect(find.byType(Switch), findsNWidgets(5));
+    expect(find.byType(Switch), findsNWidgets(7));
     expect(find.text(notificationKindLabel('payment_recorded')), findsNothing);
     await t.tap(find.byKey(const Key('pref-homework')));
     await settleMonth(t);
@@ -210,7 +210,7 @@ void main() {
     await settleMonth(t);
     expect(find.text(inboxPickKey), findsNothing);
     expect(_loc(), '/notifications/prefs/${b.entries[1].entryId}');
-    expect(find.byType(Switch), findsNWidgets(5));
+    expect(find.byType(Switch), findsNWidgets(7));
   });
 
   testWidgets('the shell bell shows the unseen sum over the keys', (t) async {

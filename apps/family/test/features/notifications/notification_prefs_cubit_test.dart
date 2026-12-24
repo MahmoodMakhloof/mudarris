@@ -14,6 +14,8 @@ const _all = [
   'attendance_present',
   'attendance_absent',
   'homework',
+  'homework_set',
+  'class_change',
   'payment_recorded',
   'exam_result',
   'daily_summary',
@@ -64,7 +66,7 @@ void main() {
       s.available,
       isNot(contains(FamilyNotificationKind.paymentRecorded)),
     );
-    expect(s.available, hasLength(5));
+    expect(s.available, hasLength(7));
     expect(s.muted, isNot(contains(FamilyNotificationKind.paymentRecorded)));
     await c.toggle(FamilyNotificationKind.homework, muted: true);
     final sent = _puts(b).single! as List;
@@ -72,7 +74,7 @@ void main() {
     await c.close();
   });
 
-  test('a parent key offers all six kinds', () async {
+  test('a parent key offers every kind', () async {
     final b = await bootNotes([
       (scope: FamilyScope.parent, student: 'عمر', tenant: 'أ', bodies: {}),
     ]);

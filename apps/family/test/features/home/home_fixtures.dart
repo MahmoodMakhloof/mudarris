@@ -16,7 +16,37 @@ Map<String, Object?> teacherJson({String? accent, String? slogan}) => {
   'timezone': 'Africa/Cairo',
 };
 
-Map<String, Object?> _base(String scope, {String today = '2026-12-10'}) => {
+/// One change of a class, as `/family/home` has it.
+Map<String, Object?> changeJson(
+  String date,
+  String plan, {
+  String? newDate,
+  String? newTime,
+  int? minutes,
+  String? note,
+}) => {
+  'date': date,
+  'plan': plan,
+  'newDate': newDate,
+  'newTime': newTime,
+  'durationMinutes': minutes,
+  'note': note,
+};
+
+/// What is written about a class: `lastClass`, or a day of `/family/classes`.
+Map<String, Object?> classJson(
+  String date, {
+  String? topic,
+  String? homework,
+  Map<String, Object?>? change,
+}) => {'date': date, 'topic': topic, 'homework': homework, 'change': ?change};
+
+Map<String, Object?> _base(
+  String scope, {
+  String today = '2026-12-10',
+  List<Map<String, Object?>> changes = const [],
+  Map<String, Object?>? lastClass,
+}) => {
   'today': today,
   'month': today.substring(0, 7),
   'scope': scope,
@@ -76,6 +106,8 @@ Map<String, Object?> _base(String scope, {String today = '2026-12-10'}) => {
     'percent': 85,
     'submittedAt': '2026-12-01T10:30:00.000Z',
   },
+  'classChanges': changes,
+  'lastClass': lastClass,
 };
 
 Map<String, Object?> parentHomeJson({
@@ -85,8 +117,10 @@ Map<String, Object?> parentHomeJson({
   bool noPayment = false,
   bool noExam = false,
   String credit = '50.00',
+  List<Map<String, Object?>> changes = const [],
+  Map<String, Object?>? lastClass,
 }) => {
-  ..._base('parent', today: today),
+  ..._base('parent', today: today, changes: changes, lastClass: lastClass),
   if (noExam) 'latestExam': null,
   'money': {
     'currentInvoice': noInvoice
@@ -126,8 +160,10 @@ Map<String, Object?> studentHomeJson({
   String state = 'due',
   String? month = '2026-12',
   String today = '2026-12-10',
+  List<Map<String, Object?>> changes = const [],
+  Map<String, Object?>? lastClass,
 }) => {
-  ..._base('student', today: today),
+  ..._base('student', today: today, changes: changes, lastClass: lastClass),
   'subscription': {'state': state, 'month': state == 'none' ? null : month},
 };
 

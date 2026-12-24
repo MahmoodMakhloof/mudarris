@@ -78,7 +78,7 @@ class _WeekTimetableState extends State<WeekTimetable> {
   String? get _start {
     final today = widget.today;
     if (today == null) return null;
-    return addDays(today, _week * 7 - _dayKeys.indexOf(weekdayOf(today)));
+    return addDays(today, _week * 7 - _dayKeys.indexOf(weekdayKeyOf(today)));
   }
 
   List<_Slot> _slots(String? start) {
@@ -165,7 +165,7 @@ class _WeekTimetableState extends State<WeekTimetable> {
     final small = MdType.label.copyWith(color: c.textMuted, height: 1.2);
     final todayAt = start == null || _week != 0
         ? null
-        : _dayKeys.indexOf(weekdayOf(widget.today!));
+        : _dayKeys.indexOf(weekdayKeyOf(widget.today!));
 
     return MdCard(
       raised: true,

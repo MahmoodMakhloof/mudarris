@@ -7,7 +7,7 @@ import '../../core/months.dart';
 import '../../data/family_read_repository.dart';
 import 'month_data.dart';
 
-class MonthState {
+class MonthState<T extends MonthBody> {
   const MonthState({
     this.data,
     this.serverToday,
@@ -18,7 +18,7 @@ class MonthState {
     this.rechecking = false,
   });
 
-  final MonthData? data;
+  final T? data;
 
   /// The server's `today`, kept while another month loads: it bounds the
   /// month buttons.
@@ -29,7 +29,7 @@ class MonthState {
   final bool loaded;
   final bool rechecking;
 
-  MonthState copy({bool? rechecking}) => MonthState(
+  MonthState<T> copy({bool? rechecking}) => MonthState<T>(
     data: data,
     serverToday: serverToday,
     fetchedAt: fetchedAt,
@@ -40,17 +40,17 @@ class MonthState {
   );
 }
 
-/// One month of attendance or homework. The first request carries no month
+/// One month of attendance, homework or classes. The first request carries no month
 /// (the server picks its current one) unless a notification deep link asked
 /// for [initialMonth]; the buttons then ask for explicit ones,
 /// bounded by `2020-01` and the server month plus 2. Every month is its own
 /// cache entry. A body that does not decode follows P4-15d ([DecodeRecheck]).
-class MonthCubit extends Cubit<MonthState> {
+class MonthCubit<T extends MonthBody> extends Cubit<MonthState<T>> {
   MonthCubit({
     required FamilyReadRepository reads,
     required String entryId,
     required String path,
-    required MonthData Function(Map<String, dynamic>) decode,
+    required T Function(Map<String, dynamic>) decode,
     required Future<bool> Function(String entryId) recheckScope,
     String? initialMonth,
   }) : _reads = reads,
@@ -62,16 +62,16 @@ class MonthCubit extends Cubit<MonthState> {
          entryId: entryId,
          recheck: recheckScope,
        ),
-       super(const MonthState()) {
+       super(MonthState<T>()) {
     _watch(initialMonth);
   }
 
   final FamilyReadRepository _reads;
   final String _entryId;
   final String _path;
-  final MonthData Function(Map<String, dynamic>) _decode;
+  final T Function(Map<String, dynamic>) _decode;
   final DecodeRecheck _follow;
-  StreamSubscription<Cached<MonthData>>? _sub;
+  StreamSubscription<Cached<T>>? _sub;
   Map<String, String>? _query;
 
   /// The month on screen, or the one on its way; null until the server has said which is the current one.
@@ -93,16 +93,16 @@ class MonthCubit extends Cubit<MonthState> {
     _query = month == null ? null : {'month': month};
     _follow.rechecking = false;
     _sub = _reads
-        .watch<MonthData>(_entryId, _path, _decode, query: _query)
+        .watch<T>(_entryId, _path, _decode, query: _query)
         .listen(_onCached);
   }
 
-  void _onCached(Cached<MonthData> c) {
+  void _onCached(Cached<T> c) {
     if (isClosed) return;
     final d = c.data;
     final follow = _follow.arm(c as Cached<Object>);
     emit(
-      MonthState(
+      MonthState<T>(
         data: d,
         serverToday: d?.today ?? state.serverToday,
         fetchedAt: c.fetchedAt,
@@ -126,7 +126,7 @@ class MonthCubit extends Cubit<MonthState> {
     if (m == null) return;
     final target = shiftMonth(m, delta);
     emit(
-      MonthState(
+      MonthState<T>(
         serverToday: state.serverToday,
         refreshing: true,
         loaded: false,

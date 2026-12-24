@@ -5,6 +5,7 @@ import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../core/dates.dart';
 import '../../core/labels.dart';
+import '../classes/class_cards.dart';
 import '../money/invoice_tile.dart' show InvoiceBar, invoicePill;
 import '../shell/shell_cubit.dart' show ShellTab;
 import '../shell/shell_links.dart';
@@ -19,10 +20,17 @@ class ParentHomeView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final classes = HomeClasses.of(
+      student: home.student,
+      changes: home.classChanges,
+      last: home.lastClass,
+      today: home.today,
+    );
     return HomeScroll(
       band: HomeBand(today: home.today, exam: home.latestExam),
       children: [
         ?banner,
+        if (!classes.isEmpty) ClassesCard(classes),
         MonthCards(attendance: home.attendance, homework: home.homework),
         MoneyBlock(home.money),
         MoneyCard(home.money),

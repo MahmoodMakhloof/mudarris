@@ -34,7 +34,7 @@ void main() {
     expect(find.text('أولى ثانوي - سبت'), findsOneWidget);
     expect(find.textContaining('السبت'), findsWidgets);
     expect(find.textContaining('الثلاثاء'), findsWidgets);
-    expect(find.textContaining('4:00 م'), findsOneWidget);
+    expect(find.text('السبت 4:00 م'), findsOneWidget);
   });
 
   testWidgets('date header comes from the server today, never the clock', (

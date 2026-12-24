@@ -44,6 +44,20 @@ void main() {
     expect(args.recheckScope, re);
   });
 
+  test('a homework and a changed class open the classes of that month', () {
+    expect(
+      notificationLink(
+        _n('homework_set', {'groupId': 'g', 'date': '2026-11-28'}),
+        student,
+      ).location,
+      '/child/g1/classes?entry=e1&month=2026-11',
+    );
+    expect(
+      notificationLink(_n('class_change'), parent).location,
+      '/child/g1/classes?entry=e1',
+    );
+  });
+
   test('exam_result without an exam id opens the child home', () {
     expect(
       notificationLink(_n('exam_result'), parent).location,

@@ -26,15 +26,23 @@ class CountItem {
   final DayTone tone;
 }
 
+/// Anything read a month at a time: its month, and the server's `today` that bounds the arrows.
+abstract interface class MonthBody {
+  String get month;
+  String get today;
+}
+
 /// What the shared month screen draws, for attendance or homework.
-class MonthData {
+class MonthData implements MonthBody {
   const MonthData({
     required this.month,
     required this.today,
     required this.days,
     required this.counts,
   });
+  @override
   final String month;
+  @override
   final String today;
   final List<DayMark> days;
   final List<CountItem> counts;

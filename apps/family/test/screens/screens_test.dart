@@ -8,6 +8,7 @@ import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_family/app/app.dart';
 import 'package:mudarris_family/app/di.dart';
 import 'package:mudarris_family/data/child_groups.dart';
+import 'package:mudarris_family/features/classes/class_words.dart';
 import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../features/exams/exam_fixtures.dart';
@@ -63,6 +64,29 @@ Map<String, Object?> _note(
   'seen': seen,
 };
 
+final _lastClass = classJson(
+  '2026-12-08',
+  topic: 'المعادلات التربيعية وحلها بالقانون العام',
+  homework: 'صفحة 40 من 1 لـ10\nوحل امتحان الباب الأول من كتاب الوزارة',
+);
+
+/// Two changes and a homework, as a busy week has them.
+Map<String, Object?> _home(FamilyScope scope) {
+  final changes = [
+    changeJson(
+      '2026-12-12',
+      'moved',
+      newDate: '2026-12-13',
+      newTime: '18:00',
+      note: 'القاعة مش فاضية يوم السبت',
+    ),
+    changeJson('2026-12-15', 'cancelled'),
+  ];
+  return scope == FamilyScope.parent
+      ? parentHomeJson(changes: changes, lastClass: _lastClass)
+      : studentHomeJson(changes: changes, lastClass: _lastClass);
+}
+
 final Map<String, Object?> _bodies = {
   '/family/teacher': {
     ...teacherJson(),
@@ -97,8 +121,33 @@ final Map<String, Object?> _bodies = {
     _note('n4', 'homework', 'الواجب', 'واجب عمر يوم الأربعاء 9 ديسمبر: اتسلّم'),
   ]),
   '/family/notification-preferences': {
-    'available': ['attendance_present', 'attendance_absent', 'homework'],
+    'available': [
+      'attendance_present',
+      'attendance_absent',
+      'homework',
+      'homework_set',
+      'class_change',
+    ],
     'mutedKinds': ['attendance_present'],
+  },
+  '/family/classes': {
+    'month': '2026-12',
+    'today': '2026-12-10',
+    'days': [
+      classJson(
+        '2026-12-12',
+        change: changeJson(
+          '2026-12-12',
+          'moved',
+          newDate: '2026-12-13',
+          newTime: '18:00',
+          note: 'القاعة مش فاضية يوم السبت',
+        ),
+      ),
+      _lastClass,
+      classJson('2026-12-05', topic: 'الدوال', homework: 'ص 33'),
+      classJson('2026-12-01', change: changeJson('2026-12-01', 'cancelled')),
+    ],
   },
   '/family/exams/ex-1': examDetail('ex-1'),
   // Marked by hand on paper: a mark and nothing else.
@@ -142,8 +191,14 @@ final Map<String, Object?> _bodies = {
 
 void main() {
   setUpAll(loadBrandFonts);
-  setUp(() async => resetDependencies());
-  tearDown(() async => resetDependencies());
+  setUp(() async {
+    phoneClock = () => DateTime(2026, 12, 10, 12);
+    await resetDependencies();
+  });
+  tearDown(() async {
+    phoneClock = DateTime.now;
+    await resetDependencies();
+  });
 
   final parent = <String, String Function(MonthHarness)>{
     '01-home': (h) => '/child/${h.groupId}',
@@ -158,6 +213,7 @@ void main() {
     '10-welcome': (_) => '/welcome',
     '11-add-code': (_) => '/add-code',
     '12-prefs': (h) => '/notifications/prefs/${h.entry.entryId}',
+    '23-classes': (h) => '/child/${h.groupId}/classes',
   };
 
   Future<void> settle(WidgetTester t) async {
@@ -184,7 +240,11 @@ void main() {
     AppUpdates? updates,
   }) async {
     usePhone(t);
-    final h = await bootMonth(t, serverScope: scope, bodies: _bodies);
+    final h = await bootMonth(
+      t,
+      serverScope: scope,
+      bodies: {..._bodies, '/family/home': _home(scope)},
+    );
     await t.pumpWidget(FamilyApp(router: h.router, updates: updates));
     h.router.go(location(h));
     await settle(t);

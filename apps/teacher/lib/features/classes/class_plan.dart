@@ -442,7 +442,7 @@ class DayCells extends StatelessWidget {
         ? 'النهارده'
         : d == near[1]
         ? 'بكرة'
-        : '${kDayLabels[weekdayOf(d)]} ${int.parse(d.substring(8))}';
+        : '${kDayLabels[weekdayKeyOf(d)]} ${int.parse(d.substring(8))}';
     final cells = [
       for (final d in near)
         PickCell(

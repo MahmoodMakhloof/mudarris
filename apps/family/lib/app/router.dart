@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 
 import '../data/child_groups.dart';
+import '../features/classes/classes_page.dart';
 import '../features/code_entry/code_entry_page.dart';
 import '../features/code_entry/redeem_cubit.dart';
 import '../features/exams/exam_detail_page.dart';
@@ -87,6 +88,18 @@ GoRouter buildRouter({String? child}) => GoRouter(
             groupId: state.pathParameters['groupId']!,
             args: state.extra is TeacherArgs
                 ? state.extra! as TeacherArgs
+                : null,
+          ),
+        ),
+        // What was taught in each class and its homework, a month at a time; the notifications about them lead here.
+        GoRoute(
+          path: 'classes',
+          builder: (context, state) => ClassesRoute(
+            groupId: state.pathParameters['groupId']!,
+            entryId: state.uri.queryParameters['entry'],
+            month: state.uri.queryParameters['month'],
+            args: state.extra is ClassesArgs
+                ? state.extra! as ClassesArgs
                 : null,
           ),
         ),
