@@ -1,6 +1,6 @@
 import { GRADES } from '../common/egypt';
 import { Permission } from '../permissions/permission.enum';
-import { arabicClock, arabicDate, arabicMonth, copy, gradeLabelAr, teacherRef, type TeacherVoice } from './copy';
+import { amountText, arabicClock, arabicDate, arabicMonth, copy, gradeLabelAr, markText, teacherRef, type TeacherVoice } from './copy';
 import { CHANNEL, FAMILY_KINDS, STAFF_KINDS, STAFF_KIND_PERMISSION } from './kinds';
 
 const mister: TeacherVoice = { honorific: 'mister', gender: 'male', displayName: 'أحمد' };
@@ -25,6 +25,10 @@ describe('teacherRef / dates', () => {
   it('formats dates and months', () => {
     expect(arabicDate('2026-11-30')).toBe('الاثنين 30 نوفمبر');
     expect(arabicMonth('2027-01')).toBe('يناير 2027');
+  });
+  it('money and marks as people write them', () => {
+    expect(['0.00', '60.00', '250.50', '1250.00', '1234567.05'].map(amountText)).toEqual(['0', '60', '250.50', '1,250', '1,234,567.05']);
+    expect(['17.00', '17.50', '0.00', '100.00', '8.25', '20'].map(markText)).toEqual(['17', '17.5', '0', '100', '8.25', '20']);
   });
   it('labels all 12 grades', () => {
     for (const g of GRADES) expect(gradeLabelAr(g)).toMatch(/^الصف /);
@@ -90,13 +94,13 @@ describe('paymentRecorded', () => {
   it('fully paid', () => {
     const r = copy.paymentRecorded(mister, { student: 'علي', month: '2026-11', amount: '250.00', remaining: '0.00' });
     expect(r.title).toBe('الدفعة وصلت');
-    expect(r.body).toBe('وصلت دفعة 250.00 ج.م من مصاريف نوفمبر 2026 لـعلي. كده الشهر اتدفع كله.');
+    expect(r.body).toBe('وصلت دفعة 250 ج.م من مصاريف نوفمبر 2026 لـعلي. كده الشهر اتدفع كله.');
     expect(r.body.endsWith('كده الشهر اتدفع كله.')).toBe(true);
     expect(r.containsMoney).toBe(true);
   });
   it('remaining', () => {
     const r = copy.paymentRecorded(mister, { student: 'علي', month: '2026-11', amount: '100.00', remaining: '150.00' });
-    expect(r.body).toBe('وصلت دفعة 100.00 ج.م من مصاريف نوفمبر 2026 لـعلي. المتبقي 150.00 ج.م.');
+    expect(r.body).toBe('وصلت دفعة 100 ج.م من مصاريف نوفمبر 2026 لـعلي. المتبقي 150 ج.م.');
   });
 });
 
@@ -105,11 +109,11 @@ describe('invoiceExtra', () => {
   it('says what it is and what is owed now', () => {
     const r = copy.invoiceExtra(mister, { ...x, remaining: '310.00' });
     expect(r.title).toBe('مبلغ إضافي');
-    expect(r.body).toBe('اتضاف 60.00 ج.م على حساب علي في نوفمبر 2026: ملزمة الباب الأول. المطلوب دلوقتي 310.00 ج.م.');
+    expect(r.body).toBe('اتضاف 60 ج.م على حساب علي في نوفمبر 2026: ملزمة الباب الأول. المطلوب دلوقتي 310 ج.م.');
     expect(r.containsMoney).toBe(true);
   });
   it('nothing is owed when credit was on the invoice', () => {
-    expect(copy.invoiceExtra(mister, { ...x, remaining: '0.00' }).body).toBe('اتضاف 60.00 ج.م على حساب علي في نوفمبر 2026: ملزمة الباب الأول.');
+    expect(copy.invoiceExtra(mister, { ...x, remaining: '0.00' }).body).toBe('اتضاف 60 ج.م على حساب علي في نوفمبر 2026: ملزمة الباب الأول.');
   });
 });
 
@@ -118,7 +122,7 @@ describe('examResult', () => {
     const r = { student: 'علي', examTitle: 'امتحان الشهر', score: '17.00', total: '20.00' };
     const shown = copy.examResult(mister, { ...r, change: 'shown' });
     expect(shown.title).toBe('نتيجة امتحان');
-    expect(shown.body).toBe('علي — امتحان الشهر: 17.00 من 20.00');
+    expect(shown.body).toBe('نتيجة علي في «امتحان الشهر»: 17 من 20');
     expect(shown.containsMoney).toBe(false);
     expect(copy.examResult(ustaza, { ...r, change: 'grade_changed' }).title).toBe('تعديل نتيجة امتحان');
   });
@@ -134,11 +138,11 @@ describe('dailySummary', () => {
     const r = copy.dailySummary(mister, s);
     expect(r.title).toBe('ملخص اليوم');
     expect(r.body.split('\n')).toEqual([
-      'ملخص يوم الاثنين 30 نوفمبر — علي',
+      'علي، الاثنين 30 نوفمبر',
       'الحضور: متأخر',
       'الواجب: اتسلّم، ماتعملش',
-      'الامتحانات: امتحان 17.00 من 20.00',
-      'مصاريف مستحقة: نوفمبر 2026 — المتبقي 150.00 ج.م',
+      'نتيجة «امتحان»: 17 من 20',
+      'مصاريف نوفمبر 2026: المتبقي 150 ج.م',
       'مستر أحمد بيتمنى لكم يوم سعيد',
     ]);
     expect(r.containsMoney).toBe(true);
@@ -149,7 +153,7 @@ describe('dailySummary', () => {
   });
   it('female footer, optional lines omitted', () => {
     const r = copy.dailySummary(ustaza, { ...s, attendance: null, homework: [], results: [], dues: [] });
-    expect(r.body.split('\n')).toEqual(['ملخص يوم الاثنين 30 نوفمبر — علي', 'أستاذة سارة بتتمنى لكم يوم سعيد']);
+    expect(r.body.split('\n')).toEqual(['علي، الاثنين 30 نوفمبر', 'أستاذة سارة بتتمنى لكم يوم سعيد']);
     expect(r.containsMoney).toBe(false);
   });
   it('attendance labels', () => {
@@ -167,13 +171,13 @@ describe('dailySummary', () => {
     const r = copy.dailySummary(mister, { ...s, results });
     expect([...r.body].length).toBeLessThanOrEqual(2000);
     expect(r.body.endsWith('…')).toBe(true);
-    expect(r.body.startsWith('ملخص يوم')).toBe(true);
+    expect(r.body.startsWith('علي، ')).toBe(true);
     expect([...r.title].length).toBeLessThanOrEqual(200);
   });
 });
 
 describe('pendingRegistration', () => {
   it('renders', () => {
-    expect(copy.pendingRegistration({ name: 'علي', gradeYear: '1st_secondary' })).toEqual({ title: 'طلب تسجيل جديد', body: 'علي — الصف الأول الثانوي', containsMoney: false });
+    expect(copy.pendingRegistration({ name: 'علي', gradeYear: '1st_secondary' })).toEqual({ title: 'طلب تسجيل جديد', body: 'علي، الصف الأول الثانوي', containsMoney: false });
   });
 });

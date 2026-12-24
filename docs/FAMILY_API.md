@@ -548,9 +548,9 @@ Response (student):
 
 Scope: both
 
-Query: optional `month`. `days` is newest first; `status` is `present | absent | late`. `notes` is parent-only (absent in student scope) and may be `null`.
+Query: optional `month`. `days` is newest first; `status` is `present | absent | late`. `notes` is parent-only (absent in student scope) and may be `null`. `topic` and `homework` are what the teacher wrote about that class (what was taught, what is asked for the next one), so whoever was away reads what he missed; a moved class is under the day it was held.
 
-Nullable: `days[].notes`
+Nullable: `days[].notes`, `days[].topic`, `days[].homework`
 
 Response (parent):
 
@@ -568,7 +568,9 @@ Response (parent):
       "date": "2026-12-04",
       "groupId": "09ac477e-da9a-4cc7-8013-cca6ddce4bd4",
       "status": "late",
-      "notes": "Good work"
+      "notes": "Good work",
+      "topic": "Quadratic equations",
+      "homework": "Page 40, 1 to 10"
     }
   ]
 }
@@ -589,7 +591,9 @@ Response (student):
     {
       "date": "2026-12-04",
       "groupId": "09ac477e-da9a-4cc7-8013-cca6ddce4bd4",
-      "status": "late"
+      "status": "late",
+      "topic": "Quadratic equations",
+      "homework": "Page 40, 1 to 10"
     }
   ]
 }
@@ -598,9 +602,9 @@ Response (student):
 
 Scope: both
 
-Query: optional `month`. `status` is `not_submitted | done | not_done | late`. `notes` is parent-only (absent in student scope) and may be `null`.
+Query: optional `month`. `status` is `not_submitted | done | not_done | late`. `notes` is parent-only (absent in student scope) and may be `null`. `days[].homework` is the homework the mark is about, in the teacher's words: what the class before that day asked for. `due` is what is asked for the next class: the newest homework of the student's group, from the last 14 days, that nobody has marked yet; `null` without one, and on any month but the current.
 
-Nullable: `days[].notes`
+Nullable: `days[].notes`, `days[].homework`, `due`
 
 Response (parent):
 
@@ -614,12 +618,17 @@ Response (parent):
     "late": 1,
     "not_submitted": 1
   },
+  "due": {
+    "date": "2026-12-05",
+    "homework": "Page 40, 1 to 10"
+  },
   "days": [
     {
       "date": "2026-12-04",
       "groupId": "09ac477e-da9a-4cc7-8013-cca6ddce4bd4",
       "status": "late",
-      "notes": "Good work"
+      "notes": "Good work",
+      "homework": "Page 33"
     }
   ]
 }
@@ -637,11 +646,16 @@ Response (student):
     "late": 1,
     "not_submitted": 1
   },
+  "due": {
+    "date": "2026-12-05",
+    "homework": "Page 40, 1 to 10"
+  },
   "days": [
     {
       "date": "2026-12-04",
       "groupId": "09ac477e-da9a-4cc7-8013-cca6ddce4bd4",
-      "status": "late"
+      "status": "late",
+      "homework": "Page 33"
     }
   ]
 }

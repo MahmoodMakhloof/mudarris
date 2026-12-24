@@ -100,6 +100,13 @@ class _CodeEntryPageState extends State<CodeEntryPage> {
                   icon: Icons.qr_code_scanner,
                   onPressed: s.canSubmit ? _scan : null,
                 ),
+                const SizedBox(height: MdSpace.s4),
+                Text(
+                  l.codeWhere,
+                  style: MdType.body.copyWith(
+                    color: MdColors.of(context).textMuted,
+                  ),
+                ),
               ],
             ),
           ),

@@ -98,7 +98,7 @@ describe('family student / attendance / homework', () => {
     expect(p.body.today).toBe('2026-12-01');
     expect(p.body.counts).toEqual({ present: 2, late: 1, absent: 1 });
     expect(p.body.days.map((d: { date: string }) => d.date)).toEqual(['2026-12-04', '2026-12-03', '2026-12-02', '2026-12-01']);
-    expect(p.body.days[2]).toEqual({ date: '2026-12-02', groupId: w.groupId, status: 'late', notes: 'bus' });
+    expect(p.body.days[2]).toEqual({ date: '2026-12-02', groupId: w.groupId, status: 'late', notes: 'bus', topic: null, homework: null });
     const s = await familyGet(app, await familyToken(app, w.accessToken, w.studentId, 'student'), '/family/attendance');
     expect(s.body.days).toHaveLength(4);
     for (const d of s.body.days) expect('notes' in d).toBe(false);
@@ -117,6 +117,68 @@ describe('family student / attendance / homework', () => {
     const r = await familyGet(app, await familyToken(app, w.accessToken, w.studentId, 'parent'), '/family/homework');
     expect(r.body.counts).toEqual({ done: 1, not_submitted: 1 });
     expect(r.body.days).toHaveLength(2);
+  });
+
+  /** What the teacher wrote about a class of the group; `newDate` for one held on another day. */
+  async function log(w: { tenantId: string; groupId: string; userId: string }, date: string, topic: string | null, homework: string | null, newDate: string | null = null) {
+    await tdb.owner.query(
+      `insert into class_days (id, tenant_id, group_id, date, topic, homework, plan, new_date, new_time, updated_by)
+       values ($1,$2,$3,$4,$5,$6,$7::text,$8,case when $7::text is null then null else '18:00' end,$9)`,
+      [randomUUID(), w.tenantId, w.groupId, date, topic, homework, newDate && 'moved', newDate, w.userId],
+    );
+  }
+
+  it('attendance with what the class was about, a moved one on the day it was held', async () => {
+    const w = await world('a@mail.com');
+    nowMs = Date.parse('2026-12-20T10:00:00Z');
+    await log(w, '2026-12-05', 'المعادلات', 'صفحة 40');
+    await log(w, '2026-12-12', 'الدوال', null, '2026-12-13');
+    await mark(w, 'attendance', '2026-12-05', 'absent');
+    await mark(w, 'attendance', '2026-12-13', 'present');
+    await mark(w, 'attendance', '2026-12-19', 'present');
+    for (const scope of ['parent', 'student'] as const) {
+      const r = await familyGet(app, await familyToken(app, w.accessToken, w.studentId, scope), '/family/attendance');
+      expect(r.body.days.map((d: { date: string; topic: string; homework: string }) => [d.date, d.topic, d.homework])).toEqual([
+        ['2026-12-19', null, null],
+        ['2026-12-13', 'الدوال', null],
+        ['2026-12-05', 'المعادلات', 'صفحة 40'],
+      ]);
+    }
+  });
+
+  it('homework: each mark with what the class before asked for, and what is asked now', async () => {
+    const w = await world('a@mail.com');
+    nowMs = Date.parse('2026-12-10T10:00:00Z');
+    const read = async (query = '') => (await familyGet(app, await familyToken(app, w.accessToken, w.studentId, 'student'), `/family/homework${query}`)).body;
+    await log(w, '2026-11-28', null, 'صفحة 30');
+    await log(w, '2026-12-05', 'المعادلات', 'صفحة 40');
+    await mark(w, 'homework', '2026-12-01', 'done');
+    await mark(w, 'homework', '2026-12-05', 'late');
+    const now = await read();
+    expect(now.days.map((d: { date: string; homework: string }) => [d.date, d.homework])).toEqual([
+      ['2026-12-05', 'صفحة 30'],
+      ['2026-12-01', 'صفحة 30'],
+    ]);
+    expect(now.due).toEqual({ date: '2026-12-05', homework: 'صفحة 40' });
+    // Another month has no «now».
+    expect((await read('?month=2026-11')).due).toBeNull();
+    // Marked: nothing is asked until the next one is written.
+    await mark(w, 'homework', '2026-12-08', 'done');
+    expect((await read()).due).toBeNull();
+    await log(w, '2026-12-08', null, 'صفحة 50');
+    expect((await read()).due).toEqual({ date: '2026-12-08', homework: 'صفحة 50' });
+    // Nobody marked it: two weeks later it is not «now» any more.
+    nowMs = Date.parse('2026-12-23T10:00:00Z');
+    expect((await read()).due).toBeNull();
+  });
+
+  it('the homework of the group he is in now, not of the one he left', async () => {
+    const w = await world('a@mail.com');
+    nowMs = Date.parse('2026-12-10T10:00:00Z');
+    await log(w, '2026-12-05', null, 'صفحة 40');
+    await tdb.owner.query('update students set group_id = null where id = $1', [w.studentId]);
+    const t = await familyToken(app, w.accessToken, w.studentId, 'parent');
+    expect((await familyGet(app, t, '/family/homework')).body.due).toBeNull();
   });
 
   it('month boundaries in tenant tz (Cairo)', async () => {

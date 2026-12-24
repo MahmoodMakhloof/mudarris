@@ -68,6 +68,35 @@ void main() {
     expect(_dot(t, '2026-12-01'), c.warnFill);
   });
 
+  testWidgets(
+    'what was taught is under each day, and the homework too for a day missed',
+    (t) async {
+      Map<String, Object?> written(String date, String status) => {
+        ..._day(date, status),
+        'topic': 'درس $date',
+        'homework': 'واجب $date',
+      };
+      await _open(
+        t,
+        bodies: {
+          _path: monthJson(
+            counts: {'present': 1, 'absent': 1},
+            days: [
+              written('2026-12-08', 'present'),
+              written('2026-12-05', 'absent'),
+              _day('2026-12-01', 'present'),
+            ],
+          ),
+        },
+      );
+      expect(find.text('درس 2026-12-08'), findsOneWidget);
+      expect(find.text('واجب 2026-12-08'), findsNothing);
+      expect(find.text('درس 2026-12-05'), findsOneWidget);
+      expect(find.text('واجب 2026-12-05'), findsOneWidget);
+      expect(find.text(classTopic), findsNWidgets(2));
+    },
+  );
+
   testWidgets('next is disabled at the server month plus 2, prev walks back', (
     t,
   ) async {

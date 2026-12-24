@@ -21,7 +21,9 @@ class AttendanceDay {
         FamilyAttendanceStatus.unknown,
       ),
       statusRaw = j['status'] as String? ?? '',
-      notes = j['notes'] as String?;
+      notes = j['notes'] as String?,
+      topic = j['topic'] as String?,
+      homework = j['homework'] as String?;
   final String date;
   final String? groupId;
   final FamilyAttendanceStatus status;
@@ -29,6 +31,10 @@ class AttendanceDay {
 
   /// Parent scope only; absent for a student.
   final String? notes;
+
+  /// What was taught that day, and what was asked for the next class.
+  final String? topic;
+  final String? homework;
 }
 
 /// `GET /family/attendance`.

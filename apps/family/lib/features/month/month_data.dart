@@ -9,6 +9,7 @@ class DayMark {
     required this.label,
     required this.tone,
     this.notes,
+    this.words = const [],
   });
   final String date;
 
@@ -16,6 +17,9 @@ class DayMark {
   final String label;
   final DayTone tone;
   final String? notes;
+
+  /// What the teacher wrote about the class itself, each under its caption.
+  final List<(String, String)> words;
 }
 
 class CountItem {
@@ -39,6 +43,7 @@ class MonthData implements MonthBody {
     required this.today,
     required this.days,
     required this.counts,
+    this.ask,
   });
   @override
   final String month;
@@ -46,6 +51,9 @@ class MonthData implements MonthBody {
   final String today;
   final List<DayMark> days;
   final List<CountItem> counts;
+
+  /// What is asked of the student now, above everything else: where it is from, and the words.
+  final (String, String)? ask;
 }
 
 typedef ToneColors = Color Function(DayTone tone);

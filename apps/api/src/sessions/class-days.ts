@@ -61,6 +61,30 @@ export async function classDay(trx: Transaction<DB>, groupId: string, date: stri
   return r ? view(r as ClassDayRow) : null;
 }
 
+/** What a class was about, under the day it was held. */
+export interface ClassLog {
+  groupId: string;
+  /** The new day of a moved class. */
+  held: string;
+  topic: string | null;
+  homework: string | null;
+}
+
+/** The logs of some groups from `from` to `to`, by the day the class was held. */
+export async function classLogsOf(trx: Transaction<DB>, tenantId: string, groupIds: string[], from: string, to: string): Promise<ClassLog[]> {
+  if (groupIds.length === 0) return [];
+  const held = sql<string>`coalesce(case when plan = 'moved' then new_date end, date)`;
+  return trx
+    .selectFrom('class_days')
+    .select(['group_id as groupId', 'topic', 'homework', sql<string>`to_char(${held}, 'YYYY-MM-DD')`.as('held')])
+    .where('tenant_id', '=', tenantId)
+    .where('group_id', 'in', groupIds)
+    .where((eb) => eb.or([eb('topic', 'is not', null), eb('homework', 'is not', null)]))
+    .where(sql<boolean>`${held} between ${from}::date and ${to}::date`)
+    .orderBy(held)
+    .execute();
+}
+
 /** The rows of a group from `from` to `to`, by day; a class that was moved into these days counts as in them. */
 export async function classDaysOf(trx: Transaction<DB>, tenantId: string, groupId: string, from: string, to: string): Promise<ClassDayRow[]> {
   const rows = await columns(trx)

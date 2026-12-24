@@ -109,6 +109,7 @@ const classTomorrow = 'بكرة';
 const classInsteadOf = 'بدل حصة';
 const classExtra = 'حصة زيادة';
 const classHomework = 'الواجب';
+const homeworkAsked = 'المطلوب للحصة الجاية';
 const classTopic = 'اتشرح';
 const classFrom = 'من حصة';
 const classesAll = 'كل الحصص والواجبات';
@@ -190,6 +191,8 @@ const examScoreLabel = 'الدرجة';
 const examPercentLabel = 'النسبة';
 const examAnswersTitle = 'الإجابات';
 const examNoAnswers = 'مفيش إجابات تتعرض';
+const examHandMarked =
+    'الامتحان ده كان على الورق، والمدرس سجّل الدرجة. الأسئلة في ورقة الامتحان نفسها.';
 const examAwaitingGrading = 'لسه ما اتصحّحش';
 const examCorrectLabel = 'إجابة صحيحة';
 const examWrongLabel = 'إجابة غلط';

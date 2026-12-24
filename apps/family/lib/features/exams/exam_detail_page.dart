@@ -200,7 +200,7 @@ class _Loaded extends StatelessWidget {
       if (e.subject != null && e.subject!.isNotEmpty) e.subject!,
       if (e.examDate != null) fullDate(e.examDate!),
     ].join('، ');
-    // A paper marked by hand has a mark and no answers to show: say nothing about answers then.
+    // A paper marked by hand has a mark and no answers to show: one line says why, so the page does not look broken.
     final handMarked = d.answers.isEmpty && e.score != null;
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -218,6 +218,15 @@ class _Loaded extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ?banner,
+              if (handMarked && d.gradedPaperUrls.isEmpty)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(top: MdSpace.s3),
+                  child: Text(
+                    examHandMarked,
+                    key: const Key('hand-marked'),
+                    style: MdType.body.copyWith(color: c.textMuted),
+                  ),
+                ),
               if (!handMarked) ...[
                 Padding(
                   padding: const EdgeInsetsDirectional.only(

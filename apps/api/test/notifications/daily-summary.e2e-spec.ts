@@ -207,7 +207,7 @@ describe('daily summary job', () => {
       expect(parent.contains_money).toBe(true);
       expect(parent.body).toContain('الحضور: حاضر');
       expect(parent.body).toContain('الواجب: اتسلّم');
-      expect(parent.body).toContain('المتبقي 150.00 ج.م');
+      expect(parent.body).toContain('المتبقي 150 ج.م');
       expect(studentRow.audience).toBe('student');
       expect(studentRow.contains_money).toBe(false);
       expect(studentRow.body).toContain('الحضور: حاضر');
@@ -275,7 +275,7 @@ describe('daily summary job', () => {
       const rows = await summaries();
       expect(rows).toHaveLength(2);
       for (const r of rows) {
-        expect(r.body).toContain('الامتحانات: Algebra 18.50 من 20.00');
+        expect(r.body).toContain('نتيجة «Algebra»: 18.5 من 20');
         expect(r.body).not.toContain('الحضور');
       }
     });
@@ -310,7 +310,7 @@ describe('daily summary job', () => {
       expect(rows).toHaveLength(2);
       for (const r of rows) {
         expect(r.student_id).toBe(w.sid);
-        expect(r.body).toContain('الامتحانات: Algebra 1.00 من 2.00');
+        expect(r.body).toContain('نتيجة «Algebra»: 1 من 2');
       }
     });
 

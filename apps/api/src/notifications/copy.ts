@@ -1,4 +1,4 @@
-/** Pure Arabic notification copy. Money arrives as decimal strings ("250.00") and is rendered as-is. */
+/** Pure Arabic notification copy. Money and marks arrive as decimal strings ("250.00") and read as people write them. */
 import type { Grade } from '../common/egypt';
 
 export interface TeacherVoice {
@@ -50,6 +50,17 @@ export function arabicDate(isoDate: string): string {
 export function arabicMonth(month: string): string {
   const [y, m] = month.split('-').map(Number);
   return `${MONTHS[m - 1]} ${y}`;
+}
+
+/** `1250.00` as `1,250`, `99.50` as it is. */
+export function amountText(money: string): string {
+  const [whole, frac = '00'] = money.split('.');
+  return `${whole.replace(/\B(?=(\d{3})+$)/g, ',')}${frac === '00' ? '' : `.${frac}`}`;
+}
+
+/** `17.00` as `17`, `17.50` as `17.5`. */
+export function markText(mark: string): string {
+  return mark.includes('.') ? mark.replace(/\.?0+$/, '') : mark;
 }
 
 /** `18:30` as people say it: `6:30 م`. */
@@ -129,19 +140,19 @@ export const copy = {
   },
 
   paymentRecorded(_t: TeacherVoice, p: { student: string; month: string; amount: string; remaining: string }): Rendered {
-    const tail = p.remaining === '0.00' ? ' كده الشهر اتدفع كله.' : ` المتبقي ${p.remaining} ج.م.`;
+    const tail = p.remaining === '0.00' ? ' كده الشهر اتدفع كله.' : ` المتبقي ${amountText(p.remaining)} ج.م.`;
     return {
       title: 'الدفعة وصلت',
-      body: `وصلت دفعة ${p.amount} ج.م من مصاريف ${arabicMonth(p.month)} لـ${p.student}.${tail}`,
+      body: `وصلت دفعة ${amountText(p.amount)} ج.م من مصاريف ${arabicMonth(p.month)} لـ${p.student}.${tail}`,
       containsMoney: true,
     };
   },
 
   invoiceExtra(_t: TeacherVoice, x: { student: string; month: string; title: string; amount: string; remaining: string }): Rendered {
-    const tail = x.remaining === '0.00' ? '' : ` المطلوب دلوقتي ${x.remaining} ج.م.`;
+    const tail = x.remaining === '0.00' ? '' : ` المطلوب دلوقتي ${amountText(x.remaining)} ج.م.`;
     return {
       title: 'مبلغ إضافي',
-      body: `اتضاف ${x.amount} ج.م على حساب ${x.student} في ${arabicMonth(x.month)}: ${x.title}.${tail}`,
+      body: `اتضاف ${amountText(x.amount)} ج.م على حساب ${x.student} في ${arabicMonth(x.month)}: ${x.title}.${tail}`,
       containsMoney: true,
     };
   },
@@ -149,7 +160,7 @@ export const copy = {
   examResult(_t: TeacherVoice, r: { student: string; examTitle: string; score: string; total: string; change: 'shown' | 'grade_changed' }): Rendered {
     return {
       title: r.change === 'grade_changed' ? 'تعديل نتيجة امتحان' : 'نتيجة امتحان',
-      body: `${r.student} — ${r.examTitle}: ${r.score} من ${r.total}`,
+      body: `نتيجة ${r.student} في «${r.examTitle}»: ${markText(r.score)} من ${markText(r.total)}`,
       containsMoney: false,
     };
   },
@@ -169,20 +180,20 @@ export const copy = {
       dues: { month: string; remaining: string }[];
     },
   ): Rendered {
-    const lines = [`ملخص يوم ${arabicDate(s.date)} — ${s.student}`];
+    const lines = [`${s.student}، ${arabicDate(s.date)}`];
     if (s.attendance) lines.push(`الحضور: ${ATTENDANCE_LABEL[s.attendance]}`);
     if (s.topic) lines.push(`اتشرح: ${s.topic}`);
     if (s.homework.length) lines.push(`الواجب: ${s.homework.join('، ')}`);
     if (s.homeworkText) lines.push(`واجب المرة الجاية: ${s.homeworkText}`);
-    for (const r of s.results) lines.push(`الامتحانات: ${r.examTitle} ${r.score} من ${r.total}`);
+    for (const r of s.results) lines.push(`نتيجة «${r.examTitle}»: ${markText(r.score)} من ${markText(r.total)}`);
     const dues = s.audience === 'parent' ? s.dues : [];
-    for (const d of dues) lines.push(`مصاريف مستحقة: ${arabicMonth(d.month)} — المتبقي ${d.remaining} ج.م`);
+    for (const d of dues) lines.push(`مصاريف ${arabicMonth(d.month)}: المتبقي ${amountText(d.remaining)} ج.م`);
     lines.push(`${teacherRef(t)} ${t.gender === 'female' ? 'بتتمنى' : 'بيتمنى'} لكم يوم سعيد`);
     return { title: 'ملخص اليوم', body: truncateLines(lines), containsMoney: dues.length > 0 };
   },
 
   pendingRegistration(r: { name: string; gradeYear: string }): Rendered {
-    return { title: 'طلب تسجيل جديد', body: `${r.name} — ${gradeLabelAr(r.gradeYear)}`, containsMoney: false };
+    return { title: 'طلب تسجيل جديد', body: `${r.name}، ${gradeLabelAr(r.gradeYear)}`, containsMoney: false };
   },
 
   planLimit(): Rendered {

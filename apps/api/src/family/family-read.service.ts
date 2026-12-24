@@ -11,9 +11,18 @@ import { assertFamilyMonth, zFamilyMonthQuery } from './family-query';
 import { parseBody } from '../common/validate';
 import { z } from 'zod';
 import { addDays, lastDayOfMonth } from '../common/dates';
-import { classDaysOf } from '../sessions/class-days';
+import { classDaysOf, classLogsOf } from '../sessions/class-days';
 import { familyClassChange, familyClassesView, type FamilyClassesView } from './views/classes.view';
-import { familyDays, type AttendanceStatus, type HomeworkStatus } from './views/sessions.view';
+import {
+  familyAttendanceView,
+  familyDays,
+  familyHomeworkView,
+  HOMEWORK_DUE_DAYS,
+  type AttendanceStatus,
+  type FamilyAttendanceView,
+  type FamilyHomeworkView,
+  type HomeworkStatus,
+} from './views/sessions.view';
 import { familyMoneyView, type FamilyMoneyView, type MoneyEventRow, type MoneyInvoiceRow } from './views/money.parent';
 import { subscriptionOf, type FamilySubscriptionView } from './views/money.student';
 import { displayStatus } from '../money/ledger';
@@ -35,6 +44,9 @@ export interface TenantReadContext {
 /** How far ahead the home tells of a cancelled, moved or extra class, and how far back the last class is looked for. */
 const CLASS_CHANGE_DAYS = 14;
 const LAST_CLASS_DAYS = 60;
+
+/** The groups some days belong to: a student who moved has two in one month. */
+const groupsOf = (view: { days: { groupId: string }[] }): string[] => [...new Set(view.days.map((d) => d.groupId))];
 
 @Injectable()
 export class FamilyReadService {
@@ -184,32 +196,41 @@ export class FamilyReadService {
 
   /** A month of the student's group: what was taught, the homework, and the changes. Same for both scopes. */
   classes(f: FamilyContext, query: unknown): Promise<FamilyClassesView> {
-    const q = parseBody(zFamilyMonthQuery, query);
-    return withTenant(this.db, f.tenantId, async (trx) => {
-      const ctx = await this.tenantContext(trx, f);
-      const month = q.month ?? ctx.currentMonth;
-      assertFamilyMonth(month, ctx.currentMonth);
+    return this.month(f, query, async (trx, month, ctx) => {
       const student = await this.loadStudent(trx, f);
       const rows = student.group ? await classDaysOf(trx, f.tenantId, student.group.id, `${month}-01`, lastDayOfMonth(month)) : [];
       return familyClassesView(rows, month, ctx.today);
     });
   }
 
-  attendance(f: FamilyContext, query: unknown) {
-    return this.days<AttendanceStatus>(f, 'attendance', query);
+  /** A month of attendance, each day with what the class was about. */
+  attendance(f: FamilyContext, query: unknown): Promise<FamilyAttendanceView> {
+    return this.month(f, query, async (trx, month, ctx) => {
+      const view = await this.loadDays<AttendanceStatus>(trx, f, 'attendance', month, ctx);
+      return familyAttendanceView(view, await classLogsOf(trx, f.tenantId, groupsOf(view), `${month}-01`, lastDayOfMonth(month)));
+    });
   }
 
-  homework(f: FamilyContext, query: unknown) {
-    return this.days<HomeworkStatus>(f, 'homework', query);
+  /** A month of homework, each mark with what was asked, and what is asked for the next class. */
+  homework(f: FamilyContext, query: unknown): Promise<FamilyHomeworkView> {
+    return this.month(f, query, async (trx, month, ctx) => {
+      const view = await this.loadDays<HomeworkStatus>(trx, f, 'homework', month, ctx);
+      const s = await trx.selectFrom('students').select('group_id').where('tenant_id', '=', f.tenantId).where('id', '=', f.studentId).executeTakeFirst();
+      const groupId = s?.group_id ?? null;
+      const groups = [...new Set([...groupsOf(view), ...(groupId ? [groupId] : [])])];
+      // The first mark of a month is about a homework of the month before.
+      const logs = await classLogsOf(trx, f.tenantId, groups, addDays(`${month}-01`, -LAST_CLASS_DAYS), lastDayOfMonth(month));
+      return familyHomeworkView(view, logs, { groupId, since: addDays(ctx.today, -HOMEWORK_DUE_DAYS) });
+    });
   }
 
-  private days<S extends string>(f: FamilyContext, table: 'attendance' | 'homework', query: unknown) {
+  private month<T>(f: FamilyContext, query: unknown, read: (trx: Transaction<DB>, month: string, ctx: TenantReadContext) => Promise<T>): Promise<T> {
     const q = parseBody(zFamilyMonthQuery, query);
     return withTenant(this.db, f.tenantId, async (trx) => {
       const ctx = await this.tenantContext(trx, f);
       const month = q.month ?? ctx.currentMonth;
       assertFamilyMonth(month, ctx.currentMonth);
-      return this.loadDays<S>(trx, f, table, month, ctx);
+      return read(trx, month, ctx);
     });
   }
 

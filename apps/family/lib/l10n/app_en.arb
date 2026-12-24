@@ -8,6 +8,7 @@
   "codeEntryTitle": "Add a code",
   "codeFieldLabel": "Code",
   "codeFieldHint": "XXXX-XXXX-XXXX",
+  "codeWhere": "Your teacher gives you the code: on WhatsApp, or printed with the student's card. Ask for it if you do not have it.",
   "codeSubmit": "Confirm",
   "codeScan": "Scan with camera",
   "codeErrInvalid": "Invalid code: 12 letters/digits",

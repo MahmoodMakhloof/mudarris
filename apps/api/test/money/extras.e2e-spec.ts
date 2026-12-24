@@ -65,7 +65,7 @@ describe('invoice.add_extra / invoice.remove_extra', () => {
     expect((await t.invoice())?.net).toBe('310.00');
 
     const told = (await tdb.owner.query("select audience, contains_money, body from notifications where kind = 'invoice_extra'")).rows;
-    expect(told).toEqual([{ audience: 'parent', contains_money: true, body: expect.stringMatching(/^اتضاف 60\.00 ج\.م على حساب .+: ملزمة الباب الأول\. المطلوب دلوقتي 310\.00 ج\.م\.$/) }]);
+    expect(told).toEqual([{ audience: 'parent', contains_money: true, body: expect.stringMatching(/^اتضاف 60 ج\.م على حساب .+: ملزمة الباب الأول\. المطلوب دلوقتي 310 ج\.م\.$/) }]);
     const audit = await tdb.owner.query("select entity_id, data from audit_log where action = 'invoice.extra_added'");
     expect(audit.rows).toEqual([
       { entity_id: id, data: expect.objectContaining({ title: 'ملزمة الباب الأول', amount: '60.00', before: expect.objectContaining({ net: '250.00' }), after: expect.objectContaining({ net: '310.00' }) }) },

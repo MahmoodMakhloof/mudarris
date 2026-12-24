@@ -146,6 +146,12 @@ abstract class AppLocalizations {
   /// **'XXXX-XXXX-XXXX'**
   String get codeFieldHint;
 
+  /// No description provided for @codeWhere.
+  ///
+  /// In ar, this message translates to:
+  /// **'الكود بيوصلك من المدرس: على واتساب، أو مطبوع مع كارت الطالب. لو مش معاك اطلبه منه.'**
+  String get codeWhere;
+
   /// No description provided for @codeSubmit.
   ///
   /// In ar, this message translates to:
@@ -347,7 +353,7 @@ abstract class AppLocalizations {
   /// No description provided for @kioskLost.
   ///
   /// In ar, this message translates to:
-  /// **'الاتصال فصل · إجاباتك محفوظة'**
+  /// **'الاتصال فصل، إجاباتك محفوظة'**
   String get kioskLost;
 
   /// No description provided for @kioskCannotExit.

@@ -73,6 +73,60 @@ void main() {
     expect(_dot(t, '2026-12-02'), c.idle);
   });
 
+  testWidgets(
+    'what is asked for the next class comes first, and each mark says which homework it is about',
+    (t) async {
+      final month = _december();
+      await _open(
+        t,
+        scope: FamilyScope.student,
+        bodies: {
+          _path: {
+            ...month,
+            'due': {'date': '2026-12-08', 'homework': 'صفحة 50 كلها'},
+            'days': [
+              for (final d in month['days']! as List)
+                {
+                  ...(d as Map).cast<String, Object?>(),
+                  'homework': d['date'] == '2026-12-08' ? 'صفحة 40' : null,
+                },
+            ],
+          },
+          '$_path?month=2026-11': monthJson(month: '2026-11'),
+        },
+      );
+      final ask = find.byKey(const Key('month-ask'));
+      expect(
+        find.descendant(of: ask, matching: find.text('صفحة 50 كلها')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: ask,
+          matching: find.text('من حصة الثلاثاء 8 ديسمبر'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('day-2026-12-08')),
+          matching: find.text('صفحة 40'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('day-2026-12-06')),
+          matching: find.text(classHomework),
+        ),
+        findsNothing,
+      );
+      await t.tap(find.byKey(const Key('month-prev')));
+      await settleMonth(t);
+      expect(ask, findsNothing);
+    },
+  );
+
   testWidgets('next is disabled at the server month plus 2', (t) async {
     await _open(
       t,

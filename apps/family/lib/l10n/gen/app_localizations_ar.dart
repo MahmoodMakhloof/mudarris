@@ -34,6 +34,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get codeFieldHint => 'XXXX-XXXX-XXXX';
 
   @override
+  String get codeWhere =>
+      'الكود بيوصلك من المدرس: على واتساب، أو مطبوع مع كارت الطالب. لو مش معاك اطلبه منه.';
+
+  @override
   String get codeSubmit => 'تأكيد';
 
   @override

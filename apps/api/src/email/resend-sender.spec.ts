@@ -9,7 +9,7 @@ const FROM = 'مدرِس <no-reply@mudarris.online>';
 const LINK = 'https://mudarris.online/reset-password#token=SECRETTOKENabc';
 const MSG: EmailMessage = {
   to: 'ahmed@mail.com',
-  subject: 'تغيير كلمة السر — مدرِس',
+  subject: 'تغيير كلمة السر في مدرِس',
   text: `افتح الرابط: ${LINK}`,
   html: `<a href="${LINK}">${LINK}</a>`,
 };

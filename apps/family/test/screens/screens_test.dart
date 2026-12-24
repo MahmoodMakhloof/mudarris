@@ -159,15 +159,34 @@ final Map<String, Object?> _bodies = {
   '/family/attendance': monthJson(
     counts: {'present': 5, 'absent': 1, 'late': 2},
     days: [
-      _day('2026-12-08', 'present', 'ممتاز'),
+      {
+        ..._day('2026-12-08', 'present', 'ممتاز'),
+        'topic': 'المعادلات التربيعية وحلها بالقانون العام',
+      },
       _day('2026-12-05', 'late', 'جاء بعد الحصة بربع ساعة'),
-      _day('2026-12-01', 'absent'),
+      {
+        ..._day('2026-12-01', 'absent'),
+        'topic': 'الدوال',
+        'homework': 'ص 33 كلها',
+      },
     ],
   ),
-  '/family/homework': monthJson(
-    counts: {'done': 4, 'not_done': 1, 'late': 1, 'not_submitted': 2},
-    days: [_day('2026-12-09', 'done'), _day('2026-12-02', 'not_submitted')],
-  ),
+  '/family/homework': {
+    ...monthJson(
+      counts: {'done': 4, 'not_done': 1, 'late': 1, 'not_submitted': 2},
+      days: [
+        {..._day('2026-12-05', 'done'), 'homework': 'ص 33 كلها'},
+        {
+          ..._day('2026-12-01', 'not_submitted'),
+          'homework': 'أسئلة الدرس التاني',
+        },
+      ],
+    ),
+    'due': {
+      'date': '2026-12-08',
+      'homework': 'صفحة 40 من 1 لـ10\nوحل امتحان الباب الأول من كتاب الوزارة',
+    },
+  },
   '/family/money': {
     'today': '2026-12-10',
     'creditBalance': '50.00',

@@ -111,6 +111,10 @@ class MonthView extends StatelessWidget {
                 banner!,
                 const SizedBox(height: MdSpace.s3),
               ],
+              if (data.ask case (final from, final words)) ...[
+                _Ask(from, words),
+                const SizedBox(height: MdSpace.s3),
+              ],
               MdCard(
                 child: _Grid(data: data, byDate: byDate, colors: c),
               ),
@@ -155,6 +159,47 @@ class MonthView extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// What is asked for the next class.
+class _Ask extends StatelessWidget {
+  const _Ask(this.from, this.words);
+
+  final String from;
+  final String words;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MdColors.of(context);
+    return MdCard(
+      key: const Key('month-ask'),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const MdIconTile(
+            Icons.menu_book_outlined,
+            section: MdSection.homework,
+            size: 42,
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  homeworkAsked,
+                  style: MdType.titleM.copyWith(color: c.text),
+                ),
+                Text(from, style: MdType.bodyS.copyWith(color: c.textMuted)),
+                const SizedBox(height: MdSpace.s1),
+                MdReadText(words, style: MdType.bodyL.copyWith(color: c.text)),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -340,6 +385,20 @@ class _DayRow extends StatelessWidget {
               note,
               key: Key('note-${mark.date}'),
               style: MdType.bodyS.copyWith(color: colors.text),
+            ),
+          ],
+          for (final (caption, words) in mark.words) ...[
+            const SizedBox(height: MdSpace.s1),
+            Text(
+              caption,
+              style: MdType.caption.copyWith(color: colors.textMuted),
+            ),
+            SizedBox(
+              width: double.infinity,
+              child: MdReadText(
+                words,
+                style: MdType.bodyS.copyWith(color: colors.text),
+              ),
             ),
           ],
         ],

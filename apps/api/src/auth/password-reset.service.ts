@@ -27,7 +27,7 @@ const escapeHtml = (s: string) =>
 
 /** The Arabic reset email (RTL html plus plain text). Pure; the link is the only secret in it. */
 export function resetEmail(to: string, displayName: string, link: string): EmailMessage {
-  const subject = 'تغيير كلمة السر — مدرِس';
+  const subject = 'تغيير كلمة السر في مدرِس';
   const lines = [
     `أهلاً ${displayName}،`,
     'وصلنا طلب تغيير كلمة السر لحسابك على مدرِس.',
