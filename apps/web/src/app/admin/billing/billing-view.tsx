@@ -131,7 +131,7 @@ export function BillingView() {
           <h2 className="text-[20px] font-bold">محتاجين متابعة</h2>
           <p className="text-[14px] text-text-muted">تجربة أو اشتراك خلص، أو هيخلص خلال أسبوع.</p>
         </div>
-        <Table head={['المعلّم', 'بيخلص', 'الحالة', 'الباقة']} minWidth="min-w-[520px]" empty={due?.length === 0}>
+        <Table head={['المدرس', 'بيخلص', 'الحالة', 'الباقة']} minWidth="min-w-[520px]" empty={due?.length === 0}>
           {due?.map((d) => (
             <tr key={d.tenantId} className={rowCls}>
               <td className={cellCls}>
@@ -176,7 +176,7 @@ export function BillingView() {
             </SelectField>
           </div>
         </div>
-        <Table head={['المعلّم', 'المبلغ', 'الحالة', 'الباقة', 'الطريقة', 'التاريخ']} minWidth="min-w-[720px]" empty={payments?.length === 0}>
+        <Table head={['المدرس', 'المبلغ', 'الحالة', 'الباقة', 'الطريقة', 'التاريخ']} minWidth="min-w-[720px]" empty={payments?.length === 0}>
           {payments?.map((p) => (
             <tr key={p.id} className={rowCls}>
               <td className={cellCls}>
@@ -213,7 +213,7 @@ export function BillingView() {
       <section className="flex flex-col gap-4">
         <div>
           <h2 className="text-[20px] font-bold">من التسجيل للاشتراك</h2>
-          <p className="text-[14px] text-text-muted">المعلّمين اللي سجّلوا آخر 90 يوم، وصلوا لفين.</p>
+          <p className="text-[14px] text-text-muted">المدرسين اللي سجّلوا آخر 90 يوم، وصلوا لفين.</p>
         </div>
         <Card>
           <ol className="flex flex-col">

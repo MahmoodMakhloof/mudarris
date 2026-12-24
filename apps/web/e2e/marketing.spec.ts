@@ -51,6 +51,8 @@ test.describe('marketing', () => {
       await page.goto(p);
       await expect(page.getByRole('note')).toContainText('مسودة');
     }
+    await page.goto('/privacy#erase');
+    await expect(page.getByRole('heading', { name: 'مسح حسابك أو بياناتك' })).toBeInViewport();
   });
 
   test('/download with only the teacher app in the manifest', async ({ page }) => {

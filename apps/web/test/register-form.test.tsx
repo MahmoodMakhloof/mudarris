@@ -96,7 +96,7 @@ describe('RegisterForm', () => {
     const grade = screen.getByLabelText('السنة الدراسية') as HTMLSelectElement;
     expect([...grade.options].map((o) => o.textContent)).toEqual(['اختار السنة', 'أولى ثانوي', 'تالتة ثانوي']);
     const ex = screen.getByLabelText('سبب إعفاء') as HTMLSelectElement;
-    expect([...ex.options].map((o) => o.textContent)).toEqual(['لا يوجد', 'يتيم']);
+    expect([...ex.options].map((o) => o.textContent)).toEqual(['مفيش', 'يتيم']);
   });
 
   it('no exemption select when the teacher has no reasons', async () => {
@@ -230,6 +230,56 @@ describe('RegisterForm', () => {
     await mount();
     expect(screen.getByText('closed-view')).toBeTruthy();
     expect(screen.queryByLabelText('اسم الطالب رباعي')).toBeNull();
+  });
+
+  describe('while guardians are asked', () => {
+    const consent = { version: 2, text: 'أوافق على أن يحتفظ المدرس ببيانات الطالب.' };
+    const form = (over: object = {}) => ({ status: 200, body: { ...FORM, consent, ...over } });
+    const guardian = (v: string) => fireEvent.change(screen.getByLabelText('اسم ولي الأمر'), { target: { value: v } });
+
+    it('nothing goes out without his name and his yes, and both go with the registration', async () => {
+      const m = api([{ status: 202, body: { status: 'received' } }], [form()]);
+      await mount();
+      expect(screen.getByRole('region', { name: 'نص الموافقة' }).textContent).toBe(consent.text);
+      await tick(5000);
+      fill();
+      submit();
+      await tick(5000);
+      expect(m.posts()).toHaveLength(0);
+      expect(screen.getAllByRole('alert').map((e) => e.textContent)).toEqual(['اكتب اسم ولي الأمر', 'لازم ولي الأمر يوافق الأول']);
+      guardian('  طارق   حسن ');
+      fireEvent.click(screen.getByRole('checkbox'));
+      submit();
+      await tick(0);
+      expect(m.posts()[0]!.body).toMatchObject({ guardianName: 'طارق حسن', consentVersion: 2 });
+      // Another child is another yes; the guardian's name stays.
+      fireEvent.click(screen.getByRole('button', { name: 'تسجيل طالب تاني' }));
+      await tick(0);
+      expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+      expect((screen.getByLabelText('اسم ولي الأمر') as HTMLInputElement).value).toBe('  طارق   حسن ');
+    });
+
+    it('a text that changed since the form was opened is read again', async () => {
+      const m = api(
+        [{ status: 409, body: { error: { code: 'consent_changed', message: 'x' } } }, { status: 202, body: { status: 'received' } }],
+        [form(), form({ consent: { version: 3, text: 'نص جديد للموافقة.' } })],
+      );
+      await mount();
+      await tick(5000);
+      fill();
+      guardian('طارق حسن');
+      fireEvent.click(screen.getByRole('checkbox'));
+      submit();
+      await tick(0);
+      expect(screen.getByRole('alert').textContent).toBe('النص اتغيّر. اقراه تاني ووافق عليه.');
+      expect(screen.getByRole('region', { name: 'نص الموافقة' }).textContent).toBe('نص جديد للموافقة.');
+      expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+      fireEvent.click(screen.getByRole('checkbox'));
+      submit();
+      await tick(5000);
+      expect(m.posts()[1]!.body).toMatchObject({ consentVersion: 3 });
+      expect(screen.getByText(/وصلنا طلبك/)).toBeTruthy();
+    });
   });
 
   it('«تسجيل طالب تاني» fetches a new token', async () => {

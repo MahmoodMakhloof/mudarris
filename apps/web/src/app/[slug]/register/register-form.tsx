@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type SelectHTMLAttributes } from 'react';
 import { FormAlert, MSG, generalMessage, isRateLimited } from '@/components/auth/AuthUi';
+import { CONSENT_ERR, ConsentBox, consentErrors } from '@/components/consent/ConsentBox';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
+import { Select } from '@/components/ui/Select';
 import { ApiError, clientFetch } from '@/lib/api';
 import { canonicalEgyptPhone } from '@/lib/egypt';
 import { gradeLabel } from '@/lib/labels';
@@ -23,12 +25,14 @@ type FormInfo = {
   gradeYears: string[];
   exemptionReasons: { key: string; label: string }[];
   turnstileSiteKeyRequired: boolean;
+  /** What the guardian agrees to; null while guardians are not asked (/admin/consent). */
+  consent: { version: number; text: string } | null;
 };
 
-type FieldKey = 'name' | 'gradeYear' | 'phone' | 'parentPhone' | 'areaName' | 'exemptionReason';
-type Errors = Partial<Record<FieldKey | 'general', string>>;
+type FieldKey = 'name' | 'gradeYear' | 'phone' | 'parentPhone' | 'areaName' | 'exemptionReason' | 'guardianName';
+type Errors = Partial<Record<FieldKey | 'agree' | 'general', string>>;
 
-const FIELD_KEYS: readonly FieldKey[] = ['name', 'gradeYear', 'phone', 'parentPhone', 'areaName', 'exemptionReason'];
+const FIELD_KEYS: readonly FieldKey[] = ['name', 'gradeYear', 'phone', 'parentPhone', 'areaName', 'exemptionReason', 'guardianName'];
 
 const ERR = {
   server: 'القيمة دي مش صحيحة',
@@ -65,7 +69,7 @@ function SelectField({
   error,
   children,
   ...rest
-}: { label: string; name: string; error?: string; children: ReactNode } & Omit<SelectHTMLAttributes<HTMLSelectElement>, 'name'>) {
+}: { label: string; name: string; error?: string; children: ReactNode } & Omit<SelectHTMLAttributes<HTMLSelectElement>, 'name' | 'className'>) {
   const id = useId();
   const errorId = error ? `${id}-error` : undefined;
   return (
@@ -73,20 +77,15 @@ function SelectField({
       <label htmlFor={id} className="text-[13px] leading-[1.6] font-semibold">
         {label}
       </label>
-      <select
+      <Select
         {...rest}
         id={id}
         name={name}
         aria-invalid={error ? true : undefined}
         aria-describedby={errorId}
-        className={[
-          'w-full min-h-12 px-4 rounded-md border border-hairline bg-surface text-text font-ui text-[15px]',
-          'focus-visible:outline-none focus-visible:border-focus focus-visible:shadow-[0_0_0_1px_var(--md-focus)]',
-          'aria-invalid:border-warn',
-        ].join(' ')}
       >
         {children}
-      </select>
+      </Select>
       {error && (
         <span id={errorId} role="alert" className="text-xs leading-normal text-warn">
           {error}
@@ -121,6 +120,8 @@ export function RegisterForm({ slug, siteKey, teacher, closed }: Props) {
   const [parentPhone, setParentPhone] = useState('');
   const [areaName, setAreaName] = useState('');
   const [exemptionReason, setExemptionReason] = useState('');
+  const [guardian, setGuardian] = useState('');
+  const [agree, setAgree] = useState(false);
   const [website, setWebsite] = useState('');
   const [captcha, setCaptcha] = useState<string | null>(null);
   const [errors, setErrors] = useState<Errors>({});
@@ -168,6 +169,7 @@ export function RegisterForm({ slug, siteKey, teacher, closed }: Props) {
     if (!pp) v.parentPhone = ERR.parentPhone;
     const a = cpLen(collapse(areaName));
     if (a < 2 || a > 60) v.areaName = ERR.areaName;
+    if (info?.consent) Object.assign(v, consentErrors(guardian, agree));
     if (siteKey && !captcha && Object.keys(v).length === 0) v.general = ERR.captchaPending;
     return { errors: v, phone: p, parentPhone: pp };
   }
@@ -198,6 +200,7 @@ export function RegisterForm({ slug, siteKey, teacher, closed }: Props) {
       areaName: collapse(areaName),
       exemptionReason: exemptionReason || null,
       website,
+      ...(info.consent ? { guardianName: collapse(guardian), consentVersion: info.consent.version } : {}),
       ...(siteKey && captcha ? { turnstileToken: captcha } : {}),
     };
     try {
@@ -226,6 +229,12 @@ export function RegisterForm({ slug, siteKey, teacher, closed }: Props) {
       const status = err instanceof ApiError ? err.status : 0;
       if (status === 404) setPhase('closed');
       else if (code === 'captcha_failed') setErrors({ general: ERR.captcha });
+      else if (code === 'consent_changed') {
+        // Another text since the form was opened: it is read again before anybody agrees to it.
+        setAgree(false);
+        await loadForm();
+        if (mounted.current) setErrors({ general: CONSENT_ERR.changed });
+      }
       else if (code === 'too_many_pending') setErrors({ general: ERR.tooMany });
       else if (isRateLimited(err)) setErrors({ general: MSG.rateLimited });
       else if (code === 'validation_failed') {
@@ -239,7 +248,8 @@ export function RegisterForm({ slug, siteKey, teacher, closed }: Props) {
   }
 
   function another() {
-    // Siblings usually share the parent phone and the area: keep those two.
+    // Siblings usually share the parent, his phone and the area: keep those. His yes is for each child.
+    setAgree(false);
     setName('');
     setGradeYear('');
     setPhone('');
@@ -356,13 +366,16 @@ export function RegisterForm({ slug, siteKey, teacher, closed }: Props) {
           onChange={(e) => setExemptionReason(e.target.value)}
           error={errors.exemptionReason}
         >
-          <option value="">لا يوجد</option>
+          <option value="">مفيش</option>
           {info.exemptionReasons.map((r) => (
             <option key={r.key} value={r.key}>
               {r.label}
             </option>
           ))}
         </SelectField>
+      )}
+      {info.consent && (
+        <ConsentBox text={info.consent.text} name={guardian} onName={setGuardian} agree={agree} onAgree={setAgree} errors={errors} />
       )}
       {/* Honeypot: off-screen, unfocusable, outside the accessibility tree. A filled value = bot (API drops it). */}
       <div aria-hidden="true" className="absolute -start-[10000px] top-auto size-px overflow-hidden">

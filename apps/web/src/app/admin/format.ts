@@ -13,6 +13,8 @@ export function relativeAr(iso: string | null, now = Date.now()): string {
   return REL.format(0, 'second');
 }
 export const dateAr = (iso: string | null) => (iso ? DATE.format(new Date(iso)) : '—');
+/** The last day of something that ends at [iso]: an end at midnight closes the day before it. */
+export const lastDayAr = (iso: string | null) => (iso ? DATE.format(new Date(Date.parse(iso) - 1)) : '—');
 export const dateTimeAr = (iso: string) => DATETIME.format(new Date(iso));
 
 export type TenantStatus = 'trial' | 'active' | 'past_due' | 'suspended' | 'cancelled';
@@ -53,7 +55,7 @@ export const PAYMENT_STATUS_TONE = { pending: 'caution', success: 'ok', failed: 
 export type RewardStatus = 'pending' | 'granted' | 'held_fraud' | 'capped';
 export const REWARD_STATUS_LABEL: Record<RewardStatus, string> = { pending: 'مستنية', granted: 'اتصرفت', held_fraud: 'موقوفة للمراجعة', capped: 'عدّى الحد' };
 export const REWARD_STATUS_TONE = { pending: 'neutral', granted: 'ok', held_fraud: 'warn', capped: 'info' } as const;
-export const referralSourceAr = label({ teacher: 'معلّم', family: 'ولي أمر', page: 'صفحة معلّم' });
+export const referralSourceAr = label({ teacher: 'مدرس', family: 'ولي أمر', page: 'صفحة مدرس' });
 
 /** What to tell the admin when a billing action is refused. */
 const ERROR: Record<string, string> = {
@@ -61,12 +63,12 @@ const ERROR: Record<string, string> = {
   plan_change_not_allowed: 'مينفعش ينزل لباقة أقل قبل ما المدة المدفوعة تخلص.',
   plan_change_blocked: 'عدد الطلاب أو المساعدين أكبر من حدود الباقة دي.',
   subscription_cancelled: 'الاشتراك ده ملغي.',
-  subscription_not_found: 'المعلّم ده ملوش اشتراك متسجل.',
-  tenant_not_found: 'المعلّم ده مش موجود.',
+  subscription_not_found: 'المدرس ده ملوش اشتراك متسجل.',
+  tenant_not_found: 'المدرس ده مش موجود.',
   payment_not_found: 'الدفعة دي مش موجودة.',
   plan_not_found: 'الباقة دي مش موجودة. حدّث الصفحة.',
   plan_name_taken: 'فيه باقة تانية ظاهرة بنفس الاسم. غيّر الاسم، أو اخفي التانية الأول.',
-  last_visible_plan: 'دي آخر باقة ظاهرة. اعرض باقة تانية الأول عشان المعلّمين يلاقوا حاجة يشتركوا فيها.',
+  last_visible_plan: 'دي آخر باقة ظاهرة. اعرض باقة تانية الأول عشان المدرسين يلاقوا حاجة يشتركوا فيها.',
   reward_not_found: 'المكافأة دي مش موجودة.',
   reward_not_held: 'المكافأة دي اتراجعت بالفعل.',
   reward_already_resolved: 'المكافأة دي اتراجعت بالفعل.',

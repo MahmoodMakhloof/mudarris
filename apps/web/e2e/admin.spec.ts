@@ -128,6 +128,22 @@ test.describe('platform admin', () => {
       .toBe(true);
   });
 
+  test('a teacher who forgot the password: the admin makes a link, and it is gone when the dialog closes', async ({ page }) => {
+    const link = 'https://mudarris.online/reset-password#token=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ';
+    await signedIn();
+    await mock.on('POST', `/admin/tenants/${TENANT_ID}/password-link`, { body: { email: 't0@example.com', link, expiresAt: '2026-12-25T10:00:00.000Z' } });
+    await page.goto(`/admin/tenants/${TENANT_ID}`);
+    await page.getByRole('button', { name: 'رابط كلمة سر جديدة' }).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByRole('button', { name: 'اعمل الرابط' }).click();
+    await expect(dlg.getByTestId('password-link')).toHaveText(link);
+    await expect(dlg.getByRole('link', { name: 'ابعته واتساب' })).toHaveAttribute('href', new RegExp(`^https://wa\\.me/\\?text=.*${encodeURIComponent(link).slice(-20)}$`));
+    await page.keyboard.press('Escape');
+    await expect(dlg).toBeHidden();
+    await page.getByRole('button', { name: 'رابط كلمة سر جديدة' }).click();
+    await expect(dlg.getByTestId('password-link')).toHaveCount(0);
+  });
+
   test('recording a cash payment sends the plan, the method and one payment id; the teacher becomes active', async ({ page }) => {
     await signedIn();
     await mock.on('POST', `/admin/tenants/${TENANT_ID}/record-payment`, { status: 409, body: { error: { code: 'plan_change_blocked', message: 'x' } } });
@@ -234,7 +250,7 @@ test.describe('platform admin', () => {
     await dlg.getByLabel('أقصى عدد طلاب').fill('300');
     await dlg.getByLabel(/السبب/).fill('تعديل الحدود');
     await dlg.getByRole('button', { name: 'احفظ التعديل' }).click();
-    await expect(dlg.getByRole('alert')).toContainText('فيه 3 معلّمين عندهم أكتر من الحد الجديد');
+    await expect(dlg.getByRole('alert')).toContainText('فيه 3 مدرسين عندهم أكتر من الحد الجديد');
     // Another number is another question: the yes given to the first one does not carry over.
     await dlg.getByLabel('أقصى عدد طلاب').fill('350');
     await expect(dlg.getByRole('alert')).toHaveCount(0);
@@ -270,7 +286,7 @@ test.describe('platform admin', () => {
     await page.getByRole('button', { name: 'إخفاء باقة أساسي' }).click();
     await dlg.getByLabel(/السبب/).fill('مش هنبيعها تاني');
     await dlg.getByRole('button', { name: 'إخفاء' }).click();
-    await expect(dlg.getByRole('alert')).toHaveText('دي آخر باقة ظاهرة. اعرض باقة تانية الأول عشان المعلّمين يلاقوا حاجة يشتركوا فيها.');
+    await expect(dlg.getByRole('alert')).toHaveText('دي آخر باقة ظاهرة. اعرض باقة تانية الأول عشان المدرسين يلاقوا حاجة يشتركوا فيها.');
     await dlg.getByRole('button', { name: 'إلغاء' }).click();
 
     await page.getByRole('button', { name: 'عدّل التجربة' }).click();

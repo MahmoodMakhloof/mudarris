@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { Field } from '@/components/ui/Field';
 import { Logo } from '@/components/ui/Logo';
+import { Select } from '@/components/ui/Select';
 import { ApiError, clientFetch } from '@/lib/api';
 import { sendCommands, type CommandResult } from '@/lib/commands';
 import { GRADE_LABELS, HONORIFIC_LABELS, type Grade, type Honorific, type Platform } from '@/lib/labels';
@@ -55,10 +56,6 @@ const TEXT = {
   slugLimit: 'غيّرت الرابط كذا مرة قريب. استنى شوية، أو ارجع لواحد من روابطك القديمة.',
   slugFailed: 'ما قدرناش نغيّر الرابط، جرّب تاني',
 } as const;
-
-const SELECT_CLASS =
-  'w-full min-h-12 px-4 rounded-md border border-hairline bg-surface text-text font-ui text-[15px] ' +
-  'focus-visible:outline-none focus-visible:border-focus focus-visible:shadow-[0_0_0_1px_var(--md-focus)]';
 
 const AREA_CLASS =
   'w-full px-4 py-3 rounded-md border border-hairline bg-surface text-text font-ui text-[15px] leading-[1.8] ' +
@@ -502,13 +499,13 @@ export function EditorClient({ welcome }: { welcome: boolean }) {
                 <label htmlFor="f-honorific" className="text-[13px] leading-[1.6] font-semibold">
                   اللقب
                 </label>
-                <select id="f-honorific" className={SELECT_CLASS} value={form.honorific} onChange={(ev) => set('honorific', ev.target.value as Honorific)}>
+                <Select id="f-honorific" value={form.honorific} onChange={(ev) => set('honorific', ev.target.value as Honorific)}>
                   {(Object.keys(HONORIFIC_LABELS) as Honorific[]).map((h) => (
                     <option key={h} value={h}>
                       {HONORIFIC_LABELS[h]}
                     </option>
                   ))}
-                </select>
+                </Select>
                 {e.honorific && (
                   <span role="alert" className="text-xs leading-normal text-warn">
                     {e.honorific}

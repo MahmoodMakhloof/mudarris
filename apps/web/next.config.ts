@@ -26,9 +26,13 @@ const nextConfig: NextConfig = {
     return securityHeaders().map(({ source, headers }) => ({ source, headers }));
   },
   async redirects() {
-    // The link teachers share (`PUBLIC_BASE_URL/join?ref=…`, API referral.service.ts). The query is carried over;
-    // the sign-up sends `ref` to the API, which ignores a code it does not know.
-    return [{ source: '/join', destination: '/signup', permanent: false }];
+    return [
+      // The link teachers share (`PUBLIC_BASE_URL/join?ref=…`, API referral.service.ts). The query is carried over;
+      // the sign-up sends `ref` to the API, which ignores a code it does not know.
+      { source: '/join', destination: '/signup', permanent: false },
+      // The QR on a student's card, scanned with the phone's own camera: /p#<code>. The browser carries the fragment over.
+      { source: '/p', destination: '/parent', permanent: false },
+    ];
   },
   async rewrites() {
     // Dev and e2e only: in production Caddy owns /api and strips the prefix.

@@ -4,6 +4,7 @@ import { useId, useState } from 'react';
 import type { ReactNode, SelectHTMLAttributes } from 'react';
 import { Button, type ButtonKind } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
+import { Select as BaseSelect } from '@/components/ui/Select';
 import { ApiError } from '@/lib/api';
 import { errorAr } from './format';
 
@@ -22,19 +23,7 @@ export function Alert({ children }: { children: ReactNode }) {
 
 type SelectProps = Omit<SelectHTMLAttributes<HTMLSelectElement>, 'className'>;
 
-/** The browser draws its own arrow flush against the edge in rtl; this one keeps the field's padding. */
-export function Select({ children, ...rest }: SelectProps) {
-  return (
-    <span className="relative inline-flex w-full">
-      <select {...rest} className={`${CONTROL} min-h-11 cursor-pointer appearance-none ps-3 pe-9`}>
-        {children}
-      </select>
-      <svg viewBox="0 0 24 24" aria-hidden="true" className="pointer-events-none absolute inset-y-0 end-3 my-auto size-4 text-text-muted">
-        <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    </span>
-  );
-}
+export const Select = (props: SelectProps) => <BaseSelect {...props} compact />;
 
 export function SelectField({ label, ...rest }: { label: string } & Omit<SelectProps, 'id'>) {
   const id = useId();
@@ -105,6 +94,50 @@ export function CheckField({ label, checked, onChange }: { label: string; checke
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="size-5 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus" />
       {label}
     </label>
+  );
+}
+
+export function TextAreaField({ label, value, onChange, rows, maxLength, error }: { label: string; value: string; onChange: (v: string) => void; rows: number; maxLength: number; error?: string }) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="text-[13px] font-semibold text-text">
+        {label}
+      </label>
+      <textarea
+        id={id}
+        rows={rows}
+        maxLength={maxLength}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-note` : undefined}
+        className={`${CONTROL} p-3 leading-[1.9] aria-invalid:border-warn`}
+      />
+      {error && (
+        <p id={`${id}-note`} className="text-[13px] text-warn">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** A setting: what it is now, and the button that changes it. */
+export function SettingRow({ title, pill, children, action, onClick }: { title: string; pill?: ReactNode; children: ReactNode; action: string; onClick: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-4 first:pt-0 last:pb-0">
+      <div className="max-w-[62ch] flex-1 basis-72">
+        <p className="flex flex-wrap items-center gap-2 font-semibold">
+          {title}
+          {pill}
+        </p>
+        <p className="text-[14px] leading-[1.7] text-text-muted">{children}</p>
+      </div>
+      <Button kind="ghost" onClick={onClick}>
+        {action}
+      </Button>
+    </div>
   );
 }
 

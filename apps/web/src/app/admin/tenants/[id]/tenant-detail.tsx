@@ -11,6 +11,7 @@ import { ApiError } from '@/lib/api';
 import { actionAr } from '../../audit-labels';
 import { STATUS_LABEL, STATUS_TONE, dateAr, dateTimeAr, memberStatusAr, relativeAr, roleAr, type TenantStatus } from '../../format';
 import { REASON_MAX, REASON_MIN } from '../../ui';
+import { PasswordLink } from './password-link';
 import { TenantBilling } from './tenant-billing';
 
 type Detail = {
@@ -32,7 +33,7 @@ type Detail = {
 type AuditItem = { id: string; createdAt: string; actorType: string; actorId: string | null; actorEmail?: string | null; action: string; entity: string | null; entityId: string | null; data: unknown };
 type AuditPage = { items: AuditItem[]; nextBefore: string | null };
 
-const ACTOR: Record<string, string> = { staff: 'مساعد/معلّم', family: 'ولي أمر', system: 'النظام', admin: 'الإدارة' };
+const ACTOR: Record<string, string> = { staff: 'مساعد/مدرس', family: 'ولي أمر', system: 'النظام', admin: 'الإدارة' };
 
 function Stat({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -119,7 +120,7 @@ export function TenantDetail({ id }: { id: string }) {
 
   useEffect(() => {
     adminFetch<Detail>(`/admin/tenants/${id}`).then(setT, (e) => {
-      if (e instanceof ApiError && e.status === 404) setLoadError('المعلّم ده مش موجود');
+      if (e instanceof ApiError && e.status === 404) setLoadError('المدرس ده مش موجود');
       else if (!(e instanceof ApiError && e.status === 401)) setLoadError('مش قادرين نحمّل البيانات، جرّب تاني');
     });
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial audit page load
@@ -127,7 +128,7 @@ export function TenantDetail({ id }: { id: string }) {
   }, [id, loadAudit]);
 
   if (loadError) return <p role="alert" className="rounded-md bg-warn-soft px-4 py-3 text-warn">{loadError}</p>;
-  if (!t) return <p className="text-text-muted">جاري التحميل…</p>;
+  if (!t) return <p className="text-text-muted">بنحمّل…</p>;
 
   const target: 'active' | 'suspended' = t.status === 'suspended' ? 'active' : 'suspended';
   const closeDialog = () => {
@@ -175,18 +176,21 @@ export function TenantDetail({ id }: { id: string }) {
               {STATUS_LABEL[t.status]}
             </Pill>
           </div>
-          {/* A cancelled subscription is already closed: there is nothing to suspend. */}
-          {t.status !== 'cancelled' && (
-            <Button
-              kind={target === 'suspended' ? 'danger' : 'primary'}
-              onClick={() => {
-                setFormError(null);
-                setDialog(true);
-              }}
-            >
-              {target === 'suspended' ? 'إيقاف' : 'رفع الإيقاف'}
-            </Button>
-          )}
+          <div className="flex flex-wrap gap-3">
+            <PasswordLink id={id} onIssued={() => void loadAudit(null)} />
+            {/* A cancelled subscription is already closed: there is nothing to suspend. */}
+            {t.status !== 'cancelled' && (
+              <Button
+                kind={target === 'suspended' ? 'danger' : 'primary'}
+                onClick={() => {
+                  setFormError(null);
+                  setDialog(true);
+                }}
+              >
+                {target === 'suspended' ? 'إيقاف' : 'رفع الإيقاف'}
+              </Button>
+            )}
+          </div>
         </div>
         <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">
           <Stat label="الرابط"><span dir="ltr">{t.slug ?? '—'}</span></Stat>
@@ -248,7 +252,7 @@ export function TenantDetail({ id }: { id: string }) {
       <Dialog
         open={dialog}
         onClose={closeDialog}
-        title={target === 'suspended' ? 'إيقاف المعلّم' : 'رفع الإيقاف'}
+        title={target === 'suspended' ? 'إيقاف المدرس' : 'رفع الإيقاف'}
         actions={
           <>
             <Button kind={target === 'suspended' ? 'danger' : 'primary'} loading={busy} disabled={!valid} onClick={() => void submit()}>

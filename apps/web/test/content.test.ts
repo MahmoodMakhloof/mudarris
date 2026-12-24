@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { attendanceDemo, featurePages, featurePagesCopy } from '@/content/features';
 import { home } from '@/content/home';
-import { privacy, terms } from '@/content/legal';
+import { operator, privacy, terms } from '@/content/legal';
 import { pricing, type SitePlan, type SitePricing } from '@/content/pricing';
 import { AttendanceDemo } from '@/components/marketing/AttendanceDemo';
 import { PricingView } from '@/components/marketing/PricingView';
@@ -232,12 +232,32 @@ describe('plan labels', () => {
   });
 });
 
-describe('legal drafts', () => {
-  it('privacy and terms are marked drafts with sections', () => {
-    for (const doc of [privacy, terms]) {
-      expect(doc.draft).toBe(true);
-      expect(doc.sections.length).toBeGreaterThan(0);
+describe('legal pages', () => {
+  const read = (path: string) => readFileSync(join(__dirname, '../../..', path), 'utf8');
+  const says = (doc: typeof privacy) => doc.sections.flatMap((s) => s.body).join('\n');
+
+  it('are drafts until who runs the platform and where the server is are written', () => {
+    for (const doc of [privacy, terms]) expect(doc.draft || Object.values(operator).every((v) => v.length > 1)).toBe(true);
+    if (privacy.draft) expect(says(privacy)).toContain('هيتكتب هنا قبل الإطلاق');
+  });
+
+  it('give the numbers the system works by', () => {
+    // Notifications, and the week that the last backup with somebody in it goes.
+    const days = /prune_notifications', new Date\(now\.getTime\(\) - (\d+) \* DAY_MS/.exec(read('apps/api/src/jobs/retention.job.ts'))?.[1];
+    const weeks = /--keep-weekly (\d+)/.exec(read('deploy/backup/backup.sh'))?.[1];
+    expect(says(privacy)).toContain(`بعد ${days} يوم`);
+    expect(says(privacy).match(new RegExp(`خلال ${weeks} أسابيع`, 'g'))).toHaveLength(2);
+  });
+
+  it('say how to be erased at an address of its own, by the names the app uses', () => {
+    const erase = privacy.sections.find((s) => s.id === 'erase');
+    const page = read('apps/teacher/lib/features/settings/data_page.dart');
+    for (const name of ['بياناتك', 'اطلب مسح الحساب']) {
+      expect(page).toContain(`'${name}'`);
+      expect(erase?.body[0]).toContain(`«${name}»`);
     }
+    const { container } = render(createElement(LegalDoc, { doc: privacy }));
+    expect(container.querySelector('#erase h2')?.textContent).toBe(erase?.title);
   });
 
   it('a draft renders the muted «مسودة» banner', () => {
@@ -291,7 +311,7 @@ describe('robots', () => {
     vi.stubEnv('SITE_URL', 'https://example.test');
     const r = robots();
     const rule = Array.isArray(r.rules) ? r.rules[0] : r.rules;
-    expect(rule.disallow).toEqual(['/dashboard', '/admin', '/web-api', '/reset-password']);
+    expect(rule.disallow).toEqual(['/dashboard', '/admin', '/web-api', '/reset-password', '/parent', '/consent']);
     expect(r.sitemap).toBe('https://example.test/sitemap.xml');
   });
 });
