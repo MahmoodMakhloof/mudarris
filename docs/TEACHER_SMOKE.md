@@ -1,14 +1,13 @@
 # Teacher app release: owner checklist
 
-Everything here is run by the owner on a real Mac and phone. Signing setup: [RUNBOOK.md#android-signing](RUNBOOK.md#android-signing).
+What only a real phone in a real room can show. The release build itself, its signature, and the main flows on an old and a new
+Android run on every change (`android` and `device` workflows).
 
-## A. Real build
-- [ ] `bash apps/teacher/tool/build_release.sh --dry-run` prints the build command, exit 0.
-- [ ] Real run (export `FCM_API_KEY FCM_APP_ID FCM_PROJECT_ID FCM_SENDER_ID` first if push is wanted): `dist/mudarris-teacher-<version>-arm64.apk` exists and the sha256 is printed.
-- [ ] `git status` shows no `.jks`, no `key.properties`, no `dist/`.
-- [ ] Keystore and both passwords are backed up (password manager + offline copy). Confirm to the team.
+## A. The build
+- [ ] The apps come from a «release» run ([RUNBOOK.md#android-signing](RUNBOOK.md#android-signing)), installed from the download page.
+- [ ] The folder with the signing key is copied to a second place.
 
-## B. Device smoke (`adb install -r dist/mudarris-teacher-*.apk`, against staging `https://mudarris.online/api` or a reachable dev API)
+## B. Device smoke (against the live server)
 1. [ ] Log in.
 2. [ ] Complete onboarding.
 3. [ ] Create a group and a student.
@@ -28,4 +27,4 @@ Everything here is run by the owner on a real Mac and phone. Signing setup: [RUN
 - [ ] DB encryption: the DB file header is not `SQLite format 3` (debug and release/R8 builds).
 - [ ] Delete `db_key` via `run-as`: the DB is moved aside as `*.unreadable-*`, a fresh pull happens, no crash, and the recovery notice is shown.
 - [ ] PIN unlock on a low-end device: if it takes more than 1.5 s, lower PBKDF2 iterations (minimum 100k) via the versioned record.
-- [ ] Splash background matches `#0A0A0B`.
+- [ ] The splash is the app's green with the mark in the middle, with no black or white flash before or after it.

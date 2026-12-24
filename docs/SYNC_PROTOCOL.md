@@ -741,6 +741,23 @@ Every delete is audited with the entity as it was before the delete.
 Result: `applied`, `entityId` = the affected id (for a lesson alias: the canonical lesson id).
 Rejections: `validation_failed`, `forbidden`, `not_found`.
 
+### `student.erase`
+
+Permission: `owner` (nobody else, whatever his permissions: nothing brings it back)
+
+Payload (strict): `{ "id": uuid }`. Deletes the student like `entity.delete` and forgets who he was: his name, numbers, notes and
+family, the attendance, homework, results and answers, the family's codes and devices, the guardian's consent, the notifications,
+and what the audit log said about him. Works on a student deleted before; a second time is a no-op success.
+
+What stays is money without a name: the row in `students` with a neutral `name`, a new `cardCode` and `deletedAt`, and his
+invoices, payments and credit with their notes emptied. The photos he handed in are removed from the storage within a day.
+
+In the feed: `students`, `payment_events` and `invoice_adjustments` upserts, and `op:"delete"` for each `attendance`, `homework`
+and `exam_results` row. A device has nothing else to do.
+
+Result: `applied`, `entityId = id`.
+Rejections: `validation_failed`, `forbidden`, `not_found`.
+
 ### `pending_registration.dismiss`
 
 Permission: `edit_students`
@@ -756,7 +773,8 @@ Permission: `edit_students`
 
 Payload (strict): `{ "id": uuid, "student": { ... } }` where `student` takes the `student.create` fields; `name` is
 required and `id` and `cardCode` are optional (the server generates them). The registration is deleted and a
-student plus its access codes created in one step.
+student plus its access codes created in one step. The guardian's consent given on the form, when there is one, becomes the
+student's, dated when the form was sent.
 
 Result: `applied`, `entityId` = the **new student's id** (not the registration id).
 Rejections: `validation_failed`, `forbidden`, `not_found` (registration missing, or group missing or deleted),
@@ -1484,7 +1502,7 @@ Entity names are table names. "View permission": the permission the user needs t
 | `teacher_links` | any staff | `id` | `id`, `platform`, `url`, `sortOrder` |
 | `attendance` | `view_attendance` | natural-key id | `id`, `studentId`, `groupId`, `date`, `status`, `notes`, `markedBy` |
 | `homework` | `view_homework` | natural-key id | `id`, `studentId`, `groupId`, `date`, `status`, `notes`, `markedBy` |
-| `pending_registrations` | `view_students` | `id` | `id`, `name`, `gradeYear`, `phone`, `parentPhone`, `areaName`, `exemptionReason`, `submittedAt` |
+| `pending_registrations` | `view_students` | `id` | `id`, `name`, `gradeYear`, `phone`, `parentPhone`, `areaName`, `exemptionReason`, `guardianName` (who agreed to the data being kept; null when nobody was asked), `submittedAt` |
 | `invoices` | `view_invoices` | natural-key id (`invoiceId`) | `id`, `studentId`, `month`, `groupId`, `mode`, `sessionCount`, `pricing` (snapshot object), `gross`, `discount`, `adjustmentsTotal`, `net`, `collected`, `overpaid`, `remaining` (money strings; `remaining` is `"0.00"` when cancelled), `status` (`pending`/`partial`/`paid`/`cancelled`; overdue is never stored), `lastReopenTs` (ISO or null), `issuedOn`, `dueOn`, `origin`, `cancelledAt`, `cancelReason`, `updatedAt` |
 | `invoice_adjustments` | `view_invoices` | `id` | `id`, `invoiceId`, `studentId`, `month`, `kind` (`rules`/`manual`), `delta` (signed money string), `proposedGross`, `proposedDiscount` (money strings; null for `manual`), `reason` (`student_changed`/`group_changed`/`rules_changed`/`calendar_changed`/`manual`), `note`, `status` (`proposed`/`confirmed`/`dismissed`/`superseded`), `createdBy` (null = system), `decidedBy`, `decidedAt`, `createdAt`. At most one `proposed` per invoice |
 | `billing_calendar` | `view_invoices` | natural-key id (`calendarRowId`) | `id`, `month`, `percent` (integer 0..100; a full month has no row) |
@@ -1532,7 +1550,7 @@ Used by the teacher's public page (`mudarris.online/<slug>`), not by the Flutter
 the teacher through the `pending_registrations` feed entity.
 
 `GET /public/t/:slug/registration-form` returns
-`{ "formToken": "...", "gradeYears": [grade keys offered], "exemptionReasons": [{key,label}], "turnstileSiteKeyRequired": bool }`.
+`{ "formToken": "...", "gradeYears": [grade keys offered], "exemptionReasons": [{key,label}], "turnstileSiteKeyRequired": bool, "consent": {version, text} | null }`.
 `404 not_found` if the slug is unknown, `registrationOpen` is false or the tenant is suspended (both routes; the
 answer is the same, so a suspension is not visible from outside).
 
@@ -1549,6 +1567,7 @@ answer is the same, so a suspension is not visible from outside).
 | `formToken` | the token from the form endpoint (HMAC bound to the tenant) |
 | `website` | honeypot, must be empty |
 | `turnstileToken` | required only when Turnstile is enabled |
+| `guardianName`, `consentVersion` | required while the form carries a `consent`: who agrees (2 to 80 chars), and the `version` he read. Another version than the one asked for now is `409 consent_changed`: load the form again and let him read the new text |
 
 Anti-abuse:
 
@@ -1563,6 +1582,20 @@ Anti-abuse:
 
 Env (server side): `FORM_TOKEN_SECRET` (at least 32 chars, required), `TURNSTILE_ENABLED` (default `false`),
 `TURNSTILE_SECRET` (required when enabled). See `docs/RUNBOOK.md`.
+
+## Guardian's consent (REST)
+
+Egypt's data law asks for the guardian's consent to a child's data being kept. The text and the switch are the platform's
+(`/admin/consent`, `docs/RUNBOOK.md`); **while `asked` is false show nothing about it anywhere.** A consent comes from the form
+above, the link in a teacher's message, the family app (both in `docs/FAMILY_API.md`) or a signed paper the teacher marks here.
+Records are only ever added; the last one of a student is where he stands. Online only, never in the feed.
+
+| Route | Permission | Answer |
+|---|---|---|
+| `GET /students/:id/consent` | `view_students` | `{asked, status, at, source, guardianName}`. `status` is `none`, `given` or `withdrawn` (`none` also when the consent was to a text that no longer counts); `source` is `registration`, `link`, `family_app`, `paper` or null |
+| `POST /students/:id/consent` | `edit_students` | body `{decision: "given" \| "withdrawn", guardianName?}`: the teacher holds a signed paper (`given`), or was asked to take a consent back. The same answer; saying what already stands changes nothing |
+| `GET /consents/missing` | `view_students` | `{asked, total, missing: [student ids]}`: the active students without a consent that counts, out of `total` |
+| `GET /public/consent` | none | `{version, text}`, for the sheet to print and sign (`mudarris.online/consent`); `404` while nobody is asked |
 
 ## Teacher page media (logo and cover)
 

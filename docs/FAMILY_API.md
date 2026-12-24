@@ -36,7 +36,7 @@ Marks are not money: exam `score`, `totalMarks`, `marks` and `maxMarks` are deci
 
 Scope rules by route:
 
-- `GET /family/money` and `GET /family/invite-link` are parent-only. A student token gets `403 forbidden_scope`.
+- `GET /family/money`, `GET /family/invite-link` and `POST /family/consent` are parent-only. A student token gets `403 forbidden_scope`.
 - The student home carries `subscription` (`state` plus `month`, no amount) instead of the parent `money` block. `state` is one of `overdue | due | paid | none`: `overdue` when any live invoice is past its grace, `due` when the earliest unpaid invoice up to the current month is still inside its grace, `paid` when invoices exist and none is owed, `none` when there is no live invoice or only future-month unpaid ones. A student device uses it only to remind the parent.
 - Teacher notes on attendance and homework (`notes`) are **parent scope only**; the key is absent in student scope.
 - Never exposed to either scope: staff ids, payment internals (reopen and voided events, notes, timestamps beyond the shown date), the invoice pricing snapshot, money conflicts and adjustment proposals, phones, parent contact data, discount fields, family id, card code, billing rules and the tenant status.
@@ -72,7 +72,7 @@ There is no family WebSocket. The app refreshes by calling the GET routes (with 
 ## Rate limits
 
 - Authenticated: **120 requests per minute per device**, counted across all family routes (reads and writes). Over the limit: `429 rate_limited`.
-- Writes (`PUT /family/push-token`, `DELETE /family/push-token`, `PUT /family/notification-preferences`, `POST /family/notifications/seen`): additionally **30 per minute per device**. Over the limit: `429 rate_limited`.
+- Writes (`PUT /family/push-token`, `DELETE /family/push-token`, `PUT /family/notification-preferences`, `POST /family/notifications/seen`, `POST /family/consent`): additionally **30 per minute per device**. Over the limit: `429 rate_limited`.
 - Failed token lookups: **30 per minute per IP**. Over the limit: `429 rate_limited` instead of `401`. Since a 401 is final (drop the key), a well-behaved app never hits this.
 - The global per-IP limiter is skipped on family routes (many parents share one mobile-carrier address).
 - `POST /family/redeem` has its own limit of 10 per minute per IP.
@@ -119,9 +119,10 @@ All errors use `{ "error": { "code": "...", "message": "..." } }`.
 | Status | `code` | When |
 |---|---|---|
 | 401 | `unauthorized` | Any authentication failure (see above). Drop the key. |
-| 403 | `forbidden_scope` | A student token on a parent-only route (`/family/money`, `/family/invite-link`). |
+| 403 | `forbidden_scope` | A student token on a parent-only route (`/family/money`, `/family/invite-link`, `POST /family/consent`). |
 | 404 | `not_found` | Unknown exam id, or an id that belongs to someone else (byte-identical to a random uuid, a malformed id included). `POST /family/notifications/seen` with an `upTo` that is not one of this device's visible notifications (another student's, another tenant's, a parent-only one for a student token, or unknown). |
-| 404 | `invalid_code` | `POST /family/redeem` with a wrong, expired or malformed code. |
+| 404 | `invalid_code` | `POST /family/redeem` (and the two `/public/family` routes) with a wrong, expired or malformed code. |
+| 409 | `consent_changed` | `POST /family/consent` for a text that is not the one asked for now. Read it again with `GET /family/consent`. |
 | 400 | `validation_failed` | Unknown query key, bad `month`, bad `limit` or `before` (on `/family/notifications`, a `before` that is not a visible notification id); on `POST /family/redeem`, a `deviceName` that is not a string of 1 to 100 characters after trimming; a write body with an unknown key or a bad value (`token` not a 1-4096 char string, `mutedKinds` with an unknown, duplicate or, for a student, unavailable kind, `upTo` not a uuid). |
 | 429 | `rate_limited` | See "Rate limits". |
 
@@ -774,6 +775,65 @@ Response (parent):
   "deviceToken": "<43-char base64url token>"
 }
 ```
+## GET /family/consent
+
+Scope: both
+
+The guardian's consent to the student's data being kept. `consent` is `null` while the platform asks nobody (the switch in
+the admin panel), and always for a student token: then show nothing. Otherwise `text` is what the guardian reads
+(paragraphs separated by newlines) and `status` is `none`, `given` or `withdrawn`; `none` also when the consent was to a text
+that no longer counts. `source` is `registration`, `link`, `family_app` or `paper`. Ask while `status` is not `given`; the
+app stays usable without an answer. No query keys.
+
+Nullable: `consent`, `consent.at`, `consent.source`, `consent.guardianName`
+
+Response (parent):
+
+```json
+{
+  "consent": {
+    "version": 1,
+    "text": "بصفتي ولي أمر الطالب، أوافق على ...",
+    "status": "none",
+    "at": null,
+    "source": null,
+    "guardianName": null
+  }
+}
+```
+
+Response (student):
+
+```json
+{ "consent": null }
+```
+## POST /family/consent
+
+Scope: parent
+
+Student scope: `403 forbidden_scope`. Body: `{ "version": 1, "guardianName": "<2-80 chars>" }`: the guardian says yes to the
+text he read. `version` is the one from `GET /family/consent`; when another text took its place meanwhile (or nobody is asked
+any more) the answer is `409 consent_changed` and he reads the new one first. A second yes changes nothing and answers the
+first. There is no way to withdraw here: the guardian tells the teacher, who records it. Write limit: 30 per minute per device.
+
+Nullable: `at`, `source`, `guardianName`
+
+Response (parent):
+
+```json
+{
+  "status": "given",
+  "at": "2026-12-24T05:00:00.000Z",
+  "source": "family_app",
+  "guardianName": "Tarek Hassan"
+}
+```
+
+**Before the app.** The link a teacher sends a parent is `https://mudarris.online/parent#<access code>`. That page reads two
+public routes, with the code in the body and the same 10 per minute per IP as `POST /family/redeem`: `POST
+/public/family/welcome` `{code}` answers `{scope, student: {name}, teacher: {displayName, honorific, gender, branding},
+consent}` and `POST /public/family/consent` `{code, version, guardianName}` answers like `POST /family/consent`. Neither
+opens a device.
 ## GET /family/notifications
 
 Scope: both
