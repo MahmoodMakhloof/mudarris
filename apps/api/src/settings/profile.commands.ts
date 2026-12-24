@@ -50,6 +50,7 @@ const fieldsSchema = z
     dailySummaryHour: z.number().int().min(0).max(23),
     quietHoursStart: z.number().int().min(0).max(23).nullable(),
     quietHoursEnd: z.number().int().min(0).max(23).nullable(),
+    feeReminders: z.boolean(),
     billingMode: z.enum(['monthly', 'per_session']),
     billDay: z.number().int().min(1).max(28),
     halfMonthThreshold: z.number().int().min(1).max(28),
@@ -91,6 +92,7 @@ const COLUMNS = {
   dailySummaryHour: 'daily_summary_hour',
   quietHoursStart: 'quiet_hours_start',
   quietHoursEnd: 'quiet_hours_end',
+  feeReminders: 'fee_reminders',
   ...BILLING_FIELDS,
 } as const;
 

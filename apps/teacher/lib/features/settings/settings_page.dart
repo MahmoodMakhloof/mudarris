@@ -8,6 +8,7 @@ import '../money/receipt_share.dart' show LinkLauncher, launchExternal;
 import '../public_page/public_page_page.dart';
 import '../subscription/subscription_routes.dart';
 import 'logout_flow.dart';
+import 'notifications_settings_page.dart' show kNotificationsRoute;
 import 'pay_to_page.dart';
 import 'settings_widgets.dart';
 import 'staff_settings_entry.dart';
@@ -21,7 +22,7 @@ const kSettingsRoutes = {
   '/more/settings/billing',
   kPayToRoute,
   '/more/settings/exemptions',
-  '/more/settings/notifications',
+  kNotificationsRoute,
   '/more/settings/links',
   '/more/settings/lan',
   '/more/settings/calendar',
@@ -130,9 +131,9 @@ class SettingsPage extends StatelessWidget {
                 children: [
                   _row(
                     'الإشعارات',
-                    'الملخص اليومي وساعات الهدوء',
+                    'تذكير المصروفات والملخص اليومي وساعات الهدوء',
                     Icons.notifications_outlined,
-                    '/more/settings/notifications',
+                    kNotificationsRoute,
                   ),
                   _row(
                     'سر شبكة الامتحانات',

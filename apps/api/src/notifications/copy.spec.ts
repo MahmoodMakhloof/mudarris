@@ -130,11 +130,10 @@ describe('examResult', () => {
 
 describe('dailySummary', () => {
   const s = {
-    student: 'علي', date: '2026-11-30', audience: 'parent' as const, attendance: 'late' as const,
+    student: 'علي', date: '2026-11-30', attendance: 'late' as const,
     homework: ['اتسلّم', 'ماتعملش'], results: [{ examTitle: 'امتحان', score: '17.00', total: '20.00' }],
-    dues: [{ month: '2026-11', remaining: '150.00' }],
   };
-  it('parent, male footer', () => {
+  it('the day, male footer, and never money', () => {
     const r = copy.dailySummary(mister, s);
     expect(r.title).toBe('ملخص اليوم');
     expect(r.body.split('\n')).toEqual([
@@ -142,29 +141,22 @@ describe('dailySummary', () => {
       'الحضور: متأخر',
       'الواجب: اتسلّم، ماتعملش',
       'نتيجة «امتحان»: 17 من 20',
-      'مصاريف نوفمبر 2026: المتبقي 150 ج.م',
       'مستر أحمد بيتمنى لكم يوم سعيد',
     ]);
-    expect(r.containsMoney).toBe(true);
+    expect(r.containsMoney).toBe(false);
   });
   it('what was taught and the homework in words, when the teacher wrote them', () => {
     const lines = copy.dailySummary(mister, { ...s, topic: 'المعادلات', homeworkText: 'صفحة 40' }).body.split('\n');
     expect(lines.slice(1, 5)).toEqual(['الحضور: متأخر', 'اتشرح: المعادلات', 'الواجب: اتسلّم، ماتعملش', 'واجب المرة الجاية: صفحة 40']);
   });
   it('female footer, optional lines omitted', () => {
-    const r = copy.dailySummary(ustaza, { ...s, attendance: null, homework: [], results: [], dues: [] });
+    const r = copy.dailySummary(ustaza, { ...s, attendance: null, homework: [], results: [] });
     expect(r.body.split('\n')).toEqual(['علي، الاثنين 30 نوفمبر', 'أستاذة سارة بتتمنى لكم يوم سعيد']);
     expect(r.containsMoney).toBe(false);
   });
   it('attendance labels', () => {
     expect(copy.dailySummary(mister, { ...s, attendance: 'present' }).body).toContain('الحضور: حاضر');
     expect(copy.dailySummary(mister, { ...s, attendance: 'absent' }).body).toContain('الحضور: غائب');
-  });
-  it('student audience hides dues', () => {
-    const r = copy.dailySummary(mister, { ...s, audience: 'student' });
-    expect(r.body).not.toContain('مصروفات');
-    expect(r.body).not.toContain('ج.م');
-    expect(r.containsMoney).toBe(false);
   });
   it('truncates at line boundaries within limits', () => {
     const results = Array.from({ length: 200 }, (_, i) => ({ examTitle: `امتحان رقم ${i}`, score: '17.00', total: '20.00' }));
@@ -173,6 +165,24 @@ describe('dailySummary', () => {
     expect(r.body.endsWith('…')).toBe(true);
     expect(r.body.startsWith('علي، ')).toBe(true);
     expect([...r.title].length).toBeLessThanOrEqual(200);
+  });
+});
+
+describe('feesDue', () => {
+  const f = { student: 'علي', months: ['2026-12'], remaining: '300.00', payBy: '2026-12-31', wallet: null, instapay: null };
+  it('before the last day, with nowhere named to transfer to', () => {
+    const r = copy.feesDue(mister, f);
+    expect(r).toEqual({
+      title: 'تذكير بالمصاريف',
+      body: 'مصاريف ديسمبر 2026 لـعلي: المتبقي 300 ج.م. آخر ميعاد الخميس 31 ديسمبر. لو اتدفعت خلاص، بلّغوا مستر أحمد.',
+      containsMoney: true,
+    });
+  });
+  it('late, for two months, with where to transfer', () => {
+    const r = copy.feesDue(ustaza, { ...f, months: ['2026-11', '2026-12'], remaining: '1250.00', payBy: null, wallet: '01012345678', instapay: 'sara@instapay' });
+    expect(r.body).toBe(
+      'مصاريف نوفمبر 2026 وديسمبر 2026 لـعلي: المتبقي 1,250 ج.م. للتحويل: محفظة 01012345678، أو إنستاباي sara@instapay. لو اتدفعت خلاص، بلّغوا أستاذة سارة.',
+    );
   });
 });
 

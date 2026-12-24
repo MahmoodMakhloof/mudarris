@@ -326,6 +326,7 @@ class FakeFamilyApi {
     'class_change',
     'payment_recorded',
     'invoice_extra',
+    'fees_due',
     'exam_result',
     'daily_summary',
   ];
@@ -340,7 +341,11 @@ class FakeFamilyApi {
         : [
             for (final k in _kinds)
               if (c.scope == FamilyScope.parent ||
-                  !const {'payment_recorded', 'invoice_extra'}.contains(k))
+                  !const {
+                    'payment_recorded',
+                    'invoice_extra',
+                    'fees_due',
+                  }.contains(k))
                 k,
           ];
     Object? body;

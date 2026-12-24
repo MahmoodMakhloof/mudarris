@@ -32,6 +32,7 @@ const _g2 = '00000000-0000-4000-8000-000000000002';
 const _today = '2026-12-04';
 
 void main() {
+  late FakeProfileAccess profileAccess;
   late FakeTemplatesAccess templates;
   late List<Uri> opened;
   late bool opens;
@@ -90,7 +91,9 @@ void main() {
           templates: templates,
           students: students(),
           groups: groups(),
-          profile: FakeProfileAccess(profile ?? profileJson(name: 'سامي')),
+          profile: profileAccess = FakeProfileAccess(
+            profile ?? profileJson(name: 'سامي'),
+          ),
           onPayTo: onPayTo,
           attendance: attendance ?? FakeAttendanceAccess(),
           homework: homework,
@@ -327,6 +330,30 @@ void main() {
       perms: const ['send_whatsapp', 'view_invoices', 'manage_settings'],
     );
     expect(find.byKey(const Key('addPayTo')), findsNothing);
+  });
+
+  testWidgets('the app may remind the parents by itself, from here too', (
+    tester,
+  ) async {
+    await pump(tester, SendTo.owing, invoices: [invoiceView(_s1, '2026-12')]);
+    final box = find.byKey(const Key('feeReminders'));
+    expect(tester.widget<Switch>(box).value, isFalse);
+    await tap(tester, 'feeReminders');
+    expect(tester.widget<Switch>(box).value, isTrue);
+    expect(profileAccess.patches, [
+      {'feeReminders': true},
+    ]);
+    // The setting is not everybody's, and it is about money alone.
+    await pump(
+      tester,
+      SendTo.owing,
+      invoices: [invoiceView(_s1, '2026-12')],
+      role: 'cashier',
+      perms: const ['send_whatsapp', 'view_invoices'],
+    );
+    expect(box, findsNothing);
+    await pump(tester, SendTo.absent, attendance: absent([(_s1, _g1)]));
+    expect(box, findsNothing);
   });
 
   testWidgets('a mark goes with the exam and out of how many', (tester) async {

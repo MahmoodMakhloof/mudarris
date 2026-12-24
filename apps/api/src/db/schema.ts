@@ -155,6 +155,8 @@ export interface TeacherProfilesTable {
   /** Phase 2d: push quiet hours, tenant-local 0-23; both null or both set, start <> end; may wrap midnight. */
   quiet_hours_start: number | null;
   quiet_hours_end: number | null;
+  /** Parents are reminded of unpaid fees by themselves. */
+  fee_reminders: Generated<boolean>;
   /** Phase 5: teacher page accent (one of ACCENTS) and whether the public page shows group times. */
   accent: Generated<'green' | 'blue' | 'cyan' | 'violet' | 'pink' | 'orange' | 'brown' | 'navy' | 'slate'>;
   page_show_schedule: Generated<boolean>;

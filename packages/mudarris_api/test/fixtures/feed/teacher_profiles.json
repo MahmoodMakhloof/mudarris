@@ -21,6 +21,7 @@
   "dailySummaryHour": 21,
   "quietHoursStart": 23,
   "quietHoursEnd": 7,
+  "feeReminders": true,
   "billing": {
     "mode": "monthly",
     "billDay": 1,

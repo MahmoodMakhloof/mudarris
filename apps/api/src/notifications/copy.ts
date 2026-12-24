@@ -157,6 +157,23 @@ export const copy = {
     };
   },
 
+  /** `payBy`: the last day to pay, null when it has passed. */
+  feesDue(t: TeacherVoice, f: { student: string; months: string[]; remaining: string; payBy: string | null; wallet: string | null; instapay: string | null }): Rendered {
+    const to = [f.wallet && `محفظة ${f.wallet}`, f.instapay && `إنستاباي ${f.instapay}`].filter((v) => v !== null && v !== '');
+    return {
+      title: 'تذكير بالمصاريف',
+      body: [
+        `مصاريف ${f.months.map(arabicMonth).join(' و')} لـ${f.student}: المتبقي ${amountText(f.remaining)} ج.م.`,
+        f.payBy && `آخر ميعاد ${arabicDate(f.payBy)}.`,
+        to.length > 0 && `للتحويل: ${to.join('، أو ')}.`,
+        `لو اتدفعت خلاص، بلّغوا ${teacherRef(t)}.`,
+      ]
+        .filter(Boolean)
+        .join(' '),
+      containsMoney: true,
+    };
+  },
+
   examResult(_t: TeacherVoice, r: { student: string; examTitle: string; score: string; total: string; change: 'shown' | 'grade_changed' }): Rendered {
     return {
       title: r.change === 'grade_changed' ? 'تعديل نتيجة امتحان' : 'نتيجة امتحان',
@@ -170,14 +187,12 @@ export const copy = {
     s: {
       student: string;
       date: string;
-      audience: 'parent' | 'student';
       attendance: 'present' | 'late' | 'absent' | null;
       homework: string[];
       /** What was taught and the homework in words, of the group's class today. */
       topic?: string | null;
       homeworkText?: string | null;
       results: { examTitle: string; score: string; total: string }[];
-      dues: { month: string; remaining: string }[];
     },
   ): Rendered {
     const lines = [`${s.student}، ${arabicDate(s.date)}`];
@@ -186,10 +201,8 @@ export const copy = {
     if (s.homework.length) lines.push(`الواجب: ${s.homework.join('، ')}`);
     if (s.homeworkText) lines.push(`واجب المرة الجاية: ${s.homeworkText}`);
     for (const r of s.results) lines.push(`نتيجة «${r.examTitle}»: ${markText(r.score)} من ${markText(r.total)}`);
-    const dues = s.audience === 'parent' ? s.dues : [];
-    for (const d of dues) lines.push(`مصاريف ${arabicMonth(d.month)}: المتبقي ${amountText(d.remaining)} ج.م`);
     lines.push(`${teacherRef(t)} ${t.gender === 'female' ? 'بتتمنى' : 'بيتمنى'} لكم يوم سعيد`);
-    return { title: 'ملخص اليوم', body: truncateLines(lines), containsMoney: dues.length > 0 };
+    return { title: 'ملخص اليوم', body: truncateLines(lines), containsMoney: false };
   },
 
   pendingRegistration(r: { name: string; gradeYear: string }): Rendered {

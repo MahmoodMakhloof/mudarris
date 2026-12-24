@@ -1,7 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Kysely, sql, type Transaction } from 'kysely';
-import { monthOf } from '../common/dates';
-import { formatMoney, parseMoney } from '../common/money';
 import { KYSELY } from '../db/kysely';
 import type { DB } from '../db/schema';
 import { withTenant } from '../tenancy/with-tenant';
@@ -28,17 +26,17 @@ const ATTENDANCE_RANK: Record<Attendance, number> = { absent: 3, late: 2, presen
 /**
  * The daily family summary. For every tenant (whatever its status) whose profile has
  * `daily_summary_enabled`, once the tenant-local hour at `now` is ≥ `daily_summary_hour`, it writes
- * one `parent` and one `student` summary for tenant-local *today* to every active student with
+ * one summary for tenant-local *today*, to parent and student alike, for every active student with
  * attendance, homework or a newly family-visible exam result today. "Today" is computed from `now`
  * in Postgres with the IANA zone (DST-correct), so a day is only ever sent until local midnight and
  * a missed day is never sent late.
  *
  * Idempotent and safe to run concurrently (in or across processes): the dedupe key
- * `daily_summary|<audience>|<studentId>|<date>` is unique per tenant and written ON CONFLICT DO
+ * `daily_summary|<studentId>|<date>` is unique per tenant and written ON CONFLICT DO
  * NOTHING. Notification tables are not synced, so each tenant runs in its own plain withTenant
  * transaction; a tenant that throws is rolled back as a whole and reported in `failed`, and the
- * run moves on. Money: dues lines go to the parent row only (amounts via formatMoney); the student
- * row never carries an amount (containsMoney false).
+ * run moves on. It is about the day, so it never carries money: unpaid fees have their own reminder
+ * (FeeReminderJob), which the teacher turns on or leaves off.
  */
 @Injectable()
 export class DailySummaryJob {
@@ -110,47 +108,38 @@ export class DailySummaryJob {
 
     const active = students.filter((s) => attendance.has(s.id) || homework.has(s.id) || (results.get(s.id)?.length ?? 0) > 0);
     if (active.length === 0) return 0;
-    const dues = await this.dues(
-      trx,
-      active.map((s) => s.id),
-      monthOf(today),
-    );
 
     const voice: TeacherVoice = { honorific: p.honorific, gender: p.gender, displayName: p.display_name };
     const quiet: QuietProfile = { timezone: p.timezone, quietStart: p.quiet_hours_start, quietEnd: p.quiet_hours_end };
     let written = 0;
     let n = 0;
     for (const s of active) {
-      for (const audience of ['parent', 'student'] as const) {
-        const rendered = copy.dailySummary(voice, {
-          student: s.name,
-          date: today,
-          audience,
-          attendance: attendance.get(s.id) ?? null,
-          homework: homework.get(s.id) ?? [],
-          // Only who had the class is told what was in it.
-          topic: attendance.has(s.id) || homework.has(s.id) ? (classes.get(s.group_id ?? '')?.topic ?? null) : null,
-          homeworkText: attendance.has(s.id) || homework.has(s.id) ? (classes.get(s.group_id ?? '')?.homework ?? null) : null,
-          results: results.get(s.id) ?? [],
-          dues: audience === 'parent' ? (dues.get(s.id) ?? []) : [],
-        });
-        const r = await this.notifications.enqueue(
-          trx,
-          tenantId,
-          {
-            recipient: 'family',
-            kind: 'daily_summary',
-            studentId: s.id,
-            audience,
-            rendered,
-            data: { studentId: s.id, date: today },
-            dedupeKey: `daily_summary|${audience}|${s.id}|${today}`,
-          },
-          now,
-          quiet,
-        );
-        if (r) written++;
-      }
+      // Only who had the class is told what was in it.
+      const had = attendance.has(s.id) || homework.has(s.id) ? classes.get(s.group_id ?? '') : undefined;
+      const r = await this.notifications.enqueue(
+        trx,
+        tenantId,
+        {
+          recipient: 'family',
+          kind: 'daily_summary',
+          studentId: s.id,
+          audience: 'both',
+          rendered: copy.dailySummary(voice, {
+            student: s.name,
+            date: today,
+            attendance: attendance.get(s.id) ?? null,
+            homework: homework.get(s.id) ?? [],
+            topic: had?.topic ?? null,
+            homeworkText: had?.homework ?? null,
+            results: results.get(s.id) ?? [],
+          }),
+          data: { studentId: s.id, date: today },
+          dedupeKey: `daily_summary|${s.id}|${today}`,
+        },
+        now,
+        quiet,
+      );
+      if (r) written++;
       n++;
       hooks.onStudent?.(tenantId, n);
     }
@@ -167,25 +156,5 @@ export class DailySummaryJob {
       .orderBy('student_id')
       .orderBy('group_id')
       .execute();
-  }
-
-  /** Open dues (pending/partial invoices up to `month`) per student, oldest month first; remaining = net − collected. */
-  private async dues(trx: Transaction<DB>, studentIds: string[], month: string): Promise<Map<string, { month: string; remaining: string }[]>> {
-    const rows = await trx
-      .selectFrom('invoices')
-      .select(['student_id', 'month', 'net', 'collected'])
-      .where(sql<boolean>`student_id = any(${studentIds}::uuid[])`)
-      .where('status', 'in', ['pending', 'partial'])
-      .where('month', '<=', month)
-      .orderBy('student_id')
-      .orderBy('month')
-      .execute();
-    const out = new Map<string, { month: string; remaining: string }[]>();
-    for (const r of rows) {
-      const list = out.get(r.student_id) ?? [];
-      list.push({ month: r.month, remaining: formatMoney(parseMoney(r.net) - parseMoney(r.collected)) });
-      out.set(r.student_id, list);
-    }
-    return out;
   }
 }

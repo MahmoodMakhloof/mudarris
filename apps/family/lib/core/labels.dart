@@ -289,6 +289,7 @@ String notificationKindLabel(String wire) => switch (wire) {
   'class_change' => 'حصة اتلغت أو ميعادها اتغيّر',
   'payment_recorded' => 'المدفوعات',
   'invoice_extra' => 'مبلغ إضافي (ملزمة، كتاب)',
+  'fees_due' => 'تذكير بالمصاريف',
   'exam_result' => 'نتايج الامتحانات',
   'daily_summary' => 'الملخص اليومي',
   _ => genericUnknown,

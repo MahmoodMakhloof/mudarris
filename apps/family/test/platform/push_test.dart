@@ -319,7 +319,7 @@ void main() {
   test('money never shows on a student key, even for both', () async {
     await r.boot([spec(FamilyScope.student, 't1', 's1')]);
     await r.push.init();
-    for (final kind in ['payment_recorded', 'invoice_extra']) {
+    for (final kind in ['payment_recorded', 'invoice_extra', 'fees_due']) {
       for (final a in ['both', 'student', 'parent']) {
         await r.push.onMessage(
           msg('$kind-$a', tenant: 't1', student: 's1', audience: a, kind: kind),

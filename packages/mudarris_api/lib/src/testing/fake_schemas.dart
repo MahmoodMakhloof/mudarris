@@ -408,6 +408,7 @@ final Map<String, _Key> _profileFields = {
   'dailySummaryHour': _opt(_int(0, 23)),
   'quietHoursStart': _opt(_nul(_int(0, 23))),
   'quietHoursEnd': _opt(_nul(_int(0, 23))),
+  'feeReminders': _opt(_bool),
   'billingMode': _opt(_enum({'monthly', 'per_session'})),
   'billDay': _opt(_int(1, 28)),
   'halfMonthThreshold': _opt(_int(1, 28)),

@@ -37,6 +37,7 @@ final Set<String> kProfilePatchFields = {
   'dailySummaryHour',
   'quietHoursStart',
   'quietHoursEnd',
+  'feeReminders',
   ...kBillingWireToFeed.keys,
 };
 

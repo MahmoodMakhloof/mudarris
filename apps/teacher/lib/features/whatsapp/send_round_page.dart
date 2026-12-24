@@ -20,6 +20,8 @@ import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
 import '../classes/class_words.dart' show chatPickerUri;
 import '../money/receipt_share.dart';
+import '../settings/notifications_settings_page.dart' show kFeeRemindersAr;
+import '../settings/settings_widgets.dart' show kManageSettings;
 import 'send_round.dart';
 import 'send_sheet.dart' show kWhatsAppOpenFailedAr;
 import 'template_vars.dart';
@@ -123,6 +125,9 @@ class _SendRoundPageState extends State<SendRoundPage> {
   String _today = '';
   List<GroupEntry> _groups = const [];
   TeacherCopy? _copy;
+
+  /// The app reminds the parents of the fees by itself.
+  bool _reminds = false;
   SendRound? _round;
   Set<String> _sent = {};
   bool _failed = false;
@@ -193,6 +198,7 @@ class _SendRoundPageState extends State<SendRoundPage> {
       if (!mounted) return;
       setState(() {
         _copy = copy;
+        _reminds = row.feeReminders;
         _today = today;
         _groups = [
           for (final g in groups)
@@ -405,36 +411,13 @@ class _SendRoundPageState extends State<SendRoundPage> {
                           ),
                         ),
                       ),
-                    if (widget.to == SendTo.owing &&
-                        widget.onPayTo != null &&
-                        round.items.isNotEmpty &&
-                        _copy!.payTo.isEmpty &&
-                        context.can(kOwnerOnly)) ...[
-                      MdListRow(
-                        key: const Key('addPayTo'),
-                        title: 'ضيف رقم محفظتك أو إنستاباي',
-                        subtitle: 'مرة واحدة، ويتكتب لوحده في كل تذكير',
-                        leading: const MdIconTile(
-                          Icons.send_to_mobile_outlined,
-                          section: MdSection.money,
-                        ),
-                        trailing: const Icon(
-                          Icons.chevron_right_rounded,
-                          size: 20,
-                        ),
-                        onTap: () async {
-                          await widget.onPayTo!();
-                          if (mounted) await _load();
-                        },
-                      ),
-                      const SizedBox(height: MdSpace.s3),
-                    ],
                     if (round.items.isEmpty)
                       _nobody()
                     else
                       MdListGroup(
                         children: [for (final i in round.items) _row(i)],
                       ),
+                    if (widget.to == SendTo.owing) ..._offers(context),
                   ],
                 ),
               ),
@@ -444,6 +427,56 @@ class _SendRoundPageState extends State<SendRoundPage> {
         _BottomBar(_actions(left.firstOrNull)),
       ],
     );
+  }
+
+  /// What saves him this page next time: a number in every reminder, and the app reminding by itself.
+  List<Widget> _offers(BuildContext context) {
+    final rows = [
+      if (widget.onPayTo != null &&
+          _copy!.payTo.isEmpty &&
+          context.can(kOwnerOnly))
+        MdListRow(
+          key: const Key('addPayTo'),
+          title: 'ضيف رقم محفظتك أو إنستاباي',
+          subtitle: 'مرة واحدة، ويتكتب لوحده في كل تذكير',
+          leading: const MdIconTile(
+            Icons.send_to_mobile_outlined,
+            section: MdSection.money,
+          ),
+          trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+          onTap: () async {
+            await widget.onPayTo!();
+            if (mounted) await _load();
+          },
+        ),
+      if (context.can(kManageSettings))
+        MdListRow(
+          title: 'خلي التطبيق يفكّرهم لوحده',
+          subtitle: kFeeRemindersAr,
+          subtitleLines: 4,
+          leading: const MdIconTile(
+            Icons.notifications_active_outlined,
+            section: MdSection.money,
+          ),
+          trailing: Switch(
+            key: const Key('feeReminders'),
+            value: _reminds,
+            onChanged: _setReminds,
+          ),
+        ),
+    ];
+    return rows.isEmpty
+        ? const []
+        : [MdListGroup(children: rows), const SizedBox(height: MdSpace.s3)];
+  }
+
+  Future<void> _setReminds(bool on) async {
+    setState(() => _reminds = on);
+    try {
+      await widget.profile.patch({'feeReminders': on});
+    } on Object {
+      if (mounted) setState(() => _reminds = !on);
+    }
   }
 
   /// The likely one first: the group's chat for a text that nobody got yet, else the [next] parent.

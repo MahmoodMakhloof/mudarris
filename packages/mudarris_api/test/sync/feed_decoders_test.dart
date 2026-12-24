@@ -237,6 +237,7 @@ void main() {
       expect(p.payWallet, '01012345671');
       expect(p.payInstapay, 'ahmed@instapay');
       expect(p.quietHoursEnd, 7);
+      expect(p.feeReminders, isTrue);
       expect(p.billing.mode, BillingMode.monthly);
       expect(p.billing.graceDays, 5);
       expect(p.billing.siblingDiscountPercent, '12.50');

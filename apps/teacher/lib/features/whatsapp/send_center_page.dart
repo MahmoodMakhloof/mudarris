@@ -9,6 +9,8 @@ import '../../data/repos/groups_repository.dart';
 import '../../data/repos/homework_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../../data/repos/students_repository.dart';
+import '../settings/notifications_settings_page.dart' show kNotificationsRoute;
+import '../settings/settings_widgets.dart' show kManageSettings;
 import 'send_round.dart';
 import 'whatsapp_routes.dart';
 
@@ -199,6 +201,17 @@ class _SendCenterPageState extends State<SendCenterPage> {
                   trailing: const Icon(Icons.chevron_right_rounded, size: 22),
                   onTap: () => context.push<void>(kWhatsAppTemplatesRoute),
                 ),
+                if (context.can(kManageSettings))
+                  MdListRow(
+                    key: const Key('openAutomatic'),
+                    title: 'إشعارات بتروح لوحدها',
+                    subtitle: 'تذكير المصروفات وملخص اليوم، في تطبيق العائلة',
+                    leading: const MdIconTile(
+                      Icons.notifications_active_outlined,
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded, size: 22),
+                    onTap: () => context.push<void>(kNotificationsRoute),
+                  ),
               ],
             ),
           ],

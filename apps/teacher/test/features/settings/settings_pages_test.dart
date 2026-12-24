@@ -340,6 +340,22 @@ void main() {
       expect(fake.patches.single, {'quietHoursStart': 22, 'quietHoursEnd': 8});
     });
 
+    testWidgets('the fee reminders are off until he turns them on', (
+      tester,
+    ) async {
+      tallScreen(tester);
+      final fake = FakeProfileAccess(profileJson());
+      await tester.pumpWidget(app(NotificationsSettingsPage(profile: fake)));
+      await tester.pumpAndSettle();
+      final box = find.byKey(const Key('feeReminders'));
+      expect(tester.widget<SwitchListTile>(box).value, isFalse);
+      await tester.tap(box);
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('save')));
+      await tester.pumpAndSettle();
+      expect(fake.patches.single, {'feeReminders': true});
+    });
+
     testWidgets('and off again, both together', (tester) async {
       tallScreen(tester);
       final fake = FakeProfileAccess(profileJson(quietStart: 22, quietEnd: 7));

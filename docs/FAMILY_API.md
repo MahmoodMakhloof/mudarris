@@ -934,7 +934,7 @@ Scope: both
 
 The device's in-app notifications (Phase 2d), newest first (`createdAt`, then `id`). Only this student's, and only
 those for the token's scope: a parent sees parent and shared notifications, a student sees student and shared ones.
-**Money notifications (`payment_recorded`, `invoice_extra`, and the parent daily summary with its dues) are parent-only and
+**Money notifications (`payment_recorded`, `invoice_extra`, `fees_due`) are parent-only and
 never appear for a student token.** Muted kinds are still listed (muting only stops the push).
 
 Query: optional `limit` (1 to 50, default 30) and `before` (a notification `id` from this list: pass the previous
@@ -942,7 +942,7 @@ page's `next`). A `before` that is not one of this device's visible notification
 `next` is the id to pass as `before` for the following page, or `null` on the last page.
 
 - `kind` is one of `attendance_present | attendance_absent | homework | homework_set | class_change | payment_recorded |
-  invoice_extra | exam_result | daily_summary`; treat an unknown one as a plain message.
+  invoice_extra | fees_due | exam_result | daily_summary`; treat an unknown one as a plain message.
 - `title` and `body` are ready-to-show Arabic text (amounts appear only in a parent's `body`).
 - `data` holds ids for deep links; its keys depend on the kind and are all optional: `studentId`, `groupId`, `date`,
   `month`, `invoiceId`, `examId`, `resultId`, `score`, `total` (`score`/`total` are exam marks, never money). There
@@ -1027,7 +1027,7 @@ Nullable: none
 Scope: both
 
 The device's mute list. `available` is every kind this scope can receive (a student's list never contains
-`payment_recorded` or `invoice_extra`); `mutedKinds` is the subset muted on this device (in `available` order). Preferences are per
+`payment_recorded`, `invoice_extra` or `fees_due`); `mutedKinds` is the subset muted on this device (in `available` order). Preferences are per
 device. No query keys.
 
 Nullable: none
@@ -1037,7 +1037,7 @@ Response (parent):
 ```json
 {
   "mutedKinds": ["homework"],
-  "available": ["attendance_present", "attendance_absent", "homework", "homework_set", "class_change", "payment_recorded", "invoice_extra", "exam_result", "daily_summary"]
+  "available": ["attendance_present", "attendance_absent", "homework", "homework_set", "class_change", "payment_recorded", "invoice_extra", "fees_due", "exam_result", "daily_summary"]
 }
 ```
 
@@ -1053,7 +1053,7 @@ Response (student):
 
 Scope: both
 
-Body: `{ "mutedKinds": ["homework"] }`: the whole mute list (replaces it), unique kinds from `available`, at most 9;
+Body: `{ "mutedKinds": ["homework"] }`: the whole mute list (replaces it), unique kinds from `available`, at most 10;
 `[]` unmutes everything. A muted kind gets no push on this device but is still listed in `GET /family/notifications`.
 An unknown or duplicate kind, or (for a student token) a money kind, is `400 validation_failed`. `200` with the
 same shape as `GET /family/notification-preferences`. Write limit: 30 per minute per device.
@@ -1065,7 +1065,7 @@ Response (parent):
 ```json
 {
   "mutedKinds": ["homework"],
-  "available": ["attendance_present", "attendance_absent", "homework", "homework_set", "class_change", "payment_recorded", "invoice_extra", "exam_result", "daily_summary"]
+  "available": ["attendance_present", "attendance_absent", "homework", "homework_set", "class_change", "payment_recorded", "invoice_extra", "fees_due", "exam_result", "daily_summary"]
 }
 ```
 ## PUT /family/push-token

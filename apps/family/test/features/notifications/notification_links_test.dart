@@ -66,7 +66,7 @@ void main() {
   });
 
   test('a payment and an extra open money for a parent key only', () {
-    for (final kind in ['payment_recorded', 'invoice_extra']) {
+    for (final kind in ['payment_recorded', 'invoice_extra', 'fees_due']) {
       expect(
         notificationLink(_n(kind, {'invoiceId': 'i'}), parent).location,
         '/child/g1/money?entry=e1',

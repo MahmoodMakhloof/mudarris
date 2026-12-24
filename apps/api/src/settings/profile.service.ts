@@ -107,6 +107,7 @@ export function profileView(r: ProfileRow) {
     dailySummaryHour: r.daily_summary_hour,
     quietHoursStart: r.quiet_hours_start,
     quietHoursEnd: r.quiet_hours_end,
+    feeReminders: r.fee_reminders,
     billing: {
       mode: r.billing_mode,
       billDay: r.bill_day,
@@ -139,7 +140,7 @@ const SELECT_PROFILE = [
   'pay_wallet', 'pay_instapay',
   'slogan', 'bio', 'registration_open', 'billing_mode', 'bill_day', 'half_month_threshold', 'grace_days',
   'sibling_discount_percent', 'exemption_reasons', 'daily_summary_enabled', 'daily_summary_hour', 'quiet_hours_start',
-  'quiet_hours_end', 'accent', 'page_show_schedule', 'logo_sha256', 'cover_sha256', 'updated_at',
+  'quiet_hours_end', 'fee_reminders', 'accent', 'page_show_schedule', 'logo_sha256', 'cover_sha256', 'updated_at',
 ] as const;
 
 @Injectable()

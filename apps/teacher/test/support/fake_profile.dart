@@ -19,6 +19,7 @@ Map<String, dynamic> profileJson({
   String? logoVersion,
   String? payWallet,
   String? payInstapay,
+  bool feeReminders = false,
 }) => {
   'id': 't1',
   'displayName': name,
@@ -42,6 +43,7 @@ Map<String, dynamic> profileJson({
   'dailySummaryHour': 20,
   'quietHoursStart': quietStart,
   'quietHoursEnd': quietEnd,
+  'feeReminders': feeReminders,
   'billing': {
     'mode': 'monthly',
     'billDay': 1,

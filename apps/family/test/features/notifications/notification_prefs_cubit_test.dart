@@ -18,6 +18,7 @@ const _all = [
   'class_change',
   'payment_recorded',
   'invoice_extra',
+  'fees_due',
   'exam_result',
   'daily_summary',
 ];

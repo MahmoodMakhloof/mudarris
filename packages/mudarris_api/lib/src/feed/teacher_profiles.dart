@@ -69,6 +69,7 @@ class TeacherProfileRow extends FeedRow {
       dailySummaryHour = raw['dailySummaryHour'] as int,
       quietHoursStart = raw['quietHoursStart'] as int?,
       quietHoursEnd = raw['quietHoursEnd'] as int?,
+      feeReminders = raw['feeReminders'] as bool? ?? false,
       billing = TeacherBilling.fromJson(jsonMap(raw['billing']));
 
   @override
@@ -103,6 +104,9 @@ class TeacherProfileRow extends FeedRow {
   final int dailySummaryHour;
   final int? quietHoursStart;
   final int? quietHoursEnd;
+
+  /// Parents are reminded of unpaid fees by themselves.
+  final bool feeReminders;
   final TeacherBilling billing;
 
   /// The tenant id (feed rows always carry it).

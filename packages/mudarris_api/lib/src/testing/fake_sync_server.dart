@@ -889,6 +889,7 @@ class FakeSyncServer {
     'dailySummaryHour': 21,
     'quietHoursStart': null,
     'quietHoursEnd': null,
+    'feeReminders': false,
     'billing': {
       'mode': 'monthly',
       'billDay': 1,
@@ -1951,6 +1952,7 @@ class FakeSyncServer {
     'dailySummaryHour',
     'quietHoursStart',
     'quietHoursEnd',
+    'feeReminders',
   };
 
   /// Billing fields are sent flat and stored nested under `billing`;

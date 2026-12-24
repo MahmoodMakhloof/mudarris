@@ -8,6 +8,7 @@ enum FamilyNotificationKind implements WireEnum {
   classChange('class_change'),
   paymentRecorded('payment_recorded'),
   invoiceExtra('invoice_extra'),
+  feesDue('fees_due'),
   examResult('exam_result'),
   dailySummary('daily_summary'),
   unknown('');
@@ -17,7 +18,8 @@ enum FamilyNotificationKind implements WireEnum {
   final String wire;
 
   /// Money is a parent's alone: a key that is not a parent's never shows, lists or mutes one.
-  bool get isMoney => this == paymentRecorded || this == invoiceExtra;
+  bool get isMoney =>
+      this == paymentRecorded || this == invoiceExtra || this == feesDue;
 
   /// The same for a kind as a push carries it.
   static bool isMoneyWire(Object? wire) =>

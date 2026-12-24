@@ -71,6 +71,7 @@ describe('teacher profile, slug and links', () => {
       dailySummaryHour: 21,
       quietHoursStart: null,
       quietHoursEnd: null,
+      feeReminders: false,
       slug: null,
       billing: {
         mode: 'monthly',

@@ -17,8 +17,9 @@ Notifications are **not** feed entities (`docs/SYNC_PROTOCOL.md`): they are read
 | `class_change` | family | `both` | no | `school` | a class is cancelled, moved or added, or is back as it was (`class.plan`), to every active student of the group; only a change from what the family was last told |
 | `payment_recorded` | family | `parent` | **yes** | `money` | a counted payment is recorded |
 | `invoice_extra` | family | `parent` | **yes** | `money` | an amount with a name is added to a month (`invoice.add_extra`); taking it off is silent |
+| `fees_due` | family | `parent` | **yes** | `money` | fees are unpaid and the teacher turned the reminders on (`feeReminders`): see "Fee reminders" |
 | `exam_result` | family | `both` | no | `school` | a result becomes family-visible, or its visible grade changes |
-| `daily_summary` | family | `parent` and `student` (separate rows) | parent row only | `school` | once per day per student with activity |
+| `daily_summary` | family | `both` | no | `school` | once per day per student with activity |
 | `pending_registration` | staff | none (permission `view_students`) | no | `staff` | a public registration arrives |
 | `plan_limit` | staff | none (permission `manage_settings`) | no | `staff` | a student is created over the plan's student limit (at most once per Cairo day) |
 | `billing` | staff | none (permission `manage_settings`) | no | `staff` | the subscription needs action: see "Billing alerts" |
@@ -26,7 +27,7 @@ Notifications are **not** feed entities (`docs/SYNC_PROTOCOL.md`): they are read
 
 - Audience: `parent` = parent devices only, `student` = student devices only, `both` = either.
 - **Money rule.** A student device never receives, lists or can mute money. For family rows a DB CHECK enforces it
-  (`contains_money` implies audience `parent`; `payment_recorded` and `invoice_extra` are parent-only). Filtering also happens at fan-out
+  (`contains_money` implies audience `parent`; `payment_recorded`, `invoice_extra` and `fees_due` are parent-only). Filtering also happens at fan-out
   and at read. **The CHECK does not cover staff rows** (their audience is NULL): the refusal in the enqueue code is the
   only money guard for staff alerts, so a staff alert must never carry money.
 - No notification is written for backfills older than 2 days (attendance, homework, the homework of a class), for a class that is over, for clears, for soft-deleted
@@ -47,11 +48,21 @@ be announced again.
 
 - One summary per student with activity that tenant-local day, written from `dailySummaryHour` (default 21) until local
   midnight (IANA zone, DST-aware), never late. `dailySummaryEnabled=false` turns it off. Settings: `profile.patch`.
-- Separate parent and student rows. Dues appear only in the parent row; students never see money.
+- One row for parent and student alike. It is about the day and never carries money: what is owed has its own reminder.
 - **Attendance** shows the most serious status when a student is in several groups: absent over late over present.
 - **An exam line is keyed on the result's first visibility** (`familyVisibleAt`), not on later grade changes.
 - A result that becomes visible after that day's summary was sent never appears in a summary; the `exam_result` push
   covers it.
+
+### Fee reminders
+
+- Off until the teacher turns `feeReminders` on (`profile.patch`): asking a family for money is his to decide.
+- Written from 17:00 tenant-local time, one per student per day at most (dedupe key `fees_due|<student>|<day>`), on these days of
+  an unpaid month: two days before its `dueOn` (the last day of the month), the day it becomes overdue (`dueOn + graceDays + 1`),
+  and the same weekday for three weeks after that. Then no more: the teacher takes it from there.
+- One message says everything owed by then, by its months, with the last day to pay while nothing is late, and where to transfer
+  (`payWallet`, `payInstapay`) when the teacher named it. A month whose first reminder is still ahead is not in it.
+- Not for a student who is not active, and not when his credit covers all of it. A day the server missed is not sent late.
 
 ### Billing alerts (Phase 6)
 
