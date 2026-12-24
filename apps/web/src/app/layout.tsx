@@ -20,7 +20,7 @@ const brandFont = localFont({
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
-  title: { default: 'مدرِس', template: '%s · مدرِس' },
+  title: { default: 'مدرِس', template: '%s | مدرِس' },
   applicationName: 'مدرِس',
   manifest: '/manifest.webmanifest',
   formatDetection: { telephone: false },

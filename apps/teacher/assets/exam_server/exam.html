@@ -909,7 +909,7 @@
     const answered = examData.questions.filter(isAnswered).length;
     const name = (examData.watermark && examData.watermark.studentName) || STUDENT_NAME;
     document.getElementById('progressText').textContent =
-      (E.answeredOf || '{n} / {all}').replace('{n}', answered).replace('{all}', total) + (name ? ' · ' + name : '');
+      (E.answeredOf || '{n} / {all}').replace('{n}', answered).replace('{all}', total) + (name ? '، ' + name : '');
     document.getElementById('bar').style.width = Math.round(answered * 100 / total) + '%';
     // The number of the open question is always on screen, in the middle when there is room.
     const cur = nb.children[currentIndex];
@@ -933,7 +933,7 @@
 
     let html = '<div class="question-card">';
     html += '<div class="q-number">' + (E.questionOf || 'Question') + ' ' + (index + 1) + ' ' + (E.of || 'of') + ' ' + examData.questions.length;
-    html += ' · ' + counted(q.marks, 'marks') + '</div>';
+    html += '، ' + counted(q.marks, 'marks') + '</div>';
     if (q.questionText) {
       html += '<div class="q-text" dir="auto">' + escapeHtml(q.questionText) + '</div>';
     }
@@ -1514,7 +1514,7 @@
       if (item.isCorrect) parts.push(E.correctAnswerLabel || '');
       else if (sel == null || sel === undefined) parts.push(E.unansweredLabel || '');
       else parts.push(E.yourAnswerLabel || '');
-      meta.textContent = parts.join(' · ');
+      meta.textContent = parts.join('، ');
       div.appendChild(meta);
       var opts = item.options || [];
       for (var j = 0; j < opts.length; j++) {

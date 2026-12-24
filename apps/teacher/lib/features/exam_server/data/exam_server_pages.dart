@@ -115,9 +115,9 @@ class ExamPages {
       '$_style';
 
   String _title(ExamBrand b, String page) =>
-      b.fullName.isEmpty ? _esc(page) : '${_esc(page)} · ${_esc(b.fullName)}';
+      b.fullName.isEmpty ? _esc(page) : '${_esc(page)}، ${_esc(b.fullName)}';
 
-  /// `مستر سامي · رياضيات`, or whichever half there is.
+  /// `مستر سامي، رياضيات`, or whichever half there is.
   String _who(ExamBrand b) =>
       _esc([b.fullName, b.subject].where((s) => s.isNotEmpty).join('، '));
 
