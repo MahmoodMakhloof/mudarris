@@ -273,7 +273,7 @@ void main() {
           'notes': null,
           'markedBy': null,
         };
-        batch.insert('attendance', att.toRow(data['id']! as String, data));
+        batch.insert('attendance', att.toRow(data['id'] as String, data));
       }
     }
     await batch.commit(noResult: true);

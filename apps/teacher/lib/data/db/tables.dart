@@ -175,6 +175,17 @@ const List<FeedTableSpec> kFeedTables = [
   ),
   // Schema v2. One row, `id` = tenant id: plan, status and limits for offline.
   FeedTableSpec('tenant_billing_summary'),
+  // Schema v3. One row per group and day that has something written or changed.
+  FeedTableSpec(
+    'class_days',
+    indexColumns: [
+      IndexColumn('group_id', 'groupId'),
+      IndexColumn('date', 'date'),
+      IndexColumn('plan', 'plan'),
+      IndexColumn('new_date', 'newDate'),
+    ],
+  ),
+  FeedTableSpec('expenses', indexColumns: [IndexColumn('date', 'date')]),
 ];
 
 final Map<String, FeedTableSpec> _byEntity = {

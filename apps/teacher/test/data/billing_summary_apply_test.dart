@@ -123,7 +123,7 @@ void main() {
     });
   });
 
-  group('schemaVersion 1 -> 2', () {
+  group('schemaVersion 1 and 2 -> 3', () {
     late Directory tmp;
     setUp(() async {
       sqfliteFfiInit();
@@ -131,18 +131,24 @@ void main() {
     });
     tearDown(() => tmp.delete(recursive: true));
 
-    /// A tenant file exactly as the v1 build wrote it: no billing table.
-    Future<void> writeV1() async {
+    /// A tenant file exactly as the v1 build wrote it (no billing table), or as v2 did (no classes and expenses).
+    Future<void> writeOld([int version = 1]) async {
+      final later = [
+        if (version < 2) 'tenant_billing_summary',
+        'class_days',
+        'expenses',
+      ];
       final db = await databaseFactoryFfi.openDatabase(
         tenantDbPath(tmp.path, 't1'),
         options: OpenDatabaseOptions(
-          version: 1,
+          version: version,
           onCreate: (db, _) async {
             for (final sql in schemaStatements()) {
-              if (!sql.contains('tenant_billing_summary')) {
-                // v1 had no `details` column on command_log.
-                await db.execute(sql.replaceFirst('details TEXT, ', ''));
-              }
+              if (later.any(sql.contains)) continue;
+              // v1 had no `details` column on command_log.
+              await db.execute(
+                version < 2 ? sql.replaceFirst('details TEXT, ', '') : sql,
+              );
             }
           },
         ),
@@ -162,12 +168,12 @@ void main() {
     }
 
     test(
-      'adds the table, keeps every row and the outbox, flags a reset',
+      'adds the tables, keeps every row and the outbox, flags a reset',
       () async {
-        await writeV1();
+        await writeOld();
         final db = await FfiDbOpener(directory: tmp.path).open('t1');
         addTearDown(db.close);
-        expect(await db.getVersion(), 2);
+        expect(await db.getVersion(), 3);
         expect(await db.query('students'), hasLength(1));
         expect(await db.query('outbox'), hasLength(1));
         final cols = [
@@ -195,8 +201,23 @@ void main() {
       },
     );
 
+    test('from 2: classes and expenses, the rest as it was', () async {
+      await writeOld(2);
+      final db = await FfiDbOpener(directory: tmp.path).open('t1');
+      addTearDown(db.close);
+      expect(await db.query('students'), hasLength(1));
+      expect(await db.query('class_days'), isEmpty);
+      expect(await db.query('expenses'), isEmpty);
+      final flag = await db.query(
+        LocalTables.syncState,
+        where: 'key = ?',
+        whereArgs: [SyncStateKeys.needsReset],
+      );
+      expect(flag.single['value'], '1');
+    });
+
     test('a summary written after the upgrade survives a reopen', () async {
-      await writeV1();
+      await writeOld();
       final opener = FfiDbOpener(directory: tmp.path);
       var db = await opener.open('t1');
       final spec = feedTableFor('tenant_billing_summary')!;
@@ -207,7 +228,7 @@ void main() {
       await db.close();
       db = await opener.open('t1');
       addTearDown(db.close);
-      expect(await db.getVersion(), 2);
+      expect(await db.getVersion(), 3);
       final s = (await BillingSummaryRepository(db: db).read())!;
       expect(s.status, SubStatus.active);
     });

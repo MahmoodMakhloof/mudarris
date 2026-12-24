@@ -13,9 +13,11 @@ import '../data/repos/access_codes_repository.dart';
 import '../data/repos/alerts_repository.dart';
 import '../data/repos/attendance_repository.dart';
 import '../data/repos/billing_repository.dart';
+import '../data/repos/classes_repository.dart';
 import '../data/repos/exam_files_repository.dart';
 import '../data/repos/exam_results_repository.dart';
 import '../data/repos/exams_repository.dart';
+import '../data/repos/expenses_repository.dart';
 import '../data/repos/follow_up_repository.dart';
 import '../data/repos/groups_repository.dart';
 import '../data/repos/homework_repository.dart';
@@ -112,7 +114,11 @@ class _NoSync implements SyncAccess {
   @override
   HomeworkAccess? get homework => null;
   @override
+  ClassesAccess? get classes => null;
+  @override
   MoneyAccess? get money => null;
+  @override
+  ExpensesAccess? get expenses => null;
   @override
   RegistrationsAccess? get registrations => null;
   @override

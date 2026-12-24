@@ -4,9 +4,11 @@ import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../data/repos/attendance_repository.dart';
 import '../data/repos/billing_repository.dart';
+import '../data/repos/classes_repository.dart';
 import '../data/repos/exam_files_repository.dart';
 import '../data/repos/exam_results_repository.dart';
 import '../data/repos/exams_repository.dart';
+import '../data/repos/expenses_repository.dart';
 import '../data/repos/follow_up_repository.dart';
 import '../data/repos/groups_repository.dart';
 import '../data/repos/homework_repository.dart';
@@ -44,8 +46,14 @@ abstract class SyncAccess {
   /// Homework of the current session (null before one exists).
   HomeworkAccess? get homework;
 
+  /// What classes were about, and the ones not as the timetable says.
+  ClassesAccess? get classes;
+
   /// Invoices and payment collection of the current session.
   MoneyAccess? get money;
+
+  /// What was spent (null before a session exists).
+  ExpensesAccess? get expenses;
 
   /// Public sign-ups waiting for the teacher (null before a session exists).
   RegistrationsAccess? get registrations;
@@ -92,7 +100,9 @@ class SyncSession {
     this.students,
     this.attendance,
     this.homework,
+    this.classes,
     this.money,
+    this.expenses,
     this.registrations,
     this.billingSummary,
     this.templates,
@@ -128,8 +138,14 @@ class SyncSession {
   /// The homework repository of the same database and outbox.
   final HomeworkAccess? homework;
 
+  /// The classes repository of the same database and outbox.
+  final ClassesAccess? classes;
+
   /// The money repository of the same database and outbox.
   final MoneyAccess? money;
+
+  /// The expenses repository of the same database and outbox.
+  final ExpensesAccess? expenses;
 
   /// The registrations repository of the same database and outbox.
   final RegistrationsAccess? registrations;
@@ -209,7 +225,11 @@ class SyncHost implements SyncAccess {
   @override
   HomeworkAccess? get homework => _session?.homework;
   @override
+  ClassesAccess? get classes => _session?.classes;
+  @override
   MoneyAccess? get money => _session?.money;
+  @override
+  ExpensesAccess? get expenses => _session?.expenses;
   @override
   RegistrationsAccess? get registrations => _session?.registrations;
   @override

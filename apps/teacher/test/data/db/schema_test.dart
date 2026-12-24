@@ -36,6 +36,9 @@ const _feedIndexColumns = <String, List<String>>{
   'money_conflicts': ['student_id', 'status'],
   // Schema v2.
   'tenant_billing_summary': [],
+  // Schema v3.
+  'class_days': ['group_id', 'date', 'plan', 'new_date'],
+  'expenses': ['date'],
 };
 
 const _localTables = <String, List<String>>{
@@ -97,9 +100,9 @@ void main() {
 
   tearDown(() => db.close());
 
-  test('schemaVersion is 2 and is the file user_version', () async {
-    expect(schemaVersion, 2);
-    expect(await db.getVersion(), 2);
+  test('schemaVersion is 3 and is the file user_version', () async {
+    expect(schemaVersion, 3);
+    expect(await db.getVersion(), 3);
   });
 
   test('creates exactly the feed tables and the local-only tables', () async {
