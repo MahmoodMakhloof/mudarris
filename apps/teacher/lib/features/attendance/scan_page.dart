@@ -533,36 +533,6 @@ class _ScanPageState extends State<ScanPage> {
             ),
           ],
         ),
-        if (at.own != null) ...[
-          const SizedBox(height: MdSpace.s2),
-          Row(
-            key: const Key('scanHost'),
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      at.host == null
-                          ? 'مجموعته مالهاش حصة دلوقتي'
-                          : 'حضر مع: ${at.host!.name}',
-                      style: MdType.bodyStrong.copyWith(color: c.text),
-                    ),
-                    Text(
-                      'مجموعته: ${at.own!.name}',
-                      style: MdType.bodyS.copyWith(color: c.textMuted),
-                    ),
-                  ],
-                ),
-              ),
-              TextButton(
-                key: const Key('moveScan'),
-                onPressed: () => _move(out),
-                child: Text(at.host == null ? 'حضر مع مين؟' : 'غيّر'),
-              ),
-            ],
-          ),
-        ],
         if (owing != null) ...[
           const SizedBox(height: MdSpace.s3),
           Row(
@@ -592,6 +562,36 @@ class _ScanPageState extends State<ScanPage> {
                   dense: true,
                   onPressed: () => _collect(out),
                 ),
+            ],
+          ),
+        ],
+        if (at.own != null) ...[
+          const SizedBox(height: MdSpace.s2),
+          Row(
+            key: const Key('scanHost'),
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      at.host == null
+                          ? 'مجموعته مالهاش حصة دلوقتي'
+                          : 'حضر مع: ${at.host!.name}',
+                      style: MdType.bodyStrong.copyWith(color: c.text),
+                    ),
+                    Text(
+                      'مجموعته: ${at.own!.name}',
+                      style: MdType.bodyS.copyWith(color: c.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+              TextButton(
+                key: const Key('moveScan'),
+                onPressed: () => _move(out),
+                child: Text(at.host == null ? 'حضر مع مين؟' : 'غيّر'),
+              ),
             ],
           ),
         ],
