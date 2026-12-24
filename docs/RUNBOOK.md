@@ -34,20 +34,27 @@ P-INDEX); 2 GB of memory is enough to start with, `setup` adds the swap the buil
    - the Android keystore and its passwords ("Android signing": lost = no more updates of the installed apps).
 5. **A second place for the backups** ("Backups" below). Until then they are on the same server: they save you from a mistake, not
    from losing the machine.
-6. **Be told when it is down:** in the GitHub repository, Settings > Secrets and variables > Actions > Variables, add
+6. **Notifications:** a Firebase project, free ("Push"). The website tells parents that they hear of an absence at once, and without
+   it they only see it when they open the app. Before «release», because the apps are built with its settings.
+7. **The apps:** make the signing key, register both apps with Google before anybody installs them, then run «release» ("Android
+   signing"). Google starts asking for it worldwide in January 2027, for apps from a website too.
+8. **Your WhatsApp number:** `/admin/contact`. It is what a teacher or a parent who is stuck finds on `mudarris.online/contact`, and
+   both apps open that page from their settings. Until then there is only the mail (`hello@mudarris.online`: make sure that somebody
+   reads it, or put another one there).
+9. **Be told when it is down:** in the GitHub repository, Settings > Secrets and variables > Actions > Variables, add
    `WATCH_DOMAIN` = `mudarris.online`. `.github/workflows/watch.yml` then looks at it from outside every 15 minutes and writes to
    you once when something is wrong and once when it is over.
-7. **Later, when wanted:** push ("Push and email setup"), email (same place; until then a teacher who forgot the password gets a
-   link from you: `/admin`, the teacher's page, «رابط كلمة سر جديدة»), Turnstile, online payments ("Billing").
+10. **Later, when wanted:** email ("Push and email setup", with what happens until then), Turnstile, online payments ("Billing").
 
 The commands (all as root; `mudarris help` lists them):
 
 | Command | What it does |
 |---|---|
-| `mudarris status` | what runs, the disk, the last backup, anything wrong |
+| `mudarris status` | what runs, the disk, the last backup, what is switched on (notifications, mails, payments), anything wrong |
 | `mudarris update` | the newest version of `main`: a backup, the build, the start, the smoke test. When it does not start, the version before it comes back by itself |
 | `mudarris backup`, `mudarris restore`, `mudarris restore-test` | "Backups" |
 | `mudarris apps` | the newest signed Android apps for the download page (every hour by itself) |
+| `mudarris push`, `mudarris mail` | notifications and mails, once their accounts exist ("Push and email setup") |
 | `mudarris admin <email>` | one more person with access to `/admin` |
 | `mudarris erase-teacher [email]` | "Erasing and copies of the data" |
 | `mudarris logs [service]` | the logs of `api`, `web`, `caddy`, `postgres`, `files` |
@@ -344,12 +351,17 @@ last backup has to be erased again by hand, so keep the letters of the last day.
 Contract: `docs/NOTIFICATIONS.md`. Tests never touch the network; the providers below only run in a real deploy.
 
 ### Push (FCM)
-1. Create a Firebase project; Project settings > Service accounts > Generate new private key (a JSON file, call it `sa.json`).
-2. Encode it on one line: `base64 -w0 sa.json` (macOS: `base64 -i sa.json | tr -d '\n'`). Put the output in
-   `FCM_SERVICE_ACCOUNT_B64`; the decoded JSON must contain `project_id`, `client_email` and `private_key`. Set `PUSH_PROVIDER=fcm`
-   and `up -d api`. Delete `sa.json` afterwards.
-3. **Until a Firebase project exists keep `PUSH_PROVIDER=log`**: deliveries are only logged (the API warns at boot in production)
-   and nothing leaves the server. In-app notifications work either way.
+**Until this is set up** (`PUSH_PROVIDER=log`) deliveries are only logged (the API warns at boot in production) and nothing reaches a
+phone by itself. Notifications inside the apps work either way.
+
+1. In the [Firebase console](https://console.firebase.google.com) make a project (free, no Analytics). Add two Android apps to it,
+   `online.mudarris.teacher` and `online.mudarris.family`; skip the steps it shows after each. Then download `google-services.json`
+   once: it has both.
+2. **For the apps:** in the GitHub repository, Settings > Secrets and variables > Actions > Variables, add `GOOGLE_SERVICES_JSON` with
+   what is in that file. «release» builds it in, so an app that is already installed needs the next version.
+3. **For the server:** in Firebase, Project settings > Service accounts > Generate new private key. Copy that file to the server
+   (`scp`), then as root `mudarris push <file>`: it checks the file, restarts the API with it, and puts everything back when the API
+   does not run. Then delete the file, there and on your computer. `mudarris push off` stops it.
 4. **Dead tokens** are pruned automatically: only FCM errorCode `UNREGISTERED` (or an `INVALID_ARGUMENT` naming the
    registration token) marks the delivery `dead` and removes that token from every device row. Nothing to do by hand; an
    app registers a new token on its next launch. A `SENDER_ID_MISMATCH` or a bare 404 is a **config error**, not a dead
@@ -361,11 +373,16 @@ Contract: `docs/NOTIFICATIONS.md`. Tests never touch the network; the providers 
 5. **Quiet hours** are per tenant (`profile.patch` `quietHoursStart`/`quietHoursEnd`, tenant-local). A push created inside the
    window waits in `notification_deliveries` (`pending`, future `next_attempt_at`) until the window ends. That is expected,
    not stuck.
-6. Rotating the key: create a new key in Firebase, update `FCM_SERVICE_ACCOUNT_B64`, `up -d api`, then delete the old key.
+6. Rotating the key: create a new one in Firebase, `mudarris push <file>`, then delete the old one in Firebase.
 
 ### Email (Resend, password reset)
+**Until this is set up** (`EMAIL_PROVIDER=log`) nothing is mailed, and nobody is told to wait for a mail: «نسيت كلمة السر» leads to
+`/contact`. The teacher writes to you, and you give him a link from his page in `/admin`, «رابط كلمة سر جديدة» (make sure that it is
+him: it opens his account). An assistant does not need you: his teacher gives him a new password from «المساعدين» in the app.
+
 1. In Resend, add and verify the domain `mudarris.online`: publish the SPF and DKIM DNS records it gives you (and a DMARC record).
-2. Create an API key; set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, optionally `EMAIL_FROM`, and `up -d api`.
+2. Create an API key with «Sending access», then on the server, as root, `mudarris mail`: it asks for the key and restarts the API with
+   it (`mudarris mail off` stops it). The sender is `EMAIL_FROM` in `deploy/.env`.
 3. **Turn click tracking OFF for the sending domain** (Resend dashboard > Domains > `mudarris.online` > Click Tracking off;
    open tracking is not needed either). With it on, reset links are rewritten through Resend's redirector and the reset
    token leaves our domain. Re-check after any domain change.
@@ -472,7 +489,7 @@ Payments: `billing_payments` (status `pending|success|failed|refunded`, `raw` sc
 ### Admin API
 Day to day, use the admin site: a teacher's page has their subscription (record a payment, extend a trial, free months), `/admin/billing` has revenue, who to call and the payments, `/admin/plans` the plans and the trial, `/admin/referrals` the held rewards. Every change is audited under the admin who made it.
 
-The same routes take the shared token for scripts: header `Authorization: Bearer <ADMIN_API_TOKEN>` (constant-time; optional: without it only signed-in admins get in; throttled per IP; its changes are audited with no name). Rotate by editing `deploy/.env` and `up -d api`. Routes: `GET /admin/billing/tenants`, `GET /admin/billing/tenants/:id` (billing view; the plain `/admin/tenants*` reads are the Phase 5 admin pages, admin JWT), `GET /admin/billing/due`, `GET`/`POST /admin/plans`, `PUT /admin/plans/:code` (the whole plan; `confirm: true` is the second yes), `GET`/`PUT /admin/billing/settings` (trial, prices on the website), `POST /admin/tenants/:id/{suspend,restore,extend-trial,grant-months,record-payment}`, `GET /admin/metrics/{mrr,funnel}`, `GET /admin/referrals`, `POST /admin/referrals/:id/resolve`, `GET /admin/billing/payments`, `POST /admin/billing/payments/:id/reconcile`. Every mutation requires `reason` (1..500 chars) and is audited.
+The same routes take the shared token for scripts: header `Authorization: Bearer <ADMIN_API_TOKEN>` (constant-time; optional: without it only signed-in admins get in; throttled per IP; its changes are audited with no name). Rotate by editing `deploy/.env` and `up -d api`. Routes: `GET /admin/billing/tenants`, `GET /admin/billing/tenants/:id` (billing view; the plain `/admin/tenants*` reads are the Phase 5 admin pages, admin JWT), `GET /admin/billing/due`, `GET`/`POST /admin/plans`, `PUT /admin/plans/:code` (the whole plan; `confirm: true` is the second yes), `GET`/`PUT /admin/billing/settings` (trial, prices on the website), `POST /admin/tenants/:id/{suspend,restore,extend-trial,grant-months,record-payment}`, `GET /admin/metrics/{mrr,funnel}`, `GET /admin/referrals`, `POST /admin/referrals/:id/resolve`, `GET /admin/billing/payments`, `POST /admin/billing/payments/:id/reconcile`, `GET`/`PUT /admin/contact`. Every mutation requires `reason` (1..500 chars) and is audited.
 
 ### Manual grant (beta teachers, goodwill)
     curl -X POST https://api.mudarris.online/admin/tenants/<tenant-id>/grant-months \
@@ -489,7 +506,9 @@ Saved card tokens are AES-256-GCM encrypted with this key. There is no re-encryp
 ### Before payments open (`BILLING_GATEWAY=off`)
 Production starts without Paymob: `off` needs no Paymob value. Checkout answers `503 payments_closed`, saved cards are not
 charged, webhooks are refused, and the billing job does not run, so no trial expires, nobody is suspended and no trial email
-goes out. Everything else works. The API logs a warning at boot while it is on.
+goes out. Everything else works. The API logs a warning at boot while it is on. The app does not count the trial's days down and
+offers no subscription; its page says that payments are not open yet and leads to `/contact`. A teacher who outgrows the trial's
+plan writes to you there: record a payment on a bigger plan, or raise the limit of the trial's plan in `/admin/plans`.
 
 **When you switch to `paymob`, the first job run (2 minutes after boot) suspends every trial that has already ended**,
 and starts reminding (then suspending) those whose recorded payment ran out. Give them time first: `/admin/billing`
@@ -586,6 +605,23 @@ It makes the key and its password in `~/mudarris-keys` and stores both, encrypte
 (`ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`). **Copy that folder to a second place the same day.** An installed app only takes
 updates signed with the same key: without it every teacher and parent has to delete the app and install another one.
 
+### Google has to know who makes them
+From January 2027 Google spreads a rule to every country, first in the big app stores and within months for every other source, a
+website too: an app installs the usual way only when its maker has shown who he is and has registered it
+([developer.android.com/developer-verification](https://developer.android.com/developer-verification/guides)). Ours come from our own
+download page. Without this a teacher would need a way made for experts, with a day of waiting in it. **Do it before anybody installs
+the apps**: a name no phone has seen yet needs only the key's SHA-256; later Google also wants an APK made for the purpose.
+
+1. Open a [Google Play Console](https://play.google.com/console) account (25 dollars, once) and verify the identity. It registers what
+   is given outside Play as well, and it is needed for Play anyway. For a company it asks for a D-U-N-S number, which is free and can
+   take four weeks.
+2. On its page «Android developer verification», register `online.mudarris.teacher` and `online.mudarris.family`, each with the
+   SHA-256 that `make_signing_key.sh` prints (run it again to see it: the key stays as it is).
+
+When the apps go on Play later, give Google this same key (Play App Signing, «use an existing key»). With a key of Google's own, the
+app from Play and the one from the download page are two different apps to a phone, and nobody goes from one to the other without
+deleting it.
+
 ### A new version of the apps
 GitHub > Actions > «release» > Run workflow, with the version (three numbers, always higher than the last). It builds both apps from
 `main`, signs them, and makes a GitHub release with:
@@ -601,8 +637,7 @@ class. Raise a number there (to the build number of the version that replaces it
 
 By hand: `apps/tool/build_release.sh <teacher|family>` with `key.properties` in place (`storeFile`, `storePassword`,
 `keyAlias=mudarris`, `keyPassword`; never commit it or a `*.jks`, both are in `.gitignore`). `--dry-run` prints the commands. Push needs
-the four `FCM_*` values, in the workflow the repository variables `FCM_API_KEY`, `FCM_PROJECT_ID`, `FCM_SENDER_ID`, `FCM_APP_ID_TEACHER`
-and `FCM_APP_ID_FAMILY`.
+the four `FCM_*` values, which `apps/tool/fcm_env.sh <app> < google-services.json` prints.
 
 The device checklists: [TEACHER_SMOKE.md](TEACHER_SMOKE.md), [FAMILY_SMOKE.md](FAMILY_SMOKE.md).
 
@@ -634,7 +669,9 @@ The device checklists: [TEACHER_SMOKE.md](TEACHER_SMOKE.md), [FAMILY_SMOKE.md](F
 | Guardian's consent | Ready and switched off: the lawyer's text goes into `/admin/consent`, then the switch |
 | Erasing a student or a teacher, and a copy of the data | Done 2026-12-24 ("Erasing and copies of the data"); erasing and restoring run on an empty machine for every change |
 | Signed Android apps | Ready (`release` workflow). PENDING: the owner makes the key once, on his own machine ("Android signing") |
+| Apps registered with Google | PENDING: the owner's developer account; the rule spreads worldwide from January 2027 ("Android signing") |
 | Both apps in use | Walked through on virtual phones, Android 7 and 15, for every change (`device` workflow). PENDING: real phones ([TEACHER_SMOKE.md](TEACHER_SMOKE.md), [FAMILY_SMOKE.md](FAMILY_SMOKE.md)) |
+| A number for whoever is stuck | Ready: `/contact` on the website, opened by both apps. PENDING: the owner puts his WhatsApp number in `/admin/contact` |
 | Alarm when the server is down | Ready (`watch` workflow): add the variable `WATCH_DOMAIN` once the domain points at the server |
-| Manual push to a test Android device (real Firebase project) | PENDING: owner to provide the Firebase project |
+| Notifications on the phones | Ready ("Push"). PENDING: the owner's Firebase project, then one push to a real phone |
 | Restore drill on the VPS | Every Friday by itself (`mudarris restore-test`); record the first result here |

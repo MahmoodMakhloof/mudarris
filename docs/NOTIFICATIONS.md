@@ -124,7 +124,9 @@ unknown id).
 - `POST /auth/change-password` drops the current phone's push token. **The app must register its token again
   afterwards** (`PUT /devices/push-token`).
 - `POST /auth/password-reset/request` body `{ email }` -> always `202 {"status":"sent"}` (no enumeration; the email is
-  sent after the response). The link carries the token **only in the URL fragment**.
+  sent after the response). The link carries the token **only in the URL fragment**. While the server sends no mail at all
+  (`EMAIL_PROVIDER=log`) the answer is `{"status":"email_off"}`, for everybody alike, and no token is made: the app and the
+  website then lead to `/contact`, and the platform admin gives a link by hand.
 - `POST /auth/password-reset/confirm` body `{ token, newPassword }` -> `204`. A reset revokes all of the user's
   sessions and push devices.
 - **Web `/reset-password` page (Phase 5) must:** read the token from the URL fragment and clear it at once with

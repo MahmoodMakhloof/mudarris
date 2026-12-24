@@ -45,3 +45,18 @@ below say what was decided on the way. Each ruling ends with what it costs if it
 - **L-BUTTONS.** From Android 15 the system draws its buttons over the app. Both apps keep a strip for them at the bottom of every
   page (`MdSystemBars`), as every Android before did by itself; the walk on Android 15 had tapped «تمام» and hit the home button.
   Cost if wrong: one widget.
+- **L-REACH.** Whoever is stuck finds one page, `/contact`, from the footer of the site and from the settings of both apps. The number
+  and the mail on it are the owner's, set in `/admin/contact`, so no installed app carries an old one. Parents read there first that
+  marks, absence and money are for their teacher to answer. Cost if wrong: one table with one row (0045).
+- **L-CLOSED.** The platform opens before online payments do, and no trial ends until then. So the app neither counts the trial's
+  days down nor offers a subscription nobody can pay for: the server says whether payments are open (`paymentsOpen`), and the phone
+  remembers its last word, so the home does not jump when the answer comes. Cost if wrong: one field.
+- **L-MAIL.** The platform may also open before it can send mail. «نسيت كلمة السر» then says who can help instead of promising a mail
+  that is not coming. The answer is the same for every address (`email_off`), so it tells nothing about who has an account. Cost if
+  wrong: one status.
+- **L-FORGOT.** An assistant who forgot his password asks his teacher, as he would for a key: a new temporary password, shown once,
+  sent to the number typed there and then, and the old one ends on every phone. Nobody can do it to the owner of the account, to
+  himself, or to somebody who may do more than he may. Cost if wrong: one route.
+- **L-MAKER.** Google asks who makes an app before phones install it the usual way, everywhere and from any source within 2027. The
+  key's fingerprint is printed when the key is made, and the runbook has both apps registered before the first phone sees them: then
+  the fingerprint is all Google wants. Cost if wrong: a teacher who cannot install the app.

@@ -17,6 +17,8 @@ Android run on every change (`android` and `device` workflows).
 7. [ ] Prepare an exam, turn the hotspot on, run it with the Family app (Phase 4) or a browser by card code plus approval.
 8. [ ] The results reach the API.
 9. [ ] Print a card sheet.
+10. [ ] Mark a student absent: his parent's phone says so with the app closed ("Push" in [RUNBOOK.md](RUNBOOK.md#push-fcm)).
+11. [ ] «الإعدادات», «كلّمنا»: the page has your WhatsApp number, and the button opens a chat with it.
 
 ## C. Checks parked by earlier tasks
 - [ ] Staff push, app killed: with the FCM_* defines built in, force-stop the app, trigger a push from the API; the notification shows and tapping opens the right screen. (Task 34: there is no background handler; data-only pushes must not show.)
