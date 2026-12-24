@@ -20,8 +20,8 @@ export interface DailySummaryResult {
 }
 
 type Attendance = 'present' | 'late' | 'absent';
-/** Several groups on one day: the summary shows the most important status (an absence is never hidden). */
-const ATTENDANCE_RANK: Record<Attendance, number> = { absent: 3, late: 2, present: 1 };
+/** Two classes in one day: he missed his own and came to another group's, so he came. The absence was told when it was marked. */
+const ATTENDANCE_RANK: Record<Attendance, number> = { late: 3, present: 2, absent: 1 };
 
 /**
  * The daily family summary. For every tenant (whatever its status) whose profile has
@@ -82,7 +82,7 @@ export class DailySummaryJob {
     // or every run would write it out again only to find it there.
     const students = await trx
       .selectFrom('students as s')
-      .select(['s.id', 's.name', 's.group_id'])
+      .select(['s.id', 's.name'])
       .where('s.deleted_at', 'is', null)
       .where('s.status', '=', 'active')
       .where(({ not, exists, selectFrom }) =>
@@ -101,13 +101,18 @@ export class DailySummaryJob {
     const allIds = students.map((s) => s.id);
 
     const attendance = new Map<string, Attendance>();
+    // The group whose class he had: not his own when he made one up with another.
+    const classOf = new Map<string, string>();
     for (const a of await this.dayRows(trx, 'attendance', allIds, today)) {
       const status = a.status as Attendance;
       const prev = attendance.get(a.student_id);
-      if (!prev || ATTENDANCE_RANK[status] > ATTENDANCE_RANK[prev]) attendance.set(a.student_id, status);
+      if (prev && ATTENDANCE_RANK[status] <= ATTENDANCE_RANK[prev]) continue;
+      attendance.set(a.student_id, status);
+      classOf.set(a.student_id, a.group_id);
     }
     const homework = new Map<string, string[]>();
     for (const h of await this.dayRows(trx, 'homework', allIds, today)) {
+      if (!classOf.has(h.student_id)) classOf.set(h.student_id, h.group_id);
       const label = HOMEWORK_LABEL[h.status as keyof typeof HOMEWORK_LABEL];
       const list = homework.get(h.student_id) ?? [];
       if (!list.includes(label)) list.push(label);
@@ -127,7 +132,7 @@ export class DailySummaryJob {
     let n = 0;
     for (const s of active) {
       // Only who had the class is told what was in it.
-      const had = attendance.has(s.id) || homework.has(s.id) ? classes.get(s.group_id ?? '') : undefined;
+      const had = classes.get(classOf.get(s.id) ?? '');
       const r = await this.notifications.enqueue(
         trx,
         tenantId,
@@ -162,7 +167,7 @@ export class DailySummaryJob {
   private dayRows(trx: Transaction<DB>, table: 'attendance' | 'homework', studentIds: string[], date: string) {
     return trx
       .selectFrom(table)
-      .select(['student_id', 'status'])
+      .select(['student_id', 'group_id', 'status'])
       .where(sql<boolean>`student_id = any(${studentIds}::uuid[])`)
       .where('date', '=', date)
       .orderBy('student_id')

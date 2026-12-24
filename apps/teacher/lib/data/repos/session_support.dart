@@ -66,6 +66,10 @@ class SessionStore {
     );
   }
 
+  /// The rows of any condition, newest day first.
+  Future<List<StoredRow>> readWhere(String where, List<Object?> args) =>
+      _rows.read(where: where, args: args);
+
   Stream<T> live<T>(Future<T> Function() read) => _rows.live(read);
 
   /// Validates and enqueues `<kind>.mark`. [status] is the wire value (the

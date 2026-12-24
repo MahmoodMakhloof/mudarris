@@ -34,6 +34,9 @@ class FakeAttendanceAccess implements AttendanceAccess {
 
   String todayValue;
   List<AttendanceEntry> entries;
+
+  /// Who came to another group's class in place of the one shown.
+  Map<String, AttendanceRow> madeUp = const {};
   final marked = <(String, String, String, AttendanceStatus)>[];
   final cleared = <(String, String, String)>[];
   final _changes = StreamController<void>.broadcast(sync: true);
@@ -68,6 +71,10 @@ class FakeAttendanceAccess implements AttendanceAccess {
         if (e.row.studentId == studentId) e,
     ]..sort((a, b) => b.row.date.compareTo(a.row.date)),
   );
+
+  @override
+  Stream<Map<String, AttendanceRow>> watchMadeUp(String groupId, String date) =>
+      _live(() => madeUp);
 
   @override
   Future<void> mark({

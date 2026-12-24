@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
@@ -5,6 +7,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/permission_gate.dart';
+import '../../core/day_label.dart';
 import '../../data/repos/attendance_repository.dart';
 import '../../data/repos/classes_repository.dart';
 import '../../data/repos/groups_repository.dart';
@@ -17,6 +20,7 @@ import '../sessions/state_counts.dart';
 import '../whatsapp/whatsapp_routes.dart';
 import 'attendance_labels.dart';
 import 'attendance_routes.dart';
+import 'host_group.dart';
 
 /// Roll call for one group and day. Viewing needs `view_attendance`; the buttons,
 /// mark-all and the door scanner need `mark_attendance` (fail closed).
@@ -58,6 +62,61 @@ const _searchFrom = 12;
 class _RollCallPageState
     extends SessionBoardState<RollCallPage, AttendanceEntry> {
   String _query = '';
+
+  /// Who came to another group's class in place of this one: nobody waits for them here.
+  Map<String, AttendanceRow> _madeUp = const {};
+  StreamSubscription<Map<String, AttendanceRow>>? _madeUpSub;
+
+  @override
+  void boardOpened(String groupId, String date) {
+    _madeUpSub?.cancel();
+    _madeUp = const {};
+    _madeUpSub = widget.attendance.watchMadeUp(groupId, date).listen((m) {
+      if (mounted) setState(() => _madeUp = m);
+    });
+  }
+
+  @override
+  void dispose() {
+    _madeUpSub?.cancel();
+    super.dispose();
+  }
+
+  /// Somebody of another group sits with this one today.
+  Future<void> _addGuest([String query = '']) async {
+    final g = group, d = date;
+    if (g == null || d == null || !dateOk()) return;
+    final s = await pickGuest(
+      context,
+      students: widget.students,
+      group: g,
+      groups: everyGroup,
+      except: marks.keys.toSet(),
+      query: query,
+    );
+    if (s == null || !mounted) return;
+    know(s);
+    await run(
+      () => widget.attendance.mark(
+        studentId: s.id,
+        groupId: g.id,
+        date: d,
+        status: AttendanceStatus.present,
+      ),
+    );
+  }
+
+  /// Not marked, and not somebody who came to the same class with others.
+  bool _waitsFor(StudentRow s) =>
+      !marks.containsKey(s.id) && !_madeUp.containsKey(s.id);
+
+  /// What is written under a name: the code, or why the row is not as the others.
+  String? _noteOf(StudentRow s) {
+    final other = marks.containsKey(s.id) ? null : _madeUp[s.id];
+    return other == null
+        ? null
+        : 'حضر ${weekdayAr(other.date)} مع ${everyGroup[other.groupId]?.name ?? 'مجموعة تانية'}';
+  }
 
   @override
   GroupsAccess get groupsAccess => widget.groups;
@@ -102,7 +161,7 @@ class _RollCallPageState
     final done = <String>[];
     await run(() async {
       for (final s in [...roster]) {
-        if (marks.containsKey(s.id)) continue;
+        if (!_waitsFor(s)) continue;
         await widget.attendance.mark(
           studentId: s.id,
           groupId: g,
@@ -153,7 +212,7 @@ class _RollCallPageState
     final canLog = widget.classes != null && context.can(kLogClass);
     final g = group;
     final hue = g == null ? MdAccent.cyan : groupAccent(g.color, g.id);
-    final missing = roster.where((s) => !marks.containsKey(s.id)).length;
+    final missing = roster.where(_waitsFor).length;
     int marked(AttendanceStatus status) =>
         roster.where((s) => marks[s.id]?.row.status == status).length;
     final absent = marked(AttendanceStatus.absent);
@@ -161,6 +220,7 @@ class _RollCallPageState
       for (final s in roster)
         if (studentMatches(s, _query)) s,
     ];
+    final outside = this.outside;
     return Column(
       children: [
         MdHeader(
@@ -231,9 +291,17 @@ class _RollCallPageState
                       ),
                     ),
                   if (shown.isEmpty)
-                    const MdEmptyState(
+                    MdEmptyState(
                       icon: Icons.search_off_rounded,
                       title: 'مفيش طالب بالاسم ده في المجموعة',
+                      action: canMark
+                          ? MdButton(
+                              key: const Key('searchAll'),
+                              label: 'دوّر في المجموعات التانية',
+                              dense: true,
+                              onPressed: () => _addGuest(_query.trim()),
+                            )
+                          : null,
                     )
                   else
                     Padding(
@@ -246,10 +314,50 @@ class _RollCallPageState
                             _StudentRow(
                               student: s,
                               entry: marks[s.id],
+                              note: _noteOf(s),
                               hue: hue.color,
                               canMark: canMark,
                               busy: busy,
                               onTap: (status) => _toggle(s, status),
+                            ),
+                        ],
+                      ),
+                    ),
+                  // Whoever came from another group, and the way to mark him.
+                  if (outside.isNotEmpty || canMark)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        MdSpace.s4,
+                        MdSpace.s3,
+                        MdSpace.s4,
+                        0,
+                      ),
+                      child: MdListGroup(
+                        key: const Key('guests'),
+                        children: [
+                          for (final s in outside)
+                            _StudentRow(
+                              student: s,
+                              entry: marks[s.id],
+                              note: fromAr(s),
+                              hue: groupAccent(
+                                everyGroup[s.groupId]?.color,
+                                s.groupId ?? s.id,
+                              ).color,
+                              canMark: canMark,
+                              busy: busy,
+                              onTap: (status) => _toggle(s, status),
+                            ),
+                          if (canMark)
+                            MdListRow(
+                              key: const Key('addGuest'),
+                              title: 'جه حد من مجموعة تانية؟',
+                              subtitle: 'سجّله معاهم هنا',
+                              leading: Icon(
+                                Icons.person_add_alt_1_outlined,
+                                color: c.primary,
+                              ),
+                              onTap: busy ? null : _addGuest,
                             ),
                         ],
                       ),
@@ -433,6 +541,7 @@ class _StudentRow extends StatelessWidget {
   const _StudentRow({
     required this.student,
     required this.entry,
+    required this.note,
     required this.hue,
     required this.canMark,
     required this.busy,
@@ -441,6 +550,9 @@ class _StudentRow extends StatelessWidget {
 
   final StudentRow student;
   final AttendanceEntry? entry;
+
+  /// Said in place of the card code.
+  final String? note;
   final Color hue;
   final bool canMark;
   final bool busy;
@@ -479,10 +591,12 @@ class _StudentRow extends StatelessWidget {
                     ],
                     Flexible(
                       child: Text(
-                        'كود ${student.cardCode}',
-                        maxLines: 1,
+                        note ?? 'كود ${student.cardCode}',
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: MdType.caption.copyWith(color: c.textMuted),
+                        style: MdType.caption.copyWith(
+                          color: note == null ? c.textMuted : c.text,
+                        ),
                       ),
                     ),
                   ],

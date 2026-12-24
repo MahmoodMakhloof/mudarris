@@ -63,6 +63,75 @@ void main() {
 
   Future<List<Map<String, Object?>>> rows() => db.query('attendance');
 
+  group('a class made up with another group', () {
+    Future<void> put(String table, Map<String, dynamic> json) async {
+      final spec = feedTableFor(table)!;
+      await db.insert(spec.table, spec.toRow(json['id'] as String, json));
+    }
+
+    Future<void> came(String group, String date, [String status = 'present']) =>
+        put('attendance', {
+          'id': sessionRowId(SessionKind.attendance, _s1, group, date),
+          'studentId': _s1,
+          'groupId': group,
+          'date': date,
+          'status': status,
+          'notes': null,
+          'markedBy': 'u9',
+        });
+
+    /// Friday 4 December is the class of the page.
+    Future<String?> madeUp() async =>
+        (await repo.watchMadeUp(_g1, '2026-12-04').first)[_s1]?.date;
+
+    setUp(() => put('students', feedStudent(_s1, groupId: _g1)));
+
+    test('he came to his last one, then to another: this one', () async {
+      await came(_g1, '2026-12-01');
+      await came(_g2, '2026-12-03', 'late');
+      expect(await madeUp(), '2026-12-03');
+    });
+
+    test(
+      'he missed his last one: that one, and he is waited for here',
+      () async {
+        await came(_g1, '2026-12-01', 'absent');
+        await came(_g2, '2026-12-03');
+        expect(await madeUp(), isNull);
+      },
+    );
+
+    test(
+      'nothing of the week before, of a class missed too, or before his own last one',
+      () async {
+        await came(_g1, '2026-11-24');
+        await came(_g2, '2026-11-27');
+        expect(await madeUp(), isNull);
+        await came(_g2, '2026-12-03', 'absent');
+        expect(await madeUp(), isNull);
+        await came(_g2, '2026-11-29');
+        await came(_g1, '2026-12-01');
+        expect(await madeUp(), isNull);
+      },
+    );
+
+    test('a student who moved here has made up nothing', () async {
+      await came(_g2, '2026-12-01');
+      expect(await madeUp(), isNull);
+    });
+
+    test('a mark of this phone counts before it is sent', () async {
+      await came(_g1, '2026-12-01');
+      await repo.mark(
+        studentId: _s1,
+        groupId: _g2,
+        date: '2026-12-03',
+        status: AttendanceStatus.present,
+      );
+      expect(await madeUp(), '2026-12-03');
+    });
+  });
+
   test('commands are registered with Arabic labels and mark_attendance', () {
     for (final t in ['attendance.mark', 'attendance.clear']) {
       expect(kCommandSpecs[t]!.labelAr, isNotEmpty);

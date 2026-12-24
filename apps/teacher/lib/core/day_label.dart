@@ -31,6 +31,12 @@ String dayLabelAr(String date) {
   return '${_days[d.weekday - 1]} ${d.day} ${kMonthsAr[d.month - 1]}';
 }
 
+/// `2026-12-05` -> `السبت`.
+String weekdayAr(String date) {
+  final d = DateTime.tryParse('${date}T00:00:00Z');
+  return d == null ? date : _days[d.weekday - 1];
+}
+
 /// `2026-12-05` -> `5 ديسمبر`.
 String shortDayAr(String date) {
   final d = DateTime.tryParse('${date}T00:00:00Z');

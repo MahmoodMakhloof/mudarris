@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
@@ -7,6 +9,7 @@ import 'package:mudarris_kit/mudarris_kit.dart';
 import '../../app/permission_gate.dart';
 import '../../core/count_label.dart';
 import '../../core/day_label.dart';
+import '../../data/repos/attendance_repository.dart';
 import '../../data/repos/classes_repository.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/homework_repository.dart';
@@ -28,6 +31,7 @@ class HomeworkPage extends StatefulWidget {
     required this.homework,
     required this.students,
     required this.groups,
+    this.attendance,
     this.classes,
     this.bank,
     this.initialDate,
@@ -36,6 +40,9 @@ class HomeworkPage extends StatefulWidget {
   });
 
   final HomeworkAccess homework;
+
+  /// Who came to the class from another group: his homework is looked at too.
+  final AttendanceAccess? attendance;
   final StudentsAccess students;
   final GroupsAccess groups;
 
@@ -60,6 +67,33 @@ const _searchFrom = 12;
 class _HomeworkPageState
     extends SessionBoardState<HomeworkPage, HomeworkEntry> {
   String _query = '';
+  Set<String> _came = const {};
+  StreamSubscription<List<AttendanceEntry>>? _cameSub;
+
+  @override
+  void boardOpened(String groupId, String date) {
+    _cameSub?.cancel();
+    _came = const {};
+    _cameSub = widget.attendance?.watchSession(groupId, date).listen((l) {
+      if (!mounted) return;
+      setState(
+        () => _came = {
+          for (final e in l)
+            if (e.row.status != AttendanceStatus.absent) e.row.studentId,
+        },
+      );
+      boardChanged();
+    });
+  }
+
+  @override
+  Set<String> get here => {...super.here, ..._came};
+
+  @override
+  void dispose() {
+    _cameSub?.cancel();
+    super.dispose();
+  }
 
   @override
   GroupsAccess get groupsAccess => widget.groups;
@@ -269,6 +303,29 @@ class _HomeworkPageState
                         ],
                       ),
                     ),
+                  if (outside case final others when others.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        MdSpace.s4,
+                        MdSpace.s3,
+                        MdSpace.s4,
+                        0,
+                      ),
+                      child: MdListGroup(
+                        key: const Key('guests'),
+                        children: [
+                          for (final s in others)
+                            _StudentRow(
+                              student: s,
+                              entry: marks[s.id],
+                              note: fromAr(s),
+                              canMark: canMark,
+                              busy: busy,
+                              onTap: (status) => _toggle(s, status),
+                            ),
+                        ],
+                      ),
+                    ),
                   if (g != null && widget.classes != null)
                     Padding(
                       padding: const EdgeInsetsDirectional.fromSTEB(
@@ -404,6 +461,7 @@ class _StudentRow extends StatelessWidget {
   const _StudentRow({
     required this.student,
     required this.entry,
+    this.note,
     required this.canMark,
     required this.busy,
     required this.onTap,
@@ -411,6 +469,9 @@ class _StudentRow extends StatelessWidget {
 
   final StudentRow student;
   final HomeworkEntry? entry;
+
+  /// Where he is from, when it is not this group.
+  final String? note;
   final bool canMark;
   final bool busy;
   final void Function(HomeworkStatus status) onTap;
@@ -428,14 +489,24 @@ class _StudentRow extends StatelessWidget {
             child: Row(
               children: [
                 Flexible(
-                  child: Text(
-                    student.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: MdType.bodyStrong.copyWith(
-                      color: c.text,
-                      height: 1.3,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        student.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: MdType.bodyStrong.copyWith(
+                          color: c.text,
+                          height: 1.3,
+                        ),
+                      ),
+                      if (note != null)
+                        Text(
+                          note!,
+                          style: MdType.caption.copyWith(color: c.text),
+                        ),
+                    ],
                   ),
                 ),
                 if (entry?.pending ?? false) ...[

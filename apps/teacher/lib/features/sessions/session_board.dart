@@ -48,10 +48,16 @@ abstract class SessionBoardState<W extends StatefulWidget, E> extends State<W>
   String studentIdOf(E entry);
 
   List<GroupRow> groups = const [];
+
+  /// All of them by id, the archived too: whose student somebody is.
+  Map<String, GroupRow> everyGroup = const {};
   String? groupId;
   String? today;
   String? date;
   List<StudentRow> roster = const [];
+
+  /// False until the group's students are read, when an empty [roster] says nothing.
+  bool rosterKnown = false;
   Map<String, E> marks = const {};
 
   /// The days of the group with something written or changed, newest first.
@@ -79,7 +85,10 @@ abstract class SessionBoardState<W extends StatefulWidget, E> extends State<W>
           if (e.group.status == GroupStatus.active) e.group,
       ];
       if (!mounted) return;
-      setState(() => groups = active);
+      setState(() {
+        groups = active;
+        everyGroup = {for (final e in list) e.group.id: e.group};
+      });
       if (groupId == null || !active.any((g) => g.id == groupId)) {
         if (active.isEmpty) return;
         final wanted = groupId == null ? initialGroupId : null;
@@ -138,6 +147,7 @@ abstract class SessionBoardState<W extends StatefulWidget, E> extends State<W>
     setState(() {
       groupId = id;
       roster = const [];
+      rosterKnown = false;
       marks = const {};
       classDays = const [];
     });
@@ -149,9 +159,12 @@ abstract class SessionBoardState<W extends StatefulWidget, E> extends State<W>
     _rosterSub = studentsAccess
         .watch(groupId: id, status: StudentStatus.active)
         .listen((list) {
-          if (mounted) {
-            setState(() => roster = [for (final e in list) e.student]);
-          }
+          if (!mounted) return;
+          setState(() {
+            roster = [for (final e in list) e.student];
+            rosterKnown = true;
+          });
+          boardChanged();
         });
     _watchMarks();
   }
@@ -161,11 +174,58 @@ abstract class SessionBoardState<W extends StatefulWidget, E> extends State<W>
     final g = groupId;
     final d = date;
     if (g == null || d == null) return;
+    boardOpened(g, d);
     _marksSub = watchMarks(g, d).listen((list) {
-      if (mounted) {
-        setState(() => marks = {for (final e in list) studentIdOf(e): e});
-      }
+      if (!mounted) return;
+      setState(() => marks = {for (final e in list) studentIdOf(e): e});
+      boardChanged();
     });
+  }
+
+  /// Another group or day is on the page: a page with more to watch starts here.
+  void boardOpened(String groupId, String date) {}
+
+  /// Whoever is on the page without being one of the group, once read.
+  final _people = <String, StudentRow>{};
+  bool _finding = false;
+
+  /// Ids of everybody who belongs on the page for the day: the marked ones, and more on a page that knows more.
+  Set<String> get here => {...marks.keys};
+
+  /// Of [here], the ones who are not the group's own.
+  List<StudentRow> get outside {
+    if (!rosterKnown) return const [];
+    final own = {for (final s in roster) s.id};
+    return [
+      for (final id in here)
+        if (!own.contains(id)) ?_people[id],
+    ]..sort((a, b) => a.name.compareTo(b.name));
+  }
+
+  /// [s] is on the page from now on.
+  void know(StudentRow s) => _people[s.id] = s;
+
+  /// Where one of [outside] is from.
+  String fromAr(StudentRow s) => s.groupId == null
+      ? 'من غير مجموعة'
+      : s.groupId == groupId
+      ? 'متوقف دلوقتي'
+      : 'من ${everyGroup[s.groupId]?.name ?? 'مجموعة تانية'}';
+
+  /// The students or the marks changed: reads who the ones from outside are.
+  Future<void> boardChanged() async {
+    if (_finding || !rosterKnown) return;
+    final own = {for (final s in roster) s.id};
+    if (here.every((id) => own.contains(id) || _people.containsKey(id))) return;
+    _finding = true;
+    try {
+      final all = await studentsAccess.watch().first;
+      if (mounted) setState(() => all.map((e) => e.student).forEach(know));
+    } on Object {
+      // The next change asks again.
+    } finally {
+      _finding = false;
+    }
   }
 
   bool get beyondTomorrow {

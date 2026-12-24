@@ -129,6 +129,21 @@ describe('daily summary job', () => {
       expect(rows.every((r) => r.student_id === s.studentId && r.body.includes('اتشرح: المعادلات') && r.body.includes('واجب المرة الجاية: صفحة 40'))).toBe(true);
     });
 
+    it('a class made up with another group is the one told, though he missed his own that day', async () => {
+      const a = await signupTeacher(app, 'a@mail.com');
+      const s = await student(a.accessToken, { active: false });
+      const other = await student(a.accessToken, { active: false });
+      await applied(a.accessToken, 'attendance.mark', { studentId: s.studentId, groupId: s.groupId, date: DAY, status: 'absent' });
+      await applied(a.accessToken, 'attendance.mark', { studentId: s.studentId, groupId: other.groupId, date: DAY, status: 'present' });
+      await applied(a.accessToken, 'class.log', { groupId: s.groupId, date: DAY, topic: 'حصة مجموعته' });
+      await applied(a.accessToken, 'class.log', { groupId: other.groupId, date: DAY, topic: 'اللي حضرها' });
+      expect((await job.runOnce(AT_21)).sent).toBe(1);
+      const [r] = await summaries();
+      expect(r.body).toContain('الحضور: حاضر');
+      expect(r.body).toContain('اتشرح: اللي حضرها');
+      expect(r.body).not.toContain('حصة مجموعته');
+    });
+
     it('Cairo hour 21, summer (UTC+3): 17:59Z → none, 18:00Z → sent', async () => {
       const a = await signupTeacher(app, 'a@mail.com');
       await student(a.accessToken, { date: '2026-07-15' });

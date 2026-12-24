@@ -685,7 +685,9 @@ the same actor is a no-op (no feed entry).
 
 Constraints: `date` must be at most **tomorrow** in the tenant time zone (the profile `timezone`). The student and
 the group must exist in the tenant; a **soft-deleted student and a deleted (or archived) group are both
-accepted** (offline work is never lost; the row stays visible in the feed).
+accepted** (offline work is never lost; the row stays visible in the feed). The group need not be the student's own: one who
+comes to another group's class in place of his is marked with that group, his family reads what that class was about, and a
+class of his is counted once wherever he had it.
 
 Side effect: the student's per-session invoice of `monthOf(date)` follows the attendance (see Per-session invoices); the first mark records the `attendance_taken` onboarding milestone.
 A money failure never rejects the mark. The mark also notifies the student's family (`attendance_present` for

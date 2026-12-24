@@ -1,6 +1,7 @@
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
+import '../../core/tenant_clock.dart';
 import '../sync/outbox.dart';
 import 'profile_repository.dart';
 import 'session_support.dart';
@@ -43,6 +44,9 @@ abstract interface class AttendanceAccess {
 
   /// Every mark of one student, newest day first.
   Stream<List<AttendanceEntry>> watchStudent(String studentId);
+
+  /// The students of [groupId] who came to a class of another group in place of this one on [date], each with that class.
+  Stream<Map<String, AttendanceRow>> watchMadeUp(String groupId, String date);
 
   Future<void> mark({
     required String studentId,
@@ -106,6 +110,43 @@ class AttendanceRepository implements AttendanceAccess {
   @override
   Stream<List<AttendanceEntry>> watchStudent(String studentId) =>
       _store.live(() => _read(studentId: studentId));
+
+  /// A class with another group stands for one of the same week.
+  static const _week = 6;
+
+  @override
+  Stream<Map<String, AttendanceRow>> watchMadeUp(
+    String groupId,
+    String date,
+  ) => _store.live(() async {
+    final out = <String, AttendanceRow>{};
+    for (final r in await _store.readWhere(
+      'group_id <> ? AND date BETWEEN ? AND ? '
+      'AND student_id IN (SELECT id FROM students WHERE group_id = ?)',
+      [groupId, addDays(date, -_week), date, groupId],
+    )) {
+      final row = AttendanceRow.fromJson(r.json);
+      if (row.status == AttendanceStatus.absent) continue;
+      out.putIfAbsent(row.studentId, () => row);
+    }
+    // His own class before this one says which it stands for: one he came to, this one; one he missed, that one. Without any, he
+    // may have moved here since.
+    for (final MapEntry(key: student, value: other) in out.entries.toList()) {
+      final before = await _store.readWhere(
+        'student_id = ? AND group_id = ? AND date < ?',
+        [student, groupId, date],
+      );
+      final last = before.isEmpty
+          ? null
+          : AttendanceRow.fromJson(before.first.json);
+      if (last == null ||
+          last.status == AttendanceStatus.absent ||
+          last.date.compareTo(other.date) >= 0) {
+        out.remove(student);
+      }
+    }
+    return out;
+  });
 
   @override
   Future<void> mark({
