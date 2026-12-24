@@ -19,7 +19,7 @@ const kVarTeacher = '{المدرس}';
 const kVarExam = '{الامتحان}';
 const kVarScore = '{الدرجة}';
 
-/// A month report's figures, and what a student is followed up about.
+/// A month report's figures, and what a student is followed up about. Of a homework that was not done, the homework itself.
 const kVarAttendance = '{الحضور}';
 const kVarHomework = '{الواجب}';
 const kVarExams = '{الامتحانات}';
@@ -53,6 +53,7 @@ List<String> variablesOf(TemplateKind kind) => [
       kVarRemaining,
     ],
     TemplateKind.absence => const <String>[],
+    TemplateKind.homework => const [kVarHomework],
     TemplateKind.examResult => const [kVarExam, kVarScore],
     TemplateKind.followUp => const [kVarConcern, kVarRemaining],
     TemplateKind.monthReport => const [
@@ -130,6 +131,7 @@ Map<String, String> templateValues({
   String? examName,
   String? score,
   MonthRecord? record,
+  String? homework,
   String? concern,
 }) => {
   kVarStudent: student.name,
@@ -142,7 +144,7 @@ Map<String, String> templateValues({
   kVarExam: examName ?? '',
   kVarScore: score ?? '',
   kVarAttendance: record == null ? '' : attendanceWordsAr(record),
-  kVarHomework: record == null ? '' : homeworkWordsAr(record),
+  kVarHomework: homework ?? (record == null ? '' : homeworkWordsAr(record)),
   kVarExams: record == null ? '' : examsWordsAr(record),
   kVarConcern: concern ?? '',
 };

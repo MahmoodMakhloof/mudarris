@@ -19,7 +19,7 @@ void main() {
   tearDown(() => db.close());
 
   /// The built-in texts.
-  const builtin = 5;
+  const builtin = 6;
 
   test('seeds the defaults, once', () async {
     final first = await repo.list();
@@ -28,6 +28,7 @@ void main() {
       [
         TemplateKind.paymentReminder,
         TemplateKind.absence,
+        TemplateKind.homework,
         TemplateKind.examResult,
         TemplateKind.followUp,
         TemplateKind.monthReport,
@@ -42,7 +43,7 @@ void main() {
   test('a phone from before the newer texts gets those alone', () async {
     await repo.list();
     // As it was with three texts, one of them edited.
-    for (final k in ['follow_up', 'month_report']) {
+    for (final k in ['follow_up', 'month_report', 'homework']) {
       await db.delete(
         LocalTables.whatsappTemplates,
         where: 'id = ?',

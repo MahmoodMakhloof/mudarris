@@ -9,6 +9,7 @@ import '../../app/permission_gate.dart';
 import '../../core/teacher_copy.dart';
 import '../../data/repos/access_codes_repository.dart';
 import '../../data/repos/attendance_repository.dart';
+import '../../data/repos/classes_repository.dart';
 import '../../data/repos/exam_results_repository.dart';
 import '../../data/repos/exams_repository.dart';
 import '../../data/repos/follow_up_repository.dart';
@@ -42,6 +43,7 @@ class StudentDetailPage extends StatefulWidget {
     this.accessCodes,
     this.profile,
     this.followUp,
+    this.classes,
     this.launch,
   });
 
@@ -61,6 +63,7 @@ class StudentDetailPage extends StatefulWidget {
 
   /// The student's month, for a report to the family.
   final FollowUpAccess? followUp;
+  final ClassesAccess? classes;
   final Future<bool> Function(Uri uri)? launch;
 
   @override
@@ -108,6 +111,7 @@ class _StudentDetailPageState extends State<StudentDetailPage> {
         results: results,
         exams: widget.exams,
         followUp: widget.followUp,
+        classes: widget.classes,
       ).timeout(const Duration(seconds: 3));
     } on Object {
       // The sheet opens anyway; what is missing is typed.

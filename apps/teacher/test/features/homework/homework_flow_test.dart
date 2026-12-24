@@ -14,6 +14,7 @@ import 'package:mudarris_teacher/features/students/student_tabs.dart';
 import 'package:mudarris_teacher/features/students/tabs/homework_tab.dart';
 
 import '../../support/fake_auth_cubit.dart';
+import '../../support/fake_classes.dart';
 import '../../support/fake_groups.dart';
 import '../../support/fake_homework.dart';
 import '../../support/fake_students.dart';
@@ -64,6 +65,8 @@ void main() {
       List<String> perms = const [],
       String? initialDate,
       List<HomeworkEntry>? marks,
+      FakeClassesAccess? classes,
+      int extra = 0,
     }) async {
       tallScreen(tester);
       hw = FakeHomeworkAccess(initial: marks);
@@ -71,8 +74,18 @@ void main() {
         app(
           HomeworkPage(
             homework: hw,
-            students: roster(),
+            students: FakeStudentsAccess([
+              ...await roster().watch().first,
+              for (var i = 0; i < extra; i++)
+                StudentEntry(
+                  StudentRow.fromJson(
+                    studentJson('extra-$i', name: 'طالب $i', groupId: _g1),
+                  ),
+                  pending: false,
+                ),
+            ]),
             groups: groups(),
+            classes: classes,
             initialDate: initialDate,
           ),
           role: role,
@@ -100,22 +113,65 @@ void main() {
       expect(hw.cleared, [(_s1, _g1, _today)]);
     });
 
-    testWidgets(
-      'the missing banner counts the unmarked and mark-all fills them',
-      (tester) async {
-        await open(
-          tester,
-          marks: [homeworkEntry(_s1, _g1, _today, HomeworkStatus.late)],
-        );
-        expect(find.byKey(const Key('missingBanner')), findsOneWidget);
-        expect(find.textContaining('1'), findsWidgets);
-        await tester.tap(find.byKey(const Key('markAllDone')));
-        await tester.pumpAndSettle();
-        // Only the unmarked student is touched; the late one stays late.
-        expect(hw.marked, [(_s2, _g1, _today, HomeworkStatus.done)]);
-        expect(find.byKey(const Key('missingBanner')), findsNothing);
-      },
-    );
+    testWidgets('everyone left in one tap, and back', (tester) async {
+      await open(
+        tester,
+        marks: [homeworkEntry(_s1, _g1, _today, HomeworkStatus.late)],
+      );
+      expect(find.text('تسجيل الواجب، لسه طالب'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('restDid')));
+      await tester.pumpAndSettle();
+      // Only the unmarked student is touched; the late one stays late.
+      expect(hw.marked, [(_s2, _g1, _today, HomeworkStatus.done)]);
+      expect(find.text('تسجيل الواجب'), findsOneWidget);
+      expect(find.byKey(const Key('restDid')), findsNothing);
+      await tester.tap(find.text('تراجع'));
+      await tester.pumpAndSettle();
+      expect(hw.cleared, [(_s2, _g1, _today)]);
+      expect(find.byKey(const Key('restDid')), findsOneWidget);
+    });
+
+    testWidgets('the rest did not, once some are marked done', (tester) async {
+      await open(tester);
+      // Nobody is marked: only the likely one, not everyone missed it.
+      expect(find.byKey(const Key('restMissed')), findsNothing);
+      await tester.tap(find.byKey(const Key('mark:$_s1:done')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('restMissed')));
+      await tester.pumpAndSettle();
+      expect(hw.marked.last, (_s2, _g1, _today, HomeworkStatus.notDone));
+      // All marked: their parents are one tap away.
+      expect(find.text('بلّغ أهل اللي ماعملوش (1)'), findsOneWidget);
+    });
+
+    testWidgets('what was asked for, and the next homework', (tester) async {
+      final classes = FakeClassesAccess(
+        initial: [
+          classDay(_g1, '2026-11-28', homework: 'ص 40'),
+          classDay(_g1, '2026-11-21', homework: 'ص 33'),
+        ],
+      );
+      await open(tester, classes: classes);
+      expect(find.text('المطلوب، من حصة السبت 28 نوفمبر'), findsOneWidget);
+      expect(find.text('ص 40'), findsOneWidget);
+      expect(find.text('ص 33'), findsNothing);
+      await tester.tap(find.byKey(const Key('restDid')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('openLog')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(
+          of: find.byKey(const Key('logHomework')),
+          matching: find.byType(TextField),
+        ),
+        'ص 44',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('saveLog')));
+      await tester.pumpAndSettle();
+      expect(classes.logged, [(_g1, _today, '', 'ص 44')]);
+      expect(find.byKey(const Key('openLog')), findsNothing);
+    });
 
     testWidgets('tomorrow plus 1 is refused in the UI before enqueueing', (
       tester,
@@ -172,7 +228,7 @@ void main() {
       await tester.pump();
       // The new group's data has not arrived: nothing of the old group shows.
       expect(find.text('أحمد'), findsNothing);
-      expect(find.byKey(const Key('missingBanner')), findsNothing);
+      expect(find.byKey(const Key('restDid')), findsNothing);
       gate.complete();
       await tester.pumpAndSettle();
     });
@@ -215,6 +271,10 @@ void main() {
 
     testWidgets('search filters the roster by name', (tester) async {
       await open(tester);
+      // A short list is looked through faster.
+      expect(find.byKey(const Key('search')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, extra: 12);
       await tester.enterText(
         find.descendant(
           of: find.byKey(const Key('search')),
@@ -261,7 +321,7 @@ void main() {
       );
       expect(find.text('أحمد'), findsOneWidget);
       expect(find.byKey(const Key('mark:$_s1:done')), findsNothing);
-      expect(find.byKey(const Key('markAllDone')), findsNothing);
+      expect(find.byKey(const Key('restDid')), findsNothing);
     });
 
     testWidgets('without view_homework the page shows nothing', (tester) async {

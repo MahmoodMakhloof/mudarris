@@ -6,8 +6,12 @@ import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/permission_gate.dart';
 import '../../data/repos/attendance_repository.dart';
+import '../../data/repos/classes_repository.dart';
 import '../../data/repos/groups_repository.dart';
+import '../../data/repos/question_bank_repository.dart';
 import '../../data/repos/students_repository.dart';
+import '../classes/class_log.dart';
+import '../money/receipt_share.dart' show LinkLauncher;
 import '../sessions/session_board.dart';
 import '../sessions/state_counts.dart';
 import '../whatsapp/whatsapp_routes.dart';
@@ -22,13 +26,21 @@ class RollCallPage extends StatefulWidget {
     required this.attendance,
     required this.students,
     required this.groups,
+    this.classes,
+    this.bank,
     this.initialDate,
     this.initialGroupId,
+    this.launch,
   });
 
   final AttendanceAccess attendance;
   final StudentsAccess students;
   final GroupsAccess groups;
+
+  /// What classes were about; without it the page only marks.
+  final ClassesAccess? classes;
+  final QuestionBankAccess? bank;
+  final LinkLauncher? launch;
 
   /// `YYYY-MM-DD`; the tenant's today when null.
   final String? initialDate;
@@ -51,6 +63,12 @@ class _RollCallPageState
   GroupsAccess get groupsAccess => widget.groups;
   @override
   StudentsAccess get studentsAccess => widget.students;
+  @override
+  ClassesAccess? get classesAccess => widget.classes;
+  @override
+  QuestionBankAccess? get bankAccess => widget.bank;
+  @override
+  LinkLauncher? get launcher => widget.launch;
   @override
   String? get initialDate => widget.initialDate;
   @override
@@ -100,6 +118,7 @@ class _RollCallPageState
       ..showSnackBar(
         mdActionSnackBar(
           key: const Key('restDone'),
+          above: kBoardActionsHeight,
           message: status == AttendanceStatus.present
               ? 'اتسجّل حضور ${done.length}'
               : 'اتسجّل غياب ${done.length}',
@@ -131,6 +150,7 @@ class _RollCallPageState
     }
     final c = MdColors.of(context);
     final canMark = context.can(kMarkAttendance);
+    final canLog = widget.classes != null && context.can(kLogClass);
     final g = group;
     final hue = g == null ? MdAccent.cyan : groupAccent(g.color, g.id);
     final missing = roster.where((s) => !marks.containsKey(s.id)).length;
@@ -156,6 +176,7 @@ class _RollCallPageState
                     (
                       key: Key('count:${statusLabelAr(s)}'),
                       label: statusLabelAr(s),
+                      icon: statusIcon(s),
                       n: marked(s),
                       ink: statusInk(c, s),
                       fill: statusFill(c, s).$1,
@@ -163,6 +184,7 @@ class _RollCallPageState
                   (
                     key: const Key('count:لم يُسجَّل'),
                     label: 'لسه',
+                    icon: null,
                     n: missing,
                     ink: c.text,
                     fill: c.idle,
@@ -185,6 +207,7 @@ class _RollCallPageState
                   buildGroupChips(),
                   const SizedBox(height: MdSpace.s3),
                 ],
+                if (classGone) buildClassNotice(context),
                 if (roster.isEmpty)
                   const MdEmptyState(
                     icon: Icons.people_outline_rounded,
@@ -231,6 +254,22 @@ class _RollCallPageState
                         ],
                       ),
                     ),
+                  // After the marks, where the teacher is when the class is over.
+                  if (g != null && widget.classes != null)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        16,
+                        14,
+                        16,
+                        0,
+                      ),
+                      child: ClassLogCard(
+                        key: const Key('classLog'),
+                        day: classDay?.row,
+                        pending: classDay?.pending ?? false,
+                        onWrite: canLog ? writeLog : null,
+                      ),
+                    ),
                 ],
               ],
             ],
@@ -245,6 +284,9 @@ class _RollCallPageState
             some: missing < roster.length,
             // Whoever marks the ones who came leaves out the absent, and the other way round.
             restCame: marked(AttendanceStatus.present) == 0,
+            onLog: canLog && missing == 0 && roster.isNotEmpty && logEmpty
+                ? writeLog
+                : null,
             absent: absent,
             onTell:
                 absent == 0 || missing > 0 || !context.can(kWhatsAppPermission)
@@ -265,6 +307,7 @@ class _Actions extends StatelessWidget {
     required this.rest,
     required this.some,
     required this.restCame,
+    required this.onLog,
     required this.absent,
     required this.onTell,
   });
@@ -279,6 +322,9 @@ class _Actions extends StatelessWidget {
 
   /// The rest are likely the ones who came, so that button leads.
   final bool restCame;
+
+  /// Writes what the class was about; null while somebody is not marked, and once it is written.
+  final VoidCallback? onLog;
   final int absent;
   final VoidCallback? onTell;
 
@@ -287,6 +333,15 @@ class _Actions extends StatelessWidget {
     final c = MdColors.of(context);
     final rest = this.rest;
     final tell = onTell;
+    final log = onLog;
+    final scan = IconButton(
+      key: const Key('openScan'),
+      tooltip: 'مسح الكارت',
+      iconSize: 28,
+      color: c.primary,
+      onPressed: onScan,
+      icon: const Icon(Icons.qr_code_scanner_rounded),
+    );
     Widget restButton(AttendanceStatus status, {required bool lead}) {
       final came = status == AttendanceStatus.present;
       return Expanded(
@@ -312,19 +367,34 @@ class _Actions extends StatelessWidget {
             onPressed: tell,
           ),
         ),
+        if (log != null)
+          IconButton(
+            key: const Key('openLog'),
+            tooltip: 'الشرح والواجب',
+            iconSize: 28,
+            color: c.primary,
+            onPressed: log,
+            icon: const Icon(Icons.menu_book_outlined),
+          ),
+      ];
+    } else if (log != null) {
+      buttons = [
+        Expanded(
+          child: MdButton(
+            key: const Key('openLog'),
+            label: 'اتشرح إيه؟ والواجب إيه؟',
+            icon: Icons.menu_book_outlined,
+            expand: true,
+            onPressed: log,
+          ),
+        ),
+        scan,
       ];
     } else if (rest != null && some) {
       buttons = [
         restButton(AttendanceStatus.absent, lead: !restCame),
         restButton(AttendanceStatus.present, lead: restCame),
-        IconButton(
-          key: const Key('openScan'),
-          tooltip: 'مسح الكارت',
-          iconSize: 28,
-          color: c.primary,
-          onPressed: onScan,
-          icon: const Icon(Icons.qr_code_scanner_rounded),
-        ),
+        scan,
       ];
     } else {
       buttons = [

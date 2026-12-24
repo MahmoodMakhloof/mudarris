@@ -8,6 +8,7 @@ import '../../data/db/tables.dart';
 enum TemplateKind {
   paymentReminder('payment_reminder'),
   absence('absence'),
+  homework('homework'),
   examResult('exam_result'),
   followUp('follow_up'),
   monthReport('month_report'),
@@ -72,6 +73,16 @@ const kDefaultTemplates = <TemplateKind, ({String title, String body})>{
         'برجاء الاطمئنان على الطالب/ـة.\n'
         '{المدرس}',
   ),
+  TemplateKind.homework: (
+    title: 'واجب ماتعملش',
+    body:
+        'ولي أمر الطالب/ـة {اسم_الطالب}،\n'
+        'نفيدكم بأن واجب الحصة ماتعملش.\n'
+        'المجموعة: {المجموعة}\n'
+        'الواجب: {الواجب}\n'
+        'برجاء المتابعة مع الطالب/ـة.\n'
+        '{المدرس}',
+  ),
   TemplateKind.examResult: (
     title: 'نتيجة امتحان',
     body:
@@ -103,8 +114,12 @@ const kDefaultTemplates = <TemplateKind, ({String title, String body})>{
 
 /// Which texts a phone already has: `1` is the first three, each later number added its own.
 const _seededKey = 'whatsapp_templates_seeded';
-const _seededNow = 2;
-const _seededSince = {TemplateKind.followUp: 2, TemplateKind.monthReport: 2};
+const _seededNow = 3;
+const _seededSince = {
+  TemplateKind.followUp: 2,
+  TemplateKind.monthReport: 2,
+  TemplateKind.homework: 3,
+};
 const _maxBody = 1000;
 const _sentPrefix = 'whatsapp_sent:';
 

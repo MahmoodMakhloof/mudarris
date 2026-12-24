@@ -1,13 +1,14 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
-/// The four marks a teacher can give, in display order.
+/// The four marks a teacher can give, in display order: the same as for attendance, with the notebook left at home before
+/// the homework not done.
 const kHomeworkStatuses = [
-  HomeworkStatus.notSubmitted,
   HomeworkStatus.done,
-  HomeworkStatus.notDone,
   HomeworkStatus.late,
+  HomeworkStatus.notSubmitted,
+  HomeworkStatus.notDone,
 ];
 
 String homeworkLabelAr(HomeworkStatus s) => switch (s) {
@@ -25,12 +26,20 @@ MdPillTone homeworkTone(HomeworkStatus s) => switch (s) {
   HomeworkStatus.unknown => MdPillTone.neutral,
 };
 
+IconData homeworkIcon(HomeworkStatus s) => switch (s) {
+  HomeworkStatus.done => Icons.check_rounded,
+  HomeworkStatus.late => Icons.schedule_rounded,
+  HomeworkStatus.notSubmitted => Icons.no_backpack_outlined,
+  HomeworkStatus.notDone => Icons.close_rounded,
+  HomeworkStatus.unknown => Icons.remove_rounded,
+};
+
 /// The solid colour of a mark and what goes on it.
 (Color, Color) homeworkFill(MdColors c, HomeworkStatus s) => switch (s) {
   HomeworkStatus.done => (c.ok, c.surface),
   HomeworkStatus.late => (c.cautionFill, c.onCautionFill),
-  HomeworkStatus.notDone ||
-  HomeworkStatus.notSubmitted => (c.warnFill, c.onWarnFill),
+  HomeworkStatus.notSubmitted => (c.surfaceInverse, c.onSurfaceInverse),
+  HomeworkStatus.notDone => (c.warnFill, c.onWarnFill),
   HomeworkStatus.unknown => (c.idle, c.text),
 };
 
@@ -38,6 +47,6 @@ MdPillTone homeworkTone(HomeworkStatus s) => switch (s) {
 Color homeworkInk(MdColors c, HomeworkStatus s) => switch (s) {
   HomeworkStatus.done => c.ok,
   HomeworkStatus.late => c.caution,
-  HomeworkStatus.notDone || HomeworkStatus.notSubmitted => c.warn,
-  HomeworkStatus.unknown => c.text,
+  HomeworkStatus.notDone => c.warn,
+  HomeworkStatus.notSubmitted || HomeworkStatus.unknown => c.text,
 };

@@ -4,10 +4,12 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mudarris_api/mudarris_api.dart';
+import 'package:mudarris_teacher/data/repos/classes_repository.dart';
 import 'package:mudarris_teacher/data/repos/groups_repository.dart';
 import 'package:mudarris_teacher/features/home/home_cubit.dart';
 
 import '../../support/fake_attendance.dart';
+import '../../support/fake_classes.dart';
 import '../../support/fake_groups.dart';
 import '../../support/fake_money.dart';
 import '../../support/fake_profile.dart';
@@ -58,6 +60,7 @@ class _Rig {
     PermissionSet? permissions,
     DateTime? now,
     List<GroupEntry>? groupEntries,
+    this.classes,
   }) : groups = FakeGroupsAccess(
          groupEntries ??
              [
@@ -74,6 +77,7 @@ class _Rig {
       money: money,
       attendance: attendance,
       registrations: registrations,
+      classes: classes,
       profile: FakeProfileAccess(profileJson()),
       now: () => now ?? _sat18Cairo,
     );
@@ -83,6 +87,7 @@ class _Rig {
   final FakeMoneyAccess money;
   final FakeAttendanceAccess attendance;
   final FakeRegistrationsAccess registrations;
+  final FakeClassesAccess? classes;
   late final HomeCubit cubit;
 
   Future<HomeState> settled() async {
@@ -131,6 +136,116 @@ void main() {
       final s = await rig.settled();
       expect([for (final g in s.todayGroups) g.id], [_g1]);
       await rig.cubit.close();
+    });
+  });
+
+  group('HomeCubit classes as they are held', () {
+    test('one cancelled is not today; one moved here is, at its hour', () async {
+      final classes = FakeClassesAccess(
+        todayValue: '2026-12-05',
+        initial: [
+          classDay(_g1, '2026-12-05', plan: ClassPlan.cancelled),
+          classDay(
+            _g2,
+            '2026-12-04',
+            plan: ClassPlan.moved,
+            newDate: '2026-12-05',
+            newTime: '19:00',
+          ),
+        ],
+      );
+      final rig = _Rig(classes: classes);
+      var s = await rig.settled();
+      expect(
+        [for (final c in s.classes) (c.group.id, c.held.time)],
+        [(_g2, '19:00')],
+      );
+      expect((s.next!.group.id, s.next!.startsIn), (_g2, 60));
+      expect(s.next!.change!.plan, ClassPlan.moved);
+      // The cancelled one is not waiting for its attendance.
+      expect(s.missingAttendance, 0);
+      // Put back while the page is open: it is there at once, and has started.
+      await classes.unplan(_g1, '2026-12-05');
+      s = await rig.settled();
+      expect([for (final c in s.classes) c.group.id], [_g1, _g2]);
+      expect(s.next!.group.id, _g1);
+      expect(s.missingAttendance, 1);
+      await rig.cubit.close();
+    });
+
+    test(
+      'where the group stopped, what it owes, and whether it is written',
+      () async {
+        final classes = FakeClassesAccess(
+          todayValue: '2026-12-05',
+          initial: [
+            classDay(_g1, '2026-11-28', topic: 'الدوال'),
+            classDay(_g1, '2026-11-21', topic: 'المعادلات', homework: 'ص 33'),
+          ],
+        );
+        final rig = _Rig(classes: classes);
+        var n = (await rig.settled()).next!;
+        expect((n.stoppedAt, n.homework, n.logged), ('الدوال', 'ص 33', false));
+        await classes.log(
+          groupId: _g1,
+          date: '2026-12-05',
+          topic: 'النهايات',
+          homework: '',
+        );
+        n = (await rig.settled()).next!;
+        // Today's own is not where it stopped before today.
+        expect((n.stoppedAt, n.logged), ('الدوال', true));
+        await rig.cubit.close();
+      },
+    );
+
+    test('classes over, marked and not written, for who writes', () async {
+      // Saturday 20:00: the class of five is over.
+      final late = DateTime.utc(2026, 12, 5, 18);
+      Future<int?> unwritten({
+        List<ClassDayEntry> logs = const [],
+        PermissionSet? permissions,
+        bool marked = true,
+      }) async {
+        final rig = _Rig(
+          now: late,
+          permissions: permissions,
+          classes: FakeClassesAccess(todayValue: '2026-12-05', initial: logs),
+        );
+        if (marked) {
+          rig.attendance.entries = [
+            attendanceEntry(_s1, _g1, '2026-12-05', AttendanceStatus.present),
+          ];
+        }
+        final s = await rig.settled();
+        await rig.cubit.close();
+        return s.unwritten;
+      }
+
+      final before = [classDay(_g1, '2026-11-28', topic: 'الدوال')];
+      // Somebody who never wrote is not asked to.
+      expect(await unwritten(), isNull);
+      expect(await unwritten(logs: before), 1);
+      expect(await unwritten(logs: before, marked: false), 0);
+      expect(
+        await unwritten(
+          logs: [
+            ...before,
+            classDay(_g1, '2026-12-05', topic: 'س'),
+          ],
+        ),
+        0,
+      );
+      expect(
+        await unwritten(
+          logs: before,
+          permissions: _perms('assistant', const [
+            'view_groups',
+            'view_attendance',
+          ]),
+        ),
+        isNull,
+      );
     });
   });
 

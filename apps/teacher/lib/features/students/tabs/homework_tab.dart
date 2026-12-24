@@ -85,6 +85,7 @@ class _HomeworkTabState extends State<HomeworkTab> {
                 (
                   key: Key('count:${s.wire}'),
                   label: homeworkLabelAr(s),
+                  icon: homeworkIcon(s),
                   n: count(s),
                   ink: homeworkInk(c, s),
                   fill: homeworkFill(c, s).$1,

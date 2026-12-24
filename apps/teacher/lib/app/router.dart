@@ -20,6 +20,7 @@ import '../features/auth/login_page.dart';
 import '../features/auth/pin_lock_page.dart';
 import '../features/auth/signup_page.dart';
 import '../features/cards/print_cards_page.dart';
+import '../features/classes/group_classes.dart';
 import '../features/exam_paper/exam_paper_kit.dart';
 import '../features/exam_paper/load_paper_kit.dart';
 import '../features/exam_paper/print_exam_page.dart';
@@ -346,10 +347,11 @@ GoRouter buildRouter({required AuthCubit auth}) {
               GoRoute(
                 path: '/groups',
                 builder: (context, state) {
-                  final groups = AppServices.of(context).sync?.groups;
+                  final sync = AppServices.of(context).sync;
+                  final groups = sync?.groups;
                   return groups == null
                       ? const _ComingSoon()
-                      : GroupsListPage(groups: groups);
+                      : GroupsListPage(groups: groups, classes: sync?.classes);
                 },
                 routes: [
                   GoRoute(
@@ -361,6 +363,11 @@ GoRouter buildRouter({required AuthCubit auth}) {
                     builder: (context, state) =>
                         _group(context, state.pathParameters['id']!),
                     routes: [
+                      GoRoute(
+                        path: 'classes',
+                        builder: (context, state) =>
+                            _groupClasses(context, state.pathParameters['id']!),
+                      ),
                       GoRoute(
                         path: 'edit',
                         builder: (context, state) =>
@@ -685,6 +692,8 @@ Widget _rollCall(BuildContext context, String? groupId) {
             attendance: attendance,
             students: students,
             groups: groups,
+            classes: sync?.classes,
+            bank: sync?.questionBank,
           ),
         );
 }
@@ -697,12 +706,13 @@ Widget _homework(BuildContext context, String? groupId) {
   return homework == null || students == null || groups == null
       ? const _SyncUnavailable()
       : Scaffold(
-          appBar: const MdAppBar(title: 'الواجب', section: MdSection.homework),
           body: HomeworkPage(
             initialGroupId: groupId,
             homework: homework,
             students: students,
             groups: groups,
+            classes: sync?.classes,
+            bank: sync?.questionBank,
           ),
         );
 }
@@ -830,6 +840,7 @@ Widget _sendCenter(BuildContext context) {
             students: students,
             groups: groups,
             attendance: sync?.attendance,
+            homework: sync?.homework,
             money: sync?.money,
             accessCodes: AppServices.of(context).accessCodes,
           ),
@@ -847,6 +858,7 @@ Widget _sendRound(BuildContext context, Map<String, String> query) {
   final to = SendTo.values.asNameMap()[query['to']] ?? SendTo.group;
   final missing = switch (to) {
     SendTo.absent => sync?.attendance == null,
+    SendTo.homework => sync?.homework == null,
     SendTo.owing => sync?.money == null,
     SendTo.codes || SendTo.consent => services.accessCodes == null,
     SendTo.results =>
@@ -867,6 +879,8 @@ Widget _sendRound(BuildContext context, Map<String, String> query) {
           groups: groups,
           profile: profile,
           attendance: sync?.attendance,
+          homework: sync?.homework,
+          classes: sync?.classes,
           money: sync?.money,
           accessCodes: services.accessCodes,
           exams: sync?.exams,
@@ -1211,7 +1225,27 @@ Widget _group(BuildContext context, String id) {
   final groups = sync?.groups;
   return groups == null
       ? const _SyncUnavailable()
-      : GroupPage(groups: groups, groupId: id, students: sync?.students);
+      : GroupPage(
+          groups: groups,
+          groupId: id,
+          students: sync?.students,
+          classes: sync?.classes,
+          bank: sync?.questionBank,
+        );
+}
+
+Widget _groupClasses(BuildContext context, String id) {
+  final sync = AppServices.of(context).sync;
+  final groups = sync?.groups;
+  final classes = sync?.classes;
+  return groups == null || classes == null
+      ? const _SyncUnavailable()
+      : GroupClassesPage(
+          groups: groups,
+          classes: classes,
+          groupId: id,
+          bank: sync?.questionBank,
+        );
 }
 
 Widget _studentImport(BuildContext context, String? groupId) {
@@ -1293,6 +1327,7 @@ Widget _studentDetail(BuildContext context, String id) {
           accessCodes: services.accessCodes,
           profile: sync?.profile,
           followUp: sync?.followUp,
+          classes: sync?.classes,
         );
 }
 
@@ -1319,6 +1354,8 @@ Widget _home(BuildContext context) {
     billingSummary: sync?.billingSummary,
     billing: AppServices.of(context).billing,
     followUp: sync?.followUp,
+    classes: sync?.classes,
+    bank: sync?.questionBank,
     // Pages are opened over the home page, tabs are switched to.
     onOpen: (route) => route.startsWith('/more/') || route == kFollowUpRoute
         ? context.push(route)

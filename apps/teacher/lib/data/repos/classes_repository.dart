@@ -30,6 +30,9 @@ abstract interface class ClassesAccess {
   /// Today (`YYYY-MM-DD`) in the tenant's timezone.
   Future<String> today();
 
+  /// The day and the minute of it in the tenant's timezone.
+  Future<({String date, int minute})> now();
+
   /// The days of one group with something written or changed, newest first.
   Stream<List<ClassDayEntry>> watchGroup(String groupId);
 
@@ -75,6 +78,9 @@ class ClassesRepository implements ClassesAccess {
 
   @override
   Future<String> today() => _rows.today();
+
+  @override
+  Future<({String date, int minute})> now() => _rows.now();
 
   Future<List<ClassDayEntry>> _read(String where, List<Object?> args) async => [
     for (final r in await _rows.read(where: where, args: args))

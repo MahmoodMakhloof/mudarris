@@ -24,6 +24,7 @@ class SendContext {
     this.examName,
     this.score,
     this.report,
+    this.homework,
     this.concern,
   });
 
@@ -42,6 +43,9 @@ class SendContext {
   /// A month of the student, for the report. Its month is not the [month] of a payment.
   final ({String month, MonthRecord record})? report;
 
+  /// The homework the group owes now.
+  final String? homework;
+
   /// What the family is followed up about.
   final String? concern;
 
@@ -55,6 +59,7 @@ class SendContext {
     examName: examName,
     score: score,
     report: report,
+    homework: homework,
     concern: concern,
   );
 }
@@ -226,6 +231,9 @@ class _SendSheetState extends State<SendSheet> {
       ..._values,
       if (t.kind == TemplateKind.monthReport && report != null)
         kVarMonth: monthsAr([report.month]),
+      // The word means the month's count in a report, and the homework itself here.
+      if (t.kind == TemplateKind.homework)
+        kVarHomework: widget.context.homework ?? '',
     });
   }
 

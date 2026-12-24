@@ -37,7 +37,10 @@ class LiveTable {
   final _ticks = StreamController<void>.broadcast(sync: true);
 
   /// Today (`YYYY-MM-DD`) in the tenant's timezone, recomputed on every call.
-  Future<String> today() async {
+  Future<String> today() async => (await now()).date;
+
+  /// The day and the minute of it in the tenant's timezone, recomputed on every call.
+  Future<({String date, int minute})> now() async {
     var zone = EgyptDefaults.timezone;
     try {
       final row = await _profile?.watch().first;
@@ -45,7 +48,11 @@ class LiveTable {
     } on Object {
       // No profile yet: the Egyptian default, never the device's zone.
     }
-    return tenantToday(zone, now: _now());
+    final at = _now();
+    return (
+      date: tenantToday(zone, now: at),
+      minute: tenantMinutesOfDay(zone, now: at),
+    );
   }
 
   Future<List<StoredRow>> read({

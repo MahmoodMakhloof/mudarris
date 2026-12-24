@@ -6,6 +6,7 @@ import '../../app/permission_gate.dart';
 import '../../data/repos/access_codes_repository.dart';
 import '../../data/repos/attendance_repository.dart';
 import '../../data/repos/groups_repository.dart';
+import '../../data/repos/homework_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../../data/repos/students_repository.dart';
 import 'send_round.dart';
@@ -19,6 +20,7 @@ class SendCenterPage extends StatefulWidget {
     required this.students,
     required this.groups,
     this.attendance,
+    this.homework,
     this.money,
     this.accessCodes,
   });
@@ -26,6 +28,7 @@ class SendCenterPage extends StatefulWidget {
   final StudentsAccess students;
   final GroupsAccess groups;
   final AttendanceAccess? attendance;
+  final HomeworkAccess? homework;
   final MoneyAccess? money;
   final AccessCodesAccess? accessCodes;
 
@@ -35,6 +38,7 @@ class SendCenterPage extends StatefulWidget {
 
 class _SendCenterPageState extends State<SendCenterPage> {
   int? _absent;
+  int? _missedHomework;
   int? _owing;
 
   /// Null while guardians are not asked for their consent (or it is not known): then there is no line about it.
@@ -49,6 +53,7 @@ class _SendCenterPageState extends State<SendCenterPage> {
   /// The counts are a help, not a gate: a failure just leaves them out.
   Future<void> _count() async {
     final attendance = widget.attendance;
+    final homework = widget.homework;
     final money = widget.money;
     try {
       if (attendance != null) {
@@ -59,6 +64,15 @@ class _SendCenterPageState extends State<SendCenterPage> {
           date: await attendance.today(),
         );
         if (mounted) setState(() => _absent = list.length);
+      }
+      if (homework != null) {
+        final list = await homeworkMissers(
+          homework: homework,
+          students: widget.students,
+          groups: widget.groups,
+          date: await homework.today(),
+        );
+        if (mounted) setState(() => _missedHomework = list.length);
       }
       if (money != null) {
         final owing = await owingByStudent(money);
@@ -117,6 +131,15 @@ class _SendCenterPageState extends State<SendCenterPage> {
               Icons.person_off_outlined,
               MdSection.attendance,
               _absent,
+            ),
+          if (widget.homework != null && context.can(SendTo.homework.perm))
+            line(
+              SendTo.homework,
+              'اللي ماعملوش واجب النهارده',
+              'رسالة فيها الواجب المطلوب',
+              Icons.assignment_late_outlined,
+              MdSection.homework,
+              _missedHomework,
             ),
           if (context.can(SendTo.owing.perm))
             line(

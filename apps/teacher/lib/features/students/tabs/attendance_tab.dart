@@ -85,6 +85,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
                 (
                   key: Key('count:${s.wire}'),
                   label: statusLabelAr(s),
+                  icon: statusIcon(s),
                   n: count(s),
                   ink: statusInk(c, s),
                   fill: statusFill(c, s).$1,

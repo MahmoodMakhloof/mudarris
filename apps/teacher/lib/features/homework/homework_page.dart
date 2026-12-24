@@ -1,29 +1,48 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
+import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/permission_gate.dart';
+import '../../core/count_label.dart';
+import '../../core/day_label.dart';
+import '../../data/repos/classes_repository.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/homework_repository.dart';
+import '../../data/repos/question_bank_repository.dart';
 import '../../data/repos/students_repository.dart';
+import '../classes/class_log.dart';
+import '../classes/class_words.dart';
+import '../money/receipt_share.dart' show LinkLauncher;
 import '../sessions/session_board.dart';
+import '../sessions/state_counts.dart';
+import '../whatsapp/whatsapp_routes.dart';
 import 'homework_labels.dart';
 
-/// Homework marking for one group and day. Viewing needs `view_homework`; the
-/// buttons and mark-all need `mark_homework` (fail closed).
+/// Homework of one group and day, marked like the roll call: what was asked for on top, a line for each student, and
+/// everyone left in one tap. Viewing needs `view_homework`; the buttons need `mark_homework` (fail closed).
 class HomeworkPage extends StatefulWidget {
   const HomeworkPage({
     super.key,
     required this.homework,
     required this.students,
     required this.groups,
+    this.classes,
+    this.bank,
     this.initialDate,
     this.initialGroupId,
+    this.launch,
   });
 
   final HomeworkAccess homework;
   final StudentsAccess students;
   final GroupsAccess groups;
+
+  /// What classes were about; without it the page only marks.
+  final ClassesAccess? classes;
+  final QuestionBankAccess? bank;
+  final LinkLauncher? launch;
 
   /// `YYYY-MM-DD`; the tenant's today when null.
   final String? initialDate;
@@ -35,6 +54,9 @@ class HomeworkPage extends StatefulWidget {
   State<HomeworkPage> createState() => _HomeworkPageState();
 }
 
+/// A longer group gets a search box.
+const _searchFrom = 12;
+
 class _HomeworkPageState
     extends SessionBoardState<HomeworkPage, HomeworkEntry> {
   String _query = '';
@@ -43,6 +65,12 @@ class _HomeworkPageState
   GroupsAccess get groupsAccess => widget.groups;
   @override
   StudentsAccess get studentsAccess => widget.students;
+  @override
+  ClassesAccess? get classesAccess => widget.classes;
+  @override
+  QuestionBankAccess? get bankAccess => widget.bank;
+  @override
+  LinkLauncher? get launcher => widget.launch;
   @override
   String? get initialDate => widget.initialDate;
   @override
@@ -72,17 +100,46 @@ class _HomeworkPageState
     }
   });
 
-  Future<void> _markAllDone() => run(() async {
-    for (final s in roster) {
-      if (marks.containsKey(s.id)) continue;
-      await widget.homework.mark(
-        studentId: s.id,
-        groupId: groupId!,
-        date: date!,
-        status: HomeworkStatus.done,
+  /// Everyone not marked yet, in one tap: the rest did it, or the rest did not.
+  Future<void> _markRest(HomeworkStatus status) async {
+    final done = <String>[];
+    // Read again before the first mark: the day can have moved on.
+    late String g, d;
+    await run(() async {
+      g = groupId!;
+      d = date!;
+      for (final s in [...roster]) {
+        if (marks.containsKey(s.id)) continue;
+        await widget.homework.mark(
+          studentId: s.id,
+          groupId: g,
+          date: d,
+          status: status,
+        );
+        done.add(s.id);
+      }
+    });
+    if (done.isEmpty || !mounted) return;
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        mdActionSnackBar(
+          key: const Key('restDone'),
+          above: kBoardActionsHeight,
+          message: status == HomeworkStatus.done
+              ? 'اتسجّل إن ${done.length} عملوه'
+              : 'اتسجّل إن ${done.length} ماعملوش',
+          action: SnackBarAction(
+            label: 'تراجع',
+            onPressed: () => run(() async {
+              for (final id in done) {
+                await widget.homework.clear(studentId: id, groupId: g, date: d);
+              }
+            }),
+          ),
+        ),
       );
-    }
-  });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -96,87 +153,249 @@ class _HomeworkPageState
     }
     final c = MdColors.of(context);
     final canMark = context.can(kMarkHomework);
+    final canLog = widget.classes != null && context.can(kLogClass);
+    final g = group, d = date;
+    final hue = g == null ? MdAccent.cyan : groupAccent(g.color, g.id);
+    final missing = roster.where((s) => !marks.containsKey(s.id)).length;
+    int marked(HomeworkStatus status) =>
+        roster.where((s) => marks[s.id]?.row.status == status).length;
+    final missed =
+        marked(HomeworkStatus.notDone) + marked(HomeworkStatus.notSubmitted);
+    final due = d == null ? null : lastBefore(classDays, d).homework;
     final shown = [
       for (final s in roster)
         if (studentMatches(s, _query)) s,
     ];
-    final missing = [
-      for (final s in roster)
-        if (!marks.containsKey(s.id)) s,
-    ];
-    return ListView(
-      padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s6),
+    return Column(
       children: [
-        if (groups.isEmpty)
-          const MdEmptyState(
-            icon: Icons.layers_outlined,
-            title: 'مفيش مجموعات',
-            body: 'ضيف مجموعة الأول عشان تسجّل الواجب.',
-          )
-        else ...[
-          MdBand(
-            section: MdSection.homework,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Builder(builder: buildDayStepper),
-                const SizedBox(height: MdSpace.s3),
-                MdSearchField(
-                  key: const Key('search'),
-                  hint: 'اسم الطالب',
-                  onChanged: (v) => setState(() => _query = v),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: MdSpace.s3),
-          if (dateError != null) buildDateError(context),
-          buildGroupChips(),
-          const SizedBox(height: MdSpace.s3),
-          if (missing.isNotEmpty)
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 12),
-              child: MdCard(
-                key: const Key('missingBanner'),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'لسه واجب ${missing.length} من ${roster.length}',
-                        style: MdType.bodyStrong.copyWith(color: c.text),
+        MdHeader(
+          title: g?.name ?? 'الواجب',
+          subtitle: g == null
+              ? null
+              : missing == 0
+              ? 'تسجيل الواجب'
+              : 'تسجيل الواجب، لسه ${studentsAr(missing)}',
+          color: hue.color,
+          on: hue.on,
+          below: groups.isEmpty ? null : Builder(builder: buildDayStepper),
+          overlap: groups.isEmpty
+              ? null
+              : StateCounts(raised: true, [
+                  for (final s in kHomeworkStatuses)
+                    (
+                      key: Key('count:${s.wire}'),
+                      label: homeworkLabelAr(s),
+                      icon: homeworkIcon(s),
+                      n: marked(s),
+                      ink: homeworkInk(c, s),
+                      fill: homeworkFill(c, s).$1,
+                    ),
+                ], rest: missing),
+        ),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsetsDirectional.only(top: 14, bottom: 16),
+            children: [
+              if (groups.isEmpty)
+                const MdEmptyState(
+                  icon: Icons.layers_outlined,
+                  title: 'مفيش مجموعات',
+                  body: 'ضيف مجموعة الأول عشان تسجّل الواجب.',
+                )
+              else ...[
+                if (dateError != null) buildDateError(context),
+                if (groups.length > 1) ...[
+                  buildGroupChips(),
+                  const SizedBox(height: MdSpace.s3),
+                ],
+                if (classGone) buildClassNotice(context),
+                if (due != null)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      16,
+                      0,
+                      16,
+                      12,
+                    ),
+                    child: MdCard(
+                      key: const Key('dueHomework'),
+                      child: LabelledWords(
+                        'المطلوب، من حصة ${dayLabelAr(due.date)}',
+                        due.homework!,
                       ),
                     ),
-                    if (canMark)
-                      MdButton(
-                        key: const Key('markAllDone'),
-                        label: 'الكل تم',
-                        dense: true,
-                        onPressed: busy ? null : _markAllDone,
+                  ),
+                if (roster.isEmpty)
+                  const MdEmptyState(
+                    icon: Icons.people_outline_rounded,
+                    title: 'المجموعة لسه من غير طلاب',
+                    body: 'ضيف طلاب للمجموعة الأول.',
+                  )
+                else ...[
+                  if (roster.length > _searchFrom)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        MdSpace.s4,
+                        0,
+                        MdSpace.s4,
+                        MdSpace.s3,
                       ),
-                  ],
-                ),
-              ),
-            ),
-          if (roster.isEmpty)
-            const MdEmptyState(
-              title: 'المجموعة لسه من غير طلاب',
-              body: 'ضيف طلاب للمجموعة الأول.',
-            )
-          else if (shown.isEmpty)
-            const MdEmptyState(title: 'مفيش طالب بالاسم ده'),
-          for (final s in shown)
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 10),
-              child: _StudentRow(
-                student: s,
-                entry: marks[s.id],
-                canMark: canMark,
-                busy: busy,
-                onTap: (status) => _toggle(s, status),
-              ),
-            ),
-        ],
+                      child: MdSearchField(
+                        key: const Key('search'),
+                        hint: 'الاسم أو الموبايل أو الكود',
+                        onChanged: (v) => setState(() => _query = v),
+                      ),
+                    ),
+                  if (shown.isEmpty)
+                    const MdEmptyState(
+                      icon: Icons.search_off_rounded,
+                      title: 'مفيش طالب بالاسم ده في المجموعة',
+                    )
+                  else
+                    Padding(
+                      padding: const EdgeInsetsDirectional.symmetric(
+                        horizontal: MdSpace.s4,
+                      ),
+                      child: MdListGroup(
+                        children: [
+                          for (final s in shown)
+                            _StudentRow(
+                              student: s,
+                              entry: marks[s.id],
+                              canMark: canMark,
+                              busy: busy,
+                              onTap: (status) => _toggle(s, status),
+                            ),
+                        ],
+                      ),
+                    ),
+                  if (g != null && widget.classes != null)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        16,
+                        14,
+                        16,
+                        0,
+                      ),
+                      child: ClassLogCard(
+                        key: const Key('classLog'),
+                        day: classDay?.row,
+                        pending: classDay?.pending ?? false,
+                        onWrite: canLog ? writeLog : null,
+                      ),
+                    ),
+                ],
+              ],
+            ],
+          ),
+        ),
+        if (canMark && roster.isNotEmpty)
+          _Actions(
+            rest: missing == 0 ? null : (busy ? (_) {} : _markRest),
+            some: missing < roster.length,
+            // Whoever marks the ones who did it leaves out the others, and the other way round.
+            restDid: marked(HomeworkStatus.done) == 0,
+            missed: missed,
+            onTell:
+                missed == 0 || missing > 0 || !context.can(kWhatsAppPermission)
+                ? null
+                : () => context.push(
+                    sendRoute(SendTo.homework, groupId: groupId, date: date),
+                  ),
+            onLog: canLog && missing == 0 && logEmpty ? writeLog : null,
+          ),
       ],
+    );
+  }
+}
+
+/// Marking until everyone is marked; then writing to the parents of the ones who did not do it, and the next homework.
+class _Actions extends StatelessWidget {
+  const _Actions({
+    required this.rest,
+    required this.some,
+    required this.restDid,
+    required this.missed,
+    required this.onTell,
+    required this.onLog,
+  });
+
+  /// Marks everyone left; null when nobody is.
+  final void Function(HomeworkStatus status)? rest;
+
+  /// Some are marked already: the buttons are about the rest.
+  final bool some;
+
+  /// The rest are likely the ones who did it, so that button leads.
+  final bool restDid;
+  final int missed;
+  final VoidCallback? onTell;
+  final VoidCallback? onLog;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MdColors.of(context);
+    final rest = this.rest, tell = onTell, log = onLog;
+    final who = some ? 'الباقي' : 'الكل';
+    Widget restButton(HomeworkStatus status, {required bool lead}) {
+      final did = status == HomeworkStatus.done;
+      return Expanded(
+        child: MdButton(
+          key: Key(did ? 'restDid' : 'restMissed'),
+          label: did ? '$who عمله' : '$who ماعملوش',
+          kind: lead ? MdButtonKind.primary : MdButtonKind.ghost,
+          expand: true,
+          onPressed: () => rest!(status),
+        ),
+      );
+    }
+
+    final buttons = [
+      if (rest != null) ...[
+        if (some) restButton(HomeworkStatus.notDone, lead: !restDid),
+        restButton(HomeworkStatus.done, lead: restDid || !some),
+      ] else ...[
+        if (tell != null)
+          Expanded(
+            child: MdButton(
+              key: const Key('tellMissed'),
+              label: 'بلّغ أهل اللي ماعملوش ($missed)',
+              icon: Icons.chat_outlined,
+              expand: true,
+              onPressed: tell,
+            ),
+          ),
+        if (log != null && tell != null)
+          IconButton(
+            key: const Key('openLog'),
+            tooltip: 'الشرح والواجب',
+            iconSize: 28,
+            color: c.primary,
+            onPressed: log,
+            icon: const Icon(Icons.menu_book_outlined),
+          )
+        else if (log != null)
+          Expanded(
+            child: MdButton(
+              key: const Key('openLog'),
+              label: 'اكتب واجب المرة الجاية',
+              icon: Icons.menu_book_outlined,
+              expand: true,
+              onPressed: log,
+            ),
+          ),
+      ],
+    ];
+    if (buttons.isEmpty) return const SizedBox.shrink();
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.surface,
+        border: Border(top: BorderSide(color: c.hairline)),
+      ),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 10),
+        child: Row(spacing: 10, children: buttons),
+      ),
     );
   }
 }
@@ -200,102 +419,60 @@ class _StudentRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
     final current = entry?.row.status;
-    return MdCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    final at = current == null ? -1 : kHomeworkStatuses.indexOf(current);
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 10, 8),
+      child: Row(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  student.name,
-                  style: MdType.titleM.copyWith(color: c.text),
-                ),
-              ),
-              if (entry?.pending ?? false)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: MdSpace.s2),
-                  child: Icon(Icons.schedule, size: 16, color: c.textMuted),
-                ),
-              if (!canMark)
-                MdPill(
-                  label: current == null ? 'لسه' : homeworkLabelAr(current),
-                  tone: current == null
-                      ? MdPillTone.neutral
-                      : homeworkTone(current),
-                ),
-            ],
-          ),
-          if (canMark) ...[
-            const SizedBox(height: MdSpace.s2),
-            Row(
+          Expanded(
+            child: Row(
               children: [
-                for (final (n, s) in kHomeworkStatuses.indexed) ...[
-                  if (n > 0) const SizedBox(width: 6),
-                  Expanded(
-                    child: _MarkButton(
-                      key: Key('mark:${student.id}:${s.wire}'),
-                      status: s,
-                      selected: current == s,
-                      onTap: busy ? null : () => onTap(s),
+                Flexible(
+                  child: Text(
+                    student.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: MdType.bodyStrong.copyWith(
+                      color: c.text,
+                      height: 1.3,
                     ),
+                  ),
+                ),
+                if (entry?.pending ?? false) ...[
+                  const SizedBox(width: 5),
+                  Icon(
+                    Icons.cloud_upload_outlined,
+                    size: 14,
+                    color: c.textMuted,
                   ),
                 ],
               ],
             ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// One mark: outlined until chosen, then solid in the colour of its state.
-class _MarkButton extends StatelessWidget {
-  const _MarkButton({
-    super.key,
-    required this.status,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final HomeworkStatus status;
-  final bool selected;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = MdColors.of(context);
-    final (fill, on) = homeworkFill(c, status);
-    final radius = BorderRadius.circular(MdRadius.md);
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: InkWell(
-        borderRadius: radius,
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: mdDuration(context, const Duration(milliseconds: 220)),
-          height: 44,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected ? fill : c.surface,
-            borderRadius: radius,
-            border: Border.all(color: selected ? fill : c.outline, width: 1.5),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              homeworkLabelAr(status),
-              maxLines: 1,
-              style: MdType.body.copyWith(
-                color: selected ? on : c.text,
-                fontWeight: FontWeight.w700,
-              ),
+          const SizedBox(width: 8),
+          if (canMark)
+            MdToggle(
+              index: at < 0 ? null : at,
+              onTap: busy ? null : (i) => onTap(kHomeworkStatuses[i]),
+              options: [
+                for (final s in kHomeworkStatuses)
+                  MdToggleOption(
+                    key: Key('mark:${student.id}:${s.wire}'),
+                    icon: homeworkIcon(s),
+                    label: homeworkLabelAr(s),
+                    fill: homeworkFill(c, s).$1,
+                    on: homeworkFill(c, s).$2,
+                  ),
+              ],
+            )
+          else
+            MdPill(
+              label: current == null ? 'لسه' : homeworkLabelAr(current),
+              tone: current == null
+                  ? MdPillTone.neutral
+                  : homeworkTone(current),
             ),
-          ),
-        ),
+        ],
       ),
     );
   }

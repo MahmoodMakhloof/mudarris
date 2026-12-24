@@ -10,7 +10,6 @@ import 'package:mudarris_teacher/app/router.dart';
 import 'package:mudarris_teacher/data/repos/exam_results_repository.dart';
 import 'package:mudarris_teacher/data/repos/groups_repository.dart';
 import 'package:mudarris_teacher/data/repos/students_repository.dart';
-import 'package:mudarris_teacher/features/home/home_cubit.dart';
 
 import '../support/fake_alerts.dart';
 import '../support/fake_attendance.dart';
@@ -65,7 +64,7 @@ void main() {
     final now = DateTime.now();
     final today = '${now.year}-${_two(now.month)}-${_two(now.day)}';
     final month = today.substring(0, 7);
-    final day = weekdayKeyOf(today);
+    final day = weekdayOf(today);
     // A class that starts within the hour, whatever the clock says.
     final soon = now.toUtc().add(const Duration(hours: 2, minutes: 25));
     final time = '${_two(soon.hour)}:${_two(soon.minute ~/ 10 * 10)}';

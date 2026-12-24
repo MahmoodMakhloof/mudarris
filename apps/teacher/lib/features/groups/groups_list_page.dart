@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
@@ -6,16 +8,74 @@ import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/permission_gate.dart';
 import '../../core/egypt_defaults.dart';
+import '../../core/tenant_clock.dart';
+import '../../data/repos/classes_repository.dart';
 import '../../data/repos/groups_repository.dart';
 import 'group_labels.dart';
 import 'week_timetable.dart';
 
 /// The Groups tab: the list needs `view_groups`; adding and editing need
 /// `edit_groups` (fails closed).
-class GroupsListPage extends StatelessWidget {
-  const GroupsListPage({super.key, required this.groups});
+class GroupsListPage extends StatefulWidget {
+  const GroupsListPage({super.key, required this.groups, this.classes});
 
   final GroupsAccess groups;
+
+  /// Where each group stopped, and the week as it really is; null leaves both out.
+  final ClassesAccess? classes;
+
+  @override
+  State<GroupsListPage> createState() => _GroupsListPageState();
+}
+
+class _GroupsListPageState extends State<GroupsListPage> {
+  final _subs = <StreamSubscription<Object?>>[];
+  String? _today;
+  List<ClassDayEntry> _changes = const [];
+
+  /// The last thing taught to each group.
+  Map<String, String> _stopped = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    _watch();
+  }
+
+  Future<void> _watch() async {
+    final classes = widget.classes;
+    if (classes == null) return;
+    final today = await classes.today();
+    if (!mounted) return;
+    setState(() => _today = today);
+    _subs
+      ..add(
+        // Five weeks back, for whoever turns the week.
+        classes.watchChanges(addDays(today, -35)).listen((l) {
+          if (mounted) setState(() => _changes = l);
+        }),
+      )
+      ..add(
+        classes.watchLogs(addDays(today, -60), today).listen((l) {
+          if (!mounted) return;
+          setState(() {
+            _stopped = {
+              // From the oldest on: the last class of a group is the one that stays.
+              for (final e in l.reversed)
+                if (e.row.topic != null) e.row.groupId: e.row.topic!,
+            };
+          });
+        }),
+      );
+  }
+
+  @override
+  void dispose() {
+    for (final s in _subs) {
+      s.cancel();
+    }
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -31,7 +91,7 @@ class GroupsListPage extends StatelessWidget {
     return Stack(
       children: [
         StreamBuilder<List<GroupEntry>>(
-          stream: groups.watchAll(),
+          stream: widget.groups.watchAll(),
           builder: (context, snap) {
             if (snap.hasError) {
               return const Center(
@@ -73,6 +133,8 @@ class GroupsListPage extends StatelessWidget {
                       for (final e in list)
                         if (e.group.status == GroupStatus.active) e.group,
                     ],
+                    changes: _changes,
+                    today: _today,
                     onOpen: (g) => context.push('/groups/${g.id}'),
                   ),
                 ),
@@ -86,6 +148,7 @@ class GroupsListPage extends StatelessWidget {
                       for (final e in list)
                         GroupTile(
                           entry: e,
+                          stoppedAt: _stopped[e.group.id],
                           onTap: e.group.status == GroupStatus.active
                               ? () => context.push('/groups/${e.group.id}')
                               : null,
@@ -116,9 +179,12 @@ class GroupsListPage extends StatelessWidget {
 /// One group row: its grade on a tile in its colour, name, schedule, price and
 /// state pills.
 class GroupTile extends StatelessWidget {
-  const GroupTile({super.key, required this.entry, this.onTap});
+  const GroupTile({super.key, required this.entry, this.stoppedAt, this.onTap});
 
   final GroupEntry entry;
+
+  /// The last thing taught to it.
+  final String? stoppedAt;
   final VoidCallback? onTap;
 
   @override
@@ -144,9 +210,13 @@ class GroupTile extends StatelessWidget {
     ];
     return MdListRow(
       title: g.name,
-      subtitle: parts.isEmpty
-          ? EgyptDefaults.gradeSpoken(g.gradeYear)
-          : parts.join('، '),
+      subtitle: [
+        parts.isEmpty
+            ? EgyptDefaults.gradeSpoken(g.gradeYear)
+            : parts.join('، '),
+        if (stoppedAt != null) 'وقفنا عند: $stoppedAt',
+      ].join('\n'),
+      subtitleLines: stoppedAt == null ? 2 : 3,
       leading: MdColorTile(
         EgyptDefaults.gradeShort(g.gradeYear),
         color: archived ? c.idle : hue.color,

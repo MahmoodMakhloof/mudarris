@@ -7,9 +7,13 @@ import 'package:mudarris_kit/mudarris_kit.dart';
 import '../../app/permission_gate.dart';
 import '../../core/egypt_defaults.dart';
 import '../../core/quick_tiles.dart';
+import '../../data/repos/classes_repository.dart';
 import '../../data/repos/groups_repository.dart';
+import '../../data/repos/question_bank_repository.dart';
 import '../../data/repos/students_repository.dart';
 import '../attendance/attendance_routes.dart';
+import '../classes/group_classes.dart';
+import '../money/receipt_share.dart' show LinkLauncher;
 import '../whatsapp/whatsapp_routes.dart';
 import 'group_labels.dart';
 
@@ -21,10 +25,18 @@ class GroupPage extends StatelessWidget {
     required this.groups,
     required this.groupId,
     this.students,
+    this.classes,
+    this.bank,
+    this.launch,
   });
 
   final GroupsAccess groups;
   final StudentsAccess? students;
+
+  /// Its classes one by one; the page has no part about them without it.
+  final ClassesAccess? classes;
+  final QuestionBankAccess? bank;
+  final LinkLauncher? launch;
   final String groupId;
 
   @override
@@ -130,6 +142,15 @@ class GroupPage extends StatelessWidget {
           ),
         ),
         QuickTiles(actions),
+        if (classes != null && g.status == GroupStatus.active)
+          GroupClasses(
+            key: ValueKey('classes:${g.id}'),
+            classes: classes!,
+            groups: groups,
+            group: g,
+            bank: bank,
+            launch: launch,
+          ),
         if (students != null && context.can('view_students'))
           _Students(students: students!, group: g, hue: hue.color),
       ],

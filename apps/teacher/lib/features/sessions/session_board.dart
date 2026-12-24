@@ -8,9 +8,17 @@ import 'package:mudarris_kit/mudarris_kit.dart';
 import '../../core/day_label.dart';
 import '../../core/pick_sheets.dart';
 import '../../core/tenant_clock.dart';
+import '../../data/repos/classes_repository.dart';
 import '../../data/repos/groups_repository.dart';
+import '../../data/repos/question_bank_repository.dart';
 import '../../data/repos/session_support.dart';
 import '../../data/repos/students_repository.dart';
+import '../classes/class_log.dart';
+import '../classes/class_words.dart';
+import '../money/receipt_share.dart' show LinkLauncher;
+
+/// How tall the bar of buttons under a marking board is.
+const kBoardActionsHeight = 74.0;
 
 /// The state both marking boards share (attendance roll call, homework): the
 /// active groups, the selected group and day, the active roster and the marks of
@@ -28,6 +36,13 @@ abstract class SessionBoardState<W extends StatefulWidget, E> extends State<W>
   /// The group to open on; the first one when null or gone.
   String? get initialGroupId => null;
 
+  /// What classes were about, and the ones not as the timetable says; null leaves all of it out.
+  ClassesAccess? get classesAccess => null;
+
+  /// The lessons to pick from while writing what was taught.
+  QuestionBankAccess? get bankAccess => null;
+  LinkLauncher? get launcher => null;
+
   Future<String> readToday();
   Stream<List<E>> watchMarks(String groupId, String date);
   String studentIdOf(E entry);
@@ -38,6 +53,9 @@ abstract class SessionBoardState<W extends StatefulWidget, E> extends State<W>
   String? date;
   List<StudentRow> roster = const [];
   Map<String, E> marks = const {};
+
+  /// The days of the group with something written or changed, newest first.
+  List<ClassDayEntry> classDays = const [];
   String? dateError;
 
   /// The shown day is the tenant's today until the teacher steps to another.
@@ -47,6 +65,7 @@ abstract class SessionBoardState<W extends StatefulWidget, E> extends State<W>
   StreamSubscription<List<GroupEntry>>? _groupsSub;
   StreamSubscription<List<StudentEntry>>? _rosterSub;
   StreamSubscription<List<E>>? _marksSub;
+  StreamSubscription<List<ClassDayEntry>>? _daysSub;
 
   @override
   void initState() {
@@ -85,6 +104,7 @@ abstract class SessionBoardState<W extends StatefulWidget, E> extends State<W>
     _groupsSub?.cancel();
     _rosterSub?.cancel();
     _marksSub?.cancel();
+    _daysSub?.cancel();
     super.dispose();
   }
 
@@ -119,6 +139,11 @@ abstract class SessionBoardState<W extends StatefulWidget, E> extends State<W>
       groupId = id;
       roster = const [];
       marks = const {};
+      classDays = const [];
+    });
+    _daysSub?.cancel();
+    _daysSub = classesAccess?.watchGroup(id).listen((list) {
+      if (mounted) setState(() => classDays = list);
     });
     _rosterSub?.cancel();
     _rosterSub = studentsAccess
@@ -228,6 +253,60 @@ abstract class SessionBoardState<W extends StatefulWidget, E> extends State<W>
       if (g.id == groupId) return g;
     }
     return null;
+  }
+
+  /// What is written about the class on the shown day, or changed in it.
+  ClassDayEntry? get classDay {
+    for (final e in classDays) {
+      if (e.row.date == date) return e;
+    }
+    return null;
+  }
+
+  /// Nothing is written about the shown class yet.
+  bool get logEmpty =>
+      classDay?.row.topic == null && classDay?.row.homework == null;
+
+  /// Opens the sheet for what was taught and the homework.
+  Future<void> writeLog() async {
+    final g = group, d = date;
+    if (g == null || d == null || !dateOk()) return;
+    await writeClassLog(
+      context,
+      classes: classesAccess!,
+      group: g,
+      date: d,
+      bank: bankAccess,
+      launch: launcher,
+    );
+  }
+
+  /// The class of the shown day was cancelled or moved away: said by [buildClassNotice].
+  bool get classGone {
+    final change = classDay?.row.change;
+    return change != null && change.heldOn != date;
+  }
+
+  Widget buildClassNotice(BuildContext context) {
+    final c = MdColors.of(context);
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 12),
+      child: MdCard(
+        key: const Key('classNotice'),
+        child: Row(
+          children: [
+            Icon(Icons.event_busy_outlined, color: c.caution),
+            const SizedBox(width: MdSpace.s3),
+            Expanded(
+              child: Text(
+                'حصة اليوم ده ${changeLineAr(classDay!.row.change!)}.',
+                style: MdType.body.copyWith(color: c.text),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget buildGroupChips() => MdChipBar(

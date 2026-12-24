@@ -43,6 +43,9 @@ class FakeClassesAccess implements ClassesAccess {
   }) : entries = [...?initial];
 
   String todayValue;
+
+  /// Noon, before the classes of the afternoon.
+  int minuteValue = 12 * 60;
   List<ClassDayEntry> entries;
   final logged = <(String, String, String, String)>[];
   final planned = <(String, ClassChange)>[];
@@ -62,6 +65,10 @@ class FakeClassesAccess implements ClassesAccess {
 
   @override
   Future<String> today() async => todayValue;
+
+  @override
+  Future<({String date, int minute})> now() async =>
+      (date: todayValue, minute: minuteValue);
 
   @override
   Stream<List<ClassDayEntry>> watchGroup(String groupId) =>

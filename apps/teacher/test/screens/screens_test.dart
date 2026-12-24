@@ -22,6 +22,7 @@ import '../support/fake_alerts.dart';
 import '../support/fake_attendance.dart';
 import '../support/fake_auth_cubit.dart';
 import '../support/fake_billing.dart';
+import '../support/fake_classes.dart';
 import '../support/fake_exam_results.dart';
 import '../support/fake_exams.dart';
 import '../support/fake_follow_up.dart';
@@ -98,6 +99,34 @@ FakeSyncAccess _sync() => FakeSyncAccess()
     ],
   )
   ..homework = FakeHomeworkAccess()
+  ..classes = FakeClassesAccess(
+    initial: [
+      classDay(
+        _id(1),
+        '2026-11-28',
+        topic: 'الحركة الدائرية المنتظمة',
+        homework: 'صفحة 40 من 1 لـ10\nوحل امتحان الباب الأول من كتاب الوزارة',
+      ),
+      classDay(_id(1), '2026-11-21', topic: 'قوانين نيوتن', homework: 'ص 33'),
+      classDay(_id(1), '2026-10-31', topic: 'الشغل والطاقة'),
+      classDay(
+        _id(1),
+        '2026-12-05',
+        plan: ClassPlan.moved,
+        newDate: '2026-12-06',
+        newTime: '18:30',
+        note: 'القاعة مش فاضية يوم السبت',
+      ),
+      classDay(_id(1), '2026-12-12', plan: ClassPlan.cancelled),
+      classDay(
+        _id(1),
+        '2026-12-11',
+        plan: ClassPlan.extra,
+        newTime: '14:00',
+        minutes: 120,
+      ),
+    ],
+  )
   ..money = (FakeMoneyAccess(
     initial: [
       invoiceView(_id(100), '2026-12', collected: '300.00', status: 'paid'),
@@ -557,6 +586,44 @@ void main() {
     await tapKey(tester, 'examDate');
     await saveScreen(tester, '66-day');
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('what a class was about, and changing one', (tester) async {
+    final router = await start(tester, location: '/groups/${_id(1)}');
+    await saveScreen(tester, '94-group-classes');
+    router.go('/groups/${_id(1)}/classes');
+    await tester.pumpAndSettle();
+    await saveScreen(tester, '95-all-classes');
+    await tapKey(tester, 'coming:2026-12-19:17:00');
+    await saveScreen(tester, '96-change-class');
+    await tapKey(tester, 'plan:moved');
+    await tapKey(tester, 'near:2026-12-06');
+    await saveScreen(tester, '97-move-class');
+    await tapKey(tester, 'closeSheet');
+    router.go('/more/homework?group=${_id(1)}');
+    await tester.pumpAndSettle();
+    await saveScreen(tester, '98-homework');
+    for (final (i, s) in [
+      (0, 'done'),
+      (2, 'not_done'),
+      (4, 'not_submitted'),
+      (6, 'late'),
+    ]) {
+      await tapKey(tester, 'mark:${_id(100 + i)}:$s');
+    }
+    await saveScreen(tester, '99-homework-marked');
+    await tapKey(tester, 'openLog');
+    await saveScreen(tester, '99b-class-log');
+    await tester.enterText(box('logTopic'), 'العجلة المركزية');
+    await tester.enterText(box('logHomework'), 'صفحة 44 من 1 لـ8');
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'saveLog');
+    await tester.ensureVisible(find.byKey(const Key('classLog')));
+    await tester.pumpAndSettle();
+    await saveScreen(tester, '99c-class-written');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('a pasted list, and who is paying', (tester) async {

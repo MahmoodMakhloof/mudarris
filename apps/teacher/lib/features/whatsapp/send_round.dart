@@ -1,14 +1,18 @@
 import 'package:mudarris_api/mudarris_api.dart';
 
 import '../../core/teacher_copy.dart';
+import '../../core/tenant_clock.dart';
 import '../../data/repos/access_codes_repository.dart';
 import '../../data/repos/attendance_repository.dart';
+import '../../data/repos/classes_repository.dart';
 import '../../data/repos/exam_results_repository.dart';
 import '../../data/repos/exams_repository.dart';
 import '../../data/repos/follow_up_repository.dart';
 import '../../data/repos/groups_repository.dart';
+import '../../data/repos/homework_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../../data/repos/students_repository.dart';
+import '../classes/class_words.dart' show lastBefore;
 import '../exams/result_labels.dart';
 import 'send_sheet.dart';
 import 'template_vars.dart';
@@ -64,6 +68,50 @@ Future<List<StudentRow>> absentStudents({
   ];
 }
 
+/// The students whose homework of [date] was not done or not handed in, in [groupId] or in any group.
+Future<List<StudentRow>> homeworkMissers({
+  required HomeworkAccess homework,
+  required StudentsAccess students,
+  required GroupsAccess groups,
+  required String date,
+  String? groupId,
+}) async {
+  final ids = groupId != null
+      ? [groupId]
+      : [for (final g in await groups.watchAll().first) g.group.id];
+  final sessions = await Future.wait([
+    for (final id in ids) homework.forSession(id, date),
+  ]);
+  final missed = {
+    for (final s in sessions)
+      for (final e in s)
+        if (e.row.status == HomeworkStatus.notDone ||
+            e.row.status == HomeworkStatus.notSubmitted)
+          e.row.studentId,
+  };
+  if (missed.isEmpty) return const [];
+  return [
+    for (final e in await students.watch().first)
+      if (missed.contains(e.student.id)) e.student,
+  ];
+}
+
+/// The homework each group owes on [date]: the last one written before it.
+Future<Map<String, String>> _dueHomework(
+  ClassesAccess? classes,
+  String date,
+) async {
+  if (classes == null) return const {};
+  final days = await classes.watchLogs(addDays(date, -31), date).first;
+  return {
+    for (final g in {for (final e in days) e.row.groupId})
+      g: ?lastBefore(
+        days.where((e) => e.row.groupId == g),
+        date,
+      ).homework?.homework,
+  };
+}
+
 /// Everyone who still owes something ([studentId] alone when given), with the months and the sum. Overdue invoices only
 /// when [overdue].
 Future<Map<String, ({List<String> months, Money left})>> owingByStudent(
@@ -102,6 +150,7 @@ Future<SendContext> sendAboutStudent(
   ExamResultsAccess? results,
   ExamsAccess? exams,
   FollowUpAccess? followUp,
+  ClassesAccess? classes,
 }) async {
   final groupId = s.groupId;
   final session = attendance == null || groupId == null
@@ -125,7 +174,11 @@ Future<SendContext> sendAboutStudent(
   final month = followUp == null || attendance == null
       ? null
       : (await attendance.today()).substring(0, 7);
+  final due = classes == null
+      ? const <String, String>{}
+      : await _dueHomework(classes, await classes.today());
   return SendContext(
+    homework: due[groupId],
     kind: !away && owing != null
         ? TemplateKind.paymentReminder
         : TemplateKind.absence,
@@ -150,6 +203,8 @@ Future<SendRound> loadSendRound({
   required TeacherCopy copy,
   required String today,
   AttendanceAccess? attendance,
+  HomeworkAccess? homework,
+  ClassesAccess? classes,
   MoneyAccess? money,
   ExamsAccess? exams,
   ExamResultsAccess? results,
@@ -169,6 +224,7 @@ Future<SendRound> loadSendRound({
     String? score,
     String? month,
     MonthRecord? record,
+    String? due,
   }) => SendItem(s, {
     ...templateValues(
       student: s,
@@ -179,6 +235,7 @@ Future<SendRound> loadSendRound({
       examName: examName,
       score: score,
       record: record,
+      homework: due,
     ),
     if (months.isNotEmpty) kVarMonth: monthsAr(months),
   });
@@ -204,6 +261,21 @@ Future<SendRound> loadSendRound({
         key: 'absent:$day',
         kind: TemplateKind.absence,
         items: [for (final s in list) item(s)],
+      );
+    case SendTo.homework:
+      final day = date ?? today;
+      final list = await homeworkMissers(
+        homework: homework!,
+        students: students,
+        groups: groups,
+        date: day,
+        groupId: groupId,
+      );
+      final due = await _dueHomework(classes, day);
+      return SendRound(
+        key: 'homework:$day',
+        kind: TemplateKind.homework,
+        items: [for (final s in list) item(s, due: due[s.groupId])],
       );
     case SendTo.owing:
       final owing = await owingByStudent(money!);

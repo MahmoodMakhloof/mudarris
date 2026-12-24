@@ -9,10 +9,12 @@ import '../../core/teacher_copy.dart';
 import '../../core/tenant_clock.dart' show addDays;
 import '../../data/repos/access_codes_repository.dart';
 import '../../data/repos/attendance_repository.dart';
+import '../../data/repos/classes_repository.dart';
 import '../../data/repos/exam_results_repository.dart';
 import '../../data/repos/exams_repository.dart';
 import '../../data/repos/follow_up_repository.dart';
 import '../../data/repos/groups_repository.dart';
+import '../../data/repos/homework_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
@@ -25,6 +27,7 @@ import 'whatsapp_routes.dart';
 
 String sendTitleAr(SendTo to) => switch (to) {
   SendTo.absent => 'أهالي الغايبين',
+  SendTo.homework => 'اللي ماعملوش الواجب',
   SendTo.owing => 'تذكير بالمصروفات',
   SendTo.group => 'رسالة لمجموعة',
   SendTo.results => 'نتيجة الامتحان',
@@ -57,6 +60,8 @@ class SendRoundPage extends StatefulWidget {
     required this.groups,
     required this.profile,
     this.attendance,
+    this.homework,
+    this.classes,
     this.money,
     this.accessCodes,
     this.exams,
@@ -75,6 +80,8 @@ class SendRoundPage extends StatefulWidget {
   final GroupsAccess groups;
   final ProfileAccess profile;
   final AttendanceAccess? attendance;
+  final HomeworkAccess? homework;
+  final ClassesAccess? classes;
   final MoneyAccess? money;
   final AccessCodesAccess? accessCodes;
   final ExamsAccess? exams;
@@ -85,7 +92,7 @@ class SendRoundPage extends StatefulWidget {
   final String? examId;
   final String? groupId;
 
-  /// The day of the absent; the tenant's today when null.
+  /// The day of the absent, or of the homework; the tenant's today when null.
   final String? date;
 
   /// The month (`YYYY-MM`) of the report; the one that is ending when null.
@@ -149,6 +156,8 @@ class _SendRoundPageState extends State<SendRoundPage> {
         copy: copy,
         today: today,
         attendance: widget.attendance,
+        homework: widget.homework,
+        classes: widget.classes,
         money: widget.money,
         exams: widget.exams,
         results: widget.results,
@@ -398,6 +407,11 @@ class _SendRoundPageState extends State<SendRoundPage> {
       icon: Icons.check_rounded,
       title: 'مفيش غياب متسجّل',
       body: 'لما تسجّل غايبين في الحضور هتلاقي أهاليهم هنا.',
+    ),
+    SendTo.homework => const MdEmptyState(
+      icon: Icons.check_rounded,
+      title: 'مفيش حد ناقص واجب',
+      body: 'لما تسجّل واجب ماتعملش هتلاقي أهالي الطلاب هنا.',
     ),
     SendTo.owing => const MdEmptyState(
       icon: Icons.check_rounded,

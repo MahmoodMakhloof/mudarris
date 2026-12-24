@@ -11,10 +11,12 @@ import 'package:mudarris_teacher/features/whatsapp/whatsapp_routes.dart';
 
 import '../../support/fake_attendance.dart';
 import '../../support/fake_auth_cubit.dart';
+import '../../support/fake_classes.dart';
 import '../../support/fake_exam_results.dart';
 import '../../support/fake_exams.dart';
 import '../../support/fake_follow_up.dart';
 import '../../support/fake_groups.dart';
+import '../../support/fake_homework.dart';
 import '../../support/fake_money.dart';
 import '../../support/fake_profile.dart';
 import '../../support/fake_students.dart';
@@ -66,6 +68,8 @@ void main() {
     WidgetTester tester,
     SendTo to, {
     FakeAttendanceAccess? attendance,
+    FakeHomeworkAccess? homework,
+    FakeClassesAccess? classes,
     List<InvoiceView> invoices = const [],
     FakeAccessCodes? codes,
     FakeFollowUpAccess? followUp,
@@ -85,6 +89,8 @@ void main() {
           groups: groups(),
           profile: FakeProfileAccess(profileJson(name: 'سامي')),
           attendance: attendance ?? FakeAttendanceAccess(),
+          homework: homework,
+          classes: classes,
           money: FakeMoneyAccess(initial: invoices),
           accessCodes: codes ?? FakeAccessCodes(),
           exams: FakeExamsAccess(
@@ -193,6 +199,48 @@ void main() {
     expect(opened.last.path, '/201112345678');
     expect(progress(tester), 'اتبعت للكل');
     expect(find.byKey(const Key('sendNext')), findsNothing);
+  });
+
+  testWidgets('homework not done, with the homework itself in the message', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      SendTo.homework,
+      homework: FakeHomeworkAccess(
+        initial: [
+          homeworkEntry(_s1, _g1, _today, HomeworkStatus.notDone),
+          homeworkEntry(_s2, _g1, _today, HomeworkStatus.done),
+          homeworkEntry(_s3, _g2, '2026-12-01', HomeworkStatus.notDone),
+        ],
+      ),
+      classes: FakeClassesAccess(
+        initial: [
+          // What was given today is for the next class.
+          classDay(_g1, _today, homework: 'ص 44'),
+          classDay(_g1, '2026-11-28', homework: 'ص 40'),
+        ],
+      ),
+    );
+    expect(progress(tester), 'اتبعت 0 من 1');
+    await tap(tester, 'sendNext');
+    expect(body(opened.single), contains('أحمد علي'));
+    expect(body(opened.single), contains('الواجب: ص 40'));
+    expect(templates.sent.keys, ['homework:$_today']);
+  });
+
+  testWidgets('homework nobody wrote down leaves no empty line', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      SendTo.homework,
+      homework: FakeHomeworkAccess(
+        initial: [homeworkEntry(_s1, _g1, _today, HomeworkStatus.notSubmitted)],
+      ),
+    );
+    await tap(tester, 'sendNext');
+    expect(body(opened.single), isNot(contains('الواجب:')));
   });
 
   testWidgets('coming back does not start over', (tester) async {
@@ -338,6 +386,9 @@ void main() {
           students: students(),
           groups: groups(),
           attendance: absent([(_s1, _g1), (_s2, _g1)]),
+          homework: FakeHomeworkAccess(
+            initial: [homeworkEntry(_s1, _g1, _today, HomeworkStatus.notDone)],
+          ),
           money: FakeMoneyAccess(
             initial: [invoiceView(_s1, '2026-12'), invoiceView(_s1, '2026-11')],
           ),
@@ -350,6 +401,7 @@ void main() {
       matching: find.text(text),
     );
     expect(on(SendTo.absent, '2'), findsOneWidget);
+    expect(on(SendTo.homework, '1'), findsOneWidget);
     expect(on(SendTo.owing, '1'), findsOneWidget);
     expect(find.byKey(const Key('openTemplates')), findsOneWidget);
     expect(find.byKey(const Key('send:consent')), findsNothing);

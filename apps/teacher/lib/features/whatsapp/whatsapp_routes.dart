@@ -20,6 +20,9 @@ enum SendTo {
   /// The parents of a day's absent students.
   absent('view_attendance'),
 
+  /// The parents of the ones who did not do a day's homework.
+  homework('view_homework'),
+
   /// The parents of those who still owe something.
   owing('view_invoices'),
 
