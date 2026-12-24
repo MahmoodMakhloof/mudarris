@@ -175,7 +175,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('فاتورة الشهر بتنزل لوحدها يوم 1.'), findsOneWidget);
       expect(
-        find.text('الفاتورة بتبقى متأخرة أول ما الشهر يخلص.'),
+        find.text('الفاتورة بتبقى متأخرة بعد يوم 1 في الشهر.'),
         findsOneWidget,
       );
       await tester.enterText(find.byKey(const Key('billDay')), '٢٥');
@@ -186,6 +186,38 @@ void main() {
         find.text('الفاتورة بتبقى متأخرة بعد آخر الشهر بـ5 أيام.'),
         findsOneWidget,
       );
+      await tester.enterText(find.byKey(const Key('graceDays')), '0');
+      await tester.pump();
+      expect(
+        find.text('الفاتورة بتبقى متأخرة أول ما الشهر يخلص.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('when he collects sets the bill day, and a day of his own on '
+        'that side stays', (tester) async {
+      tallScreen(tester);
+      final fake = FakeProfileAccess(profileJson(billDay: 5));
+      await tester.pumpWidget(app(BillingRulesPage(profile: fake)));
+      await tester.pumpAndSettle();
+      String day() => tester
+          .widget<TextField>(
+            find.descendant(
+              of: find.byKey(const Key('billDay')),
+              matching: find.byType(TextField),
+            ),
+          )
+          .controller!
+          .text;
+      await tester.tap(find.byKey(const Key('collect:early')));
+      await tester.pump();
+      expect(day(), '5');
+      await tester.tap(find.byKey(const Key('collect:late')));
+      await tester.pump();
+      expect(day(), '25');
+      await tester.tap(find.text('حفظ'));
+      await tester.pumpAndSettle();
+      expect(fake.patches.single, {'billDay': 25});
     });
 
     testWidgets('three decimals and out-of-range days are refused', (

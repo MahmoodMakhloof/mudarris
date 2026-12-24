@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:mudarris_api/mudarris_api.dart' show GroupRow;
 import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_kit/mudarris_kit.dart';
 
@@ -7,10 +8,12 @@ import '../../app/permission_gate.dart';
 import '../../core/count_label.dart';
 import '../../core/pick_sheets.dart';
 import '../../data/repos/groups_repository.dart';
+import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
 import '../settings/settings_widgets.dart';
 import '../subscription/plan_preflight.dart';
 import '../subscription/upgrade_sheet.dart';
+import 'start_month.dart';
 import 'student_lines.dart';
 
 /// Many students at once: the teacher types or pastes a list, one to a line, and sees who will be added before saving.
@@ -20,12 +23,16 @@ class StudentImportPage extends StatefulWidget {
     super.key,
     required this.students,
     this.groups,
+    this.profile,
     this.groupId,
     this.room,
   });
 
   final StudentsAccess students;
   final GroupsAccess? groups;
+
+  /// Where the day and the half-month rule come from: which month the fees start with.
+  final ProfileAccess? profile;
 
   /// The group they join.
   final String? groupId;
@@ -43,12 +50,17 @@ class _StudentImportPageState extends State<StudentImportPage> {
   List<String> _existing = const [];
   late String? _groupId = widget.groupId;
   bool _parentFirst = true;
+  StartMonths? _months;
+  StartMonth? _start;
   bool _saving = false;
   String? _error;
 
   @override
   void initState() {
     super.initState();
+    StartMonths.load(widget.profile).then((m) {
+      if (mounted) setState(() => _months = m);
+    });
     widget.groups?.watchAll().first.then((g) {
       if (!mounted) return;
       setState(() {
@@ -87,6 +99,9 @@ class _StudentImportPageState extends State<StudentImportPage> {
     setState(() => _text.text = had.isEmpty ? text : '$had\n$text');
   }
 
+  GroupRow? get _group => groupOf(_groups, _groupId);
+  bool get _asksStart => _months != null && StartMonthField.asksFor(_group);
+
   Future<void> _save(List<StudentLine> lines) async {
     setState(() {
       _saving = true;
@@ -105,6 +120,8 @@ class _StudentImportPageState extends State<StudentImportPage> {
         await UpgradeSheet.show(context, room.info);
         return;
       }
+      final months = _asksStart ? _months : null;
+      final joinDate = months?.joinDate(_start ?? months.forList);
       for (final l in lines) {
         final first = l.phones.firstOrNull;
         final second = l.phones.elementAtOrNull(1);
@@ -114,6 +131,7 @@ class _StudentImportPageState extends State<StudentImportPage> {
             groupId: _groupId,
             parentPhone: _parentFirst ? first : second,
             phone: _parentFirst ? second : first,
+            joinDate: joinDate,
           ),
         );
         done++;
@@ -233,6 +251,14 @@ class _StudentImportPageState extends State<StudentImportPage> {
                 ],
               ),
             ],
+          ),
+        if (good.isNotEmpty && _asksStart)
+          StartMonthField(
+            months: _months!,
+            value: _start ?? _months!.forList,
+            price: _group!.pricePerMonth,
+            many: true,
+            onChanged: (s) => setState(() => _start = s),
           ),
         if (_error != null)
           Text(

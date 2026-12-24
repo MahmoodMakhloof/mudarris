@@ -58,7 +58,8 @@ be announced again.
 
 - Off until the teacher turns `feeReminders` on (`profile.patch`): asking a family for money is his to decide.
 - Written from 17:00 tenant-local time, one per student per day at most (dedupe key `fees_due|<student>|<day>`), on these days of
-  an unpaid month: two days before its `dueOn` (the last day of the month), the day it becomes overdue (`dueOn + graceDays + 1`),
+  an unpaid month: two days before its `dueOn` when that is the last day of the month, or on the `dueOn` of a teacher who collects at
+  the start of the month (`billDay` up to 15), the day it becomes overdue (`dueOn + graceDays + 1`),
   and the same weekday for three weeks after that. Then no more: the teacher takes it from there.
 - One message says everything owed by then, by its months, with the last day to pay while nothing is late, and where to transfer
   (`payWallet`, `payInstapay`) when the teacher named it. A month whose first reminder is still ahead is not in it.

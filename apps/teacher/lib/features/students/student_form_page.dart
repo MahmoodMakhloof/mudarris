@@ -13,6 +13,7 @@ import '../groups/week_slots.dart';
 import '../settings/exemption_reasons_page.dart' show askNewReason;
 import '../settings/settings_widgets.dart';
 import '../subscription/upgrade_sheet.dart';
+import 'start_month.dart';
 import 'tabs/profile_tab.dart' show statusLabel;
 
 /// Creates a student, or edits [studentId] (read from the local table). Needs
@@ -68,6 +69,7 @@ class _StudentFormPageState extends State<StudentFormPage> {
   StudentRow? _student;
   List<GroupEntry> _groups = const [];
   List<ExemptionReason> _reasons = const [];
+  StartMonths? _months;
   bool _ready = false;
   bool _missing = false;
 
@@ -110,6 +112,7 @@ class _StudentFormPageState extends State<StudentFormPage> {
     } on Object {
       // No reasons: a free discount cannot be chosen until the profile loads.
     }
+    if (id == null) _months = await StartMonths.load(widget.profile);
     if (mounted) setState(() => _ready = true);
   }
 
@@ -132,6 +135,7 @@ class _StudentFormPageState extends State<StudentFormPage> {
                 student: _student,
                 groups: _groups,
                 reasons: _reasons,
+                months: _months,
                 profile: widget.profile,
                 prefill: widget.prefill,
                 onCreate: widget.onCreate,
@@ -150,6 +154,7 @@ class _StudentForm extends StatefulWidget {
     required this.student,
     required this.groups,
     required this.reasons,
+    this.months,
     this.profile,
     this.prefill,
     this.onCreate,
@@ -164,6 +169,9 @@ class _StudentForm extends StatefulWidget {
   final StudentRow? student;
   final List<GroupEntry> groups;
   final List<ExemptionReason> reasons;
+
+  /// For a new student: the months his fees can begin with.
+  final StartMonths? months;
 
   /// Where a new exemption reason is saved.
   final ProfileAccess? profile;
@@ -200,6 +208,15 @@ class _StudentFormState extends State<_StudentForm> {
           ? widget.groups.single.group.id
           : null);
   final _nameFocus = FocusNode();
+  late StartMonth? _start = widget.months?.forNew;
+
+  /// The group he pays by the month in, while he is new; null when there is nothing to choose.
+  GroupRow? get _startGroup {
+    if (widget.student != null || widget.months == null) return null;
+    if (_discount == DiscountType.free) return null;
+    final g = groupOf(widget.groups, _groupId);
+    return StartMonthField.asksFor(g) ? g : null;
+  }
 
   /// The rarely needed fields are open: always for a student being changed, or when the form starts with one of them.
   late bool _more =
@@ -410,6 +427,9 @@ class _StudentFormState extends State<_StudentForm> {
           privateSchedule: _isPrivate && _privateSchedule.isNotEmpty
               ? _privateSchedule
               : null,
+          joinDate: _startGroup == null
+              ? null
+              : widget.months!.joinDate(_start!),
         );
         final onCreate = widget.onCreate;
         if (onCreate != null) {
@@ -681,6 +701,16 @@ class _StudentFormState extends State<_StudentForm> {
                 ],
               ),
             ],
+          ),
+        if (_startGroup case final g?)
+          StartMonthField(
+            months: widget.months!,
+            value: _start!,
+            // A discount or a fee of his own makes it another sum.
+            price: _discount == DiscountType.none && !_isPrivate
+                ? g.pricePerMonth
+                : null,
+            onChanged: (s) => setState(() => _start = s),
           ),
         if (widget.student != null)
           Column(

@@ -14,6 +14,7 @@ Map<String, dynamic> profileJson({
   int? quietEnd,
   List<Map<String, String>> reasons = const [],
   int graceDays = 0,
+  int billDay = 1,
   String accent = 'green',
   String? slogan,
   String? logoVersion,
@@ -46,7 +47,7 @@ Map<String, dynamic> profileJson({
   'feeReminders': feeReminders,
   'billing': {
     'mode': 'monthly',
-    'billDay': 1,
+    'billDay': billDay,
     'halfMonthThreshold': 15,
     'graceDays': graceDays,
     'siblingDiscountPercent': '0.00',

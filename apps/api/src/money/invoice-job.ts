@@ -46,14 +46,19 @@ export class InvoiceJob {
     const failed: string[] = [];
     for (const { id: tenantId } of tenants) {
       try {
-        const { result } = await this.writer.run(tenantId, (trx) => this.runTenant(trx, tenantId, now, hooks));
-        created += result;
+        created += await this.runFor(tenantId, now, hooks);
       } catch (err) {
         failed.push(tenantId);
         this.logger.error(`invoice job failed for tenant ${tenantId}: ${(err as Error).message}`, (err as Error).stack);
       }
     }
     return { tenants: tenants.length, created, failed };
+  }
+
+  /** One tenant's run: how many invoices it made. */
+  async runFor(tenantId: string, now: Date, hooks: InvoiceJobHooks = {}): Promise<number> {
+    const { result } = await this.writer.run(tenantId, (trx) => this.runTenant(trx, tenantId, now, hooks));
+    return result;
   }
 
   private async runTenant(trx: Transaction<DB>, tenantId: string, now: Date, hooks: InvoiceJobHooks): Promise<number> {

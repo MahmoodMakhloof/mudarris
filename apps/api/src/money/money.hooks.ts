@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { monthOf } from '../common/dates';
 import { CommandRegistry } from '../sync/commands/command.registry';
 import type { CommandContext } from '../sync/commands/command.types';
+import { InvoiceScheduler } from './invoice-scheduler';
 import { invoiceId } from './money-ids';
 import { guardMoneyRefresh, type SkippedRefresh, staff } from './money.helpers';
 import { Repricer } from './repricer';
@@ -29,11 +30,17 @@ export class MoneyHooks implements OnModuleInit {
   constructor(
     private readonly commands: CommandRegistry,
     private readonly repricer: Repricer,
+    private readonly invoices: InvoiceScheduler,
   ) {}
 
   onModuleInit(): void {
+    // Whoever has just become a paying student gets the month's invoice in a moment, not with the next hourly run.
+    for (const type of ['student.create', 'pending_registration.convert']) {
+      this.commands.afterApply(type, async (ctx: CommandContext) => this.invoices.soon(ctx.tenantId));
+    }
     this.commands.afterApply('student.patch', async (ctx: CommandContext, payload) => {
       const p = payload as Patch;
+      if (touches(p, [...STUDENT_BILLING_FIELDS, 'status'])) this.invoices.soon(ctx.tenantId);
       if (p.id && touches(p, STUDENT_BILLING_FIELDS)) {
         const id = p.id;
         await this.guarded(ctx, { trigger: 'student.patch', entity: 'student', entityId: id, data: { studentId: id } }, () =>
@@ -51,6 +58,11 @@ export class MoneyHooks implements OnModuleInit {
       }
     });
     this.commands.afterApply('profile.patch', async (ctx: CommandContext, payload) => {
+      if (touches(payload as Patch, ['billDay'])) {
+        await this.guarded(ctx, { trigger: 'profile.patch', entity: 'teacher_profile', entityId: ctx.tenantId, data: {} }, () => this.repricer.redateTenant(ctx.trx, ctx.tenantId));
+        // An earlier day may already be here: the month's invoices come out now.
+        this.invoices.soon(ctx.tenantId);
+      }
       if (touches(payload as Patch, PROFILE_BILLING_FIELDS)) {
         await this.guarded(ctx, { trigger: 'profile.patch', entity: 'teacher_profile', entityId: ctx.tenantId, data: {} }, () =>
           this.repricer.repriceTenant(ctx.trx, ctx.tenantId, 'rules_changed', staff(ctx)),

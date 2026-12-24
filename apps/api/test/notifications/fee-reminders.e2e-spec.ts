@@ -78,6 +78,12 @@ describe('fee reminders', () => {
     expect(rows[1].body).not.toContain('آخر ميعاد');
   });
 
+  it('for who collects at the start of the month: the day the invoices come out, then when it is late', async () => {
+    await world({ feeReminders: true, billDay: 1 });
+    expect(await daysSent('2026-11-25', 45)).toEqual(['2026-12-01', '2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28']);
+    expect((await reminders())[0].body).toContain('آخر ميعاد الأحد 6 ديسمبر');
+  });
+
   it('off until the teacher turns it on, and not before five in the afternoon', async () => {
     const w = await world({});
     expect(await job.runOnce(at('2026-12-29'))).toEqual({ tenants: 1, sent: 0, failed: [] });

@@ -80,7 +80,7 @@ if a required one is missing or invalid):
 | `S3_PUBLIC_ENDPOINT` | only with the photos on this server | The address signed links carry when phones reach the bucket by another one than the API does (`https://files.mudarris.online`, while the API uses `http://files:7070`). |
 | `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | yes (compose fails fast with `:?`) | Bucket and key pair; objects are keyed `t/<tenantId>/...`. |
 | `S3_FORCE_PATH_STYLE` | no, default `false` | `true` for providers that need path-style URLs (MinIO). |
-| `INVOICE_JOB_ENABLED` | no, default `true` | Runs the monthly invoice job inside the API process (first run 30 s after boot, then every interval). |
+| `INVOICE_JOB_ENABLED` | no, default `true` | Runs the monthly invoice job inside the API process (first run 30 s after boot, then every interval, and for one teacher two seconds after a student is added or moved). |
 | `INVOICE_JOB_INTERVAL_MS` | no, default `3600000` (hourly), at least `60000` | How often the invoice job runs. |
 | `PUSH_WORKER_ENABLED` | no, default `true` | Runs the push delivery worker inside the API process. |
 | `PUSH_WORKER_INTERVAL_MS` | no, default `2000`, at least `500` | How often the worker claims due deliveries. |

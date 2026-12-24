@@ -11,11 +11,19 @@ import 'settings_widgets.dart';
 /// First-run billing defaults (onboarding step 3).
 abstract final class BillingDefaults {
   static const mode = BillingMode.monthly;
-  static const billDay = 25;
+  static const billDay = kEarlyDay;
   static const halfMonthThreshold = 15;
   static const graceDays = 5;
   static const siblingDiscountPercent = 50;
 }
+
+/// The two usual bill days: the start of the month and its end.
+const kEarlyDay = 1;
+const kLateDay = 25;
+
+/// Up to this bill day the month is collected at its start, and is late after the grace days; from then on it has until its end (the
+/// server's EARLY_BILL_DAY).
+bool collectsEarly(int billDay) => billDay <= 15;
 
 const _rangeDay = 'من 1 لـ 28';
 const _rangeGrace = 'من 0 لـ 27';
@@ -73,6 +81,19 @@ class BillingForm extends ChangeNotifier {
 
   void setMode(BillingMode m) {
     mode = m;
+    notifyListeners();
+  }
+
+  /// Whether the month is collected at its start; null while the bill day is not a day.
+  bool? get early {
+    final day = parseIntIn(billDay.text, 1, 28);
+    return day == null ? null : collectsEarly(day);
+  }
+
+  /// A day of the teacher's own on that side of the month stays as he typed it.
+  void setEarly(bool v) {
+    if (early != v) billDay.text = '${v ? kEarlyDay : kLateDay}';
+    billDayError = null;
     notifyListeners();
   }
 
@@ -143,6 +164,36 @@ class BillingModeCells extends StatelessWidget {
   );
 }
 
+/// When he collects the month: at its start or at its end. It sets the bill day.
+class CollectTimeCells extends StatelessWidget {
+  const CollectTimeCells({super.key, required this.form});
+
+  final BillingForm form;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([form, form.billDay]),
+    builder: (context, _) => Row(
+      spacing: MdSpace.s2,
+      children: [
+        for (final (early, label) in const [
+          (true, 'أول الشهر'),
+          (false, 'آخر الشهر'),
+        ])
+          Expanded(
+            child: PickCell(
+              key: Key(early ? 'collect:early' : 'collect:late'),
+              label: label,
+              section: MdSection.money,
+              selected: form.early == early,
+              onTap: () => form.setEarly(early),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
 /// The billing fields of [form]. Under each number stands what it does, with the number in it.
 class BillingFields extends StatelessWidget {
   const BillingFields({super.key, required this.form, this.withMode = true});
@@ -174,6 +225,15 @@ class BillingFields extends StatelessWidget {
               BillingModeCells(value: form.mode, onChanged: form.setMode),
             ],
           ),
+        if (withMode && form.mode == BillingMode.monthly)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: MdSpace.s2,
+            children: [
+              const SectionTitle('بتلم المصروفات إمتى؟'),
+              CollectTimeCells(form: form),
+            ],
+          ),
         _Rule(
           fieldKey: const Key('billDay'),
           label: 'يوم الفاتورة',
@@ -193,9 +253,16 @@ class BillingFields extends StatelessWidget {
           label: 'أيام السماح',
           controller: form.graceDays,
           error: form.graceError,
-          note: (v) => v == '0'
-              ? 'الفاتورة بتبقى متأخرة أول ما الشهر يخلص.'
-              : 'الفاتورة بتبقى متأخرة بعد آخر الشهر بـ${daysAr(v)}.',
+          note: (v) {
+            final day = parseIntIn(form.billDay.text, 1, 28);
+            final grace = parseIntIn(v, 0, 27);
+            if (day != null && grace != null && collectsEarly(day)) {
+              return 'الفاتورة بتبقى متأخرة بعد يوم ${day + grace} في الشهر.';
+            }
+            return v == '0'
+                ? 'الفاتورة بتبقى متأخرة أول ما الشهر يخلص.'
+                : 'الفاتورة بتبقى متأخرة بعد آخر الشهر بـ${daysAr(v)}.';
+          },
         ),
         _Rule(
           fieldKey: const Key('siblingDiscountPercent'),

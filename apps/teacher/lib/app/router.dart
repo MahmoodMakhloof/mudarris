@@ -802,6 +802,7 @@ Widget _invoices(BuildContext context) {
           cash: sync?.cash,
           onOpenCash: () => context.push(kReportsRoute),
           onAddExtra: () => context.push(kGroupExtraRoute),
+          onOpenRules: () => context.push('/more/settings/billing'),
         );
 }
 
@@ -857,6 +858,7 @@ Widget _unpaid(BuildContext context) {
             onOpenConflicts: () => context.push(kConflictsRoute),
             onOpenAdjustments: () => context.push(kAdjustmentsRoute),
             onRemindAll: () => context.push(sendRoute(SendTo.owing)),
+            onOpenRules: () => context.push('/more/settings/billing'),
           ),
         );
 }
@@ -1388,6 +1390,7 @@ Widget _studentImport(BuildContext context, String? groupId) {
       : StudentImportPage(
           students: students,
           groups: sync?.groups,
+          profile: sync?.profile,
           groupId: groupId,
           room: () => studentRoom(services.billing),
         );

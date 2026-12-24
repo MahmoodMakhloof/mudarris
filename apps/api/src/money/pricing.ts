@@ -1,5 +1,5 @@
 import { canonicalJson } from '../common/canonical-json';
-import { monthOf } from '../common/dates';
+import { lastDayOfMonth, monthOf } from '../common/dates';
 import { formatMoney, maxMoney, minMoney, parseMoney, percentOf } from '../common/money';
 
 /** Stored as `invoices.pricing` (jsonb): the snapshot a paid invoice keeps. */
@@ -90,6 +90,20 @@ export function unbillablePricing(src: PricingSource): PricingInputs {
     calendarPercent: src.calendarPercent,
     discount: { type: 'none', value: '0.00', isPercent: true, siblingPercent: src.profile.siblingDiscountPercent },
   };
+}
+
+/** A teacher whose invoices come out up to this day of the month collects the month at its start; from then on, at its end. */
+export const EARLY_BILL_DAY = 15;
+
+/**
+ * The day a month is asked for; the grace days come after it. Who bills early in the month collects it then: on the bill day, or on
+ * the day the student joined when that was later. Who bills late has until the month ends, and so does who charges by the class,
+ * whose sum is known only then.
+ */
+export function dueDay(month: string, billDay: number, mode: PricingInputs['mode'], joinDate: string | null): string {
+  if (billDay > EARLY_BILL_DAY || mode === 'per_session') return lastDayOfMonth(month);
+  const day = `${month}-${String(billDay).padStart(2, '0')}`;
+  return joinDate !== null && monthOf(joinDate) === month && joinDate > day ? joinDate : day;
 }
 
 /** Pure amount from a pricing snapshot. `sessionCount` matters only for per-session. */

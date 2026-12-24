@@ -10,13 +10,13 @@ import { NotificationService } from './notification.service';
 
 /** Tenant-local hour from which the day's reminders are written: after school and work, long before the night. */
 export const FEE_REMINDER_HOUR = 17;
-/** The first one comes this many days before the last day of the month. */
+/** The first one comes this many days before the last day of the month; on the day itself for who collects at the month's start. */
 export const DAYS_BEFORE_DUE = 2;
 /** Then one on the day a month becomes overdue, and one a week after it, this many in all. */
 export const LATE_REMINDERS = 4;
 
 /**
- * Reminds parents of unpaid fees for every teacher who turned it on (`feeReminders`): once before the month is due, and weekly
+ * Reminds parents of unpaid fees for every teacher who turned it on (`feeReminders`): once when the month is due, and weekly
  * once it is overdue, a few times and no more. One message a student a day, with everything that is owed by then. Never to a
  * student device, never about a student who is not active, and never when his credit covers it.
  *
@@ -88,6 +88,9 @@ export class FeeReminderJob {
   private async owing(trx: Transaction<DB>, tenantId: string, today: string, graceDays: number) {
     const day = sql`${today}::date`;
     const lateSince = sql`(i.due_on + ${graceDays}::int + 1)`;
+    // An early due day is the day the invoices come out: there was nothing to remind of before it.
+    const monthEnd = sql`(date_trunc('month', i.due_on) + interval '1 month' - interval '1 day')::date`;
+    const first = sql`(i.due_on - case when i.due_on = ${monthEnd} then ${DAYS_BEFORE_DUE}::int else 0 end)`;
     const r = await sql<{ id: string; name: string; months: string[]; remaining: string; pay_by: string | null }>`
       select s.id, s.name,
              array_agg(i.month order by i.month) as months,
@@ -99,11 +102,11 @@ export class FeeReminderJob {
       where i.tenant_id = ${tenantId}
         and i.status in ('pending', 'partial')
         and i.net > i.collected
-        and i.due_on - ${DAYS_BEFORE_DUE}::int <= ${day}
+        and ${first} <= ${day}
         and s.deleted_at is null and s.status = 'active'
       group by s.id, s.name
       having bool_or(
-               i.due_on - ${DAYS_BEFORE_DUE}::int = ${day}
+               ${first} = ${day}
                or (${day} >= ${lateSince} and (${day} - ${lateSince}) % 7 = 0 and (${day} - ${lateSince}) / 7 < ${LATE_REMINDERS}::int)
              )
          and sum(i.net - i.collected) > coalesce(max(c.balance), 0)

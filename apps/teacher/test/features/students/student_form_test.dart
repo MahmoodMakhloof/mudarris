@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_teacher/app/app.dart';
 import 'package:mudarris_teacher/app/router.dart';
+import 'package:mudarris_teacher/core/tenant_clock.dart';
 import 'package:mudarris_teacher/data/repos/groups_repository.dart';
 import 'package:mudarris_teacher/data/repos/students_repository.dart';
 import 'package:mudarris_teacher/data/sync/outbox.dart';
@@ -147,6 +148,58 @@ void main() {
         expect([for (final d in students.created) d.name], ['أحمد', 'منى']);
         expect([for (final d in students.created) d.groupId], [g2, g2]);
         expect(students.created.last.parentPhone, isNull);
+      },
+    );
+
+    testWidgets(
+      'a new student late in the month: half of it unless the teacher '
+      'says otherwise, and never asked when nothing is due',
+      (tester) async {
+        phoneClock = () => DateTime.utc(2026, 12, 24, 10);
+        addTearDown(() => phoneClock = DateTime.now);
+        tallScreen(tester);
+        final students = FakeStudentsAccess();
+        await tester.pumpWidget(
+          app(
+            StudentFormPage(
+              students: students,
+              groups: FakeGroupsAccess([
+                GroupEntry(GroupRow.fromJson(groupJson(_id)), pending: false),
+              ]),
+              profile: FakeProfileAccess(
+                profileJson(
+                  reasons: const [
+                    {'key': 'orphan', 'label': 'يتيم'},
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('عليه 125 ج.م عن نص ديسمبر.'), findsOneWidget);
+        await tester.enterText(field('name'), 'أحمد');
+        await tester.tap(find.byKey(const Key('saveAndNext')));
+        await tester.pumpAndSettle();
+        expect(students.created.single.joinDate, isNull);
+
+        await tester.tap(find.byKey(const Key('start:next')));
+        await tester.pumpAndSettle();
+        await tester.enterText(field('name'), 'منى');
+        await tester.tap(find.byKey(const Key('saveAndNext')));
+        await tester.pumpAndSettle();
+        // The next one starts like the one before.
+        await tester.enterText(field('name'), 'سارة');
+        await tester.tap(find.byKey(const Key('saveAndNext')));
+        await tester.pumpAndSettle();
+        expect(
+          [for (final s in students.created.skip(1)) s.joinDate],
+          ['2027-01-01', '2027-01-01'],
+        );
+
+        await tester.tap(find.byKey(const Key('group:none')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('startNote')), findsNothing);
       },
     );
 

@@ -5,6 +5,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 import '../../core/pick_sheets.dart';
 import '../../core/time_label.dart';
 import '../../data/repos/profile_repository.dart';
+import 'billing_form.dart' show collectsEarly;
 import 'profile_validation.dart';
 import 'settings_widgets.dart';
 
@@ -16,9 +17,14 @@ const kNotificationsRoute = '/more/settings/notifications';
 const _quietFrom = 22;
 const _quietTo = 8;
 
-/// How often, and to whom.
-const kFeeRemindersAr =
-    'إشعار لولي الأمر في تطبيق العائلة: قبل آخر الشهر بيومين، وكل أسبوع لو اتأخر، لحد 4 مرات';
+/// How often, and to whom: from the day the invoices come out for who collects at the start of the month, two days before the end
+/// of it for who collects then (docs/NOTIFICATIONS.md, "Fee reminders").
+String feeRemindersAr(int billDay) {
+  final first = collectsEarly(billDay)
+      ? 'يوم $billDay في الشهر'
+      : 'قبل آخر الشهر بيومين';
+  return 'إشعار لولي الأمر في تطبيق العائلة: $first، وكل أسبوع لو اتأخر، لحد 4 مرات';
+}
 
 /// What the families are told by themselves, the fee reminders and the daily summary, and the quiet hours (both or none).
 class NotificationsSettingsPage extends StatelessWidget {
@@ -107,7 +113,7 @@ class _FormState extends State<_Form> {
           key: const Key('feeReminders'),
           contentPadding: EdgeInsetsDirectional.zero,
           title: const Text('تذكير بالمصروفات من غير ما تبعت'),
-          subtitle: const Text(kFeeRemindersAr),
+          subtitle: Text(feeRemindersAr(widget.row.billing.billDay)),
           value: _fees,
           onChanged: (v) => setState(() => _fees = v),
         ),

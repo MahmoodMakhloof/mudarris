@@ -5,6 +5,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../../app/permission_gate.dart';
 import '../../../core/day_label.dart';
+import '../../../core/tenant_clock.dart';
 import '../../../data/repos/students_repository.dart';
 import '../../money/receipt_share.dart' show launchExternal;
 import '../../settings/settings_widgets.dart';
@@ -223,8 +224,12 @@ class _ProfileTabState extends State<ProfileTab> {
                 act: call('parent', s.parentPhone),
               ),
               row('المجموعة', _groupName),
+              // The day his fees count from: ahead of today for who starts with the next month.
               row(
-                'تاريخ الانضمام',
+                s.joinDate != null &&
+                        s.joinDate!.compareTo(ymd(phoneClock())) > 0
+                    ? 'مصروفاته تبدأ'
+                    : 'تاريخ الانضمام',
                 s.joinDate == null ? null : fullDayAr(s.joinDate!),
               ),
               row('ملاحظات', s.notes),

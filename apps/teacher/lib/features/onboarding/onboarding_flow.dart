@@ -13,8 +13,8 @@ import '../settings/logout_flow.dart';
 import '../settings/profile_validation.dart';
 import '../settings/settings_widgets.dart';
 
-/// First run of the owner, a question a page: name and honorific, subjects and grades, how students pay (the rest of the
-/// billing defaults are folded). Finishes with ONE `profile.patch` holding every field.
+/// First run of the owner, a question a page: name and honorific, subjects and grades, how students pay and when he
+/// collects (the rest of the billing defaults are folded). Finishes with ONE `profile.patch` holding every field.
 class OnboardingFlow extends StatefulWidget {
   const OnboardingFlow({
     super.key,
@@ -156,8 +156,21 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       children: [
         ListenableBuilder(
           listenable: _billing,
-          builder: (context, _) =>
-              BillingModeCells(value: _billing.mode, onChanged: _billing.setMode),
+          builder: (context, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              BillingModeCells(
+                value: _billing.mode,
+                onChanged: _billing.setMode,
+              ),
+              if (_billing.mode == BillingMode.monthly) ...[
+                const SizedBox(height: MdSpace.s4),
+                const SectionTitle('بتلم المصروفات إمتى؟'),
+                const SizedBox(height: MdSpace.s2),
+                CollectTimeCells(form: _billing),
+              ],
+            ],
+          ),
         ),
         const SizedBox(height: MdSpace.s2),
         Text(

@@ -2,14 +2,14 @@ import { Injectable } from '@nestjs/common';
 import { sql, type Transaction } from 'kysely';
 import { OnboardingService } from '../billing/onboarding.service';
 import { AuditService, type AuditAction } from '../audit/audit.service';
-import { addMonths, lastDayOfMonth } from '../common/dates';
+import { addMonths } from '../common/dates';
 import { newId } from '../common/ids';
 import { formatMoney, parseMoney, sumMoney } from '../common/money';
 import type { DB, InvoicesTable } from '../db/schema';
 import { CommandRejection } from '../sync/commands/command.types';
 import { deriveInvoiceState, type InvoiceStatus, type LedgerEvent, voidedPaymentConflict } from './ledger';
 import { invoiceId } from './money-ids';
-import { computeInvoiceAmount, type PricingInputs, type PricingSource, pricingInputsFor, unbillablePricing } from './pricing';
+import { computeInvoiceAmount, dueDay, type PricingInputs, type PricingSource, pricingInputsFor, unbillablePricing } from './pricing';
 
 export type AuditActor = { type: 'staff'; id: string } | { type: 'system' };
 
@@ -96,7 +96,7 @@ export class InvoiceLedger {
         gross: amount.gross,
         discount: amount.discount,
         issued_on: `${month}-${String(billDay).padStart(2, '0')}`,
-        due_on: lastDayOfMonth(month),
+        due_on: dueDay(month, billDay, pricing.mode, src.student.joinDate),
         origin,
         status,
       })

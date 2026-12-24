@@ -216,6 +216,33 @@ describe('repricing, adjustment proposals, billing calendar', () => {
     expect(await audits('invoice.repriced')).toEqual([expect.objectContaining({ reason: 'rules_changed' })]);
   });
 
+  it('a new bill day moves the open months to it, and leaves the paid ones and the past alone', async () => {
+    const { a, token, studentId: open, groupId } = await teacher();
+    const paid = await addToGroup(token, groupId);
+    const last = currentCairoMonth(-1);
+    for (const [studentId, month] of [[open, M], [open, last], [paid, M]]) await invoice(token, studentId, month);
+    await pay(token, paid, '250.00');
+    const billDay = (day: number) => applied(token, cmd('profile.patch', { fields: { billDay: day } }));
+    const dates = async (studentId: string, month = M) =>
+      (await tdb.owner.query("select to_char(issued_on, 'YYYY-MM-DD') as issued, to_char(due_on, 'YYYY-MM-DD') as due from invoices where id = $1", [invoiceId(studentId, month)])).rows[0];
+    const [now, past, settled] = [await dates(open), await dates(open, last), await dates(paid)];
+    expect(now).toEqual({ issued: `${M}-25`, due: settled.due });
+
+    await billDay(1);
+    expect(await dates(open)).toEqual({ issued: `${M}-01`, due: `${M}-01` });
+    expect(await dates(open, last)).toEqual(past);
+    expect(await dates(paid)).toEqual(settled);
+    // The amounts were never touched.
+    expect(await audits('invoice.repriced')).toEqual([]);
+
+    // The same day again writes nothing on the invoices.
+    const seq = await lastSeq(a.tenantId);
+    await billDay(1);
+    expect(await lastSeq(a.tenantId)).toBe(seq);
+    await billDay(25);
+    expect(await dates(open)).toEqual(now);
+  });
+
   it('a profile.patch without billing fields touches no invoice and adds only the profile seq', async () => {
     const { a, token, studentId } = await teacher('250.00');
     await invoice(token, studentId);

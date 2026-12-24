@@ -20,7 +20,8 @@ import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
 import '../classes/class_words.dart' show chatPickerUri;
 import '../money/receipt_share.dart';
-import '../settings/notifications_settings_page.dart' show kFeeRemindersAr;
+import '../settings/billing_form.dart' show kLateDay;
+import '../settings/notifications_settings_page.dart' show feeRemindersAr;
 import '../settings/settings_widgets.dart' show kManageSettings;
 import 'send_round.dart';
 import 'send_sheet.dart' show kWhatsAppOpenFailedAr;
@@ -128,6 +129,7 @@ class _SendRoundPageState extends State<SendRoundPage> {
 
   /// The app reminds the parents of the fees by itself.
   bool _reminds = false;
+  int _billDay = kLateDay;
   SendRound? _round;
   Set<String> _sent = {};
   bool _failed = false;
@@ -199,6 +201,7 @@ class _SendRoundPageState extends State<SendRoundPage> {
       setState(() {
         _copy = copy;
         _reminds = row.feeReminders;
+        _billDay = row.billing.billDay;
         _today = today;
         _groups = [
           for (final g in groups)
@@ -452,7 +455,7 @@ class _SendRoundPageState extends State<SendRoundPage> {
       if (context.can(kManageSettings))
         MdListRow(
           title: 'خلي التطبيق يفكّرهم لوحده',
-          subtitle: kFeeRemindersAr,
+          subtitle: feeRemindersAr(_billDay),
           subtitleLines: 4,
           leading: const MdIconTile(
             Icons.notifications_active_outlined,

@@ -11,6 +11,7 @@ import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
 import 'collect_payment_sheet.dart';
 import 'invoice_actions.dart';
+import 'invoices_ahead.dart';
 import 'money_labels.dart';
 import 'money_support.dart';
 import 'receipt_share.dart';
@@ -39,7 +40,11 @@ class UnpaidPage extends StatefulWidget {
     this.onOpenConflicts,
     this.onOpenAdjustments,
     this.onRemindAll,
+    this.onOpenRules,
   });
+
+  /// Opens the billing rules, where the day of the invoices is (null, or without `manage_settings`: not offered).
+  final VoidCallback? onOpenRules;
 
   /// Opens a reminder to everyone who owes (null, or without `send_whatsapp`: not offered).
   final VoidCallback? onRemindAll;
@@ -59,7 +64,7 @@ class UnpaidPage extends StatefulWidget {
   State<UnpaidPage> createState() => _UnpaidPageState();
 }
 
-class _UnpaidPageState extends State<UnpaidPage> {
+class _UnpaidPageState extends State<UnpaidPage> with FollowsBillDays {
   String _query = '';
   UnpaidScope _scope = UnpaidScope.all;
   UnpaidSort _sort = UnpaidSort.name;
@@ -74,6 +79,7 @@ class _UnpaidPageState extends State<UnpaidPage> {
     loadTeacherCopy(widget.profile).then((c) {
       if (mounted) setState(() => _copy = c);
     });
+    followBillDays(widget.profile);
   }
 
   @override
@@ -113,6 +119,10 @@ class _UnpaidPageState extends State<UnpaidPage> {
               return const Center(child: CircularProgressIndicator());
             }
             final q = _query.trim();
+            // Without a student there is nobody to bill.
+            final ahead = byId.isEmpty
+                ? null
+                : days?.comesOn(days!.today.substring(0, 7));
             bool wanted(InvoiceView v) {
               final s = byId[v.row.studentId]?.student;
               return q.isEmpty || (s != null && studentMatches(s, q));
@@ -188,6 +198,12 @@ class _UnpaidPageState extends State<UnpaidPage> {
                     ],
                   ),
                 ),
+                if (ahead != null && q.isEmpty && list.isNotEmpty)
+                  InvoicesAhead(
+                    key: const Key('invoicesAhead'),
+                    comesOn: ahead,
+                    onOpenRules: widget.onOpenRules,
+                  ),
                 const SizedBox(height: MdSpace.s3),
                 MdChipBar(
                   children: [
@@ -212,7 +228,15 @@ class _UnpaidPageState extends State<UnpaidPage> {
                 ),
                 const SizedBox(height: MdSpace.s3),
                 if (list.isEmpty && others.isEmpty)
-                  q.isEmpty
+                  q.isEmpty && ahead != null
+                      ? InvoicesAhead(
+                          key: const Key('invoicesAhead'),
+                          comesOn: ahead,
+                          empty: true,
+                          hint: 'لو طالب بيدفع دلوقتي، اكتب اسمه فوق.',
+                          onOpenRules: widget.onOpenRules,
+                        )
+                      : q.isEmpty
                       ? const MdEmptyState(
                           icon: Icons.check_rounded,
                           title: 'محدش عليه فلوس',

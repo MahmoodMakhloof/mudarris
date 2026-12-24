@@ -1,4 +1,4 @@
-import { computeInvoiceAmount, effectivePricingKey, PricingInputs, PricingSource, pricingInputsFor } from './pricing';
+import { computeInvoiceAmount, dueDay, effectivePricingKey, PricingInputs, PricingSource, pricingInputsFor } from './pricing';
 
 const GROUP_ID = '11111111-1111-4111-8111-111111111111';
 
@@ -194,6 +194,24 @@ describe('pricingInputsFor + computeInvoiceAmount', () => {
       expect(() => computeInvoiceAmount(p, -1)).toThrow();
       expect(() => computeInvoiceAmount(p, 1.5)).toThrow();
     });
+  });
+});
+
+describe('dueDay', () => {
+  it('who bills late collects by the end of the month, whoever joined when', () => {
+    expect(dueDay('2026-12', 25, 'monthly', null)).toBe('2026-12-31');
+    expect(dueDay('2026-02', 16, 'monthly', '2026-02-20')).toBe('2026-02-28');
+  });
+  it('who bills early collects on that day, and from a student who joined later on the day he joined', () => {
+    expect(dueDay('2026-12', 1, 'monthly', null)).toBe('2026-12-01');
+    expect(dueDay('2026-12', 15, 'monthly', '2026-12-01')).toBe('2026-12-15');
+    expect(dueDay('2026-12', 1, 'monthly', '2026-12-20')).toBe('2026-12-20');
+    expect(dueDay('2026-12', 1, 'monthly', '2026-11-20')).toBe('2026-12-01');
+    // Paid ahead of the month he starts in.
+    expect(dueDay('2026-12', 1, 'monthly', '2027-01-01')).toBe('2026-12-01');
+  });
+  it('by the class, the sum is known when the month ends', () => {
+    expect(dueDay('2026-12', 1, 'per_session', null)).toBe('2026-12-31');
   });
 });
 

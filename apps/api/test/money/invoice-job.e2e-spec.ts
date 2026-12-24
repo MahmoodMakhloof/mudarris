@@ -278,6 +278,32 @@ describe('InvoiceScheduler', () => {
     expect(calls.length).toBe(after);
   });
 
+  it('makes the invoices of a list just added within seconds, in one run, and none for who starts next month', async () => {
+    ({ app } = await createTestApp(tdb, {
+      env: { INVOICE_JOB_ENABLED: true, INVOICE_JOB_INTERVAL_MS: 3_600_000 },
+      overrides: [{ token: CLOCK, value: () => Date.parse('2026-11-25T08:00:00Z') }],
+    }));
+    const run = jest.spyOn(app.get(InvoiceJob), 'runFor');
+    const t = await signupTeacher(app, `soon-${randomUUID()}@test.local`);
+    const { groupId } = await seedBillableStudent(app, t.accessToken, { price: '200.00', joinDate: '2026-12-01' });
+    const add = (joinDate: string) => cmd('student.create', { id: randomUUID(), cardCode: cardCode(), name: 'Student', groupId, joinDate });
+    const r = await postCommands(app, t.accessToken, [add('2026-11-01'), add('2026-11-01'), add('2026-11-20')]);
+    expect(r.body.results.map((x) => x.status)).toEqual(['applied', 'applied', 'applied']);
+    const nets = async () => (await tdb.owner.query<{ net: string }>('select net from invoices where tenant_id = $1 order by net', [t.tenantId])).rows.map((x) => x.net);
+    expect(await nets()).toEqual([]);
+    for (let i = 0; i < 40 && (await nets()).length === 0; i++) await new Promise((res) => setTimeout(res, 200));
+    // Who joined after the middle of the month pays half of it; who starts in December owes nothing yet.
+    expect(await nets()).toEqual(['100.00', '200.00', '200.00']);
+    expect(run).toHaveBeenCalledTimes(1);
+
+    // Closing the server drops a run that has not started.
+    await postCommands(app, t.accessToken, [add('2026-11-01')]);
+    await app.close();
+    app = undefined;
+    await new Promise((res) => setTimeout(res, 2300));
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   it('is off in the test app by default', async () => {
     const fake = { runOnce: jest.fn(async () => ({ tenants: 0, created: 0, failed: [] })) };
     ({ app } = await createTestApp(tdb, { overrides: [{ token: InvoiceJob, value: fake }] }));

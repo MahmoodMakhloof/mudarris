@@ -220,7 +220,7 @@ Payload (strict):
 | `customMonthlyFee` | money string or null | no | |
 | `privateSchedule` | array (max 14) of schedule items or null | no | schedule item below |
 | `notes` | string or null | no | max 2000 |
-| `joinDate` | date | no | default today in the tenant time zone |
+| `joinDate` | date | no | default today in the tenant time zone. Billing starts with its month: a student who was here before the app joins on the 1st of the first month to bill, which may be the next one |
 | `status` | enum | no | default `active` |
 
 Schedule item (strict): `day` (`saturday` … `friday`, lowercase English), `time` (`HH:MM` 24h), `durationMinutes`
@@ -231,7 +231,7 @@ code. The student is created together with its parent and student access codes.
 Rejections: `validation_failed` (including `discountType: "free"` without a known `exemptionReason`),
 `forbidden`, `already_exists` (id exists, including a soft-deleted student), `not_found` (group missing or deleted).
 
-Side effect: once the tenant has 5 active students, records the `students_added` onboarding milestone (best effort, never fails the command).
+Side effect: once the tenant has 5 active students, records the `students_added` onboarding milestone (best effort, never fails the command). The student's invoice of the month follows within seconds, in a transaction of its own (see Monthly invoice job).
 
 ### `student.patch`
 
@@ -618,7 +618,7 @@ The teacher profile is one row per tenant; its id is the **tenant id**. Payload:
 | `quietHoursEnd` | integer 0 to 23 or null; quiet hours end (exclusive). Checked on the merged row (the stored value is used for the one not sent): both null or both set, and different, else `validation_failed`. The window may wrap past midnight; a push created inside it waits until the next local `quietHoursEnd:00` (the in-app notification is immediate) |
 | `feeReminders` | boolean (default `false`): parents are reminded of unpaid fees by themselves (`docs/NOTIFICATIONS.md`, "Fee reminders") |
 | `billingMode` | `monthly` or `per_session` |
-| `billDay` | integer 1 to 28 |
+| `billDay` | integer 1 to 28: the day a month's invoices come out. Up to 15 the teacher collects at the start of the month, from 16 on at its end (see `dueOn`) |
 | `halfMonthThreshold` | integer 1 to 28 |
 | `graceDays` | integer 0 to 27 |
 | `siblingDiscountPercent` | JSON number 0 to 100 with at most 2 decimal places (more is `validation_failed`); the feed returns it as a decimal **string** with 2 places (`12.5` comes back as `"12.50"`) |
@@ -628,7 +628,8 @@ Note the asymmetry: billing fields are sent flat here (`billingMode`, `billDay`,
 nested under `billing` (`billing.mode`, ...). Changing a billing field writes an audit entry, and so does `payWallet` or
 `payInstapay` (`settings.pay_to_changed`).
 
-Side effect: `siblingDiscountPercent`/`halfMonthThreshold` reprice the tenant's invoices (see Repricing).
+Side effect: `siblingDiscountPercent`/`halfMonthThreshold` reprice the tenant's invoices (see Repricing). `billDay` gives the unpaid
+invoices of the current month and later their new `issuedOn` and `dueOn`, and runs the monthly invoice job for the tenant.
 
 **A title typed into `displayName` is not stored in the name.** Every surface prints `<honorific> <displayName>`, so
 the server peels one leading title off (`apps/api/src/settings/teacher-name.ts`): «أ. سامي» is stored as «سامي»,
@@ -1011,8 +1012,9 @@ Rejections: `validation_failed`, `forbidden`, `not_found` (unknown id, or an adj
 
 ### Monthly invoice job (server-side)
 
-Not a command. The server creates the month's invoices on its own (hourly, `origin: "job"`, audited
-`invoice.generated` with `actorType: "system"`); clients see them through the `invoices` feed. Per tenant, with
+Not a command. The server creates the month's invoices on its own (hourly, and for one tenant about two seconds after a
+`student.create`, a `pending_registration.convert` or a `student.patch` of a billing field or the status; `origin: "job"`,
+audited `invoice.generated` with `actorType: "system"`); clients see them through the `invoices` feed. Per tenant, with
 `today` = the tenant-local date (teacher `timezone`, DST-aware):
 
 - months = the previous month, plus the current month once `day(today) >= billDay`;
@@ -1287,7 +1289,8 @@ recompute it from events. Two things are derived locally:
   `lastReopenTs` is null or `effectiveTs >= lastReopenTs`. `reopen` and `refund` events are never summed.
 - **`overdue`** (per invoice): never stored and never in the feed, because a time-based flip would produce no feed
   entry. An invoice is overdue iff `status` is `pending` or `partial` and tenant-local today
-  `> dueOn + billing.graceDays` (`dueOn` = last day of the month; `graceDays` from `teacher_profiles`). Cancelled
+  `> dueOn + billing.graceDays` (`graceDays` from `teacher_profiles`). `dueOn` is on the row: the last day of the month, or for a
+  monthly invoice of a teacher whose `billDay` is 15 or less, that day of the month (the student's `joinDate` when later). Cancelled
   and paid invoices are never overdue. The server derives it the same way for `GET /reports/money`.
 
 ### Rules every client must follow

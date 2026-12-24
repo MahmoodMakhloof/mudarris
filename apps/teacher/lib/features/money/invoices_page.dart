@@ -11,6 +11,7 @@ import '../../data/repos/students_repository.dart';
 import '../cash/today_cash.dart';
 import 'collect_payment_sheet.dart';
 import 'invoice_actions.dart';
+import 'invoices_ahead.dart';
 import 'money_labels.dart';
 import 'money_support.dart';
 import 'receipt_share.dart';
@@ -44,7 +45,11 @@ class InvoicesPage extends StatefulWidget {
     this.onOpenCash,
     this.onAddExtra,
     this.initialMonth,
+    this.onOpenRules,
   });
+
+  /// Opens the billing rules, where the day of the invoices is (null, or without `manage_settings`: not offered).
+  final VoidCallback? onOpenRules;
 
   final MoneyAccess money;
   final StudentsAccess students;
@@ -66,7 +71,7 @@ class InvoicesPage extends StatefulWidget {
   State<InvoicesPage> createState() => _InvoicesPageState();
 }
 
-class _InvoicesPageState extends State<InvoicesPage> {
+class _InvoicesPageState extends State<InvoicesPage> with FollowsBillDays {
   String? _month;
   InvoiceFilter _filter = InvoiceFilter.all;
   String _query = '';
@@ -77,6 +82,7 @@ class _InvoicesPageState extends State<InvoicesPage> {
   @override
   void initState() {
     super.initState();
+    followBillDays(widget.profile);
     _init();
   }
 
@@ -153,6 +159,7 @@ class _InvoicesPageState extends State<InvoicesPage> {
               for (final v in list ?? const <InvoiceView>[])
                 if (_isWanted(byId[v.row.studentId]?.student)) v,
             ];
+            final ahead = byId.isEmpty ? null : days?.comesOn(_month!);
             return ListView(
               padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s6),
               children: [
@@ -203,6 +210,12 @@ class _InvoicesPageState extends State<InvoicesPage> {
                     ),
                     child: MdListGroup(children: ways),
                   ),
+                if (ahead != null && (list?.isNotEmpty ?? false))
+                  InvoicesAhead(
+                    key: const Key('invoicesAhead'),
+                    comesOn: ahead,
+                    onOpenRules: widget.onOpenRules,
+                  ),
                 const SizedBox(height: MdSpace.s4),
                 MdChipBar(
                   children: [
@@ -235,7 +248,14 @@ class _InvoicesPageState extends State<InvoicesPage> {
                 else if (list == null)
                   const Center(child: CircularProgressIndicator())
                 else ...[
-                  if (shown.isEmpty)
+                  if (list.isEmpty && ahead != null)
+                    InvoicesAhead(
+                      key: const Key('invoicesAhead'),
+                      comesOn: ahead,
+                      empty: true,
+                      onOpenRules: widget.onOpenRules,
+                    )
+                  else if (shown.isEmpty)
                     MdEmptyState(
                       title: list.isEmpty
                           ? 'مفيش فواتير'
