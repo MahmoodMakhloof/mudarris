@@ -23,7 +23,15 @@ const page = (slug: string, over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const form = { formToken: 'e2e-form-token', gradeYears: ['1st_secondary', '3rd_secondary'], exemptionReasons: [], turnstileSiteKeyRequired: false };
+const groupId = '0192a6f0-0000-7000-8000-000000000001';
+const form = {
+  formToken: 'e2e-form-token',
+  gradeYears: ['1st_secondary', '3rd_secondary'],
+  exemptionReasons: [],
+  turnstileSiteKeyRequired: false,
+  consent: null,
+  groups: [{ id: groupId, name: 'أ', subject: 'فيزياء', gradeYear: '3rd_secondary', isOnline: false, full: false, slots: [{ day: 'saturday', time: '16:00', durationMinutes: 90 }] }],
+};
 
 test.beforeEach(async () => {
   await mock.reset();
@@ -41,10 +49,11 @@ test.describe('registration page', () => {
     await expect(p.locator('h1')).toHaveText('التسجيل مع مستر سامي');
     await p.getByLabel('اسم الطالب رباعي').fill('يوسف أحمد محمد علي');
     await p.getByLabel('السنة الدراسية').selectOption('3rd_secondary');
+    await p.getByText('السبت', { exact: true }).click();
     await p.getByLabel('موبايل ولي الأمر').fill('+20 101 234 5678');
     await p.getByLabel('المنطقة').fill('مدينة نصر');
     await p.getByRole('button', { name: 'ابعت الطلب' }).click();
-    await expect(p.getByText('وصلنا طلبك ✓ — مستر سامي هيتواصل معاك')).toBeVisible({ timeout: 10_000 });
+    await expect(p.getByText('مستر سامي هيتواصل معاك يأكد المجموعة والميعاد على 01012345678.')).toBeVisible({ timeout: 10_000 });
 
     const calls = await mock.calls();
     const gets = calls.filter((c) => c.method === 'GET' && c.path === '/public/t/reg-open/registration-form');
@@ -58,9 +67,23 @@ test.describe('registration page', () => {
       parentPhone: '01012345678',
       areaName: 'مدينة نصر',
       exemptionReason: null,
+      groupId,
       formToken: 'e2e-form-token',
       website: '',
     });
+  });
+
+  test('a group pressed on the page is chosen in the form, with its grade', async ({ page: p }) => {
+    const schedule = [{ ...form.groups[0]!, slots: [...form.groups[0]!.slots, { day: 'tuesday', time: '16:00', durationMinutes: 90 }] }];
+    await mock.on('GET', '/public/t/reg-group', { body: page('reg-group', { schedule }) });
+    await mock.on('GET', '/public/t/reg-group/registration-form', { body: { ...form, groups: schedule } });
+
+    await p.goto('/reg-group');
+    // The whole card is the link.
+    await p.getByRole('listitem').filter({ hasText: 'السبت والتلات' }).click({ position: { x: 20, y: 20 } });
+    await expect(p.locator('h1')).toHaveText('التسجيل مع مستر سامي');
+    await expect(p.getByLabel('السنة الدراسية')).toHaveValue('3rd_secondary');
+    await expect(p.locator(`input[value="${groupId}"]`)).toBeChecked();
   });
 
   test('registrationOpen:false shows the closed message and never asks for a form token', async ({ page: p }) => {

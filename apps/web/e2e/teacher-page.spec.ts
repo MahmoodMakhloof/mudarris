@@ -20,10 +20,12 @@ const page = (slug: string, over: Record<string, unknown> = {}) => ({
   registrationOpen: true,
   schedule: [
     {
+      id: '0192a6f0-0000-7000-8000-000000000001',
       name: 'تالتة ثانوي – أ',
       subject: 'فيزياء',
       gradeYear: '3rd_secondary',
       isOnline: false,
+      full: false,
       slots: [{ day: 'saturday', time: '16:00', durationMinutes: 90, location: 'سنتر النور' }],
     },
   ],
@@ -51,7 +53,9 @@ test.describe('teacher page', () => {
     await expect(p.locator('h1')).toHaveText('مستر سامي');
     await expect(p.locator('main')).toHaveAttribute('data-accent', 'blue');
     await expect(p.locator('a[href="/mr-sami/register"]').filter({ visible: true })).toHaveText('سجّل دلوقتي');
-    await expect(p.locator('a[href="https://wa.me/201012345678"]')).toHaveCount(1);
+    // On top, and with the other ways to reach him.
+    await expect(p.locator('a[href="https://wa.me/201012345678"]')).toHaveCount(2);
+    await expect(p.locator('a[href="/mr-sami/register?group=0192a6f0-0000-7000-8000-000000000001"]')).toHaveCount(1);
     await expect(p.locator('meta[property="og:image"]')).toHaveAttribute('content', /\/og\/mr-sami\?v=[0-9a-f]{8}$/);
     await expect(p.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/mr-sami$/);
     const ld = JSON.parse((await p.locator('script[type="application/ld+json"]').textContent()) ?? '{}');

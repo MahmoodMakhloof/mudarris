@@ -23,16 +23,26 @@ export function pageFixture(over: Partial<PublicPage> = {}): PublicPage {
     registrationOpen: true,
     schedule: [
       {
+        id: '0192a6f0-0000-7000-8000-000000000001',
         name: 'تالتة ثانوي – أ',
         subject: 'فيزياء',
         gradeYear: '3rd_secondary',
         isOnline: false,
+        full: false,
         slots: [
           { day: 'saturday', time: '16:00', durationMinutes: 90, location: 'سنتر النور' },
           { day: 'tuesday', time: '16:00', durationMinutes: 90 },
         ],
       },
-      { name: 'أونلاين', subject: 'فيزياء', gradeYear: '1st_secondary', isOnline: true, slots: [{ day: 'friday', time: '11:00', durationMinutes: 60 }] },
+      {
+        id: '0192a6f0-0000-7000-8000-000000000002',
+        name: 'أونلاين',
+        subject: 'فيزياء',
+        gradeYear: '1st_secondary',
+        isOnline: true,
+        full: true,
+        slots: [{ day: 'friday', time: '11:00', durationMinutes: 60 }],
+      },
     ],
     updatedAt: '2026-11-30T10:00:00.000Z',
     ...over,

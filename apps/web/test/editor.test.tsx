@@ -98,7 +98,7 @@ describe('EditorClient: loading and access', () => {
   it('loads /profile and /auth/me with the bearer token and fills the form', async () => {
     await ready();
     expect((screen.getByLabelText('اسمك') as HTMLInputElement).value).toBe('سامي');
-    expect((screen.getByLabelText('الشعار (جملة قصيرة)') as HTMLTextAreaElement).value).toBe('الفيزيا فهم');
+    expect((screen.getByLabelText('جملة تحت اسمك') as HTMLTextAreaElement).value).toBe('الفيزيا فهم');
     const first = calls.find((c) => c.url === '/api/profile');
     expect(first!.headers.get('authorization')).toBe(`Bearer ${TOKEN}`);
   });
@@ -132,7 +132,7 @@ describe('EditorClient: loading and access', () => {
 describe('EditorClient: saving sends only what changed', () => {
   it('changing only the slogan sends profile.patch {fields:{slogan}} and nothing else', async () => {
     await ready();
-    fireEvent.change(screen.getByLabelText('الشعار (جملة قصيرة)'), { target: { value: 'شعار جديد' } });
+    fireEvent.change(screen.getByLabelText('جملة تحت اسمك'), { target: { value: 'شعار جديد' } });
     save();
     await waitFor(() => expect(commandCalls()).toHaveLength(1));
     expect(sentCommands()).toEqual([expect.objectContaining({ type: 'profile.patch', payload: { fields: { slogan: 'شعار جديد' } } })]);
@@ -167,7 +167,7 @@ describe('EditorClient: saving sends only what changed', () => {
 
   it('a field patch and link changes go in one batch', async () => {
     await ready();
-    fireEvent.change(screen.getByLabelText('الشعار (جملة قصيرة)'), { target: { value: 'تاني' } });
+    fireEvent.change(screen.getByLabelText('جملة تحت اسمك'), { target: { value: 'تاني' } });
     fireEvent.change(screen.getByLabelText('يوتيوب'), { target: { value: 'https://youtube.com/@s' } });
     save();
     await waitFor(() => expect(commandCalls()).toHaveLength(1));
@@ -190,7 +190,7 @@ describe('EditorClient: saving sends only what changed', () => {
   it('a validation_failed rejection is shown on the field by its path, never the raw server text', async () => {
     commandReply = (cmds) => cmds.map((c) => ({ commandId: c.commandId, status: 'rejected', code: 'validation_failed', message: 'fields.slogan: Too big RAW-SERVER-TEXT' }));
     await ready();
-    fireEvent.change(screen.getByLabelText('الشعار (جملة قصيرة)'), { target: { value: 'x' } });
+    fireEvent.change(screen.getByLabelText('جملة تحت اسمك'), { target: { value: 'x' } });
     save();
     await screen.findByText('القيمة دي مش مظبوطة');
     expect(document.body.textContent).not.toContain('RAW-SERVER-TEXT');
@@ -200,7 +200,7 @@ describe('EditorClient: saving sends only what changed', () => {
   it('another rejection shows a general Arabic error', async () => {
     commandReply = (cmds) => cmds.map((c) => ({ commandId: c.commandId, status: 'rejected', code: 'forbidden', message: 'RAW' }));
     await ready();
-    fireEvent.change(screen.getByLabelText('الشعار (جملة قصيرة)'), { target: { value: 'x' } });
+    fireEvent.change(screen.getByLabelText('جملة تحت اسمك'), { target: { value: 'x' } });
     save();
     await screen.findByText(/ما اتحفظش/);
     expect(document.body.textContent).not.toContain('RAW');
@@ -235,7 +235,7 @@ describe('EditorClient: preview and leaving', () => {
       return e.defaultPrevented;
     };
     expect(ev()).toBe(false);
-    fireEvent.change(screen.getByLabelText('الشعار (جملة قصيرة)'), { target: { value: 'تعديل' } });
+    fireEvent.change(screen.getByLabelText('جملة تحت اسمك'), { target: { value: 'تعديل' } });
     expect(ev()).toBe(true);
     save();
     await screen.findByText('اتحفظ');

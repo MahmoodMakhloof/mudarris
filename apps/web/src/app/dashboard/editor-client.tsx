@@ -529,7 +529,7 @@ export function EditorClient({ welcome }: { welcome: boolean }) {
                   ))}
                 </div>
               </fieldset>
-              <TextArea label="الشعار (جملة قصيرة)" name="slogan" value={form.slogan} max={LIMITS.slogan} rows={2} error={e.slogan} onChange={(v) => set('slogan', v)} />
+              <TextArea label="جملة تحت اسمك" name="slogan" value={form.slogan} max={LIMITS.slogan} rows={2} error={e.slogan} onChange={(v) => set('slogan', v)} />
               <TextArea label="نبذة عنك" name="bio" value={form.bio} max={LIMITS.bio} rows={6} error={e.bio} onChange={(v) => set('bio', v)} />
               <Field
                 label="رقم التواصل"

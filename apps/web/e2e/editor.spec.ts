@@ -70,7 +70,7 @@ test('load, edit the slogan, save: /sync/commands then /web-api/revalidate (whic
     await route.fulfill({ json: { results: body.commands.map((c) => ({ commandId: c.commandId, status: 'applied' })), seq: 1 } });
   });
   const revalidated = page.waitForResponse((r) => new URL(r.url()).pathname === '/web-api/revalidate' && r.request().method() === 'POST');
-  await page.getByLabel('الشعار (جملة قصيرة)').fill('شعار جديد من e2e');
+  await page.getByLabel('جملة تحت اسمك').fill('شعار جديد من e2e');
   await page.getByRole('button', { name: 'احفظ' }).click();
   await expect(page.getByText('اتحفظ')).toBeVisible();
   const res = await revalidated;

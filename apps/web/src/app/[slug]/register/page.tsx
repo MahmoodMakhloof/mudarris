@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { contacts } from '@/components/teacher-page/TeacherPageView';
+import { contacts, waNumber } from '@/components/teacher-page/TeacherPageView';
 import { willContact } from '@/lib/page-model';
 import { loadPublicPage, teacherName, type PublicPage } from '@/lib/public-page';
 import { RegisterForm } from './register-form';
@@ -14,7 +14,7 @@ type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const page = await loadPublicPage((await params).slug, '/register');
   return {
-    title: `التسجيل — ${teacherName(page)}`,
+    title: `التسجيل مع ${teacherName(page)}`,
     description: `استمارة التسجيل في مجموعات ${teacherName(page)}.`,
     alternates: { canonical: `/${page.slug}/register` },
     robots: { index: false, follow: true },
@@ -34,7 +34,7 @@ function Closed({ page }: { page: PublicPage }) {
         <div className="md-tp-contacts">
           {links.map((c) => (
             <a key={c.key} href={c.href} className="md-tp-contact" {...(c.external ? { rel: 'noopener', target: '_blank' } : {})}>
-              <span className="md-tp-contact__ico">{c.icon}</span>
+              <span className="md-tp-tile">{c.icon}</span>
               {c.label}
             </a>
           ))}
@@ -49,18 +49,18 @@ export default async function RegisterPage({ params }: Props) {
   const name = teacherName(page);
   const closed = <Closed page={page} />;
   return (
-    <main data-accent={page.accent} className="md-tp flex min-h-dvh flex-col items-center bg-bg px-4 py-10 text-text md:py-16">
-      <div className="w-full max-w-lg">
-        <div className="mb-6 flex flex-col gap-2">
-          <Link href={`/${page.slug}`} className="inline-flex min-h-11 items-center text-[14px] font-semibold text-text-muted underline underline-offset-4">
-            صفحة {name}
-          </Link>
-          <h1 className="text-[28px] leading-[1.3] font-bold">التسجيل مع {name}</h1>
-          <p className="text-[15px] leading-[1.8] text-text-muted">املا البيانات و{willContact(page.gender)} المجموعة والميعاد.</p>
+    <main data-accent={page.accent} className="md-tp bg-bg text-text">
+      <header className="md-tp-top md-tp-top--form">
+        <div className="md-tp-form">
+          <Link href={`/${page.slug}`}>صفحة {name}</Link>
+          <h1>التسجيل مع {name}</h1>
+          <p className="md-tp-slogan">املا البيانات و{willContact(page.gender)} المجموعة والميعاد.</p>
         </div>
+      </header>
+      <div className="md-tp-form">
         <div className="md-tp-card">
           {page.registrationOpen ? (
-            <RegisterForm slug={page.slug} siteKey={process.env.TURNSTILE_SITE_KEY ?? ''} teacher={{ name, gender: page.gender }} closed={closed} />
+            <RegisterForm slug={page.slug} siteKey={process.env.TURNSTILE_SITE_KEY ?? ''} teacher={{ name, gender: page.gender, whatsapp: page.contactPhone ? waNumber(page.contactPhone) : null }} closed={closed} />
           ) : (
             closed
           )}
