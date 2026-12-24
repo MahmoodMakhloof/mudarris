@@ -13,6 +13,11 @@ abstract final class Env {
     defaultValue: 'https://mudarris.online',
   );
 
+  /// Which release this is (apps/tool/build_release.sh). A development build has
+  /// neither: no version to show, and it never asks for a newer one.
+  static const appVersion = String.fromEnvironment('APP_VERSION');
+  static const appBuild = int.fromEnvironment('APP_BUILD');
+
   /// Firebase client options. All empty means push is disabled.
   static const fcmApiKey = String.fromEnvironment('FCM_API_KEY');
   static const fcmAppId = String.fromEnvironment('FCM_APP_ID');

@@ -59,7 +59,7 @@ class _EssayGradingPageState extends State<EssayGradingPage> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       MdEmptyState(
-                        title: 'تعذّر فتح الأسئلة المقالية',
+                        title: 'مقدرناش نفتح الأسئلة المقالية',
                         body: examFilesErrorAr(snap.error!),
                       ),
                       MdButton(
@@ -111,7 +111,7 @@ class _EssayGradingPageState extends State<EssayGradingPage> {
       return const Center(
         child: MdEmptyState(
           key: Key('noEssays'),
-          title: 'لا توجد أسئلة مقالية لك',
+          title: 'مفيش أسئلة مقالية ليك',
           body: 'مفيش أسئلة مقالية متسندة ليك في الامتحان ده.',
         ),
       );
@@ -130,7 +130,7 @@ class _EssayGradingPageState extends State<EssayGradingPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                MdReadText(
                   q.text ?? 'سؤال ${q.position}',
                   style: MdType.titleM.copyWith(color: c.text),
                 ),
@@ -260,7 +260,7 @@ class _AnswersState extends State<_Answers> {
                 );
             if (mine.isEmpty) {
               return const MdEmptyState(
-                title: 'لا توجد إجابات بعد',
+                title: 'لسه مفيش إجابات',
                 body: 'هتظهر هنا إجابات الطلاب على السؤال ده.',
               );
             }
@@ -391,16 +391,16 @@ class _GradeCardState extends State<_GradeCard> {
                 const Padding(
                   padding: EdgeInsetsDirectional.only(start: MdSpace.s1),
                   child: MdPill(
-                    label: 'قيد المزامنة',
+                    label: 'لسه بيتزامن',
                     tone: MdPillTone.caution,
                   ),
                 ),
             ],
           ),
           const SizedBox(height: MdSpace.s2),
-          Text(
+          MdReadText(
             (a.textAnswer == null || a.textAnswer!.isEmpty)
-                ? (a.photoIds.isEmpty ? 'لم يجب' : 'إجابة بالصور')
+                ? (a.photoIds.isEmpty ? 'مجاوبش' : 'إجابة بالصور')
                 : a.textAnswer!,
             style: MdType.body.copyWith(color: c.text),
           ),
@@ -426,7 +426,7 @@ class _GradeCardState extends State<_GradeCard> {
           const SizedBox(height: MdSpace.s2),
           MdTextField(
             key: const Key('noteField'),
-            label: 'ملاحظة (اختياري)',
+            label: 'ملاحظة للطالب (اختياري)',
             controller: _note,
             maxLines: 2,
           ),

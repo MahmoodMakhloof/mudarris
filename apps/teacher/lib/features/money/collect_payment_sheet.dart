@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
 import '../../core/teacher_copy.dart';
+import '../../data/repos/attendance_repository.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/money_repository.dart';
-import '../auth/auth_cubit.dart';
+import '../../data/repos/profile_repository.dart';
+import '../settings/billing_form.dart' show BillingDefaults;
+import 'class_account.dart';
 import 'money_labels.dart';
 import 'receipt_share.dart';
 
@@ -34,7 +36,9 @@ Future<CollectedPayment?> showCollectPaymentSheet(
   required String studentName,
   required String month,
   Money? remaining,
-  Money? usual,
+  UsualPrice? usual,
+  ClassAccount? account,
+  Future<MonthFigures> Function(String month)? figures,
 }) => showModalBottomSheet<CollectedPayment>(
   context: context,
   useRootNavigator: true,
@@ -53,6 +57,8 @@ Future<CollectedPayment?> showCollectPaymentSheet(
       month: month,
       remaining: remaining,
       usual: usual,
+      account: account,
+      figures: figures,
     ),
   ),
 );
@@ -70,6 +76,8 @@ class CollectPaymentSheet extends StatefulWidget {
     required this.month,
     this.remaining,
     this.usual,
+    this.account,
+    this.figures,
   });
 
   final MoneyAccess money;
@@ -78,21 +86,75 @@ class CollectPaymentSheet extends StatefulWidget {
   final String month;
   final Money? remaining;
 
-  /// What a month costs this student, offered in one tap while there is no invoice to read the rest from.
-  final Money? usual;
+  /// What this student usually pays, offered in one tap: the month while there is no invoice to read the rest from, or the classes a
+  /// student who pays by the class pays at once.
+  final UsualPrice? usual;
+
+  /// Where a student who pays by the class stands; null for everybody else.
+  final ClassAccount? account;
+
+  /// The same for another month, when the teacher steps to it.
+  final Future<MonthFigures> Function(String month)? figures;
 
   @override
   State<CollectPaymentSheet> createState() => _CollectPaymentSheetState();
 }
 
 class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
-  /// Most pay all that is left, so it is typed already, and selected: a digit replaces it.
-  late final _amount = () {
-    final left = widget.remaining;
-    final text = left == null || left.piastres <= 0 ? '' : plainAmount(left);
-    return TextEditingController(text: text)
-      ..selection = TextSelection(baseOffset: 0, extentOffset: text.length);
-  }();
+  late Money? _remaining = widget.remaining;
+  late UsualPrice? _usual = widget.usual;
+  late ClassAccount? _account = widget.account;
+
+  /// Most pay all that is left, or the classes they always pay at once, so it is typed already, and selected: a digit replaces it.
+  late String _filled = _start();
+  late final _amount = TextEditingController(text: _filled)
+    ..selection = TextSelection(baseOffset: 0, extentOffset: _filled.length);
+
+  String _start() {
+    final left = _remaining ?? Money.zero;
+    final account = _account;
+    // Eight classes at once cover the ones he owes too, unless he owes more than that.
+    final sum =
+        account != null &&
+            account.together > 1 &&
+            account.usual.piastres > left.piastres
+        ? account.usual
+        : left;
+    return sum.piastres <= 0 ? '' : plainAmount(sum);
+  }
+
+  /// The keyboard comes by itself only for an amount that has to be typed. With the rest written in already, or the price a tap
+  /// away, it would only cover how he pays.
+  late final bool _mustType = _filled.isEmpty && _usual == null;
+  late final _amountFocus = FocusNode()..addListener(_onAmountFocus);
+
+  /// A touch puts the cursor inside what was written in for him; the next digit replaces it all the same.
+  void _onAmountFocus() {
+    if (!_amountFocus.hasFocus) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _filled.isEmpty || _amount.text != _filled) return;
+      _amount.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _filled.length,
+      );
+    });
+  }
+
+  /// Another month has its own rest and its own price. What the teacher typed himself stays.
+  Future<void> _step(int by) async {
+    final month = shiftMonth(_month, by);
+    setState(() => _month = month);
+    final f = await widget.figures?.call(month);
+    if (f == null || !mounted || _month != month) return;
+    setState(() {
+      _remaining = f.remaining;
+      _usual = f.usual;
+      _account = f.account;
+      final was = _filled;
+      _filled = _start();
+      if (_amount.text == was) _amount.text = _filled;
+    });
+  }
 
   /// `180`, or `180.50`.
   final _note = TextEditingController();
@@ -107,6 +169,7 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
 
   @override
   void dispose() {
+    _amountFocus.dispose();
     _amount.dispose();
     _note.dispose();
     super.dispose();
@@ -150,7 +213,7 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = 'تعذّر حفظ الدفعة. حاول مرة أخرى.';
+        _error = 'الدفعة متسجّلتش. جرّب تاني.';
       });
       return;
     }
@@ -170,7 +233,7 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
   @override
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
-    final remaining = widget.remaining;
+    final remaining = _remaining;
     return Semantics(
       scopesRoute: true,
       namesRoute: true,
@@ -222,40 +285,99 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
     }
   }
 
-  Widget _form(MdColors c, Money? remaining) => SingleChildScrollView(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        MdBand(
-          section: MdSection.money,
-          padding: const EdgeInsetsDirectional.fromSTEB(16, 18, 16, 16),
-          child: _Head(
-            student: widget.studentName,
-            month: _month,
-            remaining: remaining,
-            onClose: _busy ? null : () => Navigator.of(context).pop(),
-            onStep: _busy
-                ? null
-                : (by) => setState(() => _month = shiftMonth(_month, by)),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 20),
+  Widget _form(MdColors c, Money? remaining) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Flexible(
+        child: SingleChildScrollView(
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (remaining != null && remaining.piastres > 0) ...[
-                _Covered(remaining: remaining, typed: _typed),
-                const SizedBox(height: MdSpace.s4),
-              ],
-              ..._fields(c, remaining),
+              MdBand(
+                section: MdSection.money,
+                padding: const EdgeInsetsDirectional.fromSTEB(16, 18, 16, 16),
+                child: _Head(
+                  student: widget.studentName,
+                  month: _month,
+                  remaining: remaining,
+                  onClose: _busy ? null : () => Navigator.of(context).pop(),
+                  onStep: _busy ? null : _step,
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (remaining != null && remaining.piastres > 0) ...[
+                      _Covered(remaining: remaining, typed: _typed),
+                      const SizedBox(height: MdSpace.s4),
+                    ],
+                    ..._fields(c, remaining),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
-      ],
-    ),
+      ),
+      // Always over the keyboard: an amount is typed and collected without putting the keyboard away first.
+      Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 16),
+        child: MdButton(
+          key: const Key('collectConfirm'),
+          label: _typed == null ? 'تحصيل' : 'تحصيل ${egp(_typed!)}',
+          expand: true,
+          loading: _busy,
+          onPressed: _submit,
+        ),
+      ),
+    ],
   );
+
+  /// What the typed amount does beyond the month: nobody has to wonder where the rest of it went.
+  String? get _effect {
+    final typed = _typed;
+    if (typed == null || typed.piastres <= 0) return null;
+    if (_account case final account?) {
+      final after = account.plus(typed);
+      return after.owed.piastres > 0
+          ? 'هيفضل عليه ${egp(after.owed)}.'
+          : after.left == 0
+          ? 'كده مفيش عليه حاجة.'
+          : 'كده مدفوع له ${after.ahead}، وبتتخصم لوحدها.';
+    }
+    final asked = _remaining ?? _usual?.price;
+    final over = typed.piastres - (asked?.piastres ?? typed.piastres);
+    if (over <= 0) return null;
+    return over == typed.piastres
+        ? 'الشهر ده مدفوع. المبلغ هيتخصم لوحده من أول شهر عليه.'
+        : 'الزيادة ${egp(Money(over))} هتتخصم لوحدها من أول شهر عليه.';
+  }
+
+  /// The one other amount he may want, inside the box: what is owed, or what he usually pays.
+  Widget? get _offer {
+    final left = _remaining;
+    final rest = left != null && left.piastres > 0 ? left : null;
+    final usual = _usual != null && _usual!.price.piastres > 0 ? _usual : null;
+    final typed = _amount.text;
+    if (rest != null && (usual == null || typed == plainAmount(usual.price))) {
+      return _fill(
+        'fillRemaining',
+        _account == null ? 'المتبقي كله' : 'اللي عليه ${rest.display()}',
+        rest,
+      );
+    }
+    return usual == null
+        ? null
+        : _fill(
+            'fillUsual',
+            '${usual.name} ${usual.price.display()}',
+            usual.price,
+          );
+  }
 
   Widget _fill(String key, String label, Money amount) => TextButton(
     key: Key(key),
@@ -274,22 +396,19 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       textDirection: TextDirection.ltr,
       enabled: !_busy,
-      autofocus: true,
-      suffix: switch ((remaining, widget.usual)) {
-        (final left?, _) when left.piastres > 0 => _fill(
-          'fillRemaining',
-          'المتبقي كله',
-          left,
-        ),
-        (null, final price?) when price.piastres > 0 => _fill(
-          'fillUsual',
-          'سعر الشهر ${price.display()}',
-          price,
-        ),
-        _ => null,
-      },
+      focusNode: _amountFocus,
+      autofocus: _mustType,
+      suffix: _offer,
       onChanged: (_) => setState(() => _error = null),
     ),
+    if (_effect case final effect?) ...[
+      const SizedBox(height: MdSpace.s2),
+      Text(
+        effect,
+        key: const Key('payNote'),
+        style: MdType.bodyS.copyWith(color: c.textMuted),
+      ),
+    ],
     const SizedBox(height: MdSpace.s4),
     Text(
       'طريقة الدفع',
@@ -318,14 +437,6 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
       controller: _note,
       error: _noteError,
       enabled: !_busy,
-    ),
-    const SizedBox(height: MdSpace.s5),
-    MdButton(
-      key: const Key('collectConfirm'),
-      label: _typed == null ? 'تحصيل' : 'تحصيل ${egp(_typed!)}',
-      expand: true,
-      loading: _busy,
-      onPressed: _submit,
     ),
   ];
 }
@@ -386,7 +497,7 @@ class _Head extends StatelessWidget {
           children: [
             MdHeaderButton(
               key: const Key('prevMonth'),
-              tooltip: 'الشهر السابق',
+              tooltip: 'الشهر اللي قبله',
               icon: Icons.chevron_left_rounded,
               onTap: onStep == null ? null : () => onStep!(-1),
             ),
@@ -400,7 +511,7 @@ class _Head extends StatelessWidget {
             ),
             MdHeaderButton(
               key: const Key('nextMonth'),
-              tooltip: 'الشهر التالي',
+              tooltip: 'الشهر اللي بعده',
               icon: Icons.chevron_right_rounded,
               onTap: onStep == null ? null : () => onStep!(1),
             ),
@@ -508,23 +619,99 @@ class _Method extends StatelessWidget {
   }
 }
 
-/// What [s] pays for a month before anything is billed: the private fee, or the group's price. Null when the server has to
-/// work it out (a discount), or when the group pays by the class.
-Future<Money?> usualMonthly(GroupsAccess? groups, StudentRow s) async {
-  if (s.discountType != DiscountType.none) return null;
-  if (s.customMonthlyFee != null) return s.customMonthlyFee;
-  if (groups == null || s.groupId == null) return null;
+/// What the sheet starts a month with: what is left of its invoice, or, before there is one, what the month costs. By the class: what is
+/// owed whatever the month, what is paid at once, and the whole account.
+typedef MonthFigures = ({
+  Money? remaining,
+  UsualPrice? usual,
+  ClassAccount? account,
+});
+
+/// What a month costs, and what to call it: half the price he set needs a word, or it looks like a mistake.
+typedef UsualPrice = ({Money price, String name});
+
+Future<MonthFigures> monthFigures({
+  required MoneyAccess money,
+  required StudentRow student,
+  required String month,
+  GroupsAccess? groups,
+  ProfileAccess? profile,
+  AttendanceAccess? attendance,
+}) async {
   try {
-    for (final e in await groups.watchAll().first) {
-      if (e.group.id != s.groupId) continue;
-      return e.group.billingMode == BillingMode.monthly
-          ? e.group.pricePerMonth
-          : null;
+    final account = await readClassAccount(
+      student,
+      money: money,
+      groups: groups,
+      profile: profile,
+      attendance: attendance,
+    );
+    if (account != null) {
+      return (
+        remaining: account.owed,
+        usual: (price: account.usual, name: classesAr(account.together)),
+        account: account,
+      );
     }
+    final v = await money.invoices(studentId: student.id, month: month);
+    if (v.isNotEmpty && !v.first.isPlaceholder) {
+      return (remaining: v.first.displayRemaining, usual: null, account: null);
+    }
+    return (
+      remaining: null,
+      usual: await _monthPrice(money, student, month, groups, profile),
+      account: null,
+    );
   } on Object {
-    // A suggestion only: the amount is typed then.
+    // Without them the amount is typed by hand.
+    return (remaining: null, usual: null, account: null);
   }
-  return null;
+}
+
+/// What a month costs [s] before anything is billed, by the server's own rules
+/// (apps/api/src/money/pricing.ts): the private fee or the group's price, half
+/// of it for who joined late in that very month, and then the month's share in
+/// the calendar. Null when only the server can tell (a discount), when the group
+/// pays by the class, and for a month off.
+Future<UsualPrice?> _monthPrice(
+  MoneyAccess money,
+  StudentRow s,
+  String month,
+  GroupsAccess? groups,
+  ProfileAccess? profile,
+) async {
+  if (s.discountType != DiscountType.none) return null;
+  var price = s.isPrivate ? s.customMonthlyFee : null;
+  if (price == null) {
+    if (groups == null || s.groupId == null) return null;
+    for (final e in await groups.watchAll().first) {
+      if (e.group.id == s.groupId &&
+          e.group.billingMode == BillingMode.monthly) {
+        price = e.group.pricePerMonth;
+      }
+    }
+    if (price == null) return null;
+  }
+  var name = 'سعر الشهر';
+  final joined = s.joinDate;
+  if (joined != null && joined.startsWith(month)) {
+    final from =
+        (await profile?.watch().first)?.billing.halfMonthThreshold ??
+        BillingDefaults.halfMonthThreshold;
+    if (int.parse(joined.substring(8, 10)) >= from) {
+      price = Money((price.piastres + 1) ~/ 2);
+      name = 'نص الشهر';
+    }
+  }
+  final share = (await money.watchCalendar().first)[month] ?? 100;
+  if (share == 100) return (price: price, name: name);
+  if (share == 0) return null;
+  // To the piastre and then to the pound, each half up, like the server.
+  final piastres = (price.piastres * share + 50) ~/ 100;
+  return (
+    price: Money((piastres + 50) ~/ 100 * 100),
+    name: name == 'نص الشهر' ? '$share% من نص الشهر' : '$share% من الشهر',
+  );
 }
 
 /// Collects from [student] for the current month: a payment in hand, whatever the invoices say. The sheet starts with what
@@ -534,28 +721,21 @@ Future<void> collectThisMonth(
   required MoneyAccess money,
   required StudentRow student,
   GroupsAccess? groups,
+  ProfileAccess? profile,
+  AttendanceAccess? attendance,
   TeacherCopy? copy,
   LinkLauncher? launch,
 }) async {
   final month = (await money.today()).substring(0, 7);
-  Money? remaining;
-  try {
-    final v = await money.invoices(studentId: student.id, month: month);
-    if (v.isNotEmpty && !v.first.isPlaceholder) {
-      remaining = v.first.displayRemaining;
-    }
-  } on Object {
-    // Without the balance the amount is typed by hand.
-  }
-  final usual = remaining == null ? await usualMonthly(groups, student) : null;
   if (!context.mounted) return;
   await runCollectFlow(
     context,
     money: money,
     student: student,
     month: month,
-    remaining: remaining,
-    usual: usual,
+    groups: groups,
+    profile: profile,
+    attendance: attendance,
     copy: copy,
     launch: launch,
   );
@@ -570,23 +750,39 @@ Future<void> runCollectFlow(
   required StudentRow student,
   required String month,
   Money? remaining,
-  Money? usual,
+  GroupsAccess? groups,
+  ProfileAccess? profile,
+  AttendanceAccess? attendance,
   TeacherCopy? copy,
   LinkLauncher? launch,
 }) async {
   // The receipt is a WhatsApp message: only with send_whatsapp. Read before the
   // awaits (`context.can` watches, which is only allowed while building).
-  final claims = claimsOf(context.read<AuthCubit>().state);
-  final canSend =
-      claims != null && PermissionSet.fromClaims(claims).has(kSendWhatsapp);
+  final canSend = context.canNow(kSendWhatsapp);
+  Future<MonthFigures> figures(String month) => monthFigures(
+    money: money,
+    student: student,
+    month: month,
+    groups: groups,
+    profile: profile,
+    attendance: attendance,
+  );
+  final known = await figures(month);
+  // By the class the whole account is asked for, whichever month's row was touched.
+  final first = remaining == null || known.account != null
+      ? known
+      : (remaining: remaining, usual: null, account: null);
+  if (!context.mounted) return;
   final done = await showCollectPaymentSheet(
     context,
     money: money,
     studentId: student.id,
     studentName: student.name,
     month: month,
-    remaining: remaining,
-    usual: usual,
+    remaining: first.remaining,
+    usual: first.usual,
+    account: first.account,
+    figures: figures,
   );
   if (done == null || !context.mounted) return;
   final messenger = ScaffoldMessenger.maybeOf(context);
@@ -596,64 +792,67 @@ Future<void> runCollectFlow(
   );
   if (messenger == null) return;
   final title = copy;
+  final said = 'اتسجّل ${egp(done.amount)}';
+  if (title == null || !canSend) {
+    messenger.showSnackBar(SnackBar(content: Text(said)));
+    return;
+  }
+  Future<void> sendReceipt() async {
+    // Known only from a REAL invoice that was read successfully.
+    Money? left;
+    try {
+      final v = await money.invoices(studentId: student.id, month: done.month);
+      if (v.isNotEmpty && !v.first.isPlaceholder) {
+        left = v.first.displayRemaining;
+      }
+    } on Object {
+      // Without the balance the receipt still states what was paid.
+    }
+    // The account as it stood, and this payment on it: the classes since then are not on this receipt.
+    final account = first.account?.plus(done.amount);
+    final hasGuardian =
+        receiptUri(
+          student: student,
+          month: done.month,
+          amount: done.amount,
+          remaining: left,
+          copy: title,
+          account: account,
+        ) !=
+        null;
+    var opened = false;
+    try {
+      opened = await shareReceiptWhatsApp(
+        student: student,
+        month: done.month,
+        amount: done.amount,
+        remaining: left,
+        copy: title,
+        account: account,
+        launch: launch,
+      );
+    } on Object {
+      opened = false;
+    }
+    if (!opened) {
+      // Two different failures: no valid guardian number, or the
+      // number is fine and the launch itself failed.
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            hasGuardian
+                ? 'واتساب مفتحش. اتأكد إنه متسطّب وجرّب تاني.'
+                : 'مفيش رقم ولي أمر صحيح للطالب ده. ضيفه من بيانات الطالب.',
+          ),
+        ),
+      );
+    }
+  }
+
   messenger.showSnackBar(
-    SnackBar(
-      content: Text('تم تسجيل ${egp(done.amount)}'),
-      action: title == null || !canSend
-          ? null
-          : SnackBarAction(
-              label: 'إرسال إيصال',
-              onPressed: () async {
-                // Known only from a REAL invoice that was read successfully.
-                Money? left;
-                try {
-                  final v = await money.invoices(
-                    studentId: student.id,
-                    month: done.month,
-                  );
-                  if (v.isNotEmpty && !v.first.isPlaceholder) {
-                    left = v.first.displayRemaining;
-                  }
-                } on Object {
-                  // Without the balance the receipt still states what was paid.
-                }
-                final hasGuardian =
-                    receiptUri(
-                      student: student,
-                      month: done.month,
-                      amount: done.amount,
-                      remaining: left,
-                      copy: title,
-                    ) !=
-                    null;
-                var opened = false;
-                try {
-                  opened = await shareReceiptWhatsApp(
-                    student: student,
-                    month: done.month,
-                    amount: done.amount,
-                    remaining: left,
-                    copy: title,
-                    launch: launch,
-                  );
-                } on Object {
-                  opened = false;
-                }
-                if (!opened) {
-                  // Two different failures: no valid guardian number, or the
-                  // number is fine and the launch itself failed.
-                  messenger.showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        hasGuardian
-                            ? 'معرفناش نفتح واتساب. اتأكد إنه متسطّب على الجهاز وجرّب تاني.'
-                            : 'مفيش رقم ولي أمر صحيح للطالب ده. ضيفه من بيانات الطالب.',
-                      ),
-                    ),
-                  );
-                }
-              },
-            ),
+    mdActionSnackBar(
+      message: said,
+      action: SnackBarAction(label: 'إرسال إيصال', onPressed: sendReceipt),
     ),
   );
 }

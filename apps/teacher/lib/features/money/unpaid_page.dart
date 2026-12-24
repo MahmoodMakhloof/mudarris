@@ -3,6 +3,7 @@ import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
+import '../../core/count_label.dart';
 import '../../core/teacher_copy.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/money_repository.dart';
@@ -10,6 +11,7 @@ import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
 import 'collect_payment_sheet.dart';
 import 'invoice_actions.dart';
+import 'invoices_ahead.dart';
 import 'money_labels.dart';
 import 'money_support.dart';
 import 'receipt_share.dart';
@@ -38,7 +40,11 @@ class UnpaidPage extends StatefulWidget {
     this.onOpenConflicts,
     this.onOpenAdjustments,
     this.onRemindAll,
+    this.onOpenRules,
   });
+
+  /// Opens the billing rules, where the day of the invoices is (null, or without `manage_settings`: not offered).
+  final VoidCallback? onOpenRules;
 
   /// Opens a reminder to everyone who owes (null, or without `send_whatsapp`: not offered).
   final VoidCallback? onRemindAll;
@@ -58,7 +64,7 @@ class UnpaidPage extends StatefulWidget {
   State<UnpaidPage> createState() => _UnpaidPageState();
 }
 
-class _UnpaidPageState extends State<UnpaidPage> {
+class _UnpaidPageState extends State<UnpaidPage> with FollowsBillDays {
   String _query = '';
   UnpaidScope _scope = UnpaidScope.all;
   UnpaidSort _sort = UnpaidSort.name;
@@ -73,6 +79,7 @@ class _UnpaidPageState extends State<UnpaidPage> {
     loadTeacherCopy(widget.profile).then((c) {
       if (mounted) setState(() => _copy = c);
     });
+    followBillDays(widget.profile);
   }
 
   @override
@@ -80,8 +87,8 @@ class _UnpaidPageState extends State<UnpaidPage> {
     if (!context.can(kViewInvoices)) {
       return const Center(
         child: MdEmptyState(
-          title: 'غير متاح',
-          body: 'ليس لديك صلاحية عرض الفواتير.',
+          title: 'مش متاح ليك',
+          body: 'معندكش صلاحية تشوف الفواتير.',
         ),
       );
     }
@@ -91,6 +98,7 @@ class _UnpaidPageState extends State<UnpaidPage> {
       money: widget.money,
       student: s,
       groups: widget.groups,
+      profile: widget.profile,
       copy: _copy,
       launch: widget.launch,
     );
@@ -103,7 +111,7 @@ class _UnpaidPageState extends State<UnpaidPage> {
           builder: (context, snap) {
             if (snap.hasError) {
               return const Center(
-                child: MdEmptyState(title: 'تعذّر تحميل المتأخرات'),
+                child: MdEmptyState(title: 'مقدرناش نحمّل المتأخرات'),
               );
             }
             final all = snap.data;
@@ -111,6 +119,10 @@ class _UnpaidPageState extends State<UnpaidPage> {
               return const Center(child: CircularProgressIndicator());
             }
             final q = _query.trim();
+            // Without a student there is nobody to bill.
+            final ahead = byId.isEmpty
+                ? null
+                : days?.comesOn(days!.today.substring(0, 7));
             bool wanted(InvoiceView v) {
               final s = byId[v.row.studentId]?.student;
               return q.isEmpty || (s != null && studentMatches(s, q));
@@ -186,12 +198,18 @@ class _UnpaidPageState extends State<UnpaidPage> {
                     ],
                   ),
                 ),
+                if (ahead != null && q.isEmpty && list.isNotEmpty)
+                  InvoicesAhead(
+                    key: const Key('invoicesAhead'),
+                    comesOn: ahead,
+                    onOpenRules: widget.onOpenRules,
+                  ),
                 const SizedBox(height: MdSpace.s3),
                 MdChipBar(
                   children: [
                     MdChip(
                       key: const Key('scope:overdue'),
-                      label: 'المتأخرة فقط',
+                      label: 'المتأخرة بس',
                       selected: _scope == UnpaidScope.overdue,
                       onTap: () => setState(
                         () => _scope = _scope == UnpaidScope.overdue
@@ -210,7 +228,15 @@ class _UnpaidPageState extends State<UnpaidPage> {
                 ),
                 const SizedBox(height: MdSpace.s3),
                 if (list.isEmpty && others.isEmpty)
-                  q.isEmpty
+                  q.isEmpty && ahead != null
+                      ? InvoicesAhead(
+                          key: const Key('invoicesAhead'),
+                          comesOn: ahead,
+                          empty: true,
+                          hint: 'لو طالب بيدفع دلوقتي، اكتب اسمه فوق.',
+                          onOpenRules: widget.onOpenRules,
+                        )
+                      : q.isEmpty
                       ? const MdEmptyState(
                           icon: Icons.check_rounded,
                           title: 'محدش عليه فلوس',
@@ -240,6 +266,8 @@ class _UnpaidPageState extends State<UnpaidPage> {
                               student: byId[v.row.studentId]!.student,
                               month: v.row.month,
                               remaining: v.displayRemaining,
+                              groups: widget.groups,
+                              profile: widget.profile,
                               copy: _copy,
                               launch: widget.launch,
                             )
@@ -313,7 +341,7 @@ class _Total extends StatelessWidget {
                 ),
               ),
             ),
-            Text('$count فاتورة', style: MdType.titleM.copyWith(color: on)),
+            Text(invoicesAr(count), style: MdType.titleM.copyWith(color: on)),
           ],
         ),
       ],

@@ -60,6 +60,9 @@ enum FamilyPaymentMethod implements WireEnum {
 
 Money _m(Object? v) => Money.parse(v as String);
 
+/// Something added to a month under a name: a booklet, a book.
+typedef FamilyExtra = ({String title, Money amount});
+
 class FamilyInvoice {
   FamilyInvoice.fromJson(Map<String, dynamic> j)
     : id = j['id'] as String,
@@ -79,6 +82,10 @@ class FamilyInvoice {
       gross = _m(j['gross']),
       discount = _m(j['discount']),
       adjustmentsTotal = _m(j['adjustmentsTotal']),
+      extras = mapList(
+        j['extras'] ?? const <Object?>[],
+        (x) => (title: x['title'] as String, amount: _m(x['amount'])),
+      ),
       net = _m(j['net']),
       paid = _m(j['paid']),
       remaining = _m(j['remaining']),
@@ -98,6 +105,9 @@ class FamilyInvoice {
   final Money gross;
   final Money discount;
   final Money adjustmentsTotal;
+
+  /// Oldest first; their sum is inside [adjustmentsTotal].
+  final List<FamilyExtra> extras;
   final Money net;
   final Money paid;
   final Money remaining;
@@ -132,17 +142,42 @@ class FamilyPayment {
   final String paidOn;
 }
 
+/// Where the teacher takes transfers. At least one of the two is set.
+class PayTo {
+  const PayTo({this.wallet, this.instapay});
+
+  PayTo.fromJson(Map<String, dynamic> j)
+    : wallet = j['wallet'] as String?,
+      instapay = j['instapay'] as String?;
+
+  /// An Egyptian mobile: Vodafone Cash and the like.
+  final String? wallet;
+
+  /// `ahmed@instapay`, an Egyptian mobile, or a link `https://ipn.eg/...`.
+  final String? instapay;
+}
+
 /// `GET /family/money` (parent scope only).
 class MoneyView {
   MoneyView.fromJson(Map<String, dynamic> j)
     : today = j['today'] as String,
       creditBalance = _m(j['creditBalance']),
+      classesLeft = (j['classesLeft'] as num?)?.toInt(),
       outstandingTotal = _m(j['outstandingTotal']),
+      payTo = j['payTo'] == null ? null : PayTo.fromJson(jsonMap(j['payTo'])),
       invoices = mapList(j['invoices'], FamilyInvoice.fromJson),
       payments = mapList(j['payments'], FamilyPayment.fromJson);
   final String today;
+
+  /// Paid ahead; the server takes it off what comes next.
   final Money creditBalance;
+
+  /// How many classes that covers, for who pays by the class; null for everybody else.
+  final int? classesLeft;
   final Money outstandingTotal;
+
+  /// Null when the teacher named nothing.
+  final PayTo? payTo;
   final List<FamilyInvoice> invoices;
   final List<FamilyPayment> payments;
 }

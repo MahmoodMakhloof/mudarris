@@ -8,7 +8,11 @@ import '../../data/db/tables.dart';
 enum TemplateKind {
   paymentReminder('payment_reminder'),
   absence('absence'),
+  homework('homework'),
   examResult('exam_result'),
+  followUp('follow_up'),
+  monthReport('month_report'),
+  registration('registration'),
   custom('custom');
 
   const TemplateKind(this.wire);
@@ -47,46 +51,96 @@ class TemplateInputError implements Exception {
   final String messageAr;
 }
 
-/// The built-in texts (Egyptian Arabic, no teacher or centre names). An optional
-/// fact sits on its own line under a label so it disappears when unknown.
+/// The built-in texts (Egyptian Arabic, no teacher or centre names), short, and worded so that they are right for a son and
+/// a daughter without «الطالب/ـة». An optional fact sits on a line of its own with its label, so it disappears when unknown.
 const kDefaultTemplates = <TemplateKind, ({String title, String body})>{
   TemplateKind.paymentReminder: (
     title: 'تذكير بالمصروفات',
     body:
-        'ولي أمر الطالب/ـة {اسم_الطالب}،\n'
-        'نذكّركم بمصروفات الشهر.\n'
-        'الشهر:\n{الشهر}\n'
-        'المجموعة:\n{المجموعة}\n'
-        'المبلغ المتبقي:\n{المتبقي}\n'
-        'شكرًا لتعاونكم.\n'
+        'أهلًا بحضرتك،\n'
+        'ده تذكير بمصروفات {اسم_الطالب}.\n'
+        'الشهر: {الشهر}\n'
+        'المجموعة: {المجموعة}\n'
+        'المبلغ المتبقي: {المتبقي}\n'
+        'منه: {إضافي}\n'
+        'للتحويل: {التحويل}\n'
+        'شكرًا لحضرتك.\n'
         '{المدرس}',
   ),
   TemplateKind.absence: (
     title: 'إشعار غياب',
     body:
-        'ولي أمر الطالب/ـة {اسم_الطالب}،\n'
-        'نفيدكم بأن الطالب/ـة تغيّب عن الحصة.\n'
-        'المجموعة:\n{المجموعة}\n'
-        'برجاء الاطمئنان على الطالب/ـة.\n'
+        'أهلًا بحضرتك،\n'
+        'بنبلّغ حضرتك بغياب {اسم_الطالب} عن الحصة.\n'
+        'المجموعة: {المجموعة}\n'
+        'يا ريت تطمّنونا.\n'
+        '{المدرس}',
+  ),
+  TemplateKind.homework: (
+    title: 'واجب ماتعملش',
+    body:
+        'أهلًا بحضرتك،\n'
+        'واجب {اسم_الطالب} ماتعملش.\n'
+        'المجموعة: {المجموعة}\n'
+        'الواجب: {الواجب}\n'
+        'محتاجين متابعة حضرتك في البيت.\n'
         '{المدرس}',
   ),
   TemplateKind.examResult: (
     title: 'نتيجة امتحان',
     body:
-        'ولي أمر الطالب/ـة {اسم_الطالب}،\n'
-        'نتيجة الطالب/ـة في الامتحان:\n{الامتحان}\n'
-        'الدرجة:\n{الدرجة}\n'
+        'أهلًا بحضرتك،\n'
+        'نتيجة {اسم_الطالب}\n'
+        'الامتحان: {الامتحان}\n'
+        'الدرجة: {الدرجة}\n'
+        '{المدرس}',
+  ),
+  TemplateKind.followUp: (
+    title: 'متابعة طالب',
+    body:
+        'أهلًا بحضرتك،\n'
+        'حابين نطمّن مع حضرتك على {اسم_الطالب}:\n{المتابعة}\n'
+        'محتاجين نتابع سوا، وتحت أمر حضرتك في أي وقت.\n'
+        '{المدرس}',
+  ),
+  TemplateKind.monthReport: (
+    title: 'تقرير الشهر',
+    body:
+        'أهلًا بحضرتك،\n'
+        'تقرير {اسم_الطالب} عن {الشهر}\n'
+        'الحضور: {الحضور}\n'
+        'الواجب: {الواجب}\n'
+        'الامتحانات:\n{الامتحانات}\n'
+        'المتبقي من المصروفات: {المتبقي}\n'
+        '{المدرس}',
+  ),
+  TemplateKind.registration: (
+    title: 'رد على طلب تسجيل',
+    body:
+        'أهلًا بحضرتك،\n'
+        'وصلنا طلب تسجيل {اسم_الطالب}.\n'
+        'المجموعة: {المجموعة}\n'
+        'الميعاد: {الميعاد}\n'
+        'محتاجين نأكد مع حضرتك الميعاد وأول حصة.\n'
         '{المدرس}',
   ),
 };
 
+/// Which texts a phone already has: `1` is the first three, each later number added its own.
 const _seededKey = 'whatsapp_templates_seeded';
+const _seededNow = 4;
+const _seededSince = {
+  TemplateKind.followUp: 2,
+  TemplateKind.monthReport: 2,
+  TemplateKind.homework: 3,
+  TemplateKind.registration: 4,
+};
 const _maxBody = 1000;
 const _sentPrefix = 'whatsapp_sent:';
 
-/// Rounds older than this are forgotten; the codes are sent once, so that record stays.
+/// Rounds older than this are forgotten; the codes are sent once and a card is printed once, so those records stay.
 const _sentKept = Duration(days: 45);
-const _keptRounds = {'codes'};
+const _keptRounds = {'codes', 'cards'};
 
 /// What the templates page and the send sheet need; widget tests fake it.
 abstract interface class TemplatesAccess {
@@ -108,6 +162,13 @@ abstract interface class TemplatesAccess {
   /// Records that WhatsApp was opened for [studentId] in [round]. A [text] typed for this round is kept with it, so it
   /// is still there if the phone closes the app behind WhatsApp.
   Future<void> markSent(String round, String studentId, {String? text});
+
+  /// The same for many at once, or its undoing with [sent] false.
+  Future<void> markAllSent(
+    String round,
+    Iterable<String> studentIds, {
+    bool sent = true,
+  });
 
   /// Starts [round] over: a second message on the same day.
   Future<void> forgetRound(String round);
@@ -132,8 +193,9 @@ class TemplatesRepository implements TemplatesAccess {
 
   static String _defaultId(TemplateKind k) => 'default-${k.wire}';
 
-  /// Idempotent: guarded by a `local_prefs` flag (so a deliberately removed row
-  /// never returns) and `INSERT OR IGNORE` on the fixed default ids.
+  /// Idempotent: guarded by a number in `local_prefs` (so a deliberately removed row
+  /// never returns, and a phone from before a new text gets that one alone) and
+  /// `INSERT OR IGNORE` on the fixed default ids.
   Future<void> _ensureSeeded() => _seeding ??= _seed().catchError((Object e) {
     // A failed seeding is not cached: the next call tries again.
     _seeding = null;
@@ -146,8 +208,12 @@ class TemplatesRepository implements TemplatesAccess {
       where: 'key = ?',
       whereArgs: [_seededKey],
     );
-    if (flag.isNotEmpty) return;
+    final had = flag.isEmpty
+        ? 0
+        : int.tryParse('${flag.first['value']}') ?? _seededNow;
+    if (had >= _seededNow) return;
     for (final e in kDefaultTemplates.entries) {
+      if ((_seededSince[e.key] ?? 1) <= had) continue;
       await tx.insert(LocalTables.whatsappTemplates, {
         'id': _defaultId(e.key),
         'data': jsonEncode({
@@ -160,8 +226,8 @@ class TemplatesRepository implements TemplatesAccess {
     }
     await tx.insert(LocalTables.localPrefs, {
       'key': _seededKey,
-      'value': '1',
-    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      'value': '$_seededNow',
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   });
 
   WhatsAppTemplate _decode(Map<String, Object?> r) {
@@ -230,7 +296,7 @@ class TemplatesRepository implements TemplatesAccess {
   }) async {
     await _ensureSeeded();
     final t = title.trim();
-    if (t.isEmpty) throw const TemplateInputError('اكتب اسم القالب.');
+    if (t.isEmpty) throw const TemplateInputError('اكتب اسم الرسالة.');
     final template = WhatsAppTemplate(
       id: _newId(),
       kind: TemplateKind.custom,
@@ -259,7 +325,7 @@ class TemplatesRepository implements TemplatesAccess {
     await _ensureSeeded();
     final title = template.title.trim();
     if (template.kind == TemplateKind.custom && title.isEmpty) {
-      throw const TemplateInputError('اكتب اسم القالب.');
+      throw const TemplateInputError('اكتب اسم الرسالة.');
     }
     await _write(
       WhatsAppTemplate(
@@ -333,40 +399,58 @@ class TemplatesRepository implements TemplatesAccess {
 
   @override
   Future<void> markSent(String round, String studentId, {String? text}) =>
-      _db.transaction((tx) async {
-        final now = DateTime.now().toUtc();
-        final rows = await tx.query(
+      _mark(round, add: [studentId], text: text);
+
+  @override
+  Future<void> markAllSent(
+    String round,
+    Iterable<String> studentIds, {
+    bool sent = true,
+  }) => sent ? _mark(round, add: studentIds) : _mark(round, remove: studentIds);
+
+  Future<void> _mark(
+    String round, {
+    Iterable<String> add = const [],
+    Iterable<String> remove = const [],
+    String? text,
+  }) => _db.transaction((tx) async {
+    final now = DateTime.now().toUtc();
+    final rows = await tx.query(
+      LocalTables.localPrefs,
+      columns: ['key', 'value'],
+      where: 'key LIKE ?',
+      whereArgs: ['$_sentPrefix%'],
+    );
+    var ids = <String>{};
+    for (final r in rows) {
+      final name = (r['key']! as String).substring(_sentPrefix.length);
+      if (name == round) {
+        ids = _sentRound(r['value']).ids;
+        continue;
+      }
+      if (_keptRounds.contains(name)) continue;
+      final at = DateTime.tryParse(
+        '${(jsonDecode(r['value']! as String) as Map)['at']}',
+      );
+      if (at == null || now.difference(at) > _sentKept) {
+        await tx.delete(
           LocalTables.localPrefs,
-          columns: ['key', 'value'],
-          where: 'key LIKE ?',
-          whereArgs: ['$_sentPrefix%'],
+          where: 'key = ?',
+          whereArgs: [r['key']],
         );
-        var ids = <String>{};
-        for (final r in rows) {
-          final name = (r['key']! as String).substring(_sentPrefix.length);
-          if (name == round) {
-            ids = _sentRound(r['value']).ids;
-            continue;
-          }
-          if (_keptRounds.contains(name)) continue;
-          final at = DateTime.tryParse(
-            '${(jsonDecode(r['value']! as String) as Map)['at']}',
-          );
-          if (at == null || now.difference(at) > _sentKept) {
-            await tx.delete(
-              LocalTables.localPrefs,
-              where: 'key = ?',
-              whereArgs: [r['key']],
-            );
-          }
-        }
-        await tx.insert(LocalTables.localPrefs, {
-          'key': '$_sentPrefix$round',
-          'value': jsonEncode({
-            'at': now.toIso8601String(),
-            'ids': [...ids..add(studentId)],
-            'text': ?text,
-          }),
-        }, conflictAlgorithm: ConflictAlgorithm.replace);
-      });
+      }
+    }
+    await tx.insert(LocalTables.localPrefs, {
+      'key': '$_sentPrefix$round',
+      'value': jsonEncode({
+        'at': now.toIso8601String(),
+        'ids': [
+          ...ids
+            ..addAll(add)
+            ..removeAll(remove),
+        ],
+        'text': ?text,
+      }),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  });
 }

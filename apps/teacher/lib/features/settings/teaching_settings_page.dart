@@ -60,7 +60,7 @@ class _FormState extends State<_Form> {
       if (mounted) savedFeedback(context);
     } on Object {
       if (mounted) {
-        setState(() => _error = 'تعذّر الحفظ. راجع البيانات وحاول مرة أخرى.');
+        setState(() => _error = 'متحفظش. راجع البيانات وجرّب تاني.');
       }
     } finally {
       if (mounted) setState(() => _saving = false);

@@ -13,6 +13,9 @@ import 'money_labels.dart';
 import 'money_support.dart';
 import 'reopen_dialog.dart';
 
+/// What teachers sell beside the month, offered as names of an extra.
+const kUsualExtras = ['ملزمة', 'كتاب', 'مراجعة', 'حصة زيادة'];
+
 /// Shown when a cancel was queued for an invoice that has collected money: the
 /// server may refuse it, so it must not read as done.
 const kCancelPaidQueuedToast =
@@ -22,7 +25,7 @@ enum InvoiceAction { reopen, applyCredit, adjust, cancel, uncancel }
 
 String invoiceActionLabel(InvoiceAction a) => switch (a) {
   InvoiceAction.reopen => 'إلغاء المدفوع',
-  InvoiceAction.applyCredit => 'ادفع من رصيد الطالب',
+  InvoiceAction.applyCredit => 'ادفع من المدفوع مقدم',
   InvoiceAction.adjust => 'خصم أو زيادة',
   InvoiceAction.cancel => 'إلغاء الفاتورة',
   InvoiceAction.uncancel => 'استرجاع الفاتورة',
@@ -81,7 +84,7 @@ class InvoiceActionsMenu extends StatelessWidget {
             enabled: a != InvoiceAction.reopen || canViewPayments,
             child: Text(
               a == InvoiceAction.reopen && !canViewPayments
-                  ? '${invoiceActionLabel(a)} (تحتاج عرض المدفوعات)'
+                  ? '${invoiceActionLabel(a)} (محتاج صلاحية عرض المدفوعات)'
                   : invoiceActionLabel(a),
             ),
           ),
@@ -129,7 +132,7 @@ Future<void> runInvoiceAction(
         month: row.month,
         remaining: view.displayRemaining,
       );
-      if (ok && context.mounted) _toast(context, 'اتدفعت من الرصيد');
+      if (ok && context.mounted) _toast(context, 'اتدفعت من المدفوع مقدم');
     case InvoiceAction.adjust:
       final ok = await showAdjustInvoiceDialog(
         context,
@@ -137,7 +140,7 @@ Future<void> runInvoiceAction(
         studentId: row.studentId,
         studentName: studentName,
         month: row.month,
-        net: row.net,
+        net: view.displayNet,
       );
       if (ok && context.mounted) _toast(context, 'اتسجّل التعديل');
     case InvoiceAction.cancel:
@@ -160,7 +163,7 @@ Future<void> runInvoiceAction(
         if (context.mounted) {
           _toast(
             context,
-            paid.piastres > 0 ? kCancelPaidQueuedToast : 'تم تسجيل الإلغاء',
+            paid.piastres > 0 ? kCancelPaidQueuedToast : 'الإلغاء اتسجّل',
           );
         }
       } on Object catch (e) {
@@ -176,15 +179,15 @@ Future<void> runInvoiceAction(
       if (!sure || !context.mounted) return;
       try {
         await money.uncancelInvoice(studentId: row.studentId, month: row.month);
-        if (context.mounted) _toast(context, 'تم تسجيل الاسترجاع');
+        if (context.mounted) _toast(context, 'الاسترجاع اتسجّل');
       } on Object catch (e) {
         if (context.mounted) _toast(context, moneyErrorAr(e));
       }
   }
 }
 
-/// A manual adjustment: off the invoice or on it, how much and why. With [net], the invoice as it is, it says what the
-/// invoice becomes.
+/// A manual adjustment: a discount with its reason, which stays with the staff, or an extra under a name the family reads.
+/// With [net], the invoice as it is, it says what the invoice becomes.
 Future<bool> showAdjustInvoiceDialog(
   BuildContext context, {
   required MoneyAccess money,
@@ -236,7 +239,6 @@ class _AdjustInvoiceDialogState extends State<AdjustInvoiceDialog> {
   bool _more = false;
 
   static const _whyLess = ['خصم خاص', 'غاب كتير', 'اتفاق مع ولي الأمر'];
-  static const _whyMore = ['كتاب', 'مذكرة', 'حصة زيادة'];
 
   @override
   void dispose() {
@@ -251,6 +253,12 @@ class _AdjustInvoiceDialogState extends State<AdjustInvoiceDialog> {
     return t.isEmpty || _more || '+-\u2212\u2013\u2012'.contains(t[0])
         ? t
         : '-$t';
+  }
+
+  /// On the invoice, whichever way it was said.
+  bool get _isExtra {
+    final t = _signed;
+    return t.isEmpty ? _more : !'-\u2212\u2013\u2012'.contains(t[0]);
   }
 
   /// What the invoice becomes; null while the amount cannot be read.
@@ -268,7 +276,8 @@ class _AdjustInvoiceDialogState extends State<AdjustInvoiceDialog> {
     _more = more;
     _errors.clear();
     // The other side's usual reasons do not fit this one.
-    if ((more ? _whyLess : _whyMore).contains(_reason.text)) _reason.clear();
+    final others = more ? _whyLess : kUsualExtras;
+    if (others.contains(_reason.text)) _reason.clear();
   });
 
   Future<void> _submit() async {
@@ -278,24 +287,38 @@ class _AdjustInvoiceDialogState extends State<AdjustInvoiceDialog> {
       _errors.clear();
     });
     try {
-      await widget.money.adjustInvoice(
-        studentId: widget.studentId,
-        month: widget.month,
-        delta: _signed,
-        reason: _reason.text,
-      );
+      if (_isExtra) {
+        await widget.money.addExtra(
+          studentIds: [widget.studentId],
+          month: widget.month,
+          title: _reason.text,
+          amount: _signed.replaceFirst('+', ''),
+        );
+      } else {
+        await widget.money.adjustInvoice(
+          studentId: widget.studentId,
+          month: widget.month,
+          delta: _signed,
+          reason: _reason.text,
+        );
+      }
     } on CollectInputError catch (e) {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _errors[e.field] = e.message;
+        _errors[switch (e.field) {
+              'title' => 'reason',
+              'amount' || 'month' => 'delta',
+              final f => f,
+            }] =
+            e.message;
       });
       return;
     } on Object {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _errors['delta'] = 'تعذّر الحفظ. حاول مرة أخرى.';
+        _errors['delta'] = 'متحفظش. جرّب تاني.';
       });
       return;
     }
@@ -360,7 +383,7 @@ class _AdjustInvoiceDialogState extends State<AdjustInvoiceDialog> {
           spacing: MdSpace.s2,
           runSpacing: MdSpace.s2,
           children: [
-            for (final why in _more ? _whyMore : _whyLess)
+            for (final why in _more ? kUsualExtras : _whyLess)
               MdChip(
                 key: Key('adjustWhy:$why'),
                 label: why,
@@ -377,7 +400,7 @@ class _AdjustInvoiceDialogState extends State<AdjustInvoiceDialog> {
         const SizedBox(height: MdSpace.s2),
         MdTextField(
           key: const Key('adjustReason'),
-          label: 'السبب',
+          label: _more ? 'هو إيه؟ (ولي الأمر هيقراها)' : 'السبب (ليك إنت بس)',
           controller: _reason,
           error: _errors['reason'],
           enabled: !_busy,
@@ -482,7 +505,7 @@ class _CreateInvoiceDialogState extends State<CreateInvoiceDialog> {
           children: [
             IconButton(
               key: const Key('createPrevMonth'),
-              tooltip: 'الشهر السابق',
+              tooltip: 'الشهر اللي قبله',
               onPressed: _busy
                   ? null
                   : () => setState(() => _month = shiftMonth(_month, -1)),
@@ -498,7 +521,7 @@ class _CreateInvoiceDialogState extends State<CreateInvoiceDialog> {
             ),
             IconButton(
               key: const Key('createNextMonth'),
-              tooltip: 'الشهر التالي',
+              tooltip: 'الشهر اللي بعده',
               onPressed: _busy
                   ? null
                   : () => setState(() => _month = shiftMonth(_month, 1)),
@@ -580,10 +603,16 @@ class ActionableInvoiceCard extends StatelessWidget {
               send: SendContext(
                 kind: TemplateKind.paymentReminder,
                 month: view.row.month,
-                amount: view.row.net,
+                amount: view.displayNet,
                 remaining: view.displayRemaining,
+                extras: view.extras,
               ),
             )
+          : null,
+      onRemoveExtra:
+          context.can(kEditInvoices) &&
+              view.row.status != InvoiceStatus.cancelled
+          ? (x) => _removeExtra(context, x)
           : null,
       menu: InvoiceActionsMenu(
         view: view,
@@ -601,11 +630,35 @@ class ActionableInvoiceCard extends StatelessWidget {
       ),
     );
   }
+
+  Future<void> _removeExtra(BuildContext context, InvoiceExtra x) async {
+    // More was paid than the rest of the month: it is the student's.
+    final over = view.displayCollected - (view.displayNet - x.amount);
+    final sure = await showMoneyConfirm(
+      context,
+      title: 'تشيل ${x.title}؟',
+      body: [
+        '${egp(x.amount)} هيتشال من حساب $studentName عن '
+            '${monthLabelAr(view.row.month)}.',
+        if (over.piastres > 0)
+          'واللي اتدفع زيادة (${egp(over)}) هيتخصم لوحده من أول شهر عليه.',
+      ].join(' '),
+      confirmLabel: 'شيله',
+      cancelLabel: 'رجوع',
+      danger: true,
+    );
+    if (!sure || !context.mounted) return;
+    try {
+      await money.removeExtra(x.id);
+    } on Object catch (e) {
+      if (context.mounted) _toast(context, moneyErrorAr(e));
+    }
+  }
 }
 
 /// Feeds the students' credit balances (`view_payments`) to [builder]; without
 /// that permission nothing is read and the map is empty (fail closed).
-class CreditsBuilder extends StatelessWidget {
+class CreditsBuilder extends StatefulWidget {
   const CreditsBuilder({super.key, required this.money, required this.builder});
 
   final MoneyAccess money;
@@ -613,11 +666,25 @@ class CreditsBuilder extends StatelessWidget {
   builder;
 
   @override
+  State<CreditsBuilder> createState() => _CreditsBuilderState();
+}
+
+class _CreditsBuilderState extends State<CreditsBuilder> {
+  Stream<Map<String, Money>>? _credits;
+
+  @override
   Widget build(BuildContext context) {
-    if (!context.can(kViewPayments)) return builder(context, const {});
+    _credits = context.can(kViewPayments)
+        ? _credits ?? widget.money.watchCredits()
+        : null;
+    // The same tree with and without the permission: it can change while the page is open, and what [builder] listens to
+    // would start over.
     return StreamBuilder<Map<String, Money>>(
-      stream: money.watchCredits(),
-      builder: (context, snap) => builder(context, snap.data ?? const {}),
+      stream: _credits,
+      builder: (context, snap) => widget.builder(
+        context,
+        _credits == null ? const {} : snap.data ?? const {},
+      ),
     );
   }
 }

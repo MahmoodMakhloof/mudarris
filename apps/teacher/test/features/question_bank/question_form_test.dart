@@ -119,21 +119,54 @@ void main() {
         ),
       );
       await save(tester);
-      expect(find.text('اختر المرحلة'), findsOneWidget);
-      expect(find.text('اكتب نص السؤال أو أضف صورة'), findsOneWidget);
+      expect(find.text('اختار المرحلة'), findsOneWidget);
+      expect(find.text('اكتب نص السؤال أو ضيف صورة'), findsOneWidget);
       expect(bank.createdQuestions, isEmpty);
 
       await tester.tap(find.text('ثانوي'));
       await tester.pump();
       await fillBasics(tester, bank);
       await save(tester);
-      expect(find.text('اكتب كل الاختيارات، أو احذف الزيادة'), findsOneWidget);
+      expect(
+        find.text('اكتب اختيارين على الأقل، والصح واحد منهم'),
+        findsOneWidget,
+      );
       for (var i = 0; i < 4; i++) {
         await type(tester, 'option$i', 'x$i');
       }
       await save(tester);
-      expect(find.text('اختر الإجابة الصحيحة'), findsOneWidget);
+      expect(find.text('اختار الإجابة الصح'), findsOneWidget);
       expect(bank.createdQuestions, isEmpty);
+    });
+
+    testWidgets('a sum and an English answer are read from the left', (
+      tester,
+    ) async {
+      await pumpForm(tester);
+      TextDirection direction(String key) =>
+          tester.widget<TextField>(field(key)).textDirection!;
+      expect(direction('text'), TextDirection.rtl);
+      await type(tester, 'text', '2 + 2 = ?');
+      await type(tester, 'option0', 'Four');
+      await type(tester, 'option1', 'أربعة');
+      await tester.pump();
+      expect(direction('text'), TextDirection.ltr);
+      expect(direction('option0'), TextDirection.ltr);
+      expect(direction('option1'), TextDirection.rtl);
+    });
+
+    testWidgets('boxes left empty are dropped, and the answer stays right', (
+      tester,
+    ) async {
+      await pumpForm(tester);
+      await fillBasics(tester, bank);
+      await type(tester, 'option0', 'القاهرة');
+      await type(tester, 'option3', 'أسوان');
+      await tapKey(tester, 'correct3');
+      await save(tester);
+      final d = bank.createdQuestions.single;
+      expect(d.options, ['القاهرة', 'أسوان']);
+      expect(d.correctOptions, [1]);
     });
 
     testWidgets('options in an image: blank options are fine', (tester) async {
@@ -288,7 +321,7 @@ void main() {
       await tester.pump();
       await type(tester, 'marks', '0');
       await save(tester);
-      expect(find.text('الدرجة من 0.01 إلى 9999.99'), findsOneWidget);
+      expect(find.text('الدرجة من 0.01 لـ 9999.99'), findsOneWidget);
       expect(bank.createdQuestions, isEmpty);
     });
 
@@ -323,7 +356,7 @@ void main() {
       await tapKey(tester, 'pickImage');
       await tester.pumpAndSettle();
       expect(
-        find.text('تعذّر رفع الصورة. تأكد من الاتصال وحاول مرة أخرى.'),
+        find.text('الصورة ماترفعتش. اتأكد من النت وجرّب تاني.'),
         findsOneWidget,
       );
       await type(tester, 'text', 'سؤال');
@@ -340,10 +373,7 @@ void main() {
       await tester.tap(find.text('مقالي'));
       await tester.pump();
       await save(tester);
-      expect(
-        find.text('تعذّر الحفظ. راجع البيانات وحاول مرة أخرى.'),
-        findsOneWidget,
-      );
+      expect(find.text('متحفظش. راجع البيانات وجرّب تاني.'), findsOneWidget);
       expect(find.byKey(const Key('save')), findsOneWidget);
     });
 
@@ -412,7 +442,7 @@ void main() {
         tester,
         questionId: '00000000-0000-4000-8000-0000000000ff',
       );
-      expect(find.text('السؤال غير موجود'), findsOneWidget);
+      expect(find.text('السؤال مش موجود'), findsOneWidget);
     });
   });
 }

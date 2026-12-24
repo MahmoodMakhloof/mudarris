@@ -1,21 +1,22 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../../data/repos/exam_files_repository.dart';
+import '../../settings/settings_widgets.dart' show FieldError;
 import '../data/exam_prep_service.dart';
 import '../data/lan_secret_store.dart';
 import 'exam_server_bloc.dart';
 
 /// The Arabic line for one failed prepare step (never the raw error).
 String prepErrorAr(Object e) => switch (e) {
-  LanSecretUnavailable() =>
-    'مفتاح الشبكة المحلية مش متاح دلوقتي. جرّب تاني بإنترنت.',
+  LanSecretUnavailable() => 'محتاج اتصال بالإنترنت.',
   _ => examFilesErrorAr(e),
 };
 
-/// What is missing, named for the start button's tooltip.
+/// What did not reach this phone, by name.
 List<String> missingItems(PrepStatus s) => [
   if (s.missingQuestions || s.staleHash) kPrepQuestionsAr,
   if (s.missingEssays) kPrepEssaysAr,
@@ -24,28 +25,39 @@ List<String> missingItems(PrepStatus s) => [
 ];
 
 const kResumePromptAr =
-    'الامتحان كان شغّال قبل ما التطبيق يتقفل. اضغط «كمّل الامتحان» عشان ترجع من حيث وقفت.';
+    'الامتحان كان شغّال قبل ما التطبيق يتقفل. دوس «كمّل الامتحان» عشان ترجع من مكان ما وقفت.';
+const kElsewherePromptAr =
+    'الامتحان مفتوح من موبايل تاني. لو اتقفل هناك، تقدر تفتحه من هنا.';
 const kPrepQuestionsAr = 'الأسئلة';
 const kPrepEssaysAr = 'الأسئلة المقالية';
-const kPrepSecretAr = 'مفتاح الشبكة المحلية';
+const kPrepSecretAr = 'مفتاح دخول الطلاب';
 
 String imagesLabel(PrepStatus s) =>
     'الصور (${s.totalImages - s.missingImages}/${s.totalImages})';
 
-/// The LAN checklist of one exam with "Prepare now" and "Start on LAN". Start
-/// stays disabled until [PrepStatus.ready]; its tooltip names what is missing.
+/// An exam the students take on their phones over the teacher's own Wi-Fi: one
+/// button, for whatever comes next. First the exam comes down to this phone,
+/// which needs the internet once; then, in the class, it is opened to the
+/// students, and that needs none.
 class PrepCard extends StatefulWidget {
   const PrepCard({
     super.key,
     required this.examId,
+    required this.status,
     required this.prep,
     required this.lan,
+    this.onPrepare,
     this.onStarted,
   });
 
   final String examId;
+  final ExamStatus status;
   final ExamPrepService prep;
   final ExamServerCubit lan;
+
+  /// Before the files are asked for: marks a draft ready, and sends what changed
+  /// on this phone, because the files are made by the server.
+  final Future<void> Function()? onPrepare;
 
   /// Called after the server started (the page opens the live control).
   final VoidCallback? onStarted;
@@ -57,6 +69,7 @@ class PrepCard extends StatefulWidget {
 class _PrepCardState extends State<PrepCard> {
   PrepStatus? _status;
   bool _busy = false;
+  bool _tried = false;
   List<String> _errors = const [];
   bool _resumable = false;
 
@@ -78,7 +91,7 @@ class _PrepCardState extends State<PrepCard> {
       if (mounted) setState(() => _status = s);
     } on Object {
       if (mounted) {
-        setState(() => _errors = const ['تعذّر قراءة حالة التجهيز من الجهاز.']);
+        setState(() => _errors = const ['مقدرناش نعرف الامتحان جاهز ولا لأ.']);
       }
     }
   }
@@ -89,6 +102,7 @@ class _PrepCardState extends State<PrepCard> {
       _errors = const [];
     });
     try {
+      await widget.onPrepare?.call();
       final r = await widget.prep.prepare(widget.examId);
       if (!mounted) return;
       setState(() {
@@ -98,7 +112,12 @@ class _PrepCardState extends State<PrepCard> {
     } on Object catch (e) {
       if (mounted) setState(() => _errors = [prepErrorAr(e)]);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _tried = true;
+        });
+      }
     }
   }
 
@@ -110,7 +129,7 @@ class _PrepCardState extends State<PrepCard> {
       child: MdDialog(
         title: 'امتحان تاني شغّال',
         body:
-            'سيرفر الامتحان بيخدم امتحانًا آخر دلوقتي. أنهِه الأول وبعدين ابدأ ده.',
+            'فيه امتحان تاني مفتوح للطلاب دلوقتي. أنهيه الأول وبعدين افتح ده.',
         actions: [
           MdButton(
             key: const Key('otherLiveOk'),
@@ -144,112 +163,82 @@ class _PrepCardState extends State<PrepCard> {
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
     final s = _status;
-    final ready = s?.ready ?? false;
-    final start = MdButton(
-      key: const Key('startOnLan'),
-      label: _resumable ? 'كمّل الامتحان' : 'ابدأ على الشبكة المحلية',
-      expand: true,
-      loading: _busy && ready,
-      onPressed: ready && !_busy ? () => _start(context) : null,
-    );
+    final open = widget.status != ExamStatus.draft && (s?.ready ?? false);
+    final started =
+        widget.status == ExamStatus.running ||
+        widget.status == ExamStatus.paused;
+    final (title, body) = switch (open) {
+      true when _resumable => ('كمّل الامتحان', kResumePromptAr),
+      true when started => ('الامتحان شغّال', kElsewherePromptAr),
+      true => (
+        'الامتحان جاهز',
+        'افتحه وقت الحصة، ومش محتاج نت. الطلاب بيدخلوا من الواي فاي بتاعك.',
+      ),
+      false => (
+        'جهّز الامتحان وإنت على النت',
+        'بينزل على موبايلك مرة واحدة، وبعدها بيشتغل في السنتر من غير نت.',
+      ),
+    };
     return MdCard(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              const MdIconTile(
-                Icons.wifi_tethering_rounded,
+              MdIconTile(
+                open ? Icons.wifi_tethering_rounded : Icons.download_rounded,
                 section: MdSection.exam,
               ),
               const SizedBox(width: MdSpace.s3),
               Expanded(
                 child: Text(
-                  'تجهيز الامتحان للشبكة المحلية',
-                  style: MdType.titleM.copyWith(color: c.text),
+                  title,
+                  style: MdType.titleL.copyWith(color: c.text, height: 1.3),
                 ),
               ),
             ],
           ),
           const SizedBox(height: MdSpace.s3),
-          if (_resumable)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
-              child: Text(
-                kResumePromptAr,
-                key: const Key('resumePrompt'),
-                style: MdType.body.copyWith(color: c.primaryText),
-              ),
-            ),
-          if (s == null)
-            const Center(child: CircularProgressIndicator())
-          else ...[
-            _Line(
-              label: kPrepQuestionsAr,
-              ok: !s.missingQuestions && !s.staleHash,
-            ),
-            if (s.missingEssays) const _Line(label: kPrepEssaysAr, ok: false),
-            _Line(label: imagesLabel(s), ok: s.missingImages == 0),
-            _Line(label: kPrepSecretAr, ok: !s.missingSecret),
+          Text(
+            body,
+            key: open && _resumable ? const Key('resumePrompt') : null,
+            style: MdType.body.copyWith(color: c.textMuted),
+          ),
+          if (!open && s != null) ...[
             if (s.staleHash)
               Padding(
-                padding: const EdgeInsetsDirectional.only(top: MdSpace.s1),
+                padding: const EdgeInsetsDirectional.only(top: MdSpace.s2),
                 child: Text(
-                  'الامتحان اتعدّل بعد آخر تجهيز. جهّزه تاني بالإنترنت.',
+                  'الامتحان اتعدّل بعد آخر مرة نزل فيها.',
                   key: const Key('prepStale'),
                   style: MdType.bodyS.copyWith(color: c.warn),
                 ),
               ),
+            if (_tried && !_busy && missingItems(s).isNotEmpty)
+              FieldError('لسه ما نزلش: ${missingItems(s).join('، ')}'),
           ],
-          for (final e in _errors)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(top: MdSpace.s1),
-              child: Text(e, style: MdType.bodyS.copyWith(color: c.warn)),
+          for (final e in _errors) FieldError(e),
+          if (open && s!.unavailableImages > 0)
+            FieldError(
+              'فيه صور ناقصة في الأسئلة (${s.unavailableImages}) ومش هتظهر للطلاب.',
             ),
-          const SizedBox(height: MdSpace.s3),
-          MdButton(
-            key: const Key('prepareNow'),
-            label: 'جهّز الآن',
-            kind: MdButtonKind.ghost,
-            expand: true,
-            loading: _busy && !ready,
-            onPressed: _busy ? null : _prepare,
-          ),
-          const SizedBox(height: MdSpace.s2),
-          if (s != null && !ready)
-            Tooltip(
-              message: 'ناقص: ${missingItems(s).join('، ')}',
-              triggerMode: TooltipTriggerMode.tap,
-              child: start,
+          const SizedBox(height: MdSpace.s4),
+          if (open)
+            MdButton(
+              key: const Key('startOnLan'),
+              label: _resumable ? 'كمّل الامتحان' : 'افتح الدخول للطلاب',
+              expand: true,
+              loading: _busy,
+              onPressed: _busy ? null : () => _start(context),
             )
           else
-            start,
-        ],
-      ),
-    );
-  }
-}
-
-class _Line extends StatelessWidget {
-  const _Line({required this.label, required this.ok});
-
-  final String label;
-  final bool ok;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = MdColors.of(context);
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s1),
-      child: Row(
-        children: [
-          Icon(
-            ok ? Icons.check_circle : Icons.cancel,
-            size: 18,
-            color: ok ? c.ok : c.warn,
-          ),
-          const SizedBox(width: MdSpace.s2),
-          Text(label, style: MdType.body.copyWith(color: c.text)),
+            MdButton(
+              key: const Key('prepareNow'),
+              label: 'جهّز الامتحان',
+              expand: true,
+              loading: _busy || s == null && _errors.isEmpty,
+              onPressed: _busy ? null : _prepare,
+            ),
         ],
       ),
     );

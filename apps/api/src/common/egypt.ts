@@ -29,3 +29,16 @@ export function canonicalEgyptPhone(input: string): string | null {
   else if (s.startsWith('20') && s.length === 12) s = `0${s.slice(2)}`;
   return /^01[0125][0-9]{8}$/.test(s) ? s : null;
 }
+
+/**
+ * Where InstaPay sends money, in the form the apps show and copy, or null: a payment address (`ahmed@instapay`; the bare name is
+ * completed), an Egyptian mobile, or the link the app itself gives out (`https://ipn.eg/...`).
+ */
+export function canonicalInstapay(input: string): string | null {
+  const s = input.trim();
+  if (/^https:\/\/ipn\.eg\/[A-Za-z0-9/._~-]{3,80}$/.test(s)) return s;
+  const phone = canonicalEgyptPhone(s);
+  if (phone) return phone;
+  const address = s.toLowerCase().replace(/@instapay$/, '');
+  return /^(?=.*[a-z])[a-z0-9][a-z0-9._-]{1,38}[a-z0-9]$/.test(address) ? `${address}@instapay` : null;
+}

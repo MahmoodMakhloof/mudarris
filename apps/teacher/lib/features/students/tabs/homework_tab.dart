@@ -45,9 +45,9 @@ class _HomeworkTabState extends State<HomeworkTab> {
       );
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(content: Text('تعذّر الحفظ. حاول مرة أخرى.')),
-        );
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(const SnackBar(content: Text('متحفظش. جرّب تاني.')));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -59,7 +59,7 @@ class _HomeworkTabState extends State<HomeworkTab> {
     final h = widget.ctx.homework;
     if (!context.can(kViewHomework)) return const SizedBox.shrink();
     if (h == null) {
-      return const Center(child: Text('الخدمة غير متاحة الآن.'));
+      return const Center(child: Text('مش متاح دلوقتي.'));
     }
     final c = MdColors.of(context);
     final canMark = context.can(kMarkHomework);
@@ -67,7 +67,9 @@ class _HomeworkTabState extends State<HomeworkTab> {
       stream: h.watchStudent(widget.ctx.student.id),
       builder: (context, snap) {
         if (snap.hasError) {
-          return const Center(child: MdEmptyState(title: 'تعذّر تحميل الواجب'));
+          return const Center(
+            child: MdEmptyState(title: 'مقدرناش نحمّل الواجب'),
+          );
         }
         final list = snap.data;
         if (list == null) {
@@ -83,6 +85,7 @@ class _HomeworkTabState extends State<HomeworkTab> {
                 (
                   key: Key('count:${s.wire}'),
                   label: homeworkLabelAr(s),
+                  icon: homeworkIcon(s),
                   n: count(s),
                   ink: homeworkInk(c, s),
                   fill: homeworkFill(c, s).$1,
@@ -95,29 +98,33 @@ class _HomeworkTabState extends State<HomeworkTab> {
                 style: MdType.titleM.copyWith(color: c.text),
               ),
               const SizedBox(height: MdSpace.s2),
-              Row(
-                children: [
-                  for (final s in kHomeworkStatuses)
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsetsDirectional.only(
-                          end: MdSpace.s2,
+              // Two and two: in one line the longer words shrink to nothing on a phone.
+              for (final pair in [
+                kHomeworkStatuses.sublist(0, 2),
+                kHomeworkStatuses.sublist(2),
+              ])
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+                  child: Row(
+                    spacing: MdSpace.s2,
+                    children: [
+                      for (final s in pair)
+                        Expanded(
+                          child: MdButton(
+                            key: Key('today:${s.wire}'),
+                            label: homeworkLabelAr(s),
+                            kind: MdButtonKind.ghost,
+                            dense: true,
+                            expand: true,
+                            onPressed: _busy ? null : () => _markToday(h, s),
+                          ),
                         ),
-                        child: MdButton(
-                          key: Key('today:${s.wire}'),
-                          label: homeworkLabelAr(s),
-                          kind: MdButtonKind.ghost,
-                          dense: true,
-                          onPressed: _busy ? null : () => _markToday(h, s),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+                    ],
+                  ),
+                ),
             ],
             const SizedBox(height: MdSpace.s4),
-            if (list.isEmpty)
-              const MdEmptyState(title: 'لا يوجد واجب مسجّل بعد'),
+            if (list.isEmpty) const MdEmptyState(title: 'لسه مفيش واجب متسجّل'),
             MdListGroup(
               children: [
                 for (final e in list)

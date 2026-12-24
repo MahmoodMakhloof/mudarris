@@ -15,6 +15,7 @@ class InvoiceAdjustmentRow extends FeedRow {
       proposedDiscount = moneyOrNull(raw['proposedDiscount']),
       reason = AdjustmentReason.decode(raw['reason']),
       note = raw['note'] as String?,
+      title = raw['title'] as String?,
       status = AdjustmentStatus.decode(raw['status']),
       createdBy = raw['createdBy'] as String?,
       decidedBy = raw['decidedBy'] as String?,
@@ -38,6 +39,9 @@ class InvoiceAdjustmentRow extends FeedRow {
   final Money? proposedDiscount;
   final AdjustmentReason reason;
   final String? note;
+
+  /// An extra (`invoice.add_extra`): its name, which the family reads too. Taken off again it is `dismissed`.
+  final String? title;
   final AdjustmentStatus status;
 
   /// Null = the system.

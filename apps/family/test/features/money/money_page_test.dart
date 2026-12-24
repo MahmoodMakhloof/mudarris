@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_family/app/app.dart';
@@ -34,6 +35,7 @@ Map<String, Object?> _inv(
   String paid = '0.00',
   String remaining = '300.00',
   String? cancelReason,
+  List<(String, String)> extras = const [],
 }) => {
   'id': id,
   'month': month,
@@ -43,6 +45,9 @@ Map<String, Object?> _inv(
   'gross': net,
   'discount': '0.00',
   'adjustmentsTotal': '0.00',
+  'extras': [
+    for (final (title, amount) in extras) {'title': title, 'amount': amount},
+  ],
   'net': net,
   'paid': paid,
   'remaining': remaining,
@@ -68,12 +73,14 @@ Map<String, Object?> _pay(
 
 Map<String, Object?> _money({
   String credit = '0.00',
+  int? classesLeft,
   String outstanding = '888.88',
   List<Map<String, Object?>>? invoices,
   List<Map<String, Object?>>? payments,
 }) => {
   'today': '2026-12-10',
   'creditBalance': credit,
+  'classesLeft': classesLeft,
   'outstandingTotal': outstanding,
   'invoices':
       invoices ??
@@ -123,6 +130,27 @@ Future<(MonthHarness, FakeUrlOpener)> _open(
   return (h, opener);
 }
 
+/// What was copied since the test began.
+List<String> _clipboard(WidgetTester t) {
+  final copied = <String>[];
+  t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    SystemChannels.platform,
+    (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied.add((call.arguments as Map)['text'] as String);
+      }
+      return null;
+    },
+  );
+  addTearDown(
+    () => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      null,
+    ),
+  );
+  return copied;
+}
+
 void main() {
   setUp(() async => resetDependencies());
   tearDown(() async => resetDependencies());
@@ -168,6 +196,48 @@ void main() {
     });
   });
 
+  testWidgets(
+    'where to transfer: a number and an address are copied, a link is opened',
+    (t) async {
+      final copied = _clipboard(t);
+      final (_, opener) = await _open(
+        t,
+        money: {
+          ..._money(),
+          'payTo': {'wallet': '01012345678', 'instapay': 'sami@instapay'},
+        },
+      );
+      expect(find.text('01012345678'), findsOneWidget);
+      await t.tap(find.byKey(const Key('payWallet')));
+      await t.tap(find.byKey(const Key('payInstapay')));
+      await t.pump();
+      expect(copied, ['01012345678', 'sami@instapay']);
+      expect(opener.opened, isEmpty);
+    },
+  );
+
+  testWidgets('an InstaPay link is opened, and nothing is shown without any', (
+    t,
+  ) async {
+    final (_, opener) = await _open(
+      t,
+      money: {
+        ..._money(),
+        'payTo': {
+          'wallet': null,
+          'instapay': 'https://ipn.eg/S/sami/instapay/3AbC',
+        },
+      },
+    );
+    expect(find.byKey(const Key('payWallet')), findsNothing);
+    await t.tap(find.text(payToOpen));
+    await t.pump();
+    expect(
+      opener.opened.single.toString(),
+      'https://ipn.eg/S/sami/instapay/3AbC',
+    );
+  });
+
   testWidgets('parent: summary, invoices and payments from the server', (
     t,
   ) async {
@@ -193,10 +263,66 @@ void main() {
     expect(find.text(paymentKindPayment), findsOneWidget);
   });
 
+  testWidgets('an invoice with a booklet on it says what it is made of', (
+    t,
+  ) async {
+    await _open(
+      t,
+      money: _money(
+        invoices: [
+          _inv(
+            'x1',
+            '2026-12',
+            net: '440.00',
+            remaining: '440.00',
+            extras: [('ملزمة الباب الأول', '60.00'), ('كتاب', '100.00')],
+          ),
+          _inv('x2', '2026-11', status: 'overdue'),
+        ],
+      ),
+    );
+    Finder of(String id, String text) => find.descendant(
+      of: find.byKey(Key('invoice-$id')),
+      matching: find.text(text),
+    );
+    // 440 without the 60 and the 100, whatever discount is in it.
+    expect(of('x1', moneyMonthPart), findsOneWidget);
+    expect(of('x1', '280 ج.م'), findsOneWidget);
+    expect(of('x1', 'ملزمة الباب الأول'), findsOneWidget);
+    expect(of('x1', '60 ج.م'), findsOneWidget);
+    expect(of('x1', '100 ج.م'), findsOneWidget);
+    expect(of('x2', moneyMonthPart), findsNothing);
+  });
+
   testWidgets('a negative credit balance is shown as is', (t) async {
     await _open(t, money: _money(credit: '-50.00'));
     expect(find.text(AmountText.label(Money.parse('-50.00'))), findsOneWidget);
+    expect(find.byKey(const Key('creditFor')), findsNothing);
   });
+
+  testWidgets('money paid ahead says what it covers; none is not a line', (
+    t,
+  ) async {
+    await _open(t, money: _money());
+    expect(find.text(moneyCredit), findsNothing);
+  });
+
+  for (final (left, says) in const [
+    (null, 'هيتخصم لوحده من الشهر الجاي'),
+    (1, 'يكفّي الحصة الجاية'),
+    (2, 'يكفّي حصتين'),
+    (5, 'يكفّي 5 حصص'),
+    (12, 'يكفّي 12 حصة'),
+  ]) {
+    testWidgets('paid ahead, $left classes: «$says»', (t) async {
+      await _open(
+        t,
+        money: _money(credit: '250.00', classesLeft: left),
+      );
+      expect(find.text(moneyCredit), findsOneWidget);
+      expect(find.text(says), findsOneWidget);
+    });
+  }
 
   testWidgets('cancelled invoices are muted with their Arabic reason', (
     t,
@@ -218,7 +344,7 @@ void main() {
     );
     expect(find.text('ألغاها المدرس'), findsOneWidget);
     expect(find.text('إجازة'), findsOneWidget);
-    expect(find.text('لا حصص'), findsOneWidget);
+    expect(find.text('مفيش حصص'), findsOneWidget);
     expect(find.byKey(const Key('invoice-cancelled-c1')), findsOneWidget);
     // Muted by colour (contrast), never by Opacity.
     expect(

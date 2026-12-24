@@ -9,14 +9,18 @@ import '../../app/permission_gate.dart';
 import '../../core/pick_sheets.dart';
 import '../../core/teacher_copy.dart';
 import '../../data/repos/attendance_repository.dart';
+import '../../data/repos/classes_repository.dart';
+import '../../data/repos/groups_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
+import '../money/class_account.dart';
 import '../money/collect_payment_sheet.dart';
 import '../money/money_labels.dart';
 import '../money/money_support.dart';
 import 'attendance_labels.dart';
 import 'attendance_routes.dart';
+import 'host_group.dart';
 import 'qr_scanner.dart';
 import 'scan_frame.dart';
 
@@ -25,7 +29,8 @@ import 'scan_frame.dart';
 /// (fails closed: without it the camera is never opened).
 ///
 /// The door is also where a teacher asks for money, so a student who owes is shown with the sum and a collect button
-/// (`view_invoices`, `collect_payments`). Who forgot the card is found by name.
+/// (`view_invoices`, `collect_payments`). Who forgot the card is found by name. Who comes to another group's class in
+/// place of his own is marked with that group, as the timetable tells it, and one tap says otherwise.
 class ScanPage extends StatefulWidget {
   const ScanPage({
     super.key,
@@ -33,6 +38,8 @@ class ScanPage extends StatefulWidget {
     required this.resolver,
     required this.scannerFactory,
     this.students,
+    this.groups,
+    this.classes,
     this.money,
     this.profile,
     this.fromGroupId,
@@ -44,6 +51,10 @@ class ScanPage extends StatefulWidget {
 
   /// To find who has no card by name; without it only a code can be typed.
   final StudentsAccess? students;
+
+  /// Whose class is on now; without them everyone is marked with his own group.
+  final GroupsAccess? groups;
+  final ClassesAccess? classes;
   final MoneyAccess? money;
   final ProfileAccess? profile;
 
@@ -54,22 +65,63 @@ class ScanPage extends StatefulWidget {
   State<ScanPage> createState() => _ScanPageState();
 }
 
-/// What a student still owes: every month's rest, and the oldest month to collect first.
-typedef _Owing = ({Money all, int months, String month, Money left});
+/// What a student still owes: every month's rest, and the oldest month to collect first. By the class, his whole account, with the class he
+/// has just been marked in.
+typedef _Owing = ({
+  Money all,
+  int months,
+  String month,
+  Money left,
+  ClassAccount? account,
+});
+
+extension on _Owing {
+  /// Whether there is something to collect now.
+  bool get asks => account == null || account!.left == 0;
+
+  /// The line under the sum.
+  String? get note => switch (account) {
+    null when months == 1 => monthLabelAr(month),
+    null => '$months شهور، أولهم ${monthLabelAr(month)}',
+    final a when a.left == 0 && a.together > 1 =>
+      '${classesAr(a.together)} بـ ${egp(a.usual)}',
+    _ => null,
+  };
+}
 
 /// The last thing that happened at the door.
 class _Outcome {
-  const _Outcome.ok(this.student, this.status, this.owing) : error = null;
+  const _Outcome.ok(this.student, this.status, this.owing, this.at)
+    : error = null;
   const _Outcome.error(this.error)
     : student = null,
       status = null,
-      owing = null;
+      owing = null,
+      at = null;
 
   final StudentRow? student;
   final AttendanceStatus? status;
   final _Owing? owing;
+  final _At? at;
   final String? error;
+
+  _Outcome with_({_Owing? owing, _At? at}) =>
+      _Outcome.ok(student, status, owing, at ?? this.at);
 }
+
+/// The class he was marked in.
+typedef _At = ({
+  String groupId,
+
+  /// Another group than his own.
+  GroupRow? host,
+
+  /// His own group when it has no class now: then it is worth asking which class he came to.
+  GroupRow? own,
+
+  /// What his row of that class said before the scan.
+  AttendanceStatus? before,
+});
 
 class _ScanPageState extends State<ScanPage> {
   static const _repeatWindow = Duration(seconds: 3);
@@ -84,6 +136,10 @@ class _ScanPageState extends State<ScanPage> {
   String? _lastCode;
   DateTime _lastAt = DateTime.fromMillisecondsSinceEpoch(0);
   List<StudentRow> _all = const [];
+  List<GroupRow> _groups = const [];
+  List<ClassDayEntry> _changes = const [];
+  StreamSubscription<List<GroupEntry>>? _groupsSub;
+  StreamSubscription<List<ClassDayEntry>>? _changesSub;
   TeacherCopy? _copy;
 
   /// Read while building: `context.can` may not be asked after an await.
@@ -102,11 +158,28 @@ class _ScanPageState extends State<ScanPage> {
         .then((l) => _all = [for (final e in l) e.student])
         .ignore();
     loadTeacherCopy(widget.profile).then((c) => _copy = c);
+    _watchClasses().ignore();
+  }
+
+  Future<void> _watchClasses() async {
+    final classes = widget.classes;
+    if (classes == null) return;
+    _groupsSub = widget.groups?.watchAll().listen(
+      (l) => _groups = [for (final e in l) e.group],
+      onError: (Object _) {},
+    );
+    final today = await classes.today();
+    if (!mounted) return;
+    _changesSub = classes
+        .watchChanges(today)
+        .listen((l) => _changes = l, onError: (Object _) {});
   }
 
   @override
   void dispose() {
     _sub?.cancel();
+    _groupsSub?.cancel();
+    _changesSub?.cancel();
     _scanner?.dispose();
     _manual.dispose();
     super.dispose();
@@ -130,7 +203,7 @@ class _ScanPageState extends State<ScanPage> {
     await _run(() async {
       final student = await widget.resolver.resolve(raw);
       return student == null
-          ? const _Outcome.error('لا يوجد طالب بهذا الكارت')
+          ? const _Outcome.error('مفيش طالب بالكارت ده')
           : _mark(student);
     });
   }
@@ -146,7 +219,7 @@ class _ScanPageState extends State<ScanPage> {
     } on AttendanceDateTooFar catch (e) {
       out = _Outcome.error(e.message);
     } on Object {
-      out = const _Outcome.error('تعذّر التسجيل. حاول مرة أخرى.');
+      out = const _Outcome.error('متسجّلش. جرّب تاني.');
     } finally {
       _busy = false;
     }
@@ -159,21 +232,104 @@ class _ScanPageState extends State<ScanPage> {
 
   Future<_Outcome> _mark(StudentRow s) async {
     if (s.status != StudentStatus.active) {
-      return const _Outcome.error('هذا الطالب غير نشط، ولا يمكن تسجيل حضوره');
+      return const _Outcome.error('الطالب ده متوقف، فماينفعش يتسجّل حضوره');
     }
     final group = s.groupId;
     if (group == null) {
-      return const _Outcome.error('هذا الطالب غير مسجّل في مجموعة');
+      return const _Outcome.error('الطالب ده مش في مجموعة');
+    }
+    final now = await widget.classes?.now();
+    final (:host, :own) = now == null
+        ? (host: null, own: null)
+        : hostOf(
+            s,
+            groups: _groups,
+            changes: _changes,
+            now: now,
+            openedFrom: widget.fromGroupId,
+          );
+    final at = await _put(s, host?.id ?? group, _mode);
+    _here.add(s.id);
+    _lastGroup = host?.id ?? group;
+    return _Outcome.ok(s, _mode, await _owingOf(s), (
+      groupId: host?.id ?? group,
+      host: host,
+      own: own,
+      before: at,
+    ));
+  }
+
+  /// Marks him in one class of today and returns what that row said before.
+  Future<AttendanceStatus?> _put(
+    StudentRow s,
+    String groupId,
+    AttendanceStatus status,
+  ) async {
+    final date = await widget.attendance.today();
+    AttendanceStatus? before;
+    if (widget.classes != null) {
+      for (final e in await widget.attendance.forSession(groupId, date)) {
+        if (e.row.studentId == s.id) before = e.row.status;
+      }
     }
     await widget.attendance.mark(
       studentId: s.id,
-      groupId: group,
-      date: await widget.attendance.today(),
-      status: _mode,
+      groupId: groupId,
+      date: date,
+      status: status,
     );
-    _here.add(s.id);
-    _lastGroup = group;
-    return _Outcome.ok(s, _mode, await _owingOf(s));
+    return before;
+  }
+
+  /// He came to another class than the one he was marked in: the mark moves, and the first class says what it said.
+  Future<void> _move(_Outcome out) async {
+    final s = out.student!, was = out.at!;
+    _busy = true; // No scan behind the sheet.
+    try {
+      final date = await widget.attendance.today();
+      if (!mounted) return;
+      final to = await pickHost(
+        context,
+        student: s,
+        own: was.own!,
+        groups: _groups,
+        changes: _changes,
+        date: date,
+        current: was.groupId,
+      );
+      if (to == null || to.id == was.groupId) return;
+      if (was.before case final before?) {
+        await _put(s, was.groupId, before);
+      } else {
+        await widget.attendance.clear(
+          studentId: s.id,
+          groupId: was.groupId,
+          date: date,
+        );
+      }
+      final before = await _put(s, to.id, out.status!);
+      _lastGroup = to.id;
+      if (!mounted || _outcome != out) return;
+      setState(
+        () => _outcome = out.with_(
+          owing: out.owing,
+          at: (
+            groupId: to.id,
+            host: to.id == was.own!.id ? null : to,
+            own: was.own,
+            before: before,
+          ),
+        ),
+      );
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(const SnackBar(content: Text('متحفظش. جرّب تاني.')));
+      }
+    } finally {
+      _busy = false;
+    }
   }
 
   /// Null when nothing is owed, or when it is not this user's to see.
@@ -181,6 +337,25 @@ class _ScanPageState extends State<ScanPage> {
     final money = widget.money;
     if (money == null || !_seesMoney) return null;
     try {
+      final account = await readClassAccount(
+        s,
+        money: money,
+        groups: widget.groups,
+        profile: widget.profile,
+        attendance: widget.attendance,
+      );
+      if (account != null) {
+        // Who pays each class at its time and owes none has nothing to be told.
+        return account.words == null
+            ? null
+            : (
+                all: account.owed,
+                months: 0,
+                month: (await money.today()).substring(0, 7),
+                left: account.owed,
+                account: account,
+              );
+      }
       final open = [
         for (final v in await money.invoices(
           studentId: s.id,
@@ -198,6 +373,7 @@ class _ScanPageState extends State<ScanPage> {
         months: open.length,
         month: open.first.row.month,
         left: open.first.displayRemaining,
+        account: null,
       );
     } on Object {
       return null; // Attendance never waits for the money.
@@ -215,6 +391,9 @@ class _ScanPageState extends State<ScanPage> {
         student: s,
         month: owing.month,
         remaining: owing.left,
+        groups: widget.groups,
+        profile: widget.profile,
+        attendance: widget.attendance,
         copy: _copy,
       );
     } finally {
@@ -222,7 +401,7 @@ class _ScanPageState extends State<ScanPage> {
     }
     final now = await _owingOf(s);
     if (mounted && _outcome == out) {
-      setState(() => _outcome = _Outcome.ok(s, out.status, now));
+      setState(() => _outcome = out.with_(owing: now));
     }
   }
 
@@ -263,8 +442,8 @@ class _ScanPageState extends State<ScanPage> {
       return const Scaffold(
         body: Center(
           child: MdEmptyState(
-            title: 'غير متاح',
-            body: 'ليس لديك صلاحية تسجيل الحضور.',
+            title: 'مش متاح ليك',
+            body: 'معندكش صلاحية تسجّل الحضور.',
           ),
         ),
       );
@@ -381,6 +560,7 @@ class _ScanPageState extends State<ScanPage> {
     final c = MdColors.of(context);
     final s = out.student!;
     final owing = out.owing;
+    final at = out.at!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -407,25 +587,58 @@ class _ScanPageState extends State<ScanPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'عليه ${egp(owing.all)}',
-                      style: MdType.titleM.copyWith(color: c.warn),
+                      owing.account == null
+                          ? 'عليه ${egp(owing.all)}'
+                          : owing.account!.atTheDoor,
+                      style: MdType.titleM.copyWith(
+                        color: owing.asks ? c.warn : c.ok,
+                      ),
                     ),
-                    Text(
-                      owing.months == 1
-                          ? monthLabelAr(owing.month)
-                          : '${owing.months} شهور، أولهم ${monthLabelAr(owing.month)}',
-                      style: MdType.bodyS.copyWith(color: c.textMuted),
-                    ),
+                    if (owing.note case final note?)
+                      Text(
+                        note,
+                        style: MdType.bodyS.copyWith(color: c.textMuted),
+                      ),
                   ],
                 ),
               ),
-              if (context.can(kCollectPayments))
+              if (owing.asks && context.can(kCollectPayments))
                 MdButton(
                   key: const Key('collectAtDoor'),
                   label: 'تحصيل',
                   dense: true,
                   onPressed: () => _collect(out),
                 ),
+            ],
+          ),
+        ],
+        if (at.own != null) ...[
+          const SizedBox(height: MdSpace.s2),
+          Row(
+            key: const Key('scanHost'),
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      at.host == null
+                          ? 'مجموعته مالهاش حصة دلوقتي'
+                          : 'حضر مع: ${at.host!.name}',
+                      style: MdType.bodyStrong.copyWith(color: c.text),
+                    ),
+                    Text(
+                      'مجموعته: ${at.own!.name}',
+                      style: MdType.bodyS.copyWith(color: c.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+              TextButton(
+                key: const Key('moveScan'),
+                onPressed: () => _move(out),
+                child: Text(at.host == null ? 'حضر مع مين؟' : 'غيّر'),
+              ),
             ],
           ),
         ],

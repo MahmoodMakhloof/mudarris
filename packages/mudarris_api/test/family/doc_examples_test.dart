@@ -16,6 +16,7 @@ final decoders = <String, Decoder>{
       s == 'parent' ? ParentHome.fromJson(j) : StudentHome.fromJson(j),
   'GET /family/attendance': (_, j) => AttendanceMonth.fromJson(j),
   'GET /family/homework': (_, j) => HomeworkMonth.fromJson(j),
+  'GET /family/classes': (_, j) => ClassesMonth.fromJson(j),
   'GET /family/money': (_, j) => MoneyView.fromJson(j),
   'GET /family/exams': (_, j) => ExamList.fromJson(j),
   'GET /family/exams/:examId': (_, j) => ExamDetail.fromJson(j),
@@ -27,6 +28,10 @@ final decoders = <String, Decoder>{
       NotificationPrefs.fromJson(j),
   'GET /family/exam-lan/credentials': (_, j) => LanCredentials.fromJson(j),
   'GET /family/invite-link': (_, j) => InviteLink.fromJson(j),
+  'GET /family/consent': (_, j) => j['consent'] == null
+      ? 'nobody is asked'
+      : ConsentAsk.fromJson((j['consent'] as Map).cast()),
+  'POST /family/consent': (_, j) => ConsentState.fromJson(j),
 };
 
 class Example {
@@ -231,7 +236,7 @@ void main() {
       (e) => e.route == 'GET /family/home' && e.scope == 'parent',
     );
     final h = ParentHome.fromJson(home.json);
-    expect(h.money.currentInvoice!.remaining, const Money(20000));
+    expect(h.money.currentInvoice!.remaining, const Money(15000));
     expect(h.money.lastPayment!.method, FamilyPaymentMethod.instapay);
     expect(h.latestExam!.score, Marks.parse('17.00'));
     expect(h.latestExam!.percent, 85);

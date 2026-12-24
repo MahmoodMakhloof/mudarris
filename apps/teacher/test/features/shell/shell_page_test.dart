@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart' show Size;
+import 'package:flutter/widgets.dart' show Scrollable, Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mudarris_design/mudarris_design.dart';
@@ -9,6 +9,7 @@ import 'package:mudarris_teacher/features/sync/sync_badge.dart';
 import 'package:mudarris_teacher/features/sync/sync_controls.dart';
 
 import '../../support/fake_auth_cubit.dart';
+import '../../support/fake_registrations.dart';
 import '../../support/fake_sync.dart';
 
 void main() {
@@ -97,9 +98,59 @@ void main() {
         'التقارير',
         'المساعدين',
         'الإعدادات',
+        'كلّمنا',
+        'تسجيل الخروج',
       ]) {
         expect(find.text(t), findsOneWidget, reason: t);
       }
+      // What is opened every day stands over the money, and that over the rest.
+      double top(String t) => tester.getTopLeft(find.text(t)).dy;
+      expect(top('الحضور'), lessThan(top('المتأخرات')));
+      expect(top('المتأخرات'), lessThan(top('طلبات التسجيل')));
+      expect(top('الإعدادات'), lessThan(top('تسجيل الخروج')));
+    });
+
+    testWidgets('blocks that live on other tabs open, and come back here', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(800, 3000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await openMore(tester, FakeAuthCubit(readyAs('owner')));
+      for (final (t, route) in [
+        ('محتاجين متابعة', '/students/follow-up'),
+        ('ملزمة أو كتاب', '/accounts/extra'),
+      ]) {
+        await tester.tap(find.text(t));
+        await tester.pumpAndSettle();
+        expect(router.state.uri.toString(), route);
+        router.pop();
+        await tester.pumpAndSettle();
+        expect(router.state.uri.toString(), '/more');
+      }
+    });
+
+    testWidgets('the waiting registrations are counted', (tester) async {
+      final sync = FakeSyncAccess()
+        ..registrations = FakeRegistrationsAccess([
+          registrationRow('r1'),
+          registrationRow('r2'),
+        ]);
+      await pump(tester, FakeAuthCubit(readyAs('owner')), sync: sync);
+      router.go('/more');
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('طلبات التسجيل'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(
+        find.descendant(
+          of: find.widgetWithText(MdListRow, 'طلبات التسجيل'),
+          matching: find.text('2'),
+        ),
+        findsOneWidget,
+      );
     });
   });
 
@@ -119,7 +170,7 @@ void main() {
       expect(find.text('3'), findsOneWidget);
       await tester.tap(find.byType(SyncBadge));
       await tester.pumpAndSettle();
-      expect(find.text('مزامنة الآن'), findsOneWidget);
+      expect(find.text('زامن دلوقتي'), findsOneWidget);
     });
 
     testWidgets('no controls yet: no badge, no crash', (tester) async {
@@ -136,11 +187,11 @@ void main() {
         RecoveryNotice(at: DateTime(2026, 12, 1), lost: 3),
       );
       await pump(tester, FakeAuthCubit(readyAs('owner')), recovery: store);
-      expect(find.textContaining('لم نتمكن من استرجاعها'), findsOneWidget);
-      expect(find.textContaining('عددها 3'), findsOneWidget);
-      await tester.tap(find.text('حسنًا'));
+      expect(find.textContaining('مقدرناش نرجّعه'), findsOneWidget);
+      expect(find.textContaining('عدده 3'), findsOneWidget);
+      await tester.tap(find.text('تمام'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('لم نتمكن من استرجاعها'), findsNothing);
+      expect(find.textContaining('مقدرناش نرجّعه'), findsNothing);
       expect(store.dismissed, 1);
     });
 
@@ -151,7 +202,7 @@ void main() {
         RecoveryNotice(at: DateTime(2026, 12, 1), lost: null),
       );
       await pump(tester, FakeAuthCubit(readyAs('owner')), recovery: store);
-      expect(find.textContaining('غير معروف'), findsOneWidget);
+      expect(find.textContaining('مش معروف'), findsOneWidget);
     });
 
     testWidgets('no flag, no notice', (tester) async {
@@ -160,7 +211,7 @@ void main() {
         FakeAuthCubit(readyAs('owner')),
         recovery: FakeRecoveryStore(null),
       );
-      expect(find.textContaining('لم نتمكن من استرجاعها'), findsNothing);
+      expect(find.textContaining('مقدرناش نرجّعه'), findsNothing);
     });
   });
 }

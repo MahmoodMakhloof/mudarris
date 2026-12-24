@@ -10,6 +10,7 @@ final Map<String, dynamic> _fixture =
         as Map<String, dynamic>;
 
 String _call(String fn, List<String> a) => switch (fn) {
+  'classDayId' => classDayId(a[0], a[1]),
   'sessionRowId' => sessionRowId(
     SessionKind.values.byName(a[0]),
     a[1],
@@ -50,6 +51,7 @@ void main() {
     }
     expect(counts, {
       'sessionRowId': 3,
+      'classDayId': 2,
       'invoiceId': 3,
       'calendarRowId': 3,
       'restoreEventId': 3,

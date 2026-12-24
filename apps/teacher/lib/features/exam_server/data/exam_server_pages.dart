@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:ui' show Color;
+
+import 'package:mudarris_design/mudarris_design.dart';
 
 import 'jsqr_source.dart';
 
@@ -64,28 +67,59 @@ class ExamPages {
   static const loginAsset = 'assets/exam_server/login.html';
   static const examAsset = 'assets/exam_server/exam.html';
 
-  static const _style =
-      '<style>:root{--brand-ink:#111917;--brand:#0B7A5C;--brand-accent:#0B7A5C;'
-      '--brand-soft:#E3F4EE;--brand-line:#C5E4D9}</style>';
+  /// The font files the pages ask for as `/font/<weight>`: the students' phones
+  /// have no internet on the teacher's Wi-Fi.
+  static const fontAssets = {
+    '400': 'packages/mudarris_design/fonts/Zain-Regular-web.woff2',
+    '700': 'packages/mudarris_design/fonts/Zain-Bold-web.woff2',
+  };
+
+  static String _hex(Color c) =>
+      '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+
+  /// The app's font and light colours (the exam's own violet leads), as the names
+  /// the pages' CSS uses.
+  static final _style = [
+    '<style>',
+    for (final w in fontAssets.keys)
+      '@font-face{font-family:Zain;font-weight:$w;font-display:swap;'
+          "src:url(/font/$w) format('woff2')}",
+    ':root{color-scheme:light;',
+    for (final MapEntry(:key, :value) in {
+      'brand': mdLight.exam,
+      'brand-soft': mdLight.examSoft,
+      'page': mdLight.bg,
+      'surface': mdLight.surface,
+      'sunken': mdLight.surfaceSunken,
+      'text': mdLight.text,
+      'muted': mdLight.textMuted,
+      'line': mdLight.hairline,
+      'outline': mdLight.outline,
+      'ok': mdLight.ok,
+      'ok-soft': mdLight.okSoft,
+      'warn': mdLight.warn,
+      'warn-fill': mdLight.warnFill,
+      'warn-soft': mdLight.warnSoft,
+      'caution': mdLight.caution,
+      'caution-fill': mdLight.cautionFill,
+      'on-caution': mdLight.onCautionFill,
+      'caution-soft': mdLight.cautionSoft,
+    }.entries)
+      '--$key:${_hex(value)};',
+    '}</style>',
+  ].join();
 
   String _headTags(ExamBrand b) =>
-      '<meta name="theme-color" content="#0B7A5C">'
+      '<meta name="theme-color" content="${_hex(mdLight.exam)}">'
       '<meta name="apple-mobile-web-app-title" content="${_esc(b.fullName)}">'
       '$_style';
 
   String _title(ExamBrand b, String page) =>
-      b.fullName.isEmpty ? _esc(page) : '${_esc(page)} · ${_esc(b.fullName)}';
+      b.fullName.isEmpty ? _esc(page) : '${_esc(page)}، ${_esc(b.fullName)}';
 
-  String _brandHtml(ExamBrand b) {
-    if (b.fullName.isEmpty && b.subject.isEmpty) return '';
-    final name = b.fullName.isEmpty
-        ? ''
-        : '<div class="brand-name">${_esc(b.fullName)}</div>';
-    final sub = b.subject.isEmpty
-        ? ''
-        : '<div class="brand-slogan">${_esc(b.subject)}</div>';
-    return '<div class="brand"><div class="brand-text">$name$sub</div></div>';
-  }
+  /// `مستر سامي، رياضيات`, or whichever half there is.
+  String _who(ExamBrand b) =>
+      _esc([b.fullName, b.subject].where((s) => s.isNotEmpty).join('، '));
 
   String _fill(
     String html,
@@ -106,7 +140,7 @@ class ExamPages {
   Future<String> loginPage(ExamBrand b) async =>
       _fill(await _load(loginAsset), login, b, {
         'headTags': _headTags(b),
-        'brandHtml': _brandHtml(b),
+        'who': _who(b),
         'jsqr': kJsQrSource,
         'loginL10nJson': _scriptJson(login),
       });
@@ -116,10 +150,10 @@ class ExamPages {
   /// four fixed lines (anything else gets the plain one).
   static String donePage(String? reason) {
     final line = switch (reason) {
-      'submitted' => 'تم تسليم إجاباتك.',
-      'timed_out' => 'الوقت خلص وتم تسليم إجاباتك.',
-      'blocked' => 'تم إيقافك عن الامتحان. كلّم المعلّم.',
-      'ended' => 'المعلّم أنهى الامتحان.',
+      'submitted' => 'إجاباتك اتسلّمت.',
+      'timed_out' => 'الوقت خلص وإجاباتك اتسلّمت.',
+      'blocked' => 'المدرس وقّفك عن الامتحان. كلّمه.',
+      'ended' => 'المدرس أنهى الامتحان.',
       _ => 'الامتحان خلص.',
     };
     return '<!DOCTYPE html><html lang="ar" dir="rtl"><head>'
@@ -127,21 +161,20 @@ class ExamPages {
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         '<meta name="referrer" content="no-referrer">'
         '<meta name="robots" content="noindex">'
-        '<title>تم إنهاء الامتحان</title>'
+        '<title>الامتحان خلص</title>$_style'
         '<style>body{margin:0;min-height:100vh;display:flex;align-items:center;'
-        'justify-content:center;background:#0B7A5C;color:#FFFFFF;'
-        'font-family:system-ui,sans-serif;text-align:center}'
-        'main{padding:24px}h1{font-size:1.6rem;margin:0 0 12px;color:#FFFFFF}'
-        'p{font-size:1.1rem;margin:0}</style></head><body><main>'
-        '<h1>تم إنهاء الامتحان</h1><p id="reason">$line</p>'
+        'justify-content:center;background:var(--brand);color:var(--surface);'
+        'font-family:Zain,system-ui,sans-serif;text-align:center}'
+        'main{padding:24px}h1{font-size:1.9rem;margin:0 0 12px}'
+        'p{font-size:1.2rem;margin:0}</style></head><body><main>'
+        '<h1>الامتحان خلص</h1><p id="reason">$line</p>'
         '</main></body></html>';
   }
 
   Future<String> examPage(ExamBrand b) async =>
       _fill(await _load(examAsset), exam, b, {
         'headTags': _headTags(b),
-        'brandName': _esc(b.fullName),
-        'brandSubtitle': _esc(b.subject),
+        'who': _who(b),
         'examL10nJson': _scriptJson(exam),
       });
 }

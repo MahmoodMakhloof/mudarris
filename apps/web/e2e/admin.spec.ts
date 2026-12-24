@@ -17,7 +17,14 @@ const row = (i: number) => ({
   activeStudents: i,
   lastActivityAt: '2026-12-01T10:00:00.000Z',
 });
-const detail = { ...row(0), groupsActive: 3, studentsTotal: 40, familyDevices: 12, pendingRegistrations: 1, staff: [{ email: 't0@example.com', role: 'owner', status: 'active' }] };
+const STEPS = ['group_created', 'students_added', 'attendance_taken', 'invoices_issued', 'family_code_shared'];
+const detail = {
+  ...row(0), honorific: 'mister', ownerPhone: '01012345678', contactedAt: null, steps: STEPS, reached: STEPS, groupsActive: 3, studentsTotal: 40, familyDevices: 12, pendingRegistrations: 1, staff: [{ email: 't0@example.com', role: 'owner', status: 'active' }],
+};
+const newcomer = {
+  id: TENANT_ID, displayName: 'سامي', honorific: 'mister', ownerEmail: 't0@example.com', ownerPhone: '01012345678', createdAt: '2026-12-20T10:00:00.000Z',
+  lastActivityAt: '2026-12-21T10:00:00.000Z', contactedAt: null, reached: ['group_created'],
+};
 const auditItem = (n: number) => ({ id: `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, '0')}`, createdAt: '2026-12-01T10:00:00.000Z', actorType: 'staff', actorId: null, action: `student.created.${n}`, entity: 'student', entityId: null, data: { name: 'سر الطالب' } });
 
 const billing = (o: object = {}) => ({
@@ -36,6 +43,7 @@ const settings = { trialDays: 30, trialPlanCode: 'pro', pricesPublic: false };
 async function signedIn() {
   await mock.on('POST', '/admin/auth/refresh', { body: { accessToken: token() } });
   await mock.on('GET', '/admin/stats', { body: { tenantsByStatus: { active: 7, trial: 2, past_due: 1, suspended: 0 }, signups7d: 4, signups30d: 15, activeStudentsTotal: 321 } });
+  await mock.on('GET', '/admin/newcomers', { body: { steps: STEPS, items: [newcomer] } });
   await mock.on('GET', '/admin/tenants', {
     body: { items: Array.from({ length: 25 }, (_, i) => row(i)), total: 60, page: 1 },
   });
@@ -45,7 +53,7 @@ async function signedIn() {
   await mock.on('GET', '/admin/plans', { body: { plans, history: [] } });
   await mock.on('GET', '/admin/metrics/mrr', { body: { mrrPiasters: '1234500', activeSubscriptions: 31, newMrr: '79800', churnedMrr: '19900' } });
   await mock.on('GET', '/admin/metrics/funnel', { body: { signups: 40, milestones: [{ key: 'group_created', count: 30 }], paid: 10 } });
-  await mock.on('GET', '/admin/billing/due', { body: { due: [{ tenantId: TENANT_ID, tenantName: 'معلم 0', status: 'trial', planName: 'محترف', interval: 'month', priceEgp: '399.00', endsAt: '2026-12-20T10:00:00.000Z' }] } });
+  await mock.on('GET', '/admin/billing/due', { body: { due: [{ tenantId: TENANT_ID, tenantName: 'معلم 0', status: 'trial', planName: 'محترف', interval: 'month', priceEgp: '399.00', endsAt: '2026-12-20T10:00:00.000Z', honorific: 'mister', ownerEmail: 't0@example.com', ownerPhone: null, contactedAt: null }] } });
   await mock.on('GET', '/admin/billing/payments', { body: { payments: [payment] } });
   await mock.on('GET', '/admin/referrals', { body: { referrals: [referral] } });
   await mock.on('GET', `/admin/tenants/${TENANT_ID}/audit`, { body: { items: [auditItem(1), auditItem(2)], nextBefore: '2026-12-01T10:00:00.123456Z~aaaaaaaa-0000-4000-8000-000000000002' } });
@@ -88,6 +96,23 @@ test.describe('platform admin', () => {
     await expect(page.getByRole('button', { name: 'صفحة 2' })).toBeVisible();
   });
 
+  test('a new teacher who stopped halfway is one tap from a message about his next step, and the tap is remembered', async ({ page }) => {
+    await signedIn();
+    await mock.on('POST', `/admin/tenants/${TENANT_ID}/contacted`, { body: { contactedAt: new Date().toISOString() } });
+    await page.goto('/admin');
+    const list = page.getByRole('region', { name: /مدرسين جداد/ });
+    await expect(list.getByText('ناقص يضيف طلابه')).toBeVisible();
+    const wa = list.getByRole('link', { name: 'واتساب لـمستر سامي' });
+    const href = new URL((await wa.getAttribute('href'))!);
+    expect(href.pathname).toBe('/201012345678');
+    expect(href.searchParams.get('text')).toContain('إضافة قايمة طلاب');
+    // The message itself opens at WhatsApp: only the note of it is ours.
+    await page.context().route('https://wa.me/**', (r) => r.fulfill({ body: '' }));
+    await wa.click();
+    await expect(list.getByText(/^كلّمته/)).toBeVisible();
+    expect((await mock.calls()).filter((c) => c.path.endsWith('/contacted'))).toHaveLength(1);
+  });
+
   test('typing sami requests ?q=sami (debounced)', async ({ page }) => {
     await signedIn();
     await page.goto('/admin');
@@ -126,6 +151,22 @@ test.describe('platform admin', () => {
     await expect
       .poll(async () => (await mock.calls()).some((c) => c.path.includes('before=2026-12-01T10%3A00%3A00.123456Z~aaaaaaaa-0000-4000-8000-000000000002')))
       .toBe(true);
+  });
+
+  test('a teacher who forgot the password: the admin makes a link, and it is gone when the dialog closes', async ({ page }) => {
+    const link = 'https://mudarris.online/reset-password#token=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ';
+    await signedIn();
+    await mock.on('POST', `/admin/tenants/${TENANT_ID}/password-link`, { body: { email: 't0@example.com', link, expiresAt: '2026-12-25T10:00:00.000Z' } });
+    await page.goto(`/admin/tenants/${TENANT_ID}`);
+    await page.getByRole('button', { name: 'رابط كلمة سر جديدة' }).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByRole('button', { name: 'اعمل الرابط' }).click();
+    await expect(dlg.getByTestId('password-link')).toHaveText(link);
+    await expect(dlg.getByRole('link', { name: 'ابعته واتساب' })).toHaveAttribute('href', new RegExp(`^https://wa\\.me/201012345678\\?text=.*${encodeURIComponent(link).slice(-20)}$`));
+    await page.keyboard.press('Escape');
+    await expect(dlg).toBeHidden();
+    await page.getByRole('button', { name: 'رابط كلمة سر جديدة' }).click();
+    await expect(dlg.getByTestId('password-link')).toHaveCount(0);
   });
 
   test('recording a cash payment sends the plan, the method and one payment id; the teacher becomes active', async ({ page }) => {
@@ -234,7 +275,7 @@ test.describe('platform admin', () => {
     await dlg.getByLabel('أقصى عدد طلاب').fill('300');
     await dlg.getByLabel(/السبب/).fill('تعديل الحدود');
     await dlg.getByRole('button', { name: 'احفظ التعديل' }).click();
-    await expect(dlg.getByRole('alert')).toContainText('فيه 3 معلّمين عندهم أكتر من الحد الجديد');
+    await expect(dlg.getByRole('alert')).toContainText('فيه 3 مدرسين عندهم أكتر من الحد الجديد');
     // Another number is another question: the yes given to the first one does not carry over.
     await dlg.getByLabel('أقصى عدد طلاب').fill('350');
     await expect(dlg.getByRole('alert')).toHaveCount(0);
@@ -270,7 +311,7 @@ test.describe('platform admin', () => {
     await page.getByRole('button', { name: 'إخفاء باقة أساسي' }).click();
     await dlg.getByLabel(/السبب/).fill('مش هنبيعها تاني');
     await dlg.getByRole('button', { name: 'إخفاء' }).click();
-    await expect(dlg.getByRole('alert')).toHaveText('دي آخر باقة ظاهرة. اعرض باقة تانية الأول عشان المعلّمين يلاقوا حاجة يشتركوا فيها.');
+    await expect(dlg.getByRole('alert')).toHaveText('دي آخر باقة ظاهرة. اعرض باقة تانية الأول عشان المدرسين يلاقوا حاجة يشتركوا فيها.');
     await dlg.getByRole('button', { name: 'إلغاء' }).click();
 
     await page.getByRole('button', { name: 'عدّل التجربة' }).click();
@@ -297,7 +338,7 @@ test.describe('platform admin', () => {
     const shown = refreshed();
     await dlg.getByRole('button', { name: 'اعرض الأسعار' }).click();
     await shown;
-    expect(await html()).toContain('أو 3,990 ج في السنة · شهرين هدية');
+    expect(await html()).toContain('أو 3,990 ج في السنة، شهرين هدية');
 
     const calls = (await mock.calls()).filter((c) => c.path.startsWith('/admin/') && ['POST', 'PUT'].includes(c.method) && !c.path.includes('auth')).map((c) => c.body);
     expect(calls).toEqual([

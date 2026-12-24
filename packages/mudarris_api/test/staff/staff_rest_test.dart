@@ -97,6 +97,16 @@ void main() {
       );
       expect((rec.lastBody as Map)['permissions'], ['view_students']);
 
+      rec.answer = (r) => ok({
+        'id': member['id'],
+        'email': 'cashier@example.com',
+        'initialPassword': 'Again-456',
+      });
+      final again = await api.newPassword(member['id'] as String);
+      expect(rec.last.method, 'POST');
+      expect(rec.lastPath, '/staff/${member['id']}/password');
+      expect(again.initialPassword, 'Again-456');
+
       rec.answer = (r) => ok({...member, 'status': 'disabled'});
       final updated = await api.update(
         member['id'] as String,
@@ -134,6 +144,64 @@ void main() {
         rec.lastPath,
         '/students/$student/devices/0193a1b2-0000-7000-8000-000000000f01',
       );
+    });
+
+    test(
+      'the consent: where he stands, a signed paper, who is missing',
+      () async {
+        final rec = Recorder(
+          (r) => ok({
+            'asked': true,
+            'status': 'given',
+            'at': '2026-12-24T05:00:00.000Z',
+            'source': 'a_newer_way',
+            'guardianName': null,
+          }),
+        );
+        final api = ConsentApi(rec.client());
+        final c = await api.show(student);
+        expect(rec.lastPath, '/students/$student/consent');
+        expect(c.asked, isTrue);
+        expect(c.state.status, ConsentStatus.given);
+        expect(c.state.source, ConsentSource.unknown);
+
+        await api.record(student, given: true, guardianName: 'طارق حسن');
+        expect(rec.last.method, 'POST');
+        expect(rec.lastBody, {'decision': 'given', 'guardianName': 'طارق حسن'});
+        await api.record(student, given: false);
+        expect(rec.lastBody, {'decision': 'withdrawn'});
+
+        rec.answer = (r) => ok({
+          'asked': true,
+          'total': 12,
+          'missing': [student],
+        });
+        final m = await api.missing();
+        expect(rec.lastPath, '/consents/missing');
+        expect(m.total, 12);
+        expect(m.studentIds, {student});
+      },
+    );
+
+    test('AccountApi: the copy, and asking to be erased', () async {
+      final rec = Recorder((r) => http.Response.bytes([80, 75, 3, 4], 200));
+      final api = AccountApi(rec.client());
+      expect(await api.export(), [80, 75, 3, 4]);
+      expect(rec.lastPath, '/account/export');
+
+      rec.answer = (r) => ok({'requestedAt': null});
+      expect(await api.erasureRequestedAt(), isNull);
+      rec.answer = (r) => ok({'requestedAt': '2026-12-24T10:00:00.000Z'});
+      expect(
+        await api.requestErasure('secret123'),
+        DateTime.utc(2026, 12, 24, 10),
+      );
+      expect(rec.last.method, 'POST');
+      expect(rec.lastPath, '/account/erasure');
+      expect(rec.lastBody, {'password': 'secret123'});
+      rec.answer = (r) => ok(null, 204);
+      await api.withdrawErasure();
+      expect(rec.last.method, 'DELETE');
     });
 
     test('devices decodes the snake_case rows exactly', () async {
@@ -192,6 +260,55 @@ void main() {
       expect(rec.last.method, 'POST');
       expect(rec.lastPath, '/alerts/seen');
       expect(rec.lastBody, {'upTo': '0193a1b2-0000-7000-8000-000000000aa1'});
+    });
+  });
+
+  group('ActivityApi', () {
+    test('list parses the SYNC_PROTOCOL.md example and pages', () async {
+      final doc = docJsonMap('SYNC_PROTOCOL.md', '## Who did what');
+      final rec = Recorder((r) => ok(doc));
+      final api = ActivityApi(rec.client());
+      final page = await api.list();
+      expect(rec.last.method, 'GET');
+      expect(rec.lastPath, '/activity');
+      expect(rec.last.url.query, '');
+      final e = page.items.single;
+      expect(e.action, 'payment.reopened');
+      expect(
+        (e.actorName, e.about?.kind, e.about?.name),
+        ('منى', 'student', 'أحمد سمير'),
+      );
+      expect((e.month, e.amount, e.note), ('2026-12', '200.00', 'المبلغ غلط'));
+      expect(e.termsAfter, isNull);
+      expect(page.next, isNull);
+
+      await api.list(before: 'x', limit: 5, actor: 'a', topic: 'money');
+      expect(rec.last.url.queryParameters, {
+        'before': 'x',
+        'limit': '5',
+        'actor': 'a',
+        'topic': 'money',
+      });
+    });
+
+    test('what a student pays, before and after; a new one has no before', () {
+      Map<String, Object?> entry(Object? before) => {
+        'id': 'e',
+        'at': '2026-12-20T17:30:00.000Z',
+        'action': 'student.terms_changed',
+        'topic': 'money',
+        'actor': null,
+        'about': {'kind': 'student', 'id': null, 'name': 'هنا'},
+        'terms': {
+          'before': before,
+          'after': {'discountType': 'free'},
+        },
+      };
+      final changed = ActivityEntry.fromJson(entry({'discountType': 'none'}));
+      expect(changed.termsBefore, {'discountType': 'none'});
+      expect(changed.termsAfter, {'discountType': 'free'});
+      expect(changed.about?.id, isNull);
+      expect(ActivityEntry.fromJson(entry(null)).termsBefore, isNull);
     });
   });
 
@@ -512,6 +629,56 @@ void main() {
       expect(rec.lastPath, '/profile/slug');
       expect(rec.lastBody, {'slug': 'new-slug'});
     });
+
+    test(
+      'a picture goes out as it is, and one that is not there is gone',
+      () async {
+        final rec = Recorder(
+          (r) => ok({'kind': 'logo', 'version': '00112233445566aa'}),
+        );
+        final api = ProfileApi(rec.client());
+        expect(
+          await api.uploadMedia(PageMedia.logo, [1, 2, 3], 'image/png'),
+          '00112233445566aa',
+        );
+        expect(rec.last.method, 'POST');
+        expect(rec.lastPath, '/profile/media/logo');
+        expect(rec.last.headers['content-type'], 'image/png');
+        expect(rec.last.headers['authorization'], 'Bearer acc-1');
+        expect(rec.last.bodyBytes, [1, 2, 3]);
+
+        rec.answer = (r) => http.Response.bytes([1, 2, 3], 200);
+        expect(await api.publicMedia('ahmed', PageMedia.logo, '0011'), [
+          1,
+          2,
+          3,
+        ]);
+        expect(rec.last.method, 'GET');
+        expect(rec.lastPath, '/public/t/ahmed/media/logo');
+        expect(rec.last.url.queryParameters, {'v': '0011'});
+        expect(rec.last.headers, isNot(contains('authorization')));
+
+        rec.answer = (r) => http.Response('', 204);
+        await api.removeMedia(PageMedia.cover);
+        expect(rec.last.method, 'DELETE');
+        expect(rec.lastPath, '/profile/media/cover');
+
+        http.Response error(int status, String code) => http.Response(
+          jsonEncode({
+            'error': {'code': code, 'message': code},
+          }),
+          status,
+        );
+        rec.answer = (r) => error(404, 'not_found');
+        await api.removeMedia(PageMedia.cover);
+        expect(await api.publicMedia('ahmed', PageMedia.cover, '0011'), isNull);
+        rec.answer = (r) => error(403, 'forbidden');
+        await expectLater(
+          api.removeMedia(PageMedia.cover),
+          throwsA(isA<ApiException>()),
+        );
+      },
+    );
 
     test('slug_taken surfaces as ApiException', () async {
       final rec = Recorder(

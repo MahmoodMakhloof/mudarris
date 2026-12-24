@@ -58,7 +58,7 @@ class _CodeEntryPageState extends State<CodeEntryPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(l.codeAdded(s.studentName!, s.tenantName!))),
         );
-        context.go('/child/${s.groupId}');
+        context.go('/child/${s.groupId}?entry=${s.entryId}');
       },
       builder: (context, s) {
         final error = s.status == RedeemStatus.failure && s.error != null
@@ -99,6 +99,13 @@ class _CodeEntryPageState extends State<CodeEntryPage> {
                   kind: MdButtonKind.ghost,
                   icon: Icons.qr_code_scanner,
                   onPressed: s.canSubmit ? _scan : null,
+                ),
+                const SizedBox(height: MdSpace.s4),
+                Text(
+                  l.codeWhere,
+                  style: MdType.body.copyWith(
+                    color: MdColors.of(context).textMuted,
+                  ),
                 ),
               ],
             ),

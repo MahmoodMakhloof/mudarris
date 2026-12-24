@@ -47,8 +47,12 @@ class InvoiceBar extends StatelessWidget {
   }
 }
 
-/// One invoice: month, status pill, paid of net, remaining and pay-by date. A
-/// cancelled invoice is muted and carries its reason.
+/// The month's own part of an invoice: what is left of it without the booklets and books.
+Money monthPartOf(FamilyInvoice i) =>
+    i.extras.fold(i.net, (left, x) => left - x.amount);
+
+/// One invoice: month, status pill, paid of net, what it is made of when a booklet or a book is on it, remaining and
+/// pay-by date. A cancelled invoice is muted and carries its reason.
 class InvoiceTile extends StatelessWidget {
   const InvoiceTile(this.invoice, {super.key});
   final FamilyInvoice invoice;
@@ -96,6 +100,11 @@ class InvoiceTile extends StatelessWidget {
             const SizedBox(height: MdSpace.s2),
             InvoiceBar(i),
             const SizedBox(height: MdSpace.s2),
+            if (i.extras.isNotEmpty) ...[
+              _Part(moneyMonthPart, monthPartOf(i)),
+              for (final x in i.extras) _Part(x.title, x.amount),
+              Divider(color: c.hairline, height: MdSpace.s4),
+            ],
             Row(
               children: [
                 Text('$moneyRemaining ', style: muted),
@@ -120,6 +129,30 @@ class InvoiceTile extends StatelessWidget {
       key: Key(cancelled ? 'invoice-cancelled-${i.id}' : 'invoice-${i.id}'),
       padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s3),
       child: card,
+    );
+  }
+}
+
+class _Part extends StatelessWidget {
+  const _Part(this.name, this.amount);
+
+  final String name;
+  final Money amount;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MdColors.of(context);
+    return Padding(
+      padding: const EdgeInsetsDirectional.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(name, style: MdType.body.copyWith(color: c.text)),
+          ),
+          const SizedBox(width: MdSpace.s2),
+          AmountText(amount),
+        ],
+      ),
     );
   }
 }

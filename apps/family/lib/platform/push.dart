@@ -242,7 +242,9 @@ class FamilyPush implements PushRegistrar {
         id: id.hashCode & 0x7fffffff,
         title: title,
         body: m.notification?.body ?? data['body'],
-        channelId: data['kind'] == 'payment_recorded' ? 'money' : 'school',
+        channelId: FamilyNotificationKind.isMoneyWire(data['kind'])
+            ? 'money'
+            : 'school',
         payload: jsonEncode(data),
       );
     }
@@ -284,7 +286,7 @@ class FamilyPush implements PushRegistrar {
       _ => const <FamilyScope>{},
     };
     // Money is for a parent key only, whatever the audience says.
-    if (data['kind'] == 'payment_recorded') {
+    if (FamilyNotificationKind.isMoneyWire(data['kind'])) {
       scopes = scopes.intersection({FamilyScope.parent});
     }
     final keys = [

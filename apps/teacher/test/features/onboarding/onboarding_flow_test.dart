@@ -49,12 +49,22 @@ void main() {
     await tester.pump();
     await next(tester);
 
-    // Step 3: by the month or by the class; the billing defaults are folded.
+    // Step 3: by the month or by the class, and when he collects; the billing defaults are folded.
     expect(find.text('الخطوة 3 من 3'), findsOneWidget);
     expect(find.byKey(const Key('billDay')), findsNothing);
+    await tester.tap(find.byKey(const Key('billing:per_session')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('collect:early')), findsNothing);
+    await tester.tap(find.byKey(const Key('billing:monthly')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('collect:late')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('formMore')));
     await tester.pumpAndSettle();
     expect(field(tester, 'billDay').controller!.text, '25');
+    await tester.tap(find.byKey(const Key('collect:early')));
+    await tester.pumpAndSettle();
+    expect(field(tester, 'billDay').controller!.text, '1');
     expect(field(tester, 'halfMonthThreshold').controller!.text, '15');
     expect(field(tester, 'graceDays').controller!.text, '5');
     expect(field(tester, 'siblingDiscountPercent').controller!.text, '50');
@@ -70,7 +80,7 @@ void main() {
       'subjects': ['رياضيات'],
       'gradesTaught': ['3rd_secondary'],
       'billingMode': 'monthly',
-      'billDay': 25,
+      'billDay': 1,
       'halfMonthThreshold': 15,
       'graceDays': 5,
       'siblingDiscountPercent': 50,
@@ -120,7 +130,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('onboardingFinish')));
     await tester.pumpAndSettle();
-    expect(find.text('من 1 إلى 28'), findsOneWidget);
+    expect(find.text('من 1 لـ 28'), findsOneWidget);
     expect(fake.patches, isEmpty);
   });
 

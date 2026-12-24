@@ -49,8 +49,8 @@ class _StudentsListPageState extends State<StudentsListPage> {
     if (!context.can(kViewStudents)) {
       return const Center(
         child: MdEmptyState(
-          title: 'غير متاح',
-          body: 'ليس لديك صلاحية عرض الطلاب.',
+          title: 'مش متاح ليك',
+          body: 'معندكش صلاحية تشوف الطلاب.',
         ),
       );
     }
@@ -128,8 +128,8 @@ class _StudentsListPageState extends State<StudentsListPage> {
                   if (snap.hasError) {
                     return const Center(
                       child: MdEmptyState(
-                        title: 'تعذّر تحميل الطلاب',
-                        body: 'حاول مرة أخرى بعد قليل.',
+                        title: 'مقدرناش نحمّل الطلاب',
+                        body: 'جرّب تاني بعد شوية.',
                       ),
                     );
                   }
@@ -145,16 +145,14 @@ class _StudentsListPageState extends State<StudentsListPage> {
                     return Center(
                       child: MdEmptyState(
                         icon: Icons.people_outline_rounded,
-                        title: filtering
-                            ? 'لا يوجد طلاب مطابقون'
-                            : 'لا يوجد طلاب بعد',
+                        title: filtering ? 'مفيش طلاب كده' : 'لسه مفيش طلاب',
                         body: !filtering && canEdit
                             ? 'ضيف طلابك كلهم مرة واحدة من Excel أو واتساب.'
                             : null,
                         action: !filtering && canEdit
                             ? MdButton(
                                 key: const Key('importStudents'),
-                                label: 'إضافة قائمة طلاب',
+                                label: 'إضافة قايمة طلاب',
                                 onPressed: () => _add(context, many: true),
                               )
                             : null,
@@ -181,12 +179,12 @@ class _StudentsListPageState extends State<StudentsListPage> {
                         if (s.isOverLimit)
                           MdPill(
                             key: Key('overLimit:${s.id}'),
-                            label: 'أُنشئ بعد تجاوز الحد',
+                            label: 'اتضاف بعد ما الباقة اتملت',
                             tone: MdPillTone.warn,
                           ),
                         if (e.pending)
                           const MdPill(
-                            label: 'قيد المزامنة',
+                            label: 'لسه بيتزامن',
                             tone: MdPillTone.caution,
                           ),
                       ];

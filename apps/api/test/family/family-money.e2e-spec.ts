@@ -47,7 +47,7 @@ describe('family money (parent) and subscription (student)', () => {
   type Inv = { id: string; month: string; status: string; paid: string; remaining: string; dueOn: string; payBy: string };
   type Pay = { id: string; kind: string; month: string | null; amount: string; method: string | null; paidOn: string };
 
-  it('ledger scenario: counted payments only, restore shown as the original cash, paid capped at net, credit 50.00', async () => {
+  it('ledger scenario: counted payments only, restore shown as the original cash, paid capped at net, what was over spent on the next month', async () => {
     const a = await signupTeacher(app, 'a@mail.com');
     const { studentId } = await seedBillableStudent(app, a.accessToken, { price: '250.00', joinDate: '2025-01-01' });
     const A = '2026-10';
@@ -70,38 +70,41 @@ describe('family money (parent) and subscription (student)', () => {
     // Overpay A by 70.00 → credit 70.00; refund 20.00 → 50.00.
     const P70 = pay(studentId, A, '70.00', 'wallet');
     await one(a.accessToken, P70);
-    // B: 100.00 of 250.00 → partial.
-    const PB = pay(studentId, B, '100.00', 'cash', at('13:00'));
-    await one(a.accessToken, PB);
     const refund = cmd('credit.refund', { studentId, amount: '20.00', note: 'cash back' });
     await one(a.accessToken, refund);
+    // B: 100.00 of 250.00, and the credit after it by itself → partial.
+    const PB = pay(studentId, B, '100.00', 'cash', at('13:00'));
+    await one(a.accessToken, PB);
 
     const t = await familyToken(app, a.accessToken, studentId, 'parent');
     const r = await familyGet(app, t, '/family/money');
     expect(r.status).toBe(200);
     expect(r.body.today).toBe('2026-12-01');
-    expect(r.body.creditBalance).toBe('50.00');
+    expect(r.body.creditBalance).toBe('0.00');
+    expect(r.body.classesLeft).toBeNull();
 
     const invoices = r.body.invoices as Inv[];
     expect(invoices.map((i) => i.month)).toEqual([B, A]);
     const [iB, iA] = invoices;
     expect(iA).toMatchObject({ status: 'paid', gross: '250.00', net: '250.00', paid: '250.00', remaining: '0.00', dueOn: '2026-10-31', mode: 'monthly', cancelReason: null });
     const grace = (await tdb.owner.query('select grace_days from teacher_profiles where tenant_id = $1', [a.tenantId])).rows[0].grace_days as number;
-    expect(iB).toMatchObject({ paid: '100.00', remaining: '150.00', dueOn: '2026-11-30', status: displayStatus('partial', '2026-11-30', grace, '2026-12-01') });
-    expect(r.body.outstandingTotal).toBe('150.00');
+    expect(iB).toMatchObject({ paid: '150.00', remaining: '100.00', dueOn: '2026-11-30', status: displayStatus('partial', '2026-11-30', grace, '2026-12-01') });
+    expect(r.body.outstandingTotal).toBe('100.00');
 
     const payments = r.body.payments as Pay[];
+    const spent = payments.find((p) => p.kind === 'credit_applied')!;
     expect([...payments].sort((x, y) => (x.id < y.id ? -1 : 1))).toEqual(
       [
         { id: P150.commandId, kind: 'payment', month: A, amount: '150.00', method: 'instapay', paidOn: day1 },
         { id: restoreId, kind: 'payment', month: A, amount: '100.00', method: 'cash', paidOn: day1 },
         { id: P70.commandId, kind: 'payment', month: A, amount: '70.00', method: 'wallet', paidOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
         { id: PB.commandId, kind: 'payment', month: B, amount: '100.00', method: 'cash', paidOn: day1 },
+        { id: spent.id, kind: 'credit_applied', month: B, amount: '50.00', method: null, paidOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
         { id: refund.commandId, kind: 'refund', month: null, amount: '20.00', method: null, paidOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
       ].sort((x, y) => (x.id < y.id ? -1 : 1)),
     );
-    // Newest first: the refund (last), then P70, then B's 13:00, A's 12:00, the restore at its original 09:30.
-    expect(payments.map((p) => p.id)).toEqual([refund.commandId, P70.commandId, PB.commandId, P150.commandId, restoreId]);
+    // Newest first: the credit the server spent (last), the refund, then P70, then B's 13:00, A's 12:00, the restore at its original 09:30.
+    expect(payments.map((p) => p.id)).toEqual([spent.id, refund.commandId, P70.commandId, PB.commandId, P150.commandId, restoreId]);
     // No reopen, no voided original, no voided P0.
     for (const id of [R.commandId, P100.commandId, P0.commandId]) expect(payments.map((p) => p.id)).not.toContain(id);
 
@@ -168,7 +171,7 @@ describe('family money (parent) and subscription (student)', () => {
     const a = await signupTeacher(app, 'a@mail.com');
     const { studentId } = await seedBillableStudent(app, a.accessToken, { price: '250.00', joinDate: '2025-01-01' });
     const r = await familyGet(app, await familyToken(app, a.accessToken, studentId, 'parent'), '/family/money');
-    expect(r.body).toEqual({ today: '2026-12-01', creditBalance: '0.00', outstandingTotal: '0.00', invoices: [], payments: [] });
+    expect(r.body).toEqual({ today: '2026-12-01', creditBalance: '0.00', classesLeft: null, outstandingTotal: '0.00', payTo: null, invoices: [], payments: [] });
     expect(await app.get(FamilyReadService).subscription({ tenantId: a.tenantId, studentId, scope: 'student', deviceId: 'x' })).toEqual({ state: 'none', month: null });
   });
 });

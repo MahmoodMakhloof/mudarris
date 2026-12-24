@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:mudarris_kit/mudarris_kit.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart' show getDatabasesPath;
 
 import 'app/app.dart';
@@ -18,6 +19,7 @@ import 'platform/push.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   Env.assertReleaseSafe(isRelease: kReleaseMode);
+  trustServerAuthority();
   // `ar`, not `ar_EG`: Western digits in every NumberFormat/DateFormat.
   Intl.defaultLocale = 'ar';
   // A startup failure (a corrupt or unreadable key, a keystore or database
@@ -26,7 +28,14 @@ Future<void> main() async {
     StartupGate(
       init: _init,
       resetLocalData: _resetLocalData,
-      app: () => FamilyApp(router: getIt<GoRouter>()),
+      app: () => FamilyApp(
+        router: getIt<GoRouter>(),
+        updates: AppUpdates(
+          app: 'family',
+          build: Env.appBuild,
+          site: Uri.parse(Env.apiBaseUrl),
+        ),
+      ),
     ),
   );
 }

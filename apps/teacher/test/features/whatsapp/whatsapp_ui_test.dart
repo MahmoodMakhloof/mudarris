@@ -423,7 +423,7 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('whatsappStudent')));
       await tester.pumpAndSettle();
-      expect(text(tester), contains('تغيّب'));
+      expect(text(tester), contains('بغياب'));
       // The reminder is one tap away, and as full.
       await tester.tap(
         find.byKey(const Key('template:default-payment_reminder')),
@@ -476,6 +476,33 @@ void main() {
       expect(find.text('إشعار غياب'), findsOneWidget);
       expect(find.text('نتيجة امتحان'), findsOneWidget);
     });
+
+    testWidgets(
+      'each is read as it arrives, and one that was changed says so',
+      (tester) async {
+        await templates.save(
+          templates.items.first.copyWith(body: 'فلوس {اسم_الطالب}: {المتبقي}'),
+        );
+        await pumpPage(tester, 'staff', const ['send_whatsapp']);
+        expect(find.text('فلوس أحمد علي: 150 ج.م'), findsOneWidget);
+        expect(find.text('عدّلتها'), findsOneWidget);
+        expect(find.textContaining('{'), findsNothing);
+        await tester.tap(find.text('فلوس أحمد علي: 150 ج.م'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.descendant(
+            of: find.byKey(const Key('templateBody')),
+            matching: find.byType(TextField),
+          ),
+          '{المجموعة}',
+        );
+        await tester.pump();
+        expect(
+          tester.widget<Text>(find.byKey(const Key('templatePreview'))).data,
+          'تالتة ثانوي، السبت',
+        );
+      },
+    );
 
     testWidgets('fails closed without send_whatsapp', (tester) async {
       await pumpPage(tester, 'staff', const ['view_students']);

@@ -3,8 +3,10 @@ import { z } from 'zod';
 import { zUuid } from '../common/uuid';
 import { StudentLimitGuard } from '../billing/student-limit.guard';
 import { Permission } from '../permissions/permission.enum';
+import { auditTerms, touchesTerms } from '../students/student-terms';
 import { studentCreateSchema } from '../students/student.commands';
 import { StudentsService } from '../students/students.service';
+import { ConsentService } from '../consent/consent.service';
 import { CommandRegistry } from '../sync/commands/command.registry';
 import { CommandRejection } from '../sync/commands/command.types';
 import { FeedRegistry } from '../sync/feed.registry';
@@ -25,7 +27,11 @@ export const registrationView = (r: Row) => ({
   parentPhone: r.parent_phone,
   areaName: r.area_name,
   exemptionReason: r.exemption_reason,
+  // The group he asked for on the form; null: any (0052).
+  groupId: r.group_id,
   submittedAt: r.submitted_at,
+  // Who agreed on the form, when guardians are asked (0043); the student gets the consent when the request is accepted.
+  guardianName: r.guardian_name,
 });
 
 /** The `pending_registrations` feed entity and its dismiss / convert commands. */
@@ -36,6 +42,7 @@ export class RegistrationCommands implements OnModuleInit {
     private readonly feed: FeedRegistry,
     private readonly students: StudentsService,
     private readonly limit: StudentLimitGuard,
+    private readonly consent: ConsentService,
   ) {}
 
   onModuleInit(): void {
@@ -73,11 +80,26 @@ export class RegistrationCommands implements OnModuleInit {
       permission: Permission.EditStudents,
       schema: convertSchema,
       apply: async (ctx, p) => {
-        const reg = await ctx.trx.selectFrom('pending_registrations').select('id').where('id', '=', p.id).executeTakeFirst();
+        const reg = await ctx.trx
+          .selectFrom('pending_registrations')
+          .select(['id', 'guardian_name', 'consent_version', 'submitted_at'])
+          .where('id', '=', p.id)
+          .executeTakeFirst();
         if (!reg) throw new CommandRejection('not_found', 'Registration not found');
         const { overLimit } = await this.limit.check(ctx);
         const student = await this.students.createInTrx(ctx.trx, ctx.tenantId, p.student);
         await this.limit.flag(ctx, student.id, overLimit);
+        if (touchesTerms(p.student)) await auditTerms(ctx, null, student);
+        if (reg.consent_version !== null && reg.guardian_name !== null) {
+          await this.consent.fromRegistration(ctx.trx, {
+            tenantId: ctx.tenantId,
+            studentId: student.id,
+            version: reg.consent_version,
+            guardianName: reg.guardian_name,
+            at: new Date(reg.submitted_at as unknown as Date),
+            actorId: ctx.actor.sub,
+          });
+        }
         await ctx.trx.deleteFrom('pending_registrations').where('id', '=', p.id).execute();
         await ctx.audit.record(ctx.trx, {
           tenantId: ctx.tenantId,

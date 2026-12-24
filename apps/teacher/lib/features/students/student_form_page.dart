@@ -10,8 +10,10 @@ import '../../data/repos/money_repository.dart'
 import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
 import '../groups/week_slots.dart';
+import '../settings/exemption_reasons_page.dart' show askNewReason;
 import '../settings/settings_widgets.dart';
 import '../subscription/upgrade_sheet.dart';
+import 'start_month.dart';
 import 'tabs/profile_tab.dart' show statusLabel;
 
 /// Creates a student, or edits [studentId] (read from the local table). Needs
@@ -28,6 +30,7 @@ class StudentFormPage extends StatefulWidget {
     this.title,
     this.planPreflight,
     this.groupId,
+    this.gradeYear,
     this.onImport,
   });
 
@@ -39,6 +42,9 @@ class StudentFormPage extends StatefulWidget {
 
   /// The group a new student starts in.
   final String? groupId;
+
+  /// His grade, when it is known before he has a group: its groups are offered first.
+  final String? gradeYear;
 
   /// Where the exemption reasons (for a free student) come from.
   final ProfileAccess? profile;
@@ -63,6 +69,7 @@ class _StudentFormPageState extends State<StudentFormPage> {
   StudentRow? _student;
   List<GroupEntry> _groups = const [];
   List<ExemptionReason> _reasons = const [];
+  StartMonths? _months;
   bool _ready = false;
   bool _missing = false;
 
@@ -88,7 +95,14 @@ class _StudentFormPageState extends State<StudentFormPage> {
       }
     }
     try {
-      _groups = await widget.groups?.watchAll().first ?? const [];
+      final all = await widget.groups?.watchAll().first ?? const [];
+      final grade = widget.gradeYear;
+      _groups = [
+        for (final g in all)
+          if (grade != null && g.group.gradeYear == grade) g,
+        for (final g in all)
+          if (grade == null || g.group.gradeYear != grade) g,
+      ];
     } on Object {
       // No group choice: the student stays without a group.
     }
@@ -98,6 +112,7 @@ class _StudentFormPageState extends State<StudentFormPage> {
     } on Object {
       // No reasons: a free discount cannot be chosen until the profile loads.
     }
+    if (id == null) _months = await StartMonths.load(widget.profile);
     if (mounted) setState(() => _ready = true);
   }
 
@@ -112,7 +127,7 @@ class _StudentFormPageState extends State<StudentFormPage> {
       body: PermissionGate(
         perm: kEditStudents,
         child: _missing
-            ? const Center(child: MdEmptyState(title: 'الطالب غير موجود'))
+            ? const Center(child: MdEmptyState(title: 'الطالب مش موجود'))
             : !_ready
             ? const Center(child: CircularProgressIndicator())
             : _StudentForm(
@@ -120,6 +135,8 @@ class _StudentFormPageState extends State<StudentFormPage> {
                 student: _student,
                 groups: _groups,
                 reasons: _reasons,
+                months: _months,
+                profile: widget.profile,
                 prefill: widget.prefill,
                 onCreate: widget.onCreate,
                 planPreflight: widget.planPreflight,
@@ -137,6 +154,8 @@ class _StudentForm extends StatefulWidget {
     required this.student,
     required this.groups,
     required this.reasons,
+    this.months,
+    this.profile,
     this.prefill,
     this.onCreate,
     this.planPreflight,
@@ -150,6 +169,12 @@ class _StudentForm extends StatefulWidget {
   final StudentRow? student;
   final List<GroupEntry> groups;
   final List<ExemptionReason> reasons;
+
+  /// For a new student: the months his fees can begin with.
+  final StartMonths? months;
+
+  /// Where a new exemption reason is saved.
+  final ProfileAccess? profile;
   final StudentDraft? prefill;
   final Future<void> Function(StudentDraft draft)? onCreate;
   final Future<PlanLimitInfo?> Function()? planPreflight;
@@ -159,6 +184,7 @@ class _StudentForm extends StatefulWidget {
 }
 
 class _StudentFormState extends State<_StudentForm> {
+  late List<ExemptionReason> _reasons = widget.reasons;
   late final _name = TextEditingController(
     text: widget.student?.name ?? widget.prefill?.name,
   );
@@ -182,6 +208,15 @@ class _StudentFormState extends State<_StudentForm> {
           ? widget.groups.single.group.id
           : null);
   final _nameFocus = FocusNode();
+  late StartMonth? _start = widget.months?.forNew;
+
+  /// The group he pays by the month in, while he is new; null when there is nothing to choose.
+  GroupRow? get _startGroup {
+    if (widget.student != null || widget.months == null) return null;
+    if (_discount == DiscountType.free) return null;
+    final g = groupOf(widget.groups, _groupId);
+    return StartMonthField.asksFor(g) ? g : null;
+  }
 
   /// The rarely needed fields are open: always for a student being changed, or when the form starts with one of them.
   late bool _more =
@@ -200,7 +235,7 @@ class _StudentFormState extends State<_StudentForm> {
   // A registration that asked for an exemption starts as a free student with
   // that reason (when the profile knows it); the teacher can change it.
   late final String? _prefillReason =
-      widget.reasons.any((r) => r.key == widget.prefill?.exemptionReason)
+      _reasons.any((r) => r.key == widget.prefill?.exemptionReason)
       ? widget.prefill?.exemptionReason
       : null;
   late DiscountType _discount =
@@ -271,7 +306,7 @@ class _StudentFormState extends State<_StudentForm> {
       try {
         final v = parseFeeInput(_discountValue.text, field: 'discountValue');
         if (_isPercent && v.piastres > 10000) {
-          _errors['discountValue'] = 'النسبة لا تزيد عن 100';
+          _errors['discountValue'] = 'النسبة مبتزيدش عن 100';
         } else {
           _discountAmount = v;
         }
@@ -280,8 +315,8 @@ class _StudentFormState extends State<_StudentForm> {
       }
     }
     if (_discount == DiscountType.free) {
-      final known = widget.reasons.any((r) => r.key == _reason);
-      if (!known) _errors['exemptionReason'] = 'اختر سبب الإعفاء';
+      final known = _reasons.any((r) => r.key == _reason);
+      if (!known) _errors['exemptionReason'] = 'اختار سبب الإعفاء';
     }
     if (_isPrivate && _customFee.text.trim().isNotEmpty) {
       try {
@@ -293,6 +328,24 @@ class _StudentFormState extends State<_StudentForm> {
     return !_errors.containsKey('discountValue') &&
         !_errors.containsKey('exemptionReason') &&
         !_errors.containsKey('customMonthlyFee');
+  }
+
+  bool get _mayAddReason =>
+      widget.profile != null && context.can(kManageSettings);
+
+  /// Adds a reason from here: the teacher need not leave a half-filled form for the settings.
+  Future<void> _newReason() async {
+    final next = await askNewReason(
+      context,
+      profile: widget.profile!,
+      reasons: _reasons,
+    );
+    if (next == null || !mounted) return;
+    setState(() {
+      _reasons = next;
+      _reason = next.last.key;
+      _errors.remove('exemptionReason');
+    });
   }
 
   /// Empties the form for the next student and keeps the group.
@@ -340,6 +393,7 @@ class _StudentFormState extends State<_StudentForm> {
         _formError = null;
         _more = _more || _errors.keys.any(_inMore.contains);
       });
+      showFirstError(context);
       return;
     }
     setState(() {
@@ -373,6 +427,9 @@ class _StudentFormState extends State<_StudentForm> {
           privateSchedule: _isPrivate && _privateSchedule.isNotEmpty
               ? _privateSchedule
               : null,
+          joinDate: _startGroup == null
+              ? null
+              : widget.months!.joinDate(_start!),
         );
         final onCreate = widget.onCreate;
         if (onCreate != null) {
@@ -403,16 +460,14 @@ class _StudentFormState extends State<_StudentForm> {
           await widget.students.patch(
             s.id,
             fields,
-            exemptionKeys: {for (final r in widget.reasons) r.key},
+            exemptionKeys: {for (final r in _reasons) r.key},
           );
           if (mounted) savedFeedback(context);
         }
       }
     } on Object {
       if (mounted) {
-        setState(
-          () => _formError = 'تعذّر الحفظ. راجع البيانات وحاول مرة أخرى.',
-        );
+        setState(() => _formError = 'متحفظش. راجع البيانات وجرّب تاني.');
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -444,7 +499,7 @@ class _StudentFormState extends State<_StudentForm> {
   }
 
   static String _discountLabel(DiscountType d) => switch (d) {
-    DiscountType.none => 'بدون خصم',
+    DiscountType.none => 'من غير خصم',
     DiscountType.sibling => 'خصم إخوة',
     DiscountType.free => 'مجاني (إعفاء)',
     DiscountType.custom => 'خصم مخصص',
@@ -490,9 +545,9 @@ class _StudentFormState extends State<_StudentForm> {
           ),
         if (_discount == DiscountType.free) ...[
           const SizedBox(height: MdSpace.s3),
-          if (widget.reasons.isEmpty)
+          if (_reasons.isEmpty && !_mayAddReason)
             Text(
-              'مفيش أسباب إعفاء متسجلة. أضف أسباب من الإعدادات الأول.',
+              'مفيش أسباب إعفاء متسجلة. اللي معاه صلاحية الإعدادات يضيفها.',
               key: const Key('noReasons'),
               style: MdType.caption.copyWith(color: c.warn),
             )
@@ -501,7 +556,7 @@ class _StudentFormState extends State<_StudentForm> {
               spacing: MdSpace.s2,
               runSpacing: MdSpace.s2,
               children: [
-                for (final r in widget.reasons)
+                for (final r in _reasons)
                   ChoiceChip(
                     key: Key('reason:${r.key}'),
                     label: Text(r.label),
@@ -511,17 +566,17 @@ class _StudentFormState extends State<_StudentForm> {
                       _errors.remove('exemptionReason');
                     }),
                   ),
+                if (_mayAddReason)
+                  ActionChip(
+                    key: const Key('newReason'),
+                    avatar: Icon(Icons.add, size: 18, color: c.primaryText),
+                    label: Text(_reasons.isEmpty ? 'اكتب السبب' : 'سبب تاني'),
+                    onPressed: _newReason,
+                  ),
               ],
             ),
-          if (_errors['exemptionReason'] != null)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(top: MdSpace.s1),
-              child: Text(
-                _errors['exemptionReason']!,
-                key: const Key('exemptionError'),
-                style: MdType.caption.copyWith(color: c.warn),
-              ),
-            ),
+          if (_errors['exemptionReason'] case final e?)
+            FieldError(e, key: const Key('exemptionError')),
         ],
         if (_discount == DiscountType.custom) ...[
           const SizedBox(height: MdSpace.s3),
@@ -639,13 +694,23 @@ class _StudentFormState extends State<_StudentForm> {
                     ),
                   MdChip(
                     key: const Key('group:none'),
-                    label: 'بدون مجموعة',
+                    label: 'من غير مجموعة',
                     selected: _groupId == null,
                     onTap: () => setState(() => _groupId = null),
                   ),
                 ],
               ),
             ],
+          ),
+        if (_startGroup case final g?)
+          StartMonthField(
+            months: widget.months!,
+            value: _start!,
+            // A discount or a fee of his own makes it another sum.
+            price: _discount == DiscountType.none && !_isPrivate
+                ? g.pricePerMonth
+                : null,
+            onChanged: (s) => setState(() => _start = s),
           ),
         if (widget.student != null)
           Column(

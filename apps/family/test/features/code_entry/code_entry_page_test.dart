@@ -37,7 +37,7 @@ void main() {
     });
     test('a pasted QR link is reduced to its code', () {
       expect(
-        _fmt('https://mudarris.online/k/k7m2-qx9p-abcd').text,
+        _fmt('https://mudarris.online/p#k7m2-qx9p-abcd').text,
         'K7M2-QX9P-ABCD',
       );
     });
@@ -105,7 +105,7 @@ void main() {
         await t.tap(find.widgetWithText(MdButton, 'تأكيد'));
         await t.pump();
         expect(
-          find.text('هذا كود الحضور. امسح كود ولي الأمر أو الطالب.'),
+          find.text('ده كود الحضور. امسح كود ولي الأمر أو الطالب.'),
           findsOneWidget,
         );
         expect(requests, 0);
@@ -117,7 +117,7 @@ void main() {
       await t.enterText(find.byType(TextField), 'abc');
       await t.tap(find.widgetWithText(MdButton, 'تأكيد'));
       await t.pump();
-      expect(find.text('الكود غير صحيح: 12 حرفًا/رقمًا'), findsOneWidget);
+      expect(find.text('الكود 12 حرف ورقم. راجعه تاني.'), findsOneWidget);
     });
 
     testWidgets('the button is disabled after a 429', (t) async {
@@ -128,7 +128,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 200));
       });
       await t.pump();
-      expect(find.text('محاولات كثيرة، حاول بعد دقيقة'), findsOneWidget);
+      expect(find.text('محاولات كتير. جرّب بعد دقيقة'), findsOneWidget);
       expect(
         t.widget<MdButton>(find.widgetWithText(MdButton, 'تأكيد')).onPressed,
         isNull,

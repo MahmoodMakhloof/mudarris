@@ -9,14 +9,16 @@ const crockfordAlphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const _codeLen = 12;
 const _cardLen = 8;
 
-/// Base of the access-code QR payload (`https://mudarris.online/k/XXXX-XXXX-XXXX`).
-const accessCodeQrBase = 'https://mudarris.online/k/';
+/// Base of the access-code QR payload (`https://mudarris.online/p#XXXX-XXXX-XXXX`). A phone's own camera opens it: the page
+/// says whose code it is and where the app is. What follows the `#` is never sent, so no log has a code in an address.
+const accessCodeQrBase = 'https://mudarris.online/p#';
 
 final _strip = RegExp(r'[-\s]');
 final _il = RegExp('[IL]');
 final _cardRe = RegExp(r'^[0-9A-HJKMNP-TV-Z]{8}$');
-final _qrRe = RegExp(
-  r'^https?://mudarris\.online/k/([^/?#]+)/?(?:[?#].*)?$',
+// `/p` is the short name of `/parent`: the QR has room for no more.
+final _linkRe = RegExp(
+  r'^https?://mudarris\.online/(?:p|parent)/?#(?:code=)?([^/?#&]+)$',
   caseSensitive: false,
 );
 final _random = Random.secure();
@@ -46,25 +48,29 @@ String formatAccessCode(String c) {
   return '${c.substring(0, 4)}-${c.substring(4, 8)}-${c.substring(8, 12)}';
 }
 
-/// The access code in a scanned QR: `https://mudarris.online/k/<code>` (any case, with or without
-/// dashes, ignoring a trailing slash, query or fragment), or a bare formatted or raw code. Null if
-/// the payload holds no valid code.
-String? accessCodeFromQr(String payload) {
-  final p = payload.trim();
-  final m = _qrRe.firstMatch(p);
-  if (m != null) {
-    try {
-      return normalizeAccessCode(Uri.decodeComponent(m.group(1)!));
-    } catch (_) {
-      // Malformed escapes (`/k/%ZZ`: ArgumentError) or invalid UTF-8 (`/k/%FF`: FormatException).
-      return null;
-    }
+/// What a link to the parents' page carries (`https://mudarris.online/p#<code>`, or `/parent#<code>` as in a message); null
+/// for any other text.
+String? codeInLink(String payload) {
+  final m = _linkRe.firstMatch(payload.trim());
+  if (m == null) return null;
+  try {
+    return Uri.decodeComponent(m.group(1)!);
+  } catch (_) {
+    // Malformed escapes (`#%ZZ`: ArgumentError) or invalid UTF-8 (`#%FF`: FormatException).
+    return null;
   }
-  if (p.contains('/')) return null;
-  return normalizeAccessCode(p);
 }
 
-/// The QR payload for an access code: `https://mudarris.online/k/XXXX-XXXX-XXXX`.
+/// The access code in a scanned QR or a pasted link ([codeInLink]; any case, with or without dashes), or a bare formatted or
+/// raw code. Null if the payload holds no valid code.
+String? accessCodeFromQr(String payload) {
+  final link = codeInLink(payload);
+  if (link != null) return normalizeAccessCode(link);
+  if (payload.contains('/')) return null;
+  return normalizeAccessCode(payload);
+}
+
+/// The QR payload for an access code: `https://mudarris.online/p#XXXX-XXXX-XXXX`.
 /// Expects a normalised 12-char code (see [formatAccessCode]).
 String accessCodeQrPayload(String code) =>
     '$accessCodeQrBase${formatAccessCode(code)}';

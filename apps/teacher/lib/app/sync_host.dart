@@ -4,9 +4,13 @@ import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../data/repos/attendance_repository.dart';
 import '../data/repos/billing_repository.dart';
+import '../data/repos/cash_repository.dart';
+import '../data/repos/classes_repository.dart';
 import '../data/repos/exam_files_repository.dart';
 import '../data/repos/exam_results_repository.dart';
 import '../data/repos/exams_repository.dart';
+import '../data/repos/expenses_repository.dart';
+import '../data/repos/follow_up_repository.dart';
 import '../data/repos/groups_repository.dart';
 import '../data/repos/homework_repository.dart';
 import '../data/repos/money_repository.dart';
@@ -43,8 +47,17 @@ abstract class SyncAccess {
   /// Homework of the current session (null before one exists).
   HomeworkAccess? get homework;
 
+  /// What classes were about, and the ones not as the timetable says.
+  ClassesAccess? get classes;
+
   /// Invoices and payment collection of the current session.
   MoneyAccess? get money;
+
+  /// What was taken and given back, by the day it moved.
+  CashAccess? get cash;
+
+  /// What was spent (null before a session exists).
+  ExpensesAccess? get expenses;
 
   /// Public sign-ups waiting for the teacher (null before a session exists).
   RegistrationsAccess? get registrations;
@@ -54,6 +67,9 @@ abstract class SyncAccess {
 
   /// Device-local WhatsApp templates (null before a session exists).
   TemplatesAccess? get templates;
+
+  /// Who needs attention and each student's month, read from this phone's data.
+  FollowUpAccess? get followUp;
 
   /// Lessons and the question bank of the current session.
   QuestionBankAccess? get questionBank;
@@ -88,10 +104,14 @@ class SyncSession {
     this.students,
     this.attendance,
     this.homework,
+    this.classes,
     this.money,
+    this.cash,
+    this.expenses,
     this.registrations,
     this.billingSummary,
     this.templates,
+    this.followUp,
     this.questionBank,
     this.exams,
     this.examResults,
@@ -123,8 +143,17 @@ class SyncSession {
   /// The homework repository of the same database and outbox.
   final HomeworkAccess? homework;
 
+  /// The classes repository of the same database and outbox.
+  final ClassesAccess? classes;
+
   /// The money repository of the same database and outbox.
   final MoneyAccess? money;
+
+  /// The drawer, read from the same database.
+  final CashAccess? cash;
+
+  /// The expenses repository of the same database and outbox.
+  final ExpensesAccess? expenses;
 
   /// The registrations repository of the same database and outbox.
   final RegistrationsAccess? registrations;
@@ -134,6 +163,9 @@ class SyncSession {
 
   /// The local WhatsApp templates of the same database.
   final TemplatesAccess? templates;
+
+  /// The attention list and month records of the same database.
+  final FollowUpAccess? followUp;
 
   /// The lessons and question bank repository of the same database and outbox.
   final QuestionBankAccess? questionBank;
@@ -201,13 +233,21 @@ class SyncHost implements SyncAccess {
   @override
   HomeworkAccess? get homework => _session?.homework;
   @override
+  ClassesAccess? get classes => _session?.classes;
+  @override
   MoneyAccess? get money => _session?.money;
+  @override
+  CashAccess? get cash => _session?.cash;
+  @override
+  ExpensesAccess? get expenses => _session?.expenses;
   @override
   RegistrationsAccess? get registrations => _session?.registrations;
   @override
   BillingSummaryAccess? get billingSummary => _session?.billingSummary;
   @override
   TemplatesAccess? get templates => _session?.templates;
+  @override
+  FollowUpAccess? get followUp => _session?.followUp;
   @override
   QuestionBankAccess? get questionBank => _session?.questionBank;
   @override

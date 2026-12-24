@@ -14,6 +14,7 @@ import 'package:mudarris_teacher/data/sync/command_specs.dart';
 import 'package:mudarris_teacher/data/sync/outbox.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
+import '../../support/eventually.dart';
 import '../../support/fake_profile.dart';
 import '../../support/ffi_db_opener.dart';
 
@@ -208,6 +209,20 @@ void main() {
     expect(await repo.watch().first, hasLength(2));
   });
 
+  test('watchCounts: the active students of each group, kept current', () async {
+    await seed(feedStudent(_s1, groupId: _g1));
+    await seed(feedStudent(_s2, groupId: _g1, status: 'inactive'));
+    final seen = <Map<String, int>>[];
+    final sub = repo.watchCounts().listen(seen.add);
+    addTearDown(sub.cancel);
+    await eventually(() => seen.isNotEmpty);
+    expect(seen.last, {_g1: 1});
+    await repo.patch(_s2, {'status': 'active'});
+    await eventually(() => seen.last[_g1] == 2);
+    await repo.delete(_s1);
+    await eventually(() => seen.last[_g1] == 1);
+  });
+
   test('patch enqueues {id, fields}; validates; projects', () async {
     await seed(feedStudent(_s1));
     await repo.patch(_s1, {
@@ -340,8 +355,20 @@ void main() {
       final text = Uri.splitQueryString(u.query)['text']!;
       expect(
         text,
-        'كود متابعة أحمد مع ${copy.titleWithName}: ABCD-EFGH-JKMN\nحمّل تطبيق مدرِس للعائلة وامسح الكود أو اكتبه.',
+        'كود متابعة أحمد مع ${copy.titleWithName}: ABCD-EFGH-JKMN\n'
+        'افتح اللينك ده، وهتلاقي التطبيق وخطواته:\n'
+        'https://mudarris.online/parent#ABCD-EFGH-JKMN',
       );
+    });
+
+    test('asking for the consent leads to the same page', () {
+      final u = whatsAppShareUri(student, codes, copy, forConsent: true);
+      final text = Uri.splitQueryString(u.query)['text']!;
+      expect(
+        text,
+        startsWith('محتاجين موافقة ولي الأمر على تسجيل بيانات أحمد'),
+      );
+      expect(text, endsWith('https://mudarris.online/parent#ABCD-EFGH-JKMN'));
     });
 
     test('student code wording; no parent phone', () {
@@ -355,7 +382,12 @@ void main() {
       expect(u.toString(), startsWith('https://wa.me/?text='));
       expect(
         Uri.splitQueryString(u.query)['text']!,
-        startsWith('كود الطالب أحمد مع ${copy.titleWithName}: PQRS-TVWX-0123'),
+        allOf(
+          startsWith(
+            'كود الطالب أحمد مع ${copy.titleWithName}: PQRS-TVWX-0123',
+          ),
+          endsWith('/parent#PQRS-TVWX-0123'),
+        ),
       );
     });
 
@@ -402,14 +434,14 @@ void main() {
           if (req.method == 'DELETE') return http.Response('', 204);
           return http.Response(fixture, 200, headers: headers);
         });
+        final api = ApiClient(
+          baseUrl: Uri.parse('https://x.test'),
+          http: client,
+          tokens: _Tokens(),
+        );
         final repo = AccessCodesRepository(
-          AccessCodesApi(
-            ApiClient(
-              baseUrl: Uri.parse('https://x.test'),
-              http: client,
-              tokens: _Tokens(),
-            ),
-          ),
+          AccessCodesApi(api),
+          ConsentApi(api),
         );
         final c = await repo.codes(_s1);
         expect(c.parent, 'AAAA-BBBB-CCCC');

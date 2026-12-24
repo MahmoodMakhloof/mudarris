@@ -96,11 +96,12 @@ describe('PushWorker', () => {
     );
     return n;
   };
-  const delivery = async (t: string, n: string, deviceId: string, o: { staff?: boolean; nextAt?: Date } = {}): Promise<string> => {
+  const delivery = async (t: string, n: string, deviceId: string, o: { staff?: boolean; nextAt?: Date; canWait?: boolean } = {}): Promise<string> => {
     const id = randomUUID();
     await tdb.owner.query(
-      'insert into notification_deliveries(id, tenant_id, notification_id, target, device_id, next_attempt_at) values ($1, $2, $3, $4, $5, $6)',
-      [id, t, n, o.staff ? 'staff_device' : 'family_device', deviceId, o.nextAt ?? NOW],
+      `insert into notification_deliveries(id, tenant_id, notification_id, target, device_id, next_attempt_at, can_wait)
+       values ($1, $2, $3, $4, $5, $6, $7)`,
+      [id, t, n, o.staff ? 'staff_device' : 'family_device', deviceId, o.nextAt ?? NOW, o.canWait ?? false],
     );
     return id;
   };
@@ -159,6 +160,30 @@ describe('PushWorker', () => {
     expect(await worker.runOnce(NOW)).toMatchObject({ claimed: 1, sent: 1 });
     expect(fake.sent[0]).toMatchObject({ channelId: 'staff', data: { notificationId: n, kind: 'pending_registration', tenantId: a.tenantId } });
     expect(Object.keys(fake.sent[0].data).sort()).toEqual(['kind', 'notificationId', 'tenantId']);
+  });
+
+  it('what is happening now goes before what was said to everybody earlier, and a batch with room takes both', async () => {
+    const a = await tenant();
+    const s = await student(a.tenantId);
+    const d = await familyDevice(a.tenantId, await code(a.tenantId, s), 'tok');
+    const summaries: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const n = await notification(a.tenantId, { studentId: s, kind: 'daily_summary' });
+      summaries.push(n);
+      await delivery(a.tenantId, n, d, { canWait: true, nextAt: at(-60_000 + i) });
+    }
+    const arrived = await notification(a.tenantId, { studentId: s, kind: 'attendance_present' });
+    await delivery(a.tenantId, arrived, d, { nextAt: at(-1_000) });
+    const later = await notification(a.tenantId, { studentId: s, kind: 'attendance_absent' });
+    await delivery(a.tenantId, later, d, { nextAt: at(1_000) });
+
+    const order = () => fake.sent.map((m) => m.data.notificationId);
+    expect(await worker.runOnce(NOW, { limit: 1 })).toMatchObject({ claimed: 1, sent: 1 });
+    expect(order()).toEqual([arrived]);
+    expect(await worker.runOnce(NOW, { limit: 2 })).toMatchObject({ claimed: 2, sent: 2 });
+    expect(order()).toEqual([arrived, summaries[0], summaries[1]]);
+    expect(await worker.runOnce(at(1_000), { limit: 50 })).toMatchObject({ claimed: 2, sent: 2 });
+    expect(order().slice(3).sort()).toEqual([summaries[2], later].sort());
   });
 
   describe('Review Focus 2: duplicate pushes after a worker crash or retry', () => {

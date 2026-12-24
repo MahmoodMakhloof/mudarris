@@ -48,6 +48,7 @@ InvoiceView invoiceView(
   String status = 'pending',
   String? dueOn,
   bool overdue = false,
+  List<InvoiceExtra> extras = const [],
 }) {
   final row = InvoiceRow.fromJson(
     _invoice(
@@ -61,7 +62,11 @@ InvoiceView invoiceView(
   );
   final p = Money.parse(pending);
   final shown = row.collected + p;
-  final left = row.net - shown;
+  // Confirmed ones are in the net already.
+  final all = extras
+      .where((x) => x.pending)
+      .fold(row.net, (s, x) => s + x.amount);
+  final left = all - shown;
   return InvoiceView(
     row: row,
     pendingCollected: p,
@@ -69,8 +74,22 @@ InvoiceView invoiceView(
     displayRemaining: left.isNegative ? Money.zero : left,
     overdue: overdue,
     pendingCount: p.piastres > 0 ? 1 : 0,
+    extras: extras,
+    displayNet: all,
   );
 }
+
+InvoiceExtra extra(
+  String id,
+  String title,
+  String amount, {
+  bool pending = false,
+}) => InvoiceExtra(
+  id: id,
+  title: title,
+  amount: Money.parse(amount),
+  pending: pending,
+);
 
 /// A [MoneyAccess] over an in-memory list; records every collect. [gate] holds a
 /// collect open until completed (to test double taps).
@@ -197,6 +216,11 @@ class FakeMoneyAccess implements MoneyAccess {
   final creditApplies = <({String studentId, String month, String amount})>[];
   final creditRefunds = <({String studentId, String amount, String? note})>[];
   final invoiceCalls = <String>[];
+
+  /// What [addExtra] was asked for, and the ids given to [removeExtra].
+  final extrasAdded =
+      <({List<String> students, String month, String title, String amount})>[];
+  final extrasRemoved = <String>[];
   final calendarSets = <(String, int)>[];
   List<MoneyConflictRow> conflicts = [];
   List<InvoiceAdjustmentRow> adjustments = [];
@@ -302,6 +326,33 @@ class FakeMoneyAccess implements MoneyAccess {
     await _gate();
     final m = parseAmountInput(amount);
     creditRefunds.add((studentId: studentId, amount: m.toWire(), note: note));
+  }
+
+  @override
+  Future<List<String>> addExtra({
+    required List<String> studentIds,
+    required String month,
+    required String title,
+    required String amount,
+  }) async {
+    await _gate();
+    if (title.trim().isEmpty) {
+      throw const CollectInputError('title', 'اكتب هو إيه: ملزمة، كتاب…');
+    }
+    final m = parseAmountInput(amount);
+    extrasAdded.add((
+      students: studentIds,
+      month: month,
+      title: title.trim(),
+      amount: m.toWire(),
+    ));
+    return [for (final s in studentIds) 'extra:$s'];
+  }
+
+  @override
+  Future<void> removeExtra(String id) async {
+    await _gate();
+    extrasRemoved.add(id);
   }
 
   @override

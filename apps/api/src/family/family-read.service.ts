@@ -10,11 +10,23 @@ import type { FamilyContext } from './family-auth.guard';
 import { assertFamilyMonth, zFamilyMonthQuery } from './family-query';
 import { parseBody } from '../common/validate';
 import { z } from 'zod';
-import { lastDayOfMonth } from '../common/dates';
-import { familyDays, type AttendanceStatus, type HomeworkStatus } from './views/sessions.view';
-import { familyMoneyView, type FamilyMoneyView, type MoneyEventRow, type MoneyInvoiceRow } from './views/money.parent';
+import { addDays, lastDayOfMonth } from '../common/dates';
+import { classDaysOf, classLogsOf } from '../sessions/class-days';
+import { familyClassChange, familyClassesView, type FamilyClassesView } from './views/classes.view';
+import {
+  familyAttendanceView,
+  familyDays,
+  familyHomeworkView,
+  HOMEWORK_DUE_DAYS,
+  type AttendanceStatus,
+  type FamilyAttendanceView,
+  type FamilyHomeworkView,
+  type HomeworkStatus,
+} from './views/sessions.view';
+import { familyMoneyView, type FamilyMoneyView, type MoneyEventRow, type MoneyInvoiceRow, type PayTo } from './views/money.parent';
 import { subscriptionOf, type FamilySubscriptionView } from './views/money.student';
 import { displayStatus } from '../money/ledger';
+import { classPrice } from '../money/pricing';
 import { familyStudentView, type FamilyStudentView } from './views/student.view';
 import { familyTeacherView, type FamilyTeacherView } from './views/teacher.view';
 import { homeDays, type FamilyHomeBase, type FamilyHomeParent, type FamilyHomeStudent } from './views/home.view';
@@ -23,12 +35,21 @@ import { FAMILY_EXAMS_SOURCE, type FamilyExamsSource } from './exams.source';
 export interface TenantReadContext {
   tz: string;
   graceDays: number;
+  /** Where parents transfer the fees. For the parent's money view only. */
+  payTo: PayTo | null;
   /** Tenant-local calendar date, YYYY-MM-DD. */
   today: string;
   /** Tenant-local calendar month, YYYY-MM. */
   currentMonth: string;
   now: Date;
 }
+
+/** How far ahead the home tells of a cancelled, moved or extra class, and how far back the last class is looked for. */
+const CLASS_CHANGE_DAYS = 14;
+const LAST_CLASS_DAYS = 60;
+
+/** The groups some days belong to: a student who moved has two in one month. */
+const groupsOf = (view: { days: { groupId: string }[] }): string[] => [...new Set(view.days.map((d) => d.groupId))];
 
 @Injectable()
 export class FamilyReadService {
@@ -52,7 +73,7 @@ export class FamilyReadService {
         .filter((e) => e.status === 'graded' && e.percent !== null)
         .slice(0, 10)
         .reverse()
-        .map((e) => ({ examId: e.examId, percent: e.percent as number }));
+        .map((e) => ({ examId: e.examId, title: e.title, date: e.examDate, percent: e.percent as number }));
       return { items, trend };
     });
   }
@@ -131,7 +152,13 @@ export class FamilyReadService {
         return {
           ...base,
           scope: 'parent' as const,
-          money: { currentInvoice, outstandingTotal: money.outstandingTotal, creditBalance: money.creditBalance, lastPayment: money.payments.find((x) => x.kind === 'payment') ?? null },
+          money: {
+            currentInvoice,
+            outstandingTotal: money.outstandingTotal,
+            creditBalance: money.creditBalance,
+            classesLeft: money.classesLeft,
+            lastPayment: money.payments.find((x) => x.kind === 'payment') ?? null,
+          },
         };
       },
       { isolation: 'repeatable read' },
@@ -160,24 +187,59 @@ export class FamilyReadService {
     const att = await this.loadDays<AttendanceStatus>(trx, f, 'attendance', ctx.currentMonth, ctx);
     const hw = await this.loadDays<HomeworkStatus>(trx, f, 'homework', ctx.currentMonth, ctx);
     const latestExam = await this.exams.latest(trx, f);
-    return { today: ctx.today, month: ctx.currentMonth, teacher, student, attendance: homeDays(att), homework: homeDays(hw), latestExam };
+    // One read for both: the last class with something written, and the changes from today on.
+    const classes = student.group ? await classDaysOf(trx, f.tenantId, student.group.id, addDays(ctx.today, -LAST_CLASS_DAYS), addDays(ctx.today, CLASS_CHANGE_DAYS)) : [];
+    const last = classes.filter((c) => c.date <= addDays(ctx.today, 1) && (c.topic !== null || c.homework !== null)).at(-1);
+    return {
+      today: ctx.today,
+      month: ctx.currentMonth,
+      teacher,
+      student,
+      attendance: homeDays(att),
+      homework: homeDays(hw),
+      latestExam,
+      classChanges: classes.filter((c) => c.date >= ctx.today || (c.newDate ?? '') >= ctx.today).flatMap(familyClassChange),
+      lastClass: last ? { date: last.date, topic: last.topic, homework: last.homework } : null,
+    };
   }
 
-  attendance(f: FamilyContext, query: unknown) {
-    return this.days<AttendanceStatus>(f, 'attendance', query);
+  /** A month of the student's group: what was taught, the homework, and the changes. Same for both scopes. */
+  classes(f: FamilyContext, query: unknown): Promise<FamilyClassesView> {
+    return this.month(f, query, async (trx, month, ctx) => {
+      const student = await this.loadStudent(trx, f);
+      const rows = student.group ? await classDaysOf(trx, f.tenantId, student.group.id, `${month}-01`, lastDayOfMonth(month)) : [];
+      return familyClassesView(rows, month, ctx.today);
+    });
   }
 
-  homework(f: FamilyContext, query: unknown) {
-    return this.days<HomeworkStatus>(f, 'homework', query);
+  /** A month of attendance, each day with what the class was about. */
+  attendance(f: FamilyContext, query: unknown): Promise<FamilyAttendanceView> {
+    return this.month(f, query, async (trx, month, ctx) => {
+      const view = await this.loadDays<AttendanceStatus>(trx, f, 'attendance', month, ctx);
+      return familyAttendanceView(view, await classLogsOf(trx, f.tenantId, groupsOf(view), `${month}-01`, lastDayOfMonth(month)));
+    });
   }
 
-  private days<S extends string>(f: FamilyContext, table: 'attendance' | 'homework', query: unknown) {
+  /** A month of homework, each mark with what was asked, and what is asked for the next class. */
+  homework(f: FamilyContext, query: unknown): Promise<FamilyHomeworkView> {
+    return this.month(f, query, async (trx, month, ctx) => {
+      const view = await this.loadDays<HomeworkStatus>(trx, f, 'homework', month, ctx);
+      const s = await trx.selectFrom('students').select('group_id').where('tenant_id', '=', f.tenantId).where('id', '=', f.studentId).executeTakeFirst();
+      const groupId = s?.group_id ?? null;
+      const groups = [...new Set([...groupsOf(view), ...(groupId ? [groupId] : [])])];
+      // The first mark of a month is about a homework of the month before.
+      const logs = await classLogsOf(trx, f.tenantId, groups, addDays(`${month}-01`, -LAST_CLASS_DAYS), lastDayOfMonth(month));
+      return familyHomeworkView(view, logs, { groupId, since: addDays(ctx.today, -HOMEWORK_DUE_DAYS) });
+    });
+  }
+
+  private month<T>(f: FamilyContext, query: unknown, read: (trx: Transaction<DB>, month: string, ctx: TenantReadContext) => Promise<T>): Promise<T> {
     const q = parseBody(zFamilyMonthQuery, query);
     return withTenant(this.db, f.tenantId, async (trx) => {
       const ctx = await this.tenantContext(trx, f);
       const month = q.month ?? ctx.currentMonth;
       assertFamilyMonth(month, ctx.currentMonth);
-      return this.loadDays<S>(trx, f, table, month, ctx);
+      return read(trx, month, ctx);
     });
   }
 
@@ -214,6 +276,11 @@ export class FamilyReadService {
       .select([
         sql<string>`to_char(due_on, 'YYYY-MM-DD')`.as('due_on'),
         sql<string>`to_char(due_on + ${ctx.graceDays}::int, 'YYYY-MM-DD')`.as('pay_by'),
+        // Only the ones with a title: a plain adjustment's note is the staff's own.
+        sql<{ title: string; amount: string }[]>`(
+          select coalesce(jsonb_agg(jsonb_build_object('title', a.title, 'amount', a.delta::text) order by a.created_at, a.id), '[]')
+          from invoice_adjustments a
+          where a.tenant_id = invoices.tenant_id and a.invoice_id = invoices.id and a.title is not null and a.status = 'confirmed')`.as('extras'),
       ])
       .where('tenant_id', '=', f.tenantId)
       .where('student_id', '=', f.studentId)
@@ -234,17 +301,42 @@ export class FamilyReadService {
       .where('pe.tenant_id', '=', f.tenantId)
       .where('pe.student_id', '=', f.studentId)
       .execute();
-    const credit = await trx
-      .selectFrom('student_credits')
-      .select('balance')
-      .where('tenant_id', '=', f.tenantId)
-      .where('student_id', '=', f.studentId)
-      .executeTakeFirst();
+    // The credit, and what a class costs him: how many more classes it covers is all the family is told of the price.
+    const s = await trx
+      .selectFrom('students as s')
+      .innerJoin('teacher_profiles as p', 'p.tenant_id', 's.tenant_id')
+      .leftJoin('groups as g', (j) => j.onRef('g.id', '=', 's.group_id').onRef('g.tenant_id', '=', 's.tenant_id'))
+      .leftJoin('student_credits as c', (j) => j.onRef('c.student_id', '=', 's.id').onRef('c.tenant_id', '=', 's.tenant_id'))
+      .select(['c.balance', 's.group_id', 's.is_private', 's.custom_monthly_fee', 's.discount_type', 's.discount_value', 's.discount_is_percent', 'p.sibling_discount_percent'])
+      .select(['g.status', 'g.billing_mode', 'g.price_per_month', 'g.price_per_session'])
+      .where('s.tenant_id', '=', f.tenantId)
+      .where('s.id', '=', f.studentId)
+      .executeTakeFirstOrThrow();
+    const price = classPrice({
+      month: ctx.currentMonth,
+      student: {
+        joinDate: null,
+        groupId: s.group_id,
+        isPrivate: s.is_private,
+        customMonthlyFee: s.custom_monthly_fee,
+        discountType: s.discount_type,
+        discountValue: s.discount_value,
+        discountIsPercent: s.discount_is_percent,
+      },
+      group:
+        s.group_id && s.status && s.billing_mode && s.price_per_month && s.price_per_session
+          ? { id: s.group_id, status: s.status, billingMode: s.billing_mode, pricePerMonth: s.price_per_month, pricePerSession: s.price_per_session }
+          : null,
+      profile: { halfMonthThreshold: 1, siblingDiscountPercent: s.sibling_discount_percent },
+      calendarPercent: 100,
+    });
     return familyMoneyView({
       today: ctx.today,
       currentMonth: ctx.currentMonth,
       graceDays: ctx.graceDays,
-      creditBalance: credit?.balance ?? null,
+      payTo: ctx.payTo,
+      classPrice: price,
+      creditBalance: s.balance,
       invoices: invoices as MoneyInvoiceRow[],
       events: events as MoneyEventRow[],
     });
@@ -267,13 +359,14 @@ export class FamilyReadService {
   /** One query: profile tz + grace days and the tenant's today/month at the CLOCK instant. Missing profile fails closed (401). */
   async tenantContext(trx: Transaction<DB>, f: FamilyContext): Promise<TenantReadContext> {
     const now = new Date(this.clock());
-    const r = await sql<{ tz: string; grace: number; today: string; month: string }>`
-      select timezone as tz, grace_days as grace,
+    const r = await sql<{ tz: string; grace: number; wallet: string | null; instapay: string | null; today: string; month: string }>`
+      select timezone as tz, grace_days as grace, pay_wallet as wallet, pay_instapay as instapay,
              to_char((${now}::timestamptz at time zone timezone)::date, 'YYYY-MM-DD') as today,
              to_char((${now}::timestamptz at time zone timezone)::date, 'YYYY-MM') as month
       from teacher_profiles where tenant_id = ${f.tenantId}`.execute(trx);
     const p = r.rows[0];
     if (!p) throw apiError(401, 'unauthorized', 'Invalid device token');
-    return { tz: p.tz, graceDays: p.grace, today: p.today, currentMonth: p.month, now };
+    const payTo = p.wallet === null && p.instapay === null ? null : { wallet: p.wallet, instapay: p.instapay };
+    return { tz: p.tz, graceDays: p.grace, payTo, today: p.today, currentMonth: p.month, now };
   }
 }

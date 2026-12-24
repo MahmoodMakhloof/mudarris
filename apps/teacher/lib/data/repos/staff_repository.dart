@@ -19,13 +19,20 @@ abstract interface class StaffAccess {
     List<String>? permissions,
     String? status,
   });
+
+  /// For a member who forgot his: a temporary password, shown once like the first one.
+  Future<CreatedStaff> newPassword(String id);
+
+  /// Who did what, newest first; [before] is the `next` of the page before.
+  Future<ActivityPage> activity({String? before, String? actor, String? topic});
 }
 
 /// [StaffAccess] over the REST API.
 class StaffRepository implements StaffAccess {
-  StaffRepository(this._api);
+  StaffRepository(this._api, this._activity);
 
   final StaffApi _api;
+  final ActivityApi _activity;
 
   @override
   Future<List<StaffMember>> list() => _api.list();
@@ -50,4 +57,14 @@ class StaffRepository implements StaffAccess {
     List<String>? permissions,
     String? status,
   }) => _api.update(id, role: role, permissions: permissions, status: status);
+
+  @override
+  Future<CreatedStaff> newPassword(String id) => _api.newPassword(id);
+
+  @override
+  Future<ActivityPage> activity({
+    String? before,
+    String? actor,
+    String? topic,
+  }) => _activity.list(before: before, actor: actor, topic: topic);
 }

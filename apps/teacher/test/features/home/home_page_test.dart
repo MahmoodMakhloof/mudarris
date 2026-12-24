@@ -8,6 +8,7 @@ import 'package:mudarris_teacher/features/home/home_page.dart';
 
 import '../../support/fake_attendance.dart';
 import '../../support/fake_auth_cubit.dart';
+import '../../support/fake_classes.dart';
 import '../../support/fake_groups.dart';
 import '../../support/fake_money.dart';
 import '../../support/fake_profile.dart';
@@ -28,8 +29,11 @@ void main() {
   Future<void> pump(
     WidgetTester tester,
     String role,
-    List<String> perms,
-  ) async {
+    List<String> perms, {
+    FakeClassesAccess? classes,
+    FakeAttendanceAccess? attendance,
+    DateTime? now,
+  }) async {
     tallScreen(tester);
     opened.clear();
     groups = FakeGroupsAccess([
@@ -49,11 +53,12 @@ void main() {
         HomePage(
           groups: groups,
           money: money,
-          attendance: FakeAttendanceAccess(),
+          attendance: attendance ?? FakeAttendanceAccess(),
           registrations: registrations,
           profile: FakeProfileAccess(profileJson()),
+          classes: classes,
           // Saturday 2026-12-05 in Cairo.
-          now: () => DateTime.utc(2026, 12, 4, 23, 30),
+          now: () => now ?? DateTime.utc(2026, 12, 4, 23, 30),
           onOpen: opened.add,
         ),
       ),
@@ -73,6 +78,78 @@ void main() {
     expect(find.byKey(const Key('group:$_g1')), findsOneWidget);
     expect(find.text('5:00'), findsOneWidget);
     expect(find.text('العصر'), findsOneWidget);
+  });
+
+  testWidgets('the band: where the group stopped, and cancelling the class', (
+    tester,
+  ) async {
+    final classes = FakeClassesAccess(
+      todayValue: '2026-12-05',
+      initial: [
+        classDay(_g1, '2026-11-28', topic: 'الدوال', homework: 'ص 40\nوص 41'),
+      ],
+    );
+    await pump(tester, 'owner', const [], classes: classes);
+    expect(find.text('وقفنا عند: الدوال'), findsOneWidget);
+    expect(find.text('الواجب: ص 40'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('planNext')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('plan:cancelled')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('savePlan')));
+    await tester.pumpAndSettle();
+    expect(classes.planned.single.$2.date, '2026-12-05');
+    expect(find.byKey(const Key('noClassLeft')), findsOneWidget);
+    expect(opened, isEmpty);
+  });
+
+  testWidgets('marked and on: the band asks what it is about', (tester) async {
+    final classes = FakeClassesAccess(todayValue: '2026-12-05');
+    final marked = FakeAttendanceAccess(
+      initial: [
+        attendanceEntry(_s1, _g1, '2026-12-05', AttendanceStatus.present),
+      ],
+    );
+    // Half past five in Cairo, in the class.
+    final now = DateTime.utc(2026, 12, 5, 15, 30);
+    await pump(
+      tester,
+      'owner',
+      const [],
+      classes: classes,
+      attendance: marked,
+      now: now,
+    );
+    // Held already: too late to cancel it.
+    expect(find.byKey(const Key('planNext')), findsNothing);
+    await tester.tap(find.byKey(const Key('writeNext')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const Key('logTopic')),
+        matching: find.byType(TextField),
+      ),
+      'النهايات',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('saveLog')));
+    await tester.pumpAndSettle();
+    expect(classes.logged.single.$3, 'النهايات');
+    expect(find.byKey(const Key('writeNext')), findsNothing);
+    expect(find.text('تعديل الحضور'), findsOneWidget);
+    // An assistant who only marks is not asked.
+    await tester.pumpWidget(const SizedBox());
+    await pump(
+      tester,
+      'assistant',
+      const ['view_groups', 'view_attendance', 'mark_attendance'],
+      classes: FakeClassesAccess(todayValue: '2026-12-05'),
+      attendance: marked,
+      now: now,
+    );
+    expect(find.byKey(const Key('writeNext')), findsNothing);
+    expect(find.byKey(const Key('planNext')), findsNothing);
+    expect(find.text('تعديل الحضور'), findsOneWidget);
   });
 
   testWidgets('each tile opens its feature screen', (tester) async {
@@ -183,7 +260,7 @@ void main() {
     tester,
   ) async {
     await pump(tester, 'owner', const []);
-    expect(find.text('فواتير غير مدفوعة'), findsOneWidget);
+    expect(find.text('فواتير لسه ماتدفعتش'), findsOneWidget);
     expect(find.textContaining('متأخرة'), findsNothing);
     money.views = [invoiceView(_s1, '2026-11', overdue: true)];
     money.notify();
@@ -243,7 +320,7 @@ void main() {
 
   test('startsInLabel uses the Arabic plural', () {
     expect(startsInLabel(-5), 'شغّالة دلوقتي');
-    expect(startsInLabel(5), 'بعد 5 دقائق');
+    expect(startsInLabel(5), 'بعد 5 دقايق');
     expect(startsInLabel(20), 'بعد 20 دقيقة');
     expect(startsInLabel(60), 'بعد ساعة');
     expect(startsInLabel(118), 'بعد ساعتين');

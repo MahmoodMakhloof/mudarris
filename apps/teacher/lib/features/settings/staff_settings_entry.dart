@@ -16,7 +16,7 @@ class StaffSettingsEntry extends StatelessWidget {
     perm: 'manage_employees',
     child: MdListRow(
       title: 'المساعدين',
-      subtitle: 'الكاشير والمساعدون وصلاحياتهم',
+      subtitle: 'الكاشير والمساعدين وصلاحياتهم',
       leading: const MdIconTile(Icons.badge_outlined, size: 40),
       trailing: const Icon(Icons.chevron_right_rounded, size: 20),
       onTap: () => onOpen(route),

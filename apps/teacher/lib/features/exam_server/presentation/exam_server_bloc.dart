@@ -56,10 +56,22 @@ class ExamServerState {
       host == null || port == null ? null : 'http://$host:$port';
 
   bool get live => phase == LanPhase.running;
+
+  /// Who waits for the teacher's word: at the door, or with another phone.
   List<StudentSessionInfo> get waiting => [
     for (final s in sessions)
-      if (s.pendingApproval) s,
+      if (s.pendingApproval || s.newDeviceAsked) s,
   ];
+
+  /// How many need the teacher now: whoever is [waiting], and whoever has a hand up and still writes.
+  int get asking => sessions
+      .where(
+        (s) =>
+            s.pendingApproval ||
+            s.newDeviceAsked ||
+            s.handRaised && !s.isSubmitted && !s.isTimedOut && !s.isBlocked,
+      )
+      .length;
 }
 
 /// Drives the LAN exam server from the UI. Owns the server's single-slot
@@ -230,6 +242,23 @@ class ExamServerCubit extends Cubit<ExamServerState> {
     _refresh();
   }
 
+  /// The student goes on from another phone, with his answers and his time.
+  void allowNewDevice(String studentId) {
+    _server.allowNewDevice(studentId);
+    _refresh();
+  }
+
+  void refuseNewDevice(String studentId) {
+    _server.refuseNewDevice(studentId);
+    _refresh();
+  }
+
+  /// A student who handed in sits again, with other questions.
+  void allowReEnter(String studentId) {
+    _server.allowReEnterStudent(studentId);
+    _refresh();
+  }
+
   void approveAll() {
     _server.approveAllPending();
     _refresh();
@@ -326,10 +355,9 @@ class ExamServerCubit extends Cubit<ExamServerState> {
 }
 
 const kServerProblemAr =
-    'حصلت مشكلة في السيرفر. الامتحان لسه شغّال، بس راجع الأجهزة والاتصال.';
-const kStartFailedAr = 'تعذّر تشغيل سيرفر الامتحان. جرّب مرة أخرى.';
-const kEndFailedAr =
-    'تعذّر إنهاء الامتحان. السيرفر لسه شغّال والامتحان ما انتهاش، جرّب مرة أخرى.';
+    'حصلت مشكلة. الامتحان لسه شغّال، بس راجع موبايلات الطلاب والواي فاي.';
+const kStartFailedAr = 'الامتحان مش راضي يفتح. جرّب تاني.';
+const kEndFailedAr = 'الامتحان مخلصش ولسه شغّال. جرّب تاني.';
 const kFinishPendingAr =
-    'السيرفر وقف والطلاب اتسلّموا، لكن تعذّر تسجيل إنهاء الامتحان. اضغط إعادة المحاولة.';
-const kBlockReasonAr = 'تم إيقافك عن الامتحان من المعلّم.';
+    'الورق كله اتسلّم، بس مقدرناش نسجّل إن الامتحان خلص. دوس «جرّب تاني».';
+const kBlockReasonAr = 'المدرس وقّفك عن الامتحان.';

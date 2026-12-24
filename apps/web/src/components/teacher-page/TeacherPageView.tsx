@@ -1,17 +1,28 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { Icon as Glyph, type IconName } from '@/components/marketing/Icons';
 import { Button } from '@/components/ui/Button';
 import { Logo } from '@/components/ui/Logo';
 import { Pill } from '@/components/ui/Pill';
-import { formatSlot, gradeLabel, platformLabel, type Honorific } from '@/lib/labels';
-import { safeHttpUrl, teacherName, teacherNoun, willContact, type PublicPage, type PublicScheduleGroup } from '@/lib/page-model';
+import { GRADE_LABELS, gradeLabel, platformLabel, slotLines, type Honorific } from '@/lib/labels';
+import { groupPlace, safeHttpUrl, teacherName, teacherNoun, willContact, type PublicPage, type PublicScheduleGroup } from '@/lib/page-model';
 
 // The public teacher page. Server-rendered; the only client island is
 // the register Button (a native <a>, P5-CSP-NAV).
-// The teacher accent is a fill only (P0-ACCENT): cover band, monogram, CTA and tinted pills; never text or a border.
+// A solid band of the teacher's accent on top (.md-tp-top re-points the tokens at it, like the marketing bands); below it the
+// accent is a fill only (P0-ACCENT): tiles, the CTA and tints, never text or a border.
+// It lays itself out by its own width (container queries), because the editor shows it in a column.
 // `preview` (the editor, Task 14) renders every link inert.
 
 const ABOUT: Record<Honorific, string> = { mister: 'عن المستر', ustaz: 'عن الأستاذ', miss: 'عن المس', ustaza: 'عن الأستاذة' };
+
+/** What every student's family sees in the family app, whoever the teacher is. */
+const FOLLOW: { icon: IconName; title: string; body: string }[] = [
+  { icon: 'checks', title: 'الحضور', body: 'إشعار في وقتها: حضر ولا غاب.' },
+  { icon: 'book', title: 'الواجب', body: 'الواجب بالنص، وميعاد الحصة الجاية.' },
+  { icon: 'trophy', title: 'الدرجات', body: 'نتيجة كل امتحان والمستوى ماشي إزاي.' },
+  { icon: 'cash', title: 'الحساب', body: 'المدفوع والباقي بالتفصيل.' },
+];
 
 /** wa.me wants the international number without +: 01012345678 -> 201012345678. */
 export function waNumber(phone: string): string | null {
@@ -21,16 +32,12 @@ export function waNumber(phone: string): string | null {
   return null;
 }
 
-const CTA_CLASS =
-  'inline-flex min-h-12 w-full items-center justify-center gap-2 px-5 rounded-md bg-accent text-on-accent ' +
-  'font-ui text-[15px] leading-[1.6] font-semibold no-underline ' +
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus';
-
-/** «سجّل دلوقتي»: a native Button (plain <a>, document navigation, P5-CSP-NAV) in the teacher accent; inert in preview. */
-function RegisterCta({ href, preview }: { href: string; preview?: boolean }) {
-  if (preview) return <span className={CTA_CLASS}>سجّل دلوقتي</span>;
+/** «سجّل دلوقتي»: a native link (document navigation, P5-CSP-NAV); inert in preview. */
+function RegisterCta({ href, preview, kind }: { href: string; preview?: boolean; kind: 'primary' | 'accent' }) {
+  const look = `md-tp-btn ${kind === 'accent' ? 'md-tp-btn--accent' : 'md-tp-btn--main'}`;
+  if (preview) return <span className={look}>سجّل دلوقتي</span>;
   return (
-    <Button native href={href} kind="accent" block>
+    <Button native href={href} kind={kind} className="md-tp-btn">
       سجّل دلوقتي
     </Button>
   );
@@ -46,59 +53,60 @@ function A({ href, preview, external, className, label, children }: { href: stri
   );
 }
 
-function slotPlace(g: PublicScheduleGroup): string {
-  if (g.isOnline) return 'أونلاين';
-  const places = [...new Set(g.slots.map((s) => s.location?.trim()).filter((x): x is string => !!x))];
-  return places.length ? places.join('، ') : '—';
+/** One group: when it meets and where. While registration is open, a tap opens the form with this group chosen. */
+function Group({ group: g, register, preview }: { group: PublicScheduleGroup; register: string | null; preview?: boolean }) {
+  const place = groupPlace(g);
+  const open = register !== null && !g.full;
+  return (
+    <li className="md-tp-group" data-full={g.full || undefined}>
+      <span className="md-tp-tile">
+        <Glyph name={g.isOnline ? 'phone' : 'week'} size={24} />
+      </span>
+      <div className="md-tp-group__text">
+        <p className="md-tp-group__name">
+          {g.name}
+          {g.full && <Pill>مكتملة</Pill>}
+        </p>
+        {slotLines(g.slots).map((l) => (
+          <p key={l.range} className="md-tp-group__when">
+            <b>{l.days}</b>
+            <span>{l.range}</span>
+          </p>
+        ))}
+        {place && <p className="md-tp-group__place">{place}</p>}
+      </div>
+      {open && (
+        <A href={`${register}?group=${g.id}`} preview={preview} className="md-tp-group__go">
+          سجّل في المجموعة دي
+        </A>
+      )}
+    </li>
+  );
 }
 
-function Schedule({ groups }: { groups: PublicScheduleGroup[] }) {
+function Schedule({ groups, register, preview }: { groups: PublicScheduleGroup[]; register: string | null; preview?: boolean }) {
+  const order = Object.keys(GRADE_LABELS);
+  const grades = [...new Set(groups.map((g) => g.gradeYear))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
   return (
-    <section className="md-tp-card" aria-labelledby="tp-sched">
-      <h2 className="md-tp-h" id="tp-sched">مواعيد المجموعات</h2>
-      <table className="md-tp-sched max-md:hidden">
-        <thead>
-          <tr>
-            <th scope="col">المجموعة</th>
-            <th scope="col">الميعاد</th>
-            <th scope="col">المكان</th>
-          </tr>
-        </thead>
-        <tbody>
-          {groups.map((g, i) => (
-            <tr key={i}>
-              <td>{g.name}</td>
-              <td>
-                {g.slots.map((s, j) => {
-                  const f = formatSlot(s);
-                  return (
-                    <span key={j} className="block">
-                      {f.day} <span className="md-tp-sub">{f.range}</span>
-                    </span>
-                  );
-                })}
-              </td>
-              <td>{slotPlace(g)}</td>
-            </tr>
+    <section className="md-tp-part" aria-labelledby="tp-sched">
+      <div className="md-tp-wrap">
+        <h2 className="md-tp-h" id="tp-sched">مواعيد المجموعات</h2>
+        {/* A column for each grade; the groups of a single grade spread over the width. */}
+        <div className="md-tp-sched" data-grades={grades.length > 1 || undefined}>
+          {grades.map((grade) => (
+            <div key={grade}>
+              {grades.length > 1 && <h3 className="md-tp-grade">{gradeLabel(grade) ?? 'مجموعات تانية'}</h3>}
+              <ul className="md-tp-groups">
+                {groups
+                  .filter((g) => g.gradeYear === grade)
+                  .map((g) => (
+                    <Group key={g.id} group={g} register={register} preview={preview} />
+                  ))}
+              </ul>
+            </div>
           ))}
-        </tbody>
-      </table>
-      <ul className="grid gap-3 md:hidden">
-        {groups.map((g, i) => (
-          <li key={i} className="rounded-md border border-hairline p-3">
-            <p className="font-semibold">{g.name}</p>
-            {g.slots.map((s, j) => {
-              const f = formatSlot(s);
-              return (
-                <p key={j} className="text-[13px]">
-                  {f.day} <span className="md-tp-sub">{f.range}</span>
-                </p>
-              );
-            })}
-            <p className="text-[12px] text-text-muted">{slotPlace(g)}</p>
-          </li>
-        ))}
-      </ul>
+        </div>
+      </div>
     </section>
   );
 }
@@ -167,81 +175,114 @@ export function TeacherPageView({ page, preview = false }: { page: PublicPage; p
   const name = teacherName(page);
   const grades = page.gradesTaught.map(gradeLabel).filter((g): g is string => g !== null);
   const links = contacts(page);
+  const direct = links.filter((c) => c.key === 'wa' || c.key === 'tel');
   const groups = page.schedule.filter((g) => g.slots.length > 0);
-  const register = `/${page.slug}/register`;
+  const register = page.registrationOpen ? `/${page.slug}/register` : null;
   const monogram = Array.from(page.displayName.trim())[0] ?? '';
 
   return (
-    <main data-accent={page.accent} className="md-tp flex min-h-dvh flex-col bg-bg text-text">
-      {page.coverUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element -- same-origin API media, already versioned and sized
-        <img src={page.coverUrl} alt="" className="md-tp-cover object-cover" />
-      ) : (
-        <div className="md-tp-cover md-tp-cover--fill" aria-hidden="true" />
-      )}
-
-      <div className="mx-auto w-full max-w-[1120px] px-4">
-        <header className="md-tp-hero">
+    <main data-accent={page.accent} className="md-tp bg-bg text-text">
+      <header className="md-tp-top">
+        {/* eslint-disable-next-line @next/next/no-img-element -- same-origin API media, already versioned and sized */}
+        {page.coverUrl && <img src={page.coverUrl} alt="" className="md-tp-cover" />}
+        <div className="md-tp-wrap md-tp-hero">
           {page.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element -- same-origin API media
-            <img src={page.logoUrl} alt={`لوجو ${name}`} width={96} height={96} className="md-tp-logo object-cover" />
+            <img src={page.logoUrl} alt={`لوجو ${name}`} width={132} height={132} className="md-tp-logo" />
           ) : (
             <span className="md-tp-logo md-tp-logo--mono" data-monogram aria-hidden="true">
               {monogram}
             </span>
           )}
-          <div className="md-tp-hero-text">
-            {page.subjects[0] && <p className="text-[13px] font-medium text-text-muted">{teacherNoun(page.gender)} {page.subjects.join(' و')}</p>}
-            <h1 className="text-[30px] leading-[1.25] font-bold md:text-[40px]">{name}</h1>
-            {page.slogan && <p className="md-tp-slogan text-[15px] text-text-muted">{page.slogan}</p>}
-            <div className="md-tp-pills">
-              {page.subjects.map((s, i) => (
-                <span key={`${i}-${s}`} className="md-tp-pill-accent">
-                  {s}
-                </span>
+          <div className="md-tp-who">
+            {page.subjects[0] && (
+              <p className="md-tp-role">
+                {teacherNoun(page.gender)} {page.subjects.join(' و')}
+              </p>
+            )}
+            <h1>{name}</h1>
+            {page.slogan && <p className="md-tp-slogan">{page.slogan}</p>}
+            {grades.length > 0 && (
+              <ul className="md-tp-grades">
+                {grades.map((g, i) => (
+                  <li key={`${i}-${g}`}>{g}</li>
+                ))}
+              </ul>
+            )}
+            {(register || direct.length > 0) && (
+              <div className="md-tp-cta">
+                {register && (
+                  // On a phone it stays at the bottom of the screen instead (.md-tp-sticky).
+                  <div className="md-tp-cta__wide">
+                    <RegisterCta href={register} preview={preview} kind="primary" />
+                  </div>
+                )}
+                {direct.map((c) => (
+                  <A key={c.key} href={c.href} preview={preview} external={c.external} className="md-tp-btn md-tp-btn--ghost">
+                    {c.icon}
+                    {c.label}
+                  </A>
+                ))}
+              </div>
+            )}
+            {register && <p className="md-tp-note">املا الاستمارة و{willContact(page.gender)} المجموعة والميعاد.</p>}
+          </div>
+        </div>
+      </header>
+
+      {groups.length > 0 && <Schedule groups={groups} register={register} preview={preview} />}
+
+      {page.bio && (
+        <section className="md-tp-part md-tp-part--sheet" aria-labelledby="tp-about">
+          <div className="md-tp-wrap">
+            <h2 className="md-tp-h" id="tp-about">{ABOUT[page.honorific] ?? 'نبذة'}</h2>
+            <p className="md-tp-bio">{page.bio}</p>
+          </div>
+        </section>
+      )}
+
+      <section className="md-tp-part md-tp-part--tint" aria-labelledby="tp-follow">
+        <div className="md-tp-wrap md-tp-app">
+          <div>
+            <h2 className="md-tp-h" id="tp-follow">تابع ابنك من موبايلك</h2>
+            <p className="md-tp-lead">كل طالب ليه كود، ولي أمره بيفتح بيه تطبيق العائلة ويشوف كل حاجة أول بأول. التطبيق مجاني.</p>
+            <ul className="md-tp-follow">
+              {FOLLOW.map((f) => (
+                <li key={f.title}>
+                  <span className="md-tp-tile">
+                    <Glyph name={f.icon} size={24} />
+                  </span>
+                  <div>
+                    <h3>{f.title}</h3>
+                    <p>{f.body}</p>
+                  </div>
+                </li>
               ))}
-              {grades.map((g, i) => (
-                <Pill key={`${i}-${g}`}>{g}</Pill>
+            </ul>
+          </div>
+          {/* The app takes the teacher's colour, so its picture does too (test/screens/site_shots_test.dart in the family app). */}
+          <div className="md-tp-phone">
+            {/* eslint-disable-next-line @next/next/no-img-element -- already sized and compressed */}
+            <img src={`/app/family/${page.accent}.webp`} alt="تطبيق العائلة: آخر امتحان، والحصة الجاية، والواجب" width={600} height={900} loading="lazy" decoding="async" />
+          </div>
+        </div>
+      </section>
+
+      {links.length > 0 && (
+        <section className="md-tp-part md-tp-part--sheet" aria-labelledby="tp-contact">
+          <div className="md-tp-wrap">
+            <h2 className="md-tp-h" id="tp-contact">تواصل معانا</h2>
+            <div className="md-tp-contacts">
+              {links.map((c) => (
+                <A key={c.key} href={c.href} preview={preview} external={c.external} className="md-tp-contact">
+                  <span className="md-tp-tile">{c.icon}</span>
+                  {c.label}
+                </A>
               ))}
             </div>
           </div>
-        </header>
-
-        <div className="md-tp-grid">
-          <div className="grid gap-4">
-            {groups.length > 0 && <Schedule groups={groups} />}
-            {page.bio && (
-              <section className="md-tp-card" aria-labelledby="tp-about">
-                <h2 className="md-tp-h" id="tp-about">{ABOUT[page.honorific] ?? 'نبذة'}</h2>
-                <p className="text-[15px] leading-[1.6] whitespace-pre-line text-text-muted">{page.bio}</p>
-              </section>
-            )}
-          </div>
-          <div className="grid content-start gap-4">
-            {links.length > 0 && (
-              <section className="md-tp-card" aria-labelledby="tp-contact">
-                <h2 className="md-tp-h" id="tp-contact">تواصل معانا</h2>
-                <div className="md-tp-contacts">
-                  {links.map((c) => (
-                    <A key={c.key} href={c.href} preview={preview} external={c.external} className="md-tp-contact">
-                      <span className="md-tp-contact__ico">{c.icon}</span>
-                      {c.label}
-                    </A>
-                  ))}
-                </div>
-              </section>
-            )}
-            {page.registrationOpen && (
-              <section className="md-tp-card max-md:hidden" aria-labelledby="tp-reg">
-                <h2 className="md-tp-h" id="tp-reg">التسجيل مفتوح</h2>
-                <p className="mb-4 text-[13px] text-text-muted">املا الاستمارة و{willContact(page.gender)} المجموعة والميعاد.</p>
-                {/* A full document navigation, never next/link: /<slug>/register has its own CSP (ruling P5-CSP-NAV). */}
-                <RegisterCta href={register} preview={preview} />
-              </section>
-            )}
-          </div>
-        </div>
-      </div>
+        </section>
+      )}
 
       <footer className="md-tp-foot">
         <span>صفحة على مدرِس</span>
@@ -252,11 +293,14 @@ export function TeacherPageView({ page, preview = false }: { page: PublicPage; p
             <Logo size={26} />
           </Link>
         )}
+        <A href="/signup" preview={preview} className="md-tp-foot__own">
+          انت مدرس؟ اعمل صفحتك مجاناً
+        </A>
       </footer>
 
-      {page.registrationOpen && (
-        <div className="md-tp-sticky md:hidden">
-          <RegisterCta href={register} preview={preview} />
+      {register && (
+        <div className="md-tp-sticky">
+          <RegisterCta href={register} preview={preview} kind="accent" />
         </div>
       )}
     </main>

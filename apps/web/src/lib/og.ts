@@ -8,13 +8,19 @@ import { shapeToPaths, translatePath, type Shaped } from '@mudarris/brand/shape'
 import { Resvg } from '@resvg/resvg-js';
 import { tokens } from '@mudarris/tokens';
 import { LOGO_SVGS } from '@/components/ui/logo-svgs.generated';
+import { gradeLabel } from './labels';
+import { teacherNoun } from './page-model';
 import { teacherName, type PublicPage } from './public-page';
 
 export const OG_W = 1200;
 export const OG_H = 630;
 
-const NAME = { size: 72, min: 44, maxWidth: 960, right: 1104, baseline: 300 };
-const SUB = { size: 34, min: 24, maxWidth: 960, right: 1104, baseline: 372 };
+// The page's own top, for a picture that is seen small: a solid band of his colour, his initial, his name as large as it fits.
+const RIGHT = 1116;
+const TILE = { size: 128, y: 60, radius: 36 };
+const ROLE = { size: 40, min: 26, maxWidth: 860, baseline: 248 };
+const NAME = { size: 116, min: 52, maxWidth: 1032, baseline: 372 };
+const CHIP = { size: 34, y: 424, height: 62, pad: 26, gap: 14, radius: 16, maxWidth: 1032 };
 
 /** A glyph the brand fonts lack (e.g. emoji): the caller serves the default OG image instead. */
 export class OgGlyphError extends Error {}
@@ -58,16 +64,42 @@ function runPath(shaped: Shaped, right: number, baseline: number, maxWidth: numb
   return `<path fill="${fill}" transform="translate(${left} ${baseline}) scale(${k} 1)" d="${d}"/>`;
 }
 
-const LOCKUP_H = 52;
-/** The lockup, nested at the bottom-left. */
+const LOCKUP_H = 50;
+/** The lockup for dark grounds, at the bottom-left. */
 function lockup(): string {
-  const art = LOGO_SVGS.lockup.light;
+  const art = LOGO_SVGS.lockup.dark;
   const vb = /viewBox="([-\d.\s]+)"/.exec(art)?.[1];
   if (!vb) return '';
   const [, , w, h] = vb.trim().split(/\s+/).map(Number) as [number, number, number, number];
   const width = Math.round((LOCKUP_H * w) / h);
   const inner = art.replace(/^<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
-  return `<svg x="96" y="${OG_H - 72 - LOCKUP_H}" width="${width}" height="${LOCKUP_H}" viewBox="${vb}">${inner}</svg>`;
+  return `<svg x="84" y="${OG_H - 58 - LOCKUP_H}" width="${width}" height="${LOCKUP_H}" viewBox="${vb}">${inner}</svg>`;
+}
+
+/** His initial on a white tile, as on the page without a logo. (A logo is WebP, which this renderer does not read.) */
+function tile(letter: string, accent: string): string {
+  const x = RIGHT - TILE.size;
+  const box = `<rect x="${x}" y="${TILE.y}" width="${TILE.size}" height="${TILE.size}" rx="${TILE.radius}" fill="${tokens.brand.paper}"/>`;
+  const shaped = shapeToPaths(font('Zain-ExtraBold.ttf'), letter, 78);
+  if (shaped.missing > 0) return '';
+  return box + runPath(shaped, x + TILE.size / 2 + shaped.advance / 2, TILE.y + 88, TILE.size, accent);
+}
+
+/** The grades he teaches, as many as fit on one line. */
+function chips(grades: string[], ink: string): string {
+  let right = RIGHT;
+  const out: string[] = [];
+  for (const g of grades) {
+    const shaped = shapeToPaths(font('Zain-Bold.ttf'), g, CHIP.size);
+    const width = Math.round(shaped.advance + CHIP.pad * 2);
+    if (shaped.missing > 0 || right - width < RIGHT - CHIP.maxWidth) break;
+    out.push(
+      `<rect x="${right - width}" y="${CHIP.y}" width="${width}" height="${CHIP.height}" rx="${CHIP.radius}" fill="${ink}" fill-opacity="0.18"/>`,
+      runPath(shaped, right - CHIP.pad, CHIP.y + 43, shaped.advance, ink),
+    );
+    right -= width + CHIP.gap;
+  }
+  return out.join('');
 }
 
 /** The shaper does no bidi (Phase 0 C9): Latin letters or digits in an Arabic run would draw reversed. */
@@ -76,6 +108,7 @@ const NEEDS_BIDI = /[\p{Script=Latin}\p{Nd}]/u;
 const NAME_MAX_GRAPHEMES = 60;
 const SUBJECTS_MAX = 3;
 const SUBJECTS_MAX_CHARS = 60;
+const GRADES_MAX = 6;
 const ELLIPSIS = '…';
 
 /**
@@ -86,7 +119,7 @@ export function capOgText({ name, subjects }: { name: string; subjects: string[]
   // Pre-slice so the segmenter never walks a huge string (a grapheme is far below 16 code units).
   const graphemes = Array.from(new Intl.Segmenter('ar', { granularity: 'grapheme' }).segment(name.slice(0, NAME_MAX_GRAPHEMES * 16 + 16)), (g) => g.segment);
   const cappedName = graphemes.length > NAME_MAX_GRAPHEMES || name.length > NAME_MAX_GRAPHEMES * 16 + 16 ? graphemes.slice(0, NAME_MAX_GRAPHEMES).join('') + ELLIPSIS : name;
-  const joined = subjects.slice(0, SUBJECTS_MAX).map((x) => x.slice(0, SUBJECTS_MAX_CHARS + 1)).join(' · ');
+  const joined = subjects.slice(0, SUBJECTS_MAX).map((x) => x.slice(0, SUBJECTS_MAX_CHARS + 1)).join('، ');
   const cappedSubjects = joined.length > SUBJECTS_MAX_CHARS ? joined.slice(0, SUBJECTS_MAX_CHARS) + ELLIPSIS : joined;
   return { name: cappedName, subjects: cappedSubjects };
 }
@@ -97,23 +130,23 @@ export async function buildTeacherOgSvg(page: PublicPage): Promise<string> {
   const name = fit(font('Zain-ExtraBold.ttf'), text.name, NAME.size, NAME.min, NAME.maxWidth);
   if (name.shaped.missing > 0) throw new OgGlyphError('name has glyphs the brand font lacks');
 
-  let subjects = '';
+  const { color: accent, on } = tokens.teacherAccents[page.accent] ?? tokens.teacherAccents.green;
+  let role = '';
   if (text.subjects) {
-    const sub = fit(font('Zain-Bold.ttf'), text.subjects, SUB.size, SUB.min, SUB.maxWidth);
-    if (sub.shaped.missing === 0) subjects = runPath(sub.shaped, SUB.right, SUB.baseline, SUB.maxWidth, tokens.color.light.textMuted);
+    const sub = fit(font('Zain-Bold.ttf'), `${teacherNoun(page.gender)} ${text.subjects}`, ROLE.size, ROLE.min, ROLE.maxWidth);
+    if (sub.shaped.missing === 0) role = runPath(sub.shaped, RIGHT, ROLE.baseline, ROLE.maxWidth, on);
   }
+  const grades = page.gradesTaught.slice(0, GRADES_MAX).map(gradeLabel).filter((g): g is string => g !== null);
 
-  // White page, a band in the teacher's own colour down the right edge, their name in ink.
-  const accent = tokens.teacherAccents[page.accent]?.color ?? tokens.brand.green;
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${OG_W}" height="${OG_H}" viewBox="0 0 ${OG_W} ${OG_H}">`,
-    `<rect width="${OG_W}" height="${OG_H}" fill="${tokens.brand.paper}"/>`,
-    `<rect x="${OG_W - 40}" width="40" height="${OG_H}" fill="${accent}"/>`,
-    `<rect x="${NAME.right - 88}" y="${NAME.baseline - 128}" width="88" height="10" rx="5" fill="${accent}"/>`,
+    `<rect width="${OG_W}" height="${OG_H}" fill="${accent}"/>`,
+    tile(Array.from(page.displayName.trim())[0] ?? '', accent),
+    role,
     `<g data-name-size="${name.size}" data-name-width="${Math.min(name.shaped.advance, NAME.maxWidth)}">`,
-    runPath(name.shaped, NAME.right, NAME.baseline, NAME.maxWidth, tokens.brand.ink),
+    runPath(name.shaped, RIGHT, NAME.baseline, NAME.maxWidth, on),
     `</g>`,
-    subjects,
+    chips(grades, on),
     lockup(),
     `</svg>`,
   ].join('');

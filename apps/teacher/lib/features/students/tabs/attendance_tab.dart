@@ -6,6 +6,7 @@ import '../../../app/permission_gate.dart';
 import '../../../core/day_label.dart';
 import '../../../data/repos/attendance_repository.dart';
 import '../../attendance/attendance_labels.dart';
+import '../../attendance/host_group.dart';
 import '../../sessions/state_counts.dart';
 import '../student_tabs.dart';
 
@@ -32,6 +33,19 @@ class AttendanceTab extends StatefulWidget {
 class _AttendanceTabState extends State<AttendanceTab> {
   bool _busy = false;
 
+  /// To say which group he came with when it was not his own.
+  Map<String, GroupRow> _groups = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    widget.ctx.groups?.watchAll().first.then((l) {
+      if (mounted) {
+        setState(() => _groups = {for (final e in l) e.group.id: e.group});
+      }
+    }).ignore();
+  }
+
   Future<void> _markToday(AttendanceAccess a, AttendanceStatus status) async {
     final gid = widget.ctx.student.groupId;
     if (gid == null || _busy) return;
@@ -45,9 +59,9 @@ class _AttendanceTabState extends State<AttendanceTab> {
       );
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(content: Text('تعذّر الحفظ. حاول مرة أخرى.')),
-        );
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(const SnackBar(content: Text('متحفظش. جرّب تاني.')));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -59,7 +73,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
     final a = widget.ctx.attendance;
     if (!context.can(kViewAttendance)) return const SizedBox.shrink();
     if (a == null) {
-      return const Center(child: Text('الخدمة غير متاحة الآن.'));
+      return const Center(child: Text('مش متاح دلوقتي.'));
     }
     final c = MdColors.of(context);
     final canMark = context.can(kMarkAttendance);
@@ -67,7 +81,9 @@ class _AttendanceTabState extends State<AttendanceTab> {
       stream: a.watchStudent(widget.ctx.student.id),
       builder: (context, snap) {
         if (snap.hasError) {
-          return const Center(child: MdEmptyState(title: 'تعذّر تحميل الحضور'));
+          return const Center(
+            child: MdEmptyState(title: 'مقدرناش نحمّل الحضور'),
+          );
         }
         final list = snap.data;
         if (list == null) {
@@ -75,6 +91,11 @@ class _AttendanceTabState extends State<AttendanceTab> {
         }
         int count(AttendanceStatus s) =>
             list.where((e) => e.row.status == s).length;
+        final beside = besideHisGroup(
+          [for (final e in list) e.row],
+          own: widget.ctx.student.groupId,
+          groups: _groups,
+        );
         return ListView(
           padding: const EdgeInsetsDirectional.all(MdSpace.s4),
           children: [
@@ -83,6 +104,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
                 (
                   key: Key('count:${s.wire}'),
                   label: statusLabelAr(s),
+                  icon: statusIcon(s),
                   n: count(s),
                   ink: statusInk(c, s),
                   fill: statusFill(c, s).$1,
@@ -113,13 +135,13 @@ class _AttendanceTabState extends State<AttendanceTab> {
               ),
             ],
             const SizedBox(height: MdSpace.s4),
-            if (list.isEmpty)
-              const MdEmptyState(title: 'لا يوجد حضور مسجّل بعد'),
+            if (list.isEmpty) const MdEmptyState(title: 'لسه مفيش حضور متسجّل'),
             MdListGroup(
               children: [
                 for (final e in list)
                   MdListRow(
                     title: dayLabelAr(e.row.date),
+                    subtitle: beside[e.row.id],
                     trailing: MdPill(
                       label: statusLabelAr(e.row.status),
                       tone: statusTone(e.row.status),

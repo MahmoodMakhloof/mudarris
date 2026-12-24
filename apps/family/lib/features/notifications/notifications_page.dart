@@ -19,7 +19,11 @@ MdSection kindSection(FamilyNotificationKind k) => switch (k) {
   FamilyNotificationKind.attendancePresent => MdSection.attendance,
   FamilyNotificationKind.attendanceAbsent => MdSection.attendance,
   FamilyNotificationKind.homework => MdSection.homework,
+  FamilyNotificationKind.homeworkSet => MdSection.homework,
+  FamilyNotificationKind.classChange => MdSection.attendance,
   FamilyNotificationKind.paymentRecorded => MdSection.money,
+  FamilyNotificationKind.invoiceExtra ||
+  FamilyNotificationKind.feesDue => MdSection.money,
   FamilyNotificationKind.examResult => MdSection.exam,
   _ => MdSection.info,
 };
@@ -28,9 +32,13 @@ IconData kindIcon(FamilyNotificationKind k) => switch (k) {
   FamilyNotificationKind.attendancePresent => Icons.event_available_outlined,
   FamilyNotificationKind.attendanceAbsent => Icons.event_busy_outlined,
   FamilyNotificationKind.homework => Icons.assignment_outlined,
+  FamilyNotificationKind.homeworkSet => Icons.menu_book_outlined,
+  FamilyNotificationKind.classChange => Icons.edit_calendar_outlined,
   FamilyNotificationKind.paymentRecorded =>
     Icons.account_balance_wallet_outlined,
-  FamilyNotificationKind.examResult => Icons.menu_book_outlined,
+  FamilyNotificationKind.invoiceExtra ||
+  FamilyNotificationKind.feesDue => Icons.receipt_long_outlined,
+  FamilyNotificationKind.examResult => Icons.quiz_outlined,
   FamilyNotificationKind.dailySummary => Icons.today_outlined,
   FamilyNotificationKind.unknown => Icons.notifications_none,
 };
@@ -94,7 +102,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
               ListTile(
                 key: Key('prefs-key-${k.entryId}'),
                 title: Text(k.studentName),
-                subtitle: Text('${k.tenantName} · ${_modeLabel(k.scope)}'),
+                subtitle: Text('${k.tenantName}، ${_modeLabel(k.scope)}'),
                 // The sheet's own context pops the sheet.
                 onTap: () => Navigator.of(sheet).pop(k),
               ),

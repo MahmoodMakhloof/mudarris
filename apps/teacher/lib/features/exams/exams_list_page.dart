@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
+import '../../core/count_label.dart';
 import '../../core/day_label.dart';
 import '../../data/repos/exams_repository.dart';
 import '../../data/repos/groups_repository.dart';
@@ -33,8 +34,8 @@ class ExamsListPage extends StatelessWidget {
                 if (snap.hasError) {
                   return const Center(
                     child: MdEmptyState(
-                      title: 'تعذّر تحميل الامتحانات',
-                      body: 'حاول مرة أخرى بعد قليل.',
+                      title: 'مقدرناش نحمّل الامتحانات',
+                      body: 'جرّب تاني بعد شوية.',
                     ),
                   );
                 }
@@ -47,8 +48,8 @@ class ExamsListPage extends StatelessWidget {
                     child: MdEmptyState(
                       icon: Icons.quiz_outlined,
                       section: MdSection.exam,
-                      title: 'لا توجد امتحانات بعد',
-                      body: canAuthor ? 'أضف أول امتحان لتبدأ.' : null,
+                      title: 'لسه مفيش امتحانات',
+                      body: canAuthor ? 'ضيف أول امتحان عشان تبدأ.' : null,
                     ),
                   );
                 }
@@ -107,8 +108,9 @@ class _ExamTiles extends StatelessWidget {
                       ?names[e.exam.groupId],
                       e.exam.marksOnly
                           ? 'من ${markText(e.exam.paperTotal!)}'
-                          : '${e.exam.questionCount} سؤال',
-                    ].join('، '),
+                          : questionsAr(e.exam.questionCount),
+                      // Each on its own line: together they break wherever the phone is too narrow.
+                    ].join('\n'),
                     trailing: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.end,
@@ -122,7 +124,7 @@ class _ExamTiles extends StatelessWidget {
                           MdPill(label: examKindLabel(e.exam.kind)),
                         if (e.pending)
                           const MdPill(
-                            label: 'قيد المزامنة',
+                            label: 'لسه بيتزامن',
                             tone: MdPillTone.caution,
                           ),
                       ],

@@ -52,6 +52,31 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('everybody finds «كلّمنا», an assistant too', (tester) async {
+    tallScreen(tester);
+    when(() => cubit.state).thenReturn(readyAs('assistant'));
+    final launched = <Uri>[];
+    await tester.pumpWidget(
+      wrapApp(
+        cubit,
+        SettingsPage(
+          onOpen: (_) {},
+          launch: (uri) async {
+            launched.add(uri);
+            return true;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('contactRow')));
+    await tester.tap(find.byKey(const Key('privacyRow')));
+    expect(launched, [
+      Uri.parse('https://mudarris.online/contact'),
+      Uri.parse('https://mudarris.online/privacy'),
+    ]);
+  });
+
   testWidgets('logout with nothing queued signs out without a dialog', (
     tester,
   ) async {
@@ -165,18 +190,20 @@ void main() {
     tallScreen(tester);
     final opened = <String>[];
     await openPage(tester, opened: opened);
-    await tester.tap(find.text('بيانات الحساب'));
+    await tester.tap(find.text('صفحتك'));
+    await tester.tap(find.text('اسمك ولقبك'));
     await tester.tap(find.text('قواعد الحساب والفواتير'));
     await tester.tap(find.text('أسباب الإعفاء'));
-    await tester.tap(find.text('الروابط والرابط العام'));
+    await tester.tap(find.text('تقويم الحساب'));
     await tester.tap(find.text('الإشعارات'));
     await tester.tap(find.text('المواد والمراحل'));
     await tester.tap(find.text('سر شبكة الامتحانات'));
     expect(opened, [
+      '/more/settings/page',
       '/more/settings/profile',
       '/more/settings/billing',
       '/more/settings/exemptions',
-      '/more/settings/links',
+      '/more/settings/calendar',
       '/more/settings/notifications',
       '/more/settings/teaching',
       '/more/settings/lan',
@@ -195,7 +222,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('تسجيل الخروج'), findsOneWidget);
-    expect(find.text('بيانات الحساب'), findsNothing);
+    expect(find.text('صفحتك'), findsNothing);
+    expect(find.text('الفلوس'), findsNothing);
     expect(find.text('المساعدين'), findsNothing);
   });
 }

@@ -1,0 +1,111 @@
+name: device
+
+# Both release apps on virtual phones, the oldest Android they take and a new one, against a server that `mudarris setup` made
+# for them: a teacher signs up, takes attendance, collects money with no network and opens an exam on the Wi-Fi for a student who
+# has no app; then a parent agrees and follows (apps/tool/device/scenario.py). What only real phones can show is in
+# docs/TEACHER_SMOKE.md and docs/FAMILY_SMOKE.md.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["apps/teacher/**", "apps/family/**", "packages/mudarris_*/**", "apps/tool/build_release.sh", "apps/tool/device/**", ".github/workflows/device.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: device-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        app: [teacher, family]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.38.9
+          cache: true
+      - name: throwaway signing key
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/ci.jks" -alias ci -keyalg RSA -keysize 2048 -validity 2 \
+            -storepass ci-only-pass -keypass ci-only-pass -dname "CN=CI throwaway"
+          printf 'storeFile=%s\nstorePassword=ci-only-pass\nkeyAlias=ci\nkeyPassword=ci-only-pass\n' "$RUNNER_TEMP/ci.jks" \
+            > apps/${{ matrix.app }}/android/key.properties
+      - name: release APK for the processor a virtual phone has, talking to the test server
+        run: |
+          PLATFORMS=android-x64 API_BASE_URL=https://mudarris.localhost/api WEB_BASE_URL=https://mudarris.localhost \
+            BUILD_NAME=1.0.0 BUILD_NUMBER=1 apps/tool/build_release.sh ${{ matrix.app }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-${{ matrix.app }}
+          path: dist/*.apk
+          retention-days: 3
+
+  phone:
+    needs: apps
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 24, language: "" }
+          - { api: 35, language: ar-EG }
+    defaults:
+      run:
+        shell: bash # with pipefail
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: apk-*
+          path: dist
+          merge-multiple: true
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: what the student without the app opens the exam with
+        run: pnpm install --frozen-lockfile --filter web... && google-chrome --version
+      - name: a phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules >/dev/null
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          apps/tool/device/phone_up.sh ${{ matrix.api }} ${{ matrix.language }}
+      - name: a server
+        run: |
+          for h in mudarris www.mudarris api.mudarris files.mudarris; do echo "127.0.0.1 $h.localhost" | sudo tee -a /etc/hosts >/dev/null; done
+          sudo git clone -q "$PWD" /srv/mudarris
+          sudo git -C /srv/mudarris checkout -q -B main
+          sudo env MUDARRIS_YES=1 MUDARRIS_SKIP_DNS=1 MUDARRIS_LISTEN=127.0.0.1 \
+            MUDARRIS_DOMAIN=mudarris.localhost MUDARRIS_ADMIN_EMAIL=admin@example.com \
+            MUDARRIS_ADMIN_PASSWORD="ci-$(openssl rand -hex 12)" /srv/mudarris/deploy/mudarris setup 2>&1 | sed -E 's/(this key in it: ).*/\1…/' | tail -20
+          sudo install -m 644 /var/lib/mudarris/local-ca.crt ca.crt
+      - name: a teacher, a student and a parent
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          ask='sudo docker compose -f /srv/mudarris/deploy/docker-compose.yml exec -T postgres psql -U postgres -d mudarris -qc "update consent_settings set asked = true"'
+          python3 apps/tool/device/scenario.py --teacher dist/mudarris-teacher-1.0.0.apk --family dist/mudarris-family-1.0.0.apk \
+            --domain mudarris.localhost --ca ca.crt --shots shots --patience 2 --ask-consent "$ask"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-${{ matrix.api }}
+          path: shots
+          retention-days: 14
+      - name: logs of the server
+        if: failure()
+        run: |
+          C="sudo docker compose -f /srv/mudarris/deploy/docker-compose.yml"
+          $C ps -a; $C logs --tail 60 api web caddy

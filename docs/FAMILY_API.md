@@ -36,7 +36,7 @@ Marks are not money: exam `score`, `totalMarks`, `marks` and `maxMarks` are deci
 
 Scope rules by route:
 
-- `GET /family/money` and `GET /family/invite-link` are parent-only. A student token gets `403 forbidden_scope`.
+- `GET /family/money`, `GET /family/invite-link` and `POST /family/consent` are parent-only. A student token gets `403 forbidden_scope`.
 - The student home carries `subscription` (`state` plus `month`, no amount) instead of the parent `money` block. `state` is one of `overdue | due | paid | none`: `overdue` when any live invoice is past its grace, `due` when the earliest unpaid invoice up to the current month is still inside its grace, `paid` when invoices exist and none is owed, `none` when there is no live invoice or only future-month unpaid ones. A student device uses it only to remind the parent.
 - Teacher notes on attendance and homework (`notes`) are **parent scope only**; the key is absent in student scope.
 - Never exposed to either scope: staff ids, payment internals (reopen and voided events, notes, timestamps beyond the shown date), the invoice pricing snapshot, money conflicts and adjustment proposals, phones, parent contact data, discount fields, family id, card code, billing rules and the tenant status.
@@ -72,7 +72,7 @@ There is no family WebSocket. The app refreshes by calling the GET routes (with 
 ## Rate limits
 
 - Authenticated: **120 requests per minute per device**, counted across all family routes (reads and writes). Over the limit: `429 rate_limited`.
-- Writes (`PUT /family/push-token`, `DELETE /family/push-token`, `PUT /family/notification-preferences`, `POST /family/notifications/seen`): additionally **30 per minute per device**. Over the limit: `429 rate_limited`.
+- Writes (`PUT /family/push-token`, `DELETE /family/push-token`, `PUT /family/notification-preferences`, `POST /family/notifications/seen`, `POST /family/consent`): additionally **30 per minute per device**. Over the limit: `429 rate_limited`.
 - Failed token lookups: **30 per minute per IP**. Over the limit: `429 rate_limited` instead of `401`. Since a 401 is final (drop the key), a well-behaved app never hits this.
 - The global per-IP limiter is skipped on family routes (many parents share one mobile-carrier address).
 - `POST /family/redeem` has its own limit of 10 per minute per IP.
@@ -119,9 +119,10 @@ All errors use `{ "error": { "code": "...", "message": "..." } }`.
 | Status | `code` | When |
 |---|---|---|
 | 401 | `unauthorized` | Any authentication failure (see above). Drop the key. |
-| 403 | `forbidden_scope` | A student token on a parent-only route (`/family/money`, `/family/invite-link`). |
+| 403 | `forbidden_scope` | A student token on a parent-only route (`/family/money`, `/family/invite-link`, `POST /family/consent`). |
 | 404 | `not_found` | Unknown exam id, or an id that belongs to someone else (byte-identical to a random uuid, a malformed id included). `POST /family/notifications/seen` with an `upTo` that is not one of this device's visible notifications (another student's, another tenant's, a parent-only one for a student token, or unknown). |
-| 404 | `invalid_code` | `POST /family/redeem` with a wrong, expired or malformed code. |
+| 404 | `invalid_code` | `POST /family/redeem` (and the two `/public/family` routes) with a wrong, expired or malformed code. |
+| 409 | `consent_changed` | `POST /family/consent` for a text that is not the one asked for now. Read it again with `GET /family/consent`. |
 | 400 | `validation_failed` | Unknown query key, bad `month`, bad `limit` or `before` (on `/family/notifications`, a `before` that is not a visible notification id); on `POST /family/redeem`, a `deviceName` that is not a string of 1 to 100 characters after trimming; a write body with an unknown key or a bad value (`token` not a 1-4096 char string, `mutedKinds` with an unknown, duplicate or, for a student, unavailable kind, `upTo` not a uuid). |
 | 429 | `rate_limited` | See "Rate limits". |
 
@@ -148,15 +149,19 @@ adapter (`src/exams/family-exams.source.ts`) over `ExamFamilyReads`, the single 
   inside a tie:** exams sharing the last item's `submittedAt` (to the millisecond, common when a teacher releases
   several results at once) are all returned on that page, so `items` may hold more than `limit` entries. Do not treat
   `items.length > limit` as an error, and stop paging when a page is empty or shorter than `limit`.
-- No question text, options or answer keys are ever returned: each answer carries only its `kind`, `correct`,
-  `marks` and `maxMarks`, in the exam's question order.
+- No question text, options or answer keys are ever returned. `answers` is the paper the student had: every question
+  of their own set in the order they saw it, `number` counting from 1, so "question 7" means the same thing to the
+  parent, the student and the teacher. A question left blank is there with `answered: false` and no marks.
+  `note` is what the teacher wrote about an essay. A paper whose mark was typed as one number has only the answers
+  that were entered, which is usually none.
 - `gradedPaperUrls` are signed GET URLs of the student's answer photos (in answer order), or `[]`. They are signed at
   the start of the current UTC hour and stay valid until 5 minutes after that hour ends, so the body (and its ETag) is
   identical for every request within the hour and a URL always works for at least 300 s after the response. Fetch
   them right away; on a `403` from storage, refetch the exam. A URL already handed out keeps working until it expires (up to 1 h + 300 s)
   even if the teacher hides the result in the meantime; the next response simply no longer contains it.
 
-`trend` is the last 10 graded percents, oldest first (for a chart).
+`trend` is the last 10 graded percents, oldest first (for a chart), each with the exam's title and `date` (its exam
+date), so the chart can say which end is the newest.
 
 ## GET /family/me
 
@@ -277,7 +282,9 @@ Scope: both
 
 One call for the home screen. No query keys. `attendance` and `homework` cover the current month: counts plus the last 5 days (newest first, no notes). `latestExam` is `null` when there is none. Parent: `money.currentInvoice` is the current month's non-cancelled invoice or `null`, `lastPayment` is the latest counted event of kind `payment`: never a `refund` and never a `credit_applied`; `null` when there is none. Student: no `money` key; `subscription` instead.
 
-Nullable: `teacher.slug`, `teacher.slogan`, `teacher.bio`, `teacher.contactPhone`, `teacher.branding.logoUrl`, `student.joinDate`, `student.group`, `student.privateSchedule`, `latestExam`, `latestExam.subject`, `latestExam.examDate`, `latestExam.score`, `latestExam.totalMarks`, `latestExam.percent`, `latestExam.submittedAt`, `money.currentInvoice`, `money.currentInvoice.sessionCount`, `money.currentInvoice.cancelReason`, `money.lastPayment`, `money.lastPayment.method`, `subscription.month` (null exactly when `subscription.state` is `none`)
+`classChanges`: the classes of the group that are not held as `student.group.schedule` says, from today to 14 days ahead, by day. `plan` is `cancelled` (off), `moved` (held on `newDate` at `newTime` instead of `date`; both days may be the same) or `extra` (one more class, on `date` at `newTime`). `durationMinutes` is `null` when it is the usual one. `lastClass`: the newest class (two months back at most) with something written: what was taught, the homework.
+
+Nullable: `teacher.slug`, `teacher.slogan`, `teacher.bio`, `teacher.contactPhone`, `teacher.branding.logoUrl`, `student.joinDate`, `student.group`, `student.privateSchedule`, `latestExam`, `latestExam.subject`, `latestExam.examDate`, `latestExam.score`, `latestExam.totalMarks`, `latestExam.percent`, `latestExam.submittedAt`, `classChanges[].newDate`, `classChanges[].newTime`, `classChanges[].durationMinutes`, `classChanges[].note`, `lastClass`, `lastClass.topic`, `lastClass.homework`, `money.currentInvoice`, `money.currentInvoice.sessionCount`, `money.currentInvoice.cancelReason`, `money.classesLeft`, `money.lastPayment`, `money.lastPayment.method`, `subscription.month` (null exactly when `subscription.state` is `none`)
 
 Response (parent):
 
@@ -373,6 +380,21 @@ Response (parent):
     "percent": 85,
     "submittedAt": "2026-12-01T10:30:00.000Z"
   },
+  "classChanges": [
+    {
+      "date": "2026-12-12",
+      "plan": "moved",
+      "newDate": "2026-12-13",
+      "newTime": "18:30",
+      "durationMinutes": null,
+      "note": "The hall is closed on Saturday"
+    }
+  ],
+  "lastClass": {
+    "date": "2026-12-05",
+    "topic": "Quadratic equations",
+    "homework": "Page 40, 1 to 10"
+  },
   "scope": "parent",
   "money": {
     "currentInvoice": {
@@ -381,18 +403,20 @@ Response (parent):
       "status": "partial",
       "mode": "monthly",
       "sessionCount": null,
-      "gross": "300.00",
+      "gross": "240.00",
       "discount": "0.00",
-      "adjustmentsTotal": "0.00",
+      "adjustmentsTotal": "60.00",
+      "extras": [{ "title": "Chapter 1 booklet", "amount": "60.00" }],
       "net": "300.00",
-      "paid": "100.00",
-      "remaining": "200.00",
+      "paid": "150.00",
+      "remaining": "150.00",
       "dueOn": "2026-12-31",
       "payBy": "2027-01-05",
       "cancelReason": null
     },
-    "outstandingTotal": "200.00",
-    "creditBalance": "50.00",
+    "outstandingTotal": "150.00",
+    "creditBalance": "0.00",
+    "classesLeft": null,
     "lastPayment": {
       "id": "5dab9cda-6d8d-4da7-a348-1f3fe9fe9fe8",
       "kind": "payment",
@@ -499,6 +523,21 @@ Response (student):
     "percent": 85,
     "submittedAt": "2026-12-01T10:30:00.000Z"
   },
+  "classChanges": [
+    {
+      "date": "2026-12-12",
+      "plan": "moved",
+      "newDate": "2026-12-13",
+      "newTime": "18:30",
+      "durationMinutes": null,
+      "note": "The hall is closed on Saturday"
+    }
+  ],
+  "lastClass": {
+    "date": "2026-12-05",
+    "topic": "Quadratic equations",
+    "homework": "Page 40, 1 to 10"
+  },
   "scope": "student",
   "subscription": {
     "state": "due",
@@ -510,9 +549,9 @@ Response (student):
 
 Scope: both
 
-Query: optional `month`. `days` is newest first; `status` is `present | absent | late`. `notes` is parent-only (absent in student scope) and may be `null`.
+Query: optional `month`. `days` is newest first; `status` is `present | absent | late`. `notes` is parent-only (absent in student scope) and may be `null`. `topic` and `homework` are what the teacher wrote about that class (what was taught, what is asked for the next one), so whoever was away reads what he missed; a moved class is under the day it was held.
 
-Nullable: `days[].notes`
+Nullable: `days[].notes`, `days[].topic`, `days[].homework`
 
 Response (parent):
 
@@ -530,7 +569,9 @@ Response (parent):
       "date": "2026-12-04",
       "groupId": "09ac477e-da9a-4cc7-8013-cca6ddce4bd4",
       "status": "late",
-      "notes": "Good work"
+      "notes": "Good work",
+      "topic": "Quadratic equations",
+      "homework": "Page 40, 1 to 10"
     }
   ]
 }
@@ -551,7 +592,9 @@ Response (student):
     {
       "date": "2026-12-04",
       "groupId": "09ac477e-da9a-4cc7-8013-cca6ddce4bd4",
-      "status": "late"
+      "status": "late",
+      "topic": "Quadratic equations",
+      "homework": "Page 40, 1 to 10"
     }
   ]
 }
@@ -560,9 +603,9 @@ Response (student):
 
 Scope: both
 
-Query: optional `month`. `status` is `not_submitted | done | not_done | late`. `notes` is parent-only (absent in student scope) and may be `null`.
+Query: optional `month`. `status` is `not_submitted | done | not_done | late`. `notes` is parent-only (absent in student scope) and may be `null`. `days[].homework` is the homework the mark is about, in the teacher's words: what the class before that day asked for. `due` is what is asked for the next class: the newest homework of the student's group, from the last 14 days, that nobody has marked yet; `null` without one, and on any month but the current.
 
-Nullable: `days[].notes`
+Nullable: `days[].notes`, `days[].homework`, `due`
 
 Response (parent):
 
@@ -576,12 +619,17 @@ Response (parent):
     "late": 1,
     "not_submitted": 1
   },
+  "due": {
+    "date": "2026-12-05",
+    "homework": "Page 40, 1 to 10"
+  },
   "days": [
     {
       "date": "2026-12-04",
       "groupId": "09ac477e-da9a-4cc7-8013-cca6ddce4bd4",
       "status": "late",
-      "notes": "Good work"
+      "notes": "Good work",
+      "homework": "Page 33"
     }
   ]
 }
@@ -599,11 +647,47 @@ Response (student):
     "late": 1,
     "not_submitted": 1
   },
+  "due": {
+    "date": "2026-12-05",
+    "homework": "Page 40, 1 to 10"
+  },
   "days": [
     {
       "date": "2026-12-04",
       "groupId": "09ac477e-da9a-4cc7-8013-cca6ddce4bd4",
-      "status": "late"
+      "status": "late",
+      "homework": "Page 33"
+    }
+  ]
+}
+```
+## GET /family/classes
+
+Scope: both
+
+Query: optional `month`. What the teacher wrote about the classes of the student's group, newest first, only the days with something to say: `topic` (what was taught), `homework` (in words), and `change` when the class is not held as the timetable says (see `classChanges` of the home). A class moved into the month from another one is listed under its old day. No group, no days. The same for both scopes.
+
+Nullable: `days[].topic`, `days[].homework`, `days[].change`, `days[].change.newDate`, `days[].change.newTime`, `days[].change.durationMinutes`, `days[].change.note`
+
+Response (parent):
+
+```json
+{
+  "month": "2026-12",
+  "today": "2026-12-10",
+  "days": [
+    {
+      "date": "2026-12-12",
+      "topic": null,
+      "homework": null,
+      "change": {
+        "date": "2026-12-12",
+        "plan": "moved",
+        "newDate": "2026-12-13",
+        "newTime": "18:30",
+        "durationMinutes": null,
+        "note": "The hall is closed on Saturday"
+      }
     }
   ]
 }
@@ -615,18 +699,26 @@ Scope: parent
 Student scope: `403 forbidden_scope`. All amounts are decimal strings. Rules:
 
 - `invoices`: every month, newest first. `status` is `pending | partial | paid | cancelled | overdue` (overdue derived at tenant `today`). `mode` is `monthly | per_session` (`sessionCount` is set for per-session). `paid` is capped at the amount due (a cancelled invoice has `remaining` and `paid` of `0.00`); any overpayment shows up as `creditBalance`, so a parent never sees "paid 320 of 250". `cancelReason` is `manual | holiday | no_sessions | null`.
+- `invoices[].extras`: what the teacher added to the month under a name (a booklet, a book), oldest first, `[]` without any. Their sum is inside `adjustmentsTotal`; what is left of `adjustmentsTotal` is a plain correction, whose reason is never sent.
 - `payments`: newest first, only what currently counts: payments and applied credit (`credit_applied`) plus refunds. Voided and reopened payments are hidden; a restored payment appears once, with the original's method and date. `kind` is `payment | credit_applied | refund`; `month` is `null` for refunds; `method` is `cash | instapay | wallet | other`, `null` for credit and refunds. `paidOn` is the tenant-local date.
-- `outstandingTotal`: sum of `remaining` over overdue, pending and partial invoices up to the current month. `creditBalance` may be negative and is shown as is.
+- `outstandingTotal`: sum of `remaining` over overdue, pending and partial invoices up to the current month. `creditBalance` may be negative and is shown as is; the server spends it on the next month by itself (`credit_applied`).
+- `classesLeft`: how many more classes the credit covers, for a student who pays by the class (`0` when none); `null` for everybody else.
+- `payTo`: where the teacher takes transfers, `null` when he named nothing. `wallet` is an Egyptian mobile (Vodafone Cash and the like); `instapay` is an address (`ahmed@instapay`), an Egyptian mobile or a link (`https://ipn.eg/...`). Either may be `null`. No payment goes through us: the parent transfers, and the teacher records it.
 
-Nullable: `invoices[].sessionCount`, `invoices[].cancelReason`, `payments[].month`, `payments[].method`
+Nullable: `classesLeft`, `payTo`, `payTo.wallet`, `payTo.instapay`, `invoices[].sessionCount`, `invoices[].cancelReason`, `payments[].month`, `payments[].method`
 
 Response (parent):
 
 ```json
 {
   "today": "2026-12-10",
-  "creditBalance": "50.00",
-  "outstandingTotal": "200.00",
+  "creditBalance": "0.00",
+  "classesLeft": null,
+  "outstandingTotal": "150.00",
+  "payTo": {
+    "wallet": "01012345678",
+    "instapay": "ahmed@instapay"
+  },
   "invoices": [
     {
       "id": "6e04df33-74d0-5f53-8481-6eec8cbdfb48",
@@ -634,18 +726,27 @@ Response (parent):
       "status": "partial",
       "mode": "monthly",
       "sessionCount": null,
-      "gross": "300.00",
+      "gross": "240.00",
       "discount": "0.00",
-      "adjustmentsTotal": "0.00",
+      "adjustmentsTotal": "60.00",
+      "extras": [{ "title": "Chapter 1 booklet", "amount": "60.00" }],
       "net": "300.00",
-      "paid": "100.00",
-      "remaining": "200.00",
+      "paid": "150.00",
+      "remaining": "150.00",
       "dueOn": "2026-12-31",
       "payBy": "2027-01-05",
       "cancelReason": null
     }
   ],
   "payments": [
+    {
+      "id": "0193f6b2-7c1e-7a44-9d0a-5b1f0c3f2e11",
+      "kind": "credit_applied",
+      "month": "2026-12",
+      "amount": "50.00",
+      "method": null,
+      "paidOn": "2026-12-01"
+    },
     {
       "id": "5dab9cda-6d8d-4da7-a348-1f3fe9fe9fe8",
       "kind": "payment",
@@ -671,7 +772,7 @@ Scope: both
 
 Query: optional `limit` (1 to 50, default 20) and `before` (UTC `Z` ISO cursor, see "Exams"). Only released results (see "Exams").
 
-Nullable: `items[].subject`, `items[].examDate`, `items[].score`, `items[].totalMarks`, `items[].percent`, `items[].submittedAt`
+Nullable: `items[].subject`, `items[].examDate`, `items[].score`, `items[].totalMarks`, `items[].percent`, `items[].submittedAt`, `trend[].date`
 
 Response (parent):
 
@@ -693,6 +794,8 @@ Response (parent):
   "trend": [
     {
       "examId": "11111111-1111-4111-8111-111111111111",
+      "title": "Algebra quiz",
+      "date": "2026-12-01",
       "percent": 85
     }
   ]
@@ -702,9 +805,9 @@ Response (parent):
 
 Scope: both
 
-`examId` must be a uuid; anything else, or an exam that is not this student's or not released (see "Exams"), is `404 not_found`. No query keys. `answers[].kind` is `mcq | numeric | essay`; `correct` is `true` only at full marks and `null` for an essay not graded yet; `marks` is what the answer earned and `maxMarks` what the question is worth. `gradedPaperUrls`: see "Exams".
+`examId` must be a uuid; anything else, or an exam that is not this student's or not released (see "Exams"), is `404 not_found`. No query keys. `answers[].number` is the question's number on the student's own paper; `kind` is `mcq | numeric | essay`; `answered` is `false` for a question left blank; `correct` is `true` only at full marks and `null` for an essay not graded yet; `marks` is what the answer earned and `maxMarks` what the question is worth; `note` is the teacher's word about an essay. `gradedPaperUrls`: see "Exams".
 
-Nullable: `subject`, `examDate`, `score`, `totalMarks`, `percent`, `submittedAt`, `answers[].correct`, `answers[].marks`, `answers[].maxMarks`
+Nullable: `subject`, `examDate`, `score`, `totalMarks`, `percent`, `submittedAt`, `answers[].correct`, `answers[].marks`, `answers[].maxMarks`, `answers[].note`
 
 Response (parent):
 
@@ -722,10 +825,13 @@ Response (parent):
   "answers": [
     {
       "questionId": "22222222-2222-4222-8222-222222222222",
+      "number": 1,
       "kind": "mcq",
+      "answered": true,
       "correct": true,
       "marks": "2.00",
-      "maxMarks": "2.00"
+      "maxMarks": "2.00",
+      "note": null
     }
   ],
   "gradedPaperUrls": []
@@ -774,20 +880,80 @@ Response (parent):
   "deviceToken": "<43-char base64url token>"
 }
 ```
+## GET /family/consent
+
+Scope: both
+
+The guardian's consent to the student's data being kept. `consent` is `null` while the platform asks nobody (the switch in
+the admin panel), and always for a student token: then show nothing. Otherwise `text` is what the guardian reads
+(paragraphs separated by newlines) and `status` is `none`, `given` or `withdrawn`; `none` also when the consent was to a text
+that no longer counts. `source` is `registration`, `link`, `family_app` or `paper`. Ask while `status` is not `given`; the
+app stays usable without an answer. No query keys.
+
+Nullable: `consent`, `consent.at`, `consent.source`, `consent.guardianName`
+
+Response (parent):
+
+```json
+{
+  "consent": {
+    "version": 1,
+    "text": "بصفتي ولي أمر الطالب، أوافق على ...",
+    "status": "none",
+    "at": null,
+    "source": null,
+    "guardianName": null
+  }
+}
+```
+
+Response (student):
+
+```json
+{ "consent": null }
+```
+## POST /family/consent
+
+Scope: parent
+
+Student scope: `403 forbidden_scope`. Body: `{ "version": 1, "guardianName": "<2-80 chars>" }`: the guardian says yes to the
+text he read. `version` is the one from `GET /family/consent`; when another text took its place meanwhile (or nobody is asked
+any more) the answer is `409 consent_changed` and he reads the new one first. A second yes changes nothing and answers the
+first. There is no way to withdraw here: the guardian tells the teacher, who records it. Write limit: 30 per minute per device.
+
+Nullable: `at`, `source`, `guardianName`
+
+Response (parent):
+
+```json
+{
+  "status": "given",
+  "at": "2026-12-24T05:00:00.000Z",
+  "source": "family_app",
+  "guardianName": "Tarek Hassan"
+}
+```
+
+**Before the app.** The link a teacher sends a parent is `https://mudarris.online/parent#<access code>`. That page reads two
+public routes, with the code in the body and the same 10 per minute per IP as `POST /family/redeem`: `POST
+/public/family/welcome` `{code}` answers `{scope, student: {name}, teacher: {displayName, honorific, gender, branding},
+consent}` and `POST /public/family/consent` `{code, version, guardianName}` answers like `POST /family/consent`. Neither
+opens a device.
 ## GET /family/notifications
 
 Scope: both
 
 The device's in-app notifications (Phase 2d), newest first (`createdAt`, then `id`). Only this student's, and only
 those for the token's scope: a parent sees parent and shared notifications, a student sees student and shared ones.
-**Money notifications (`payment_recorded`, and the parent daily summary with its dues) are parent-only and never appear
-for a student token.** Muted kinds are still listed (muting only stops the push).
+**Money notifications (`payment_recorded`, `invoice_extra`, `fees_due`) are parent-only and
+never appear for a student token.** Muted kinds are still listed (muting only stops the push).
 
 Query: optional `limit` (1 to 50, default 30) and `before` (a notification `id` from this list: pass the previous
 page's `next`). A `before` that is not one of this device's visible notifications is `400 validation_failed`.
 `next` is the id to pass as `before` for the following page, or `null` on the last page.
 
-- `kind` is one of `attendance_present | attendance_absent | homework | payment_recorded | exam_result | daily_summary`.
+- `kind` is one of `attendance_present | attendance_absent | homework | homework_set | class_change | payment_recorded |
+  invoice_extra | fees_due | exam_result | daily_summary`; treat an unknown one as a plain message.
 - `title` and `body` are ready-to-show Arabic text (amounts appear only in a parent's `body`).
 - `data` holds ids for deep links; its keys depend on the kind and are all optional: `studentId`, `groupId`, `date`,
   `month`, `invoiceId`, `examId`, `resultId`, `score`, `total` (`score`/`total` are exam marks, never money). There
@@ -872,7 +1038,7 @@ Nullable: none
 Scope: both
 
 The device's mute list. `available` is every kind this scope can receive (a student's list never contains
-`payment_recorded`); `mutedKinds` is the subset muted on this device (in `available` order). Preferences are per
+`payment_recorded`, `invoice_extra` or `fees_due`); `mutedKinds` is the subset muted on this device (in `available` order). Preferences are per
 device. No query keys.
 
 Nullable: none
@@ -882,7 +1048,7 @@ Response (parent):
 ```json
 {
   "mutedKinds": ["homework"],
-  "available": ["attendance_present", "attendance_absent", "homework", "payment_recorded", "exam_result", "daily_summary"]
+  "available": ["attendance_present", "attendance_absent", "homework", "homework_set", "class_change", "payment_recorded", "invoice_extra", "fees_due", "exam_result", "daily_summary"]
 }
 ```
 
@@ -891,16 +1057,16 @@ Response (student):
 ```json
 {
   "mutedKinds": [],
-  "available": ["attendance_present", "attendance_absent", "homework", "exam_result", "daily_summary"]
+  "available": ["attendance_present", "attendance_absent", "homework", "homework_set", "class_change", "exam_result", "daily_summary"]
 }
 ```
 ## PUT /family/notification-preferences
 
 Scope: both
 
-Body: `{ "mutedKinds": ["homework"] }`: the whole mute list (replaces it), unique kinds from `available`, at most 6;
+Body: `{ "mutedKinds": ["homework"] }`: the whole mute list (replaces it), unique kinds from `available`, at most 10;
 `[]` unmutes everything. A muted kind gets no push on this device but is still listed in `GET /family/notifications`.
-An unknown or duplicate kind, or (for a student token) `payment_recorded`, is `400 validation_failed`. `200` with the
+An unknown or duplicate kind, or (for a student token) a money kind, is `400 validation_failed`. `200` with the
 same shape as `GET /family/notification-preferences`. Write limit: 30 per minute per device.
 
 Nullable: none
@@ -910,7 +1076,7 @@ Response (parent):
 ```json
 {
   "mutedKinds": ["homework"],
-  "available": ["attendance_present", "attendance_absent", "homework", "payment_recorded", "exam_result", "daily_summary"]
+  "available": ["attendance_present", "attendance_absent", "homework", "homework_set", "class_change", "payment_recorded", "invoice_extra", "fees_due", "exam_result", "daily_summary"]
 }
 ```
 ## PUT /family/push-token

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
@@ -55,7 +57,8 @@ class _ScanFrameState extends State<ScanFrame>
       child: ColoredBox(
         color: MdPalette.ink,
         child: SizedBox(
-          height: 280,
+          // Who was marked, and what he owes, stand under it without scrolling: a small phone has less of the camera.
+          height: (MediaQuery.sizeOf(context).height * .3).clamp(200, 280),
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -98,7 +101,7 @@ class _Corners extends CustomPainter {
         : t < 0.7
         ? 1.0
         : 1 - Curves.easeInOut.transform((t - 0.7) / 0.3);
-    final side = 190 - 26 * snap;
+    final side = min(190, size.height - 40) - 26 * snap;
     final box = Rect.fromCenter(
       center: size.center(Offset.zero),
       width: side * 1.2,

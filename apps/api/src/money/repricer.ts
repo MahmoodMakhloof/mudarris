@@ -9,7 +9,7 @@ import type { DB, InvoiceAdjustmentsTable } from '../db/schema';
 import { type AuditActor, auditActor, InvoiceLedger, type InvoiceMoney, moneyOf } from './invoice-ledger.service';
 import { invoiceId } from './money-ids';
 import { MIN_MONEY_MONTH, tenantCurrentMonth } from './money.helpers';
-import { computeInvoiceAmount, effectivePricingKey, type PricingInputs, type PricingSource, pricingInputsFor, unbillablePricing } from './pricing';
+import { computeInvoiceAmount, dueDay, effectivePricingKey, type PricingInputs, type PricingSource, pricingInputsFor, unbillablePricing } from './pricing';
 
 export type RepriceReason = Exclude<InvoiceAdjustmentsTable['reason'], 'manual'>;
 
@@ -67,6 +67,30 @@ export class Repricer {
     return this.repriceAll(trx, tenantId, rows, reason, actor);
   }
 
+  /**
+   * A new bill day: the months still open, from this one on, are asked for by it. The amounts stay, so nothing is audited but the
+   * setting itself.
+   */
+  async redateTenant(trx: Transaction<DB>, tenantId: string): Promise<void> {
+    const from = await tenantCurrentMonth(trx);
+    const { bill_day } = await trx.selectFrom('teacher_profiles').select('bill_day').where('tenant_id', '=', tenantId).executeTakeFirstOrThrow();
+    const rows = await trx
+      .selectFrom('invoices as i')
+      .innerJoin('students as s', 's.id', 'i.student_id')
+      .select(['i.id', 'i.month', 'i.mode'])
+      .select(sql<string | null>`to_char(s.join_date, 'YYYY-MM-DD')`.as('join_date'))
+      .where('i.month', '>=', from)
+      .where('i.status', 'in', ['pending', 'partial'])
+      .execute();
+    if (rows.length === 0) return;
+    const issued = rows.map((r) => `${r.month}-${String(bill_day).padStart(2, '0')}`);
+    const due = rows.map((r) => dueDay(r.month, bill_day, r.mode, r.join_date));
+    await sql`
+      update invoices i set issued_on = x.issued, due_on = x.due
+      from unnest(${rows.map((r) => r.id)}::uuid[], ${issued}::date[], ${due}::date[]) as x(id, issued, due)
+      where i.id = x.id and (i.issued_on, i.due_on) is distinct from (x.issued, x.due)`.execute(trx);
+  }
+
   /** Exactly `month`, whatever the window (billing calendar changes). */
   async repriceMonth(trx: Transaction<DB>, tenantId: string, month: string, reason: RepriceReason, actor: AuditActor): Promise<RepriceOutcome> {
     const rows = await trx.selectFrom('invoices').select('id').where('month', '=', month).orderBy('student_id').execute();
@@ -83,8 +107,9 @@ export class Repricer {
    *   and an unpaid invoice down to 0 sessions is cancelled `no_sessions` (restored later).
    * - An earlier month: counted at the invoice's own pricing snapshot, never the current rules
    *   (repricing windows never reach the past); its proposals are left alone.
+   * Null when the class changes no money.
    */
-  async refreshSessions(trx: Transaction<DB>, tenantId: string, studentId: string, month: string, actor: AuditActor): Promise<RepriceOutcome> {
+  async refreshSessions(trx: Transaction<DB>, tenantId: string, studentId: string, month: string, actor: AuditActor): Promise<RepriceOutcome | null> {
     const out: RepriceOutcome = { repriced: [], proposed: [], cancelled: [], restored: [] };
     const id = invoiceId(studentId, month);
     const inv = await trx.selectFrom('invoices').select('mode').where('id', '=', id).executeTakeFirst();
@@ -92,12 +117,12 @@ export class Repricer {
 
     if (!inv) {
       // R11: attendance creates invoices only inside the money window (2020-01 .. current + 2).
-      if (month < MIN_MONEY_MONTH || month > addMonths(await tenantCurrentMonth(trx), 2)) return out;
-      if (await perSessionNow()) await this.ledger.ensureInvoice(trx, tenantId, studentId, month, 'attendance', { skipEmptySessions: true, actor });
+      if (month < MIN_MONEY_MONTH || month > addMonths(await tenantCurrentMonth(trx), 2) || !(await perSessionNow())) return null;
+      await this.ledger.ensureInvoice(trx, tenantId, studentId, month, 'attendance', { skipEmptySessions: true, actor });
       return out;
     }
     const past = month < (await tenantCurrentMonth(trx));
-    if (inv.mode !== 'per_session' && (past || !(await perSessionNow()))) return out;
+    if (inv.mode !== 'per_session' && (past || !(await perSessionNow()))) return null;
     await this.repriceInvoice(trx, tenantId, id, 'attendance', actor, out, { attendance: true, snapshot: past });
     return out;
   }
@@ -127,9 +152,11 @@ export class Repricer {
       .where('id', '=', id)
       .forUpdate()
       .executeTakeFirstOrThrow();
-    const { src } = await this.ledger.loadPricingSource(trx, tenantId, inv.student_id, inv.month);
+    const { src, billDay } = await this.ledger.loadPricingSource(trx, tenantId, inv.student_id, inv.month);
+    const due = (p: PricingInputs) => ({ due_on: dueDay(inv.month, billDay, p.mode, src.student.joinDate) });
     const fresh = opts.snapshot ? (inv.pricing as PricingInputs) : pricingInputsFor(src);
-    const count = inv.mode === 'per_session' || fresh?.mode === 'per_session' ? await this.ledger.sessionCount(trx, inv.student_id, inv.month) : null;
+    const countFor = async (p: PricingInputs | null) => (p?.mode === 'per_session' ? this.ledger.sessionCount(trx, inv.student_id, inv.month, p.absences) : null);
+    const count = await countFor(fresh);
     const freshAmount = fresh ? computeInvoiceAmount(fresh, count ?? 0) : null;
     const before = moneyOf(inv);
     const base = { studentId: inv.student_id, month: inv.month, reason };
@@ -142,7 +169,7 @@ export class Repricer {
     // Cancelled: only a holiday / no-sessions cancellation comes back, when the month bills again.
     if (inv.status === 'cancelled') {
       if ((inv.cancel_reason === 'holiday' || inv.cancel_reason === 'no_sessions') && fresh && freshAmount && parseMoney(freshAmount.net) > 0n && fits(freshAmount)) {
-        await this.writePricing(trx, id, fresh, freshAmount, count, { cancelled_at: null, cancel_reason: null, status: 'pending' });
+        await this.writePricing(trx, id, fresh, freshAmount, count, { ...due(fresh), cancelled_at: null, cancel_reason: null, status: 'pending' });
         const { after } = await this.ledger.recompute(trx, tenantId, id, actor);
         await this.record(trx, tenantId, actor, 'invoice.uncancelled', 'invoice', id, { ...base, cancelReason: inv.cancel_reason, before, after });
         out.restored.push(id);
@@ -150,8 +177,8 @@ export class Repricer {
       return;
     }
 
-    // Attendance took an unpaid per-session invoice down to 0 sessions: nothing to bill.
-    if (opts.attendance && parseMoney(inv.collected) === 0n && inv.mode === 'per_session' && fresh?.mode === 'per_session' && count === 0) {
+    // Attendance took an unpaid per-session invoice down to 0 sessions: nothing to bill, unless an extra is still owed on it.
+    if (opts.attendance && adjustments <= 0n && parseMoney(inv.collected) === 0n && inv.mode === 'per_session' && fresh?.mode === 'per_session' && count === 0) {
       await trx.updateTable('invoices').set({ cancelled_at: new Date(), cancel_reason: 'no_sessions', status: 'cancelled', session_count: 0 }).where('id', '=', id).execute();
       await this.supersedeOpen(trx, id, actor);
       const { after } = await this.ledger.recompute(trx, tenantId, id, actor);
@@ -165,7 +192,15 @@ export class Repricer {
     if (parseMoney(inv.collected) === 0n && (!freshAmount || fits(freshAmount))) {
       let action: 'invoice.cancelled' | 'invoice.repriced' | null = null;
       // Only a 0% calendar month is a holiday; an otherwise unbillable invoice is left alone.
-      if (!fresh && reason === 'calendar_changed' && src.calendarPercent === 0) {
+      const holiday = !fresh && reason === 'calendar_changed' && src.calendarPercent === 0;
+      if (holiday && adjustments > 0n) {
+        // An extra is owed whatever the month is: only the month's own amount goes.
+        await this.writePricing(trx, id, unbillablePricing(src), { gross: '0.00', discount: '0.00' }, null);
+        if (inv.gross !== '0.00' || inv.discount !== '0.00') {
+          action = 'invoice.repriced';
+          out.repriced.push(id);
+        }
+      } else if (holiday) {
         await trx.updateTable('invoices').set({ cancelled_at: new Date(), cancel_reason: 'holiday', status: 'cancelled' }).where('id', '=', id).execute();
         action = 'invoice.cancelled';
         out.cancelled.push(id);
@@ -179,7 +214,7 @@ export class Repricer {
           inv.discount !== freshAmount.discount ||
           canonicalJson(inv.pricing) !== canonicalJson(fresh);
         if (changed) {
-          await this.writePricing(trx, id, fresh, freshAmount, count);
+          await this.writePricing(trx, id, fresh, freshAmount, count, opts.snapshot ? {} : due(fresh));
           // A snapshot-only refresh (e.g. a sibling percent nobody here uses) is not a repricing.
           if (inv.gross !== freshAmount.gross || inv.discount !== freshAmount.discount) {
             action = 'invoice.repriced';
@@ -198,20 +233,24 @@ export class Repricer {
     // Money on it (or an in-place rewrite that would go negative): the amount it was billed at
     // stays (a per-session count still follows attendance, when the net stays >= 0).
     let kept = { gross: inv.gross, discount: inv.discount };
+    let keptCount: number | null = null;
     let keptRepriced = false;
     if (inv.mode === 'per_session') {
-      kept = computeInvoiceAmount(inv.pricing as PricingInputs, count ?? 0);
+      // By what it was billed at: its own rules say whether a missed class counts.
+      const billed = inv.pricing as PricingInputs;
+      keptCount = fresh?.mode === 'per_session' && !!fresh.absences === !!billed.absences ? count : await countFor({ ...billed, mode: 'per_session' });
+      kept = computeInvoiceAmount(billed, keptCount ?? 0);
       if (!fits(kept)) kept = { gross: inv.gross, discount: inv.discount };
-      else if (kept.gross !== inv.gross || kept.discount !== inv.discount || inv.session_count !== count) {
-        await trx.updateTable('invoices').set({ gross: kept.gross, discount: kept.discount, session_count: count }).where('id', '=', id).execute();
+      else if (kept.gross !== inv.gross || kept.discount !== inv.discount || inv.session_count !== keptCount) {
+        await trx.updateTable('invoices').set({ gross: kept.gross, discount: kept.discount, session_count: keptCount }).where('id', '=', id).execute();
         keptRepriced = kept.gross !== inv.gross || kept.discount !== inv.discount;
       }
     }
-    await this.propose(trx, tenantId, inv, fresh, freshAmount, kept, count, src, reason, actor, out, opts);
+    await this.propose(trx, tenantId, inv, fresh, freshAmount, kept, count ?? keptCount, src, reason, actor, out, opts);
     const { after } = await this.ledger.recompute(trx, tenantId, id, actor);
     // Carried from Task 7 review: the kept-amount (count) rewrite of a paid invoice is audited.
     if (keptRepriced) {
-      await this.record(trx, tenantId, actor, 'invoice.repriced', 'invoice', id, { ...base, kept: true, sessionCount: count, before, after });
+      await this.record(trx, tenantId, actor, 'invoice.repriced', 'invoice', id, { ...base, kept: true, sessionCount: keptCount, before, after });
       out.repriced.push(id);
     }
   }
@@ -274,6 +313,7 @@ export class Repricer {
         .selectFrom('invoice_adjustments')
         .select(['proposed_gross', 'proposed_discount', 'proposed_pricing'])
         .where('invoice_id', '=', id)
+        .where('kind', '=', 'rules')
         .where('status', '=', 'dismissed')
         .orderBy('decided_at', 'desc')
         .orderBy('created_at', 'desc')
@@ -329,7 +369,7 @@ export class Repricer {
     p: PricingInputs,
     amount: { gross: string; discount: string },
     count: number | null,
-    extra: { cancelled_at?: null; cancel_reason?: null; status?: 'pending' } = {},
+    extra: { due_on?: string; cancelled_at?: null; cancel_reason?: null; status?: 'pending' } = {},
   ): Promise<void> {
     await trx
       .updateTable('invoices')

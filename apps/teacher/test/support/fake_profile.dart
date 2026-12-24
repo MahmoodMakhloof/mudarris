@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_teacher/data/repos/profile_repository.dart';
@@ -13,6 +14,13 @@ Map<String, dynamic> profileJson({
   int? quietEnd,
   List<Map<String, String>> reasons = const [],
   int graceDays = 0,
+  int billDay = 1,
+  String accent = 'green',
+  String? slogan,
+  String? logoVersion,
+  String? payWallet,
+  String? payInstapay,
+  bool feeReminders = false,
 }) => {
   'id': 't1',
   'displayName': name,
@@ -23,16 +31,23 @@ Map<String, dynamic> profileJson({
   'timezone': 'Africa/Cairo',
   'currency': 'EGP',
   'contactPhone': null,
-  'slogan': null,
+  'payWallet': payWallet,
+  'payInstapay': payInstapay,
+  'slogan': slogan,
   'bio': null,
   'registrationOpen': true,
+  'accent': accent,
+  'pageShowSchedule': false,
+  'logoVersion': logoVersion,
+  'coverVersion': null,
   'dailySummaryEnabled': false,
   'dailySummaryHour': 20,
   'quietHoursStart': quietStart,
   'quietHoursEnd': quietEnd,
+  'feeReminders': feeReminders,
   'billing': {
     'mode': 'monthly',
-    'billDay': 1,
+    'billDay': billDay,
     'halfMonthThreshold': 15,
     'graceDays': graceDays,
     'siblingDiscountPercent': '0.00',
@@ -91,6 +106,36 @@ class FakeProfileAccess implements ProfileAccess {
   Future<String?> currentSlug() async {
     if (slugReadError != null) throw slugReadError!;
     return slug;
+  }
+
+  @override
+  Future<String?> knownSlug() async => slug;
+
+  /// The pictures of the page, and what was asked of them.
+  final pictures = <PageMedia, Uint8List>{};
+  final mediaSets = <(PageMedia, int, String)>[];
+  Object? mediaError;
+
+  @override
+  Future<Uint8List?> media(PageMedia kind) async => pictures[kind];
+
+  @override
+  Future<void> setMedia(
+    PageMedia kind,
+    Uint8List bytes,
+    String contentType,
+  ) async {
+    if (mediaError != null) throw mediaError!;
+    mediaSets.add((kind, bytes.length, contentType));
+    pictures[kind] = bytes;
+    _changes.add(null);
+  }
+
+  @override
+  Future<void> removeMedia(PageMedia kind) async {
+    if (mediaError != null) throw mediaError!;
+    pictures.remove(kind);
+    _changes.add(null);
   }
 
   @override

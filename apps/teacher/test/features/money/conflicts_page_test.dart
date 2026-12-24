@@ -30,9 +30,10 @@ Widget app(
   MoneyAccess money, {
   String role = 'owner',
   List<String> perms = const [],
+  ValueChanged<String>? onOpenAccount,
 }) => wrapApp(
   FakeAuthCubit(readyAs(role, perms)),
-  ConflictsPage(money: money, students: roster()),
+  ConflictsPage(money: money, students: roster(), onOpenAccount: onOpenAccount),
 );
 
 void main() {
@@ -72,6 +73,37 @@ void main() {
       expect(find.byKey(Key('ack:$overdrawn')), findsOneWidget);
       expect(find.byKey(Key('refund:$overdrawn')), findsNothing);
       expect(find.byKey(Key('restore:$overdrawn')), findsNothing);
+    });
+
+    testWidgets('written twice by mistake: his account is a tap away', (
+      tester,
+    ) async {
+      tallScreen(tester);
+      final opened = <String>[];
+      await tester.pumpWidget(app(money, onOpenAccount: opened.add));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('الغي المدفوع وسجّله مرة واحدة'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(Key('account:${conflictRow(_s1, n: 1).id}')));
+      expect(opened, [_s1]);
+      // A payment that was undone is put back from its own card.
+      expect(
+        find.byKey(Key('account:${conflictRow(_s1, n: 2).id}')),
+        findsNothing,
+      );
+      // Who may not see students is not sent to one.
+      await tester.pumpWidget(
+        app(
+          money,
+          role: 'cashier',
+          perms: const ['view_payments'],
+          onOpenAccount: opened.add,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('افتح الحساب'), findsNothing);
     });
 
     testWidgets('no open conflicts says so', (tester) async {
@@ -152,7 +184,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(Key('refund:${conflictRow(_s1, n: 1).id}')));
       await tester.pumpAndSettle();
-      expect(find.text('رصيد الطالب 20 ج.م'), findsOneWidget);
+      expect(find.text('مدفوع مقدم 20 ج.م'), findsOneWidget);
       await tester.tap(find.byKey(const Key('creditConfirm')));
       await tester.pumpAndSettle();
       expect(money.creditRefunds.single.amount, '20.00');
@@ -182,7 +214,7 @@ void main() {
       await tester.tap(find.byKey(const Key('confirmYes')));
       await tester.pumpAndSettle();
       expect(find.byKey(Key('ack:$over')), findsOneWidget);
-      expect(find.text('تعذّر تنفيذ العملية. حاول مرة أخرى.'), findsOneWidget);
+      expect(find.text('العملية متمتش. جرّب تاني.'), findsOneWidget);
     });
 
     testWidgets('without view_payments the page is closed (fail closed)', (
@@ -193,7 +225,7 @@ void main() {
         app(money, role: 'assistant', perms: const ['edit_invoices']),
       );
       await tester.pumpAndSettle();
-      expect(find.text('غير متاح'), findsOneWidget);
+      expect(find.text('مش متاح ليك'), findsOneWidget);
       expect(find.text('50 ج.م'), findsNothing);
     });
 

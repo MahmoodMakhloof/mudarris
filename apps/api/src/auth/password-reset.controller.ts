@@ -12,14 +12,17 @@ const confirmSchema = z.object({ token: z.string().min(1).max(200), newPassword:
 export class PasswordResetController {
   constructor(private readonly reset: PasswordResetService) {}
 
-  /** Always 202 {"status":"sent"}: the same for unknown, disabled, real and malformed emails (no enumeration). */
+  /**
+   * Always 202, and the same for unknown, disabled, real and malformed emails (no enumeration): {"status":"sent"}, or
+   * {"status":"email_off"} while this server sends no mail to anybody. Then the platform admin gives the link by hand.
+   */
   @Public()
   @Post('request')
   @HttpCode(202)
   @UseGuards(PasswordResetRequestThrottleGuard)
   async request(@Body() body: unknown) {
     await this.reset.request(body);
-    return { status: 'sent' };
+    return { status: this.reset.mailsLinks ? 'sent' : 'email_off' };
   }
 
   @Public()

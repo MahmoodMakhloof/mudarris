@@ -60,7 +60,7 @@ void main() {
       billing.subscriptionError = NetworkException('down');
       final c = make();
       await c.load();
-      expect((c.state as SubscriptionError).message, 'يتطلب اتصالاً بالإنترنت');
+      expect((c.state as SubscriptionError).message, 'محتاج إنترنت');
     },
   );
 

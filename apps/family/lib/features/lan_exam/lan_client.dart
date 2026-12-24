@@ -67,8 +67,12 @@ enum LoginKind {
   /// `403 already_submitted`.
   alreadySubmitted,
 
-  /// `403 already_in_exam`: another device holds the session.
+  /// `403 already_in_exam`: another device holds the session, and the teacher
+  /// did not answer in time.
   alreadyInExam,
+
+  /// `403 rejected`: the teacher said no to the request this phone was waiting for.
+  rejected,
 }
 
 class LoginResult {
@@ -80,6 +84,7 @@ class LoginResult {
   const LoginResult.blocked() : this._(LoginKind.blocked);
   const LoginResult.alreadySubmitted() : this._(LoginKind.alreadySubmitted);
   const LoginResult.alreadyInExam() : this._(LoginKind.alreadyInExam);
+  const LoginResult.rejected() : this._(LoginKind.rejected);
   const LoginResult.awaitingApproval() : this._(LoginKind.awaitingApproval);
   const LoginResult.session({
     required Uri examUrl,
@@ -224,7 +229,7 @@ class LanClient {
     LanServer s,
     KeyEntry entry, {
     int? version,
-    void Function()? onAwaitingApproval,
+    void Function(bool otherPhone)? onAwaitingApproval,
     bool Function()? isCancelled,
   }) async {
     _check(s);
@@ -235,7 +240,19 @@ class LanClient {
     if (versions.isEmpty) return const LoginResult.badTicket();
     final deviceId = await _deviceId.get();
     var waited = Duration.zero;
+    var waiting = false;
     var vi = 0; // index into versions; moves on a 401
+
+    // The teacher has to say yes: tells the page, sleeps, and says whether to ask again.
+    Future<bool> wait(Duration delay, {required bool otherPhone}) async {
+      onAwaitingApproval?.call(otherPhone);
+      waiting = true;
+      waited += delay;
+      if (waited > maxWait || (isCancelled?.call() ?? false)) return false;
+      await _delay(delay);
+      return !(isCancelled?.call() ?? false);
+    }
+
     while (true) {
       final ticketVersion = versions[vi];
       final ticket = await _store.ticket(entry.entryId, ticketVersion);
@@ -256,6 +273,8 @@ class LanClient {
                 nonce: nonce,
                 deviceId: deviceId,
               ),
+              // A repeat of a request already made: a teacher who refused it is not asked again.
+              if (waiting) 'waiting': true,
             }),
           )
           .timeout(timeout);
@@ -272,15 +291,9 @@ class LanClient {
             sessionToken: token,
           );
         case 202:
-          onAwaitingApproval?.call();
           final ms = (_json(r)?['pollAfterMs'] as num?)?.toInt() ?? 2000;
-          final wait = Duration(milliseconds: ms.clamp(500, 30000));
-          waited += wait;
-          if (waited > maxWait || (isCancelled?.call() ?? false)) {
-            return const LoginResult.awaitingApproval();
-          }
-          await _delay(wait);
-          if (isCancelled?.call() ?? false) {
+          final delay = Duration(milliseconds: ms.clamp(500, 30000));
+          if (!await wait(delay, otherPhone: false)) {
             return const LoginResult.awaitingApproval();
           }
         case 401:
@@ -291,13 +304,20 @@ class LanClient {
             return const LoginResult.badTicket();
           }
         case 403:
-          // The protocol's five 403 bodies; an unknown one is the safe
+          // The other phone may be dead: the teacher sees this request and can let the student carry on here.
+          final code = _errorCode(r);
+          if (code == 'already_in_exam' &&
+              await wait(const Duration(seconds: 3), otherPhone: true)) {
+            continue;
+          }
+          // The protocol's six 403 bodies; an unknown one is the safe
           // "not running" (the student just waits and retries).
-          return switch (_errorCode(r)) {
+          return switch (code) {
             'on_paper' => const LoginResult.onPaper(),
             'blocked' => const LoginResult.blocked(),
             'already_submitted' => const LoginResult.alreadySubmitted(),
             'already_in_exam' => const LoginResult.alreadyInExam(),
+            'rejected' => const LoginResult.rejected(),
             _ => const LoginResult.examNotRunning(),
           };
         case 429:

@@ -73,7 +73,7 @@ class _SubsetDialogState extends State<_SubsetDialog> {
         if (t.isNotEmpty) {
           hard = int.tryParse(t);
           if (hard == null || hard < 0 || hard > 300) {
-            setState(() => _error = 'عدد الأسئلة الصعبة من 0 إلى 300');
+            setState(() => _error = 'عدد الأسئلة الصعبة من 0 لـ 300');
             return;
           }
         }
@@ -125,7 +125,7 @@ class _SubsetDialogState extends State<_SubsetDialog> {
                 child: students.isEmpty
                     ? const Padding(
                         padding: EdgeInsetsDirectional.all(MdSpace.s4),
-                        child: Text('لا يوجد طلاب في هذه المجموعة.'),
+                        child: Text('المجموعة دي من غير طلاب.'),
                       )
                     : ListView(
                         shrinkWrap: true,

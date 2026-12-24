@@ -24,10 +24,12 @@ export interface InvoiceJobResult {
  * Egypt's DST is handled).
  *
  * Idempotent and safe to run concurrently (in or across processes): each tenant runs in its
- * own SyncWriter.run transaction, which takes the tenant seq lock first, and ensureInvoice is
+ * own SyncWriter.run transaction, which takes the tenant seq lock first, and the insert is
  * ON CONFLICT DO NOTHING on (tenant, student, month). Existing invoices (cancelled included) are
  * never touched, so a rerun writes nothing (no seq, no audit). A tenant that throws is rolled
  * back as a whole and reported in `failed`; the run moves on.
+ *
+ * What families paid ahead goes to the new invoices in the same run (V-ADVANCE), so nobody is asked for a month he has paid.
  */
 @Injectable()
 export class InvoiceJob {
@@ -46,14 +48,19 @@ export class InvoiceJob {
     const failed: string[] = [];
     for (const { id: tenantId } of tenants) {
       try {
-        const { result } = await this.writer.run(tenantId, (trx) => this.runTenant(trx, tenantId, now, hooks));
-        created += result;
+        created += await this.runFor(tenantId, now, hooks);
       } catch (err) {
         failed.push(tenantId);
         this.logger.error(`invoice job failed for tenant ${tenantId}: ${(err as Error).message}`, (err as Error).stack);
       }
     }
     return { tenants: tenants.length, created, failed };
+  }
+
+  /** One tenant's run: how many invoices it made. */
+  async runFor(tenantId: string, now: Date, hooks: InvoiceJobHooks = {}): Promise<number> {
+    const { result } = await this.writer.run(tenantId, (trx) => this.runTenant(trx, tenantId, now, hooks));
+    return result;
   }
 
   private async runTenant(trx: Transaction<DB>, tenantId: string, now: Date, hooks: InvoiceJobHooks): Promise<number> {
@@ -73,23 +80,26 @@ export class InvoiceJob {
 
     let n = 0;
     for (const month of months) {
-      // Join month (or the tenant-local creation date when unset) on or before `month`.
+      // Join month (or the tenant-local creation date when unset) on or before `month`, and no invoice of it yet: most hours find
+      // nobody, and then the run is one query a month and holds the tenant's lock for no longer.
       const students = await trx
-        .selectFrom('students')
-        .select('id')
-        .where('deleted_at', 'is', null)
-        .where('status', '=', 'active')
-        .where(sql<string>`to_char(coalesce(join_date, (created_at at time zone ${profile.timezone})::date), 'YYYY-MM')`, '<=', month)
-        .orderBy('id')
+        .selectFrom('students as s')
+        .select('s.id')
+        .where('s.deleted_at', 'is', null)
+        .where('s.status', '=', 'active')
+        .where(sql<string>`to_char(coalesce(s.join_date, (s.created_at at time zone ${profile.timezone})::date), 'YYYY-MM')`, '<=', month)
+        .where((eb) =>
+          eb.not(eb.exists(eb.selectFrom('invoices as i').select('i.id').whereRef('i.tenant_id', '=', 's.tenant_id').whereRef('i.student_id', '=', 's.id').where('i.month', '=', month))),
+        )
+        .orderBy('s.id')
         .execute();
-      for (const s of students) {
-        const r = await this.ledger.ensureInvoice(trx, tenantId, s.id, month, 'job', { skipEmptySessions: true });
-        if (r?.created) {
-          n++;
-          hooks.onInvoice?.(tenantId, n);
-        }
+      const created = await this.ledger.ensureMonth(trx, tenantId, students.map((s) => s.id), month);
+      for (let i = 0; i < created.length; i++) {
+        n++;
+        hooks.onInvoice?.(tenantId, n);
       }
     }
+    await this.ledger.spendCredit(trx, tenantId, { type: 'system' });
     return n;
   }
 }

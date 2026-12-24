@@ -485,6 +485,11 @@ void main() {
     final c = h.cubit();
     expect(await c.requestReset('who@mudarris.test'), isNull);
     expect(h.fake.passwordResetRequests, ['who@mudarris.test']);
+    h.fake.sendsMail = false;
+    expect(
+      await c.requestReset('who@mudarris.test'),
+      const AuthFailure.mailOff(),
+    );
     await c.close();
   });
 

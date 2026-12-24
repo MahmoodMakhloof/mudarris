@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
+import 'package:mudarris_teacher/core/pick_sheets.dart';
+import 'package:mudarris_teacher/core/tenant_clock.dart';
 import 'package:mudarris_teacher/data/repos/groups_repository.dart';
 import 'package:mudarris_teacher/data/repos/students_repository.dart';
 import 'package:mudarris_teacher/features/students/student_import_page.dart';
@@ -11,6 +13,7 @@ import 'package:mudarris_teacher/features/subscription/plan_preflight.dart';
 
 import '../../support/fake_auth_cubit.dart';
 import '../../support/fake_groups.dart';
+import '../../support/fake_profile.dart';
 import '../../support/fake_students.dart';
 import '../../support/pump_app.dart';
 
@@ -114,7 +117,13 @@ void main() {
       Future<StudentRoom?> Function()? room,
       String role = 'owner',
       List<String> perms = const [],
+      DateTime? now,
+      FakeGroupsAccess? of,
     }) async {
+      if (now != null) {
+        phoneClock = () => now;
+        addTearDown(() => phoneClock = DateTime.now);
+      }
       tallScreen(tester);
       students = FakeStudentsAccess([
         StudentEntry(
@@ -127,7 +136,8 @@ void main() {
           FakeAuthCubit(readyAs(role, perms)),
           StudentImportPage(
             students: students,
-            groups: groups(),
+            groups: of ?? groups(),
+            profile: now == null ? null : FakeProfileAccess(profileJson()),
             groupId: groupId,
             room: room,
           ),
@@ -160,7 +170,7 @@ void main() {
       );
       await tester.pump();
       // Hoda is in the group already.
-      expect(find.text('أضف طالبين'), findsOneWidget);
+      expect(find.text('ضيف طالبين'), findsOneWidget);
       expect(find.text('موجود قبل كده'), findsOneWidget);
       await save(tester);
       final [a, m] = students.created;
@@ -184,6 +194,75 @@ void main() {
       expect((a.phone, a.parentPhone, a.groupId), ('01012345678', null, _g2));
     });
 
+    testWidgets('late in the month a list starts with the next one, and the '
+        'teacher may say otherwise', (tester) async {
+      await pump(tester, now: DateTime.utc(2026, 12, 24, 10));
+      await tester.enterText(box, 'أحمد علي\nمنى سعيد');
+      await tester.pumpAndSettle();
+      PickCell cell(String s) => tester.widget(find.byKey(Key('start:$s')));
+      expect(
+        [
+          for (final s in ['whole', 'half', 'next']) cell(s).label,
+        ],
+        ['ديسمبر', 'نص ديسمبر', 'يناير'],
+      );
+      expect(cell('next').selected, isTrue);
+      expect(find.text('ديسمبر مش هيتحسب.'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('start:half')));
+      await tester.pumpAndSettle();
+      expect(find.text('على كل طالب 125 ج.م عن نص ديسمبر.'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('start:whole')));
+      await tester.pumpAndSettle();
+      expect(find.text('على كل طالب 250 ج.م عن ديسمبر.'), findsOneWidget);
+      await save(tester);
+      expect({for (final s in students.created) s.joinDate}, {'2026-12-01'});
+    });
+
+    testWidgets(
+      'untouched, the late list joins on the first of the next month',
+      (tester) async {
+        await pump(tester, now: DateTime.utc(2026, 12, 24, 10));
+        await tester.enterText(box, 'أحمد علي');
+        await tester.pumpAndSettle();
+        await save(tester);
+        expect(students.created.single.joinDate, '2027-01-01');
+      },
+    );
+
+    testWidgets('early in the month it starts with this one, today', (
+      tester,
+    ) async {
+      await pump(tester, now: DateTime.utc(2026, 12, 5, 10));
+      await tester.enterText(box, 'أحمد علي');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('start:half')), findsNothing);
+      await save(tester);
+      expect(students.created.single.joinDate, isNull);
+    });
+
+    testWidgets('a group by the class has no month to start with', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        now: DateTime.utc(2026, 12, 24, 10),
+        of: FakeGroupsAccess([
+          GroupEntry(
+            GroupRow.fromJson({
+              ...groupJson(_g1),
+              'billingMode': 'per_session',
+            }),
+            pending: false,
+          ),
+        ]),
+      );
+      await tester.enterText(box, 'أحمد علي');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('startNote')), findsNothing);
+      await save(tester);
+      expect(students.created.single.joinDate, isNull);
+    });
+
     testWidgets('paste brings what was copied, after what is there', (
       tester,
     ) async {
@@ -203,7 +282,7 @@ void main() {
       await tester.enterText(box, 'سارة');
       await tester.tap(find.byKey(const Key('pasteLines')));
       await tester.pumpAndSettle();
-      expect(find.text('أضف 3 طلاب'), findsOneWidget);
+      expect(find.text('ضيف 3 طلاب'), findsOneWidget);
     });
 
     testWidgets('without edit_students there is no list', (tester) async {

@@ -96,7 +96,7 @@ void main() {
       await tester.pumpWidget(app(LessonsPage(bank: bank)));
       await tester.pumpAndSettle();
       expect(find.text('الباب الأول'), findsOneWidget);
-      expect(find.text('قيد المزامنة'), findsOneWidget);
+      expect(find.text('لسه بيتزامن'), findsOneWidget);
       expect(find.byKey(const Key('addLesson')), findsOneWidget);
 
       await tester.pumpWidget(
@@ -114,7 +114,7 @@ void main() {
     testWidgets('an empty bank explains itself', (tester) async {
       await tester.pumpWidget(app(LessonsPage(bank: FakeQuestionBankAccess())));
       await tester.pumpAndSettle();
-      expect(find.text('لا توجد دروس بعد'), findsOneWidget);
+      expect(find.text('لسه مفيش دروس'), findsOneWidget);
     });
   });
 
@@ -139,7 +139,7 @@ void main() {
       await tester.pumpWidget(app(QuestionBankPage(bank: bank)));
       await tester.pumpAndSettle();
       expect(find.text('ما ناتج الجمع؟'), findsOneWidget);
-      expect(find.text('قيد المزامنة'), findsOneWidget);
+      expect(find.text('لسه بيتزامن'), findsOneWidget);
       await tester.tap(find.byKey(const Key('filter:numeric')));
       await tester.pumpAndSettle();
       expect(find.text('احسب المساحة'), findsOneWidget);
@@ -150,9 +150,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('اشرح القانون'), findsOneWidget);
       expect(find.text('احسب المساحة'), findsNothing);
-      await tester.enterText(field('search'), 'لا شيء');
+      await tester.enterText(field('search'), 'ولا حاجة');
       await tester.pumpAndSettle();
-      expect(find.text('لا توجد نتائج'), findsOneWidget);
+      expect(find.text('مفيش نتايج'), findsOneWidget);
     });
 
     testWidgets('only the lesson questions are listed, titled by the lesson', (
@@ -251,7 +251,7 @@ void main() {
       await tester.tap(find.byKey(const Key('saveLesson')));
       await tester.pumpAndSettle();
       expect(find.text('اكتب اسم الدرس'), findsOneWidget);
-      expect(find.text('اختر المرحلة'), findsOneWidget);
+      expect(find.text('اختار المرحلة'), findsOneWidget);
       expect(bank.createdLessons, isEmpty);
       await tester.tap(find.text('إلغاء'));
       await tester.pumpAndSettle();
@@ -283,7 +283,7 @@ void main() {
       await tester.tap(find.byKey(const Key('confirmDelete')));
       await tester.pumpAndSettle();
       expect(bank.deletedLessons, [fakeLessonA]);
-      expect(find.text('لا توجد دروس بعد'), findsOneWidget);
+      expect(find.text('لسه مفيش دروس'), findsOneWidget);
       expect(location(), kQuestionBankRoute);
     });
 
@@ -311,7 +311,7 @@ void main() {
       await tester.tap(find.byKey(const Key('confirmDelete')));
       await tester.pumpAndSettle();
       expect(bank.deletedQuestions, [fakeQuestionId]);
-      expect(find.text('لا توجد أسئلة بعد'), findsOneWidget);
+      expect(find.text('لسه مفيش أسئلة'), findsOneWidget);
       expect(find.byKey(const Key('addQuestion')), findsOneWidget);
     });
 
@@ -330,7 +330,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(bank.deletedQuestions, [fakeQuestionId]);
       expect(find.byKey(const Key('deleteQuestion')), findsNothing);
-      expect(find.text('لا توجد أسئلة بعد'), findsOneWidget);
+      expect(find.text('لسه مفيش أسئلة'), findsOneWidget);
     });
 
     testWidgets('add question from a lesson opens the prefilled form', (

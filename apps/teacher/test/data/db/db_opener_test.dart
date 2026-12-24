@@ -166,7 +166,7 @@ void main() {
         r.movedAsidePath,
         '${dir.path}/mudarris_t1.db.unreadable-1764667800000',
       );
-      // The outbox of an undecryptable file cannot be counted: "غير معروف".
+      // The outbox of an undecryptable file cannot be counted: "مش معروف".
       expect(r.lostOutboxCount, isNull);
       expect(flaky.moved, [('t1', 1764667800000)]);
       expect(flaky.opens, 2);

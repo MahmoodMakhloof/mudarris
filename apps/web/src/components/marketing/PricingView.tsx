@@ -97,7 +97,7 @@ export function PricingView({ data }: { data: SitePricing | null }) {
                     <span className="text-[16px] text-text-muted">{`${t.currency} ${t.perMonth}`}</span>
                   </p>
                   <p className="mt-3 text-[15px] leading-[1.7] text-text-muted">
-                    {`${t.or} ${egpNumber(plan.priceYearEgp)} ${t.currency} ${t.perYear}${gift ? ` · ${gift}` : ''}`}
+                    {`${t.or} ${egpNumber(plan.priceYearEgp)} ${t.currency} ${t.perYear}${gift ? `، ${gift}` : ''}`}
                   </p>
                   <ul className="mt-7 mb-8 flex flex-col gap-3 text-[17px] leading-[1.7]">
                     <Check>{studentsLabel(plan.students)}</Check>

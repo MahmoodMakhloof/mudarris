@@ -62,6 +62,30 @@ export class TenantStorage {
     await this.store.delete(key);
   }
 
+  /** Removes the photos a student handed in, in every exam. Returns how many there were. */
+  eraseStudent(tenantId: string, studentId: string): Promise<number> {
+    if (!SEGMENT.test(studentId)) throw new Error('not a student id');
+    return this.eraseWhere(tenantId, 'exams/', (key) => key.includes(`/answers/${studentId}/`));
+  }
+
+  /** Removes everything a teacher has stored. Returns how many files there were. */
+  eraseTenant(tenantId: string): Promise<number> {
+    return this.eraseWhere(tenantId, '', () => true);
+  }
+
+  private async eraseWhere(tenantId: string, under: string, which: (key: string) => boolean): Promise<number> {
+    const prefix = `t/${tenantId}/`;
+    if (!SEGMENT.test(tenantId)) throw new Error('storage key outside tenant prefix');
+    let n = 0;
+    for await (const key of this.store.list(prefix + under)) {
+      // The bucket was asked for this teacher's files only; a bucket that answers with more must not cost anybody theirs.
+      if (!key.startsWith(prefix) || !which(key)) continue;
+      await this.store.delete(key);
+      n++;
+    }
+    return n;
+  }
+
   /** A signed GET valid TTL.get from now, or for `window` (a fixed signing time: the identical URL on every call). */
   async getUrl(tenantId: string, key: string, window?: GetWindow): Promise<{ url: string; expiresAt: string }> {
     this.assertKey(tenantId, key);

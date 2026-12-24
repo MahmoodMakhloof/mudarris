@@ -9,6 +9,13 @@ abstract final class Env {
     defaultValue: 'https://mudarris.online/api',
   );
 
+  /// A page of the website, which is on the API's own domain.
+  static Uri page(String path) => Uri.parse(apiBaseUrl).resolve(path);
+
+  /// Which release this is (apps/tool/build_release.sh). A development build has
+  /// none, and never asks for a newer one.
+  static const appBuild = int.fromEnvironment('APP_BUILD');
+
   /// Firebase client options. All empty means push is disabled.
   static const fcmApiKey = String.fromEnvironment('FCM_API_KEY');
   static const fcmAppId = String.fromEnvironment('FCM_APP_ID');

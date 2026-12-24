@@ -6,6 +6,7 @@ Map<String, dynamic> groupJson(
   String id, {
   String name = 'ثالثة ثانوي',
   String color = '#1F6B52',
+  int? maxStudents,
 }) => {
   'id': id,
   'name': name,
@@ -15,7 +16,7 @@ Map<String, dynamic> groupJson(
   'schedule': [
     {'day': 'saturday', 'time': '17:00', 'durationMinutes': 90},
   ],
-  'maxStudents': 30,
+  'maxStudents': maxStudents,
   'billingMode': 'monthly',
   'pricePerMonth': '250.00',
   'pricePerSession': '0.00',

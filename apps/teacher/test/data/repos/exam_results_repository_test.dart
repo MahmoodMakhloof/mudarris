@@ -366,7 +366,7 @@ void main() {
             isA<ExamResultInputError>().having(
               (e) => e.messageAr,
               'messageAr',
-              contains('سالبة'),
+              contains('بالسالب'),
             ),
           ),
         );

@@ -212,6 +212,13 @@
 .md-setup h3, .md-tiles h2, .md-tiles h3 { font-size: 24px; line-height: 1.45; font-weight: 700; }
 .md-setup li p, .md-tiles p { margin-block-start: 6px; max-inline-size: 52ch; font-size: 18px; line-height: 1.8; color: var(--md-text-muted); text-wrap: pretty; }
 .md-setup__demo { margin-block-start: 14px; }
+.md-own { overflow: hidden; }
+/* The phone on the other side from the one just above it. */
+.md-own__grid { display: grid; grid-template-columns: 5fr 7fr; gap: 72px; align-items: center; min-block-size: 670px; }
+.md-own__grid > div:first-child { padding-block: 96px; }
+.md-own h2 { margin-block-start: 0; max-inline-size: 16ch; font-size: clamp(44px, 4.4vw, 58px); }
+.md-own .md-scene__body { max-inline-size: 44ch; }
+.md-own__phone { order: -1; display: flex; justify-content: center; align-self: end; block-size: 600px; }
 .md-setup__phone { position: relative; display: flex; justify-content: center; align-self: end; block-size: 600px; }
 
 .md-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 52px 72px; margin-block-start: 56px; }
@@ -229,8 +236,8 @@
 .md-faq details p { max-inline-size: 62ch; padding-block-end: 26px; font-size: 18px; line-height: 1.8; color: var(--md-text-muted); }
 
 /* The other feature pages, as blocks of their own colours. */
-.md-others { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.md-others a { display: flex; align-items: center; gap: 18px; min-block-size: 132px; padding: 24px 32px; background: var(--md-accent); color: var(--md-on-accent); font-size: 22px; line-height: 1.5; font-weight: 700; text-wrap: balance; }
+.md-others { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.md-others a { display: flex; align-items: center; gap: 16px; min-block-size: 132px; padding: 24px; background: var(--md-accent); color: var(--md-on-accent); font-size: 22px; line-height: 1.5; font-weight: 700; text-wrap: balance; }
 .md-others a:focus-visible { outline: 3px solid var(--md-on-accent); outline-offset: -8px; }
 
 .md-last { padding-block: 110px; }
@@ -309,6 +316,9 @@
   .md-strip a { padding-inline: 14px; font-size: 15px; }
   .md-part h2, .md-setup h2 { font-size: 44px; }
   .md-tiles { gap: 44px 48px; }
+  .md-others { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .md-others a { grid-column: span 2; }
+  .md-others a:nth-child(n + 4) { grid-column: span 3; }
 }
 @media (max-width: 900px) {
   .md-wrap { padding-inline: 20px; }
@@ -399,6 +409,10 @@
   .md-setup h3, .md-tiles h2, .md-tiles h3 { font-size: 21px; }
   .md-setup li p, .md-tiles p { font-size: 17px; }
   .md-setup__phone { block-size: 420px; }
+  .md-own__grid { grid-template-columns: 1fr; gap: 0; min-block-size: 0; }
+  .md-own__grid > div:first-child { padding-block: 64px 40px; }
+  .md-own h2 { font-size: 36px; }
+  .md-own__phone { order: 0; block-size: 440px; }
   .md-tiles { grid-template-columns: 1fr; gap: 32px; margin-block-start: 34px; }
   .md-tiles li { gap: 16px; }
   .md-tile { inline-size: 54px; block-size: 54px; border-radius: 17px; }
@@ -408,6 +422,7 @@
   .md-faq summary { padding-block: 20px; font-size: 19px; }
   .md-faq details p { font-size: 17px; }
   .md-others { grid-template-columns: 1fr; }
+  .md-others a:nth-child(n) { grid-column: auto; }
   .md-others a { min-block-size: 92px; padding: 18px 20px; font-size: 19px; }
   .md-last { padding-block: 72px; }
   .md-last h2 { font-size: 42px; }

@@ -44,6 +44,20 @@ void main() {
     expect(args.recheckScope, re);
   });
 
+  test('a homework and a changed class open the classes of that month', () {
+    expect(
+      notificationLink(
+        _n('homework_set', {'groupId': 'g', 'date': '2026-11-28'}),
+        student,
+      ).location,
+      '/child/g1/classes?entry=e1&month=2026-11',
+    );
+    expect(
+      notificationLink(_n('class_change'), parent).location,
+      '/child/g1/classes?entry=e1',
+    );
+  });
+
   test('exam_result without an exam id opens the child home', () {
     expect(
       notificationLink(_n('exam_result'), parent).location,
@@ -51,17 +65,16 @@ void main() {
     );
   });
 
-  test('payment_recorded opens money for a parent key only', () {
-    expect(
-      notificationLink(
-        _n('payment_recorded', {'invoiceId': 'i'}),
-        parent,
-      ).location,
-      '/child/g1/money?entry=e1',
-    );
-    final l = notificationLink(_n('payment_recorded'), student);
-    expect(l.location, isNot(contains('money')));
-    expect(l.location, '/child/g1?entry=e1');
+  test('a payment and an extra open money for a parent key only', () {
+    for (final kind in ['payment_recorded', 'invoice_extra', 'fees_due']) {
+      expect(
+        notificationLink(_n(kind, {'invoiceId': 'i'}), parent).location,
+        '/child/g1/money?entry=e1',
+      );
+      final l = notificationLink(_n(kind), student);
+      expect(l.location, isNot(contains('money')));
+      expect(l.location, '/child/g1?entry=e1');
+    }
   });
 
   test('attendance_* opens the month of data.date, else data.month', () {

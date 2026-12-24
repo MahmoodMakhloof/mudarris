@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mudarris_api/mudarris_api.dart';
+import 'package:mudarris_teacher/core/pdf_kit.dart';
 import 'package:mudarris_teacher/core/teacher_copy.dart';
 import 'package:mudarris_teacher/features/cards/card_sheet_pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -166,7 +167,7 @@ void main() {
     );
 
     test('card QR codes use error correction level M', () {
-      final qr = cardQrBarcode() as dynamic;
+      final qr = pdfQrBarcode() as dynamic;
       expect(qr.errorCorrectLevel, pw.BarcodeQRCorrectionLevel.medium);
     });
 

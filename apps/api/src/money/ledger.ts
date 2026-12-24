@@ -17,6 +17,8 @@ export type LedgerEvent = {
   seenEventIds?: readonly string[] | null;
   /** Restore payment only (method 'restore', R13): the voided payment event it re-adds. */
   restoresEventId?: string | null;
+  /** Who took it (payment) or undid it (reopen). */
+  actorId?: string;
 };
 export type InvoiceStatus = 'pending' | 'partial' | 'paid' | 'cancelled';
 
@@ -64,6 +66,35 @@ export function deriveInvoiceState(net: bigint, cancelled: boolean, input: Ledge
     lastReopenTs: lastReopenMs === null ? null : new Date(lastReopenMs),
     countedIds: counted.map((e) => e.id).sort(),
   };
+}
+
+/**
+ * Whether the counted payments were taken by more than one person: then what is over the sum may be the same month collected twice.
+ * One person who takes more than what is asked knows it, and that is money in advance. A payment put back counts for whoever took it.
+ */
+export function collectedByTwo(events: LedgerEvent[], countedIds: readonly string[]): boolean {
+  const byId = new Map(events.map((e) => [e.id, e]));
+  const takers = new Set<string>();
+  for (const id of countedIds) {
+    let e = byId.get(id);
+    if (e?.kind !== 'payment') continue;
+    for (let hops = 0; e?.restoresEventId && byId.has(e.restoresEventId) && hops < byId.size; hops++) e = byId.get(e.restoresEventId);
+    if (e?.actorId) takers.add(e.actorId);
+  }
+  return takers.size > 1;
+}
+
+/**
+ * An invoice whose credit somebody took off by hand (a reopen that showed credit and no payment): what is left of it is his to settle,
+ * or the same credit would come back by itself a moment later.
+ */
+export function creditUndoneByHand(events: LedgerEvent[]): boolean {
+  const kindOf = new Map(events.map((e) => [e.id, e.kind]));
+  return events.some((r) => {
+    if (r.kind !== 'reopen') return false;
+    const seen = (r.seenEventIds ?? []).flatMap((id) => kindOf.get(id) ?? []);
+    return seen.includes('credit') && !seen.includes('payment');
+  });
 }
 
 /** Amount a new reopen at `reopenTs` voids: what counted before it (since `priorLastReopenTs`) and is older than it. */

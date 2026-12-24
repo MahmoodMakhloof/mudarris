@@ -25,16 +25,14 @@ Iterable<String> allText(WidgetTester t) => t
     .map((w) => w.data ?? w.textSpan?.toPlainText() ?? '');
 
 void main() {
-  testWidgets('teacher, group and schedule with Arabic day names', (
-    t,
-  ) async {
+  testWidgets('teacher, group and schedule with Arabic day names', (t) async {
     await pump(t, parentHome());
     expect(find.text('أ. سامي'), findsWidgets);
     expect(find.text('نتعلم بشغف'), findsOneWidget);
     expect(find.text('أولى ثانوي - سبت'), findsOneWidget);
     expect(find.textContaining('السبت'), findsWidgets);
     expect(find.textContaining('الثلاثاء'), findsWidgets);
-    expect(find.textContaining('4:00 م'), findsOneWidget);
+    expect(find.text('السبت 4:00 م'), findsOneWidget);
   });
 
   testWidgets('date header comes from the server today, never the clock', (
@@ -68,10 +66,7 @@ void main() {
     expect(find.text('7 من 8'), findsOneWidget);
     expect(find.text('1 غائب، 2 متأخر'), findsOneWidget);
     expect(find.text('5 من 8'), findsOneWidget);
-    expect(
-      find.text('2 لم يُسلَّم، 1 لم يتم، 1 متأخر'),
-      findsOneWidget,
-    );
+    expect(find.text('2 ماتسلّمش، 1 ماتعملش، 1 متأخر'), findsOneWidget);
     expect(
       find.byKey(const Key('last-day-attendance-2026-12-08')),
       findsOneWidget,
@@ -103,9 +98,17 @@ void main() {
       expect(find.textContaining('5 يناير 2027'), findsOneWidget);
       expect(find.text(moneyOutstanding), findsOneWidget);
       expect(find.text(moneyCredit), findsOneWidget);
+      expect(find.text('هيتخصم لوحده من الشهر الجاي'), findsOneWidget);
       expect(find.text(moneyLastPayment), findsOneWidget);
     },
   );
+
+  testWidgets('who pays by the class reads how many are left', (t) async {
+    final json = parentHomeJson(credit: '250.00');
+    (json['money']! as Map)['classesLeft'] = 5;
+    await pump(t, ParentHome.fromJson(json));
+    expect(find.text('يكفّي 5 حصص'), findsOneWidget);
+  });
 
   testWidgets('a paid month has no last day to pay', (t) async {
     final json = parentHomeJson(invoiceStatus: 'paid');
@@ -119,7 +122,7 @@ void main() {
 
   testWidgets('no current invoice shows the empty line', (t) async {
     await pump(t, parentHome(noInvoice: true));
-    expect(find.text('لا توجد فاتورة لهذا الشهر'), findsOneWidget);
+    expect(find.text('الشهر ده من غير فاتورة'), findsOneWidget);
     expect(find.text(invoicePartial), findsNothing);
   });
 

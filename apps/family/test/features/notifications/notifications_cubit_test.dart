@@ -282,26 +282,24 @@ void main() {
     },
   );
 
-  test(
-    'a payment_recorded item is dropped for a non-parent key only',
-    () async {
-      await bootNotes([
-        _spec(FamilyScope.parent, 'عمر', 'أ', {
-          _q: notePage([note('a1', kind: 'payment_recorded')]),
-        }),
-        _spec(FamilyScope.student, 'سلمى', 'ب', {
-          _q: notePage([
-            note('b1', kind: 'payment_recorded'),
-            note('b2', at: '2026-12-09T10:00:00.000Z'),
-          ]),
-        }),
-      ]);
-      final c = _cubit();
-      final s = await _ready(c, (s) => s.items.length == 2);
-      expect(_ids(s), ['a1', 'b2']);
-      await c.close();
-    },
-  );
+  test('a money item is dropped for a non-parent key only', () async {
+    await bootNotes([
+      _spec(FamilyScope.parent, 'عمر', 'أ', {
+        _q: notePage([note('a1', kind: 'payment_recorded')]),
+      }),
+      _spec(FamilyScope.student, 'سلمى', 'ب', {
+        _q: notePage([
+          note('b1', kind: 'payment_recorded'),
+          note('b3', kind: 'invoice_extra'),
+          note('b2', at: '2026-12-09T10:00:00.000Z'),
+        ]),
+      }),
+    ]);
+    final c = _cubit();
+    final s = await _ready(c, (s) => s.items.length == 2);
+    expect(_ids(s), ['a1', 'b2']);
+    await c.close();
+  });
 
   test(
     'a key dropped while others wait: the survivors still get their seen',

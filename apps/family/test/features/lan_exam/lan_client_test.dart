@@ -290,7 +290,7 @@ void main() {
         final r = await h.client.login(
           h.lan,
           h.entry,
-          onAwaitingApproval: () => awaiting++,
+          onAwaitingApproval: (_) => awaiting++,
         );
         expect(r.kind, LoginKind.session);
         expect(awaiting, 2);
@@ -311,6 +311,50 @@ void main() {
         expect(h.lanHttp.everything, isNot(contains(ticket)));
       },
     );
+
+    test(
+      'another phone holds the exam: this one waits for the teacher, then goes on',
+      () async {
+        final h = LanHarness();
+        await h.setUp();
+        addTearDown(h.tearDown);
+        var posts = 0;
+        h.lanHttp.intercept = (r, b) =>
+            r.method == 'POST' && r.url.path == '/auth' && ++posts <= 2
+            ? http.Response('{"error":"already_in_exam"}', 403)
+            : null;
+        final asked = <bool>[];
+        final r = await h.client.login(
+          h.lan,
+          h.entry,
+          onAwaitingApproval: asked.add,
+        );
+        expect(r.kind, LoginKind.session);
+        expect(asked, [true, true]);
+        expect(h.delays, everyElement(const Duration(seconds: 3)));
+        // Only the first one is a new request to the teacher.
+        final waiting = [
+          for (final e in h.lanHttp.log)
+            if (e.url.path == '/auth') (jsonDecode(e.body) as Map)['waiting'],
+        ];
+        expect(waiting, [null, true, true]);
+      },
+    );
+
+    test('a refusal ends the wait', () async {
+      final h = LanHarness();
+      await h.setUp();
+      addTearDown(h.tearDown);
+      var posts = 0;
+      h.lanHttp.intercept = (r, b) => r.url.path != '/auth'
+          ? null
+          : ++posts == 1
+          ? http.Response('{"status":"awaiting_approval"}', 202)
+          : http.Response('{"error":"rejected"}', 403);
+      final r = await h.client.login(h.lan, h.entry);
+      expect(r.kind, LoginKind.rejected);
+      expect(posts, 2);
+    });
 
     test('a student off the roster waits (202) until the wait cap', () async {
       final h = LanHarness();

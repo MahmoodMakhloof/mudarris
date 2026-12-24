@@ -11,6 +11,8 @@ import 'package:mudarris_teacher/features/money/billing_calendar_page.dart';
 import 'package:mudarris_teacher/features/money/money_report_page.dart';
 
 import '../../support/fake_auth_cubit.dart';
+import '../../support/fake_cash.dart';
+import '../../support/fake_expenses.dart';
 import '../../support/fake_groups.dart';
 import '../../support/fake_money.dart';
 import '../../support/fake_profile.dart';
@@ -123,7 +125,7 @@ void main() {
 
     testWidgets('without view_invoices it is closed', (tester) async {
       await open(tester, role: 'assistant', perms: const ['collect_payments']);
-      expect(find.text('غير متاح'), findsOneWidget);
+      expect(find.text('مش متاح ليك'), findsOneWidget);
       expect(find.text('+20 ج.م'), findsNothing);
     });
   });
@@ -188,7 +190,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('percentField')), '١٠١');
       await tester.tap(find.byKey(const Key('percentSave')));
       await tester.pumpAndSettle();
-      expect(find.text('اكتب رقمًا صحيحًا من 0 إلى 100'), findsOneWidget);
+      expect(find.text('اكتب رقم صحيح من 0 لـ 100'), findsOneWidget);
       expect(money.calendarSets, isEmpty);
       await tester.enterText(find.byKey(const Key('percentField')), '٧٥');
       await tester.tap(find.byKey(const Key('percentSave')));
@@ -276,7 +278,7 @@ void main() {
     ) async {
       money = FakeMoneyAccess()
         ..reportError = const MoneyReportException(
-          'تعذّر تحميل التقرير. حاول مرة أخرى.',
+          'مقدرناش نحمّل التقرير. جرّب تاني.',
         );
       await open(tester);
       expect(find.byKey(const Key('reportError')), findsOneWidget);
@@ -294,7 +296,7 @@ void main() {
     testWidgets('without view_reports it is closed', (tester) async {
       money = FakeMoneyAccess()..report = report();
       await open(tester, role: 'assistant', perms: const ['view_invoices']);
-      expect(find.text('غير متاح'), findsOneWidget);
+      expect(find.text('مش متاح ليك'), findsOneWidget);
       expect(money.reportCalls, isEmpty);
     });
   });
@@ -315,6 +317,8 @@ void main() {
         ..students = roster()
         ..groups = FakeGroupsAccess()
         ..money = money
+        ..cash = FakeCashAccess()
+        ..expenses = FakeExpensesAccess()
         ..profile = FakeProfileAccess(profileJson());
       await tester.pumpWidget(
         TeacherApp(router: router, auth: auth, sync: sync),
@@ -322,9 +326,9 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('/more/reports shows the report', (tester) async {
+    testWidgets('/more/reports?view=invoices shows the report', (tester) async {
       await pump(tester);
-      router.go('/more/reports');
+      router.go('/more/reports?view=invoices');
       await tester.pumpAndSettle();
       expect(find.byType(MoneyReportPage), findsOneWidget);
       expect(money.reportCalls, ['2026-12']);

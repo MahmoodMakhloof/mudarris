@@ -9,6 +9,10 @@ export type MilestoneKey = (typeof MILESTONE_KEYS)[number];
 /** The five checklist items, in the spec's order (family_code_redeemed is not an item; it implies the last one). */
 export const CHECKLIST_KEYS = ['group_created', 'students_added', 'attendance_taken', 'invoices_issued', 'family_code_shared'] as const;
 
+/** Which checklist items [keys] stand for, in the checklist's order. A redeemed family code implies the code was shared. */
+export const checklistReached = (keys: readonly string[]): (typeof CHECKLIST_KEYS)[number][] =>
+  CHECKLIST_KEYS.filter((k) => keys.includes(k) || (k === 'family_code_shared' && keys.includes('family_code_redeemed')));
+
 /** Active students needed before `students_added` is reached. */
 export const STUDENTS_ADDED_THRESHOLD = 5;
 

@@ -33,7 +33,7 @@ String invoiceStatusAr(InvoiceStatus s) => switch (s) {
   InvoiceStatus.partial => 'مسدد جزئيًا',
   InvoiceStatus.paid => 'مسدد',
   InvoiceStatus.cancelled => 'ملغاة',
-  InvoiceStatus.unknown => 'غير معروف',
+  InvoiceStatus.unknown => 'مش معروف',
 };
 
 MdPillTone invoiceStatusTone(InvoiceStatus s) => switch (s) {
@@ -57,16 +57,16 @@ String paymentMethodAr(PaymentMethod m) => switch (m) {
   PaymentMethod.wallet => 'محفظة',
   PaymentMethod.other => 'أخرى',
   PaymentMethod.restore => 'استرجاع',
-  PaymentMethod.unknown => 'غير معروف',
+  PaymentMethod.unknown => 'مش معروف',
 };
 
 /// Label of the pending marker on a payment or invoice.
-const kPendingPaymentLabel = 'لم تتأكد بعد';
+const kPendingPaymentLabel = 'لسه ماتأكدتش';
 
 String conflictKindAr(MoneyConflictKind k) => switch (k) {
   MoneyConflictKind.overpayment => 'مدفوع زيادة',
   MoneyConflictKind.voidedPayment => 'دفعة اتلغت',
-  MoneyConflictKind.creditOverdrawn => 'رصيد بالسالب',
+  MoneyConflictKind.creditOverdrawn => 'فرق في الحساب',
   MoneyConflictKind.unknown => 'محتاجة مراجعة',
 };
 
@@ -77,11 +77,11 @@ String adjustmentReasonAr(AdjustmentReason r) => switch (r) {
   AdjustmentReason.rulesChanged => 'تغيّرت قواعد الحساب',
   AdjustmentReason.calendarChanged => 'تغيّر تقويم الشهر',
   AdjustmentReason.manual => 'تعديل يدوي',
-  AdjustmentReason.unknown => 'سبب غير معروف',
+  AdjustmentReason.unknown => 'سبب مش معروف',
 };
 
 /// The Arabic text of a money input error, or a generic line for anything else.
 String moneyErrorAr(Object e) => switch (e) {
   CollectInputError(:final message) => message,
-  _ => 'تعذّر تنفيذ العملية. حاول مرة أخرى.',
+  _ => 'العملية متمتش. جرّب تاني.',
 };

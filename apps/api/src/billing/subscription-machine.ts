@@ -59,6 +59,9 @@ const dayNumber = (day: string): number => Date.UTC(+day.slice(0, 4), +day.slice
 /** Whole Cairo calendar days from `from`'s day to `to`'s day (negative when `to` is earlier). */
 export const cairoDaysBetween = (from: Date, to: Date): number => dayNumber(cairoDay(to)) - dayNumber(cairoDay(from));
 
+/** Whole days after today before `end`: 0 on the last one. An end at midnight belongs to the day it closes, not to the next. */
+export const daysLeftUntil = (now: Date, end: Date): number => Math.max(0, cairoDaysBetween(now, new Date(end.getTime() - 1)));
+
 /** The instant at which the Cairo wall clock reads `w` (Date.UTC normalises overflowing fields). */
 function fromCairoWall(w: Wall): Date {
   const naive = Date.UTC(w.y, w.m - 1, w.d, w.h, w.mi, w.s);

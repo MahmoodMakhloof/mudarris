@@ -76,6 +76,8 @@ const paperSchema = z
         if (!distinct(as.map((a) => a.questionId))) ctx.addIssue({ code: 'custom', message: 'questionIds must be distinct' });
       }),
     overrideScore: zMarks.optional(),
+    /** Which printed model was on the desk (1 = أ); left out for a paper in the student's own order. */
+    model: z.number().int().min(1).max(26).optional(),
   })
   .strict();
 type PaperPayload = z.output<typeof paperSchema>;
@@ -259,6 +261,9 @@ export class ResultCommands implements OnModuleInit {
     const current = await ctx.trx.selectFrom('exam_results').select(['source']).where('id', '=', resultId).forUpdate().executeTakeFirstOrThrow();
     if (current.source === 'online') throw new CommandRejection('result_is_online', "The student's online result can't be replaced by a paper sheet");
 
+    if (p.model !== undefined && !(await this.results.studentSet(ctx.trx, p.examId, p.studentId, 0)).sameForAll) {
+      throw new CommandRejection('validation_failed', 'This exam gives students different questions, so it has no printed models');
+    }
     if (p.overrideScore !== undefined) {
       const { set, snapshot, paperTotal } = await this.results.studentSet(ctx.trx, p.examId, p.studentId, 0);
       const inSet = new Set([...set.questionIds, ...set.bonusIds]);
@@ -309,6 +314,7 @@ export class ResultCommands implements OnModuleInit {
       timeTakenSeconds: null,
       blockedReason: null,
       tabSwitches: [],
+      paperModel: p.model ?? null,
     };
     // revision is in the payload, so every entry hashes uniquely (re-recording the same sheet is a new arrival).
     const hash = createHash('sha256').update(canonicalJson(payload), 'utf8').digest('hex');

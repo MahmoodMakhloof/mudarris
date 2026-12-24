@@ -5,6 +5,11 @@ const kUnpaidRoute = '/more/unpaid';
 const kConflictsRoute = '/more/unpaid/conflicts';
 const kAdjustmentsRoute = '/more/unpaid/adjustments';
 
+/// الحسابات > مبلغ على مجموعة (`edit_invoices`); [groupId] is the one it opens on.
+const kGroupExtraRoute = '/accounts/extra';
+String groupExtraRoute([String? groupId]) =>
+    groupId == null ? kGroupExtraRoute : '$kGroupExtraRoute?group=$groupId';
+
 /// The month report lives under its own More section (`view_reports`).
 const kReportsRoute = '/more/reports';
 

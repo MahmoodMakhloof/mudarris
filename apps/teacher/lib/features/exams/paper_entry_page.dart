@@ -5,6 +5,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/permission_gate.dart';
+import '../../core/count_label.dart';
 import '../../data/repos/exam_files_repository.dart';
 import '../../data/repos/exam_results_repository.dart';
 import '../../data/repos/exams_repository.dart';
@@ -19,9 +20,6 @@ import 'result_labels.dart';
 const kPaperDraftWarningAr =
     'الامتحان لسه مسودة. الورقة اللي تسجّلها دلوقتي بتتجاهل بعد ما الامتحان يتجهّز، '
     'فجهّز الامتحان الأول وبعدين سجّل الأوراق.';
-
-/// The printed letters of the options.
-const kOptionLetters = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
 
 /// Paper entry: the roster of the exam with who already has a sheet. Needs
 /// `grade_exams` (fail closed).
@@ -53,7 +51,7 @@ class PaperEntryPage extends StatelessWidget {
               return examSnap.connectionState == ConnectionState.waiting
                   ? const Center(child: CircularProgressIndicator())
                   : const Center(
-                      child: MdEmptyState(title: 'الامتحان غير موجود'),
+                      child: MdEmptyState(title: 'الامتحان مش موجود'),
                     );
             }
             return StreamBuilder<List<StudentEntry>>(
@@ -139,7 +137,7 @@ class PaperEntryPage extends StatelessWidget {
                 const SizedBox(height: MdSpace.s3),
               ],
               if (list.isEmpty)
-                const MdEmptyState(title: 'لا يوجد طلاب في المجموعة')
+                const MdEmptyState(title: 'المجموعة لسه من غير طلاب')
               else if (exam.marksOnly)
                 _HandMarks(
                   key: ValueKey(exam.id),
@@ -379,7 +377,7 @@ class _HandMarksDone extends StatelessWidget {
     if (!finished && context.can(kRunExams)) {
       button = MdButton(
         key: const Key('publishMarks'),
-        label: 'خلّصت، أظهر النتيجة للأهالي',
+        label: 'خلّصت، اعرض النتيجة للأهالي',
         icon: Icons.check_rounded,
         expand: true,
         onPressed: () async {
@@ -449,12 +447,21 @@ class PaperSheetPage extends StatefulWidget {
 }
 
 class _SheetData {
-  const _SheetData(this.exam, this.sheet, this.copy, this.result);
+  _SheetData(this.exam, this.file, this.sheet, this.copy, this.result);
 
   final ExamRow exam;
+  final ExamQuestionFile file;
+
+  /// The paper in the student's own order.
   final PaperSheet sheet;
   final PaperCopy? copy;
   final ExamResultRow? result;
+
+  /// How many models it can be printed in; 1 or none leaves nothing to ask.
+  late final int models = paperModelsOf(exam, file);
+
+  /// An English paper has A, B, C on it.
+  late final bool latin = paperReadsLeft(file);
 }
 
 class _PaperSheetPageState extends State<PaperSheetPage> {
@@ -468,6 +475,40 @@ class _PaperSheetPageState extends State<PaperSheetPage> {
   final _numeric = <String, bool>{};
   bool _seeded = false;
   bool _busy = false;
+
+  /// The printed model on the desk (null: the student's own order), and whether it is known. An exam printed in models is
+  /// not marked before that: the letters mean something else on each.
+  int? _model;
+  bool _modelKnown = false;
+
+  /// The other papers this student could have had.
+  final _sheets = <int, PaperSheet>{};
+
+  PaperSheet _sheetOf(_SheetData d) => _model == null
+      ? d.sheet
+      : _sheets[_model!] ??= PaperSheet.build(
+          exam: d.exam,
+          file: d.file,
+          studentId: widget.studentId,
+          model: _model,
+        );
+
+  /// Another model: what was picked stays the same answer, under its letter there.
+  void _setModel(_SheetData d, int? model) => setState(() {
+    final before = {for (final q in _sheetOf(d).questions) q.question.id: q};
+    final picked = {
+      for (final e in _picked.entries)
+        e.key: before[e.key]?.originalOf(e.value),
+    };
+    _model = model;
+    _modelKnown = true;
+    _picked.clear();
+    for (final q in _sheetOf(d).questions) {
+      final original = picked[q.question.id];
+      final printed = original == null ? null : q.printedOf(original);
+      if (printed != null) _picked[q.question.id] = printed;
+    }
+  });
 
   @override
   void dispose() {
@@ -496,16 +537,20 @@ class _PaperSheetPageState extends State<PaperSheetPage> {
     final result =
         (await widget.results.watchOne(widget.examId, widget.studentId).first)
             ?.row;
-    return _SheetData(exam, sheet, copy, result);
+    return _SheetData(exam, file, sheet, copy, result);
   }
 
   void _seed(_SheetData d) {
     if (_seeded) return;
     _seeded = true;
     final copy = d.copy;
+    _model = copy?.model ?? d.result?.paperModel;
+    _modelKnown = d.models <= 1 || copy != null || d.result != null;
     if (copy == null) return;
     for (final a in copy.answers) {
-      final pq = d.sheet.questions.where((q) => q.question.id == a.questionId);
+      final pq = _sheetOf(
+        d,
+      ).questions.where((q) => q.question.id == a.questionId);
       if (pq.isEmpty) continue;
       final q = pq.first;
       if (a.selectedOption != null) {
@@ -524,7 +569,7 @@ class _PaperSheetPageState extends State<PaperSheetPage> {
   Future<void> _save(_SheetData d) async {
     setState(() => _busy = true);
     final answers = <PaperAnswer>[];
-    for (final q in d.sheet.questions) {
+    for (final q in _sheetOf(d).questions) {
       final id = q.question.id;
       switch (q.question.type) {
         case QuestionType.mcq:
@@ -547,6 +592,7 @@ class _PaperSheetPageState extends State<PaperSheetPage> {
         overrideScoreText: _override.text,
         totalMarks: d.sheet.total,
         setHasEssays: d.sheet.hasEssays,
+        model: _model,
       );
       if (!mounted) return;
       ScaffoldMessenger.maybeOf(
@@ -586,7 +632,7 @@ class _PaperSheetPageState extends State<PaperSheetPage> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       MdEmptyState(
-                        title: 'تعذّر تحميل الأسئلة',
+                        title: 'مقدرناش نحمّل الأسئلة',
                         body: examFilesErrorAr(snap.error!),
                       ),
                       MdButton(
@@ -614,6 +660,14 @@ class _PaperSheetPageState extends State<PaperSheetPage> {
     );
   }
 
+  Widget _models(BuildContext context, _SheetData d) => _ModelPicker(
+    models: d.models,
+    latin: d.latin,
+    model: _model,
+    known: _modelKnown,
+    onPick: (m) => _setModel(d, m),
+  );
+
   Widget _body(BuildContext context, _SheetData d) {
     final c = MdColors.of(context);
     final online = d.result?.source == ResultSource.online;
@@ -635,12 +689,8 @@ class _PaperSheetPageState extends State<PaperSheetPage> {
               ),
               const SizedBox(height: MdSpace.s1),
               Text(
-                'رقم النموذج: ${d.sheet.modelNumber}',
-                key: const Key('modelNumber'),
-                style: MdType.titleL.copyWith(color: on),
-              ),
-              Text(
                 'الدرجة الكلية: ${markText(d.sheet.total)}',
+                key: const Key('paperTotal'),
                 style: MdType.body.copyWith(color: on),
               ),
             ],
@@ -671,11 +721,19 @@ class _PaperSheetPageState extends State<PaperSheetPage> {
           ),
           const SizedBox(height: MdSpace.s3),
         ],
-        for (final q in d.sheet.questions)
+        if (d.models > 1 && !online) ...[
+          _models(context, d),
+          const SizedBox(height: MdSpace.s3),
+        ],
+        for (final q
+            in _modelKnown || online
+                ? _sheetOf(d).questions
+                : const <PaperQuestion>[])
           Padding(
             padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s3),
             child: _QuestionBox(
               pq: q,
+              letters: d.latin ? kLatinOptionLetters : kOptionLetters,
               picked: _picked[q.question.id],
               numeric: _numeric[q.question.id],
               enabled: !online,
@@ -696,7 +754,9 @@ class _PaperSheetPageState extends State<PaperSheetPage> {
             ),
           ),
         const SizedBox(height: MdSpace.s2),
-        if (d.sheet.hasEssays)
+        if (!_modelKnown && !online)
+          const SizedBox.shrink()
+        else if (d.sheet.hasEssays)
           Text(
             'فيه أسئلة مقالية: بتتصحح من شاشة تصحيح المقالي، ومش ينفع تكتب الدرجة الكلية.',
             key: const Key('essaysNote'),
@@ -716,7 +776,7 @@ class _PaperSheetPageState extends State<PaperSheetPage> {
           key: const Key('savePaper'),
           label: 'حفظ الورقة',
           expand: true,
-          onPressed: _busy || online ? null : () => _save(d),
+          onPressed: _busy || online || !_modelKnown ? null : () => _save(d),
         ),
             ],
           ),
@@ -726,9 +786,61 @@ class _PaperSheetPageState extends State<PaperSheetPage> {
   }
 }
 
+/// Which printed paper the student had.
+class _ModelPicker extends StatelessWidget {
+  const _ModelPicker({
+    required this.models,
+    required this.latin,
+    required this.model,
+    required this.known,
+    required this.onPick,
+  });
+
+  final int models;
+  final bool latin;
+  final int? model;
+  final bool known;
+  final ValueChanged<int?> onPick;
+
+  @override
+  Widget build(BuildContext context) => MdCard(
+    key: const Key('modelPicker'),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          known ? 'النموذج' : 'مكتوب على ورقته نموذج إيه؟',
+          style: MdType.titleM.copyWith(color: MdColors.of(context).text),
+        ),
+        const SizedBox(height: MdSpace.s2),
+        Wrap(
+          spacing: MdSpace.s2,
+          runSpacing: MdSpace.s2,
+          children: [
+            for (var m = 1; m <= models; m++)
+              MdChip(
+                key: Key('model:$m'),
+                label: modelLetter(m, latin: latin),
+                selected: known && model == m,
+                onTap: () => onPick(m),
+              ),
+            MdChip(
+              key: const Key('model:own'),
+              label: 'ورقة باسمه',
+              selected: known && model == null,
+              onTap: () => onPick(null),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
 class _QuestionBox extends StatelessWidget {
   const _QuestionBox({
     required this.pq,
+    required this.letters,
     required this.picked,
     required this.numeric,
     required this.enabled,
@@ -737,6 +849,7 @@ class _QuestionBox extends StatelessWidget {
   });
 
   final PaperQuestion pq;
+  final List<String> letters;
   final int? picked;
   final bool? numeric;
   final bool enabled;
@@ -756,19 +869,28 @@ class _QuestionBox extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'سؤال ${pq.number} · ${markText(q.marks)}',
+                  'سؤال ${pq.number}',
                   style: MdType.titleM.copyWith(color: c.text),
                 ),
               ),
-              if (pq.bonus)
-                const MdPill(label: 'إضافي', tone: MdPillTone.caution),
-              if (q.cancelled)
-                const MdPill(label: 'ملغي', tone: MdPillTone.warn),
+              Wrap(
+                spacing: MdSpace.s1,
+                children: [
+                  if (pq.bonus)
+                    const MdPill(label: 'إضافي', tone: MdPillTone.caution),
+                  if (q.cancelled)
+                    const MdPill(label: 'ملغي', tone: MdPillTone.warn),
+                  MdPill(label: marksAr(markText(q.marks))),
+                ],
+              ),
             ],
           ),
           if (q.text != null) ...[
             const SizedBox(height: MdSpace.s1),
-            Text(q.text!, style: MdType.bodyS.copyWith(color: c.textMuted)),
+            MdReadText(
+              q.text!,
+              style: MdType.bodyS.copyWith(color: c.textMuted),
+            ),
           ],
           const SizedBox(height: MdSpace.s2),
           if (q.type == QuestionType.mcq)
@@ -778,7 +900,7 @@ class _QuestionBox extends StatelessWidget {
                 for (var p = 0; p < pq.optionCount && p < 6; p++)
                   ChoiceChip(
                     key: Key('opt:${q.id}:$p'),
-                    label: Text(kOptionLetters[p]),
+                    label: Text(letters[p]),
                     selected: picked == p,
                     onSelected: enabled ? (_) => onPick(p) : null,
                   ),
@@ -790,13 +912,13 @@ class _QuestionBox extends StatelessWidget {
               children: [
                 ChoiceChip(
                   key: Key('num:${q.id}:true'),
-                  label: const Text('صحيحة'),
+                  label: const Text('صح'),
                   selected: numeric == true,
                   onSelected: enabled ? (_) => onNumeric(true) : null,
                 ),
                 ChoiceChip(
                   key: Key('num:${q.id}:false'),
-                  label: const Text('خاطئة'),
+                  label: const Text('غلط'),
                   selected: numeric == false,
                   onSelected: enabled ? (_) => onNumeric(false) : null,
                 ),

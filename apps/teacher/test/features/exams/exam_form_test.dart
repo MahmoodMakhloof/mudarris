@@ -303,7 +303,7 @@ void main() {
       await tester.enterText(field('paperTotal'), '0');
       await tester.tap(find.byKey(const Key('save')));
       await tester.pumpAndSettle();
-      expect(find.text('اختر المجموعة'), findsOneWidget);
+      expect(find.text('اختار المجموعة'), findsOneWidget);
       expect(find.text('اكتب الدرجة النهائية، زي 20'), findsOneWidget);
       expect(exams.created, isEmpty);
     });
@@ -320,8 +320,8 @@ void main() {
       await tapKey(tester, 'formMore');
       await tapKey(tester, 'save');
       expect(exams.created, isEmpty);
-      expect(find.text('المدة من 1 إلى 600 دقيقة'), findsOneWidget);
-      expect(find.text('العدد من 1 إلى 300'), findsOneWidget);
+      expect(find.text('المدة من 1 لـ 600 دقيقة'), findsOneWidget);
+      expect(find.text('العدد من 1 لـ 300'), findsOneWidget);
     });
 
     testWidgets('marks only: the group and out of how many is enough', (
@@ -424,13 +424,12 @@ void main() {
     });
 
     testWidgets(
-      'without manage_employees the staff list is never fetched; an id field is offered',
+      'without manage_employees the staff list is never fetched, and the page says who can choose',
       (tester) async {
         final fresh = FakeStaffAccess([member(staffUuid1)]);
-        final exams = FakeExamsAccess();
         await pumpForm(
           tester,
-          exams,
+          FakeExamsAccess(),
           role: 'assistant',
           perms: const ['create_exams'],
           staff: fresh,
@@ -438,48 +437,41 @@ void main() {
         expect(fresh.lists, 0);
         await fillBasics(tester);
         expect(find.byKey(const Key('grader:$staffUuid1')), findsNothing);
-        expect(find.byKey(const Key('graderId')), findsOneWidget);
-        await tester.ensureVisible(find.byKey(const Key('graderId')));
-        await tester.enterText(field('graderId'), 'not-a-uuid');
-        await tester.tap(find.byKey(const Key('addGrader')));
-        await tester.pump();
-        expect(find.text('معرّف المساعد غير صحيح'), findsOneWidget);
-        await tester.enterText(field('graderId'), staffUuid1);
-        await tester.tap(find.byKey(const Key('addGrader')));
-        await tester.pump();
-        expect(
-          find.byKey(const Key('removeGrader:$staffUuid1')),
-          findsOneWidget,
-        );
-        await tester.ensureVisible(find.byKey(const Key('save')));
-        await tester.tap(find.byKey(const Key('save')));
-        await tester.pumpAndSettle();
-        expect(
-          [
-            for (final g in exams.created.single.settings.essayGraders)
-              g.staffId,
-          ],
-          [staffUuid1],
-        );
+        expect(find.textContaining('صلاحية المساعدين'), findsOneWidget);
+        expect(find.byKey(const Key('retryGraders')), findsNothing);
       },
     );
 
-    testWidgets('a failed staff list degrades to the id field', (tester) async {
-      final broken = FakeStaffAccess()
-        ..listError = const ApiException(
-          status: 403,
-          code: 'forbidden',
-          message: 'x',
-        );
-      await pumpForm(
-        tester,
-        FakeExamsAccess(),
-        role: 'supervisor',
-        perms: const ['create_exams', 'manage_employees'],
-        staff: broken,
-      );
+    testWidgets('a list that did not load is asked for again', (tester) async {
+      final staff = FakeStaffAccess([member(staffUuid1)])
+        ..listError = NetworkException('offline');
+      final exams = FakeExamsAccess();
+      await pumpForm(tester, exams, staff: staff);
       await fillBasics(tester);
-      expect(find.byKey(const Key('graderId')), findsOneWidget);
+      expect(find.textContaining('مقدرناش نجيب مساعدينك'), findsOneWidget);
+      staff.listError = null;
+      await tester.ensureVisible(find.byKey(const Key('retryGraders')));
+      await tester.tap(find.byKey(const Key('retryGraders')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('gradersNote')), findsNothing);
+      await tester.ensureVisible(find.byKey(const Key('grader:$staffUuid1')));
+      await tester.tap(find.byKey(const Key('grader:$staffUuid1')));
+      await tester.pump();
+      await tester.ensureVisible(find.byKey(const Key('save')));
+      await tester.tap(find.byKey(const Key('save')));
+      await tester.pumpAndSettle();
+      expect(
+        [for (final g in exams.created.single.settings.essayGraders) g.staffId],
+        [staffUuid1],
+      );
+    });
+
+    testWidgets('a teacher with no assistants is told who corrects', (
+      tester,
+    ) async {
+      await pumpForm(tester, FakeExamsAccess(), staff: FakeStaffAccess());
+      await fillBasics(tester);
+      expect(find.textContaining('هتستنى تصحيحك إنت'), findsOneWidget);
     });
   });
 

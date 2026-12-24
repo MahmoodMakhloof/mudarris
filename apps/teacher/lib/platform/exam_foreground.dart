@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:mudarris_design/mudarris_design.dart';
 
 import '../features/exam_server/data/submission_sink.dart';
 import '../features/exam_server/presentation/exam_server_bloc.dart';
@@ -91,6 +92,10 @@ class FlutterForegroundBackend implements ForegroundBackend {
       serviceTypes: const [ForegroundServiceTypes.dataSync],
       notificationTitle: title,
       notificationText: text,
+      notificationIcon: NotificationIcon(
+        metaDataName: 'online.mudarris.EXAM_NOTIFICATION_ICON',
+        backgroundColor: mdLight.exam,
+      ),
       callback: examForegroundTaskStartCallback,
     );
     if (r is ServiceRequestFailure) throw r.error;
@@ -216,7 +221,10 @@ class ExamForegroundCoordinator {
               !e.isBlocked,
         )
         .length;
-    final pause = s.paused ? ' · متوقف مؤقتًا' : '';
-    return 'الوقت ${clockText(s.remaining)} · بيحلّوا $working · سلّموا $submitted$pause';
+    final pause = s.paused ? '، متوقف مؤقتًا' : '';
+    final asks = s.waiting.isEmpty
+        ? ''
+        : 'مستنيين موافقتك ${s.waiting.length}، ';
+    return '$asksالوقت ${clockText(s.remaining)}، بيحلّوا $working، سلّموا $submitted$pause';
   }
 }

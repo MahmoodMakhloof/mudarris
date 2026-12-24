@@ -16,31 +16,31 @@ final _now = DateTime.utc(2026, 12, 2, 10, 30);
 void main() {
   test('ageText: Arabic number agreement at every boundary', () {
     const table = {
-      -5: 'الآن',
-      0: 'الآن',
-      1: 'منذ دقيقة',
-      2: 'منذ دقيقتين',
-      3: 'منذ 3 دقائق',
-      10: 'منذ 10 دقائق',
-      11: 'منذ 11 دقيقة',
-      59: 'منذ 59 دقيقة',
-      60: 'منذ ساعة',
-      119: 'منذ ساعة',
-      120: 'منذ ساعتين',
-      179: 'منذ ساعتين',
-      180: 'منذ 3 ساعات',
-      600: 'منذ 10 ساعات',
-      659: 'منذ 10 ساعات',
-      660: 'منذ 11 ساعة',
-      1439: 'منذ 23 ساعة',
-      1440: 'منذ يوم',
-      2879: 'منذ يوم',
-      2880: 'منذ يومين',
-      4320: 'منذ 3 أيام',
-      14400: 'منذ 10 أيام',
-      15839: 'منذ 10 أيام',
-      15840: 'منذ 11 يومًا',
-      144000: 'منذ 100 يومًا',
+      -5: 'دلوقتي',
+      0: 'دلوقتي',
+      1: 'من دقيقة',
+      2: 'من دقيقتين',
+      3: 'من 3 دقايق',
+      10: 'من 10 دقايق',
+      11: 'من 11 دقيقة',
+      59: 'من 59 دقيقة',
+      60: 'من ساعة',
+      119: 'من ساعة',
+      120: 'من ساعتين',
+      179: 'من ساعتين',
+      180: 'من 3 ساعات',
+      600: 'من 10 ساعات',
+      659: 'من 10 ساعات',
+      660: 'من 11 ساعة',
+      1439: 'من 23 ساعة',
+      1440: 'من يوم',
+      2879: 'من يوم',
+      2880: 'من يومين',
+      4320: 'من 3 أيام',
+      14400: 'من 10 أيام',
+      15839: 'من 10 أيام',
+      15840: 'من 11 يوم',
+      144000: 'من 100 يوم',
     };
     table.forEach((minutes, text) {
       expect(StaleBanner.ageText(minutes), text, reason: '$minutes min');
@@ -51,11 +51,11 @@ void main() {
     final now = DateTime.utc(2026, 12, 2, 12);
     expect(
       StaleBanner.ageLabel(now.subtract(const Duration(seconds: 59)), now),
-      'آخر تحديث: الآن',
+      'آخر تحديث: دلوقتي',
     );
     expect(
       StaleBanner.ageLabel(now.subtract(const Duration(hours: 2)), now),
-      'آخر تحديث: منذ ساعتين',
+      'آخر تحديث: من ساعتين',
     );
   });
 
@@ -69,7 +69,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('آخر تحديث: منذ 7 دقائق'), findsOneWidget);
+      expect(find.text('آخر تحديث: من 7 دقايق'), findsOneWidget);
     });
 
     testWidgets('shows the error line under the age', (tester) async {
@@ -82,7 +82,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('آخر تحديث: منذ 3 دقائق'), findsOneWidget);
+      expect(find.text('آخر تحديث: من 3 دقايق'), findsOneWidget);
       expect(find.text('تعذّر الاتصال بالخادم'), findsOneWidget);
     });
 
@@ -92,7 +92,7 @@ void main() {
           StaleBanner(_now.add(const Duration(minutes: 2)), clock: () => _now),
         ),
       );
-      expect(find.text('آخر تحديث: الآن'), findsOneWidget);
+      expect(find.text('آخر تحديث: دلوقتي'), findsOneWidget);
     });
 
     testWidgets('without fetchedAt only the error is shown', (tester) async {
@@ -122,10 +122,10 @@ void main() {
           ),
         ),
       );
-      expect(find.text('آخر تحديث: منذ دقيقة'), findsOneWidget);
+      expect(find.text('آخر تحديث: من دقيقة'), findsOneWidget);
       now = now.add(const Duration(minutes: 1));
       await tester.pump(const Duration(minutes: 1));
-      expect(find.text('آخر تحديث: منذ دقيقتين'), findsOneWidget);
+      expect(find.text('آخر تحديث: من دقيقتين'), findsOneWidget);
     });
 
     testWidgets('the error uses the warn colours', (tester) async {

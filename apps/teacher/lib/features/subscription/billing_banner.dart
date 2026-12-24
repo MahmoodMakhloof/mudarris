@@ -108,7 +108,7 @@ class HomeBillingBanner extends StatelessWidget {
 /// The five onboarding milestones, in the server's order, with their Arabic labels.
 String milestoneLabelAr(String key) => switch (key) {
   'group_created' => 'أنشئ مجموعة',
-  'students_added' => 'أضف الطلاب',
+  'students_added' => 'ضيف الطلاب',
   'attendance_taken' => 'سجّل حضور',
   'invoices_issued' => 'ابدأ حسابات الشهر',
   'family_code_shared' => 'شارك أكواد أولياء الأمور',

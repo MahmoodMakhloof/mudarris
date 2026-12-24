@@ -30,11 +30,11 @@ String questionTypeLabel(QuestionType t) =>
 String difficultyLabel(Difficulty? d) =>
     d == null ? '' : (kDifficultyLabels[d.wire] ?? '');
 
-/// `الصف الثالث الثانوي · الترم الأول`, whatever of it the lesson or question has.
+/// `الصف الثالث الثانوي، الترم الأول`, whatever of it the lesson or question has.
 String scopeLabel({String? grade, String? stage, String? term}) => [
   if (grade != null)
     EgyptDefaults.gradeSpoken(grade)
   else if (stage != null)
     kStageLabels[stage] ?? stage,
   if (term != null) EgyptDefaults.terms[term] ?? term,
-].join(' · ');
+].join('، ');

@@ -8,11 +8,13 @@ import { AuthenticatedOnly } from '../permissions/require-permission.decorator';
 import { BILLING_READ_REPO, type BillingReadRepo } from './billing-read.repo';
 import { BILLING_STORE, type BillingStore } from './billing.store';
 import { SUBSCRIPTION_SERVICE_NOW } from './billing.tokens';
+import { paymentsClosed } from './closed.gateway';
 import { OnboardingService } from './onboarding.service';
 import { requireOwner } from './owner';
+import { PAYMENT_GATEWAY, type PaymentGateway } from './payment-gateway';
 import { PLAN_CATALOG, type PlanCatalog } from './plan-catalog';
 import { PlanLimitsService } from './plan-limits.service';
-import { cairoDaysBetween, type SubState } from './subscription-machine';
+import { daysLeftUntil, type SubState } from './subscription-machine';
 import { SubscriptionService, type Trx } from './subscription.service';
 
 const autoRenewBody = z.object({ enabled: z.boolean() }).strict();
@@ -34,6 +36,7 @@ export class BillingController {
     private readonly onboarding: OnboardingService,
     @Inject(PLAN_CATALOG) private readonly catalog: PlanCatalog,
     @Inject(SUBSCRIPTION_SERVICE_NOW) private readonly now: () => Date,
+    @Inject(PAYMENT_GATEWAY) private readonly gateway: PaymentGateway,
   ) {}
 
   @AuthenticatedOnly()
@@ -70,10 +73,11 @@ export class BillingController {
     return { payments: await this.store.tenant(req.user.tid, (trx) => this.read.payments(trx, req.user.tid, PAYMENTS_LIMIT)) };
   }
 
+  /** What the owner's home asks for: what is left to set up, and whether there is anything to subscribe to yet. */
   @AuthenticatedOnly()
   @Get('onboarding')
   async onboardingChecklist(@Req() req: { user: AccessClaims }) {
-    return { items: await this.store.tenant(req.user.tid, (trx) => this.onboarding.checklist(trx, req.user.tid)) };
+    return { items: await this.store.tenant(req.user.tid, (trx) => this.onboarding.checklist(trx, req.user.tid)), paymentsOpen: this.paymentsOpen };
   }
 
   @AuthenticatedOnly()
@@ -125,6 +129,7 @@ export class BillingController {
       currentPeriodEnd: s.currentPeriodEnd ? s.currentPeriodEnd.toISOString() : null,
       pastDueSince: s.pastDueSince ? s.pastDueSince.toISOString() : null,
       daysLeft: this.daysLeft(s),
+      paymentsOpen: this.paymentsOpen,
       autoRenew: s.autoRenew,
       cancelAtPeriodEnd: s.cancelAtPeriodEnd,
       paymentMethod: s.paymentMethod,
@@ -140,10 +145,18 @@ export class BillingController {
     return out;
   }
 
-  /** Cairo calendar days until the paid period (or trial) ends; never negative. */
+  /**
+   * False while the platform takes no payments (BILLING_GATEWAY=off): no trial ends then, so the app neither counts its days
+   * down nor offers a subscription that nobody can pay for.
+   */
+  private get paymentsOpen(): boolean {
+    return !paymentsClosed(this.gateway);
+  }
+
+  /** Days left of the paid period (or trial) after today; 0 on its last day. */
   private daysLeft(s: SubState): number | null {
     const end = s.status === 'trial' ? s.trialEndsAt : s.currentPeriodEnd;
     if (!end) return null;
-    return Math.max(0, cairoDaysBetween(this.now(), end));
+    return daysLeftUntil(this.now(), end);
   }
 }

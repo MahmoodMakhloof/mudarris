@@ -7,6 +7,7 @@ import { AuthTitle, FormAlert, MSG, generalMessage, looksLikeEmail } from '@/com
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
 import { ApiError } from '@/lib/api';
+import { canonicalEgyptPhone } from '@/lib/egypt';
 import { HONORIFIC_LABELS, type Honorific } from '@/lib/labels';
 import { signup, type SignupInput } from '@/lib/session';
 import { SLUG_RE } from '@/lib/slug';
@@ -17,6 +18,7 @@ import { useAdoptPrefilled } from '@/lib/use-adopt-prefilled';
 const ERR = {
   name: 'اكتب اسمك',
   honorific: 'اختار لقبك',
+  phone: 'رقم موبايل مصري مظبوط (01xxxxxxxxx)، أو سيبه فاضي',
   emailTaken: 'الإيميل ده متسجل قبل كده',
   slugTaken: 'الرابط ده مستخدم، جرّب غيره',
   terms: 'لازم توافق على الشروط وسياسة الخصوصية',
@@ -25,7 +27,7 @@ const ERR = {
   validation: 'في بيانات ناقصة أو مش مظبوطة، راجعها وجرّب تاني',
 } as const;
 
-type Errors = Partial<Record<'name' | 'honorific' | 'email' | 'password' | 'slug' | 'terms' | 'general', string>>;
+type Errors = Partial<Record<'name' | 'honorific' | 'email' | 'password' | 'phone' | 'slug' | 'terms' | 'general', string>>;
 
 // The page prints the title before the name, so it is asked for here and never guessed: nothing is preselected.
 const HONORIFICS = Object.keys(HONORIFIC_LABELS) as Honorific[];
@@ -41,6 +43,7 @@ export function SignupForm({ siteKey, referral }: { siteKey: string; referral?: 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [phone, setPhone] = useState('');
   const [slug, setSlug] = useState('');
   const [terms, setTerms] = useState(false);
   const [captcha, setCaptcha] = useState<string | null>(null);
@@ -52,6 +55,7 @@ export function SignupForm({ siteKey, referral }: { siteKey: string; referral?: 
     setName(now.text('teacherName'));
     setEmail(now.text('email'));
     setPassword(now.text('password'));
+    setPhone(now.text('phone'));
     setSlug(now.text('slug').toLowerCase().trim());
     setTerms(now.checked('acceptTerms'));
   });
@@ -65,6 +69,7 @@ export function SignupForm({ siteKey, referral }: { siteKey: string; referral?: 
     if (!honorific) v.honorific = ERR.honorific;
     if (!looksLikeEmail(email)) v.email = MSG.emailInvalid;
     if (password.length < 8) v.password = MSG.passwordShort;
+    if (phone.trim() && !canonicalEgyptPhone(phone)) v.phone = ERR.phone;
     if (slug && !SLUG_RE.test(slug)) v.slug = SLUG_REASON.invalid;
     else if (typeof slugState === 'object' && slugState.kind === 'unavailable') v.slug = SLUG_REASON[slugState.reason];
     if (!terms) v.terms = ERR.terms;
@@ -82,6 +87,7 @@ export function SignupForm({ siteKey, referral }: { siteKey: string; referral?: 
     if (Object.keys(v).length > 0) return;
     setBusy(true);
     const display = name.trim();
+    const number = canonicalEgyptPhone(phone);
     const input: SignupInput = {
       email: email.trim(),
       password,
@@ -89,6 +95,7 @@ export function SignupForm({ siteKey, referral }: { siteKey: string; referral?: 
       displayName: display,
       ...(honorific ? { honorific } : {}),
       acceptTerms: true,
+      ...(number ? { phone: number } : {}),
       ...(slug ? { slug } : {}),
       ...(referral ? { ref: referral } : {}),
       ...(siteKey && captcha ? { turnstileToken: captcha } : {}),
@@ -177,6 +184,18 @@ export function SignupForm({ siteKey, referral }: { siteKey: string; referral?: 
         value={password}
         onChange={(e) => setPassword(e.target.value)}
         error={errors.password}
+      />
+      <Field
+        label="رقم الواتساب بتاعك (اختياري)"
+        name="phone"
+        type="tel"
+        inputMode="tel"
+        autoComplete="tel"
+        maxLength={40}
+        hint="لو نسيت كلمة السر أو وقفت في حاجة، نكلّمك عليه. مش بيظهر في صفحتك."
+        value={phone}
+        onChange={(e) => setPhone(e.target.value)}
+        error={errors.phone}
       />
       <Field
         label="رابط صفحتك (اختياري)"

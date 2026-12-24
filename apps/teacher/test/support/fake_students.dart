@@ -98,6 +98,17 @@ class FakeStudentsAccess implements StudentsAccess {
   );
 
   @override
+  Stream<Map<String, int>> watchCounts() => _live(() {
+    final out = <String, int>{};
+    for (final e in entries) {
+      final g = e.student.groupId;
+      if (g == null || e.student.status != StudentStatus.active) continue;
+      out[g] = (out[g] ?? 0) + 1;
+    }
+    return out;
+  });
+
+  @override
   Stream<StudentEntry?> watchOne(String id) => _live(() {
     for (final e in entries) {
       if (e.student.id == id) return e;
@@ -124,6 +135,19 @@ class FakeStudentsAccess implements StudentsAccess {
   @override
   Future<void> delete(String id) async {
     deleted.add(id);
+    entries = [
+      for (final e in entries)
+        if (e.student.id != id) e,
+    ];
+    _changes.add(null);
+  }
+
+  /// The students erased for good, besides [deleted].
+  final List<String> erased = [];
+
+  @override
+  Future<void> erase(String id) async {
+    erased.add(id);
     entries = [
       for (final e in entries)
         if (e.student.id != id) e,
@@ -174,6 +198,52 @@ class FakeAccessCodes implements AccessCodesAccess {
   Object? devicesError;
   final rotated = <AccessScope>[];
   final revoked = <String>[];
+
+  /// The guardian's consent of every student; null while nobody is asked.
+  String? consentStatus;
+  String? guardianName;
+  Set<String> withoutConsent = {};
+  Object? consentError;
+  final recorded = <({bool given, String? guardianName})>[];
+
+  StudentConsent _consent() => StudentConsent.fromJson({
+    'asked': consentStatus != null,
+    'status': consentStatus ?? 'none',
+    'at': consentStatus == null || consentStatus == 'none'
+        ? null
+        : '2026-12-24T05:00:00.000Z',
+    'source': consentStatus == null || consentStatus == 'none' ? null : 'paper',
+    'guardianName': guardianName,
+  });
+
+  @override
+  Future<StudentConsent> consent(String studentId) async {
+    if (consentError != null) throw consentError!;
+    return _consent();
+  }
+
+  @override
+  Future<StudentConsent> recordConsent(
+    String studentId, {
+    required bool given,
+    String? guardianName,
+  }) async {
+    if (consentError != null) throw consentError!;
+    recorded.add((given: given, guardianName: guardianName));
+    consentStatus = given ? 'given' : 'withdrawn';
+    this.guardianName = guardianName;
+    return _consent();
+  }
+
+  @override
+  Future<MissingConsents> missingConsents() async {
+    if (consentError != null) throw consentError!;
+    return MissingConsents.fromJson({
+      'asked': consentStatus != null,
+      'total': 10,
+      'missing': withoutConsent.toList(),
+    });
+  }
 
   @override
   Future<AccessCodes> codes(String studentId) async {

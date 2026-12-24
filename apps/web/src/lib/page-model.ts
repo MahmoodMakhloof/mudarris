@@ -5,7 +5,24 @@ import { HONORIFIC_LABELS, type Honorific } from './labels';
 
 export type Accent = 'green' | 'blue' | 'cyan' | 'violet' | 'pink' | 'orange' | 'brown' | 'navy' | 'slate';
 export type PublicSlot = { day: string; time: string; durationMinutes: number; location?: string };
-export type PublicScheduleGroup = { name: string; subject: string; gradeYear: string; isOnline: boolean; slots: PublicSlot[] };
+export type PublicScheduleGroup = {
+  /** What the registration form asks for (`?group=`). */
+  id: string;
+  name: string;
+  subject: string;
+  gradeYear: string;
+  isOnline: boolean;
+  /** No place left in it. */
+  full: boolean;
+  slots: PublicSlot[];
+};
+
+/** `سنتر النور`, `أونلاين`, or null when no place was written. */
+export function groupPlace(g: Pick<PublicScheduleGroup, 'isOnline' | 'slots'>): string | null {
+  if (g.isOnline) return 'أونلاين';
+  const places = [...new Set(g.slots.map((s) => s.location?.trim()).filter((x): x is string => !!x))];
+  return places.length ? places.join('، ') : null;
+}
 
 /**
  * «هيتواصل معاك يأكد» for a man, «هتتواصل معاك تأكد» for a woman: the page talks about the teacher in the third

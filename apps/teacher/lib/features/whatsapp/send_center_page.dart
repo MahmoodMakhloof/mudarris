@@ -3,10 +3,14 @@ import 'package:go_router/go_router.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
+import '../../data/repos/access_codes_repository.dart';
 import '../../data/repos/attendance_repository.dart';
 import '../../data/repos/groups_repository.dart';
+import '../../data/repos/homework_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../../data/repos/students_repository.dart';
+import '../settings/notifications_settings_page.dart' show kNotificationsRoute;
+import '../settings/settings_widgets.dart' show kManageSettings;
 import 'send_round.dart';
 import 'whatsapp_routes.dart';
 
@@ -18,13 +22,17 @@ class SendCenterPage extends StatefulWidget {
     required this.students,
     required this.groups,
     this.attendance,
+    this.homework,
     this.money,
+    this.accessCodes,
   });
 
   final StudentsAccess students;
   final GroupsAccess groups;
   final AttendanceAccess? attendance;
+  final HomeworkAccess? homework;
   final MoneyAccess? money;
+  final AccessCodesAccess? accessCodes;
 
   @override
   State<SendCenterPage> createState() => _SendCenterPageState();
@@ -32,7 +40,11 @@ class SendCenterPage extends StatefulWidget {
 
 class _SendCenterPageState extends State<SendCenterPage> {
   int? _absent;
+  int? _missedHomework;
   int? _owing;
+
+  /// Null while guardians are not asked for their consent (or it is not known): then there is no line about it.
+  int? _noConsent;
 
   @override
   void initState() {
@@ -43,6 +55,7 @@ class _SendCenterPageState extends State<SendCenterPage> {
   /// The counts are a help, not a gate: a failure just leaves them out.
   Future<void> _count() async {
     final attendance = widget.attendance;
+    final homework = widget.homework;
     final money = widget.money;
     try {
       if (attendance != null) {
@@ -54,12 +67,30 @@ class _SendCenterPageState extends State<SendCenterPage> {
         );
         if (mounted) setState(() => _absent = list.length);
       }
+      if (homework != null) {
+        final list = await homeworkMissers(
+          homework: homework,
+          students: widget.students,
+          groups: widget.groups,
+          date: await homework.today(),
+        );
+        if (mounted) setState(() => _missedHomework = list.length);
+      }
       if (money != null) {
         final owing = await owingByStudent(money);
         if (mounted) setState(() => _owing = owing.length);
       }
     } on Object {
       // Without a count the line still opens.
+    }
+    if (!mounted || !context.canNow(SendTo.consent.perm)) return;
+    try {
+      final c = await widget.accessCodes?.missingConsents();
+      if (mounted && c != null) {
+        setState(() => _noConsent = c.asked ? c.studentIds.length : null);
+      }
+    } on Object {
+      // Online only; the line comes with the next visit.
     }
   }
 
@@ -103,6 +134,15 @@ class _SendCenterPageState extends State<SendCenterPage> {
               MdSection.attendance,
               _absent,
             ),
+          if (widget.homework != null && context.can(SendTo.homework.perm))
+            line(
+              SendTo.homework,
+              'اللي ماعملوش واجب النهارده',
+              'رسالة فيها الواجب المطلوب',
+              Icons.assignment_late_outlined,
+              MdSection.homework,
+              _missedHomework,
+            ),
           if (context.can(SendTo.owing.perm))
             line(
               SendTo.owing,
@@ -119,6 +159,23 @@ class _SendCenterPageState extends State<SendCenterPage> {
               'ميعاد اتغيّر، امتحان، أي حاجة',
               Icons.layers_outlined,
               MdSection.people,
+            ),
+          if (_noConsent != null)
+            line(
+              SendTo.consent,
+              'موافقة ولي الأمر',
+              'اللي لسه ما وافقوش',
+              Icons.verified_user_outlined,
+              MdSection.people,
+              _noConsent,
+            ),
+          if (context.can(SendTo.report.perm))
+            line(
+              SendTo.report,
+              'تقرير الشهر',
+              'حضور وواجب ودرجات',
+              Icons.assignment_outlined,
+              MdSection.exam,
             ),
           if (context.can(SendTo.codes.perm))
             line(
@@ -144,6 +201,17 @@ class _SendCenterPageState extends State<SendCenterPage> {
                   trailing: const Icon(Icons.chevron_right_rounded, size: 22),
                   onTap: () => context.push<void>(kWhatsAppTemplatesRoute),
                 ),
+                if (context.can(kManageSettings))
+                  MdListRow(
+                    key: const Key('openAutomatic'),
+                    title: 'إشعارات بتروح لوحدها',
+                    subtitle: 'تذكير المصروفات وملخص اليوم، في تطبيق العائلة',
+                    leading: const MdIconTile(
+                      Icons.notifications_active_outlined,
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded, size: 22),
+                    onTap: () => context.push<void>(kNotificationsRoute),
+                  ),
               ],
             ),
           ],

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Req } from '@nestjs/common';
 import { z } from 'zod';
 import type { AccessClaims } from '../auth/tokens';
 import { ParseUuidOr404Pipe } from '../common/uuid';
@@ -31,6 +31,13 @@ export class StaffController {
   @Post()
   create(@Req() req: { user: AccessClaims }, @Body() body: unknown) {
     return this.staff.create(req.user, parseBody(createSchema, body) as never);
+  }
+
+  /** For somebody who forgot his: a new password, shown once like the first one. */
+  @Post(':id/password')
+  @HttpCode(200)
+  newPassword(@Req() req: { user: AccessClaims }, @Param('id', new ParseUuidOr404Pipe('Staff member')) id: string) {
+    return this.staff.newPassword(req.user, id);
   }
 
   @Get()

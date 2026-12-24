@@ -10,7 +10,9 @@ import { adminFetch } from '@/lib/admin-session';
 import { ApiError } from '@/lib/api';
 import { actionAr } from '../../audit-labels';
 import { STATUS_LABEL, STATUS_TONE, dateAr, dateTimeAr, memberStatusAr, relativeAr, roleAr, type TenantStatus } from '../../format';
+import { OwnerPhone, Reach, Steps, newcomerText, stepLabel, type Owner } from '../../reach';
 import { REASON_MAX, REASON_MIN } from '../../ui';
+import { PasswordLink } from './password-link';
 import { TenantBilling } from './tenant-billing';
 
 type Detail = {
@@ -19,7 +21,12 @@ type Detail = {
   displayName: string;
   status: TenantStatus;
   createdAt: string;
+  honorific: string | null;
   ownerEmail: string | null;
+  ownerPhone: string | null;
+  contactedAt: string | null;
+  steps: string[];
+  reached: string[];
   staffCount: number;
   activeStudents: number;
   lastActivityAt: string | null;
@@ -32,7 +39,7 @@ type Detail = {
 type AuditItem = { id: string; createdAt: string; actorType: string; actorId: string | null; actorEmail?: string | null; action: string; entity: string | null; entityId: string | null; data: unknown };
 type AuditPage = { items: AuditItem[]; nextBefore: string | null };
 
-const ACTOR: Record<string, string> = { staff: 'مساعد/معلّم', family: 'ولي أمر', system: 'النظام', admin: 'الإدارة' };
+const ACTOR: Record<string, string> = { staff: 'مساعد/مدرس', family: 'ولي أمر', system: 'النظام', admin: 'الإدارة' };
 
 function Stat({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -119,7 +126,7 @@ export function TenantDetail({ id }: { id: string }) {
 
   useEffect(() => {
     adminFetch<Detail>(`/admin/tenants/${id}`).then(setT, (e) => {
-      if (e instanceof ApiError && e.status === 404) setLoadError('المعلّم ده مش موجود');
+      if (e instanceof ApiError && e.status === 404) setLoadError('المدرس ده مش موجود');
       else if (!(e instanceof ApiError && e.status === 401)) setLoadError('مش قادرين نحمّل البيانات، جرّب تاني');
     });
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial audit page load
@@ -127,7 +134,7 @@ export function TenantDetail({ id }: { id: string }) {
   }, [id, loadAudit]);
 
   if (loadError) return <p role="alert" className="rounded-md bg-warn-soft px-4 py-3 text-warn">{loadError}</p>;
-  if (!t) return <p className="text-text-muted">جاري التحميل…</p>;
+  if (!t) return <p className="text-text-muted">بنحمّل…</p>;
 
   const target: 'active' | 'suspended' = t.status === 'suspended' ? 'active' : 'suspended';
   const closeDialog = () => {
@@ -137,6 +144,8 @@ export function TenantDetail({ id }: { id: string }) {
   };
   const trimmed = reason.trim();
   const valid = trimmed.length >= REASON_MIN && trimmed.length <= REASON_MAX;
+  const owner: Owner = { tenantId: id, name: t.displayName, honorific: t.honorific, phone: t.ownerPhone, email: t.ownerEmail };
+  const nextStep = t.steps.find((s) => !t.reached.includes(s));
 
   async function submit() {
     if (!valid || !t) return;
@@ -175,22 +184,26 @@ export function TenantDetail({ id }: { id: string }) {
               {STATUS_LABEL[t.status]}
             </Pill>
           </div>
-          {/* A cancelled subscription is already closed: there is nothing to suspend. */}
-          {t.status !== 'cancelled' && (
-            <Button
-              kind={target === 'suspended' ? 'danger' : 'primary'}
-              onClick={() => {
-                setFormError(null);
-                setDialog(true);
-              }}
-            >
-              {target === 'suspended' ? 'إيقاف' : 'رفع الإيقاف'}
-            </Button>
-          )}
+          <div className="flex flex-wrap gap-3">
+            <PasswordLink id={id} phone={t.ownerPhone} onIssued={() => void loadAudit(null)} />
+            {/* A cancelled subscription is already closed: there is nothing to suspend. */}
+            {t.status !== 'cancelled' && (
+              <Button
+                kind={target === 'suspended' ? 'danger' : 'primary'}
+                onClick={() => {
+                  setFormError(null);
+                  setDialog(true);
+                }}
+              >
+                {target === 'suspended' ? 'إيقاف' : 'رفع الإيقاف'}
+              </Button>
+            )}
+          </div>
         </div>
         <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">
           <Stat label="الرابط"><span dir="ltr">{t.slug ?? '—'}</span></Stat>
           <Stat label="إيميل المالك"><span dir="ltr">{t.ownerEmail ?? '—'}</span></Stat>
+          <Stat label="واتساب المالك"><OwnerPhone phone={t.ownerPhone} /></Stat>
           <Stat label="تاريخ التسجيل">{dateAr(t.createdAt)}</Stat>
           <Stat label="آخر نشاط">{relativeAr(t.lastActivityAt)}</Stat>
           <Stat label="طلاب نشطين">{t.activeStudents.toLocaleString('en-US')}</Stat>
@@ -200,6 +213,25 @@ export function TenantDetail({ id }: { id: string }) {
           <Stat label="طلبات تسجيل معلّقة">{t.pendingRegistrations.toLocaleString('en-US')}</Stat>
           <Stat label="الفريق">{t.staffCount.toLocaleString('en-US')}</Stat>
         </dl>
+        {nextStep && (
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-hairline pt-4">
+            <div className="flex flex-1 basis-56 flex-col gap-0.5">
+              <Steps steps={t.steps} reached={t.reached} />
+              <span className="text-[15px]">أول خطوات: ناقص {stepLabel(nextStep)}</span>
+            </div>
+            <div className="flex items-center gap-3">
+              {t.contactedAt && <span className="text-[13px] text-text-muted">كلّمته {relativeAr(t.contactedAt)}</span>}
+              <Reach
+                owner={owner}
+                text={newcomerText(owner, nextStep)}
+                onSent={(contactedAt) => {
+                  setT((cur) => cur && { ...cur, contactedAt });
+                  void loadAudit(null);
+                }}
+              />
+            </div>
+          </div>
+        )}
       </Card>
 
       <TenantBilling
@@ -218,7 +250,7 @@ export function TenantDetail({ id }: { id: string }) {
             <li key={s.email} className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline py-2 text-[14px] last:border-0">
               <span dir="ltr">{s.email}</span>
               <span className="text-text-muted">
-                {roleAr(s.role)} · {memberStatusAr(s.status)}
+                {roleAr(s.role)}، {memberStatusAr(s.status)}
               </span>
             </li>
           ))}
@@ -248,7 +280,7 @@ export function TenantDetail({ id }: { id: string }) {
       <Dialog
         open={dialog}
         onClose={closeDialog}
-        title={target === 'suspended' ? 'إيقاف المعلّم' : 'رفع الإيقاف'}
+        title={target === 'suspended' ? 'إيقاف المدرس' : 'رفع الإيقاف'}
         actions={
           <>
             <Button kind={target === 'suspended' ? 'danger' : 'primary'} loading={busy} disabled={!valid} onClick={() => void submit()}>

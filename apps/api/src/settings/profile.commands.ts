@@ -1,6 +1,6 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { z } from 'zod';
-import { canonicalEgyptPhone, GRADES } from '../common/egypt';
+import { canonicalEgyptPhone, canonicalInstapay, GRADES } from '../common/egypt';
 import { stripBidiControls } from '../common/text';
 import { Permission } from '../permissions/permission.enum';
 import { CommandRegistry } from '../sync/commands/command.registry';
@@ -16,6 +16,19 @@ const TIMEZONES = new Set<string>(Intl.supportedValuesOf('timeZone'));
 
 const text = (max: number) => z.string().overwrite(stripBidiControls).trim().max(max);
 
+/** A string in its one stored form, or null to clear it. */
+const canonical = (form: (v: string) => string | null, message: string) =>
+  z
+    .string()
+    .max(200)
+    .nullable()
+    .transform((v, ctx) => {
+      if (v === null) return null;
+      const c = form(v);
+      if (c === null) ctx.addIssue({ code: 'custom', message });
+      return c;
+    });
+
 const fieldsSchema = z
   .object({
     displayName: text(200).min(1),
@@ -25,15 +38,9 @@ const fieldsSchema = z
     gradesTaught: z.array(z.enum(GRADES)).max(GRADES.length),
     timezone: z.string().refine((z) => TIMEZONES.has(z), 'unknown time zone'),
     currency: z.literal('EGP'),
-    contactPhone: z
-      .string()
-      .nullable()
-      .transform((v, ctx) => {
-        if (v === null) return null;
-        const p = canonicalEgyptPhone(v);
-        if (p === null) ctx.addIssue({ code: 'custom', message: 'must be an Egyptian mobile number' });
-        return p;
-      }),
+    contactPhone: canonical(canonicalEgyptPhone, 'must be an Egyptian mobile number'),
+    payWallet: canonical(canonicalEgyptPhone, 'must be an Egyptian mobile number'),
+    payInstapay: canonical(canonicalInstapay, 'must be an InstaPay address, mobile or link'),
     slogan: text(200).nullable(),
     bio: text(2000).nullable(),
     registrationOpen: z.boolean(),
@@ -43,6 +50,7 @@ const fieldsSchema = z
     dailySummaryHour: z.number().int().min(0).max(23),
     quietHoursStart: z.number().int().min(0).max(23).nullable(),
     quietHoursEnd: z.number().int().min(0).max(23).nullable(),
+    feeReminders: z.boolean(),
     billingMode: z.enum(['monthly', 'per_session']),
     billDay: z.number().int().min(1).max(28),
     halfMonthThreshold: z.number().int().min(1).max(28),
@@ -73,6 +81,8 @@ const COLUMNS = {
   timezone: 'timezone',
   currency: 'currency',
   contactPhone: 'contact_phone',
+  payWallet: 'pay_wallet',
+  payInstapay: 'pay_instapay',
   slogan: 'slogan',
   bio: 'bio',
   registrationOpen: 'registration_open',
@@ -82,6 +92,7 @@ const COLUMNS = {
   dailySummaryHour: 'daily_summary_hour',
   quietHoursStart: 'quiet_hours_start',
   quietHoursEnd: 'quiet_hours_end',
+  feeReminders: 'fee_reminders',
   ...BILLING_FIELDS,
 } as const;
 
@@ -107,6 +118,10 @@ export class ProfileCommands implements OnModuleInit {
           .where('tenant_id', '=', ctx.tenantId)
           .executeTakeFirst();
         if (!cur) throw new CommandRejection('not_found', 'Profile not found');
+        // Whoever changes these changes whose pocket the fees go to.
+        if ((fields.payWallet !== undefined || fields.payInstapay !== undefined) && ctx.actor.role !== 'owner') {
+          throw new CommandRejection('forbidden', 'Only the owner says where the fees are sent');
+        }
 
         // A title typed into the name («أ. سامي», «مستر أحمد») belongs to `honorific`: it is taken off the stored
         // name, and a recognised title word is adopted as the honorific unless this patch sets one itself.
@@ -140,7 +155,7 @@ export class ProfileCommands implements OnModuleInit {
           .updateTable('teacher_profiles')
           .set(set)
           .where('tenant_id', '=', ctx.tenantId)
-          .returning(['billing_mode', 'bill_day', 'half_month_threshold', 'grace_days', 'sibling_discount_percent', 'exemption_reasons'])
+          .returning(['billing_mode', 'bill_day', 'half_month_threshold', 'grace_days', 'sibling_discount_percent', 'exemption_reasons', 'pay_wallet', 'pay_instapay'])
           .executeTakeFirstOrThrow();
 
         const before: Record<string, unknown> = {};
@@ -163,6 +178,19 @@ export class ProfileCommands implements OnModuleInit {
             entity: 'teacher_profile',
             entityId: ctx.tenantId,
             data: { before, after },
+          });
+        }
+        const payTo = (p: { pay_wallet: string | null; pay_instapay: string | null }) => ({ wallet: p.pay_wallet, instapay: p.pay_instapay });
+        const was = payTo(cur), now = payTo(updated);
+        if (was.wallet !== now.wallet || was.instapay !== now.instapay) {
+          await ctx.audit.record(ctx.trx, {
+            tenantId: ctx.tenantId,
+            actorType: 'staff',
+            actorId: ctx.actor.sub,
+            action: 'settings.pay_to_changed',
+            entity: 'teacher_profile',
+            entityId: ctx.tenantId,
+            data: { before: was, after: now },
           });
         }
         return { entityId: ctx.tenantId };

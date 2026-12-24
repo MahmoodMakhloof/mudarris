@@ -198,19 +198,20 @@ const Map<String, List<String>> kFakeRolePresets = {
     'view_attendance',
     'mark_homework',
     'view_homework',
+    'send_whatsapp',
   ],
   'assistant': [
     'view_students',
     'view_groups',
     'view_invoices',
     'view_payments',
-    'edit_invoices',
     'view_exams',
     'view_results',
     'mark_attendance',
     'view_attendance',
     'mark_homework',
     'view_homework',
+    'send_whatsapp',
   ],
 };
 
@@ -325,6 +326,9 @@ class FakeApi {
   /// Successful `POST /auth/refresh` calls.
   int refreshCount = 0;
 
+  /// False: a server that sends no mail yet, so nobody is told to wait for one.
+  bool sendsMail = true;
+
   /// Emails passed to `POST /auth/password-reset/request`.
   final List<String> passwordResetRequests = [];
 
@@ -339,6 +343,10 @@ class FakeApi {
 
   /// Slugs owned by other tenants (`409 slug_taken`).
   final Set<String> takenSlugs = {};
+
+  /// The pictures of the teacher's page, by `logo` and `cover`.
+  final Map<String, ({Uint8List bytes, String type, String version})> media =
+      {};
   String? _slug;
 
   /// The fake tenant's billing state served by `/billing/*` (tests mutate it directly).
@@ -367,6 +375,7 @@ class FakeApi {
   final Map<String, Map<String, String>> _examImages =
       {}; // '$examId|$set' -> imageId -> key
   final List<_Alert> _alerts = [];
+  final List<Map<String, Object?>> _activity = [];
   final List<_Device> _devices = [];
   final List<Map<String, Object?>> _lanSecrets = [];
 
@@ -539,6 +548,23 @@ class FakeApi {
     return id;
   }
 
+  /// Adds an entry to the log of who did what (newest last), with the facts of [entry] over nulls. Returns its id.
+  String addActivity(Map<String, Object?> entry) {
+    final id = newId();
+    _activity.add({
+      'id': id,
+      'at': _iso(_clock()),
+      'topic': 'money',
+      for (final k in const [
+        'actor', 'about', 'exam', 'month', 'amount', 'from', 'to', 'note', //
+        'detail', 'terms',
+      ])
+        k: null,
+      ...entry,
+    });
+    return id;
+  }
+
   // ------------------------------------------------------------------ dispatch
 
   static String _iso(DateTime t) => t.toUtc().toIso8601String();
@@ -684,8 +710,16 @@ class FakeApi {
         });
       case ('POST', ['auth', 'password-reset', 'request']):
         final email = _obj(req)['email'];
-        if (email is String) passwordResetRequests.add(email);
-        return _json({'status': 'sent'}, 202);
+        if (email is String && sendsMail) passwordResetRequests.add(email);
+        return _json({'status': sendsMail ? 'sent' : 'email_off'}, 202);
+      case ('GET', ['public', 't', final slug, 'media', final kind]):
+        final m = slug == _slug ? media[kind] : null;
+        if (m == null) throw FakeHttpError(404, 'not_found', 'No picture');
+        return http.Response.bytes(
+          m.bytes,
+          200,
+          headers: {'content-type': m.type},
+        );
     }
 
     final u = _auth(req);
@@ -766,9 +800,16 @@ class FakeApi {
       case ('POST', ['staff']):
         _need(u, ['manage_employees']);
         return _createStaff(u, _obj(req));
+      case ('POST', ['staff', final id, 'password']):
+        _need(u, ['manage_employees']);
+        return _newStaffPassword(u, id);
       case ('PATCH', ['staff', final id]):
         _need(u, ['manage_employees']);
         return _updateStaff(u, id, _obj(req));
+
+      case ('GET', ['activity']):
+        _need(u, ['manage_employees']);
+        return _listActivity(u, req.url.queryParameters);
 
       case ('GET', ['alerts']):
         return _listAlerts(req.url.queryParameters);
@@ -937,6 +978,26 @@ class FakeApi {
         }
         _slug = slug;
         return _json({'slug': slug});
+      case ('POST', ['profile', 'media', final kind && ('logo' || 'cover')]):
+        _need(u, ['manage_settings']);
+        final type = req.headers['content-type'];
+        if (!const {'image/png', 'image/jpeg', 'image/webp'}.contains(type)) {
+          throw FakeHttpError(415, 'unsupported_media', 'Only pictures');
+        }
+        final version = sha256
+            .convert(req.bodyBytes)
+            .toString()
+            .substring(0, 16);
+        media[kind] = (bytes: req.bodyBytes, type: type!, version: version);
+        sync.patchProfile({'${kind}Version': version});
+        return _json({'kind': kind, 'version': version});
+      case ('DELETE', ['profile', 'media', final kind && ('logo' || 'cover')]):
+        _need(u, ['manage_settings']);
+        if (media.remove(kind) == null) {
+          throw FakeHttpError(404, 'not_found', 'No $kind is set');
+        }
+        sync.patchProfile({'${kind}Version': null});
+        return _empty();
 
       case ('PUT', ['devices', 'push-token']):
         final b = _obj(req);
@@ -1149,6 +1210,43 @@ class FakeApi {
     return _json({'id': id, 'email': email, 'initialPassword': password}, 201);
   }
 
+  /// The member [me] may change (staff.service.ts `editable`): never the owner, never himself, never somebody who may do
+  /// more than he may.
+  FakeStaffUser _editable(FakeStaffUser me, String id) {
+    final target = _users[id.toLowerCase()];
+    if (target == null) {
+      throw FakeHttpError(404, 'not_found', 'Staff member not found');
+    }
+    if (target.role == 'owner') {
+      throw FakeHttpError(403, 'forbidden', 'The owner cannot be edited');
+    }
+    if (target.id == me.id) {
+      throw FakeHttpError(403, 'forbidden', 'You cannot edit your own access');
+    }
+    _assertWithinCaller(me, target.perms);
+    return target;
+  }
+
+  void _signOut(FakeStaffUser x) {
+    for (final r in _refresh.values) {
+      if (r.userId == x.id) r.revoked = true;
+    }
+    _pushTokens.remove(x.id);
+  }
+
+  /// `POST /staff/:id/password` (staff.service.ts `newPassword`).
+  http.Response _newStaffPassword(FakeStaffUser me, String id) {
+    final target = _editable(me, id)
+      ..password = 'init-${_random.nextInt(1 << 30)}'
+      ..mustChangePassword = true;
+    _signOut(target);
+    return _json({
+      'id': target.id,
+      'email': target.email,
+      'initialPassword': target.password,
+    });
+  }
+
   /// `PATCH /staff/:id` (staff.service.ts `update`): the owner and yourself are `403`; the
   /// caller must already cover the member's current permissions and the new ones; a real
   /// role change without `permissions` resets them to the new role's preset.
@@ -1166,17 +1264,7 @@ class FakeApi {
     if (role == null && perms == null && status == null) {
       throw FakeHttpError(400, 'validation_failed', 'nothing to update');
     }
-    final target = _users[id.toLowerCase()];
-    if (target == null) {
-      throw FakeHttpError(404, 'not_found', 'Staff member not found');
-    }
-    if (target.role == 'owner') {
-      throw FakeHttpError(403, 'forbidden', 'The owner cannot be edited');
-    }
-    if (target.id == me.id) {
-      throw FakeHttpError(403, 'forbidden', 'You cannot edit your own access');
-    }
-    _assertWithinCaller(me, target.perms);
+    final target = _editable(me, id);
     final nextRole = role ?? target.role;
     final roleChanged = role != null && role != target.role;
     final nextPerms =
@@ -1187,14 +1275,31 @@ class FakeApi {
       ..perms = List.of(nextPerms);
     if (status is String) {
       target.status = status;
-      if (status != 'active') {
-        for (final r in _refresh.values) {
-          if (r.userId == target.id) r.revoked = true;
-        }
-        _pushTokens.remove(target.id);
-      }
+      if (status != 'active') _signOut(target);
     }
     return _json(target.toJson());
+  }
+
+  http.Response _listActivity(FakeStaffUser u, Map<String, String> q) {
+    final limit = int.tryParse(q['limit'] ?? '30') ?? 30;
+    final money = u.role == 'owner' || u.perms.contains('view_payments');
+    var list = [
+      for (final e in _activity.reversed)
+        if ((q['actor'] == null || (e['actor'] as Map?)?['id'] == q['actor']) &&
+            (q['topic'] == null || e['topic'] == q['topic']) &&
+            (money || e['topic'] != 'money'))
+          e,
+    ];
+    final before = q['before'];
+    if (before != null) {
+      final i = list.indexWhere((e) => e['id'] == before);
+      list = i < 0 ? [] : list.sublist(i + 1);
+    }
+    final page = list.take(limit).toList();
+    return _json({
+      'items': page,
+      'next': list.length > limit ? page.last['id'] : null,
+    });
   }
 
   http.Response _listAlerts(Map<String, String> q) {

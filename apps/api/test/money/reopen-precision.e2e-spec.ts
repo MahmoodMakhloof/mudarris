@@ -82,23 +82,25 @@ describe('reopen precision (R13): per-event voided_payment, restore and acknowle
     return { a, token: a.accessToken, studentId };
   }
 
-  it('(3) mixed cash + credit window: the reopen saw the cash; the credit returns to the balance → no conflict, no money creatable', async () => {
-    const { token, studentId } = await teacher('250.00');
+  it('(3) mixed cash + credit window: the reopen saw the cash; the credit pays the month again by itself → no conflict, no money creatable', async () => {
+    const { a, token, studentId } = await teacher('250.00');
     // 500.00 cash on a 250.00 month → 250.00 credit.
     for (const c of [pay(studentId, '250.00', { clientTs: minutesAgo(30) }), pay(studentId, '250.00', { clientTs: minutesAgo(29) })]) {
       expect(await one(token, c)).toMatchObject({ status: 'applied' });
     }
-    // Next month: 100.00 cash (P) seen by the reopening device, 150.00 credit applied by another device it never saw.
-    const P = pay(studentId, '100.00', { month: next, clientTs: minutesAgo(20) });
-    const C = cmd('credit.apply', { studentId, month: next, amount: '150.00' }, { clientTs: minutesAgo(19) });
-    expect(await one(token, P)).toMatchObject({ status: 'applied' });
-    expect(await one(token, C)).toMatchObject({ status: 'applied', data: { status: 'paid', counted: true } });
+    // Next month: 150.00 credit applied by a device the reopening one never saw, then 100.00 cash (P) that it did.
+    const C = cmd('credit.apply', { studentId, month: next, amount: '150.00' }, { clientTs: minutesAgo(20) });
+    const P = pay(studentId, '100.00', { month: next, clientTs: minutesAgo(19) });
+    expect(await one(token, C)).toMatchObject({ status: 'applied', data: { status: 'partial', counted: true } });
+    expect(await one(token, P)).toMatchObject({ status: 'applied', data: { status: 'paid' } });
     expect(await one(token, reopen(studentId, [P], '100.00', { month: next, clientTs: minutesAgo(10) }))).toMatchObject({
       status: 'applied',
       data: { collected: '0.00' },
     });
     expect(await openVoided(studentId)).toEqual([]);
-    expect((await tdb.owner.query('select balance from student_credits where student_id = $1', [studentId])).rows).toEqual([{ balance: '250.00' }]);
+    // Only the cash was undone on purpose, so the whole 250.00 of credit goes to the month that is open again.
+    expect(await invoiceOf(tdb, a.tenantId, studentId, next)).toMatchObject({ status: 'paid', collected: '250.00' });
+    expect((await tdb.owner.query('select balance from student_credits where student_id = $1', [studentId])).rows).toEqual([{ balance: '0.00' }]);
     await restoreAll(token, studentId);
     expect(await restores(studentId)).toEqual([]);
     // The reopen knowingly voided the 100.00 cash: held = 500.00 of 600.00 received, never more.

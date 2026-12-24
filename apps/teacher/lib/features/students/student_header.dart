@@ -7,7 +7,9 @@ import '../../data/repos/attendance_repository.dart';
 import '../../data/repos/exam_results_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../exams/result_labels.dart';
+import '../money/class_account.dart';
 import '../money/collect_payment_sheet.dart';
+import '../money/invoice_actions.dart' show CreditsBuilder;
 import '../money/money_labels.dart';
 import 'student_tabs.dart';
 
@@ -28,7 +30,7 @@ class StudentSummary extends StatelessWidget {
     final facts = [
       if (ctx.attendance != null && context.can('view_attendance'))
         _AttendanceFact(attendance: ctx.attendance!, studentId: ctx.student.id),
-      if (money != null) _MoneyFact(money: money, studentId: ctx.student.id),
+      if (money != null) _MoneyFact(money: money, ctx: ctx),
       if (ctx.examResults != null && context.can('view_results'))
         _ExamFact(results: ctx.examResults!, studentId: ctx.student.id),
     ];
@@ -67,6 +69,8 @@ class StudentSummary extends StatelessWidget {
                         money: money,
                         student: ctx.student,
                         groups: ctx.groups,
+                        profile: ctx.profile,
+                        attendance: ctx.attendance,
                         copy: ctx.copy,
                         launch: ctx.launch,
                       ),
@@ -144,15 +148,47 @@ class _AttendanceFact extends StatelessWidget {
 }
 
 class _MoneyFact extends StatelessWidget {
-  const _MoneyFact({required this.money, required this.studentId});
+  const _MoneyFact({required this.money, required this.ctx});
 
   final MoneyAccess money;
-  final String studentId;
+  final StudentTabContext ctx;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ClassAccountBuilder(
+    student: ctx.student,
+    money: money,
+    groups: ctx.groups,
+    profile: ctx.profile,
+    attendance: ctx.attendance,
+    builder: (context, account) =>
+        account == null ? _byMonth() : _byClass(account),
+  );
+
+  Widget _byClass(ClassAccount a) {
+    final owes = a.owed.piastres > 0;
+    return _Fact(
+      section: MdSection.money,
+      label: a.left > 0 ? 'مدفوع مقدم' : 'المتبقي',
+      value: a.left > 0 ? a.leftFigure : egp(a.owed),
+      note: owes
+          ? 'مستحق'
+          : a.left > 0
+          ? 'بتتخصم لوحدها'
+          : a.together > 1
+          ? 'خلصت حصصه'
+          : 'مفيش مستحقات',
+    );
+  }
+
+  Widget _byMonth() => CreditsBuilder(
+    money: money,
+    builder: (context, credits) =>
+        _months(credits[ctx.student.id] ?? Money.zero),
+  );
+
+  Widget _months(Money credit) {
     return StreamBuilder<List<InvoiceView>>(
-      stream: money.watchInvoices(studentId: studentId),
+      stream: money.watchInvoices(studentId: ctx.student.id),
       builder: (context, snap) {
         var owed = Money.zero;
         var overdue = false;
@@ -162,6 +198,14 @@ class _MoneyFact extends StatelessWidget {
           overdue = overdue || v.overdue;
         }
         final clear = owed.piastres <= 0;
+        if (snap.data != null && clear && credit.piastres > 0) {
+          return _Fact(
+            section: MdSection.money,
+            label: 'مدفوع مقدم',
+            value: egp(credit),
+            note: 'مفيش مستحقات',
+          );
+        }
         return _Fact(
           section: MdSection.money,
           label: 'المتبقي',
@@ -195,7 +239,7 @@ class _ExamFact extends StatelessWidget {
         label: 'آخر امتحان',
         value: r == null ? '—' : shortScore(r),
         note: r == null
-            ? 'مفيش نتائج لسه'
+            ? 'مفيش نتايج لسه'
             : r.rank == null
             ? percentShort(r)
             : 'الترتيب ${r.rank}',

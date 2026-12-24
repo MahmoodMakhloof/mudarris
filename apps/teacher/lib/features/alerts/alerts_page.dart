@@ -8,19 +8,49 @@ import '../../data/repos/alerts_repository.dart';
 import '../auth/auth_cubit.dart';
 import '../registrations/registrations_page.dart' show submittedAtLabel;
 import '../registrations/registrations_routes.dart';
+import '../subscription/subscription_routes.dart';
 
-/// Where an alert leads, or null when it leads nowhere (an unknown kind, or a
-/// kind the user may not open). Fails closed.
-String? alertRoute(StaffAlert a, {required bool Function(String) can}) =>
-    switch (a.kind) {
-      'pending_registration' when can(kViewStudents) => kRegistrationsRoute,
-      _ => null,
+/// What each kind of alert is about: the page that answers it, the permission it needs, and its mark.
+const _kinds =
+    <String, ({String route, String? perm, IconData icon, MdSection section})>{
+      'pending_registration': (
+        route: kRegistrationsRoute,
+        perm: kViewStudents,
+        icon: Icons.how_to_reg_outlined,
+        section: MdSection.people,
+      ),
+      'plan_limit': _subscription,
+      'billing': _subscription,
+      'billing_notice': _subscription,
     };
+
+const _subscription = (
+  route: kSubscriptionRoute,
+  perm: null,
+  icon: Icons.workspace_premium_outlined,
+  section: MdSection.home,
+);
+
+/// Every alert, for a tap on one that leads nowhere by itself.
+const kAlertsRoute = '/alerts';
+
+/// Where a tap on a phone notification of [kind] lands. It was sent to who may open it, and the router holds the page to its
+/// permission anyway.
+String alertTapRoute(String? kind) => _kinds[kind]?.route ?? kAlertsRoute;
+
+/// Where an alert of [kind] leads, or null when it leads nowhere (an unknown kind, or a
+/// kind the user may not open). Fails closed.
+String? alertRoute(String kind, {required bool Function(String) can}) {
+  final k = _kinds[kind];
+  if (k == null) return null;
+  final perm = k.perm;
+  return perm == null || can(perm) ? k.route : null;
+}
 
 /// The Arabic text of a failed alerts read.
 String alertsErrorAr(Object e) => e is NetworkException
     ? 'مفيش اتصال بالإنترنت. التنبيهات بتتحمّل من النت بس، اتأكد من الاتصال وجرّب تاني.'
-    : 'تعذّر تحميل التنبيهات. حاول تاني بعد شوية.';
+    : 'مقدرناش نحمّل التنبيهات. جرّب تاني بعد شوية.';
 
 /// The staff alerts list (online). Opening it marks everything up to the newest
 /// alert as seen; the unseen ones stay highlighted for this visit.
@@ -101,6 +131,27 @@ class _StaffAlertsPageState extends State<StaffAlertsPage> {
     }
   }
 
+  Widget _row(StaffAlert a, String? route) {
+    final kind = _kinds[a.kind];
+    final icon = kind?.icon ?? Icons.notifications_none;
+    return MdListRow(
+      title: a.title,
+      subtitle: '${a.body}\n${submittedAtLabel(a.createdAt)}',
+      subtitleLines: 4,
+      leading: a.seen
+          ? MdIconTile(icon, quiet: true)
+          : MdIconTile(
+              icon,
+              key: Key('unseen:${a.id}'),
+              section: kind?.section ?? MdSection.home,
+            ),
+      trailing: route == null
+          ? null
+          : const Icon(Icons.chevron_right_rounded, size: 20),
+      onTap: route == null ? null : () => widget.onOpenRoute?.call(route),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final err = _error;
@@ -113,7 +164,7 @@ class _StaffAlertsPageState extends State<StaffAlertsPage> {
           body: alertsErrorAr(err),
           action: MdButton(
             key: const Key('alertsRetry'),
-            label: 'إعادة المحاولة',
+            label: 'جرّب تاني',
             onPressed: _load,
           ),
         ),
@@ -141,22 +192,7 @@ class _StaffAlertsPageState extends State<StaffAlertsPage> {
         children: [
           MdListGroup(
             children: [
-              for (final a in items)
-                MdListRow(
-                  title: a.title,
-                  subtitle: '${a.body}\n${submittedAtLabel(a.createdAt)}',
-                  leading: a.seen
-                      ? const MdIconTile(Icons.notifications_none, quiet: true)
-                      : MdIconTile(
-                          Icons.notifications_active,
-                          key: Key('unseen:${a.id}'),
-                          section: MdSection.home,
-                        ),
-                  onTap: () {
-                    final route = alertRoute(a, can: can);
-                    if (route != null) widget.onOpenRoute?.call(route);
-                  },
-                ),
+              for (final a in items) _row(a, alertRoute(a.kind, can: can)),
             ],
           ),
           if (_next != null)

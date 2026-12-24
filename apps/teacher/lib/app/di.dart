@@ -10,9 +10,13 @@ import '../data/repos/access_codes_repository.dart';
 import '../data/repos/alerts_repository.dart';
 import '../data/repos/attendance_repository.dart';
 import '../data/repos/billing_repository.dart';
+import '../data/repos/cash_repository.dart';
+import '../data/repos/classes_repository.dart';
 import '../data/repos/exam_files_repository.dart';
 import '../data/repos/exam_results_repository.dart';
 import '../data/repos/exams_repository.dart';
+import '../data/repos/expenses_repository.dart';
+import '../data/repos/follow_up_repository.dart';
 import '../data/repos/groups_repository.dart';
 import '../data/repos/homework_repository.dart';
 import '../data/repos/money_repository.dart';
@@ -93,6 +97,7 @@ SyncSession buildSyncSession(
             files: examFilesRepo,
             secretStore: (t) => LanSecretStore(kv, t),
             loadAsset: rootBundle.loadString,
+            loadBytes: rootBundle.load,
             sink: SubmissionSink(db: db, outbox: outbox),
           ),
           prep: ExamPrepService(
@@ -160,6 +165,23 @@ SyncSession buildSyncSession(
       profile: profileRepo,
       changes: coordinator.status.map((_) {}),
     ),
+    classes: ClassesRepository(
+      db: db,
+      outbox: outbox,
+      profile: profileRepo,
+      changes: coordinator.status.map((_) {}),
+    ),
+    cash: CashRepository(
+      db: db,
+      profile: profileRepo,
+      changes: coordinator.status.map((_) {}),
+    ),
+    expenses: ExpensesRepository(
+      db: db,
+      outbox: outbox,
+      profile: profileRepo,
+      changes: coordinator.status.map((_) {}),
+    ),
     money: MoneyRepository(
       db: db,
       outbox: outbox,
@@ -177,6 +199,7 @@ SyncSession buildSyncSession(
       changes: coordinator.status.map((_) {}),
     ),
     templates: TemplatesRepository(db: db),
+    followUp: FollowUpRepository(db: db),
     questionBank: QuestionBankRepository(
       db: db,
       outbox: outbox,
@@ -261,11 +284,17 @@ void configureDependencies() {
     ..registerSingleton<AuthCubit>(auth)
     ..registerSingleton<SyncHost>(sync)
     ..registerSingleton<ExamFilesApi>(ExamFilesApi(clients.api))
+    ..registerSingleton<AccountApi>(AccountApi(clients.api))
     ..registerSingleton<AccessCodesAccess>(
-      AccessCodesRepository(AccessCodesApi(clients.api)),
+      AccessCodesRepository(
+        AccessCodesApi(clients.api),
+        ConsentApi(clients.api),
+      ),
     )
     ..registerSingleton<AlertsAccess>(AlertsRepository(AlertsApi(clients.api)))
-    ..registerSingleton<StaffAccess>(StaffRepository(StaffApi(clients.api)))
+    ..registerSingleton<StaffAccess>(
+      StaffRepository(StaffApi(clients.api), ActivityApi(clients.api)),
+    )
     ..registerSingleton<BillingAccess>(
       BillingRepository(
         BillingApi(clients.api),

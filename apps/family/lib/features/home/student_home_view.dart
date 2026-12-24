@@ -4,6 +4,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../core/dates.dart';
 import '../../core/labels.dart';
+import '../classes/class_cards.dart';
 import 'home_sections.dart';
 
 /// The student home: the learning picture and a subscription reminder pill.
@@ -18,10 +19,17 @@ class StudentHomeView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final classes = HomeClasses.of(
+      student: home.student,
+      changes: home.classChanges,
+      last: home.lastClass,
+      today: home.today,
+    );
     return HomeScroll(
       band: HomeBand(today: home.today, exam: home.latestExam),
       children: [
         ?banner,
+        if (!classes.isEmpty) ClassesCard(classes),
         MonthCards(attendance: home.attendance, homework: home.homework),
         _SubscriptionCard(home.subscription),
         TeacherCard(teacher: home.teacher, student: home.student),

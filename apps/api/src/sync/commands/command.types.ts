@@ -45,8 +45,8 @@ export interface CommandContext {
 
 export interface CommandHandler<P = unknown> {
   type: string;
-  /** Needed unless the caller is the owner; null = the handler checks per payload (only entity.delete). */
-  permission: Permission | null;
+  /** Needed unless the caller is the owner; 'owner' = nobody else, whatever he may do; null = the handler checks per payload (only entity.delete). */
+  permission: Permission | 'owner' | null;
   schema: z.ZodType<P>;
   apply(ctx: CommandContext, payload: P): Promise<{ entityId?: string; data?: object }>;
 }

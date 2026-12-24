@@ -7,315 +7,278 @@
   {{headTags}}
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    [hidden] { display: none !important; }
     body {
-      font-family: 'Segoe UI', system-ui, sans-serif;
-      background: var(--brand-soft);
-      color: #111917;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      font-family: Zain, 'Segoe UI', system-ui, sans-serif;
+      font-size: 17px;
+      line-height: 1.6;
+      background: var(--brand);
+      color: var(--text);
       min-height: 100vh;
       min-height: 100dvh;
-      user-select: none;
-      padding: 16px;
-    }
-    .card {
-      background: #ffffff;
-      border-radius: 16px;
-      padding: 36px 32px;
-      width: 420px;
-      max-width: 100%;
-      box-shadow: 0 4px 24px rgba(0,0,0,0.08);
-      border: 1px solid #E3E8E6;
-    }
-    /* ── Brand header ── */
-    .brand {
       display: flex;
       flex-direction: column;
+      -webkit-tap-highlight-color: transparent;
+    }
+    header { padding: calc(36px + env(safe-area-inset-top, 0px)) 24px 28px; color: var(--surface); }
+    h1 { font-size: 32px; line-height: 1.3; font-weight: 700; }
+    .who { font-size: 18px; opacity: .92; }
+    /* The white sheet: to the bottom of a phone, a card in the middle of a computer's screen. */
+    main {
+      flex: 1;
+      background: var(--surface);
+      border-radius: 28px 28px 0 0;
+      padding: 28px 24px calc(28px + env(safe-area-inset-bottom, 0px));
+    }
+    @media (min-width: 560px) {
+      body { align-items: center; justify-content: center; padding: 24px; }
+      header, main { width: 460px; }
+      header { padding-top: 0; }
+      main { flex: none; border-radius: 28px; padding-bottom: 32px; }
+    }
+    .field { display: block; font-weight: 700; margin-bottom: 8px; }
+    #studentId {
+      width: 100%;
+      height: 64px;
+      border-radius: 16px;
+      border: 2px solid var(--outline);
+      background: var(--surface);
+      color: var(--text);
+      font: 700 26px Zain, system-ui, sans-serif;
+      letter-spacing: .14em;
       text-align: center;
+      text-transform: uppercase;
+      direction: ltr;
+      outline: none;
+    }
+    #studentId::placeholder { color: var(--outline); }
+    #studentId:focus { border-color: var(--brand); }
+    .hint { color: var(--muted); font-size: 15px; margin-top: 8px; }
+    .btn {
+      display: flex;
       align-items: center;
       justify-content: center;
       gap: 10px;
-      margin-bottom: 20px;
-      padding-bottom: 20px;
-      border-bottom: 1px solid #E3E8E6;
-    }
-    .brand-logo {
-      width: 96px; height: 96px;
-      border-radius: 50%;
-      object-fit: contain;
-      flex-shrink: 0;
-      border: 3px solid var(--brand-accent);
-      background: #fff;
-    }
-    .brand-initials {
-      width: 96px; height: 96px;
-      border-radius: 50%;
-      background: var(--brand);
-      color: #fff;
-      display: flex; align-items: center; justify-content: center;
-      font-size: 22px; font-weight: 700;
-      flex-shrink: 0;
-    }
-    .brand-text { display: flex; flex-direction: column; gap: 2px; }
-    .brand-name {
-      font-size: 22px;
-      font-weight: 800;
-      color: var(--brand-ink);
-      line-height: 1.2;
-    }
-    .brand-slogan {
-      font-size: 13px;
-      color: #55625D;
-    }
-    /* ── Form ── */
-    .form-title {
-      text-align: center;
-      font-size: 16px;
-      font-weight: 600;
-      color: #35413C;
-      margin-bottom: 16px;
-    }
-    .help-text {
-      background: var(--brand-soft);
-      border-inline-start: 3px solid var(--brand);
-      padding: 12px 14px;
-      border-radius: 6px;
-      margin-bottom: 24px;
-      font-size: 12px;
-      line-height: 1.5;
-      color: var(--brand-ink);
-    }
-    .help-text strong { color: var(--brand); }
-    label { display: block; margin-bottom: 6px; font-weight: 600; color: #55625D; font-size: 13px; }
-    input {
       width: 100%;
-      padding: 12px 14px;
-      border-radius: 8px;
-      border: 2px solid #E3E8E6;
-      background: #F5F7F6;
-      color: #111917;
-      /* 16px or more stops iPhone Safari from zooming in on focus. */
-      font-size: 16px;
-      outline: none;
-      transition: border-color 0.2s;
-    }
-    input:focus { border-color: var(--brand); background: #fff; }
-    .form-group { margin-bottom: 20px; }
-    button.primary {
-      width: 100%;
-      padding: 13px;
+      min-height: 56px;
+      margin-top: 20px;
+      padding: 8px 16px;
+      border: 0;
+      border-radius: 16px;
       background: var(--brand);
-      color: #fff;
-      border: none;
-      border-radius: 8px;
-      font-size: 16px;
-      font-weight: 700;
+      color: var(--surface);
+      font: 700 18px Zain, system-ui, sans-serif;
       cursor: pointer;
-      transition: background 0.15s;
     }
-    button.primary:hover { background: var(--brand-ink); }
-    button.primary:disabled { opacity: 0.5; cursor: not-allowed; }
-    .error {
-      background: #FDEBE9;
-      border: 1px solid #E9A6A1;
-      color: #D1322B;
-      padding: 10px 14px;
-      border-radius: 8px;
-      margin-top: 16px;
-      font-size: 13px;
-      display: none;
+    .btn:disabled { opacity: .6; cursor: progress; }
+    .btn.second { background: var(--brand-soft); color: var(--brand); margin-top: 0; }
+    .btn svg { width: 24px; height: 24px; flex: none; }
+    .btn:focus-visible, #qrFile:focus-visible + .btn { outline: 3px solid var(--caution-fill); outline-offset: 2px; }
+    .or { display: flex; align-items: center; gap: 12px; margin: 18px 0; color: var(--muted); }
+    .or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+    /* The browser's own file box is in the phone's language and look: it is there for the finger, not for the eye. */
+    #qrFile { position: absolute; width: 1px; height: 1px; opacity: 0; }
+    #errorMsg {
+      margin-top: 20px;
+      padding: 14px 16px;
+      border-radius: 16px;
+      background: var(--warn-soft);
+      color: var(--warn);
+      font-weight: 700;
     }
-    .or-divider {
-      text-align: center;
-      color: #7D8A84;
-      margin: 20px 0 16px;
-      font-size: 13px;
-      position: relative;
+    #waiting { text-align: center; padding-top: 20px; }
+    #waiting h2 { font-size: 24px; line-height: 1.4; margin: 24px 0 8px; }
+    #waiting p { color: var(--muted); }
+    .code {
+      display: inline-block;
+      margin-top: 20px;
+      padding: 4px 18px;
+      border-radius: 999px;
+      background: var(--brand-soft);
+      color: var(--brand);
+      font-weight: 700;
+      font-size: 20px;
+      letter-spacing: .1em;
+      direction: ltr;
     }
-    .or-divider::before, .or-divider::after {
-      content: '';
-      position: absolute;
-      top: 50%; width: calc(50% - 28px);
-      height: 1px; background: #E3E8E6;
+    .spinner {
+      width: 56px; height: 56px;
+      margin: 0 auto;
+      border-radius: 50%;
+      border: 5px solid var(--brand-soft);
+      border-top-color: var(--brand);
+      animation: spin 1s linear infinite;
     }
-    .or-divider::before { left: 0; }
-    .or-divider::after { right: 0; }
-    .file-input-wrap {
-      padding: 10px 14px;
-      border-radius: 8px;
-      border: 2px solid #E3E8E6;
-      background: #F5F7F6;
-      color: #55625D;
-      font-size: 14px;
-    }
-    input[type="file"] {
-      width: 100%;
-      padding: 8px 0;
-      font-size: 13px;
-      color: #35413C;
-    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 4s; } }
+    .link { margin-top: 24px; border: 0; background: none; color: var(--brand); font: 700 17px Zain, system-ui, sans-serif; min-height: 48px; cursor: pointer; }
   </style>
 </head>
 <body>
-  <div class="card">{{brandHtml}}
-    <p class="form-title">&#128218; {{examPortal}}</p>
-    <div class="help-text">&#128273; {{helpText}}</div>
-    <div class="form-group">
-      <label for="studentId">{{enterCodeLabel}}</label>
-      <input type="text" id="studentId" inputmode="numeric" placeholder="{{placeholder}}" autocomplete="off" autocapitalize="off" autofocus>
-    </div>
-    <div class="or-divider">{{orUploadQr}}</div>
-    <div class="form-group">
-      <label for="qrFile">{{uploadQrLabel}}</label>
-      <div class="file-input-wrap">
-        <input type="file" id="qrFile" accept="image/*" aria-label="{{chooseQrImage}}">
-      </div>
-    </div>
-    <button id="loginBtn" class="primary" onclick="login()">&#128640; {{startExamBtn}}</button>
-    <div class="error" id="errorMsg"></div>
-  </div>
+  <header>
+    <h1>{{pageTitle}}</h1>
+    <p class="who">{{who}}</p>
+  </header>
+  <main>
+    <section id="enter">
+      <label class="field" for="studentId">{{enterCodeLabel}}</label>
+      <!-- Letters and digits: a digits keyboard could not write most codes. -->
+      <input type="text" id="studentId" inputmode="text" autocapitalize="characters" autocomplete="off" autocorrect="off"
+        spellcheck="false" maxlength="20" placeholder="{{placeholder}}" aria-describedby="codeHint" autofocus>
+      <p class="hint" id="codeHint">{{helpText}}</p>
+      <button type="button" id="loginBtn" class="btn">{{enterBtn}}</button>
+      <p class="or">{{or}}</p>
+      <input type="file" id="qrFile" accept="image/*">
+      <label class="btn second" for="qrFile" id="qrBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.500 7H8l1.500-2.500h5L16 7h2.500A1.500 1.500 0 0 1 20 8.500v9a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 17.500z"/><circle cx="12" cy="12.800" r="3.300"/></svg>
+        <span id="qrText">{{uploadQrLabel}}</span>
+      </label>
+      <p id="errorMsg" role="alert" hidden></p>
+    </section>
+    <section id="waiting" aria-live="polite" hidden>
+      <div class="spinner"></div>
+      <h2 id="waitingTitle"></h2>
+      <p id="waitingText"></p>
+      <div><span class="code" id="waitingCode"></span></div>
+      <button type="button" class="link" id="waitingBack">{{waitingBack}}</button>
+    </section>
+  </main>
 
   <script>{{jsqr}}</script>
   <script>window.LOGIN_L10N = {{loginL10nJson}};</script>
   <script>
-    const studentIdEl = document.getElementById('studentId');
-    const loginBtn = document.getElementById('loginBtn');
-    const qrFileEl = document.getElementById('qrFile');
+    const el = function(id) { return document.getElementById(id); };
     const L = window.LOGIN_L10N || {};
-    let lastFillSource = 'typed';
     let lastDecodedQr = '';
+    // One wait at a time: its number changes when the student goes back, so an answer on its way then does nothing.
+    let wait = 0;
+    let waitTimer = null;
 
-    studentIdEl.addEventListener('keydown', function(e) {
-      if (e.key === 'Enter') login();
-    });
-    studentIdEl.addEventListener('input', function() {
-      lastFillSource = 'typed';
-      lastDecodedQr = '';
+    el('studentId').addEventListener('keydown', function(e) { if (e.key === 'Enter') login(); });
+    el('studentId').addEventListener('input', function() { lastDecodedQr = ''; el('errorMsg').hidden = true; });
+    el('loginBtn').addEventListener('click', function() { login(); });
+    el('waitingBack').addEventListener('click', function() {
+      stopWaiting();
+      el('studentId').value = '';
+      el('studentId').focus();
     });
 
-    qrFileEl.addEventListener('change', function() {
-      const file = qrFileEl.files && qrFileEl.files[0];
+    el('qrFile').addEventListener('change', function() {
+      const file = el('qrFile').files && el('qrFile').files[0];
       if (!file) return;
-      document.getElementById('errorMsg').style.display = 'none';
-      loginBtn.disabled = true;
-      loginBtn.textContent = L.processingQr || 'Reading QR code…';
+      el('errorMsg').hidden = true;
+      el('qrText').textContent = L.processingQr;
+      const done = function(problem) {
+        el('qrText').textContent = L.uploadQrLabel;
+        el('qrFile').value = '';
+        if (problem) showError(problem);
+      };
       const reader = new FileReader();
+      reader.onerror = function() { done(L.qrNoCodeInImage); };
       reader.onload = function(e) {
         const img = new Image();
+        img.onerror = function() { done(L.qrNoCodeInImage); };
         img.onload = function() {
-          const MAX_DIM = 1500;
-          let w = img.naturalWidth, h = img.naturalHeight;
-          if (w > MAX_DIM || h > MAX_DIM) {
-            const scale = MAX_DIM / Math.max(w, h);
-            w = Math.round(w * scale);
-            h = Math.round(h * scale);
-          }
+          if (typeof jsQR === 'undefined') return done(L.qrReaderNotLoaded);
+          const scale = Math.min(1, 1500 / Math.max(img.naturalWidth, img.naturalHeight));
+          const w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
           const canvas = document.createElement('canvas');
           canvas.width = w;
           canvas.height = h;
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, w, h);
-          const imageData = ctx.getImageData(0, 0, w, h);
-          loginBtn.disabled = false;
-          reset();
-          if (typeof jsQR !== 'undefined') {
-            const result = jsQR(imageData.data, imageData.width, imageData.height);
-            if (result && result.data) {
-              lastDecodedQr = result.data.trim();
-              lastFillSource = 'qr';
-              studentIdEl.value = lastDecodedQr;
-              qrFileEl.value = '';
-              login();
-            } else {
-              showError('&#10060; ' + (L.qrNoCodeInImage || 'No QR code found in image. Try a clearer photo.'));
-              qrFileEl.value = '';
-            }
-          } else {
-            showError('&#10060; ' + (L.qrReaderNotLoaded || 'QR reader not loaded. Enter your code above or try again.'));
-            qrFileEl.value = '';
-          }
-        };
-        img.onerror = function() {
-          loginBtn.disabled = false;
-          reset();
-          showError('&#10060; ' + (L.qrNoCodeInImage || 'Could not load image.'));
-          qrFileEl.value = '';
+          const found = jsQR(ctx.getImageData(0, 0, w, h).data, w, h);
+          if (!found || !found.data) return done(L.qrNoCodeInImage);
+          done();
+          lastDecodedQr = found.data.trim();
+          el('studentId').value = lastDecodedQr;
+          login();
         };
         img.src = e.target.result;
       };
       reader.readAsDataURL(file);
     });
 
-    var polling = false;
-    function reset() {
-      loginBtn.disabled = false;
-      loginBtn.textContent = '\uD83D\uDE80 ' + (L.startExamBtn || '');
-    }
-
-    // POST /auth {cardCode}. 200 = a session; 202 = wait for the teacher, then
-    // ask again with the same code; anything else is {error: <code>}.
-    async function login() {
-      var code = studentIdEl.value.trim();
-      if (!code) { showError('&#9888; ' + (L.errPleaseEnterId || '')); return; }
-      document.getElementById('errorMsg').style.display = 'none';
-      loginBtn.disabled = true;
-      loginBtn.textContent = L.connecting || '';
-      try {
-        // This phone already holds a session (the page was closed or
-        // reloaded): carry on with it instead of signing in again.
-        var keptToken = localStorage.getItem('examToken');
-        if (keptToken) {
-          try {
-            var st = await fetch('/api/status', {
-              headers: { 'Authorization': 'Bearer ' + keptToken }, cache: 'no-store'
-            });
-            var sd = await st.json();
-            if (sd && sd.validToken) { window.location.href = '/exam'; return; }
-          } catch (e) {}
-        }
-        const res = await fetch('/auth', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ cardCode: code })
-        });
-        const data = await res.json().catch(function() { return {}; });
-        if (res.status === 200 && data.session) {
-          localStorage.setItem('examToken', data.session);
-          localStorage.setItem('studentName', data.studentName || '');
-          window.location.href = '/exam';
-          return;
-        }
-        if (res.status === 202) {
-          showInfo(L.awaitingApproval || '');
-          setTimeout(login, data.pollAfterMs || 2000);
-          return;
-        }
-        var msg = (L['err_' + data.error]) || L.errLoginFailed || '';
-        if (res.status === 404 && lastFillSource === 'qr' && lastDecodedQr) {
-          msg = (L.noStudentForQr || '').replace('{code}', lastDecodedQr);
-        }
-        if (res.status === 429 && data.retryAfter) {
-          msg = (L.err_rate_limited || msg).replace('{s}', data.retryAfter);
-        }
-        showError('&#10060; ' + msg);
-        reset();
-      } catch (e) {
-        showError('&#128293; ' + (L.errCouldNotConnect || ''));
-        reset();
-      }
-    }
-
-    function showInfo(msg) {
-      const el = document.getElementById('errorMsg');
-      el.textContent = msg;
-      el.style.display = 'block';
+    function busy(on) {
+      el('loginBtn').disabled = on;
+      el('loginBtn').textContent = on ? L.connecting : L.enterBtn;
     }
 
     function showError(msg) {
-      const el = document.getElementById('errorMsg');
-      el.innerHTML = msg;
-      el.style.display = 'block';
+      stopWaiting();
+      el('errorMsg').textContent = msg;
+      el('errorMsg').hidden = false;
+    }
+
+    // The teacher has to say yes: the form gives way to one calm message, and this page asks again by itself.
+    function showWaiting(title, text, code, after) {
+      el('waitingTitle').textContent = title;
+      el('waitingText').textContent = text;
+      el('waitingCode').textContent = code.toUpperCase();
+      el('enter').hidden = true;
+      el('waiting').hidden = false;
+      const mine = wait;
+      waitTimer = setTimeout(function() { if (mine === wait) login(true); }, after);
+    }
+
+    function stopWaiting() {
+      wait++;
+      clearTimeout(waitTimer);
+      el('waiting').hidden = true;
+      el('enter').hidden = false;
+      busy(false);
+    }
+
+    // POST /auth {cardCode}. 200 = a session; 202 = wait for the teacher, then
+    // ask again with the same code and `waiting`; 403 already_in_exam = the same,
+    // to move here from another phone; anything else is {error: <code>}.
+    async function login(waiting) {
+      const code = el('studentId').value.trim();
+      if (!code) return showError(L.errPleaseEnterId);
+      el('errorMsg').hidden = true;
+      busy(true);
+      const mine = wait;
+      let res, data;
+      try {
+        // This phone already holds a session (the page was closed or
+        // reloaded): carry on with it instead of signing in again.
+        const kept = localStorage.getItem('examToken');
+        if (kept && !waiting) {
+          try {
+            const st = await fetch('/api/status', { headers: { 'Authorization': 'Bearer ' + kept }, cache: 'no-store' });
+            const sd = await st.json();
+            if (sd && sd.validToken) { window.location.href = '/exam'; return; }
+          } catch (e) {}
+        }
+        res = await fetch('/auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(waiting ? { cardCode: code, waiting: true } : { cardCode: code })
+        });
+        data = await res.json().catch(function() { return {}; });
+      } catch (e) {
+        if (mine !== wait) return;
+        // The Wi-Fi dropped while waiting: keep asking, the teacher's answer is still to come.
+        if (waiting) { waitTimer = setTimeout(function() { if (mine === wait) login(true); }, 3000); return; }
+        return showError(L.errCouldNotConnect);
+      }
+      if (mine !== wait) return;
+      if (res.status === 200 && data.session) {
+        localStorage.setItem('examToken', data.session);
+        localStorage.setItem('studentName', data.studentName || '');
+        window.location.href = '/exam';
+        return;
+      }
+      if (res.status === 202) {
+        return showWaiting(L.waitingTitle, L.waitingText, code, data.pollAfterMs || 2000);
+      }
+      if (data.error === 'already_in_exam') {
+        return showWaiting(L.otherPhoneTitle, L.otherPhoneText, code, 3000);
+      }
+      let msg = L['err_' + data.error] || L.errLoginFailed;
+      if (res.status === 404 && lastDecodedQr) msg = L.noStudentForQr.replace('{code}', lastDecodedQr.slice(0, 20));
+      if (res.status === 429 && data.retryAfter) msg = L.err_rate_limited.replace('{s}', data.retryAfter);
+      showError(msg);
     }
   </script>
 </body>

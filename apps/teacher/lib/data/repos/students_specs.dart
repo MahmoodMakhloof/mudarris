@@ -21,6 +21,12 @@ final Map<String, CommandSpec> studentSpecs = {
     labelAr: 'تعديل بيانات طالب',
     applyLocal: _applyPatch,
   ),
+  // The server takes it from the owner only.
+  'student.erase': const CommandSpec(
+    type: 'student.erase',
+    labelAr: 'مسح بيانات طالب نهائيًا',
+    applyLocal: applyStudentErase,
+  ),
 };
 
 /// Feed `data` of a student from a `student.create` payload; the contract
@@ -99,6 +105,36 @@ Future<void> applyStudentDelete(
   (d) => d['deletedAt'] != null
       ? null
       : {...d, 'deletedAt': DateTime.now().toUtc().toIso8601String()},
+);
+
+/// `student.erase`: this phone forgets him at once, before the server is told. What he did (attendance, homework, results)
+/// goes when the change feed says so.
+Future<void> applyStudentErase(
+  Transaction tx,
+  Map<String, dynamic> payload,
+  String commandId,
+) => _rewrite(
+  tx,
+  payload['id']! as String,
+  commandId,
+  (d) => {
+    ...d,
+    for (final k in [
+      'phone',
+      'parentName',
+      'parentPhone',
+      'groupId',
+      'familyId',
+      'exemptionReason',
+      'privateSchedule',
+      'notes',
+      'joinDate',
+    ])
+      k: null,
+    'name': 'طالب اتمسحت بياناته',
+    'status': 'inactive',
+    'deletedAt': d['deletedAt'] ?? DateTime.now().toUtc().toIso8601String(),
+  },
 );
 
 /// Rewrites a stored student through [change] (null = leave it), keeping the

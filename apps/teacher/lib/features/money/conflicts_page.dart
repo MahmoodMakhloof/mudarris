@@ -11,17 +11,17 @@ import 'money_support.dart';
 
 String _explain(MoneyConflictKind k) => switch (k) {
   MoneyConflictKind.overpayment =>
-    'اتدفع أكتر من المطلوب، غالبًا لأن اتنين حصّلوا من نفس الطالب. الزيادة محفوظة له رصيد للشهر الجاي.',
+    'اتنين حصّلوا نفس الشهر. لو اتسجّل مرتين بالغلط، افتح الحساب، الغي المدفوع وسجّله مرة واحدة.',
   MoneyConflictKind.voidedPayment =>
     'الدفعة دي اتسجّلت من موبايل تاني، واتلغت من غير ما اللي لغاها يشوفها. لو الفلوس اتدفعت فعلًا، رجّعها.',
   MoneyConflictKind.creditOverdrawn =>
-    'اتدفع من رصيد الطالب، وبعدها الرصيد نفسه اتلغى، فبقى عليه الفرق. راجع حسابه.',
+    'شهر اتدفع من فلوس مدفوعة مقدم، وبعدها الفلوس دي اتلغت، فبقى فيه فرق. راجع الحساب.',
   MoneyConflictKind.unknown => 'محتاجة نسخة أحدث من التطبيق عشان تتراجع.',
 };
 
 /// What accepting it as it is means for each kind, on the button.
 String _acceptLabel(MoneyConflictKind k) => switch (k) {
-  MoneyConflictKind.overpayment => 'سيبها رصيد له',
+  MoneyConflictKind.overpayment => 'سيبها للشهر الجاي',
   MoneyConflictKind.voidedPayment => 'سيبها ملغية',
   MoneyConflictKind.creditOverdrawn ||
   MoneyConflictKind.unknown => 'تمام، راجعتها',
@@ -30,22 +30,31 @@ String _acceptLabel(MoneyConflictKind k) => switch (k) {
 /// The open money conflicts. Viewing needs `view_payments` (the feed delivers
 /// nothing without it); acting needs `edit_invoices`. Both fail closed.
 class ConflictsPage extends StatelessWidget {
-  const ConflictsPage({super.key, required this.money, required this.students});
+  const ConflictsPage({
+    super.key,
+    required this.money,
+    required this.students,
+    this.onOpenAccount,
+  });
 
   final MoneyAccess money;
   final StudentsAccess students;
+
+  /// Opens a student's account, where a payment is undone and written again.
+  final ValueChanged<String>? onOpenAccount;
 
   @override
   Widget build(BuildContext context) {
     if (!context.can(kViewPayments)) {
       return const Center(
         child: MdEmptyState(
-          title: 'غير متاح',
-          body: 'ليس لديك صلاحية عرض المدفوعات.',
+          title: 'مش متاح ليك',
+          body: 'معندكش صلاحية تشوف المدفوعات.',
         ),
       );
     }
     final canAct = context.can(kEditInvoices);
+    final open = context.can(kViewStudents) ? onOpenAccount : null;
     return StudentsById(
       students: students,
       builder: (context, byId) => StreamBuilder<Map<String, Money>>(
@@ -55,7 +64,7 @@ class ConflictsPage extends StatelessWidget {
           builder: (context, snap) {
             if (snap.hasError) {
               return const Center(
-                child: MdEmptyState(title: 'تعذّر تحميل الدفعات'),
+                child: MdEmptyState(title: 'مقدرناش نحمّل الدفعات'),
               );
             }
             final list = snap.data;
@@ -85,6 +94,9 @@ class ConflictsPage extends StatelessWidget {
                       balance: creditSnap.data?[c.studentId] ?? Money.zero,
                       canAct: canAct,
                       money: money,
+                      onOpenAccount: open == null
+                          ? null
+                          : () => open(c.studentId),
                     ),
                   ),
               ],
@@ -103,6 +115,7 @@ class _ConflictCard extends StatefulWidget {
     required this.balance,
     required this.canAct,
     required this.money,
+    required this.onOpenAccount,
   });
 
   final MoneyConflictRow conflict;
@@ -110,6 +123,7 @@ class _ConflictCard extends StatefulWidget {
   final Money balance;
   final bool canAct;
   final MoneyAccess money;
+  final VoidCallback? onOpenAccount;
 
   @override
   State<_ConflictCard> createState() => _ConflictCardState();
@@ -126,9 +140,11 @@ class _ConflictCardState extends State<_ConflictCard> {
       title: action == ConflictAction.acknowledge
           ? '${_acceptLabel(c.kind)}؟'
           : 'رجّع الدفعة؟',
-      body: action == ConflictAction.acknowledge
-          ? 'هيتسجّل إنك راجعتها، ومش هتظهر هنا تاني.'
-          : 'هتتحسب من جديد على الفاتورة.',
+      body: action == ConflictAction.restorePayment
+          ? 'هتتحسب من جديد على الفاتورة.'
+          : c.kind == MoneyConflictKind.overpayment
+          ? 'الزيادة هتتخصم لوحدها من أول شهر لسه ماتدفعش.'
+          : 'هيتسجّل إنك راجعتها، ومش هتظهر هنا تاني.',
       confirmLabel: action == ConflictAction.acknowledge
           ? 'تمام'
           : 'رجّع الدفعة',
@@ -197,6 +213,17 @@ class _ConflictCardState extends State<_ConflictCard> {
             _explain(k.kind),
             style: MdType.bodyS.copyWith(color: c.textMuted),
           ),
+          if (widget.onOpenAccount != null &&
+              k.kind != MoneyConflictKind.voidedPayment)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                key: Key('account:${k.id}'),
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                onPressed: widget.onOpenAccount,
+                child: const Text('افتح الحساب'),
+              ),
+            ),
           if (widget.canAct) ...[
             const SizedBox(height: MdSpace.s3),
             Wrap(

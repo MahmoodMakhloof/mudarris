@@ -6,7 +6,7 @@ import { Card } from '@/components/ui/Card';
 import { Pill } from '@/components/ui/Pill';
 import { adminFetch } from '@/lib/admin-session';
 import { ApiError } from '@/lib/api';
-import { PAYMENT_STATUS_LABEL, PAYMENT_STATUS_TONE, dateAr, egpAr, intervalAr, methodAr, paymentKindAr, relativeAr, type PaymentStatus, type TenantStatus } from '../../format';
+import { PAYMENT_STATUS_LABEL, PAYMENT_STATUS_TONE, dateAr, egpAr, intervalAr, lastDayAr, methodAr, paymentKindAr, relativeAr, type PaymentStatus, type TenantStatus } from '../../format';
 import type { Plan } from '../../plans/plan';
 import { ActionDialog, Alert, NumberField, SelectField, Table, cellCls, intWithin, rowCls } from '../../ui';
 
@@ -185,7 +185,7 @@ export function TenantBilling({ id, status, onChanged }: { id: string; status: T
         )}
       </div>
       {failed && <Alert>مش قادرين نحمّل الاشتراك، جرّب تاني</Alert>}
-      {b && !s && <p className="text-text-muted">المعلّم ده ملوش اشتراك متسجل.</p>}
+      {b && !s && <p className="text-text-muted">المدرس ده ملوش اشتراك متسجل.</p>}
       {s && b && (
         <>
           <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">
@@ -193,7 +193,7 @@ export function TenantBilling({ id, status, onChanged }: { id: string; status: T
               {s.planName}
             </Fact>
             <Fact label={s.currentPeriodEnd ? 'المدة المدفوعة لحد' : 'التجربة لحد'} note={end ? relativeAr(end) : undefined}>
-              {dateAr(end)}
+              {lastDayAr(end)}
             </Fact>
             <Fact label="الطلاب من حد الباقة">
               {b.usage.students.toLocaleString('en-US')} من {s.limits.maxStudents?.toLocaleString('en-US') ?? 'غير محدود'}

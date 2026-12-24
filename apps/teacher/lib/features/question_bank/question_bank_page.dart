@@ -63,7 +63,7 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
         child: MdDialog(
           title: 'حذف السؤال؟',
           body:
-              'سيُحذف السؤال من البنك. الامتحانات التي استخدمته تحتفظ بنسختها.',
+              'السؤال هيتحذف من البنك. الامتحانات اللي استخدمته بتفضل زي ما هي.',
           actions: [
             MdButton(
               label: 'إلغاء',
@@ -85,9 +85,9 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
       await widget.bank.deleteQuestion(q.id);
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(content: Text('تعذّر الحذف. حاول مرة أخرى.')),
-        );
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(const SnackBar(content: Text('متحذفش. جرّب تاني.')));
       }
     }
   }
@@ -161,8 +161,8 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
                       if (snap.hasError) {
                         return const Center(
                           child: MdEmptyState(
-                            title: 'تعذّر تحميل الأسئلة',
-                            body: 'حاول مرة أخرى بعد قليل.',
+                            title: 'مقدرناش نحمّل الأسئلة',
+                            body: 'جرّب تاني بعد شوية.',
                           ),
                         );
                       }
@@ -178,9 +178,9 @@ class _QuestionBankPageState extends State<QuestionBankPage> {
                         return Center(
                           child: MdEmptyState(
                             title: all.isEmpty
-                                ? 'لا توجد أسئلة بعد'
-                                : 'لا توجد نتائج',
-                            body: all.isEmpty ? 'أضف أول سؤال.' : null,
+                                ? 'لسه مفيش أسئلة'
+                                : 'مفيش نتايج',
+                            body: all.isEmpty ? 'ضيف أول سؤال.' : null,
                           ),
                         );
                       }
@@ -255,16 +255,17 @@ class QuestionTile extends StatelessWidget {
     return MdListRow(
       key: Key('question:${q.id}'),
       title: title,
+      written: true,
       subtitle: [
         questionTypeLabel(q.type),
         difficultyLabel(q.difficulty),
         scopeLabel(grade: q.gradeYear, stage: q.stage.wire, term: q.term?.wire),
-      ].where((s) => s.isNotEmpty).join(' · '),
+      ].where((s) => s.isNotEmpty).join('، '),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (entry.pending)
-            const MdPill(label: 'قيد المزامنة', tone: MdPillTone.caution),
+            const MdPill(label: 'لسه بيتزامن', tone: MdPillTone.caution),
           if (onDelete != null)
             IconButton(
               key: Key('deleteQuestion:${q.id}'),

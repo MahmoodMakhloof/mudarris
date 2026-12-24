@@ -1,6 +1,6 @@
-import { Kysely, PostgresDialect, sql } from 'kysely';
-import { Pool } from 'pg';
+import { type Kysely, sql } from 'kysely';
 import { randomUUID } from 'node:crypto';
+import { createKysely } from '../../src/db/kysely';
 import type { DB } from '../../src/db/schema';
 import { withTenant } from '../../src/tenancy/with-tenant';
 import { createTestDb, TestDb } from '../support/db';
@@ -11,7 +11,7 @@ describe('tenant table helpers', () => {
 
   beforeAll(async () => {
     tdb = await createTestDb();
-    db = new Kysely<DB>({ dialect: new PostgresDialect({ pool: new Pool({ connectionString: tdb.appUrl }) }) });
+    db = createKysely(tdb.appUrl);
   }, 120_000);
   afterAll(async () => {
     await db?.destroy();

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mudarris_api/mudarris_api.dart';
+import 'package:mudarris_design/mudarris_design.dart';
+import 'package:mudarris_teacher/data/repos/students_repository.dart';
 import 'package:mudarris_teacher/features/settings/billing_rules_page.dart';
 import 'package:mudarris_teacher/features/settings/exemption_reasons_page.dart';
 import 'package:mudarris_teacher/features/settings/links_page.dart';
@@ -10,6 +12,7 @@ import 'package:mudarris_teacher/features/settings/teaching_settings_page.dart';
 
 import '../../support/fake_auth_cubit.dart';
 import '../../support/fake_profile.dart';
+import '../../support/fake_students.dart';
 import '../../support/pump_app.dart';
 
 Widget app(Widget page) => wrapApp(FakeAuthCubit(readyAs('owner')), page);
@@ -44,25 +47,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('اكتب الاسم'), findsOneWidget);
       expect(fake.patches, isEmpty);
-    });
-
-    testWidgets('a bad phone is refused; an Arabic-digit phone is accepted', (
-      tester,
-    ) async {
-      tallScreen(tester);
-      final fake = FakeProfileAccess(profileJson());
-      await tester.pumpWidget(app(ProfileSettingsPage(profile: fake)));
-      await tester.pumpAndSettle();
-      final phone = find.byKey(const Key('contactPhone'));
-      await tester.enterText(phone, '123');
-      await tester.tap(find.text('حفظ'));
-      await tester.pumpAndSettle();
-      expect(find.text('رقم موبايل مصري غير صالح'), findsOneWidget);
-      expect(fake.patches, isEmpty);
-      await tester.enterText(phone, '٠١٠١٢٣٤٥٦٧٨');
-      await tester.tap(find.text('حفظ'));
-      await tester.pumpAndSettle();
-      expect(fake.patches.single, {'contactPhone': '01012345678'});
     });
   });
 
@@ -126,7 +110,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('subjectInput')), 'زيادة');
       await tester.tap(find.byKey(const Key('addSubject')));
       await tester.pump();
-      expect(find.text('الحد الأقصى 30 مادة'), findsOneWidget);
+      expect(find.text('على الأكتر 30 مادة'), findsOneWidget);
       await tester.tap(find.text('حفظ'));
       await tester.pumpAndSettle();
       expect(fake.patches, isEmpty);
@@ -157,10 +141,7 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('حفظ'));
       await tester.pumpAndSettle();
-      expect(
-        find.text('تعذّر الحفظ. راجع البيانات وحاول مرة أخرى.'),
-        findsOneWidget,
-      );
+      expect(find.text('متحفظش. راجع البيانات وجرّب تاني.'), findsOneWidget);
     });
   });
 
@@ -194,7 +175,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('فاتورة الشهر بتنزل لوحدها يوم 1.'), findsOneWidget);
       expect(
-        find.text('الفاتورة بتبقى متأخرة أول ما الشهر يخلص.'),
+        find.text('الفاتورة بتبقى متأخرة بعد يوم 1 في الشهر.'),
         findsOneWidget,
       );
       await tester.enterText(find.byKey(const Key('billDay')), '٢٥');
@@ -205,6 +186,38 @@ void main() {
         find.text('الفاتورة بتبقى متأخرة بعد آخر الشهر بـ5 أيام.'),
         findsOneWidget,
       );
+      await tester.enterText(find.byKey(const Key('graceDays')), '0');
+      await tester.pump();
+      expect(
+        find.text('الفاتورة بتبقى متأخرة أول ما الشهر يخلص.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('when he collects sets the bill day, and a day of his own on '
+        'that side stays', (tester) async {
+      tallScreen(tester);
+      final fake = FakeProfileAccess(profileJson(billDay: 5));
+      await tester.pumpWidget(app(BillingRulesPage(profile: fake)));
+      await tester.pumpAndSettle();
+      String day() => tester
+          .widget<TextField>(
+            find.descendant(
+              of: find.byKey(const Key('billDay')),
+              matching: find.byType(TextField),
+            ),
+          )
+          .controller!
+          .text;
+      await tester.tap(find.byKey(const Key('collect:early')));
+      await tester.pump();
+      expect(day(), '5');
+      await tester.tap(find.byKey(const Key('collect:late')));
+      await tester.pump();
+      expect(day(), '25');
+      await tester.tap(find.text('حفظ'));
+      await tester.pumpAndSettle();
+      expect(fake.patches.single, {'billDay': 25});
     });
 
     testWidgets('three decimals and out-of-range days are refused', (
@@ -224,11 +237,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(fake.patches, isEmpty);
       expect(
-        find.text('من 0 إلى 100 وبحد أقصى رقمين بعد العلامة'),
+        find.text('من 0 لـ 100، ورقمين بعد العلامة على الأكتر'),
         findsOneWidget,
       );
-      expect(find.text('من 1 إلى 28'), findsOneWidget);
-      expect(find.text('من 0 إلى 27'), findsOneWidget);
+      expect(find.text('من 1 لـ 28'), findsOneWidget);
+      expect(find.text('من 0 لـ 27'), findsOneWidget);
     });
 
     testWidgets('switching to per-session sends billingMode per_session', (
@@ -260,8 +273,6 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('reasonInput')), 'أخ لمعلم');
       await tester.tap(find.byKey(const Key('addReason')));
-      await tester.pump();
-      await tester.tap(find.text('حفظ'));
       await tester.pumpAndSettle();
       expect(fake.patches.single, {
         'exemptionReasons': [
@@ -269,6 +280,77 @@ void main() {
           {'key': 'reason_2', 'label': 'أخ لمعلم'},
         ],
       });
+      expect(find.widgetWithText(MdListRow, 'أخ لمعلم'), findsOneWidget);
+    });
+
+    testWidgets('a usual one in one tap, and a delete that can be undone', (
+      tester,
+    ) async {
+      tallScreen(tester);
+      final fake = FakeProfileAccess(profileJson());
+      await tester.pumpWidget(app(ExemptionReasonsPage(profile: fake)));
+      await tester.pumpAndSettle();
+      expect(find.text('لسه مفيش أسباب.'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('usual:يتيم')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('usual:يتيم')), findsNothing);
+      await tester.tap(find.byKey(const Key('deleteReason:reason_1')));
+      await tester.pumpAndSettle();
+      expect(fake.patches.last, {'exemptionReasons': <Object>[]});
+      await tester.tap(find.text('رجّعه'));
+      await tester.pumpAndSettle();
+      expect(fake.patches, hasLength(3));
+      expect(fake.patches.last, fake.patches.first);
+      expect(find.byKey(const Key('reason:reason_1')), findsOneWidget);
+    });
+
+    testWidgets('one that students have says so and stays', (tester) async {
+      tallScreen(tester);
+      final fake = FakeProfileAccess(
+        profileJson(
+          reasons: [
+            {'key': 'reason_1', 'label': 'يتيم'},
+            {'key': 'reason_2', 'label': 'متفوق'},
+          ],
+        ),
+      );
+      await tester.pumpWidget(
+        app(
+          ExemptionReasonsPage(
+            profile: fake,
+            students: FakeStudentsAccess([
+              for (final id in ['s1', 's2', 's3'])
+                StudentEntry(
+                  StudentRow.fromJson({
+                    ...studentJson(id),
+                    'discountType': 'free',
+                    'exemptionReason': 'reason_1',
+                  }),
+                  pending: false,
+                ),
+            ]),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('مع 3 طلاب'), findsOneWidget);
+      expect(find.byKey(const Key('deleteReason:reason_1')), findsNothing);
+      expect(find.byKey(const Key('deleteReason:reason_2')), findsOneWidget);
+    });
+
+    testWidgets('a change that was not saved is taken back', (tester) async {
+      tallScreen(tester);
+      final fake = FakeProfileAccess(profileJson())
+        ..patchError = Exception('full disk');
+      await tester.pumpWidget(app(ExemptionReasonsPage(profile: fake)));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('reasonInput')), 'قريب');
+      await tester.tap(find.byKey(const Key('addReason')));
+      await tester.pumpAndSettle();
+      expect(find.text('متحفظش. جرّب تاني.'), findsOneWidget);
+      expect(find.text('لسه مفيش أسباب.'), findsOneWidget);
+      // What was typed is still there to try again.
+      expect(find.text('قريب'), findsOneWidget);
     });
   });
 
@@ -288,6 +370,22 @@ void main() {
       await tester.tap(find.byKey(const Key('save')));
       await tester.pumpAndSettle();
       expect(fake.patches.single, {'quietHoursStart': 22, 'quietHoursEnd': 8});
+    });
+
+    testWidgets('the fee reminders are off until he turns them on', (
+      tester,
+    ) async {
+      tallScreen(tester);
+      final fake = FakeProfileAccess(profileJson());
+      await tester.pumpWidget(app(NotificationsSettingsPage(profile: fake)));
+      await tester.pumpAndSettle();
+      final box = find.byKey(const Key('feeReminders'));
+      expect(tester.widget<SwitchListTile>(box).value, isFalse);
+      await tester.tap(box);
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('save')));
+      await tester.pumpAndSettle();
+      expect(fake.patches.single, {'feeReminders': true});
     });
 
     testWidgets('and off again, both together', (tester) async {
@@ -312,7 +410,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('save')));
       await tester.pumpAndSettle();
-      expect(find.text('اختر بداية ونهاية مختلفتين'), findsOneWidget);
+      expect(find.text('اختار بداية ونهاية مختلفين'), findsOneWidget);
       expect(fake.patches, isEmpty);
     });
 
@@ -375,7 +473,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('تأكيد التغيير'));
       await tester.pumpAndSettle();
-      expect(find.text('الرابط ده محجوز أو غير صالح'), findsOneWidget);
+      expect(find.text('الرابط ده محجوز أو ماينفعش'), findsOneWidget);
     });
 
     testWidgets('offline slug change says it needs internet', (tester) async {
@@ -389,7 +487,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('تأكيد التغيير'));
       await tester.pumpAndSettle();
-      expect(find.text('تغيير الرابط يحتاج اتصال بالإنترنت'), findsOneWidget);
+      expect(find.text('تغيير الرابط محتاج إنترنت'), findsOneWidget);
     });
 
     testWidgets('a bad slug is refused before any request', (tester) async {
@@ -400,7 +498,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('slugInput')), '-ab');
       await tester.tap(find.byKey(const Key('saveSlug')));
       await tester.pumpAndSettle();
-      expect(find.text('الرابط ده محجوز أو غير صالح'), findsOneWidget);
+      expect(find.text('الرابط ده محجوز أو ماينفعش'), findsOneWidget);
       expect(fake.slugs, isEmpty);
     });
 

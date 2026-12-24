@@ -93,6 +93,8 @@ export function profileView(r: ProfileRow) {
     timezone: r.timezone,
     currency: r.currency,
     contactPhone: r.contact_phone,
+    payWallet: r.pay_wallet,
+    payInstapay: r.pay_instapay,
     slogan: r.slogan,
     bio: r.bio,
     registrationOpen: r.registration_open,
@@ -105,6 +107,7 @@ export function profileView(r: ProfileRow) {
     dailySummaryHour: r.daily_summary_hour,
     quietHoursStart: r.quiet_hours_start,
     quietHoursEnd: r.quiet_hours_end,
+    feeReminders: r.fee_reminders,
     billing: {
       mode: r.billing_mode,
       billDay: r.bill_day,
@@ -134,9 +137,10 @@ export const BILLING_FIELDS = {
 
 const SELECT_PROFILE = [
   'tenant_id', 'display_name', 'honorific', 'gender', 'subjects', 'grades_taught', 'timezone', 'currency', 'contact_phone',
+  'pay_wallet', 'pay_instapay',
   'slogan', 'bio', 'registration_open', 'billing_mode', 'bill_day', 'half_month_threshold', 'grace_days',
   'sibling_discount_percent', 'exemption_reasons', 'daily_summary_enabled', 'daily_summary_hour', 'quiet_hours_start',
-  'quiet_hours_end', 'accent', 'page_show_schedule', 'logo_sha256', 'cover_sha256', 'updated_at',
+  'quiet_hours_end', 'fee_reminders', 'accent', 'page_show_schedule', 'logo_sha256', 'cover_sha256', 'updated_at',
 ] as const;
 
 @Injectable()

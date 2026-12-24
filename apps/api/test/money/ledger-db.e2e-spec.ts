@@ -91,14 +91,20 @@ describe('invoice ledger (DB)', () => {
   }
 
   /** Two 250.00 payments on the 250.00 November invoice, then recompute. */
+  /** November paid in full to the teacher, and again to his cashier. */
   async function overpaid() {
     const ctx = await setup();
     const { a, studentId, actor } = ctx;
+    await staffSession(app, a.accessToken, { email: 'second@mail.com', role: 'cashier' });
+    const second = (await tdb.owner.query("select id from staff_users where email = 'second@mail.com'")).rows[0].id as string;
     const inv = (await run(a.tenantId, (trx) => ledger.ensureInvoice(trx, a.tenantId, studentId, '2026-11', 'manual'))).result!;
     const ids: string[] = [];
     const { result } = await run(a.tenantId, async (trx) => {
-      for (const ts of ['2026-11-25T09:00:00Z', '2026-11-25T09:05:00Z']) {
-        ids.push(await addEvent(trx, a.tenantId, { studentId, invoiceId: inv.id, kind: 'payment', amount: '250.00', ts, actorId: a.userId }));
+      for (const [ts, actorId] of [
+        ['2026-11-25T09:00:00Z', a.userId],
+        ['2026-11-25T09:05:00Z', second],
+      ]) {
+        ids.push(await addEvent(trx, a.tenantId, { studentId, invoiceId: inv.id, kind: 'payment', amount: '250.00', ts, actorId }));
       }
       return ledger.recompute(trx, a.tenantId, inv.id, actor);
     });
@@ -172,7 +178,7 @@ describe('invoice ledger (DB)', () => {
     ).rejects.toMatchObject({ code: '23514' });
   });
 
-  it('two 250.00 payments on 250.00 → paid, overpaid 250.00, credit 250.00, one open overpayment conflict; recompute again adds no seq', async () => {
+  it('250.00 taken by two people on 250.00 → paid, overpaid 250.00, credit 250.00, one open overpayment conflict; recompute again adds no seq', async () => {
     const { a, studentId, inv, recomputed } = await overpaid();
     expect(recomputed).toEqual({
       before: { gross: '250.00', discount: '0.00', net: '250.00', collected: '0.00', status: 'pending' },

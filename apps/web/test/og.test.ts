@@ -30,18 +30,18 @@ describe('renderTeacherOg', () => {
     expect(await sha()).toBe(await sha());
   });
 
-  it('draws the name: the name region has dark pixels, and differs without the name', async () => {
-    // Name baseline y=300, right edge x=1104: scan the band above it for the ink text colour.
-    const dark = (svg: string) => {
+  it('draws the name in white on his colour, up to the right margin', async () => {
+    // Name baseline y=372, right edge x=1116: scan the band above it for the light text colour.
+    const light = (svg: string) => {
       const img = new Resvg(svg, { font: { loadSystemFonts: false } }).render();
       const px = img.pixels;
       let n = 0;
       let minX = Infinity;
       let maxX = -Infinity;
-      for (let y = 200; y < 330; y++)
-        for (let x = 96; x < 1110; x++) {
+      for (let y = 290; y < 400; y++)
+        for (let x = 84; x < 1130; x++) {
           const i = (y * img.width + x) * 4;
-          if (px[i]! < 60 && px[i + 1]! < 60 && px[i + 2]! < 60) {
+          if (px[i]! > 240 && px[i + 1]! > 240 && px[i + 2]! > 240) {
             n++;
             minX = Math.min(minX, x);
             maxX = Math.max(maxX, x);
@@ -49,19 +49,28 @@ describe('renderTeacherOg', () => {
         }
       return { n, minX, maxX };
     };
-    const withName = dark(await buildTeacherOgSvg(pageFixture()));
+    const withName = light(await buildTeacherOgSvg(pageFixture()));
     expect(withName.n).toBeGreaterThan(500);
-    expect(withName.maxX).toBeGreaterThan(1080); // right-aligned at 1104
-    expect(withName.maxX).toBeLessThanOrEqual(1105);
+    expect(withName.maxX).toBeGreaterThan(1090); // right-aligned at 1116
+    expect(withName.maxX).toBeLessThanOrEqual(1117);
   });
 
-  it('auto-shrinks a long name to fit 960px', async () => {
+  it('auto-shrinks a long name to fit the width', async () => {
     const svg = await buildTeacherOgSvg(pageFixture({ displayName: 'عبد الرحمن محمد عبد العزيز السيد الشناوي الكبير' }));
     const m = /data-name-size="([\d.]+)" data-name-width="([\d.]+)"/.exec(svg);
     expect(m).not.toBeNull();
-    expect(Number(m![1])).toBeLessThan(72);
-    expect(Number(m![1])).toBeGreaterThanOrEqual(44);
-    expect(Number(m![2])).toBeLessThanOrEqual(960);
+    expect(Number(m![1])).toBeLessThan(116);
+    expect(Number(m![1])).toBeGreaterThanOrEqual(52);
+    expect(Number(m![2])).toBeLessThanOrEqual(1032);
+  });
+
+  it('lists his grades on one line, as many as fit', async () => {
+    const boxes = async (gradesTaught: string[]) => (await buildTeacherOgSvg(pageFixture({ gradesTaught }))).match(/fill-opacity/g)?.length ?? 0;
+    expect(await boxes([])).toBe(0);
+    expect(await boxes(['1st_secondary', '3rd_secondary', 'nope'])).toBe(2);
+    const many = await boxes(['1st_primary', '2nd_primary', '3rd_primary', '4th_primary', '5th_primary', '6th_primary', '1st_preparatory']);
+    expect(many).toBeGreaterThan(2);
+    expect(many).toBeLessThan(6);
   });
 
   it('carries no text nodes (all text is shaped to paths) and no teacher-controlled markup', async () => {
@@ -73,8 +82,8 @@ describe('renderTeacherOg', () => {
   it('colours come from @mudarris/tokens', async () => {
     const { tokens } = await import('@mudarris/tokens');
     const svg = await buildTeacherOgSvg(pageFixture());
-    expect(svg).toContain(tokens.brand.ink);
-    expect(svg).toContain(tokens.teacherAccents.blue.color);
+    expect(svg).toContain(`height="630" fill="${tokens.teacherAccents.blue.color}"`);
+    expect(svg).toContain(tokens.teacherAccents.blue.on);
   });
 });
 
@@ -102,7 +111,7 @@ describe('OG input caps and cache (P5-OG I2)', () => {
     const c = capOgText({ name: 'ب'.repeat(500), subjects: ['أ', 'ب', 'ج', 'د', 'ه'] });
     expect(Array.from(new Intl.Segmenter('ar', { granularity: 'grapheme' }).segment(c.name))).toHaveLength(61);
     expect(c.name.endsWith('…')).toBe(true);
-    expect(c.subjects).toBe('أ · ب · ج');
+    expect(c.subjects).toBe('أ، ب، ج');
     const long = capOgText({ name: 'سامي', subjects: ['ف'.repeat(200)] });
     expect(long.name).toBe('سامي');
     expect(long.subjects).toHaveLength(61);

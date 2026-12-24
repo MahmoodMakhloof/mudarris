@@ -217,8 +217,7 @@ class NotificationsCubit extends Cubit<NotificationsState> {
   /// `createdAt` descending, then `id` descending (the server's order).
   /// Money never shows on a key that is not a parent key.
   static bool _shown(_Feed f, FamilyNotification n) =>
-      n.kind != FamilyNotificationKind.paymentRecorded ||
-      f.entry.scope == FamilyScope.parent;
+      !n.kind.isMoney || f.entry.scope == FamilyScope.parent;
 
   /// P4-403 for a write: the code may have been re-issued with the other scope.
   Future<void> _recheckWrite(_Feed f) async {

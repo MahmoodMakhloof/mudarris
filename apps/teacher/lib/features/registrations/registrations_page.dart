@@ -3,16 +3,23 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
+import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/permission_gate.dart';
 import '../../core/day_label.dart';
 import '../../core/egypt_defaults.dart';
 import '../../core/tenant_clock.dart';
 import '../../core/time_label.dart';
+import '../../data/repos/groups_repository.dart';
 import '../../data/repos/profile_repository.dart' show ProfileAccess;
 import '../../data/repos/registrations_repository.dart';
-import '../../data/repos/students_repository.dart' show normalizeArabic;
+import '../../data/repos/students_repository.dart';
+import '../groups/group_labels.dart';
 import '../money/money_support.dart' show showMoneyConfirm;
+import '../money/receipt_share.dart';
+import '../whatsapp/send_sheet.dart';
+import '../whatsapp/templates_repository.dart';
+import '../whatsapp/whatsapp_routes.dart';
 
 /// Newest first (the repository's order); with a search, the rows whose name,
 /// area, grade or phones match.
@@ -48,19 +55,33 @@ String submittedAtLabel(
   return '$day، ${timeLabelAr('${two(t.hour)}:${two(t.minute)}')}';
 }
 
-/// The public sign-ups waiting for the teacher: search, convert to a student
+/// The public sign-ups waiting for the teacher: search, write to the family or call it, convert to a student
 /// (the student form, prefilled), reject one or many. Needs `view_students`;
-/// acting needs `edit_students` (both fail closed).
+/// acting needs `edit_students`, and writing `send_whatsapp` (all fail closed).
 class RegistrationsPage extends StatefulWidget {
   const RegistrationsPage({
     super.key,
     required this.registrations,
     required this.onConvert,
     this.profile,
+    this.groups,
+    this.students,
+    this.templates,
+    this.launch,
   });
 
-  /// The tenant profile, for its timezone (the Egyptian default without it).
+  /// The tenant profile, for its timezone (the Egyptian default without it) and the reasons for an exemption.
   final ProfileAccess? profile;
+
+  /// The group each one asked for, and how many are in it; null leaves it out.
+  final GroupsAccess? groups;
+  final StudentsAccess? students;
+
+  /// Remembers who was written to; null leaves it out.
+  final TemplatesAccess? templates;
+
+  /// Opens WhatsApp or the dialler; tests replace it.
+  final LinkLauncher? launch;
 
   final RegistrationsAccess registrations;
 
@@ -79,18 +100,93 @@ class _RegistrationsPageState extends State<RegistrationsPage> {
       .watch();
   String _zone = EgyptDefaults.timezone;
 
+  /// The label of each reason for an exemption, by its key.
+  Map<String, String> _reasons = const {};
+  Map<String, GroupRow> _groups = const {};
+  Map<String, int> _counts = const {};
+  Set<String> _written = const {};
+  final _subs = <StreamSubscription<Object?>>[];
+
+  /// The device's record of who was answered (see [TemplatesAccess.sentIn]).
+  static const _round = 'registrations';
+
   @override
   void initState() {
     super.initState();
-    unawaited(_loadZone());
+    unawaited(_loadProfile());
+    unawaited(_loadWritten());
+    if (widget.groups?.watchAll() case final groups?) {
+      _subs.add(
+        groups.listen(
+          (l) => setState(
+            () => _groups = {
+              for (final g in l)
+                if (g.group.status == GroupStatus.active) g.group.id: g.group,
+            },
+          ),
+          onError: (_) {},
+        ),
+      );
+    }
+    if (widget.students?.watchCounts() case final counts?) {
+      _subs.add(
+        counts.listen((m) => setState(() => _counts = m), onError: (_) {}),
+      );
+    }
   }
 
-  Future<void> _loadZone() async {
+  @override
+  void dispose() {
+    for (final s in _subs) {
+      unawaited(s.cancel());
+    }
+    super.dispose();
+  }
+
+  Future<void> _loadProfile() async {
     try {
       final row = await widget.profile?.watch().first;
-      if (row != null && mounted) setState(() => _zone = row.timezone);
+      if (row == null || !mounted) return;
+      setState(() {
+        _zone = row.timezone;
+        _reasons = {
+          for (final r in row.billing.exemptionReasons) r.key: r.label,
+        };
+      });
     } on Object {
       // The Egyptian default stays.
+    }
+  }
+
+  Future<void> _loadWritten() async {
+    try {
+      final sent = await widget.templates?.sentIn(_round);
+      if (sent != null && mounted) setState(() => _written = sent.ids);
+    } on Object {
+      // Nobody is marked as answered.
+    }
+  }
+
+  Future<void> _message(PendingRegistrationRow r) async {
+    final sent = await showSendSheet(
+      context,
+      canSend: true,
+      student: applicant(r),
+      send: const SendContext(kind: TemplateKind.registration),
+      launch: widget.launch,
+    );
+    if (!sent || !mounted) return;
+    setState(() => _written = {..._written, r.id});
+    await widget.templates?.markSent(_round, r.id);
+  }
+
+  Future<void> _call(PendingRegistrationRow r) async {
+    try {
+      await (widget.launch ?? launchExternal)(
+        Uri(scheme: 'tel', path: r.parentPhone),
+      );
+    } on Object {
+      // No phone on a tablet: the number is on the card.
     }
   }
 
@@ -118,7 +214,7 @@ class _RegistrationsPageState extends State<RegistrationsPage> {
     } on RegistrationGone {
       // Already gone (converted or dismissed elsewhere): nothing to do.
     } on Object {
-      _toast('تعذّر تنفيذ العملية. حاول مرة أخرى.');
+      _toast('العملية متمتش. جرّب تاني.');
     }
   }
 
@@ -148,7 +244,7 @@ class _RegistrationsPageState extends State<RegistrationsPage> {
     _toast(
       failed == 0
           ? 'اتسجل رفض ${ids.length} طلب'
-          : 'تعذّر رفض $failed طلب. حاول مرة أخرى.',
+          : '$failed طلب متلغوش. جرّب تاني.',
     );
   }
 
@@ -157,8 +253,8 @@ class _RegistrationsPageState extends State<RegistrationsPage> {
     if (!context.can(kViewStudents)) {
       return const Center(
         child: MdEmptyState(
-          title: 'غير متاح',
-          body: 'ليس لديك صلاحية عرض طلبات التسجيل.',
+          title: 'مش متاح ليك',
+          body: 'معندكش صلاحية تشوف طلبات التسجيل.',
         ),
       );
     }
@@ -170,8 +266,8 @@ class _RegistrationsPageState extends State<RegistrationsPage> {
           return const Center(
             child: MdEmptyState(
               key: Key('registrationsError'),
-              title: 'تعذّر تحميل الطلبات',
-              body: 'حاول تاني بعد شوية.',
+              title: 'مقدرناش نحمّل الطلبات',
+              body: 'جرّب تاني بعد شوية.',
             ),
           );
         }
@@ -199,7 +295,7 @@ class _RegistrationsPageState extends State<RegistrationsPage> {
                   ? const Center(
                       child: MdEmptyState(
                         key: Key('noMatches'),
-                        title: 'مفيش نتائج',
+                        title: 'مفيش نتايج',
                         body: 'جرّب كلمة تانية.',
                       ),
                     )
@@ -235,7 +331,7 @@ class _RegistrationsPageState extends State<RegistrationsPage> {
       children: [
         Expanded(
           child: Text(
-            'تم اختيار ${_selected.length}',
+            'اخترت ${_selected.length}',
             style: MdType.titleL.copyWith(color: MdSection.people.on),
           ),
         ),
@@ -289,8 +385,10 @@ class _RegistrationsPageState extends State<RegistrationsPage> {
   Widget _card(PendingRegistrationRow r, bool canEdit) {
     final c = MdColors.of(context);
     final muted = MdType.bodyS.copyWith(color: c.textMuted);
-    final grade = EgyptDefaults.gradeSpoken(r.gradeYear);
     final picked = _selected.contains(r.id);
+    final group = _groups[r.groupId];
+    final acting = canEdit && !_selecting;
+    final canWrite = context.can(kWhatsAppPermission);
     return InkWell(
       key: Key('reg:${r.id}'),
       borderRadius: BorderRadius.circular(MdRadius.paper),
@@ -319,37 +417,89 @@ class _RegistrationsPageState extends State<RegistrationsPage> {
                     style: MdType.titleM.copyWith(color: c.text),
                   ),
                 ),
-                MdPill(label: grade, tone: MdPillTone.neutral),
-              ],
-            ),
-            const SizedBox(height: MdSpace.s2),
-            Text('المنطقة: ${r.areaName}', style: muted),
-            if (r.phone != null)
-              Text('موبايل الطالب: ${r.phone}', style: muted),
-            Text('موبايل ولي الأمر: ${r.parentPhone}', style: muted),
-            if (r.exemptionReason != null) Text('طلب إعفاء', style: muted),
-            Text(
-              'اتبعت ${submittedAtLabel(r.submittedAt, timezone: _zone)}',
-              style: muted,
-            ),
-            if (canEdit && !_selecting) ...[
-              const SizedBox(height: MdSpace.s3),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  MdButton(
+                MdPill(
+                  label: EgyptDefaults.gradeSpoken(r.gradeYear),
+                  tone: MdPillTone.neutral,
+                ),
+                if (acting)
+                  IconButton(
                     key: Key('reject:${r.id}'),
-                    label: 'رفض',
-                    kind: MdButtonKind.ghost,
-                    dense: true,
+                    tooltip: 'رفض',
+                    icon: const Icon(Icons.close_rounded),
                     onPressed: () => _reject(r),
                   ),
-                  const SizedBox(width: MdSpace.s2),
-                  MdButton(
-                    key: Key('convert:${r.id}'),
-                    label: 'إضافة كطالب',
-                    dense: true,
-                    onPressed: () => widget.onConvert(r.id),
+              ],
+            ),
+            Text(
+              '${r.areaName}، اتبعت ${submittedAtLabel(r.submittedAt, timezone: _zone)}',
+              style: muted,
+            ),
+            if (group != null) ...[
+              const SizedBox(height: MdSpace.s3),
+              _wish(group),
+            ],
+            const SizedBox(height: MdSpace.s3),
+            Text('ولي الأمر: ${r.parentPhone}', style: muted),
+            if (r.phone != null) Text('الطالب: ${r.phone}', style: muted),
+            if (r.guardianName != null)
+              Text('ولي الأمر وافق: ${r.guardianName}', style: muted),
+            if (r.exemptionReason case final reason?)
+              Text(
+                'طلب إعفاء: ${_reasons[reason] ?? reason}',
+                style: MdType.bodyStrong.copyWith(color: c.text),
+              ),
+            if (_written.contains(r.id))
+              Row(
+                key: Key('written:${r.id}'),
+                spacing: MdSpace.s1,
+                children: [
+                  Icon(Icons.check_rounded, size: 18, color: c.primary),
+                  Text(
+                    'اتبعتله رسالة',
+                    style: MdType.bodyS.copyWith(color: c.primary),
+                  ),
+                ],
+              ),
+            if (!_selecting) ...[
+              const SizedBox(height: MdSpace.s4),
+              Row(
+                spacing: MdSpace.s2,
+                children: [
+                  if (canEdit)
+                    Expanded(
+                      flex: 5,
+                      child: MdButton(
+                        key: Key('convert:${r.id}'),
+                        label: 'إضافة كطالب',
+                        dense: true,
+                        expand: true,
+                        onPressed: () => widget.onConvert(r.id),
+                      ),
+                    ),
+                  if (canWrite)
+                    Expanded(
+                      flex: 4,
+                      child: MdButton(
+                        key: Key('message:${r.id}'),
+                        label: 'رسالة',
+                        icon: Icons.chat_outlined,
+                        kind: MdButtonKind.secondary,
+                        dense: true,
+                        expand: true,
+                        onPressed: () => _message(r),
+                      ),
+                    ),
+                  Expanded(
+                    flex: 4,
+                    child: MdButton(
+                      key: Key('call:${r.id}'),
+                      label: 'اتصال',
+                      icon: Icons.call_outlined,
+                      kind: MdButtonKind.ghost,
+                      dense: true,
+                      expand: true,
+                      onPressed: () => _call(r),
+                    ),
                   ),
                 ],
               ),
@@ -357,6 +507,39 @@ class _RegistrationsPageState extends State<RegistrationsPage> {
           ],
         ),
       ),
+    );
+  }
+
+  /// The group asked for, with its times: what is agreed on in the call.
+  Widget _wish(GroupRow g) {
+    final c = MdColors.of(context);
+    return Row(
+      children: [
+        MdIconTile(
+          Icons.schedule_rounded,
+          color: groupAccent(g.color, g.id).color,
+          size: 40,
+        ),
+        const SizedBox(width: MdSpace.s3),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'عايز ${g.name}',
+                style: MdType.bodyStrong.copyWith(color: c.text),
+              ),
+              if (g.schedule.isNotEmpty)
+                Text(
+                  scheduleSummary(g.schedule),
+                  style: MdType.bodyS.copyWith(color: c.textMuted),
+                ),
+            ],
+          ),
+        ),
+        if (isFull(_counts[g.id] ?? 0, g.maxStudents))
+          const MdPill(label: 'مكتملة', tone: MdPillTone.caution),
+      ],
     );
   }
 }

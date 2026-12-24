@@ -9,6 +9,8 @@ export interface EmailMessage {
 }
 
 export interface EmailSender {
+  /** False when nothing reaches anybody (the log sender): whoever waits for a mail is told so instead. */
+  readonly delivers: boolean;
   /** Throws on failure. Implementations never put the API key or the message body in an error or a log line. */
   send(m: EmailMessage): Promise<void>;
 }

@@ -93,7 +93,7 @@ export function renderNudge(kind: NudgeKind, c: NudgeContext): Nudge {
         title: `التجربة فاضلها ${days(left)}`,
         body: lines(
           `يا ${h}، فاضل ${days(left)} على نهاية فترة التجربة المجانية.`,
-          `${g('اختار', 'اختاري')} الخطة المناسبة و${g('فعّل', 'فعّلي')} اشتراكك: ${c.plansUrl}`,
+          `${g('اختار', 'اختاري')} الباقة المناسبة و${g('فعّل', 'فعّلي')} اشتراكك: ${c.plansUrl}`,
           referral,
         ),
       };
@@ -112,8 +112,8 @@ export function renderNudge(kind: NudgeKind, c: NudgeContext): Nudge {
     }
     case 'trial_expired':
       return {
-        subject: 'انتهت فترة التجربة وبياناتك في أمان',
-        title: 'انتهت فترة التجربة',
+        subject: 'التجربة خلصت وبياناتك في أمان',
+        title: 'التجربة خلصت',
         body: lines(
           `يا ${h}، فترة التجربة خلصت.`,
           `بياناتك كلها في أمان ومحفوظة، و${g('تقدر', 'تقدري')} ${g('تسجّل', 'تسجّلي')} الدفعات والحضور زي ما هو.`,
@@ -128,8 +128,8 @@ export function renderNudge(kind: NudgeKind, c: NudgeContext): Nudge {
       };
     case 'past_due_d0':
       return {
-        subject: `تعذّر تجديد اشتراكك، ${g('حدّث', 'حدّثي')} وسيلة الدفع`,
-        title: 'تعذّر تجديد الاشتراك',
+        subject: `اشتراكك ما اتجددش، ${g('حدّث', 'حدّثي')} وسيلة الدفع`,
+        title: 'اشتراكك ما اتجددش',
         body: lines(`يا ${h}، ماقدرناش نجدد اشتراكك.`, 'حسابك شغال بكل مميزاته لمدة 5 أيام.', `${g('حدّث', 'حدّثي')} وسيلة الدفع من هنا: ${pay(c)}`),
       };
     case 'past_due_d3':
@@ -160,7 +160,7 @@ export function renderNudge(kind: NudgeKind, c: NudgeContext): Nudge {
         title: 'لسه فاكرينك',
         body: lines(
           `يا ${h}، بقالك شهر من غير اشتراك، وبياناتك كلها لسه محفوظة.`,
-          `لو ${g('حابب', 'حابّة')} ${g('ترجع', 'ترجعي')}، ${g('اختار', 'اختاري')} خطتك من هنا: ${pay(c)}`,
+          `لو ${g('حابب', 'حابّة')} ${g('ترجع', 'ترجعي')}، ${g('اختار', 'اختاري')} باقتك من هنا: ${pay(c)}`,
           referral,
         ),
       };

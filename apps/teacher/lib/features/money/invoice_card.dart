@@ -17,6 +17,7 @@ class InvoiceCard extends StatelessWidget {
     this.showStudent = true,
     this.menu,
     this.onRemind,
+    this.onRemoveExtra,
   });
 
   final InvoiceView view;
@@ -30,10 +31,14 @@ class InvoiceCard extends StatelessWidget {
   /// Opens the WhatsApp reminder; null without `send_whatsapp` or nothing owed.
   final VoidCallback? onRemind;
 
+  /// Takes a named amount off again; null when the user may not.
+  final void Function(InvoiceExtra extra)? onRemoveExtra;
+
   @override
   Widget build(BuildContext context) {
     final c = MdColors.of(context).paper;
     final row = view.row;
+    final status = view.displayStatus;
     final muted = MdType.bodyS.copyWith(color: c.textMuted);
     final owes = view.displayRemaining.piastres > 0;
     return MdCard(
@@ -72,12 +77,12 @@ class InvoiceCard extends StatelessWidget {
                   // beside it.
                   if (view.overdue)
                     const MdPill(label: 'متأخر', tone: MdPillTone.warn),
-                  if (!view.overdue || row.status != InvoiceStatus.pending)
+                  if (!view.overdue || status != InvoiceStatus.pending)
                     MdPill(
                       label: view.isPlaceholder
-                          ? 'بانتظار الفاتورة'
-                          : invoiceStatusAr(row.status),
-                      tone: invoiceStatusTone(row.status),
+                          ? 'الفاتورة لسه بتتحسب'
+                          : invoiceStatusAr(status),
+                      tone: invoiceStatusTone(status),
                     ),
                 ],
               ),
@@ -141,9 +146,27 @@ class InvoiceCard extends StatelessWidget {
                   style: muted,
                 ),
               ),
-              _Amount(Text('الصافي ${egp(row.net)}', style: muted), end: true),
+              _Amount(
+                Text(
+                  'الصافي ${egp(view.displayNet)}',
+                  key: const Key('displayNet'),
+                  style: muted,
+                ),
+                end: true,
+              ),
             ],
           ),
+          if (view.extras.isNotEmpty) ...[
+            const SizedBox(height: MdSpace.s2),
+            Text('منه:', style: muted),
+            for (final x in view.extras)
+              _Extra(
+                x,
+                onRemove: onRemoveExtra == null
+                    ? null
+                    : () => onRemoveExtra!(x),
+              ),
+          ],
           if (view.hasPending) ...[
             const SizedBox(height: MdSpace.s2),
             Row(
@@ -155,7 +178,7 @@ class InvoiceCard extends StatelessWidget {
                 const SizedBox(width: MdSpace.s2),
                 Expanded(
                   child: Text(
-                    'منها ${egp(view.pendingCollected)} لم تصل للخادم بعد',
+                    'منها ${egp(view.pendingCollected)} لسه ماوصلتش السيرفر',
                     key: const Key('pendingNote'),
                     style: muted,
                   ),
@@ -163,6 +186,49 @@ class InvoiceCard extends StatelessWidget {
               ],
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A booklet or a book on the month: its name, how much, and the way to take it off.
+class _Extra extends StatelessWidget {
+  const _Extra(this.extra, {required this.onRemove});
+
+  final InvoiceExtra extra;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MdColors.of(context);
+    final style = MdType.body.copyWith(color: c.text);
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: onRemove == null ? 30 : 44),
+      child: Row(
+        key: Key('extra:${extra.id}'),
+        children: [
+          Expanded(
+            child: Text(
+              extra.pending
+                  ? '${extra.title} ($kPendingPaymentLabel)'
+                  : extra.title,
+              style: style,
+            ),
+          ),
+          const SizedBox(width: MdSpace.s2),
+          Text(
+            egp(extra.amount),
+            style: MdType.bodyStrong.copyWith(color: c.text),
+          ),
+          if (onRemove != null)
+            IconButton(
+              key: Key('removeExtra:${extra.id}'),
+              tooltip: 'شيل ${extra.title}',
+              visualDensity: VisualDensity.compact,
+              icon: Icon(Icons.close_rounded, size: 20, color: c.textMuted),
+              onPressed: onRemove,
+            ),
         ],
       ),
     );

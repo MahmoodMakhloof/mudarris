@@ -6,15 +6,23 @@ import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/permission_gate.dart';
 import '../../core/teacher_copy.dart';
+import '../../core/tenant_clock.dart' show addDays;
 import '../../data/repos/access_codes_repository.dart';
 import '../../data/repos/attendance_repository.dart';
+import '../../data/repos/classes_repository.dart';
 import '../../data/repos/exam_results_repository.dart';
 import '../../data/repos/exams_repository.dart';
+import '../../data/repos/follow_up_repository.dart';
 import '../../data/repos/groups_repository.dart';
+import '../../data/repos/homework_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
+import '../classes/class_words.dart' show chatPickerUri;
 import '../money/receipt_share.dart';
+import '../settings/billing_form.dart' show kLateDay;
+import '../settings/notifications_settings_page.dart' show feeRemindersAr;
+import '../settings/settings_widgets.dart' show kManageSettings;
 import 'send_round.dart';
 import 'send_sheet.dart' show kWhatsAppOpenFailedAr;
 import 'template_vars.dart';
@@ -23,14 +31,36 @@ import 'whatsapp_routes.dart';
 
 String sendTitleAr(SendTo to) => switch (to) {
   SendTo.absent => 'أهالي الغايبين',
+  SendTo.homework => 'اللي ماعملوش الواجب',
   SendTo.owing => 'تذكير بالمصروفات',
   SendTo.group => 'رسالة لمجموعة',
   SendTo.results => 'نتيجة الامتحان',
+  SendTo.report => 'تقرير الشهر',
   SendTo.codes => 'أكواد المتابعة',
+  SendTo.consent => 'موافقة ولي الأمر',
 };
+
+/// The months a report can be sent for, the likely one first: the month that just ended in its first ten days, else this
+/// one.
+List<String> reportMonths(String today) {
+  if (today.length < 10) return const [];
+  final now = today.substring(0, 7);
+  final before = addDays('$now-01', -1).substring(0, 7);
+  return int.parse(today.substring(8, 10)) <= 10
+      ? [before, now]
+      : [now, before];
+}
+
+/// Stands among the students of a round whose text was put on the group's own chat.
+const _groupChat = 'chat';
+
+/// What a text on the group's chat can say; every other variable is about one student.
+const _forAll = {kVarGroup, kVarTeacher};
 
 /// One message to many parents, one tap each: the button at the bottom always holds the next parent, opens WhatsApp on
 /// their number with the text ready, and moves on. Nothing is sent from here: the teacher presses send in WhatsApp.
+///
+/// The same words for a whole group go first to the group's own chat, which is one message for everybody.
 ///
 /// Needs `send_whatsapp` and the permission of [to] (fails closed).
 class SendRoundPage extends StatefulWidget {
@@ -42,13 +72,18 @@ class SendRoundPage extends StatefulWidget {
     required this.groups,
     required this.profile,
     this.attendance,
+    this.homework,
+    this.classes,
     this.money,
     this.accessCodes,
     this.exams,
     this.results,
+    this.followUp,
     this.examId,
     this.groupId,
     this.date,
+    this.month,
+    this.onPayTo,
     this.launch,
   });
 
@@ -58,17 +93,26 @@ class SendRoundPage extends StatefulWidget {
   final GroupsAccess groups;
   final ProfileAccess profile;
   final AttendanceAccess? attendance;
+  final HomeworkAccess? homework;
+  final ClassesAccess? classes;
   final MoneyAccess? money;
   final AccessCodesAccess? accessCodes;
   final ExamsAccess? exams;
   final ExamResultsAccess? results;
+  final FollowUpAccess? followUp;
 
   /// The exam whose marks are sent.
   final String? examId;
   final String? groupId;
 
-  /// The day of the absent; the tenant's today when null.
+  /// The day of the absent, or of the homework; the tenant's today when null.
   final String? date;
+
+  /// The month (`YYYY-MM`) of the report; the one that is ending when null.
+  final String? month;
+
+  /// Opens the page where the owner names what the fees are transferred to.
+  final Future<void> Function()? onPayTo;
   final LinkLauncher? launch;
 
   @override
@@ -78,8 +122,14 @@ class SendRoundPage extends StatefulWidget {
 class _SendRoundPageState extends State<SendRoundPage> {
   final _text = TextEditingController();
   late String? _groupId = widget.groupId;
+  late String? _month = widget.month;
+  String _today = '';
   List<GroupEntry> _groups = const [];
   TeacherCopy? _copy;
+
+  /// The app reminds the parents of the fees by itself.
+  bool _reminds = false;
+  int _billDay = kLateDay;
   SendRound? _round;
   Set<String> _sent = {};
   bool _failed = false;
@@ -87,10 +137,13 @@ class _SendRoundPageState extends State<SendRoundPage> {
   String? _busy;
   String? _error;
 
-  /// These two let the teacher choose the group here.
+  /// The text is the app's own: a link with the parent's code in it.
+  bool get _hasLink => widget.to == SendTo.codes || widget.to == SendTo.consent;
+
+  /// These let the teacher choose the group here.
   bool get _picksGroup =>
       widget.groupId == null &&
-      (widget.to == SendTo.group || widget.to == SendTo.codes);
+      (widget.to == SendTo.group || widget.to == SendTo.report || _hasLink);
 
   @override
   void initState() {
@@ -115,6 +168,7 @@ class _SendRoundPageState extends State<SendRoundPage> {
       final copy = TeacherCopy(row!);
       final groups = await widget.groups.watchAll().first;
       final today = await (widget.attendance?.today() ?? Future.value(''));
+      if (widget.to == SendTo.report) _month ??= reportMonths(today).first;
       final round = await loadSendRound(
         to: widget.to,
         students: widget.students,
@@ -122,18 +176,23 @@ class _SendRoundPageState extends State<SendRoundPage> {
         copy: copy,
         today: today,
         attendance: widget.attendance,
+        homework: widget.homework,
+        classes: widget.classes,
         money: widget.money,
         exams: widget.exams,
         results: widget.results,
+        accessCodes: widget.accessCodes,
+        followUp: widget.followUp,
         examId: widget.examId,
         groupId: _groupId,
         date: widget.date,
+        month: _month,
       );
       final sent = await widget.templates.sentIn(round.key);
       if (_text.text.isEmpty && widget.to == SendTo.group) {
         _text.text = sent.text ?? '';
         _editing = sent.text == null;
-      } else if (_text.text.isEmpty && widget.to != SendTo.codes) {
+      } else if (_text.text.isEmpty && !_hasLink) {
         final all = await widget.templates.list();
         final t = all.where((t) => t.kind == round.kind);
         if (t.isNotEmpty) _text.text = t.first.body;
@@ -141,6 +200,9 @@ class _SendRoundPageState extends State<SendRoundPage> {
       if (!mounted) return;
       setState(() {
         _copy = copy;
+        _reminds = row.feeReminders;
+        _billDay = row.billing.billDay;
+        _today = today;
         _groups = [
           for (final g in groups)
             if (g.group.status == GroupStatus.active) g,
@@ -155,22 +217,46 @@ class _SendRoundPageState extends State<SendRoundPage> {
 
   WaRecipient? _recipient(SendItem i) => whatsAppRecipient(
     i.student,
-    parentAddressed:
-        widget.to == SendTo.codes ||
-        isParentAddressed(_round!.kind, _text.text),
+    parentAddressed: _hasLink || isParentAddressed(_round!.kind, _text.text),
+  );
+
+  /// The same words for everybody, in one message.
+  bool get _fitsChat =>
+      widget.to == SendTo.group &&
+      _groupId != null &&
+      !kTemplateVariables.any(
+        (v) => !_forAll.contains(v) && _text.text.contains(v),
+      );
+
+  Uri get _chatUri => chatPickerUri(
+    renderTemplate(_text.text, {
+      kVarGroup: _groups
+          .where((g) => g.group.id == _groupId)
+          .firstOrNull
+          ?.group
+          .name,
+      kVarTeacher: _copy!.titleWithName,
+    }),
   );
 
   Future<Uri?> _uri(SendItem i) async {
-    if (widget.to == SendTo.codes) {
+    if (_hasLink) {
       final codes = await widget.accessCodes!.codes(i.student.id);
-      return whatsAppShareUri(i.student, codes, _copy!);
+      return whatsAppShareUri(
+        i.student,
+        codes,
+        _copy!,
+        forConsent: widget.to == SendTo.consent,
+      );
     }
     return whatsAppUri(_recipient(i), renderTemplate(_text.text, i.values));
   }
 
-  Future<void> _send(SendItem i) async {
+  /// To the parent of [i], or to the group's chat when null.
+  Future<void> _send(SendItem? i) async {
     if (_busy != null) return;
-    if (widget.to != SendTo.codes && _text.text.trim().isEmpty) {
+    final id = i?.student.id ?? _groupChat;
+    if (!_hasLink && _text.text.trim().isEmpty) {
       setState(() {
         _editing = true;
         _error = 'اكتب الرسالة الأول.';
@@ -178,27 +264,25 @@ class _SendRoundPageState extends State<SendRoundPage> {
       return;
     }
     setState(() {
-      _busy = i.student.id;
+      _busy = id;
       _error = null;
     });
     String? error;
     try {
-      final uri = await _uri(i);
+      final uri = i == null ? _chatUri : await _uri(i);
       final ok = uri != null && await (widget.launch ?? launchExternal)(uri);
       if (ok) {
         await widget.templates.markSent(
           _round!.key,
-          i.student.id,
+          id,
           text: widget.to == SendTo.group ? _text.text : null,
         );
-        _sent = {..._sent, i.student.id};
+        _sent = {..._sent, id};
       } else {
         error = kWhatsAppOpenFailedAr;
       }
     } on ApiException catch (e) {
-      error = e.status == 0
-          ? 'لا يوجد اتصال بالإنترنت.'
-          : errorMessageAr(e.code);
+      error = e.status == 0 ? 'مفيش إنترنت.' : errorMessageAr(e.code);
     } on Object {
       error = kWhatsAppOpenFailedAr;
     }
@@ -238,10 +322,10 @@ class _SendRoundPageState extends State<SendRoundPage> {
     if (_failed) {
       return Center(
         child: MdEmptyState(
-          title: 'تعذّر تحميل الأسماء',
+          title: 'مقدرناش نحمّل الأسامي',
           action: MdButton(
             key: const Key('retryRound'),
-            label: 'إعادة المحاولة',
+            label: 'جرّب تاني',
             onPressed: _load,
           ),
         ),
@@ -267,6 +351,25 @@ class _SendRoundPageState extends State<SendRoundPage> {
                 _Progress(
                   done: reachable.length - left.length,
                   total: reachable.length,
+                  onChat: _sent.contains(_groupChat),
+                ),
+              if (widget.to == SendTo.report)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(top: MdSpace.s3),
+                  child: MdChipBar(
+                    children: [
+                      for (final m in reportMonths(_today).reversed)
+                        MdChip(
+                          key: Key('month:$m'),
+                          label: monthsAr([m]),
+                          selected: _month == m,
+                          onTap: () {
+                            _month = m;
+                            _load();
+                          },
+                        ),
+                    ],
+                  ),
                 ),
               if (_picksGroup)
                 Padding(
@@ -294,7 +397,7 @@ class _SendRoundPageState extends State<SendRoundPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (widget.to != SendTo.codes) ...[
+                    if (!_hasLink) ...[
                       _message(context, round),
                       const SizedBox(height: MdSpace.s3),
                     ],
@@ -317,30 +420,109 @@ class _SendRoundPageState extends State<SendRoundPage> {
                       MdListGroup(
                         children: [for (final i in round.items) _row(i)],
                       ),
+                    if (widget.to == SendTo.owing) ..._offers(context),
                   ],
                 ),
               ),
             ],
           ),
         ),
-        if (left.isNotEmpty)
-          _BottomAction(
-            key: const Key('sendNext'),
-            label: 'ابعت لولي أمر ${left.first.student.name}',
-            icon: Icons.send_rounded,
-            busy: _busy != null,
-            onTap: () => _send(left.first),
-          )
-        else if (widget.to == SendTo.group && reachable.isNotEmpty)
-          _BottomAction(
-            key: const Key('newRound'),
-            label: 'رسالة تانية للمجموعة',
-            icon: Icons.edit_outlined,
-            busy: false,
-            onTap: _startOver,
-          ),
+        _BottomBar(_actions(left.firstOrNull)),
       ],
     );
+  }
+
+  /// What saves him this page next time: a number in every reminder, and the app reminding by itself.
+  List<Widget> _offers(BuildContext context) {
+    final rows = [
+      if (widget.onPayTo != null &&
+          _copy!.payTo.isEmpty &&
+          context.can(kOwnerOnly))
+        MdListRow(
+          key: const Key('addPayTo'),
+          title: 'ضيف رقم محفظتك أو إنستاباي',
+          subtitle: 'مرة واحدة، ويتكتب لوحده في كل تذكير',
+          leading: const MdIconTile(
+            Icons.send_to_mobile_outlined,
+            section: MdSection.money,
+          ),
+          trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+          onTap: () async {
+            await widget.onPayTo!();
+            if (mounted) await _load();
+          },
+        ),
+      if (context.can(kManageSettings))
+        MdListRow(
+          title: 'خلي التطبيق يفكّرهم لوحده',
+          subtitle: feeRemindersAr(_billDay),
+          subtitleLines: 4,
+          leading: const MdIconTile(
+            Icons.notifications_active_outlined,
+            section: MdSection.money,
+          ),
+          trailing: Switch(
+            key: const Key('feeReminders'),
+            value: _reminds,
+            onChanged: _setReminds,
+          ),
+        ),
+    ];
+    return rows.isEmpty
+        ? const []
+        : [MdListGroup(children: rows), const SizedBox(height: MdSpace.s3)];
+  }
+
+  Future<void> _setReminds(bool on) async {
+    setState(() => _reminds = on);
+    try {
+      await widget.profile.patch({'feeReminders': on});
+    } on Object {
+      if (mounted) setState(() => _reminds = !on);
+    }
+  }
+
+  /// The likely one first: the group's chat for a text that nobody got yet, else the [next] parent.
+  List<Widget> _actions(SendItem? next) {
+    final onChat = _sent.contains(_groupChat);
+    final chatFirst = _fitsChat && !onChat && _sent.isEmpty;
+    final again =
+        widget.to == SendTo.group &&
+        _sent.isNotEmpty &&
+        (onChat || next == null);
+    MdButtonKind kind({required bool first}) =>
+        first ? MdButtonKind.primary : MdButtonKind.secondary;
+    return [
+      if (_fitsChat && !onChat)
+        MdButton(
+          key: const Key('sendToChat'),
+          label: 'ابعت على جروب المجموعة',
+          icon: Icons.groups_outlined,
+          expand: true,
+          kind: kind(first: chatFirst || next == null),
+          loading: _busy == _groupChat,
+          onPressed: _busy == null ? () => _send(null) : null,
+        ),
+      if (again)
+        MdButton(
+          key: const Key('newRound'),
+          label: 'رسالة تانية للمجموعة',
+          icon: Icons.edit_outlined,
+          expand: true,
+          kind: kind(first: onChat || !_fitsChat),
+          onPressed: _busy == null ? _startOver : null,
+        ),
+      if (next != null)
+        MdButton(
+          key: const Key('sendNext'),
+          label: 'ابعت لولي أمر ${next.student.name}',
+          icon: Icons.send_rounded,
+          expand: true,
+          kind: kind(first: !chatFirst && !onChat),
+          loading: _busy != null && _busy != _groupChat,
+          onPressed: _busy == null ? () => _send(next) : null,
+        ),
+    ];
   }
 
   Widget _nobody() => switch (widget.to) {
@@ -349,6 +531,11 @@ class _SendRoundPageState extends State<SendRoundPage> {
       title: 'مفيش غياب متسجّل',
       body: 'لما تسجّل غايبين في الحضور هتلاقي أهاليهم هنا.',
     ),
+    SendTo.homework => const MdEmptyState(
+      icon: Icons.check_rounded,
+      title: 'مفيش حد ناقص واجب',
+      body: 'لما تسجّل واجب ماتعملش هتلاقي أهالي الطلاب هنا.',
+    ),
     SendTo.owing => const MdEmptyState(
       icon: Icons.check_rounded,
       title: 'الكل دافع',
@@ -356,7 +543,17 @@ class _SendRoundPageState extends State<SendRoundPage> {
     ),
     SendTo.results => const MdEmptyState(
       icon: Icons.quiz_outlined,
-      title: 'لا توجد نتائج بعد',
+      title: 'لسه مفيش نتايج',
+    ),
+    SendTo.report => const MdEmptyState(
+      icon: Icons.assignment_outlined,
+      title: 'مفيش حاجة في الشهر ده',
+      body: 'التقرير بيتعمل من الحضور والواجب والامتحانات اللي سجّلتها.',
+    ),
+    SendTo.consent => const MdEmptyState(
+      icon: Icons.check_rounded,
+      title: 'الكل وافق',
+      body: 'مفيش ولي أمر ناقص موافقته هنا.',
     ),
     SendTo.group when _groupId == null => const MdEmptyState(
       icon: Icons.layers_outlined,
@@ -364,7 +561,7 @@ class _SendRoundPageState extends State<SendRoundPage> {
     ),
     _ => const MdEmptyState(
       icon: Icons.people_outline_rounded,
-      title: 'لا يوجد طلاب في المجموعة',
+      title: 'المجموعة لسه من غير طلاب',
     ),
   };
 
@@ -390,12 +587,8 @@ class _SendRoundPageState extends State<SendRoundPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: Text(
-              sample,
-              maxLines: 4,
-              overflow: TextOverflow.ellipsis,
-              style: MdType.body.copyWith(color: c.text),
-            ),
+            // The whole of it: what is read here is what goes out, and a mark is on the last line but one.
+            child: Text(sample, style: MdType.body.copyWith(color: c.text)),
           ),
           const SizedBox(width: MdSpace.s2),
           Icon(Icons.edit_outlined, size: 20, color: c.textMuted),
@@ -408,8 +601,16 @@ class _SendRoundPageState extends State<SendRoundPage> {
     final s = i.student;
     final reachable = _recipient(i) != null;
     final sent = _sent.contains(s.id);
-    final owed = i.values[kVarRemaining] ?? '';
-    final score = i.values[kVarScore] ?? '';
+    final report = widget.to == SendTo.report;
+    final owed = report ? '' : i.values[kVarRemaining] ?? '';
+    final score = report
+        ? [
+            if (i.values[kVarAttendance] case final v? when v.isNotEmpty)
+              'حضور $v',
+            if (i.values[kVarHomework] case final v? when v.isNotEmpty)
+              'واجب $v',
+          ].join('، ')
+        : i.values[kVarScore] ?? '';
     return MdListRow(
       key: Key('to:${s.id}'),
       title: s.name,
@@ -441,10 +642,17 @@ class _SendRoundPageState extends State<SendRoundPage> {
 
 /// How far the round is, in figures.
 class _Progress extends StatelessWidget {
-  const _Progress({required this.done, required this.total});
+  const _Progress({
+    required this.done,
+    required this.total,
+    this.onChat = false,
+  });
 
   final int done;
   final int total;
+
+  /// It is on the group's own chat, whoever of the parents got it alone.
+  final bool onChat;
 
   @override
   Widget build(BuildContext context) => MdBand(
@@ -456,7 +664,9 @@ class _Progress extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              total > 0 && done == total
+              onChat
+                  ? 'اتبعت على الجروب'
+                  : total > 0 && done == total
                   ? 'اتبعت للكل'
                   : 'اتبعت $done من $total',
               key: const Key('roundProgress'),
@@ -464,7 +674,11 @@ class _Progress extends StatelessWidget {
             ),
             const SizedBox(height: MdSpace.s2),
             MdProgressBar(
-              value: total == 0 ? 0 : done / total,
+              value: onChat
+                  ? 1
+                  : total == 0
+                  ? 0
+                  : done / total,
               height: 14,
               color: on,
               track: on.withValues(alpha: 0.24),
@@ -476,22 +690,15 @@ class _Progress extends StatelessWidget {
   );
 }
 
-class _BottomAction extends StatelessWidget {
-  const _BottomAction({
-    super.key,
-    required this.label,
-    required this.icon,
-    required this.busy,
-    required this.onTap,
-  });
+/// The buttons that stay over the edge of the screen; nothing at all when there is nothing to press.
+class _BottomBar extends StatelessWidget {
+  const _BottomBar(this.buttons);
 
-  final String label;
-  final IconData icon;
-  final bool busy;
-  final VoidCallback onTap;
+  final List<Widget> buttons;
 
   @override
   Widget build(BuildContext context) {
+    if (buttons.isEmpty) return const SizedBox.shrink();
     final c = MdColors.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -500,12 +707,10 @@ class _BottomAction extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 10),
-        child: MdButton(
-          label: label,
-          icon: icon,
-          expand: true,
-          loading: busy,
-          onPressed: busy ? null : onTap,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: buttons,
         ),
       ),
     );

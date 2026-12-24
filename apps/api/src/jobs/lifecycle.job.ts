@@ -4,7 +4,7 @@ import { LIFECYCLE_STORE, type LifecycleCandidate, type LifecycleStore } from '.
 import { missingStepLabel, renderNudge, type NudgeKind } from '../billing/lifecycle/templates';
 import { OnboardingService } from '../billing/onboarding.service';
 import { DEFAULT_PUBLIC_BASE_URL, ReferralService } from '../billing/referral.service';
-import { cairoDay, cairoDaysBetween } from '../billing/subscription-machine';
+import { cairoDay, cairoDaysBetween, daysLeftUntil } from '../billing/subscription-machine';
 import { ENV, type Env } from '../config/env.module';
 import { EMAIL_SENDER, type EmailSender } from '../email/email-sender';
 import { teacherRef } from '../notifications/copy';
@@ -31,9 +31,11 @@ export interface Due { kind: NudgeKind; periodKey: string; daysLeft?: number }
  */
 export function nudgesFor(c: LifecycleCandidate, now: Date): Due[] {
   if (c.status === 'trial' && c.trialEndsAt) {
-    const left = cairoDaysBetween(now, c.trialEndsAt);
+    const left = daysLeftUntil(now, c.trialEndsAt);
     const dayIndex = cairoDaysBetween(c.startedAt, now);
     const key = c.subscriptionId;
+    // The last day itself is quiet: he was told yesterday, and hears tomorrow that it ended.
+    if (left === 0) return [];
     if (left === 1) return [{ kind: 'trial_d29', periodKey: key, daysLeft: 1 }];
     if (left === 5) return [{ kind: 'trial_d25', periodKey: key, daysLeft: 5 }];
     if (dayIndex === 1) return [{ kind: 'trial_d1', periodKey: key, daysLeft: left }];

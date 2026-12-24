@@ -9,8 +9,8 @@ import '../../data/repos/profile_repository.dart';
 import 'settings_widgets.dart';
 
 const kSlugTaken = 'الرابط ده مستخدم';
-const kSlugInvalid = 'الرابط ده محجوز أو غير صالح';
-const kSlugOffline = 'تغيير الرابط يحتاج اتصال بالإنترنت';
+const kSlugInvalid = 'الرابط ده محجوز أو ماينفعش';
+const kSlugOffline = 'تغيير الرابط محتاج إنترنت';
 const kLinkInvalid = 'الرابط ده مش صحيح';
 
 /// The platforms a teacher can link, in display order.
@@ -97,7 +97,7 @@ class _LinksPageState extends State<LinksPage> {
       });
     } on Object {
       if (mounted) {
-        setState(() => _slugNote = 'اتصل بالإنترنت لعرض الرابط الحالي');
+        setState(() => _slugNote = 'افتح النت عشان تشوف الرابط الحالي');
       }
     }
   }
@@ -126,7 +126,7 @@ class _LinksPageState extends State<LinksPage> {
     setState(() => _slugError = null);
     final ok = await showMdConfirm(
       context,
-      title: 'تغيير الرابط العام',
+      title: 'تغيير رابط صفحتك',
       body:
           'الرابط الجديد: mudarris.online/$slug\n'
           'الرابط القديم هيفضل يحوّل للرابط الجديد لمدة 90 يوم.',
@@ -207,10 +207,11 @@ class _LinksPageState extends State<LinksPage> {
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
     return SettingsScaffold(
-      title: 'الروابط والرابط العام',
+      title: 'الرابط وحساباتك',
+      section: MdSection.message,
       child: FormList(
         children: [
-          const SectionTitle('الرابط العام'),
+          const SectionTitle('رابط صفحتك'),
           if (_currentSlug != null)
             Text(
               'mudarris.online/$_currentSlug',
@@ -235,7 +236,7 @@ class _LinksPageState extends State<LinksPage> {
             onPressed: _slugBusy ? null : _saveSlug,
             expand: true,
           ),
-          const SectionTitle('روابط التواصل'),
+          const SectionTitle('حساباتك'),
           for (final e in kPlatformLabels.entries)
             MdTextField(
               key: Key('link_${e.key.wire}'),

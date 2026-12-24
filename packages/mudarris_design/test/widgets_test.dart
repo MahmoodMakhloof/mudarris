@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mudarris_design/mudarris_design.dart';
@@ -382,7 +383,7 @@ void main() {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   block('الحضور', 'كله'),
-                  block('الواجب', '2 لم يُسلَّم، 1 لم يتم، 1 متأخر، 3 ناقص'),
+                  block('الواجب', '2 ماتسلّمش، 1 ماتعملش، 1 متأخر، 3 ناقص'),
                 ],
               ),
             ),
@@ -673,6 +674,47 @@ void main() {
       expect(MdAvatar.initial('  '), '؟');
     });
 
+    testWidgets('a number and its hint stand where a name does', (
+      tester,
+    ) async {
+      final typed = TextEditingController();
+      addTearDown(typed.dispose);
+      await tester.pumpWidget(
+        _wrap(
+          Column(
+            children: [
+              const MdTextField(label: 'اسم الطالب', hint: 'سلمى'),
+              MdTextField(
+                label: 'موبايل ولي الأمر',
+                hint: '010',
+                controller: typed,
+                textDirection: TextDirection.ltr,
+              ),
+            ],
+          ),
+        ),
+      );
+      double rightOf(String text) {
+        final p = tester.renderObject<RenderParagraph>(find.text(text));
+        final boxes = p.getBoxesForSelection(
+          TextSelection(baseOffset: 0, extentOffset: text.length),
+        );
+        return p.localToGlobal(Offset(boxes.last.right, 0)).dx;
+      }
+
+      expect(rightOf('010'), moreOrLessEquals(rightOf('سلمى'), epsilon: 1));
+
+      await tester.enterText(find.byType(TextField).last, '01012345678');
+      await tester.pump();
+      final written = tester
+          .state<EditableTextState>(find.byType(EditableText).last)
+          .renderEditable;
+      final end = written.localToGlobal(
+        written.getLocalRectForCaret(const TextPosition(offset: 11)).topLeft,
+      );
+      expect(end.dx, moreOrLessEquals(rightOf('سلمى'), epsilon: 4));
+    });
+
     testWidgets('MdTextField shows label, hint and error', (tester) async {
       await tester.pumpWidget(
         _wrap(
@@ -780,5 +822,43 @@ void main() {
       expect(full.height, 120);
       expect(half.height, 60);
     });
+  });
+
+  testWidgets('a screen reader hears what a field is for, and finds a button '
+      'inside a band', (tester) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: MdTheme.light(),
+        home: Scaffold(
+          body: Column(
+            children: [
+              MdTextField(
+                label: 'الاسم',
+                controller: TextEditingController(text: 'سامي'),
+              ),
+              MdBand(
+                onTap: () {},
+                child: Column(
+                  children: [
+                    const Text('5:00'),
+                    MdButton(label: 'ابدأ', onPressed: () {}),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final field = tester.getSemantics(find.byType(TextField));
+    expect(field.label, 'الاسم');
+    expect(field.value, 'سامي');
+    // The line above it is read as well: before Android 9 a box cannot say its name.
+    expect(find.bySemanticsLabel('الاسم'), findsNWidgets(2));
+    final button = tester.getSemantics(find.byType(MdButton));
+    expect(button.label, 'ابدأ');
+    expect(button.parent!.label, '5:00');
+    handle.dispose();
   });
 }

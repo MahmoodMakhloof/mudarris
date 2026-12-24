@@ -97,11 +97,12 @@ call "results summary" 200 "${AUTH[@]}" "$BASE/exams/$EXAM/results/summary" || t
 
 call "family exams" 200 -H "authorization: Family $DEV" "$BASE/family/exams" || true
 
-# Password reset (Phase 2d): the request always answers 202, whatever the email (no enumeration).
+# Password reset (Phase 2d): the request always answers 202, whatever the email (no enumeration). `email_off`: this server sends
+# no mail yet (EMAIL_PROVIDER=log), and says so to whoever waits for a link.
 RESET_EMAIL="smoke-reset-$(uuid)@example.invalid"
 call "password reset request" 202 "${J[@]}" -X POST "$BASE/auth/password-reset/request" \
   -d "$(jq -nc --arg e "$RESET_EMAIL" '{email:$e}')" || true
-[ "$(jq -r '.status' <<<"$BODY")" = sent ] || bad "password reset request body" "$BODY"
+jq -e '.status == "sent" or .status == "email_off"' <<<"$BODY" >/dev/null || bad "password reset request body" "$BODY"
 
 call "unauthenticated students rejected" 401 "$BASE/students" || true
 

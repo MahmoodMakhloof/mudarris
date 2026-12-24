@@ -38,10 +38,11 @@ Future<bool> showCreditSheet(
   return done == true;
 }
 
-/// Credit is spent only by an explicit apply and returned only by an explicit
-/// refund (never automatic). Both cap at 1,000,000.00 per command; the server
-/// refuses more than the balance or, for apply, more than the invoice's
-/// remaining (its Arabic message then shows on the sync status page).
+/// The server spends credit by itself on what comes next (V-ADVANCE). Here it is
+/// handed back, or put on a month it was taken off by hand. Both cap at
+/// 1,000,000.00 per command; the server refuses more than the balance or, for
+/// apply, more than the invoice's remaining (its Arabic message then shows on
+/// the sync status page).
 class CreditSheet extends StatefulWidget {
   const CreditSheet({
     super.key,
@@ -136,7 +137,7 @@ class _CreditSheetState extends State<CreditSheet> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = 'تعذّر الحفظ. حاول مرة أخرى.';
+        _error = 'متحفظش. جرّب تاني.';
       });
       return;
     }
@@ -149,7 +150,7 @@ class _CreditSheetState extends State<CreditSheet> {
     final c = MdColors.of(context);
     final apply = widget.mode == CreditMode.apply;
     return MoneyDialogShell(
-      title: apply ? 'ادفع من رصيد الطالب' : 'رجّع الفلوس للطالب',
+      title: apply ? 'ادفع من المدفوع مقدم' : 'رجّع الفلوس للطالب',
       content: [
         Text(
           widget.studentName,
@@ -157,7 +158,7 @@ class _CreditSheetState extends State<CreditSheet> {
         ),
         const SizedBox(height: MdSpace.s2),
         Text(
-          'رصيد الطالب ${egp(widget.balance)}',
+          'مدفوع مقدم ${egp(widget.balance)}',
           key: const Key('creditBalance'),
           style: MdType.body.copyWith(color: c.textMuted),
         ),
@@ -202,7 +203,7 @@ class _CreditSheetState extends State<CreditSheet> {
         ),
         MdButton(
           key: const Key('creditConfirm'),
-          label: apply ? 'ادفع من الرصيد' : 'رجّعتها كاش',
+          label: apply ? 'ادفع منه' : 'رجّعتها كاش',
           onPressed: _busy ? null : _submit,
         ),
       ],

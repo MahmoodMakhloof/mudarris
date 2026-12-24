@@ -26,13 +26,18 @@ final Set<String> kProfilePatchFields = {
   'timezone',
   'currency',
   'contactPhone',
+  'payWallet',
+  'payInstapay',
   'slogan',
   'bio',
   'registrationOpen',
+  'accent',
+  'pageShowSchedule',
   'dailySummaryEnabled',
   'dailySummaryHour',
   'quietHoursStart',
   'quietHoursEnd',
+  'feeReminders',
   ...kBillingWireToFeed.keys,
 };
 

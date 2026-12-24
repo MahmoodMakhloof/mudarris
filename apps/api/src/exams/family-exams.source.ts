@@ -9,7 +9,7 @@ import { ExamFamilyReads } from './exam-family-reads.service';
 /**
  * R1: the Phase 2c FAMILY_EXAMS_SOURCE. Reads only through ExamFamilyReads (the single visibility
  * gate) and maps rows to the family shape (never ResultView). Query budget: latest = 1 query, list =
- * 1 (+1 when the page is full, for ties), detail = 2; nothing per exam.
+ * 1 (+1 when the page is full, for ties), detail = 2 (+1 for an essay marked on paper); nothing per exam.
  */
 @Injectable()
 export class FamilyExamsAdapter implements FamilyExamsSource {

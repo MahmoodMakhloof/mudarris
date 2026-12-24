@@ -1,4 +1,5 @@
 import type { FamilyExamResultSummary } from '../exams.source';
+import type { FamilyClassChange } from './classes.view';
 import type { FamilyDaysView } from './sessions.view';
 import type { AttendanceStatus, HomeworkStatus } from './sessions.view';
 import type { FamilyInvoiceView, FamilyPaymentView } from './money.parent';
@@ -17,11 +18,15 @@ export interface FamilyHomeBase {
   attendance: { counts: Partial<Record<AttendanceStatus, number>>; lastDays: { date: string; status: AttendanceStatus }[] };
   homework: { counts: Partial<Record<HomeworkStatus, number>>; lastDays: { date: string; status: HomeworkStatus }[] };
   latestExam: FamilyExamResultSummary | null;
+  /** Changes of the group's classes from today on (by the timetable's day or the new one), by day. */
+  classChanges: FamilyClassChange[];
+  /** The last class with something written: what was taught, the homework. */
+  lastClass: { date: string; topic: string | null; homework: string | null } | null;
 }
 
 export interface FamilyHomeParent extends FamilyHomeBase {
   scope: 'parent';
-  money: { currentInvoice: FamilyInvoiceView | null; outstandingTotal: string; creditBalance: string; lastPayment: FamilyPaymentView | null };
+  money: { currentInvoice: FamilyInvoiceView | null; outstandingTotal: string; creditBalance: string; classesLeft: number | null; lastPayment: FamilyPaymentView | null };
 }
 
 export interface FamilyHomeStudent extends FamilyHomeBase {

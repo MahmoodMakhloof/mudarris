@@ -17,10 +17,16 @@ export interface FamilyExamRow {
 
 export interface FamilyAnswerRow {
   questionId: string;
+  /** From 1, as on the student's own paper (each student may get their own order). */
+  number: number;
   kind: 'mcq' | 'numeric' | 'essay';
+  /** False for a question left blank. */
+  answered: boolean;
   correct: boolean | null;
   marks: string | null;
   maxMarks: string | null;
+  /** What the teacher wrote to the student about an essay. */
+  note: string | null;
 }
 
 /**

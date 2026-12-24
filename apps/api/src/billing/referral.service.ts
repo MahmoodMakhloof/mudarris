@@ -266,7 +266,7 @@ export class ReferralService implements PaymentSucceededHook, OnModuleInit {
     const code = await this.repo.tenant(tenantId, async (trx) => (await this.repo.codes(trx, tenantId)).familyCode);
     if (!code) return null;
     const url = this.linkFor(code);
-    return { text: `جرّب تطبيق مدرِس — ولي الأمر بيتابع كل مدرسي ابنه في تطبيق واحد: ${url}`, url };
+    return { text: `جرّب تطبيق مدرِس: ولي الأمر بيتابع كل مدرسي ابنه في تطبيق واحد: ${url}`, url };
   }
 }
 

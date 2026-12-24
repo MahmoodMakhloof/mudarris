@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import type Redis from 'ioredis';
+import { ActivityModule } from './activity/activity.module';
 import { AdminModule } from './admin/admin.module';
 import { AuditModule } from './audit/audit.module';
 import { JwtGuard } from './auth/jwt.guard';
@@ -23,6 +24,8 @@ import { MoneyModule } from './money/money.module';
 import { JobsModule } from './jobs/jobs.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PublicModule } from './public/public.module';
+import { ConsentModule } from './consent/consent.module';
+import { PrivacyModule } from './privacy/privacy.module';
 import { RegistrationsModule } from './registrations/registrations.module';
 import { SessionsModule } from './sessions/sessions.module';
 import { SettingsModule } from './settings/settings.module';
@@ -53,6 +56,7 @@ import { RateLimitModule } from './rate-limit/rate-limit.module';
     EmailModule,
     AuthModule,
     StaffModule,
+    ActivityModule,
     AccessCodesModule,
     StudentsModule,
     FamilyModule,
@@ -61,6 +65,8 @@ import { RateLimitModule } from './rate-limit/rate-limit.module';
     LessonsModule,
     ExamsModule,
     SessionsModule,
+    ConsentModule,
+    PrivacyModule,
     RegistrationsModule,
     PublicModule,
     MoneyModule,

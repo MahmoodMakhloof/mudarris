@@ -32,6 +32,12 @@ MonthData attendanceMonthData(
           label: attendanceLabel(d.status),
           tone: attendanceDayTone(d.status),
           notes: parent ? d.notes : null,
+          words: [
+            if (d.topic != null) (classTopic, d.topic!),
+            // Whoever was away needs the homework too.
+            if (d.homework != null && d.status == FamilyAttendanceStatus.absent)
+              (classHomework, d.homework!),
+          ],
         ),
     ],
     counts: [

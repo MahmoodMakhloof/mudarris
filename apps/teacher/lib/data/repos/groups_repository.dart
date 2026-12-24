@@ -73,6 +73,8 @@ class GroupDraft {
     this.billingMode,
     this.pricePerMonth,
     this.pricePerSession,
+    this.sessionsPerPayment,
+    this.chargeAbsence,
     this.isOnline,
     this.color,
     this.sortOrder,
@@ -87,6 +89,10 @@ class GroupDraft {
   final String? billingMode;
   final Money? pricePerMonth;
   final Money? pricePerSession;
+
+  /// By the class: how many are paid at once, and whether a missed one is billed.
+  final int? sessionsPerPayment;
+  final bool? chargeAbsence;
   final bool? isOnline;
 
   /// `#RRGGBB` uppercase, or null for none.
@@ -186,6 +192,9 @@ class GroupsRepository implements GroupsAccess {
         'pricePerMonth': _money(d.pricePerMonth!, 'pricePerMonth'),
       if (d.pricePerSession != null)
         'pricePerSession': _money(d.pricePerSession!, 'pricePerSession'),
+      if (d.sessionsPerPayment != null)
+        'sessionsPerPayment': _sessionsPerPayment(d.sessionsPerPayment),
+      if (d.chargeAbsence != null) 'chargeAbsence': d.chargeAbsence,
       if (d.isOnline != null) 'isOnline': d.isOnline,
       if (d.color != null) 'color': _color(d.color),
       if (d.sortOrder != null) 'sortOrder': _sortOrder(d.sortOrder),
@@ -212,11 +221,13 @@ class GroupsRepository implements GroupsAccess {
         'stage' => _stage(e.value),
         'gradeYear' => _gradeKey(e.value),
         'schedule' => _schedule(e.value as List<ScheduleItem>),
-        'maxStudents' => _maxStudents(e.value),
+        'maxStudents' => e.value == null ? null : _maxStudents(e.value),
         'billingMode' => _billingMode(e.value),
         'pricePerMonth' => _money(e.value as Money, 'pricePerMonth'),
         'pricePerSession' => _money(e.value as Money, 'pricePerSession'),
-        'isOnline' => _bool(e.value),
+        'sessionsPerPayment' => _sessionsPerPayment(e.value),
+        'chargeAbsence' => _bool(e.value, 'chargeAbsence'),
+        'isOnline' => _bool(e.value, 'isOnline'),
         'color' => _color(e.value),
         'sortOrder' => _sortOrder(e.value),
         _ => throw ArgumentError.value(
@@ -289,6 +300,13 @@ class GroupsRepository implements GroupsAccess {
     return v;
   }
 
+  static int _sessionsPerPayment(Object? v) {
+    if (v is! int || v < 1 || v > 60) {
+      throw ArgumentError.value(v, 'sessionsPerPayment', '1..60');
+    }
+    return v;
+  }
+
   static int _sortOrder(Object? v) {
     if (v is! int || v < 0 || v > 100000) {
       throw ArgumentError.value(v, 'sortOrder', '0..100000');
@@ -303,8 +321,8 @@ class GroupsRepository implements GroupsAccess {
     return v! as String;
   }
 
-  static bool _bool(Object? v) {
-    if (v is! bool) throw ArgumentError.value(v, 'isOnline', 'a boolean');
+  static bool _bool(Object? v, String name) {
+    if (v is! bool) throw ArgumentError.value(v, name, 'a boolean');
     return v;
   }
 

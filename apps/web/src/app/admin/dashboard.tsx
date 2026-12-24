@@ -8,7 +8,7 @@ import { Pill } from '@/components/ui/Pill';
 import { adminFetch } from '@/lib/admin-session';
 import { ApiError } from '@/lib/api';
 import { STATUS_LABEL, STATUS_TONE, dateAr, pageWindow, relativeAr, type TenantStatus } from './format';
-import { Select } from './ui';
+import { Newcomers, type Newcomer } from './reach';
 
 const PAGE_SIZE = 25;
 const STATUSES: TenantStatus[] = ['active', 'trial', 'past_due', 'suspended', 'cancelled'];
@@ -25,14 +25,45 @@ type Row = {
   lastActivityAt: string | null;
 };
 type List = { items: Row[]; total: number; page: number };
+type Erasure = { tenantId: string; displayName: string; ownerEmail: string | null; requestedAt: string };
 
-function Tile({ label, value }: { label: string; value: number | undefined }) {
+function Tile({ label, value, note }: { label: string; value: number | undefined; note?: string }) {
   return (
     <Card className="flex flex-col gap-1">
       <span className="text-[13px] text-text-muted">{label}</span>
       {/* No stats yet (loading or failed): a dash, never a misleading 0. */}
       {value === undefined ? <span className="text-[32px] leading-[1.2] text-text-muted">—</span> : <KeyNumber value={value} className="text-[32px] leading-[1.2]" />}
+      {note && <span className="text-[13px] text-text-muted">{note}</span>}
     </Card>
+  );
+}
+
+/** Teachers waiting to be erased. The panel only tells: nothing here can erase anybody. */
+function Erasures({ items }: { items: Erasure[] }) {
+  return (
+    <section aria-labelledby="erasures" className="flex flex-col gap-3 rounded-card border border-warn bg-surface p-5">
+      <h2 id="erasures" className="text-[18px] font-bold">
+        طلبوا مسح حسابهم
+      </h2>
+      <p className="max-w-[70ch] text-[14px] text-text-muted">
+        المسح مبيرجعش، عشان كده بيتعمل من السيرفر مش من هنا. اتأكد من المدرس الأول، وبعدها شغّل الأمر اللي تحت اسمه.
+      </p>
+      <ul className="flex flex-col divide-y divide-hairline">
+        {items.map((e) => (
+          <li key={e.tenantId} className="flex flex-col gap-1 py-3 last:pb-0">
+            <span>
+              <Link href={`/admin/tenants/${e.tenantId}`} className="font-semibold text-text underline underline-offset-4">
+                {e.displayName}
+              </Link>{' '}
+              <span className="text-[14px] text-text-muted">من {dateAr(e.requestedAt)}</span>
+            </span>
+            <code dir="ltr" className="self-start rounded-sm bg-bg px-2 py-1 text-start font-mono text-[13px] break-all select-all">
+              mudarris erase-teacher {e.ownerEmail}
+            </code>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -49,6 +80,8 @@ export function AdminDashboard() {
   const [list, setList] = useState<List | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [statsError, setStatsError] = useState(false);
+  const [erasures, setErasures] = useState<Erasure[]>([]);
+  const [newcomers, setNewcomers] = useState<{ steps: string[]; items: Newcomer[] } | null>(null);
 
   // URL state in, once.
   useEffect(() => {
@@ -74,9 +107,12 @@ export function AdminDashboard() {
 
   useEffect(() => {
     if (!ready) return;
-    adminFetch<Stats>('/admin/stats').then(setStats, (e) => {
+    const failed = (e: unknown) => {
       if (!(e instanceof ApiError && e.status === 401)) setStatsError(true);
-    });
+    };
+    adminFetch<Stats>('/admin/stats').then(setStats, failed);
+    adminFetch<{ items: Erasure[] }>('/admin/erasures').then((r) => setErasures(r.items), failed);
+    adminFetch<{ steps: string[]; items: Newcomer[] }>('/admin/newcomers').then(setNewcomers, failed);
   }, [ready]);
 
   useEffect(() => {
@@ -105,46 +141,49 @@ export function AdminDashboard() {
     <div className="flex flex-col gap-8">
       {statsError && (
         <p role="alert" className="rounded-md bg-warn-soft px-4 py-3 text-warn">
-          مش قادرين نحمّل الإحصائيات، جرّب تاني
+          جزء من الصفحة محمّلش، جرّب تاني
         </p>
       )}
+      {erasures.length > 0 && <Erasures items={erasures} />}
       <section aria-label="إحصائيات المنصّة" className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <Tile label="معلّمين نشطين" value={stats?.tenantsByStatus.active} />
-        <Tile label="تجريبي" value={stats?.tenantsByStatus.trial} />
-        <Tile label="متأخر في الدفع" value={stats?.tenantsByStatus.past_due} />
-        <Tile label="موقوف" value={stats?.tenantsByStatus.suspended} />
-        <Tile label="تسجيلات آخر 7 أيام" value={stats?.signups7d} />
-        <Tile label="تسجيلات آخر 30 يوم" value={stats?.signups30d} />
-        <Tile label="طلاب نشطين" value={stats?.activeStudentsTotal} />
+        <Tile label="مدرسين مشتركين" value={stats?.tenantsByStatus.active} />
+        <Tile label="في التجربة" value={stats?.tenantsByStatus.trial} />
+        <Tile label="سجّلوا آخر 7 أيام" value={stats?.signups7d} note={stats ? `${stats.signups30d.toLocaleString('en-US')} آخر 30 يوم` : undefined} />
+        <Tile label="طلاب عند المدرسين" value={stats?.activeStudentsTotal} />
       </section>
 
+      {newcomers && newcomers.items.length > 0 && <Newcomers {...newcomers} />}
+
       <section className="flex flex-col gap-4">
-        <h1 className="text-[24px] font-bold">المعلّمين</h1>
-        <div className="flex flex-wrap gap-3">
+        <h1 className="text-[24px] font-bold">المدرسين</h1>
+        <div className="flex flex-col gap-3">
           <input
             type="search"
             aria-label="بحث"
-            placeholder="ابحث بالاسم أو الرابط أو الإيميل"
+            placeholder="الاسم أو الموبايل أو الإيميل أو الرابط"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            className={`${fieldCls} min-w-64 flex-1`}
+            className={fieldCls}
           />
-          <div className="min-w-40">
-            <Select
-              aria-label="الحالة"
-              value={status}
-              onChange={(e) => {
-                setStatus(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="">كل الحالات</option>
-              {STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {STATUS_LABEL[s]}
-                </option>
-              ))}
-            </Select>
+          <div role="group" aria-label="الحالة" className="flex flex-wrap gap-2">
+            {['', ...STATUSES].map((s) => {
+              const n = s && stats?.tenantsByStatus[s as TenantStatus];
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  aria-pressed={status === s}
+                  onClick={() => {
+                    setStatus(s);
+                    setPage(1);
+                  }}
+                  className={`min-h-10 cursor-pointer rounded-pill border px-3.5 text-[14px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${status === s ? 'border-primary bg-primary font-semibold text-on-primary' : 'border-hairline bg-surface text-text'}`}
+                >
+                  {s ? STATUS_LABEL[s as TenantStatus] : 'الكل'}
+                  {n ? ` ${n.toLocaleString('en-US')}` : ''}
+                </button>
+              );
+            })}
           </div>
         </div>
         {error && (

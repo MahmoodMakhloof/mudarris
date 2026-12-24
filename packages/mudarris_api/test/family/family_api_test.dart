@@ -75,6 +75,48 @@ void main() {
     expect(seen.single.url.query, 'month=2026-12');
   });
 
+  test('the consent: asked, given to the text that was read', () async {
+    final (api, seen) = make(
+      (r) => r.method == 'GET'
+          ? json({
+              'consent': {
+                'version': 3,
+                'text': 'نص',
+                'status': 'none',
+                'at': null,
+                'source': null,
+                'guardianName': null,
+              },
+            })
+          : json({
+              'status': 'given',
+              'at': '2026-12-24T05:00:00.000Z',
+              'source': 'family_app',
+              'guardianName': 'طارق حسن',
+            }),
+    );
+    final ask = (await api.consent('tok'))!;
+    expect((ask.version, ask.text), (3, 'نص'));
+    expect(ask.state.status, ConsentStatus.none);
+    final given = await api.giveConsent(
+      'tok',
+      version: ask.version,
+      guardianName: 'طارق حسن',
+    );
+    expect(given.status, ConsentStatus.given);
+    expect(given.source, ConsentSource.familyApp);
+    expect(seen.last.headers['authorization'], 'Family tok');
+    expect(jsonDecode(seen.last.body), {
+      'version': 3,
+      'guardianName': 'طارق حسن',
+    });
+  });
+
+  test('no consent while nobody is asked', () async {
+    final (api, _) = make((_) => json({'consent': null}));
+    expect(await api.consent('tok'), isNull);
+  });
+
   test('a 401 throws once and is never retried', () async {
     final (api, seen) = make(
       (_) => json({
@@ -203,6 +245,20 @@ void main() {
         }).scope,
         FamilyScope.unknown,
       );
+    });
+
+    test('what is paid ahead says how many classes it covers, or nothing', () {
+      Map<String, dynamic> copyOf(Object v) =>
+          jsonDecode(jsonEncode(v)) as Map<String, dynamic>;
+      final h = copyOf(home);
+      expect(ParentHome.fromJson(h).money.classesLeft, isNull);
+      h['money']['classesLeft'] = 5;
+      expect(ParentHome.fromJson(h).money.classesLeft, 5);
+      final m = copyOf(docJsonMap('FAMILY_API.md', '## GET /family/money'));
+      expect(MoneyView.fromJson(m).classesLeft, isNull);
+      expect(MoneyView.fromJson(m..['classesLeft'] = 0).classesLeft, 0);
+      // A server that does not know it yet.
+      expect(MoneyView.fromJson(m..remove('classesLeft')).classesLeft, isNull);
     });
 
     test('a student home without money decodes; its type has no money', () {

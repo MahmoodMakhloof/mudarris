@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data' show BytesBuilder, Uint8List;
+import 'dart:typed_data' show ByteData, BytesBuilder, Uint8List;
 
 import 'package:flutter/foundation.dart';
 import 'package:mudarris_api/mudarris_api.dart';
@@ -113,6 +113,7 @@ class StudentSessionInfo {
     required this.handNote,
     required this.allowNewDevice,
     required this.attempt,
+    this.newDeviceAsked = false,
   });
 
   final String studentId;
@@ -134,6 +135,9 @@ class StudentSessionInfo {
   final String? handNote;
   final bool allowNewDevice;
   final int attempt;
+
+  /// Somebody signed in as this student from another phone and was turned away.
+  final bool newDeviceAsked;
 
   bool get isSubmitted => status == SnapshotStatus.submitted;
   bool get isBlocked => status == SnapshotStatus.blocked;
@@ -195,9 +199,10 @@ class LanSession {
     required this.attempt,
     required this.set,
     required this.startedAt,
+    required this.lastHeartbeat,
     required this.clientKind,
     this.deviceId,
-  }) : lastHeartbeat = DateTime.now();
+  });
 
   final String studentId;
   final String studentName;
@@ -233,6 +238,7 @@ class LanSession {
   bool forceSubmitted = false;
   bool lateMergeDone = false;
   bool allowNewDevice = false;
+  bool newDeviceAsked = false;
 
   /// `kiosk` or `browser`.
   String clientKind;
@@ -249,8 +255,10 @@ class LanSession {
   bool get isBlocked => status == SnapshotStatus.blocked;
   bool get isTimedOut => status == SnapshotStatus.timedOut;
   bool get isFinished => status != SnapshotStatus.inProgress;
-  bool get isHeartbeatLost =>
-      DateTime.now().difference(lastHeartbeat).inSeconds > 15;
+  bool isSilentAt(DateTime now) => now.difference(lastHeartbeat).inSeconds > 15;
+
+  /// Who handed in may close the page: that is not a lost connection.
+  bool isLostAt(DateTime now) => !isFinished && isSilentAt(now);
 
   int get answeredCount => {
     for (final e in answers.entries)
@@ -311,6 +319,7 @@ class ExamServer {
     required ExamFilesAccess files,
     required LanSecretStore Function(String tenantId) secretStore,
     required Future<String> Function(String path) loadAsset,
+    required Future<ByteData> Function(String path) loadBytes,
     SubmissionSink? sink,
     ExamLiveStore? liveStore,
     ExamBeacon? beacon,
@@ -338,6 +347,7 @@ class ExamServer {
        _files = files,
        _secretStore = secretStore,
        _loadAsset = loadAsset,
+       _loadBytes = loadBytes,
        _sink = sink ?? SubmissionSink(db: db, outbox: outbox, now: now),
        _live = liveStore ?? ExamLiveStore(db, now: now),
        _beacon = beacon ?? ExamBeacon(),
@@ -352,6 +362,7 @@ class ExamServer {
   final ExamFilesAccess _files;
   final LanSecretStore Function(String tenantId) _secretStore;
   final Future<String> Function(String path) _loadAsset;
+  final Future<ByteData> Function(String path) _loadBytes;
   final SubmissionSink _sink;
   final ExamLiveStore _live;
   final ExamBeacon _beacon;
@@ -399,6 +410,9 @@ class ExamServer {
   final Map<String, LanSession> _sessions = {};
   final Set<String> _onPaper = {};
   final Set<String> _rejectedTokens = {};
+
+  /// Students whose last request (to enter, or to move to another phone) was refused.
+  final Set<String> _refused = {};
   final Set<WebSocketChannel> _adminChannels = {};
   final List<({int id, String text, String? studentId, DateTime at})>
   _messages = [];
@@ -467,7 +481,7 @@ class ExamServer {
         studentId: s.studentId,
         studentName: s.studentName,
         status: s.status,
-        isHeartbeatLost: s.isHeartbeatLost,
+        isHeartbeatLost: s.isLostAt(_clock()),
         answeredCount: s.answeredCount,
         totalQuestions: s.set.questionIds.length + s.set.bonusIds.length,
         tabSwitchCount: s.tabSwitchCount,
@@ -481,6 +495,7 @@ class ExamServer {
         handNote: s.handNote,
         allowNewDevice: s.allowNewDevice,
         attempt: s.attempt,
+        newDeviceAsked: s.newDeviceAsked && !s.isFinished,
       ),
   ];
 
@@ -567,9 +582,9 @@ class ExamServer {
     return data == null ? null : StudentRow.fromJson({'id': id, ...data});
   }
 
-  /// The teacher's identity: tenant id (the profile row's id), brand and the
-  /// definite title for the pages' copy. Null without a profile row.
-  Future<({String tenantId, ExamBrand brand, String the})?>
+  /// The teacher's identity: tenant id (the profile row's id), brand, and the
+  /// definite title and gender for the pages' copy. Null without a profile row.
+  Future<({String tenantId, ExamBrand brand, String the, bool she})?>
   _readProfile() async {
     final rows = await _db.query('teacher_profiles', limit: 1);
     if (rows.isEmpty) return null;
@@ -586,6 +601,7 @@ class ExamServer {
         subject: p.subjects.isEmpty ? '' : p.subjects.first,
       ),
       the: copy.the,
+      she: copy.she,
     );
   }
 
@@ -595,14 +611,14 @@ class ExamServer {
     if (_server != null) {
       throw const ExamServerStartError(
         ExamStartProblem.alreadyRunning,
-        'سيرفر الامتحان شغّال بالفعل.',
+        'فيه امتحان شغّال فعلًا.',
       );
     }
     final exam = await _readExam(examId);
     if (exam == null) {
       throw const ExamServerStartError(
         ExamStartProblem.examNotFound,
-        'الامتحان ده مش موجود على الجهاز.',
+        'الامتحان ده مش على الموبايل.',
       );
     }
     if (exam.kind == ExamKind.paper) {
@@ -617,7 +633,7 @@ class ExamServer {
     } on ExamFileMissing catch (e) {
       throw ExamServerStartError(
         ExamStartProblem.filesMissing,
-        'أسئلة الامتحان مش محمّلة على الجهاز. جهّز الامتحان بالإنترنت الأول.',
+        'أسئلة الامتحان مش على الموبايل. جهّز الامتحان بالإنترنت الأول.',
         e,
       );
     }
@@ -634,7 +650,7 @@ class ExamServer {
     if (profile == null || secrets == null) {
       throw const ExamServerStartError(
         ExamStartProblem.secretMissing,
-        'سر الامتحان مش موجود على الجهاز. جهّز الامتحان بالإنترنت الأول.',
+        'سر الامتحان مش على الموبايل. جهّز الامتحان بالإنترنت الأول.',
       );
     }
     _tenantId = profile.tenantId;
@@ -646,7 +662,7 @@ class ExamServer {
       now: _clock,
       random: _random,
     );
-    final strings = ExamServerStrings(profile.the);
+    final strings = ExamServerStrings(profile.the, she: profile.she);
     _pages = ExamPages(
       loadAsset: _loadAsset,
       login: strings.login,
@@ -709,6 +725,7 @@ class ExamServer {
     _nextAttempt.clear();
     _onPaper.clear();
     _rejectedTokens.clear();
+    _refused.clear();
     _photoUploadsInFlight.clear();
     _timeVersion = 0;
     _examStarted = false;
@@ -880,6 +897,7 @@ class ExamServer {
         attempt: attempt,
         set: content.setFor(e.key, attempt),
         startedAt: ts(j['startedAt']) ?? now,
+        lastHeartbeat: now,
         clientKind: j['clientKind'] as String? ?? 'browser',
         deviceId: j['deviceId'] as String?,
       );
@@ -987,9 +1005,10 @@ class ExamServer {
 
   Future<void> _maintain() async {
     for (final s in _sessions.values) {
-      if (!s.isHeartbeatLost) s.lostAnnounced = false;
+      final lost = s.isLostAt(_clock());
+      if (!lost) s.lostAnnounced = false;
       if (!_examStarted || s.pendingApproval) continue;
-      if (!s.isFinished && s.isHeartbeatLost) {
+      if (lost) {
         if (!s.lostAnnounced) {
           s.lostAnnounced = true;
           _needsTeacher(s, 'lost');
@@ -1276,6 +1295,7 @@ class ExamServer {
     final s = _sessions[studentId];
     if (s == null || !s.pendingApproval) return;
     _rejectedTokens.add(s.token);
+    _refused.add(studentId);
     _sessions.remove(studentId);
     _persisted.remove(studentId);
     final id = _content?.exam.id;
@@ -1353,8 +1373,19 @@ class ExamServer {
   void allowNewDevice(String studentId) {
     final s = _sessions[studentId];
     if (s == null || s.isSubmitted || s.isBlocked) return;
-    s.allowNewDevice = true;
+    s
+      ..allowNewDevice = true
+      ..newDeviceAsked = false;
     _broadcast({'event': 'student_allowed_new_device', 'studentId': studentId});
+    _changed();
+  }
+
+  /// The other phone is not this student's: the request goes, the session stays.
+  void refuseNewDevice(String studentId) {
+    final s = _sessions[studentId];
+    if (s == null || !s.newDeviceAsked) return;
+    s.newDeviceAsked = false;
+    _refused.add(studentId);
     _changed();
   }
 
@@ -1574,7 +1605,7 @@ class ExamServer {
           'answeredCount': s.answeredCount,
           'totalQuestions': s.set.questionIds.length + s.set.bonusIds.length,
           'tabSwitchCount': s.tabSwitchCount,
-          'heartbeatLost': s.isHeartbeatLost,
+          'heartbeatLost': s.isLostAt(_clock()),
         },
     ],
   });

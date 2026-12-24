@@ -7,6 +7,7 @@ import type { AccessClaims } from '../auth/tokens';
 import type { DB } from '../db/schema';
 import { FamilyService } from '../family/family.service';
 import { InvoiceLedger } from '../money/invoice-ledger.service';
+import { invoiceId } from '../money/money-ids';
 import { StudentsService } from '../students/students.service';
 import { OnboardingHooks } from './onboarding.hooks';
 import { OnboardingService } from './onboarding.service';
@@ -43,7 +44,7 @@ function scripted(rows: (sql: string, params: readonly unknown[]) => Row[] | und
   return { db, trx: db as unknown as Transaction<DB>, reached };
 }
 const onboardingWith = (students = 0) => new OnboardingService({ count: async () => ({ students, assistants: 0 }) });
-const audit = { record: async () => undefined } as never;
+const audit = { record: async () => undefined, recordMany: async () => undefined } as never;
 const user = { tid: T, sub: 'u1' } as unknown as AccessClaims;
 
 describe('InvoiceLedger.ensureInvoice -> invoices_issued', () => {
@@ -58,7 +59,7 @@ describe('InvoiceLedger.ensureInvoice -> invoices_issued', () => {
     billDay: 1,
   };
   const ledgerFor = (existing: boolean, inserted: boolean) => {
-    const h = scripted((sql) => (sql.startsWith('select "id" from "invoices"') ? (existing ? [{ id: 'x' }] : []) : sql.startsWith('insert into "invoices"') ? (inserted ? [{ id: 'x' }] : []) : []));
+    const h = scripted((sql) => (sql.startsWith('select "id" from "invoices"') ? (existing ? [{ id: 'x' }] : []) : sql.startsWith('insert into "invoices"') ? (inserted ? [{ id: invoiceId(S, '2026-12') }] : []) : []));
     const onboarding = onboardingWith();
     const ledger = new InvoiceLedger(audit, onboarding);
     jest.spyOn(ledger, 'loadPricingSource').mockResolvedValue(src as never);

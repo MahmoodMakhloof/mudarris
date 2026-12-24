@@ -55,8 +55,8 @@ describe('groups via commands', () => {
     expect(r).toMatchObject({ status: 'applied', entityId: id });
     expect(await list(a.accessToken)).toEqual([
       {
-        id, name: 'Math A', subject: 'Math', stage: 'secondary', gradeYear: '1st_secondary', schedule: [], maxStudents: 30,
-        billingMode: 'monthly', pricePerMonth: '250.00', pricePerSession: '0.00', isOnline: false, color: null, sortOrder: 0, status: 'active',
+        id, name: 'Math A', subject: 'Math', stage: 'secondary', gradeYear: '1st_secondary', schedule: [], maxStudents: null,
+        billingMode: 'monthly', pricePerMonth: '250.00', pricePerSession: '0.00', sessionsPerPayment: 1, chargeAbsence: false, isOnline: false, color: null, sortOrder: 0, status: 'active',
       },
     ]);
   });

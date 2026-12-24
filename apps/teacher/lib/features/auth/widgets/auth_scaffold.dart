@@ -48,75 +48,94 @@ class AuthScaffold extends StatelessWidget {
       ),
       child: Scaffold(
         backgroundColor: c.surface,
-        body: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ColoredBox(
-                color: green,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SafeArea(
-                      bottom: false,
-                      child: column(
-                        const EdgeInsetsDirectional.fromSTEB(20, 28, 20, 24),
-                        [
-                          const Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: MdLogo(
-                              height: 44,
-                              onDark: true,
-                              animate: true,
+        body: Stack(
+          children: [
+            SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ColoredBox(
+                    color: green,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SafeArea(
+                          bottom: false,
+                          child: column(
+                            const EdgeInsetsDirectional.fromSTEB(
+                              20,
+                              28,
+                              20,
+                              24,
                             ),
-                          ),
-                          const SizedBox(height: MdSpace.s6),
-                          Text(
-                            title,
-                            style: MdType.displayL.copyWith(
-                              color: on,
-                              height: 1.25,
-                            ),
-                          ),
-                          if (subtitle != null)
-                            Padding(
-                              padding: const EdgeInsetsDirectional.only(top: 4),
-                              child: Text(
-                                subtitle!,
-                                style: MdType.bodyL.copyWith(color: on),
+                            [
+                              const Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: MdLogo(
+                                  height: 44,
+                                  onDark: true,
+                                  animate: true,
+                                ),
                               ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    // The rounded top of the paper; the page below is the same paper.
-                    Container(
-                      height: MdRadius.sheet,
-                      decoration: BoxDecoration(
-                        color: c.surface,
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(MdRadius.sheet),
+                              const SizedBox(height: MdSpace.s6),
+                              Text(
+                                title,
+                                style: MdType.displayL.copyWith(
+                                  color: on,
+                                  height: 1.25,
+                                ),
+                              ),
+                              if (subtitle != null)
+                                Padding(
+                                  padding: const EdgeInsetsDirectional.only(
+                                    top: 4,
+                                  ),
+                                  child: Text(
+                                    subtitle!,
+                                    style: MdType.bodyL.copyWith(color: on),
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
-                      ),
+                        // The rounded top of the paper; the page below is the same paper.
+                        Container(
+                          height: MdRadius.sheet,
+                          decoration: BoxDecoration(
+                            color: c.surface,
+                            borderRadius: const BorderRadius.vertical(
+                              top: Radius.circular(MdRadius.sheet),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                  SafeArea(
+                    top: false,
+                    child: column(
+                      const EdgeInsetsDirectional.fromSTEB(20, 0, 20, 24),
+                      [
+                        ...children,
+                        if (footer.isNotEmpty) ...[
+                          const SizedBox(height: MdSpace.s3),
+                          ...footer,
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              SafeArea(
-                top: false,
-                child: column(
-                  const EdgeInsetsDirectional.fromSTEB(20, 0, 20, 24),
-                  [
-                    ...children,
-                    if (footer.isNotEmpty) ...[
-                      const SizedBox(height: MdSpace.s3),
-                      ...footer,
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
+            ),
+            // The band stays behind the clock and the battery when the form scrolls under them.
+            PositionedDirectional(
+              top: 0,
+              start: 0,
+              end: 0,
+              height: MediaQuery.paddingOf(context).top,
+              child: ColoredBox(key: const Key('statusBarBand'), color: green),
+            ),
+          ],
         ),
       ),
     );
@@ -197,6 +216,7 @@ class _PasswordFieldState extends State<PasswordField> {
 String authFailureText(AppLocalizations l10n, AuthFailure f) => switch (f) {
   AuthApiFailure(:final code) => errorMessageAr(code),
   AuthNetworkFailure() => l10n.authNetworkError,
+  AuthMailOff() => l10n.authResetByHand,
   AuthOtherUserPending(:final displayName) =>
     displayName.trim().isEmpty
         ? l10n.authOtherUserPendingUnknown

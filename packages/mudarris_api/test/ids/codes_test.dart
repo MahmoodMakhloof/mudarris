@@ -42,23 +42,16 @@ void main() {
   });
 
   group('accessCodeFromQr', () {
-    test('brief vector', () {
-      expect(
-        accessCodeFromQr('https://mudarris.online/k/K7M2-QX9P-ABCD?x=1'),
-        'K7M2QX9PABCD',
-      );
-    });
-
     test(
-      'url with or without dashes, any case, trailing slash, query or fragment',
+      'the card and the link in a message, any case, with or without dashes',
       () {
         for (final p in [
-          'https://mudarris.online/k/K7M2-QX9P-ABCD',
-          'https://mudarris.online/k/k7m2qx9pabcd',
-          'HTTPS://MUDARRIS.ONLINE/K/K7M2-QX9P-ABCD/',
-          'https://mudarris.online/k/K7M2-QX9P-ABCD/?a=b',
-          'https://mudarris.online/k/K7M2QX9PABCD#top',
-          '  https://mudarris.online/k/K7M2-QX9P-ABCD  ',
+          'https://mudarris.online/p#K7M2-QX9P-ABCD',
+          'https://mudarris.online/p#k7m2qx9pabcd',
+          'HTTPS://MUDARRIS.ONLINE/P#K7M2-QX9P-ABCD',
+          'https://mudarris.online/parent#K7M2-QX9P-ABCD',
+          'https://mudarris.online/parent/#code=K7M2QX9PABCD',
+          '  https://mudarris.online/p#K7M2-QX9P-ABCD  ',
         ]) {
           expect(accessCodeFromQr(p), 'K7M2QX9PABCD', reason: p);
         }
@@ -71,30 +64,29 @@ void main() {
     });
 
     test('rejects other hosts, paths and invalid codes', () {
-      expect(accessCodeFromQr('https://evil.example/k/K7M2-QX9P-ABCD'), isNull);
-      expect(
-        accessCodeFromQr('https://mudarris.online/x/K7M2-QX9P-ABCD'),
-        isNull,
-      );
-      expect(
-        accessCodeFromQr('https://mudarris.online/k/K7M2-QX9P-ABC'),
-        isNull,
-      );
-      expect(accessCodeFromQr('https://mudarris.online/k/'), isNull);
-      expect(accessCodeFromQr('hello'), isNull);
-      expect(accessCodeFromQr('https://mudarris.online/k/%ZZ'), isNull);
-      expect(accessCodeFromQr('https://mudarris.online/k/%'), isNull);
-      expect(accessCodeFromQr('https://mudarris.online/k/%FF'), isNull);
-      expect(accessCodeFromQr('https://mudarris.online/k/%C3'), isNull);
-      expect(accessCodeFromQr('https://mudarris.online/k/%E0%A4'), isNull);
-      expect(accessCodeFromQr(''), isNull);
+      for (final p in [
+        'https://evil.example/p#K7M2-QX9P-ABCD',
+        'https://mudarris.online/x#K7M2-QX9P-ABCD',
+        'https://mudarris.online/p#K7M2-QX9P-ABC',
+        'https://mudarris.online/p#',
+        'https://mudarris.online/p?K7M2-QX9P-ABCD',
+        'https://mudarris.online/p#%ZZ',
+        'https://mudarris.online/p#%',
+        'https://mudarris.online/p#%FF',
+        'https://mudarris.online/p#%C3',
+        'https://mudarris.online/p#%E0%A4',
+        'hello',
+        '',
+      ]) {
+        expect(accessCodeFromQr(p), isNull, reason: p);
+      }
     });
   });
 
   test('accessCodeQrPayload', () {
     expect(
       accessCodeQrPayload('K7M2QX9PABCD'),
-      'https://mudarris.online/k/K7M2-QX9P-ABCD',
+      'https://mudarris.online/p#K7M2-QX9P-ABCD',
     );
     expect(
       accessCodeFromQr(accessCodeQrPayload('K7M2QX9PABCD')),

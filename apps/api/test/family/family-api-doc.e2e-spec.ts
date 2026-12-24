@@ -10,6 +10,7 @@ import {
   type FamilyExamResultSummary,
   type FamilyExamsSource,
 } from '../../src/family/exams.source';
+import { FamilyConsentController } from '../../src/family/family-consent.controller';
 import { FamilyController } from '../../src/family/family.controller';
 import { FamilyExamLanController } from '../../src/family/family-exam-lan.controller';
 import { FamilyNotificationsController } from '../../src/family/family-notifications.controller';
@@ -49,10 +50,13 @@ const examsSource: FamilyExamsSource = {
             answers: [
               {
                 questionId: '22222222-2222-4222-8222-222222222222',
+                number: 1,
                 kind: 'mcq',
+                answered: true,
                 correct: true,
                 marks: '2.00',
                 maxMarks: '2.00',
+                note: null,
               },
             ],
             gradedPaperUrls: [],
@@ -162,6 +166,8 @@ describe('docs/FAMILY_API.md matches the live family responses', () => {
   let fixtureP: ReturnType<typeof buildFixture> | undefined;
   const fixture = () => (fixtureP ??= buildFixture());
   async function buildFixture() {
+    // Guardians are asked for their consent, so its answer has something in it.
+    await tdb.owner.query('update consent_settings set asked = true');
     const t = await signupTeacher(app, 'doc@mail.com');
     const A = await seedBillableStudent(app, t.accessToken, { price: '300.00', joinDate: '2025-01-01' });
     await tdb.owner.query(`update groups set schedule = $1::jsonb where id = $2`, [
@@ -171,15 +177,17 @@ describe('docs/FAMILY_API.md matches the live family responses', () => {
       ]),
       A.groupId,
     ]);
-    await one(t.accessToken, cmd('profile.patch', { fields: { graceDays: 5 } }));
+    await one(t.accessToken, cmd('profile.patch', { fields: { graceDays: 5, payWallet: '01012345678', payInstapay: 'ahmed' } }));
     await one(t.accessToken, cmd('teacher_link.set', { platform: 'whatsapp', url: 'https://wa.me/201000000000' }));
-    for (const m of ['2026-11', '2026-12'])
-      await one(t.accessToken, cmd('invoice.create', { studentId: A.studentId, month: m }));
+    // November paid over, some of it handed back; what is left goes to December by itself.
+    await one(t.accessToken, cmd('invoice.create', { studentId: A.studentId, month: '2026-11' }));
     await one(
       t.accessToken,
       cmd('payment.record', { studentId: A.studentId, month: '2026-11', amount: '370.00', method: 'cash' }),
     );
     await one(t.accessToken, cmd('credit.refund', { studentId: A.studentId, amount: '20.00', note: 'x' }));
+    await one(t.accessToken, cmd('invoice.create', { studentId: A.studentId, month: '2026-12' }));
+    await one(t.accessToken, cmd('invoice.add_extra', { studentId: A.studentId, month: '2026-12', title: 'Chapter 1 booklet', amount: '60.00' }));
     await one(
       t.accessToken,
       cmd('payment.record', { studentId: A.studentId, month: '2026-12', amount: '100.00', method: 'instapay' }),
@@ -199,6 +207,12 @@ describe('docs/FAMILY_API.md matches the live family responses', () => {
         [randomUUID(), t.tenantId, A.studentId, A.groupId, date, status, t.userId],
       );
     }
+    await tdb.owner.query(
+      `insert into class_days (id, tenant_id, group_id, date, topic, homework, plan, new_date, new_time, plan_note, updated_by)
+       values ($1,$2,$3,'2026-12-05','Quadratic equations','Page 40, 1 to 10',null,null,null,null,$5),
+              ($4,$2,$3,'2026-12-12',null,null,'moved','2026-12-13','18:30','The hall is closed on Saturday',$5)`,
+      [randomUUID(), t.tenantId, A.groupId, randomUUID(), t.userId],
+    );
     // A notification both scopes see (attendance at the fixture CLOCK day), so the student notifications example is live.
     // Enqueued directly with the attendance hook's exact shape: an attendance.mark command cannot be used here, because
     // the command checks the date against the DB clock (real today + 1) while the hook's backfill rule uses the fixture
@@ -232,8 +246,8 @@ describe('docs/FAMILY_API.md matches the live family responses', () => {
 
   const livePath = (heading: string) => heading.replace(/^GET /, '').replace(':examId', EXAM_ID);
 
-  it('headings equal every routed method of FamilyController, FamilyNotificationsController and FamilyExamLanController plus POST /family/redeem', () => {
-    const routed = [FamilyController, FamilyNotificationsController, FamilyExamLanController].flatMap((ctrl) => {
+  it('headings equal every routed method of the family controllers plus POST /family/redeem', () => {
+    const routed = [FamilyController, FamilyNotificationsController, FamilyExamLanController, FamilyConsentController].flatMap((ctrl) => {
       const proto = ctrl.prototype as unknown as Record<string, unknown>;
       return Object.getOwnPropertyNames(proto)
         .filter((n) => n !== 'constructor' && Reflect.getMetadata(METHOD_METADATA, proto[n] as object) !== undefined)

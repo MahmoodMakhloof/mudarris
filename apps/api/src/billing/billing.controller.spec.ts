@@ -4,6 +4,8 @@ import type { AccessClaims } from '../auth/tokens';
 import { BillingController } from './billing.controller';
 import type { BillingReadRepo, PaymentView } from './billing-read.repo';
 import type { BillingStore } from './billing.store';
+import { ClosedGateway } from './closed.gateway';
+import { FakeGateway } from './fake.gateway';
 import { PlanLimitsService } from './plan-limits.service';
 import { MemPlans } from './mem-billing.testkit';
 import type { SubState } from './subscription-machine';
@@ -36,7 +38,7 @@ class MemRepo implements SubscriptionRepo {
   async scheduledChange() { return null; }
 }
 
-function make(state: Partial<SubState>, role: AccessClaims['role'], opts: { card?: boolean } = {}) {
+function make(state: Partial<SubState>, role: AccessClaims['role'], opts: { card?: boolean; closed?: boolean } = {}) {
   const repo = new MemRepo(state);
   const counter: UsageCounter = { count: async () => ({ students: 7, assistants: 1 }) };
   const plans = new MemPlans();
@@ -59,7 +61,7 @@ function make(state: Partial<SubState>, role: AccessClaims['role'], opts: { card
     platform: () => { throw new Error('platform bypass used on a tenant request path'); },
   } as unknown as BillingStore;
   const onboarding = { checklist: async () => [{ key: 'group_created', reachedAt: null }] } as unknown as OnboardingService;
-  const c = new BillingController(store, read, subs, limits, onboarding, plans, () => NOW);
+  const c = new BillingController(store, read, subs, limits, onboarding, plans, () => NOW, opts.closed ? new ClosedGateway() : new FakeGateway());
   return { c, repo, plans, used, actor: { tid: T, role } as AccessClaims };
 }
 
@@ -79,6 +81,15 @@ describe('BillingController', () => {
     const json = JSON.stringify(v);
     expect(json).not.toContain(TOKEN);
     expect(json).not.toContain('provider_token');
+  });
+
+  it('says whether anybody can pay yet, where the app would ask him to', async () => {
+    const open = make({}, 'owner');
+    expect(await open.c.subscription({ user: open.actor })).toMatchObject({ paymentsOpen: true });
+    expect(await open.c.onboardingChecklist({ user: open.actor })).toMatchObject({ paymentsOpen: true });
+    const closed = make({}, 'owner', { closed: true });
+    expect(await closed.c.subscription({ user: closed.actor })).toMatchObject({ paymentsOpen: false });
+    expect(await closed.c.onboardingChecklist({ user: closed.actor })).toMatchObject({ paymentsOpen: false });
   });
 
   it('daysLeft counts Cairo days (now + 2 days = 2)', async () => {
@@ -132,7 +143,7 @@ describe('BillingController', () => {
 
   it('onboarding returns the checklist', async () => {
     const { c, actor } = make({}, 'assistant');
-    expect(await c.onboardingChecklist({ user: actor })).toEqual({ items: [{ key: 'group_created', reachedAt: null }] });
+    expect(await c.onboardingChecklist({ user: actor })).toEqual({ items: [{ key: 'group_created', reachedAt: null }], paymentsOpen: true });
   });
 
   it('auto-renew true without a card is 409 no_saved_card; with a card it persists', async () => {

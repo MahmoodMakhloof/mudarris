@@ -36,7 +36,7 @@ final Map<String, CommandSpec> examResultSpecs = {
   'exam_result.approve': const CommandSpec(
     type: 'exam_result.approve',
     permission: _createExams,
-    labelAr: 'اعتماد النتائج',
+    labelAr: 'اعتماد النتايج',
     applyLocal: _applyApprove,
   ),
   'exam_result.record_paper': const CommandSpec(
@@ -175,7 +175,13 @@ Future<void> _applyPaper(
   final studentId = p['studentId']! as String;
   final override = p['overrideScore'] as String?;
   Map<String, dynamic> change(Map<String, dynamic> d) {
-    var next = {...d, 'source': 'paper', 'attempt': 0, 'status': 'submitted'};
+    var next = {
+      ...d,
+      'source': 'paper',
+      'attempt': 0,
+      'status': 'submitted',
+      'paperModel': p['model'],
+    };
     if (override != null) {
       // A typed score replaces the whole marking: keep the parts consistent.
       next = recomputeTotals({
@@ -221,6 +227,7 @@ Future<void> _applyPaper(
           'blockedReason': null,
           'tabSwitches': <Object>[],
           'tabSwitchCount': 0,
+          'paperModel': null,
           'offRoster': false,
           'totalMarks': total ?? '0.00',
           'autoScore': '0.00',

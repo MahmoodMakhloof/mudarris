@@ -80,7 +80,7 @@ void main() {
         'status': 'weird',
       });
       expect(invoicePill(i).$1, genericUnknown);
-      expect(genericUnknown, 'غير معروف');
+      expect(genericUnknown, 'مش معروف');
     });
     test('payment kind', () {
       expect(paymentKindLabel(FamilyPaymentKind.unknown), genericUnknown);

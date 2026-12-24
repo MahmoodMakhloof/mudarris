@@ -69,6 +69,16 @@ void main() {
     },
   );
 
+  test('subscription: whether anybody can pay yet', () async {
+    for (final (json, open) in [
+      (_sub, true),
+      ({..._sub, 'paymentsOpen': false}, false),
+    ]) {
+      final (api, _) = make((_) => _json(json));
+      expect((await api.subscription()).paymentsOpen, open);
+    }
+  });
+
   test('subscription: owner card display fields', () async {
     final (api, _) = make(
       (_) => _json({
@@ -204,6 +214,7 @@ void main() {
     expect(o.items.map((i) => i.done), [true, false]);
     expect(o.doneCount, 1);
     expect(o.complete, isFalse);
+    expect(o.paymentsOpen, isTrue, reason: 'a server that does not say');
     final r = await api.referral();
     expect(r.code, 'ab12cd');
     expect(r.familyInviteLink, isNull);

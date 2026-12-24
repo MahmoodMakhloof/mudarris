@@ -238,7 +238,7 @@ class _PlanCard extends StatelessWidget {
           Text(plan.name, style: MdType.titleL.copyWith(color: c.text)),
           const SizedBox(height: MdSpace.s1),
           Text(
-            '${studentsOfferAr(plan.maxStudents)} · '
+            '${studentsOfferAr(plan.maxStudents)}، '
             '${assistantsOfferAr(plan.maxAssistants)}',
             style: MdType.body.copyWith(color: c.textMuted),
           ),

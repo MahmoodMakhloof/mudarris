@@ -78,14 +78,15 @@ Responses:
 | Status | Body | Meaning |
 |---|---|---|
 | `200` | `{"session":"<token>","examUrl":"/exam?s=<token>","studentName":"<name>"}` | logged in |
-| `202` | `{"status":"awaiting_approval","pollAfterMs":2000}` | waiting for the teacher. **Polling is the same `POST /auth` again** after `pollAfterMs`: the browser re-sends `{cardCode}`; the kiosk asks for a fresh challenge and re-sends a new signed body (a nonce is single use). It gets `200` once approved. A rejected session is told so by `GET /api/status` (`{"rejected":true}`) |
+| `202` | `{"status":"awaiting_approval","pollAfterMs":2000}` | waiting for the teacher. **Polling is the same `POST /auth` again** after `pollAfterMs`: the browser re-sends `{cardCode}`; the kiosk asks for a fresh challenge and re-sends a new signed body (a nonce is single use). It gets `200` once approved. Every repeat carries `"waiting":true` in the body: after a refusal it gets `403 rejected`, while a login without it is a new request and asks the teacher again |
 | `400` | `{"error":"bad_request"}` | malformed body |
 | `401` | `{"error":"bad_ticket"}` | wrong response, unknown student/version, or bad/expired/reused nonce. Counts as a failure |
 | `403` | `{"error":"exam_not_running"}` | the exam is not `running` or `paused` |
 | `403` | `{"error":"on_paper"}` | the teacher marked this student as sitting on paper |
 | `403` | `{"error":"blocked"}` | the student is blocked |
 | `403` | `{"error":"already_submitted"}` | the student already finished |
-| `403` | `{"error":"already_in_exam"}` | another device holds the session; the teacher can allow a new device (`/admin/allow-new-device`), which rotates the token |
+| `403` | `{"error":"already_in_exam"}` | another device holds the session. The teacher is shown a request («عايز يكمّل من موبايل تاني») and can allow it (`/admin/allow-new-device`), which rotates the token. The login page and the kiosk wait: they ask again every 3 s, with `"waiting":true` |
+| `403` | `{"error":"rejected"}` | the teacher said no to the request this device was waiting for (only to a repeat with `"waiting":true`) |
 | `404` | `{"error":"student_not_found"}` | (browser) no active student has that card code. Counts as a failure |
 | `429` | `{"error":"too_many_attempts","retryAfter":<seconds>}` + `Retry-After` | lockout |
 
@@ -104,6 +105,7 @@ Which questions a student gets, and in which option order, comes from the shared
 | Route | Response |
 |---|---|
 | `GET /` | the login page (HTML, Arabic) |
+| `GET /font/400`, `GET /font/700` | the app's font for the pages (`font/woff2`, cached for a week): the students' phones have no internet on this Wi-Fi |
 | `GET /api/brand` | `{"displayName","title","subject","logoUrl":null}`: the teacher's name, title word and subject; never a logo |
 | `GET /exam` | the exam page (HTML). Needs no session to load; the page itself checks the token. See "Kiosk entry and exit" for `?s=` |
 | `GET /done` | the kiosk's exit page (HTML, Arabic). See "Kiosk entry and exit" |

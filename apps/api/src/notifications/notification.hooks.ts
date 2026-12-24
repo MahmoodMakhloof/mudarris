@@ -32,11 +32,12 @@ export function guardNotification(
 }
 
 type PaymentPayload = { studentId: string; month: string; amount: string };
+type ExtraPayload = PaymentPayload & { title: string };
 type SessionPayload = { studentId: string; groupId: string; date: string; status: string };
 
 /**
  * Family notifications from staff commands (after-apply hooks, inside the command savepoint, never on
- * replay): payment.record → payment_recorded (parent only), attendance.mark → attendance_present/absent,
+ * replay): payment.record → payment_recorded and invoice.add_extra → invoice_extra (parent only), attendance.mark → attendance_present/absent,
  * homework.mark → homework.
  */
 @Injectable()
@@ -53,6 +54,9 @@ export class NotificationHooks implements OnModuleInit {
   onModuleInit(): void {
     this.commands.afterApply('payment.record', (ctx, payload, result) =>
       this.guarded(ctx, 'payment.record', () => this.onPayment(ctx, payload as PaymentPayload, result)),
+    );
+    this.commands.afterApply('invoice.add_extra', (ctx, payload, result) =>
+      this.guarded(ctx, 'invoice.add_extra', () => this.onExtra(ctx, payload as ExtraPayload, result)),
     );
     this.commands.afterApply('attendance.mark', (ctx, payload) =>
       this.guarded(ctx, 'attendance.mark', () => this.onSession(ctx, 'attendance', payload as SessionPayload)),
@@ -104,6 +108,28 @@ export class NotificationHooks implements OnModuleInit {
         }),
         data: { studentId: p.studentId, month: p.month, invoiceId },
         dedupeKey: `payment|${ctx.commandId}`,
+      },
+      new Date(this.clock()),
+      voice,
+    );
+  }
+
+  private async onExtra(ctx: CommandContext, p: ExtraPayload, result: { entityId?: string; data?: object }): Promise<void> {
+    const student = await this.liveStudentName(ctx.trx, p.studentId);
+    if (student === null || !result.entityId) return;
+    const voice = await this.notifications.voice(ctx.trx);
+    const remaining = (result.data as { remaining?: string } | undefined)?.remaining ?? '0.00';
+    await this.notifications.enqueue(
+      ctx.trx,
+      ctx.tenantId,
+      {
+        recipient: 'family',
+        kind: 'invoice_extra',
+        studentId: p.studentId,
+        audience: 'parent',
+        rendered: copy.invoiceExtra(voice, { student, month: p.month, title: p.title, amount: formatMoney(parseMoney(p.amount)), remaining }),
+        data: { studentId: p.studentId, month: p.month, invoiceId: result.entityId },
+        dedupeKey: `extra|${ctx.commandId}`,
       },
       new Date(this.clock()),
       voice,

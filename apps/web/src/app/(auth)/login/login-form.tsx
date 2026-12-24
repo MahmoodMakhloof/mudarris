@@ -55,7 +55,7 @@ export function LoginForm({ next }: { next: string }) {
   if (mustChange) {
     return (
       <div className="flex flex-col gap-6">
-        <AuthTitle lead="لازم تختار كلمة سر جديدة قبل ما تدخل. هنبعتلك لينك على إيميلك تغيّرها منه.">لازم تغيّر كلمة السر</AuthTitle>
+        <AuthTitle lead="دي كلمة سر مؤقتة. ادخل بيها من تطبيق المدرس وهيطلب منك تختار واحدة جديدة، أو خد لينك على إيميلك.">لازم تغيّر كلمة السر</AuthTitle>
         <Button href="/forgot-password" block>
           ابعتلي لينك تغيير كلمة السر
         </Button>

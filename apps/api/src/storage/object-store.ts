@@ -7,6 +7,8 @@ export interface ObjectStore {
   get(key: string): Promise<{ body: Buffer; contentType: string } | null>;
   /** Removes the object; a missing key is not an error. */
   delete(key: string): Promise<void>;
+  /** The keys that start with `prefix`, a page at a time. Objects may be deleted on the way. */
+  list(prefix: string): AsyncIterable<string>;
   /**
    * `signedAt` fixes the signing time (S3: X-Amz-Date) so repeated calls give the identical URL;
    * it then expires at `signedAt + ttlSeconds`. Default: now.

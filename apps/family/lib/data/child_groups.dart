@@ -143,6 +143,27 @@ class ChildGroups {
     return gid;
   });
 
+  static const _lastPref = 'last_child';
+
+  /// The child to open the app on: the one looked at last, or else the first. Null while there is no code on this phone.
+  Future<String?> toOpen() async {
+    final all = [for (final g in await groups()) g.groupId];
+    if (all.isEmpty) return null;
+    final last = await _db.query(
+      'prefs',
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: [_lastPref],
+    );
+    final id = last.isEmpty ? null : last.single['value']! as String;
+    return all.contains(id) ? id : all.first;
+  }
+
+  Future<void> remember(String groupId) => _db.insert('prefs', {
+    'key': _lastPref,
+    'value': groupId,
+  }, conflictAlgorithm: ConflictAlgorithm.replace);
+
   Future<List<ChildGroup>> groups() async {
     final gs = await _db.query('child_groups', orderBy: 'sort_order, group_id');
     final ks = [

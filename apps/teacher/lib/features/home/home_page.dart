@@ -13,15 +13,22 @@ import '../../core/quick_tiles.dart';
 import '../../core/time_label.dart';
 import '../../data/repos/attendance_repository.dart';
 import '../../data/repos/billing_repository.dart';
+import '../../data/repos/classes_repository.dart';
+import '../../data/repos/follow_up_repository.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../../data/repos/profile_repository.dart';
+import '../../data/repos/question_bank_repository.dart';
 import '../../data/repos/registrations_repository.dart';
 import '../attendance/attendance_routes.dart';
 import '../auth/auth_cubit.dart';
+import '../classes/class_log.dart';
+import '../classes/class_plan.dart';
 import '../exams/exam_routes.dart';
+import '../followup/follow_up_page.dart' show kFollowUpRoute;
 import '../money/money_labels.dart';
 import '../money/money_routes.dart';
+import '../money/receipt_share.dart' show LinkLauncher;
 import '../registrations/registrations_routes.dart';
 import '../subscription/billing_banner.dart';
 import '../subscription/subscription_routes.dart';
@@ -48,6 +55,10 @@ class HomePage extends StatefulWidget {
     this.profile,
     this.billingSummary,
     this.billing,
+    this.followUp,
+    this.classes,
+    this.bank,
+    this.launch,
     this.now,
   });
 
@@ -62,6 +73,14 @@ class HomePage extends StatefulWidget {
 
   /// The onboarding checklist source (owner only); no card without it.
   final BillingAccess? billing;
+
+  /// The attention list; no line about it without it.
+  final FollowUpAccess? followUp;
+
+  /// What classes were about, and the ones not as the timetable says; without it the day is the timetable's.
+  final ClassesAccess? classes;
+  final QuestionBankAccess? bank;
+  final LinkLauncher? launch;
   final DateTime Function()? now;
 
   /// Navigate to a route (a tab or a /more page).
@@ -123,6 +142,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             profile: widget.profile,
             billingSummary: widget.billingSummary,
             billing: widget.billing,
+            followUp: widget.followUp,
+            classes: widget.classes,
             isOwner: claims.role == 'owner',
             now: widget.now,
           );
@@ -137,7 +158,32 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       value: cubit,
       child: BlocBuilder<HomeCubit, HomeState>(
         builder: (context, s) => s.loaded
-            ? _HomeBody(state: s, onOpen: widget.onOpen)
+            ? _HomeBody(
+                state: s,
+                onOpen: widget.onOpen,
+                onWrite: widget.classes == null || !context.can(kLogClass)
+                    ? null
+                    : (g) => writeClassLog(
+                        context,
+                        classes: widget.classes!,
+                        group: g,
+                        date: s.today!,
+                        bank: widget.bank,
+                        launch: widget.launch,
+                      ),
+                onPlan: widget.classes == null || !context.can(kPlanClass)
+                    ? null
+                    : (n) => changeClass(
+                        context,
+                        classes: widget.classes!,
+                        groups: widget.groups,
+                        group: n.group,
+                        date: n.change?.date ?? s.today!,
+                        time: n.time,
+                        change: n.change,
+                        launch: widget.launch,
+                      ),
+              )
             : const Center(child: CircularProgressIndicator()),
       ),
     );
@@ -145,10 +191,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 }
 
 class _HomeBody extends StatelessWidget {
-  const _HomeBody({required this.state, required this.onOpen});
+  const _HomeBody({
+    required this.state,
+    required this.onOpen,
+    required this.onWrite,
+    required this.onPlan,
+  });
 
   final HomeState state;
   final void Function(String route) onOpen;
+
+  /// Writes what today's class of a group was about; null for whoever may not.
+  final void Function(GroupRow group)? onWrite;
+
+  /// Cancels or moves the next class; null for whoever may not.
+  final void Function(NextSession next)? onPlan;
 
   @override
   Widget build(BuildContext context) {
@@ -158,10 +215,20 @@ class _HomeBody extends StatelessWidget {
     String groupRoute(GroupRow g) =>
         seesAttendance ? attendanceRouteFor(g.id) : kHomeGroupsRoute;
     final tiles = <Widget>[
+      if (s.showFollowUps)
+        _Tile(
+          key: const Key('tile:followUps'),
+          title: 'محتاجين متابعة',
+          subtitle: (s.followUps ?? 0) > 0 ? 'غياب، درجات، واجب، فلوس' : null,
+          count: s.followUps,
+          icon: Icons.favorite_border_rounded,
+          section: MdSection.people,
+          onTap: () => onOpen(kFollowUpRoute),
+        ),
       if (s.showUnpaid)
         _Tile(
           key: const Key('tile:unpaid'),
-          title: 'فواتير غير مدفوعة',
+          title: 'فواتير لسه ماتدفعتش',
           subtitle: (s.overdueCount ?? 0) > 0
               ? '${s.overdueCount} متأخرة'
               : null,
@@ -194,11 +261,20 @@ class _HomeBody extends StatelessWidget {
       if (s.showAttendance)
         _Tile(
           key: const Key('tile:attendance'),
-          title: 'حصص لم يُسجَّل حضورها',
+          title: 'حصص حضورها لسه',
           count: s.missingAttendance,
           failed: s.loadFailed,
           icon: Icons.fact_check_outlined,
           section: MdSection.attendance,
+          onTap: () => onOpen(kHomeAttendanceRoute),
+        ),
+      if ((s.unwritten ?? 0) > 0)
+        _Tile(
+          key: const Key('tile:unwritten'),
+          title: 'حصص لسه ماكتبتش اتشرح فيها إيه',
+          count: s.unwritten,
+          icon: Icons.menu_book_outlined,
+          section: MdSection.homework,
           onTap: () => onOpen(kHomeAttendanceRoute),
         ),
     ];
@@ -213,14 +289,16 @@ class _HomeBody extends StatelessWidget {
             session: next,
             canMark: context.can(kScanPermission),
             onOpen: () => onOpen(groupRoute(next.group)),
+            onWrite: onWrite == null ? null : () => onWrite!(next.group),
+            onPlan: onPlan == null ? null : () => onPlan!(next),
           )
         else if (s.groupsVisible)
-          _NoClassLeft(hadSome: s.todayGroups.isNotEmpty),
-        if (s.groupsVisible && s.todayGroups.length > (next == null ? 0 : 1))
+          _NoClassLeft(hadSome: s.classes.isNotEmpty),
+        if (s.groupsVisible && s.classes.length > (next == null ? 0 : 1))
           MdStrip(
             items: [
-              for (final (g, time) in _dayInOrder(s))
-                _block(g, time, onTap: () => onOpen(groupRoute(g))),
+              for (final x in s.classes)
+                _block(x, onTap: () => onOpen(groupRoute(x.group))),
             ],
           ),
         if (s.loadFailed)
@@ -231,18 +309,21 @@ class _HomeBody extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'تعذّر تحميل بعض الأرقام.',
+                    'فيه أرقام مقدرناش نحمّلها.',
                     style: MdType.bodyStrong.copyWith(color: c.warn),
                   ),
                 ),
                 TextButton(
                   key: const Key('retryHome'),
                   onPressed: () => context.read<HomeCubit>().retry(),
-                  child: const Text('إعادة المحاولة'),
+                  child: const Text('جرّب تاني'),
                 ),
               ],
             ),
           ),
+        const AppUpdateNotice(
+          padding: EdgeInsetsDirectional.fromSTEB(16, 14, 16, 0),
+        ),
         _Shortcuts(onOpen: onOpen),
         if (s.showCollected)
           _Collected(
@@ -261,31 +342,18 @@ class _HomeBody extends StatelessWidget {
     );
   }
 
-  /// Today's groups by the hour they meet.
-  static List<(GroupRow, String?)> _dayInOrder(HomeState s) {
-    final day = weekdayKeyOf(s.today!);
-    final next = s.next;
-    return [
-      for (final g in s.todayGroups)
-        (
-          g,
-          g.id == next?.group.id
-              ? next!.time
-              : [
-                  for (final i in g.schedule)
-                    if (i.day == day) i.time,
-                ].firstOrNull,
-        ),
-    ]..sort((a, b) => (a.$2 ?? '').compareTo(b.$2 ?? ''));
-  }
-
   /// One class of the day. The next one is underlined; it has its own band above.
-  MdStripItem _block(GroupRow g, String? time, {required VoidCallback onTap}) {
+  MdStripItem _block(DayClass x, {required VoidCallback onTap}) {
+    final g = x.group, time = x.held.time;
     final hue = groupAccent(g.color, g.id);
-    final isNext = state.next?.group.id == g.id;
+    final isNext = state.next?.group.id == g.id && state.next?.time == time;
+    // A group can have two classes in a day: the first one has the plain name.
+    final again = state.classes
+        .takeWhile((c) => c != x)
+        .any((c) => c.group.id == g.id);
     return MdStripItem(
-      key: Key(isNext ? 'strip:${g.id}' : 'group:${g.id}'),
-      top: time == null ? '—' : clockOf(time),
+      key: Key('${isNext ? 'strip' : 'group'}:${g.id}${again ? ':$time' : ''}'),
+      top: clockOf(time),
       label: g.name,
       color: hue.color,
       on: hue.on,
@@ -336,6 +404,8 @@ List<Widget> _billingStrip(HomeState s, void Function(String route) onOpen) {
     ?banner,
     if (o != null && !o.complete && o.items.isNotEmpty)
       MdBand(
+        // The strip above it is dark: the card stands free of it.
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 16, 20),
         child: OnboardingChecklistCard(
           onboarding: o,
           onOpen: (key) => onOpen(milestoneRoute(key)),
@@ -592,7 +662,7 @@ String startsInLabel(int minutes) {
   if (minutes <= 0) return 'شغّالة دلوقتي';
   if (minutes < 60) {
     return minutes >= 3 && minutes <= 10
-        ? 'بعد $minutes دقائق'
+        ? 'بعد $minutes دقايق'
         : 'بعد $minutes دقيقة';
   }
   final h = (minutes / 60).round();
@@ -612,11 +682,15 @@ class _NextSession extends StatelessWidget {
     required this.session,
     required this.canMark,
     required this.onOpen,
+    required this.onWrite,
+    required this.onPlan,
   });
 
   final NextSession session;
   final bool canMark;
   final VoidCallback onOpen;
+  final VoidCallback? onWrite;
+  final VoidCallback? onPlan;
 
   @override
   Widget build(BuildContext context) {
@@ -628,6 +702,24 @@ class _NextSession extends StatelessWidget {
         : g.isOnline
         ? 'أونلاين'
         : null;
+    // Marked, and on: what is left to do is to write what it is about.
+    final write =
+        session.startsIn <= 0 &&
+            session.taken == true &&
+            !session.logged &&
+            onWrite != null
+        ? onWrite
+        : null;
+    final change = session.change;
+    final notes = [
+      if (change?.plan == ClassPlan.extra) 'حصة زيادة',
+      if (change?.plan == ClassPlan.moved && change!.date != change.newDate)
+        'بدل حصة ${dayLabelAr(change.date)}',
+      ?place,
+      if (session.stoppedAt != null) 'وقفنا عند: ${session.stoppedAt}',
+      if (session.homework != null)
+        'الواجب: ${session.homework!.split('\n').first}',
+    ];
     return MdUnroll(
       child: MdBand(
         color: hue.color,
@@ -649,6 +741,16 @@ class _NextSession extends StatelessWidget {
                   label: startsInLabel(session.startsIn),
                   tone: MdPillTone.soft,
                 ),
+                // Once somebody is marked it is held: too late to cancel it.
+                if (onPlan != null && session.taken != true) ...[
+                  const SizedBox(width: 8),
+                  MdHeaderButton(
+                    key: const Key('planNext'),
+                    tooltip: 'الغي الحصة أو انقلها',
+                    icon: Icons.edit_calendar_outlined,
+                    onTap: onPlan,
+                  ),
+                ],
               ],
             ),
             MdClock(clockOf(session.time), part: dayPartAr(session.time)),
@@ -659,14 +761,23 @@ class _NextSession extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: MdType.headline.copyWith(color: hue.on),
             ),
-            if (place != null)
+            for (final n in notes)
               Text(
-                place,
+                n,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: MdType.bodyL.copyWith(color: hue.on),
               ),
-            if (canMark) ...[
+            if (write != null) ...[
+              const SizedBox(height: 14),
+              MdButton(
+                key: const Key('writeNext'),
+                label: 'اتشرح إيه؟ والواجب إيه؟',
+                icon: Icons.menu_book_outlined,
+                expand: true,
+                onPressed: write,
+              ),
+            ] else if (canMark) ...[
               const SizedBox(height: 14),
               ExcludeSemantics(
                 child: Container(

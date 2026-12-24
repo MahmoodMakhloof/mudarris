@@ -59,7 +59,7 @@ class NotificationPrefsState {
 /// `PUT` of the whole `mutedKinds` list on every change.
 ///
 /// A kind the app does not know is never shown or sent, and a key that is not
-/// a parent key (fail closed) never sees or sends `payment_recorded`, whatever
+/// a parent key (fail closed) never sees or sends a money kind, whatever
 /// the server lists. A `401` drops only this key. A body that does not decode,
 /// or a `403`, goes through [DecodeRecheck].
 class NotificationPrefsCubit extends Cubit<NotificationPrefsState> {
@@ -101,8 +101,7 @@ class NotificationPrefsCubit extends Cubit<NotificationPrefsState> {
 
   bool _offered(FamilyNotificationKind k) =>
       k != FamilyNotificationKind.unknown &&
-      (k != FamilyNotificationKind.paymentRecorded ||
-          _scope == FamilyScope.parent);
+      (!k.isMoney || _scope == FamilyScope.parent);
 
   List<FamilyNotificationKind> _clean(List<FamilyNotificationKind> kinds) => [
     for (final k in kinds)

@@ -52,6 +52,8 @@ export type SignupInput = {
   displayName: string;
   /** The title chosen on the form; it wins over one typed into the name. */
   honorific?: Honorific;
+  /** His own number, for whoever runs the platform; never on his page. */
+  phone?: string;
   acceptTerms: true;
   slug?: string;
   /** Referral code from the share link. */

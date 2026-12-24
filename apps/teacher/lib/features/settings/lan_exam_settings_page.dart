@@ -29,7 +29,7 @@ class ExamFilesLanSecretSource implements LanSecretSource {
 
 String _errorText(Object e) => switch (e) {
   ApiException(:final code) => errorMessageAr(code),
-  NetworkException() => 'يحتاج اتصال بالإنترنت',
+  NetworkException() => 'محتاج إنترنت',
   _ => kGenericErrorAr,
 };
 
@@ -73,7 +73,7 @@ class _LanExamSettingsPageState extends State<LanExamSettingsPage> {
       context,
       title: 'تغيير سر الشبكة',
       body:
-          'هيتم إنشاء سر جديد لشبكة الامتحانات المحلية. لو في امتحان شغّال على الشبكة، خلّصه الأول.',
+          'هيتعمل سر جديد لشبكة الامتحانات. لو فيه امتحان شغّال، خلّصه الأول.',
       confirmLabel: 'تغيير السر',
     );
     if (ok != true || !mounted) return;
@@ -100,7 +100,7 @@ class _LanExamSettingsPageState extends State<LanExamSettingsPage> {
       child: FormList(
         children: [
           Text(
-            'السر ده بيأمّن الامتحانات اللي بتتشغل على الشبكة المحلية بدون إنترنت.',
+            'السر ده بيأمّن الامتحانات اللي بتشتغل على الواي فاي من غير إنترنت.',
             style: MdType.body.copyWith(color: c.textMuted),
           ),
           MdListRow(

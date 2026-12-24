@@ -4,7 +4,7 @@ import type { DB, ExamResultsTable } from '../db/schema';
 /** Every exam_results column the feed carries (not tenant_id, winning/approved submission ids or created_at). */
 export const RESULT_COLS = [
   'id', 'exam_id', 'student_id', 'source', 'attempt', 'revision', 'status', 'answers', 'unknown_answer_ids', 'started_at', 'submitted_at',
-  'time_taken_seconds', 'blocked_reason', 'tab_switches', 'tab_switch_count', 'off_roster', 'total_marks', 'auto_score', 'essay_score', 'score',
+  'time_taken_seconds', 'blocked_reason', 'tab_switches', 'tab_switch_count', 'paper_model', 'off_roster', 'total_marks', 'auto_score', 'essay_score', 'score',
   'bonus_earned', 'manual_bonus', 'bonus', 'effective_score', 'percentage', 'rank', 'essay_state', 'essays_total', 'essays_graded', 'approved_by',
   'approved_at', 'family_visible', 'family_visible_at', 'updated_at',
 ] as const;
@@ -61,6 +61,7 @@ export function resultView(r: ResultRow) {
     blockedReason: r.blocked_reason,
     tabSwitches: r.tab_switches,
     tabSwitchCount: r.tab_switch_count,
+    paperModel: r.paper_model,
     offRoster: r.off_roster,
     totalMarks: r.total_marks,
     autoScore: r.auto_score,

@@ -6,6 +6,7 @@ import { KYSELY } from '../db/kysely';
 import type { DB } from '../db/schema';
 import { SLUG_RE } from '../settings/profile.service';
 import { withTenant } from '../tenancy/with-tenant';
+import { publicGroups } from './public-groups';
 import { publicPageView, type PublicMovedView, type PublicPageView } from './public-page.view';
 
 /** Upper bound of GET /public/sitemap (one sitemap file holds at most 50 000 URLs). */
@@ -60,16 +61,7 @@ export class PublicPageService {
         .orderBy('sort_order')
         .orderBy('platform')
         .execute();
-      const groups = p.page_show_schedule
-        ? await trx
-            .selectFrom('groups')
-            .select(['name', 'subject', 'grade_year', 'is_online', 'schedule'])
-            .where('tenant_id', '=', t.id)
-            .where('status', '=', 'active')
-            .orderBy('sort_order')
-            .orderBy('name')
-            .execute()
-        : [];
+      const groups = p.page_show_schedule ? await publicGroups(trx, t.id) : [];
       const at = (await this.updatedAt(trx, t.id)) ?? new Date(p.updated_at);
       return publicPageView(slug, p, t.status === 'suspended', links, groups, at);
     });

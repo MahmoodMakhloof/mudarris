@@ -5,7 +5,7 @@ import request from 'supertest';
 import { loadEnv } from '../../src/config/env';
 import { createTestApp } from '../support/app';
 import { createTestDb, TestDb } from '../support/db';
-import { cmd, postCommands, signupTeacher } from '../support/sync';
+import { cmd, postCommands, signupTeacher, staffSession } from '../support/sync';
 
 describe('teacher profile, slug and links', () => {
   let tdb: TestDb;
@@ -58,6 +58,8 @@ describe('teacher profile, slug and links', () => {
       timezone: 'Africa/Cairo',
       currency: 'EGP',
       contactPhone: null,
+      payWallet: null,
+      payInstapay: null,
       slogan: null,
       bio: null,
       registrationOpen: true,
@@ -69,6 +71,7 @@ describe('teacher profile, slug and links', () => {
       dailySummaryHour: 21,
       quietHoursStart: null,
       quietHoursEnd: null,
+      feeReminders: false,
       slug: null,
       billing: {
         mode: 'monthly',
@@ -216,6 +219,35 @@ describe('teacher profile, slug and links', () => {
       expect([slug, r.status, r.body.error.code]).toEqual([slug, 400, 'validation_failed']);
     }
     expect((await http().put('/profile/slug').send({ slug: 'free-one' })).status).toBe(401);
+  });
+
+  it('where the fees are sent: the owner only, in one stored form, audited, read by parents and in the log', async () => {
+    const a = await signupTeacher(app, 'a@mail.com');
+    const patch = async (token: string, fields: object) => (await postCommands(app, token, [cmd('profile.patch', { fields })])).body.results[0];
+    expect(await patch(a.accessToken, { payWallet: '+20 101 234 5678', payInstapay: ' Ahmed ' })).toMatchObject({ status: 'applied' });
+    expect((await profile(a.accessToken)).body).toMatchObject({ payWallet: '01012345678', payInstapay: 'ahmed@instapay' });
+    for (const bad of [{ payWallet: '0221234567' }, { payInstapay: 'https://evil.example/x' }, { payInstapay: 'أحمد' }, { payInstapay: '12345' }]) {
+      expect(await patch(a.accessToken, bad)).toMatchObject({ status: 'rejected', code: 'validation_failed' });
+    }
+
+    // Whoever may change every other setting may not change this one, not even together with another.
+    const manager = await staffSession(app, a.accessToken, { email: 'm@mail.com', role: 'supervisor' });
+    expect(await patch(manager, { slogan: 'x' })).toMatchObject({ status: 'applied' });
+    for (const fields of [{ payWallet: '01112345678' }, { payInstapay: null }, { slogan: 'y', payWallet: '01112345678' }]) {
+      expect(await patch(manager, fields)).toMatchObject({ status: 'rejected', code: 'forbidden' });
+    }
+    expect((await profile(a.accessToken)).body).toMatchObject({ slogan: 'x', payWallet: '01012345678', payInstapay: 'ahmed@instapay' });
+
+    // Clearing one keeps the other; the same again is no change.
+    expect(await patch(a.accessToken, { payInstapay: null })).toMatchObject({ status: 'applied' });
+    expect(await patch(a.accessToken, { payWallet: '01012345678' })).toMatchObject({ status: 'applied' });
+    const log = await tdb.owner.query("select data from audit_log where action = 'settings.pay_to_changed' order by at");
+    expect(log.rows.map((r) => r.data)).toEqual([
+      { before: { wallet: null, instapay: null }, after: { wallet: '01012345678', instapay: 'ahmed@instapay' } },
+      { before: { wallet: '01012345678', instapay: 'ahmed@instapay' }, after: { wallet: '01012345678', instapay: null } },
+    ]);
+    const { items } = (await http().get('/activity?topic=settings').set(bearer(a.accessToken))).body;
+    expect(items[0]).toMatchObject({ action: 'settings.pay_to_changed', from: '01012345678، ahmed@instapay', to: '01012345678' });
   });
 
   it('profile data is tenant-isolated', async () => {

@@ -40,13 +40,16 @@ class QuickTiles extends StatelessWidget {
                       children: [
                         MdIconTile(i.icon, section: i.section, size: 62),
                         const SizedBox(height: 8),
-                        Text(
-                          i.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: MdType.bodyS.copyWith(
-                            color: MdColors.of(context).text,
-                            fontWeight: FontWeight.w700,
+                        // Five to a row in large text: smaller, never cut.
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            i.label,
+                            maxLines: 1,
+                            style: MdType.bodyS.copyWith(
+                              color: MdColors.of(context).text,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ],

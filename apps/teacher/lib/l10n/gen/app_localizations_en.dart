@@ -27,6 +27,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authPassword => 'Password';
 
   @override
+  String get authPhone => 'Your WhatsApp number (optional)';
+
+  @override
+  String get authPhoneWhy =>
+      'If you forget your password or get stuck, we write to you there. Parents never see it.';
+
+  @override
+  String get authInvalidPhone => 'That is not an Egyptian mobile number.';
+
+  @override
   String get authShowPassword => 'Show password';
 
   @override
@@ -118,6 +128,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get authResetSent =>
       'If the email is registered, you will receive a password reset message.';
+
+  @override
+  String get authResetByHand =>
+      'ابعتلنا الإيميل اللي بتدخل بيه، وهنبعتلك رابط تختار بيه كلمة سر جديدة. لو إنت مساعد، المدرس يقدر يعملك واحدة من التطبيق عنده.';
 
   @override
   String get authBackToLogin => 'Back to sign in';

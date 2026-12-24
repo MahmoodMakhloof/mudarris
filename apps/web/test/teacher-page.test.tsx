@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { cleanup, render } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -77,7 +79,7 @@ describe('TeacherPageView', () => {
   it('with schedule: [] there is no schedule heading', () => {
     const { container } = render(<TeacherPageView page={pageFixture({ schedule: [] })} />);
     expect(container.textContent).not.toContain('مواعيد المجموعات');
-    expect(container.querySelector('table')).toBeNull();
+    expect(container.querySelector('.md-tp-groups')).toBeNull();
   });
 
   it('renders schedule slots with a derived end time', () => {
@@ -87,6 +89,43 @@ describe('TeacherPageView', () => {
     expect(container.textContent).toContain('4:00 م – 5:30 م');
     expect(container.textContent).toContain('سنتر النور');
     expect(container.textContent).toContain('أونلاين');
+  });
+
+  it('the days that meet at one hour stand together; the grades are in their order', () => {
+    const page = pageFixture();
+    const [third, first] = page.schedule;
+    const { container } = render(<TeacherPageView page={{ ...page, schedule: [{ ...third!, slots: [...third!.slots, { day: 'friday', time: '10:00', durationMinutes: 60 }] }, first!] }} />);
+    expect(container.textContent).toContain('السبت والتلات4:00 م – 5:30 م');
+    expect(container.textContent).toContain('الجمعة10:00 ص – 11:00 ص');
+    expect([...container.querySelectorAll('.md-tp-grade')].map((h) => h.textContent)).toEqual(['أولى ثانوي', 'تالتة ثانوي']);
+    cleanup();
+    // One grade needs no name of its own.
+    expect(render(<TeacherPageView page={{ ...page, schedule: [third!] }} />).container.querySelector('.md-tp-grade')).toBeNull();
+  });
+
+  it('a group leads to the form with itself chosen, unless it is full or registration is closed', () => {
+    const links = (over: object) => {
+      const { container } = render(<TeacherPageView page={pageFixture(over)} />);
+      const hrefs = [...container.querySelectorAll('.md-tp-groups a')].map((a) => a.getAttribute('href'));
+      const text = container.textContent;
+      cleanup();
+      return { hrefs, text };
+    };
+    const open = links({});
+    expect(open.hrefs).toEqual(['/mr-sami/register?group=0192a6f0-0000-7000-8000-000000000001']);
+    expect(open.text).toContain('مكتملة');
+    expect(links({ registrationOpen: false }).hrefs).toEqual([]);
+  });
+
+  it('every page tells the parents what they can follow, and offers a teacher a page of his own', () => {
+    const { container } = render(<TeacherPageView page={pageFixture()} />);
+    expect(container.textContent).toContain('تابع ابنك من موبايلك');
+    // The app is shown in the teacher's colour: there is a picture for each of them.
+    expect(container.querySelector('.md-tp-phone img')?.getAttribute('src')).toBe('/app/family/blue.webp');
+    for (const a of ['green', 'blue', 'cyan', 'violet', 'pink', 'orange', 'brown', 'navy', 'slate']) {
+      expect(existsSync(join(__dirname, `../public/app/family/${a}.webp`)), a).toBe(true);
+    }
+    expect(container.querySelector('a[href="/signup"]')?.textContent).toBe('انت مدرس؟ اعمل صفحتك مجاناً');
   });
 
   it("contactPhone '01012345678' gives the wa.me and tel links", () => {

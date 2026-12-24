@@ -45,19 +45,20 @@ const Map<String, List<String>> kRolePresets = {
     'view_attendance',
     'mark_homework',
     'view_homework',
+    'send_whatsapp',
   ],
   'assistant': [
     'view_students',
     'view_groups',
     'view_invoices',
     'view_payments',
-    'edit_invoices',
     'view_exams',
     'view_results',
     'mark_attendance',
     'view_attendance',
     'mark_homework',
     'view_homework',
+    'send_whatsapp',
   ],
 };
 
@@ -72,9 +73,10 @@ String roleLabelAr(String role) => switch (role) {
 
 /// What a role is for, in one line, so nobody has to read the twenty-four permissions to choose.
 String roleNoteAr(String role) => switch (role) {
-  'supervisor' => 'كل حاجة زيك، حتى الإعدادات',
-  'cashier' => 'التحصيل والحضور والواجب',
-  'assistant' => 'الحضور والواجب، ويشوف الفواتير والنتايج',
+  'supervisor' => 'كل حاجة زيك، والإعدادات كمان',
+  'cashier' => 'التحصيل والحضور والواجب، ويبعت للأهالي',
+  'assistant' =>
+    'الحضور والواجب، ويبعت للأهالي، ويشوف الفواتير والنتايج من غير ما يغيّرها',
   _ => '',
 };
 
@@ -92,7 +94,7 @@ const Map<String, String> kPermissionLabelsAr = {
   'view_exams': 'عرض الامتحانات',
   'create_exams': 'إنشاء الامتحانات',
   'run_exams': 'تشغيل الامتحانات',
-  'view_results': 'عرض النتائج',
+  'view_results': 'عرض النتايج',
   'grade_exams': 'تصحيح الامتحانات',
   'mark_attendance': 'تسجيل الحضور',
   'view_attendance': 'عرض الحضور',
@@ -102,7 +104,7 @@ const Map<String, String> kPermissionLabelsAr = {
   'view_reports': 'عرض التقارير',
   'manage_employees': 'إدارة المساعدين',
   'manage_settings': 'إدارة الإعدادات',
-  'manage_backup': 'إدارة النسخ الاحتياطي',
+  'manage_backup': 'تنزيل نسخة من البيانات',
   'manage_access_codes': 'إدارة أكواد العائلة',
 };
 

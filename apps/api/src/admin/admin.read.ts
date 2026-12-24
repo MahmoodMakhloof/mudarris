@@ -37,9 +37,8 @@ export interface TenantListDbRow {
 /**
  * List row mapping. mrrContributionPiasters: the subscription's price snapshot normalised exactly like mrrPiasters
  * (active only, annual / 12 half-up), as a string. overLimit: any active student flagged (`over_limit_at`) or usage
- * above the plan's limits (a plan without a student limit has none). lastActivityAt: latest `sync_commands.received_at` for
- * the tenant (every applied or rejected client command; sync_changes has no timestamp, and this is indexed by
- * (tenant_id, received_at)), null if the tenant never synced.
+ * above the plan's limits (a plan without a student limit has none). lastActivityAt: when the teacher or his staff last did
+ * something (admin_last_activity, 0053), null if they never did.
  */
 export function mapTenantListRow(r: TenantListDbRow) {
   const students = Number(r.active_students);
@@ -67,14 +66,12 @@ export class KyselyAdminReadRepo implements AdminReadRepo {
         .selectFrom('tenants as t')
         .leftJoin('subscriptions as s', 's.tenant_id', 't.id')
         .leftJoin('plans as pl', 'pl.code', 's.plan_code')
-        .select((eb) => [
+        // Students and commands are the tenant's alone (0054): what is counted across teachers is counted by the owner's functions.
+        .innerJoinLateral(sql<{ active_students: number; flagged_students: number; assistants: number }>`admin_usage(t.id)`.as('u'), (join) => join.onTrue())
+        .select([
           't.id', 't.slug', 't.display_name', 't.status', 't.created_at', 's.plan_code', 'pl.name_ar as plan_name', 'pl.max_students as plan_max_students', 'pl.max_assistants as plan_max_assistants', 's.interval', 's.price_egp', 's.status as sub_status',
           's.trial_ends_at', 's.current_period_end', 's.credit_months',
-          // One query: correlated subselects over the page's rows (indexed by tenant_id), no per-tenant round trips.
-          eb.selectFrom('students as st').select(sql<string>`count(*)`.as('n')).whereRef('st.tenant_id', '=', 't.id').where('st.status', '=', 'active').where('st.deleted_at', 'is', null).as('active_students'),
-          eb.selectFrom('students as st').select(sql<string>`count(*)`.as('n')).whereRef('st.tenant_id', '=', 't.id').where('st.status', '=', 'active').where('st.deleted_at', 'is', null).where('st.over_limit_at', 'is not', null).as('flagged_students'),
-          eb.selectFrom('memberships as m').select(sql<string>`count(*)`.as('n')).whereRef('m.tenant_id', '=', 't.id').where('m.status', '=', 'active').where('m.role', 'in', ['assistant', 'supervisor', 'cashier']).as('assistants'),
-          eb.selectFrom('sync_commands as c').select(sql<Date | null>`max(c.received_at)`.as('m')).whereRef('c.tenant_id', '=', 't.id').as('last_activity_at'),
+          'u.active_students', 'u.flagged_students', 'u.assistants', sql<Date | null>`admin_last_activity(t.id)`.as('last_activity_at'),
         ])
         .orderBy('t.created_at', 'desc')
         .orderBy('t.id')
@@ -203,18 +200,22 @@ export class KyselyAdminReadRepo implements AdminReadRepo {
     return withPlatform(this.db, async (trx) => {
       const { rows } = await sql<{
         id: string; display_name: string; slug: string | null; status: string; plan_code: string; plan_name: string; interval: string; price_egp: string; ends_at: Date;
+        honorific: string | null; email: string | null; phone: string | null; contacted_at: Date | null;
       }>`
         select t.id, t.display_name, t.slug, s.status, s.plan_code, pl.name_ar as plan_name, s.interval, s.price_egp,
-          case when s.status = 'trial' then s.trial_ends_at else s.current_period_end end as ends_at
+          case when s.status = 'trial' then s.trial_ends_at else s.current_period_end end as ends_at,
+          o.honorific, o.email, o.phone, o.contacted_at
         from subscriptions s
         join tenants t on t.id = s.tenant_id
         join plans pl on pl.code = s.plan_code
+        left join lateral admin_owner(t.id) o on true
         where (s.status = 'trial' and s.trial_ends_at <= now() + make_interval(days => ${days}))
            or (s.status in ('active', 'past_due') and s.current_period_end <= now() + make_interval(days => ${days}))
         order by ends_at, t.id
         limit 200`.execute(trx);
       return rows.map((r) => ({
         tenantId: r.id, tenantName: r.display_name, slug: r.slug, status: r.status, planCode: r.plan_code, planName: r.plan_name, interval: r.interval, priceEgp: r.price_egp, endsAt: r.ends_at.toISOString(),
+        honorific: r.honorific, ownerEmail: r.email, ownerPhone: r.phone, contactedAt: iso(r.contacted_at),
       }));
     });
   }

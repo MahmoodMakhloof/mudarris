@@ -8,6 +8,8 @@ import 'package:mudarris_design/mudarris_design.dart';
 
 import '../data/repos/attendance_repository.dart';
 import '../data/repos/profile_repository.dart';
+import '../features/activity/activity_page.dart';
+import '../features/activity/activity_routes.dart';
 import '../features/alerts/alerts_page.dart';
 import '../features/attendance/attendance_routes.dart';
 import '../features/attendance/qr_scanner.dart';
@@ -20,6 +22,13 @@ import '../features/auth/login_page.dart';
 import '../features/auth/pin_lock_page.dart';
 import '../features/auth/signup_page.dart';
 import '../features/cards/print_cards_page.dart';
+import '../features/cash/reports_page.dart';
+import '../features/classes/group_classes.dart';
+import '../features/exam_paper/exam_paper_kit.dart';
+import '../features/exam_paper/load_paper_kit.dart';
+import '../features/exam_paper/print_exam_page.dart';
+import '../features/exam_paper/scan_sheets_page.dart';
+import '../features/exam_paper/sheet_camera.dart';
 import '../features/exam_server/presentation/live_control_page.dart';
 import '../features/exams/essay_grading_page.dart';
 import '../features/exams/exam_control_page.dart';
@@ -30,6 +39,7 @@ import '../features/exams/exams_list_page.dart';
 import '../features/exams/paper_entry_page.dart';
 import '../features/exams/result_detail_page.dart';
 import '../features/exams/results_page.dart';
+import '../features/followup/follow_up_page.dart';
 import '../features/groups/group_form_page.dart';
 import '../features/groups/group_page.dart';
 import '../features/groups/groups_list_page.dart';
@@ -38,11 +48,13 @@ import '../features/homework/homework_page.dart';
 import '../features/money/adjustments_page.dart';
 import '../features/money/billing_calendar_page.dart';
 import '../features/money/conflicts_page.dart';
+import '../features/money/group_extra_page.dart';
 import '../features/money/invoices_page.dart';
-import '../features/money/money_report_page.dart';
 import '../features/money/money_routes.dart';
 import '../features/money/unpaid_page.dart';
 import '../features/onboarding/onboarding_flow.dart';
+import '../features/public_page/page_words_page.dart';
+import '../features/public_page/public_page_page.dart';
 import '../features/question_bank/lessons_page.dart';
 import '../features/question_bank/question_bank_page.dart';
 import '../features/question_bank/question_bank_routes.dart';
@@ -51,10 +63,12 @@ import '../features/registrations/convert_registration_page.dart';
 import '../features/registrations/registrations_page.dart';
 import '../features/registrations/registrations_routes.dart';
 import '../features/settings/billing_rules_page.dart';
+import '../features/settings/data_page.dart';
 import '../features/settings/exemption_reasons_page.dart';
 import '../features/settings/lan_exam_settings_page.dart';
 import '../features/settings/links_page.dart';
 import '../features/settings/notifications_settings_page.dart';
+import '../features/settings/pay_to_page.dart';
 import '../features/settings/profile_settings_page.dart';
 import '../features/settings/settings_page.dart';
 import '../features/settings/teaching_settings_page.dart';
@@ -77,6 +91,7 @@ import '../features/whatsapp/templates_page.dart';
 import '../features/whatsapp/whatsapp_routes.dart';
 import '../l10n/gen/app_localizations.dart';
 import 'app.dart';
+import 'permission_gate.dart' show kOwnerOnly;
 
 /// Routes a signed-out user may reach.
 const _guestRoutes = {'/login', '/signup', '/forgot-password'};
@@ -108,6 +123,7 @@ String? authRedirect(AuthState state, String location) {
       _preReadyRoutes.contains(location)
           ? '/home'
           : _moreRedirect(claims, location) ??
+                _accountsRedirect(claims, location) ??
                 _groupsRedirect(claims, location) ??
                 _studentsRedirect(claims, location) ??
                 location,
@@ -134,6 +150,10 @@ String? _moreRedirect(Claims claims, String location) {
   if (perm != null && !PermissionSet.fromClaims(claims).has(perm)) {
     return '/more';
   }
+  if (location == kPayToRoute &&
+      !PermissionSet.fromClaims(claims).has(kOwnerOnly)) {
+    return section.route;
+  }
   if (location == section.route || kSettingsRoutes.contains(location)) {
     return null;
   }
@@ -152,6 +172,13 @@ String? _moreRedirect(Claims claims, String location) {
   return section.route;
 }
 
+/// `/accounts/extra` changes invoices: without `edit_invoices` the user stays on the tab (fails closed).
+String? _accountsRedirect(Claims claims, String location) =>
+    location == kGroupExtraRoute &&
+        !PermissionSet.fromClaims(claims).has('edit_invoices')
+    ? '/accounts'
+    : null;
+
 /// `/groups/new` and `/groups/<id>/edit` (the form) need `edit_groups`, and a
 /// group's page `view_groups`; without it the user goes back to the list (fails
 /// closed). Null for any other location.
@@ -163,11 +190,11 @@ String? _groupsRedirect(Claims claims, String location) {
 }
 
 /// `/students/new`, `/students/import` and `/students/<id>/edit` need `edit_students`;
-/// `/students/print-cards` needs `view_students`; without it the user goes back
+/// `/students/print-cards` and `/students/follow-up` need `view_students`; without it the user goes back
 /// to the list (fails closed). Null for any other location.
 String? _studentsRedirect(Claims claims, String location) {
   if (!location.startsWith('/students/')) return null;
-  if (location == '/students/print-cards') {
+  if (location == '/students/print-cards' || location == kFollowUpRoute) {
     return PermissionSet.fromClaims(claims).has('view_students')
         ? null
         : '/students';
@@ -267,6 +294,7 @@ GoRouter buildRouter({required AuthCubit auth}) {
               recovery: services.recovery,
               alerts: services.alerts,
               nested: state.uri.pathSegments.length > 1,
+              onExamPage: isExamLivePage(state.uri.path),
             ),
           );
         },
@@ -311,12 +339,22 @@ GoRouter buildRouter({required AuthCubit auth}) {
                   ),
                   GoRoute(
                     path: 'print-cards',
-                    builder: (context, state) => _printCards(context),
+                    builder: (context, state) => _printCards(
+                      context,
+                      state.uri.queryParameters['student'],
+                    ),
+                  ),
+                  GoRoute(
+                    path: 'follow-up',
+                    builder: (context, state) => _followUp(context),
                   ),
                   GoRoute(
                     path: ':id',
-                    builder: (context, state) =>
-                        _studentDetail(context, state.pathParameters['id']!),
+                    builder: (context, state) => _studentDetail(
+                      context,
+                      state.pathParameters['id']!,
+                      state.uri.queryParameters['tab'],
+                    ),
                     routes: [
                       GoRoute(
                         path: 'edit',
@@ -334,10 +372,15 @@ GoRouter buildRouter({required AuthCubit auth}) {
               GoRoute(
                 path: '/groups',
                 builder: (context, state) {
-                  final groups = AppServices.of(context).sync?.groups;
+                  final sync = AppServices.of(context).sync;
+                  final groups = sync?.groups;
                   return groups == null
                       ? const _ComingSoon()
-                      : GroupsListPage(groups: groups);
+                      : GroupsListPage(
+                          groups: groups,
+                          classes: sync?.classes,
+                          students: sync?.students,
+                        );
                 },
                 routes: [
                   GoRoute(
@@ -349,6 +392,11 @@ GoRouter buildRouter({required AuthCubit auth}) {
                     builder: (context, state) =>
                         _group(context, state.pathParameters['id']!),
                     routes: [
+                      GoRoute(
+                        path: 'classes',
+                        builder: (context, state) =>
+                            _groupClasses(context, state.pathParameters['id']!),
+                      ),
                       GoRoute(
                         path: 'edit',
                         builder: (context, state) =>
@@ -365,6 +413,15 @@ GoRouter buildRouter({required AuthCubit auth}) {
               GoRoute(
                 path: '/accounts',
                 builder: (context, state) => _invoices(context),
+                routes: [
+                  GoRoute(
+                    path: 'extra',
+                    builder: (context, state) => _groupExtra(
+                      context,
+                      state.uri.queryParameters['group'],
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -372,7 +429,9 @@ GoRouter buildRouter({required AuthCubit auth}) {
             routes: [
               GoRoute(
                 path: '/more',
-                builder: (context, state) => const MorePage(),
+                builder: (context, state) => MorePage(
+                  registrations: AppServices.of(context).sync?.registrations,
+                ),
                 routes: [
                   GoRoute(
                     path: 'settings',
@@ -391,15 +450,43 @@ GoRouter buildRouter({required AuthCubit auth}) {
                         'billing',
                         (p) => BillingRulesPage(profile: p),
                       ),
-                      _settingsRoute(
-                        'exemptions',
-                        (p) => ExemptionReasonsPage(profile: p),
+                      _settingsRoute('pay-to', (p) => PayToPage(profile: p)),
+                      GoRoute(
+                        path: 'exemptions',
+                        builder: (context, state) {
+                          final sync = AppServices.of(context).sync;
+                          final profile = sync?.profile;
+                          return profile == null
+                              ? const _SyncUnavailable()
+                              : ExemptionReasonsPage(
+                                  profile: profile,
+                                  students: sync?.students,
+                                );
+                        },
                       ),
                       _settingsRoute(
                         'notifications',
                         (p) => NotificationsSettingsPage(profile: p),
                       ),
                       _settingsRoute('links', (p) => LinksPage(profile: p)),
+                      GoRoute(
+                        path: 'page',
+                        builder: (context, state) {
+                          final profile = AppServices.of(context).sync?.profile;
+                          return profile == null
+                              ? const _SyncUnavailable()
+                              : PublicPagePage(
+                                  profile: profile,
+                                  onOpen: (route) => context.push(route),
+                                );
+                        },
+                        routes: [
+                          _settingsRoute(
+                            'words',
+                            (p) => PageWordsPage(profile: p),
+                          ),
+                        ],
+                      ),
                       GoRoute(
                         path: 'calendar',
                         builder: (context, state) => _calendar(context),
@@ -414,6 +501,11 @@ GoRouter buildRouter({required AuthCubit auth}) {
                                 : ExamFilesLanSecretSource(api),
                           );
                         },
+                      ),
+                      GoRoute(
+                        path: 'data',
+                        builder: (context, state) =>
+                            DataPage(account: AppServices.of(context).account),
                       ),
                     ],
                   ),
@@ -482,6 +574,11 @@ GoRouter buildRouter({required AuthCubit auth}) {
                             _sendRound(context, state.uri.queryParameters),
                       ),
                     ],
+                  ),
+                  GoRoute(
+                    path: 'activity',
+                    builder: (context, state) =>
+                        _activity(context, state.uri.queryParameters['who']),
                   ),
                   GoRoute(
                     path: 'employees',
@@ -609,13 +706,26 @@ GoRouter buildRouter({required AuthCubit auth}) {
                             builder: (context, state) =>
                                 _examLive(context, state.pathParameters['id']!),
                           ),
+                          GoRoute(
+                            path: 'print',
+                            builder: (context, state) => _examPrint(
+                              context,
+                              state.pathParameters['id']!,
+                            ),
+                          ),
+                          GoRoute(
+                            path: 'scan',
+                            builder: (context, state) =>
+                                _examScan(context, state.pathParameters['id']!),
+                          ),
                         ],
                       ),
                     ],
                   ),
                   GoRoute(
                     path: 'reports',
-                    builder: (context, state) => _report(context),
+                    builder: (context, state) =>
+                        _report(context, state.uri.queryParameters['view']),
                   ),
                   GoRoute(
                     path: ':section',
@@ -656,6 +766,8 @@ Widget _rollCall(BuildContext context, String? groupId) {
             attendance: attendance,
             students: students,
             groups: groups,
+            classes: sync?.classes,
+            bank: sync?.questionBank,
           ),
         );
 }
@@ -668,12 +780,14 @@ Widget _homework(BuildContext context, String? groupId) {
   return homework == null || students == null || groups == null
       ? const _SyncUnavailable()
       : Scaffold(
-          appBar: const MdAppBar(title: 'الواجب', section: MdSection.homework),
           body: HomeworkPage(
             initialGroupId: groupId,
             homework: homework,
             students: students,
             groups: groups,
+            attendance: sync?.attendance,
+            classes: sync?.classes,
+            bank: sync?.questionBank,
           ),
         );
 }
@@ -688,7 +802,48 @@ Widget _invoices(BuildContext context) {
           money: money,
           students: students,
           profile: sync?.profile,
+          groups: sync?.groups,
           onOpenUnpaid: () => context.push('/more/unpaid'),
+          cash: sync?.cash,
+          onOpenCash: () => context.push(kReportsRoute),
+          onAddExtra: () => context.push(kGroupExtraRoute),
+          onOpenRules: () => context.push('/more/settings/billing'),
+        );
+}
+
+Widget _groupExtra(BuildContext context, String? groupId) {
+  final sync = AppServices.of(context).sync;
+  final money = sync?.money;
+  final groups = sync?.groups, students = sync?.students;
+  return money == null || groups == null || students == null
+      ? const _SyncUnavailable()
+      : Scaffold(
+          appBar: const MdAppBar(
+            title: 'مبلغ على مجموعة',
+            section: MdSection.money,
+          ),
+          body: GroupExtraPage(
+            money: money,
+            groups: groups,
+            students: students,
+            profile: sync?.profile,
+            groupId: groupId,
+            onDone: () => context.pop(),
+          ),
+        );
+}
+
+Widget _followUp(BuildContext context) {
+  final sync = AppServices.of(context).sync;
+  final followUp = sync?.followUp;
+  final attendance = sync?.attendance;
+  return followUp == null || attendance == null
+      ? const _SyncUnavailable()
+      : FollowUpPage(
+          followUp: followUp,
+          attendance: attendance,
+          groups: sync?.groups,
+          money: sync?.money,
         );
 }
 
@@ -708,6 +863,7 @@ Widget _unpaid(BuildContext context) {
             onOpenConflicts: () => context.push(kConflictsRoute),
             onOpenAdjustments: () => context.push(kAdjustmentsRoute),
             onRemindAll: () => context.push(sendRoute(SendTo.owing)),
+            onOpenRules: () => context.push('/more/settings/billing'),
           ),
         );
 }
@@ -723,7 +879,11 @@ Widget _conflicts(BuildContext context) {
             title: 'دفعات للمراجعة',
             section: MdSection.money,
           ),
-          body: ConflictsPage(money: money, students: students),
+          body: ConflictsPage(
+            money: money,
+            students: students,
+            onOpenAccount: (id) => context.push('/students/$id?tab=money'),
+          ),
         );
 }
 
@@ -754,6 +914,9 @@ Widget _registrations(BuildContext context) {
           body: RegistrationsPage(
             registrations: registrations,
             profile: AppServices.of(context).sync?.profile,
+            groups: AppServices.of(context).sync?.groups,
+            students: AppServices.of(context).sync?.students,
+            templates: AppServices.of(context).sync?.templates,
             onConvert: (id) => context.push(registrationConvertRoute(id)),
           ),
         );
@@ -787,7 +950,9 @@ Widget _sendCenter(BuildContext context) {
             students: students,
             groups: groups,
             attendance: sync?.attendance,
+            homework: sync?.homework,
             money: sync?.money,
+            accessCodes: AppServices.of(context).accessCodes,
           ),
         );
 }
@@ -803,10 +968,12 @@ Widget _sendRound(BuildContext context, Map<String, String> query) {
   final to = SendTo.values.asNameMap()[query['to']] ?? SendTo.group;
   final missing = switch (to) {
     SendTo.absent => sync?.attendance == null,
+    SendTo.homework => sync?.homework == null,
     SendTo.owing => sync?.money == null,
-    SendTo.codes => services.accessCodes == null,
+    SendTo.codes || SendTo.consent => services.accessCodes == null,
     SendTo.results =>
       sync?.exams == null || sync?.examResults == null || query['exam'] == null,
+    SendTo.report => sync?.followUp == null || sync?.attendance == null,
     SendTo.group => false,
   };
   return templates == null ||
@@ -822,13 +989,18 @@ Widget _sendRound(BuildContext context, Map<String, String> query) {
           groups: groups,
           profile: profile,
           attendance: sync?.attendance,
+          homework: sync?.homework,
+          classes: sync?.classes,
           money: sync?.money,
           accessCodes: services.accessCodes,
           exams: sync?.exams,
           results: sync?.examResults,
+          followUp: sync?.followUp,
           examId: query['exam'],
           groupId: query['group'],
           date: query['date'],
+          month: query['month'],
+          onPayTo: () => context.push<void>(kPayToRoute),
         );
 }
 
@@ -870,13 +1042,36 @@ Widget _staffList(BuildContext context) {
         );
 }
 
+Widget _activity(BuildContext context, String? who) {
+  final services = AppServices.of(context);
+  final staff = services.staff;
+  return staff == null
+      ? const _SyncUnavailable()
+      : Scaffold(
+          appBar: const MdAppBar(title: 'مين عمل إيه'),
+          body: WhoDidWhatPage(
+            key: ValueKey(who),
+            staff: staff,
+            profile: services.sync?.profile,
+            who: who,
+            onOpen: (route) => context.push<void>(route),
+          ),
+        );
+}
+
 Widget _staffForm(BuildContext context, String? id) {
   final staff = AppServices.of(context).staff;
   return staff == null
       ? const _SyncUnavailable()
       : Scaffold(
           appBar: MdAppBar(title: id == null ? 'إضافة مساعد' : 'تعديل المساعد'),
-          body: StaffFormPage(staff: staff, memberId: id),
+          body: StaffFormPage(
+            staff: staff,
+            memberId: id,
+            onActivity: id == null
+                ? null
+                : () => context.push<void>(activityOfRoute(id)),
+          ),
         );
 }
 
@@ -927,6 +1122,8 @@ Widget _examControl(BuildContext context, String id) {
           groups: sync?.groups,
           prep: sync?.examPrep,
           lan: sync?.examControl,
+          syncNow: sync?.controls?.syncNow,
+          results: sync?.examResults,
         );
 }
 
@@ -991,6 +1188,7 @@ Widget _examResults(BuildContext context, String id) {
           results: results,
           examId: id,
           students: sync?.students,
+          profile: sync?.profile,
         );
 }
 
@@ -1042,6 +1240,48 @@ Widget _examPaperSheet(BuildContext context, String id, String studentId) {
         );
 }
 
+/// The exam on paper as the print and the camera pages need it; null while the phone's data is not open.
+Future<ExamPaperKit> Function()? _paperKit(BuildContext context, String id) {
+  final sync = AppServices.of(context).sync;
+  final exams = sync?.exams;
+  final files = sync?.examFiles;
+  final students = sync?.students;
+  final profile = sync?.profile;
+  return exams == null || files == null || students == null || profile == null
+      ? null
+      : () => loadPaperKit(
+          examId: id,
+          exams: exams,
+          files: files,
+          students: students,
+          profile: profile,
+          groups: sync?.groups,
+        );
+}
+
+Widget _examPrint(BuildContext context, String id) {
+  final load = _paperKit(context, id);
+  return load == null
+      ? const _SyncUnavailable()
+      : PrintExamPage(
+          examId: id,
+          load: load,
+          files: AppServices.of(context).sync!.examFiles!,
+        );
+}
+
+Widget _examScan(BuildContext context, String id) {
+  final load = _paperKit(context, id);
+  final results = AppServices.of(context).sync?.examResults;
+  return load == null || results == null
+      ? const _SyncUnavailable()
+      : ScanSheetsPage(
+          load: load,
+          results: results,
+          camera: MobileSheetCamera.new,
+        );
+}
+
 Widget _examEssays(BuildContext context, String id) {
   final sync = AppServices.of(context).sync;
   final exams = sync?.exams;
@@ -1058,16 +1298,23 @@ Widget _examEssays(BuildContext context, String id) {
         );
 }
 
-Widget _report(BuildContext context) {
-  final money = AppServices.of(context).sync?.money;
-  return money == null
+/// [view] is a [ReportView] by name; the day without one.
+Widget _report(BuildContext context, String? view) {
+  final services = AppServices.of(context);
+  final sync = services.sync;
+  final money = sync?.money, cash = sync?.cash, expenses = sync?.expenses;
+  return money == null || cash == null || expenses == null
       ? const _SyncUnavailable()
       : Scaffold(
-          appBar: const MdAppBar(
-            title: 'تقرير الشهر',
-            section: MdSection.money,
+          appBar: const MdAppBar(title: 'التقارير', section: MdSection.money),
+          body: ReportsPage(
+            money: money,
+            cash: cash,
+            expenses: expenses,
+            students: sync?.students,
+            staff: services.staff,
+            initial: ReportView.values.asNameMap()[view] ?? ReportView.day,
           ),
-          body: MoneyReportPage(money: money),
         );
 }
 
@@ -1090,6 +1337,8 @@ Widget _scan(BuildContext context, {String? fromGroupId}) {
           resolver: ScanResolver(students),
           scannerFactory: services.scannerFactory ?? MobileQrScanner.new,
           students: students,
+          groups: sync?.groups,
+          classes: sync?.classes,
           money: sync?.money,
           profile: sync?.profile,
           fromGroupId: fromGroupId,
@@ -1099,6 +1348,8 @@ Widget _scan(BuildContext context, {String? fromGroupId}) {
 Widget _groupForm(BuildContext context, String? id) {
   final sync = AppServices.of(context).sync;
   final groups = sync?.groups;
+  // «أضف طلابها» is pressed after the form has closed, when its context is gone.
+  final router = GoRouter.of(context);
   return groups == null
       ? const _SyncUnavailable()
       : GroupFormPage(
@@ -1108,7 +1359,7 @@ Widget _groupForm(BuildContext context, String? id) {
           planPreflight: () =>
               planPreflight(AppServices.of(context).billing, 'group'),
           onAddStudents: (groupId) =>
-              GoRouter.of(context).push('/students/new?group=$groupId'),
+              router.push('/students/new?group=$groupId'),
           onDeleted: () => context.go('/groups'),
         );
 }
@@ -1118,7 +1369,27 @@ Widget _group(BuildContext context, String id) {
   final groups = sync?.groups;
   return groups == null
       ? const _SyncUnavailable()
-      : GroupPage(groups: groups, groupId: id, students: sync?.students);
+      : GroupPage(
+          groups: groups,
+          groupId: id,
+          students: sync?.students,
+          classes: sync?.classes,
+          bank: sync?.questionBank,
+        );
+}
+
+Widget _groupClasses(BuildContext context, String id) {
+  final sync = AppServices.of(context).sync;
+  final groups = sync?.groups;
+  final classes = sync?.classes;
+  return groups == null || classes == null
+      ? const _SyncUnavailable()
+      : GroupClassesPage(
+          groups: groups,
+          classes: classes,
+          groupId: id,
+          bank: sync?.questionBank,
+        );
 }
 
 Widget _studentImport(BuildContext context, String? groupId) {
@@ -1130,6 +1401,7 @@ Widget _studentImport(BuildContext context, String? groupId) {
       : StudentImportPage(
           students: students,
           groups: sync?.groups,
+          profile: sync?.profile,
           groupId: groupId,
           room: () => studentRoom(services.billing),
         );
@@ -1158,7 +1430,7 @@ Widget _studentForm(BuildContext context, String? id, {String? groupId}) {
         );
 }
 
-Widget _printCards(BuildContext context) {
+Widget _printCards(BuildContext context, String? studentId) {
   final services = AppServices.of(context);
   final sync = services.sync;
   final students = sync?.students;
@@ -1175,11 +1447,13 @@ Widget _printCards(BuildContext context) {
             groups: sync?.groups,
             profile: profile,
             accessCodes: services.accessCodes,
+            rounds: sync?.templates,
+            studentId: studentId,
           ),
         );
 }
 
-Widget _studentDetail(BuildContext context, String id) {
+Widget _studentDetail(BuildContext context, String id, String? tab) {
   final services = AppServices.of(context);
   final sync = services.sync;
   final students = sync?.students;
@@ -1191,6 +1465,7 @@ Widget _studentDetail(BuildContext context, String id) {
           students: students,
           studentId: id,
           tabs: kStudentTabs,
+          tab: tab,
           groups: sync?.groups,
           attendance: sync?.attendance,
           homework: sync?.homework,
@@ -1199,6 +1474,8 @@ Widget _studentDetail(BuildContext context, String id) {
           exams: sync?.exams,
           accessCodes: services.accessCodes,
           profile: sync?.profile,
+          followUp: sync?.followUp,
+          classes: sync?.classes,
         );
 }
 
@@ -1224,8 +1501,13 @@ Widget _home(BuildContext context) {
     profile: sync?.profile,
     billingSummary: sync?.billingSummary,
     billing: AppServices.of(context).billing,
-    onOpen: (route) =>
-        route.startsWith('/more/') ? context.push(route) : context.go(route),
+    followUp: sync?.followUp,
+    classes: sync?.classes,
+    bank: sync?.questionBank,
+    // Pages are opened over the home page, tabs are switched to.
+    onOpen: (route) => route.startsWith('/more/') || route == kFollowUpRoute
+        ? context.push(route)
+        : context.go(route),
   );
 }
 
@@ -1250,8 +1532,8 @@ class _SyncUnavailable extends StatelessWidget {
     appBar: const MdAppBar(title: 'حالة المزامنة'),
     body: Center(
       child: MdEmptyState(
-        title: 'المزامنة غير متاحة الآن',
-        body: 'ستعمل المزامنة بعد تسجيل الدخول.',
+        title: 'المزامنة مش متاحة دلوقتي',
+        body: 'المزامنة هتشتغل بعد ما تسجّل الدخول.',
         action: MdButton(label: 'رجوع', onPressed: () => context.go('/home')),
       ),
     ),
@@ -1278,10 +1560,10 @@ class _StartFailed extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     body: Center(
       child: MdEmptyState(
-        title: 'تعذّر فتح الجلسة',
-        body: 'حدثت مشكلة أثناء قراءة بيانات الدخول المحفوظة. لم يُمسح شيء.',
+        title: 'مقدرناش نفتح حسابك',
+        body: 'حصلت مشكلة في قراية بيانات الدخول المحفوظة. مفيش حاجة اتمسحت.',
         action: MdButton(
-          label: 'إعادة المحاولة',
+          label: 'جرّب تاني',
           onPressed: () => context.read<AuthCubit>().start(),
         ),
       ),

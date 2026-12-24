@@ -46,6 +46,7 @@ class SubscriptionInfo {
       cancelAtPeriodEnd = raw['cancelAtPeriodEnd'] as bool? ?? false,
       paymentMethod = raw['paymentMethod'] as String?,
       creditMonths = raw['creditMonths'] as int? ?? 0,
+      paymentsOpen = raw['paymentsOpen'] as bool? ?? true,
       usage = BillingUsage.fromJson(
         jsonMap(raw['usage']),
         jsonMap(raw['limits']),
@@ -75,6 +76,9 @@ class SubscriptionInfo {
   /// `card` / `wallet` / `instapay` (open set) or null.
   final String? paymentMethod;
   final int creditMonths;
+
+  /// False while the platform takes no payments: no trial ends then, and there is nothing to subscribe to yet.
+  final bool paymentsOpen;
   final BillingUsage usage;
 
   /// Null for non-owners or when no card is saved.
@@ -166,9 +170,13 @@ class OnboardingItem {
 /// The checklist in the server's order.
 class Onboarding {
   Onboarding.fromJson(Map<String, dynamic> j)
-    : items = mapList(j['items'], OnboardingItem.fromJson);
+    : items = mapList(j['items'], OnboardingItem.fromJson),
+      paymentsOpen = j['paymentsOpen'] as bool? ?? true;
 
   final List<OnboardingItem> items;
+
+  /// See [SubscriptionInfo.paymentsOpen]; here because the home asks for this answer anyway.
+  final bool paymentsOpen;
   int get doneCount => items.where((i) => i.done).length;
   bool get complete => items.isNotEmpty && doneCount == items.length;
 }

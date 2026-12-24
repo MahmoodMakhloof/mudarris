@@ -65,7 +65,7 @@ export class AdjustmentCommands implements OnModuleInit {
       let count: number | null = null;
       let amount = { gross: adj.proposed_gross as string, discount: adj.proposed_discount as string };
       if (pricing.mode === 'per_session') {
-        count = await this.ledger.sessionCount(trx, adj.student_id, adj.month);
+        count = await this.ledger.sessionCount(trx, adj.student_id, adj.month, pricing.absences);
         amount = computeInvoiceAmount(pricing, count);
       }
       const resulting = parseMoney(amount.gross) - parseMoney(amount.discount) + parseMoney(inv.adjustments_total);

@@ -10,6 +10,7 @@ import '../../data/repos/exams_repository.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/homework_repository.dart';
 import '../../data/repos/money_repository.dart';
+import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
 import 'tabs/attendance_tab.dart';
 import 'tabs/exams_tab.dart';
@@ -30,6 +31,7 @@ class StudentTabContext {
     this.examResults,
     this.exams,
     this.accessCodes,
+    this.profile,
     this.copy,
     this.launch,
   });
@@ -45,6 +47,9 @@ class StudentTabContext {
 
   /// Online access-codes API; null when there is no network layer (tests).
   final AccessCodesAccess? accessCodes;
+
+  /// The billing rules, for what a month costs before it is billed.
+  final ProfileAccess? profile;
 
   /// The teacher's title copy; null until the profile has loaded.
   final TeacherCopy? copy;

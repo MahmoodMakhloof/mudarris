@@ -183,7 +183,7 @@ class SubscriptionCubit extends Cubit<SubscriptionState> {
       emit(
         s.copyWith(
           busy: false,
-          notice: ok ? null : 'تعذّر فتح صفحة الدفع. حاول مرة أخرى.',
+          notice: ok ? null : 'صفحة الدفع مفتحتش. جرّب تاني.',
           clearNotice: ok,
         ),
       );

@@ -11,6 +11,7 @@ import '../../data/repos/marks_input.dart';
 import '../../data/repos/students_repository.dart';
 import '../whatsapp/send_sheet.dart';
 import '../whatsapp/templates_repository.dart';
+import 'answer_sheet.dart';
 import 'exam_routes.dart';
 import 'result_labels.dart';
 
@@ -40,25 +41,61 @@ class ResultDetailPage extends StatefulWidget {
   State<ResultDetailPage> createState() => _ResultDetailPageState();
 }
 
+/// The exam and its question files, as far as this device can have them.
+typedef _Paper = ({
+  ExamRow? exam,
+  ExamQuestionFile? questions,
+  Map<String, ExamFileQuestion> known,
+});
+
 class _ResultDetailPageState extends State<ResultDetailPage> {
-  late final Future<Map<String, ExamFileQuestion>> _questions = _load();
+  late final Future<_Paper> _paper = _load();
   bool _busy = false;
 
-  Future<Map<String, ExamFileQuestion>> _load() async {
+  Future<_Paper> _load() async {
     final files = widget.files;
-    final out = <String, ExamFileQuestion>{};
-    if (files == null) return out;
-    for (final set in [ExamFileSet.questions, ExamFileSet.essays]) {
+    ExamRow? exam;
+    try {
+      exam = (await widget.exams.watchOne(widget.examId).first)?.exam;
+    } on Object {
+      // Without the exam the answers show in its own order.
+    }
+    if (files == null) {
+      return (
+        exam: exam,
+        questions: null,
+        known: const <String, ExamFileQuestion>{},
+      );
+    }
+    Future<ExamQuestionFile?> read(
+      Future<ExamQuestionFile> Function() from,
+    ) async {
       try {
-        final f = await files.readLocal(widget.examId, set);
-        for (final q in f.questions) {
-          out.putIfAbsent(q.id, () => q);
-        }
+        return await from();
       } on Object {
-        // Not on this device: the answers show by number.
+        return null;
       }
     }
-    return out;
+
+    // The file is here on the phone that ran the exam. Another one gets it when it is online and allowed to; without
+    // it the answers show by number.
+    final questions =
+        await read(
+          () => files.readLocal(widget.examId, ExamFileSet.questions),
+        ) ??
+        await read(() => files.questions(widget.examId));
+    final essays = questions != null
+        ? null
+        : await read(() => files.readLocal(widget.examId, ExamFileSet.essays));
+    return (
+      exam: exam,
+      questions: questions,
+      known: <String, ExamFileQuestion>{
+        for (final q
+            in (questions ?? essays)?.questions ?? const <ExamFileQuestion>[])
+          q.id: q,
+      },
+    );
   }
 
   void _snack(String m) => ScaffoldMessenger.maybeOf(
@@ -111,7 +148,7 @@ class _ResultDetailPageState extends State<ResultDetailPage> {
     setState(() => _busy = true);
     try {
       await widget.results.approve(widget.examId, [widget.studentId]);
-      _snack('تم الاعتماد.');
+      _snack('اتعتمدت.');
     } on Object {
       _snack(kGenericErrorAr);
     } finally {
@@ -130,7 +167,7 @@ class _ResultDetailPageState extends State<ResultDetailPage> {
           builder: (context, snap) {
             if (snap.hasError) {
               return const Center(
-                child: MdEmptyState(title: 'تعذّر تحميل النتيجة'),
+                child: MdEmptyState(title: 'مقدرناش نحمّل النتيجة'),
               );
             }
             if (snap.connectionState == ConnectionState.waiting &&
@@ -141,7 +178,7 @@ class _ResultDetailPageState extends State<ResultDetailPage> {
             if (entry == null) {
               return const Center(
                 child: MdEmptyState(
-                  title: 'لا توجد نتيجة لهذا الطالب',
+                  title: 'الطالب ده مالوش نتيجة',
                   body: 'لسه ما سلّمش ولا اتسجّلت ورقته.',
                 ),
               );
@@ -213,7 +250,7 @@ class _ResultDetailPageState extends State<ResultDetailPage> {
                     const MdPill(label: 'ظاهر للأهل', tone: MdPillTone.caution),
                   if (entry.pending)
                     const MdPill(
-                      label: 'قيد المزامنة',
+                      label: 'لسه بيتزامن',
                       tone: MdPillTone.caution,
                     ),
                 ],
@@ -305,22 +342,24 @@ class _ResultDetailPageState extends State<ResultDetailPage> {
                 const SizedBox(height: MdSpace.s4),
                 Text('الإجابات', style: MdType.titleM.copyWith(color: c.text)),
                 const SizedBox(height: MdSpace.s2),
-                FutureBuilder<Map<String, ExamFileQuestion>>(
-                  future: _questions,
-                  builder: (context, q) {
-                    final byId = q.data ?? const <String, ExamFileQuestion>{};
+                FutureBuilder<_Paper>(
+                  future: _paper,
+                  builder: (context, paper) {
+                    final p = paper.data;
+                    final list = sheetAnswers(
+                      r,
+                      exam: p?.exam,
+                      questions: p?.questions,
+                      known: p?.known ?? const {},
+                    );
                     return Column(
                       children: [
-                        for (var i = 0; i < r.answers.length; i++)
+                        for (final a in list)
                           Padding(
                             padding: const EdgeInsetsDirectional.only(
                               bottom: MdSpace.s2,
                             ),
-                            child: _AnswerCard(
-                              index: i + 1,
-                              answer: r.answers[i],
-                              question: byId[r.answers[i].questionId],
-                            ),
+                            child: _AnswerCard(a),
                           ),
                       ],
                     );
@@ -359,35 +398,24 @@ class _Line extends StatelessWidget {
 }
 
 class _AnswerCard extends StatelessWidget {
-  const _AnswerCard({
-    required this.index,
-    required this.answer,
-    required this.question,
-  });
+  const _AnswerCard(this.sheet);
 
-  final int index;
-  final ResultAnswer answer;
-  final ExamFileQuestion? question;
-
-  String _given() {
-    final q = question;
-    if (q?.type == QuestionType.essay || answer.textAnswer != null) {
-      return answer.textAnswer ?? '—';
-    }
-    if (answer.selectedOption != null) {
-      return 'الاختيار ${answer.selectedOption! + 1}';
-    }
-    return answer.numericAnswer ?? '—';
-  }
+  final SheetAnswer sheet;
 
   @override
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
-    final q = question;
+    final q = sheet.question;
+    final answer = sheet.answer;
+    final given = sheet.given;
     // The feed hides correctness of non-essays until the exam finishes (R13).
-    final correct = answer.isCorrect;
+    final correct = answer?.isCorrect;
+    final marks = answer?.awardedMarks;
+    // Half the marks of an essay is not a wrong answer.
+    final part = correct == false && (marks?.hundredths ?? 0) > 0;
+    final right = correct == false && !part ? sheet.right : null;
     return MdCard(
-      key: Key('answer:${answer.questionId}'),
+      key: Key('answer:${answer?.questionId ?? q?.id}'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -395,20 +423,24 @@ class _AnswerCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'سؤال ${q?.position ?? index}',
+                  'سؤال ${sheet.number}',
                   style: MdType.titleM.copyWith(color: c.text),
                 ),
               ),
-              if (correct != null)
+              if (sheet.blank)
+                const MdPill(label: 'فاضي')
+              else if (correct != null && !part)
                 MdPill(
                   label: correct ? 'صح' : 'غلط',
                   tone: correct ? MdPillTone.ok : MdPillTone.warn,
                 ),
-              if (answer.awardedMarks != null)
+              if (marks != null)
                 Padding(
                   padding: const EdgeInsetsDirectional.only(start: MdSpace.s1),
                   child: MdPill(
-                    label: markText(answer.awardedMarks!),
+                    label: q == null
+                        ? markText(marks)
+                        : '${markText(marks)}/${markText(q.marks)}',
                     tone: MdPillTone.caution,
                   ),
                 ),
@@ -416,18 +448,44 @@ class _AnswerCard extends StatelessWidget {
           ),
           if (q?.text != null) ...[
             const SizedBox(height: MdSpace.s1),
-            Text(q!.text!, style: MdType.bodyS.copyWith(color: c.textMuted)),
+            MdReadText(
+              q!.text!,
+              style: MdType.bodyS.copyWith(color: c.textMuted),
+            ),
           ],
           const SizedBox(height: MdSpace.s1),
-          Text(_given(), style: MdType.body.copyWith(color: c.text)),
-          if (answer.photoIds.isNotEmpty)
+          if (sheet.blank)
+            Text(given, style: MdType.body.copyWith(color: c.textMuted))
+          else
+            MdReadText(given, style: MdType.body.copyWith(color: c.text)),
+          if (right != null)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(top: MdSpace.s1),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'الصح: ',
+                    style: MdType.bodyStrong.copyWith(color: c.ok),
+                  ),
+                  Expanded(
+                    child: MdReadText(
+                      right,
+                      key: Key('right:${q?.id}'),
+                      style: MdType.body.copyWith(color: c.text),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (answer != null && answer.photoIds.isNotEmpty)
             Text(
               '${answer.photoIds.length} صورة مرفقة',
               style: MdType.caption.copyWith(color: c.textMuted),
             ),
-          if (answer.feedback != null && answer.feedback!.isNotEmpty)
+          if (answer?.feedback case final note? when note.isNotEmpty)
             Text(
-              'ملاحظة: ${answer.feedback}',
+              'ملاحظتك للطالب: $note',
               style: MdType.bodyS.copyWith(color: c.textMuted),
             ),
         ],

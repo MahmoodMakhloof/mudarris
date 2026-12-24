@@ -59,7 +59,7 @@ class UsageBar extends StatelessWidget {
                 ),
               ),
               Text(
-                l == null ? '$used · بدون حد' : '$used/$l',
+                l == null ? '$used من غير حد' : '$used/$l',
                 key: const Key('usageValue'),
                 style: MdType.titleM.copyWith(color: ink),
               ),

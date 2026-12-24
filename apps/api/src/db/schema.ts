@@ -61,6 +61,8 @@ export interface StaffUsersTable {
   password_hash: string;
   display_name: string;
   must_change_password: Generated<boolean>;
+  /** His own number, for whoever runs the platform (0053); never on his page. */
+  phone: string | null;
   created_at: Timestamp;
 }
 
@@ -135,6 +137,9 @@ export interface TeacherProfilesTable {
   timezone: Generated<string>;
   currency: Generated<'EGP'>;
   contact_phone: string | null;
+  /** Where parents transfer the fees: a phone wallet, and an InstaPay address, mobile or link. Written by the owner only. */
+  pay_wallet: string | null;
+  pay_instapay: string | null;
   slogan: string | null;
   bio: string | null;
   registration_open: Generated<boolean>;
@@ -152,6 +157,8 @@ export interface TeacherProfilesTable {
   /** Phase 2d: push quiet hours, tenant-local 0-23; both null or both set, start <> end; may wrap midnight. */
   quiet_hours_start: number | null;
   quiet_hours_end: number | null;
+  /** Parents are reminded of unpaid fees by themselves. */
+  fee_reminders: Generated<boolean>;
   /** Phase 5: teacher page accent (one of ACCENTS) and whether the public page shows group times. */
   accent: Generated<'green' | 'blue' | 'cyan' | 'violet' | 'pink' | 'orange' | 'brown' | 'navy' | 'slate'>;
   page_show_schedule: Generated<boolean>;
@@ -182,10 +189,15 @@ export interface GroupsTable {
   grade_year: string;
   /** jsonb: write JSON.stringify(...). */
   schedule: Generated<unknown[]>;
-  max_students: Generated<number>;
+  /** The teacher's limit; null: none (0052). */
+  max_students: number | null;
   billing_mode: Generated<'monthly' | 'per_session'>;
   price_per_month: ColumnType<string, string | undefined, string>;
   price_per_session: ColumnType<string, string | undefined, string>;
+  /** By the class: how many the teacher collects at once. It bills nothing by itself. */
+  sessions_per_payment: Generated<number>;
+  /** By the class: a class the student missed is billed like one he came to. */
+  charge_absence: Generated<boolean>;
   is_online: Generated<boolean>;
   color: string | null;
   sort_order: Generated<number>;
@@ -336,6 +348,8 @@ export interface ExamResultsTable {
   blocked_reason: ColumnType<string | null, string | null | undefined, string | null>;
   tab_switches: JsonCol<{ ts: string; event: 'hidden' | 'visible' }[]>;
   tab_switch_count: Generated<number>;
+  /** The printed model a paper was entered for, from 1; null for an online result or a paper of the student's own order. */
+  paper_model: ColumnType<number | null, number | null | undefined, number | null>;
   off_roster: Generated<boolean>;
   total_marks: MarksCol;
   auto_score: MarksCol;
@@ -412,8 +426,66 @@ export interface PendingRegistrationsTable {
   parent_phone: string;
   area_name: string;
   exemption_reason: string | null;
+  /** The guardian who agreed on the form, and to which text (0043); null while guardians are not asked. */
+  guardian_name: string | null;
+  consent_version: number | null;
+  /** The group asked for (0052); null: any. */
+  group_id: Uuid | null;
   /** Server time. */
   submitted_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+/** Who was erased and which teacher waits to be (0044): ids only. */
+export interface ErasuresTable {
+  id: Generated<Uuid>;
+  /** Not tenant_id: the list is the platform's own (0044). */
+  owner_tenant_id: Uuid;
+  /** Null: the teacher's whole account. */
+  student_id: Uuid | null;
+  requested_at: Timestamp;
+  /** Null: a teacher who asked and is still here. */
+  erased_at: NullableTimestamp;
+  files_erased_at: NullableTimestamp;
+}
+
+/** The guardian's consent (0043). Rows are only added: the latest one of a student is where he stands. */
+export interface GuardianConsentsTable {
+  id: Uuid;
+  tenant_id: Uuid;
+  student_id: Uuid;
+  decision: 'given' | 'withdrawn';
+  source: 'registration' | 'link' | 'family_app' | 'paper';
+  text_version: number;
+  guardian_name: string | null;
+  /** The staff member who holds the signed paper; null for the other ways. */
+  recorded_by: Uuid | null;
+  decided_at: Timestamp;
+  created_at: Timestamp;
+}
+
+/** What guardians agree to, in versions that are never edited (0043). */
+export interface ConsentTextsTable {
+  version: number;
+  body: string;
+  created_at: Timestamp;
+}
+
+/** One row (0043): whether guardians are asked, what they read, and the oldest text whose consent still counts. */
+export interface ConsentSettingsTable {
+  id: Generated<boolean>;
+  asked: Generated<boolean>;
+  version: number;
+  accepted_from: number;
+  updated_at: Timestamp;
+}
+
+/** One row (0045): how to reach the people who run the platform. */
+export interface ContactSettingsTable {
+  id: Generated<boolean>;
+  /** Country code, then the number, digits only (as wa.me takes it); null when there is only the mail. */
+  whatsapp: string | null;
+  email: string;
   updated_at: Timestamp;
 }
 
@@ -439,6 +511,35 @@ export interface HomeworkTable {
   status: 'not_submitted' | 'done' | 'not_done' | 'late';
   marked_by: Uuid;
   notes: string | null;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+export interface ClassDaysTable {
+  id: Uuid;
+  tenant_id: Uuid;
+  group_id: Uuid;
+  date: ColumnType<string, string, string>;
+  topic: string | null;
+  homework: string | null;
+  plan: 'cancelled' | 'moved' | 'extra' | null;
+  new_date: ColumnType<string | null, string | null, string | null>;
+  new_time: string | null;
+  duration_minutes: number | null;
+  plan_note: string | null;
+  updated_by: Uuid;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+export interface ExpensesTable {
+  id: Uuid;
+  tenant_id: Uuid;
+  date: ColumnType<string, string, string>;
+  category: 'rent' | 'staff' | 'printing' | 'transport' | 'other';
+  amount: string;
+  note: string | null;
+  created_by: Uuid;
   created_at: Timestamp;
   updated_at: Timestamp;
 }
@@ -512,6 +613,8 @@ export interface NotificationDeliveriesTable {
   status: Generated<DeliveryStatus>;
   attempts: Generated<number>;
   next_attempt_at: Timestamp;
+  /** A message to everybody at one hour: sent after what is happening now (0055). */
+  can_wait: Generated<boolean>;
   claim_id: Uuid | null;
   claimed_until: NullableTimestamp;
   sent_at: NullableTimestamp;
@@ -690,6 +793,8 @@ export interface InvoiceAdjustmentsTable {
   proposed_discount: string | null;
   reason: 'student_changed' | 'group_changed' | 'rules_changed' | 'calendar_changed' | 'manual';
   note: string | null;
+  /** An extra (0049): what the family reads. */
+  title: ColumnType<string | null, string | null | undefined, string | null>;
   status: 'proposed' | 'confirmed' | 'dismissed' | 'superseded';
   /** NULL = system. */
   created_by: Uuid | null;
@@ -863,6 +968,8 @@ export interface DB {
   exam_lan_secrets: ExamLanSecretsTable;
   attendance: AttendanceTable;
   homework: HomeworkTable;
+  class_days: ClassDaysTable;
+  expenses: ExpensesTable;
   pending_registrations: PendingRegistrationsTable;
   access_codes: AccessCodesTable;
   family_devices: FamilyDevicesTable;
@@ -881,6 +988,11 @@ export interface DB {
   invoice_adjustments: InvoiceAdjustmentsTable;
   plans: PlansTable;
   billing_settings: BillingSettingsTable;
+  consent_texts: ConsentTextsTable;
+  consent_settings: ConsentSettingsTable;
+  contact_settings: ContactSettingsTable;
+  guardian_consents: GuardianConsentsTable;
+  erasures: ErasuresTable;
   subscriptions: SubscriptionsTable;
   billing_cards: BillingCardsTable;
   billing_payments: BillingPaymentsTable;

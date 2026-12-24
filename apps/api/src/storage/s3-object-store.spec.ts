@@ -29,6 +29,20 @@ describe('S3ObjectStore presigning', () => {
     expect(a.url).toContain('X-Amz-Expires=3900');
     expect(a.expiresAt.toISOString()).toBe('2026-12-10T11:05:00.000Z');
   });
+
+  it('signs links for the public address when the bucket has one of its own', async () => {
+    const own = new S3ObjectStore({
+      endpoint: 'http://files.internal:7070',
+      publicEndpoint: 'https://files.example.com',
+      region: 'us-east-1',
+      bucket: 'b',
+      accessKeyId: 'k',
+      secretAccessKey: 's',
+      forcePathStyle: true,
+    });
+    expect((await own.presignGet(key, 300)).url).toMatch(`https://files.example.com/b/${key}?`);
+    expect((await own.presignPut(key, 600, 'image/png', 1)).url).toMatch(`https://files.example.com/b/${key}?`);
+  });
 });
 
 // A local socket that accepts the connection and never answers: what a stalled bucket looks like to the API.

@@ -191,6 +191,28 @@ void main() {
       },
     );
 
+    test(
+      'a refused browser stops asking; only a new try reaches the teacher again',
+      () async {
+        await setUpEnv();
+        Future<http.Response> ask({bool waiting = false}) => env.post('/auth', {
+          'cardCode': 'AAAA1111',
+          if (waiting) 'waiting': true,
+        });
+        await ask();
+        env.server!.rejectStudent(s1);
+        final poll = await ask(waiting: true);
+        expect(poll.statusCode, 403);
+        expect(_json(poll)['error'], 'rejected');
+        expect(env.server!.sessionInfos, isEmpty);
+        // The student pressed the button again: that is a new request.
+        expect((await ask()).statusCode, 202);
+        expect(env.server!.sessionInfos.single.pendingApproval, isTrue);
+        env.server!.approveStudent(s1);
+        expect((await ask(waiting: true)).statusCode, 200);
+      },
+    );
+
     test('an unknown card code is 404 and counts against the IP', () async {
       await setUpEnv();
       final r = await env.post('/auth', {'cardCode': 'ZZZZ9999'});
@@ -226,6 +248,57 @@ void main() {
         expect((await env.get('/api/exam-data?s=$t1')).statusCode, 401);
       },
     );
+
+    test(
+      'the teacher sees a second phone asking, and a refusal ends the asking',
+      () async {
+        await setUpEnv();
+        final t1 = await env.login(s1, device: 'phone-a');
+        final asked = <String>[];
+        env.server!.onStudentNeedsTeacher = (reason, id, name, note) =>
+            asked.add(reason);
+        Future<String?> ask({bool waiting = false}) async {
+          final body = env.kioskBody(
+            s1,
+            await env.challenge(),
+            device: 'phone-b',
+          );
+          final r = await env.post('/auth', {
+            ...body,
+            if (waiting) 'waiting': true,
+          });
+          return _json(r)['error'] as String?;
+        }
+
+        bool shown() => env.server!.sessionInfos.single.newDeviceAsked;
+        expect(await ask(), 'already_in_exam');
+        expect(await ask(waiting: true), 'already_in_exam');
+        expect(shown(), isTrue);
+        expect(asked, ['new_device'], reason: 'one request, told once');
+
+        env.server!.refuseNewDevice(s1);
+        expect(shown(), isFalse);
+        expect(await ask(waiting: true), 'rejected');
+        expect(shown(), isFalse);
+        // The first phone never noticed.
+        expect((await env.get('/api/exam-data?s=$t1')).statusCode, 200);
+
+        expect(await ask(), 'already_in_exam');
+        expect(shown(), isTrue);
+        env.server!.allowNewDevice(s1);
+        expect(shown(), isFalse);
+        expect(await ask(waiting: true), isNull, reason: 'in');
+      },
+    );
+
+    test('the pages\' font comes from the phone itself', () async {
+      await setUpEnv();
+      final r = await env.get('/font/700');
+      expect(r.statusCode, 200);
+      expect(r.headers['content-type'], 'font/woff2');
+      expect(String.fromCharCodes(r.bodyBytes.take(4)), 'wOF2');
+      expect((await env.get('/font/..%2Fkeys')).statusCode, 404);
+    });
 
     test(
       'GET /auth/challenge: more than 10 per IP in 10 s is 429 rate_limited',
@@ -310,7 +383,7 @@ void main() {
       final r = await env.get('/done');
       expect(r.statusCode, 200);
       expect(r.headers['content-type'], contains('text/html'));
-      expect(r.body, contains('تم إنهاء الامتحان'));
+      expect(r.body, contains('الامتحان خلص'));
       expect(r.body, isNot(contains('{{')));
     });
 
@@ -319,10 +392,10 @@ void main() {
       () async {
         await setUpEnv();
         final lines = {
-          'submitted': 'تم تسليم إجاباتك.',
-          'timed_out': 'الوقت خلص وتم تسليم إجاباتك.',
-          'blocked': 'تم إيقافك عن الامتحان. كلّم المعلّم.',
-          'ended': 'المعلّم أنهى الامتحان.',
+          'submitted': 'إجاباتك اتسلّمت.',
+          'timed_out': 'الوقت خلص وإجاباتك اتسلّمت.',
+          'blocked': 'المدرس وقّفك عن الامتحان. كلّمه.',
+          'ended': 'المدرس أنهى الامتحان.',
         };
         for (final e in lines.entries) {
           final r = await env.get('/done?s=tok123&reason=${e.key}');
@@ -564,6 +637,22 @@ void main() {
       expect(hb['blocked'], isTrue);
       await env.server!.unblockStudent(s1, newQuestions: true);
       expect(env.server!.sessionInfos.single.attempt, 1);
+    });
+
+    test('silence is a lost connection only until he hands in', () async {
+      await setUpEnv();
+      final t = await env.login(s1);
+      bool lost() => env.server!.sessionInfos.single.isHeartbeatLost;
+      expect(lost(), isFalse);
+      env.clock.advance(const Duration(seconds: 20));
+      expect(lost(), isTrue);
+      await env.post('/api/heartbeat?s=$t', {});
+      expect(lost(), isFalse);
+      await env.post('/api/submit?s=$t', {});
+      // He closes the page and puts the phone away.
+      env.clock.advance(const Duration(minutes: 5));
+      expect(lost(), isFalse);
+      expect(env.server!.sessionInfos.single.isSubmitted, isTrue);
     });
 
     test('time up times out students and sends timed_out snapshots', () async {

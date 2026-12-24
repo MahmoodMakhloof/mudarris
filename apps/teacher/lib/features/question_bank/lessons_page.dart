@@ -7,6 +7,7 @@ import '../../app/permission_gate.dart';
 import '../../core/egypt_defaults.dart';
 import '../../data/repos/profile_repository.dart';
 import '../../data/repos/question_bank_repository.dart';
+import '../settings/settings_widgets.dart' show FieldError, showFirstError;
 import 'question_bank_routes.dart';
 import 'question_labels.dart';
 
@@ -37,9 +38,9 @@ class _LessonsPageState extends State<LessonsPage> {
 
   Future<void> _failed() async {
     if (!mounted) return;
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      const SnackBar(content: Text('تعذّر الحفظ. حاول مرة أخرى.')),
-    );
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(const SnackBar(content: Text('متحفظش. جرّب تاني.')));
   }
 
   Future<void> _add() async {
@@ -89,7 +90,7 @@ class _LessonsPageState extends State<LessonsPage> {
         child: MdDialog(
           title: 'حذف الدرس؟',
           body:
-              'سيُحذف «${lesson.name}» ويبقى ما فيه من أسئلة في البنك بدون درس.',
+              '«${lesson.name}» هيتحذف، والأسئلة اللي فيه بتفضل في البنك من غير درس.',
           actions: [
             MdButton(
               label: 'إلغاء',
@@ -128,8 +129,8 @@ class _LessonsPageState extends State<LessonsPage> {
                 if (snap.hasError) {
                   return const Center(
                     child: MdEmptyState(
-                      title: 'تعذّر تحميل الدروس',
-                      body: 'حاول مرة أخرى بعد قليل.',
+                      title: 'مقدرناش نحمّل الدروس',
+                      body: 'جرّب تاني بعد شوية.',
                     ),
                   );
                 }
@@ -159,8 +160,8 @@ class _LessonsPageState extends State<LessonsPage> {
                       const MdEmptyState(
                         icon: Icons.library_books_outlined,
                         section: MdSection.exam,
-                        title: 'لا توجد دروس بعد',
-                        body: 'أضف درسًا ثم ضع أسئلته فيه.',
+                        title: 'لسه مفيش دروس',
+                        body: 'ضيف درس وبعدها حط أسئلته فيه.',
                       ),
                     MdListGroup(
                       children: [
@@ -217,12 +218,12 @@ class _LessonTile extends StatelessWidget {
       subtitle: [
         l.subject,
         scopeLabel(grade: l.gradeYear, stage: l.stage.wire, term: l.term?.wire),
-      ].where((s) => s.isNotEmpty).join(' · '),
+      ].where((s) => s.isNotEmpty).join('، '),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (entry.pending)
-            const MdPill(label: 'قيد المزامنة', tone: MdPillTone.caution),
+            const MdPill(label: 'لسه بيتزامن', tone: MdPillTone.caution),
           IconButton(
             key: Key('editLesson:${l.id}'),
             tooltip: 'تعديل الدرس',
@@ -280,9 +281,10 @@ class _LessonDialogState extends State<LessonDialog> {
     if (name.length > 200) _errors['name'] = 'الاسم طويل جدًا';
     if (subject.isEmpty) _errors['subject'] = 'اكتب المادة';
     if (subject.length > 100) _errors['subject'] = 'اسم المادة طويل جدًا';
-    if (_stage == null) _errors['stage'] = 'اختر المرحلة';
+    if (_stage == null) _errors['stage'] = 'اختار المرحلة';
     if (_errors.isNotEmpty) {
       setState(() {});
+      showFirstError(context);
       return;
     }
     Navigator.of(context).pop(
@@ -358,14 +360,7 @@ class _LessonDialogState extends State<LessonDialog> {
                     ),
                 ],
               ),
-              if (_errors['stage'] != null)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(top: MdSpace.s1),
-                  child: Text(
-                    _errors['stage']!,
-                    style: MdType.caption.copyWith(color: c.warn),
-                  ),
-                ),
+              if (_errors['stage'] case final e?) FieldError(e),
               if (grades.isNotEmpty) ...[
                 const SizedBox(height: MdSpace.s3),
                 Wrap(

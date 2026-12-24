@@ -146,6 +146,12 @@ abstract class AppLocalizations {
   /// **'XXXX-XXXX-XXXX'**
   String get codeFieldHint;
 
+  /// No description provided for @codeWhere.
+  ///
+  /// In ar, this message translates to:
+  /// **'الكود بيوصلك من المدرس: على واتساب، أو مطبوع مع كارت الطالب. لو مش معاك اطلبه منه.'**
+  String get codeWhere;
+
   /// No description provided for @codeSubmit.
   ///
   /// In ar, this message translates to:
@@ -161,43 +167,43 @@ abstract class AppLocalizations {
   /// No description provided for @codeErrInvalid.
   ///
   /// In ar, this message translates to:
-  /// **'الكود غير صحيح: 12 حرفًا/رقمًا'**
+  /// **'الكود 12 حرف ورقم. راجعه تاني.'**
   String get codeErrInvalid;
 
   /// No description provided for @codeErrCard.
   ///
   /// In ar, this message translates to:
-  /// **'هذا كود الحضور. امسح كود ولي الأمر أو الطالب.'**
+  /// **'ده كود الحضور. امسح كود ولي الأمر أو الطالب.'**
   String get codeErrCard;
 
   /// No description provided for @codeErrWrong.
   ///
   /// In ar, this message translates to:
-  /// **'الكود غير صحيح أو تم تغييره'**
+  /// **'الكود ده غلط أو اتغيّر'**
   String get codeErrWrong;
 
   /// No description provided for @codeErrRate.
   ///
   /// In ar, this message translates to:
-  /// **'محاولات كثيرة، حاول بعد دقيقة'**
+  /// **'محاولات كتير. جرّب بعد دقيقة'**
   String get codeErrRate;
 
   /// No description provided for @codeErrNetwork.
   ///
   /// In ar, this message translates to:
-  /// **'تحقق من الاتصال بالإنترنت'**
+  /// **'اتأكد من النت وجرّب تاني'**
   String get codeErrNetwork;
 
   /// No description provided for @codeErrUnknown.
   ///
   /// In ar, this message translates to:
-  /// **'حصل خطأ غير متوقع، حاول تاني'**
+  /// **'حصلت مشكلة. جرّب تاني'**
   String get codeErrUnknown;
 
   /// Shown after a code is redeemed.
   ///
   /// In ar, this message translates to:
-  /// **'تمت إضافة {student} مع {tenant}'**
+  /// **'{student} اتضاف مع {tenant}'**
   String codeAdded(String student, String tenant);
 
   /// No description provided for @scanTitle.
@@ -227,13 +233,13 @@ abstract class AppLocalizations {
   /// No description provided for @lanSearching.
   ///
   /// In ar, this message translates to:
-  /// **'ابحث عن امتحان المدرس…'**
+  /// **'بندوّر على امتحان المدرس…'**
   String get lanSearching;
 
   /// No description provided for @lanTimeoutHint.
   ///
   /// In ar, this message translates to:
-  /// **'تأكد أنك متصل بشبكة الـ Hotspot الخاصة بالمدرس'**
+  /// **'اتأكد إنك على الواي فاي (الـ Hotspot) بتاع المدرس'**
   String get lanTimeoutHint;
 
   /// No description provided for @lanPickTitle.
@@ -245,7 +251,7 @@ abstract class AppLocalizations {
   /// No description provided for @lanVerifying.
   ///
   /// In ar, this message translates to:
-  /// **'بنتأكد إن ده سيرفر المدرس الحقيقي…'**
+  /// **'بنتأكد إن ده موبايل المدرس…'**
   String get lanVerifying;
 
   /// No description provided for @lanLoggingIn.
@@ -263,13 +269,13 @@ abstract class AppLocalizations {
   /// No description provided for @lanUnverifiedTitle.
   ///
   /// In ar, this message translates to:
-  /// **'مقدرناش نتأكد من السيرفر'**
+  /// **'مقدرناش نتأكد من موبايل المدرس'**
   String get lanUnverifiedTitle;
 
   /// No description provided for @lanUnverifiedBody.
   ///
   /// In ar, this message translates to:
-  /// **'مفيش بيانات كفاية على الموبايل نتأكد بيها إن ده سيرفر المدرس. كلمة السر الخاصة بيك مش بتتبعت للسيرفر في كل الأحوال، لأن الرد بيتربط بالامتحان والجهاز والرقم المؤقت. تكمّل؟'**
+  /// **'مفيش بيانات كفاية على موبايلك نتأكد بيها إن ده موبايل المدرس. كودك السري مش بيتبعت في كل الأحوال. تكمّل؟'**
   String get lanUnverifiedBody;
 
   /// No description provided for @lanUnverifiedContinue.
@@ -287,7 +293,7 @@ abstract class AppLocalizations {
   /// No description provided for @lanFakeServer.
   ///
   /// In ar, this message translates to:
-  /// **'ده مش سيرفر المدرس. اتأكد إنك على الـ Hotspot الصح وماتدخلش.'**
+  /// **'ده مش موبايل المدرس. ماتدخلش، واتأكد إنك على الـ Hotspot الصح.'**
   String get lanFakeServer;
 
   /// No description provided for @lanUnknownVersion.
@@ -299,7 +305,7 @@ abstract class AppLocalizations {
   /// No description provided for @lanBadTicket.
   ///
   /// In ar, this message translates to:
-  /// **'بياناتك مش متطابقة مع السيرفر. افتح التطبيق وانت متصل بالإنترنت عشان تتحدّث وجرّب تاني.'**
+  /// **'بياناتك على الموبايل قديمة. افتح التطبيق وإنت على النت عشان تتحدّث، وجرّب تاني.'**
   String get lanBadTicket;
 
   /// No description provided for @lanExamNotRunning.
@@ -317,13 +323,13 @@ abstract class AppLocalizations {
   /// No description provided for @lanNetwork.
   ///
   /// In ar, this message translates to:
-  /// **'مقدرناش نوصل للسيرفر. اتأكد من الشبكة وجرّب تاني.'**
+  /// **'مقدرناش نوصل لموبايل المدرس. اتأكد من الشبكة وجرّب تاني.'**
   String get lanNetwork;
 
   /// No description provided for @lanRetry.
   ///
   /// In ar, this message translates to:
-  /// **'حاول تاني'**
+  /// **'جرّب تاني'**
   String get lanRetry;
 
   /// No description provided for @lanReady.
@@ -335,7 +341,7 @@ abstract class AppLocalizations {
   /// No description provided for @lanUnreachable.
   ///
   /// In ar, this message translates to:
-  /// **'مش قادرين نوصل لجهاز المدرس. اتأكد إنك على شبكة الـ Hotspot وجرّب تاني'**
+  /// **'مش قادرين نوصل لموبايل المدرس. اتأكد إنك على شبكة الـ Hotspot وجرّب تاني'**
   String get lanUnreachable;
 
   /// No description provided for @kioskOpening.
@@ -347,7 +353,7 @@ abstract class AppLocalizations {
   /// No description provided for @kioskLost.
   ///
   /// In ar, this message translates to:
-  /// **'الاتصال فصل · إجاباتك محفوظة'**
+  /// **'الاتصال فصل، إجاباتك محفوظة'**
   String get kioskLost;
 
   /// No description provided for @kioskCannotExit.
@@ -371,19 +377,19 @@ abstract class AppLocalizations {
   /// No description provided for @kioskDoneSubmitted.
   ///
   /// In ar, this message translates to:
-  /// **'تم تسليم الامتحان'**
+  /// **'الامتحان اتسلّم'**
   String get kioskDoneSubmitted;
 
   /// No description provided for @kioskDoneTimedOut.
   ///
   /// In ar, this message translates to:
-  /// **'انتهى وقت الامتحان'**
+  /// **'وقت الامتحان خلص'**
   String get kioskDoneTimedOut;
 
   /// No description provided for @kioskDoneBlocked.
   ///
   /// In ar, this message translates to:
-  /// **'المدرس أوقفك عن الامتحان'**
+  /// **'المدرس وقّفك عن الامتحان'**
   String get kioskDoneBlocked;
 
   /// No description provided for @kioskDoneEnded.

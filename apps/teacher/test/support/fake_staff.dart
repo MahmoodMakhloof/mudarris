@@ -42,6 +42,9 @@ class FakeStaffAccess implements StaffAccess {
   List<StaffMember> members;
   final creates = <CreateCall>[];
   final updates = <UpdateCall>[];
+
+  /// Who was given a new password.
+  final resets = <String>[];
   int lists = 0;
   Object? listError;
   Object? createError;
@@ -67,6 +70,49 @@ class FakeStaffAccess implements StaffAccess {
     return CreatedStaff.fromJson({
       'id': staffUuid3,
       'email': email,
+      'initialPassword': password,
+    });
+  }
+
+  /// The log, newest first; filtered and cut in pages of [activityPage] like the server's.
+  List<ActivityEntry> log = [];
+  int activityPage = 30;
+  Object? activityError;
+
+  /// Each request for the log: who and what it asked for.
+  final activityAsks = <({String? before, String? actor, String? topic})>[];
+
+  @override
+  Future<ActivityPage> activity({
+    String? before,
+    String? actor,
+    String? topic,
+  }) async {
+    activityAsks.add((before: before, actor: actor, topic: topic));
+    if (activityError != null) throw activityError!;
+    var all = [
+      for (final e in log)
+        if ((actor == null || e.actorId == actor) &&
+            (topic == null || e.topic == topic))
+          e,
+    ];
+    if (before != null) {
+      all = all.sublist(all.indexWhere((e) => e.id == before) + 1);
+    }
+    final page = all.take(activityPage).toList();
+    return ActivityPage.of(
+      page,
+      all.length > page.length ? page.last.id : null,
+    );
+  }
+
+  @override
+  Future<CreatedStaff> newPassword(String id) async {
+    resets.add(id);
+    if (updateError != null) throw updateError!;
+    return CreatedStaff.fromJson({
+      'id': id,
+      'email': members.firstWhere((m) => m.id == id).email,
       'initialPassword': password,
     });
   }

@@ -20,24 +20,24 @@ class StaleBanner extends StatefulWidget {
       'آخر تحديث: ${ageText(now.difference(fetchedAt).inMinutes)}';
 
   /// How long ago, in Arabic with number agreement and Western digits:
-  /// under a minute «الآن»; then minutes, from 60 hours, from 24 h days.
+  /// under a minute «دلوقتي»; then minutes, from 60 hours, from 24 h days.
   static String ageText(int minutes) {
-    if (minutes < 1) return 'الآن';
+    if (minutes < 1) return 'دلوقتي';
     if (minutes < 60) {
-      return _ago(minutes, 'دقيقة', 'دقيقتين', 'دقائق', 'دقيقة');
+      return _ago(minutes, 'دقيقة', 'دقيقتين', 'دقايق', 'دقيقة');
     }
     final hours = minutes ~/ 60;
     if (hours < 24) return _ago(hours, 'ساعة', 'ساعتين', 'ساعات', 'ساعة');
-    return _ago(hours ~/ 24, 'يوم', 'يومين', 'أيام', 'يومًا');
+    return _ago(hours ~/ 24, 'يوم', 'يومين', 'أيام', 'يوم');
   }
 
-  /// 1 singular, 2 dual, 3-10 plural, 11+ singular accusative/genitive.
+  /// 1 singular, 2 dual, 3-10 plural, 11+ singular.
   static String _ago(int n, String one, String two, String few, String many) =>
       switch (n) {
-        1 => 'منذ $one',
-        2 => 'منذ $two',
-        <= 10 => 'منذ $n $few',
-        _ => 'منذ $n $many',
+        1 => 'من $one',
+        2 => 'من $two',
+        <= 10 => 'من $n $few',
+        _ => 'من $n $many',
       };
 
   @override

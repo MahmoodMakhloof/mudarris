@@ -140,7 +140,7 @@ void main() {
     );
 
     test('the invalid-amount message says max two decimal places', () {
-      expect(kAmountInvalidMessage, contains('رقمين عشريين بحد أقصى'));
+      expect(kAmountInvalidMessage, contains('رقمين بعد العلامة على الأكتر'));
       expect(kAmountInvalidMessage, isNot(contains('قرشين')));
     });
 

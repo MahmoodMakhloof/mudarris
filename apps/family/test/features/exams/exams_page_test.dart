@@ -47,7 +47,7 @@ void main() {
     ], reason: 'first page has no before');
     expect(find.text('امتحان 1'), findsOneWidget);
     expect(find.text('17/20'), findsOneWidget);
-    expect(find.text('85%'), findsOneWidget);
+    expect(find.text('85%'), findsNWidgets(2), reason: 'the chart and the row');
   });
 
   testWidgets('23 items with limit 20 keeps paging; before is the last '
@@ -134,8 +134,52 @@ void main() {
       },
     );
     final chart = t.widget<TrendChart>(find.byType(TrendChart));
-    expect(chart.percents, [40, 60, 90]);
+    expect([for (final p in chart.points) p.percent], [40, 60, 90]);
     expect(find.byKey(const Key('trend-paint')), findsOneWidget);
+  });
+
+  testWidgets('the chart names the newest exam, says how it stands to the one '
+      'before, and dates both ends', (t) async {
+    await _open(
+      t,
+      bodies: {
+        pageKey(): examList([examItem(1)], trend: [40, 84.25, 89.5]),
+      },
+    );
+    String text(String key) => t.widget<Text>(find.byKey(Key(key))).data!;
+    expect(text('trend-title'), '$examsTrendNewest: اختبار 3');
+    expect(text('trend-percent'), '89.5%');
+    expect(text('trend-change'), examsTrendUp('5.3'));
+    // The older day stands on the left and the newer on the right, like the line above them.
+    expect(text('trend-first'), '1 نوفمبر');
+    expect(text('trend-last'), '15 نوفمبر');
+    expect(
+      t.getCenter(find.byKey(const Key('trend-first'))).dx,
+      lessThan(t.getCenter(find.byKey(const Key('trend-last'))).dx),
+    );
+  });
+
+  testWidgets('touching the chart names the exam under the finger', (t) async {
+    await _open(
+      t,
+      bodies: {
+        pageKey(): examList([examItem(1)], trend: [70, 50, 50]),
+      },
+    );
+    String text(String key) => t.widget<Text>(find.byKey(Key(key))).data!;
+    expect(text('trend-change'), examsTrendSame);
+    final box = t.getRect(find.byKey(const Key('trend-paint')));
+    await t.tapAt(box.center);
+    await t.pump();
+    expect(text('trend-title'), 'اختبار 2');
+    expect(text('trend-percent'), '50%');
+    expect(text('trend-change'), examsTrendDown('20'));
+    await t.tapAt(Offset(box.left + 40, box.center.dy));
+    await t.pump();
+    expect(text('trend-title'), 'اختبار 1');
+    // Nothing before the first one.
+    expect(find.byKey(const Key('trend-change')), findsNothing);
+    expect(find.text('1 نوفمبر'), findsNWidgets(2));
   });
 
   testWidgets('empty list shows the empty state, no chart', (t) async {

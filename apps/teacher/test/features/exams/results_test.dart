@@ -66,8 +66,10 @@ void main() {
   _followUps();
   late FakeExamResultsAccess results;
   late FakeExamsAccess exams;
+  late List<Uri> opened;
 
   setUp(() {
+    opened = [];
     results = FakeExamResultsAccess([
       result(resStudent2, rank: 2, autoScore: '6.00'),
       result(resStudent1, rank: 1, autoScore: '9.00', pending: true),
@@ -93,7 +95,18 @@ void main() {
           students: FakeStudentsAccess([
             roster(resStudent1, 'أحمد علي'),
             roster(resStudent2, 'منى سعيد'),
+            for (final (id, name) in [
+              ('s3', 'يوسف حسن'),
+              ('s4', 'كريم سمير'),
+              ('s5', 'هنا علي'),
+            ])
+              roster(id, name),
           ]),
+          profile: FakeProfileAccess(profileJson()),
+          launch: (uri) async {
+            opened.add(uri);
+            return true;
+          },
         ),
       ),
     );
@@ -115,7 +128,61 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('قيد المزامنة'), findsOneWidget);
+      expect(find.text('لسه بيتزامن'), findsOneWidget);
+    });
+
+    testWidgets('the best go on the group chat, only when it is worth it', (
+      tester,
+    ) async {
+      const wa = [..._viewer, 'send_whatsapp'];
+      final button = find.byKey(const Key('sendTop'));
+      // Two are not a list.
+      await pumpResults(tester, perms: wa);
+      expect(button, findsNothing);
+
+      results.entries = [
+        result(resStudent1, rank: 1, autoScore: '9.50'),
+        result(resStudent2, rank: 1, autoScore: '9.50'),
+        result('s3', rank: 3, autoScore: '7.00'),
+        // Under half, and one who left: neither is named.
+        ResultEntry(
+          ExamResultRow.fromJson({
+            ...result('s4', rank: 4, autoScore: '3.00').row.raw,
+            'percentage': '30.00',
+          }),
+          pending: false,
+        ),
+        result('gone', rank: 5),
+      ];
+      await pumpResults(tester);
+      expect(button, findsNothing, reason: 'needs send_whatsapp');
+      await pumpResults(
+        tester,
+        perms: wa,
+        entry: exam(status: 'running'),
+      );
+      expect(button, findsNothing, reason: 'not finished');
+      await pumpResults(tester, perms: wa, entry: exam());
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(opened.single.path, '/', reason: 'the teacher picks the chat');
+      expect(
+        opened.single.queryParameters['text'],
+        'أوائل امتحان «${exam().exam.title}»\n'
+        '1. أحمد علي (9.5 من 10)\n'
+        '1. منى سعيد (9.5 من 10)\n'
+        '3. يوسف حسن (7 من 10)\n'
+        'مبروك ليهم، والمرة الجاية الدور على الكل.\n'
+        'مستر سامي',
+      );
+
+      // The places can still change while an essay waits.
+      results.entries = [
+        ...results.entries,
+        result('s5', rank: 6, essaysTotal: 2, essaysGraded: 1),
+      ];
+      await pumpResults(tester, perms: wa);
+      expect(button, findsNothing);
     });
 
     testWidgets('the summary card shows the server numbers', (tester) async {
@@ -269,7 +336,7 @@ void main() {
     ) async {
       results.entries = [];
       await pumpDetail(tester);
-      expect(find.text('لا توجد نتيجة لهذا الطالب'), findsOneWidget);
+      expect(find.text('الطالب ده مالوش نتيجة'), findsOneWidget);
     });
 
     testWidgets('without view_results nothing is shown', (tester) async {
@@ -361,6 +428,65 @@ void main() {
       expect(files.calls.where((c) => !c.startsWith('local')), isEmpty);
     });
 
+    testWidgets('a wrong answer has the right one beside it, and a question '
+        'left blank is on the page', (tester) async {
+      results.entries = [
+        result(
+          resStudent1,
+          answers: [
+            {
+              'questionId': resQ1,
+              'selectedOption': 1,
+              'photoIds': <String>[],
+              'isCorrect': false,
+              'awardedMarks': '0.00',
+            },
+          ],
+        ),
+      ];
+      await pumpDetail(
+        tester,
+        files: FakeExamFilesAccess(
+          questionsFile: buildFile('questions', [
+            fileQuestion(resQ1, 1)..['correctOptions'] = [3],
+            fileQuestion(resQ2, 2),
+          ]),
+        ),
+      );
+      final first = find.byKey(const Key('answer:$resQ1'));
+      Finder inFirst(String s) =>
+          find.descendant(of: first, matching: find.text(s));
+      expect(inFirst('خيار 2'), findsOneWidget);
+      expect(inFirst('غلط'), findsOneWidget);
+      expect(inFirst('خيار 4'), findsOneWidget);
+      expect(find.byKey(const Key('right:$resQ1')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('answer:$resQ2')),
+          matching: find.text('ما اتحلّش'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a file that is only on the server is fetched; refused, the '
+        'answers show by number', (tester) async {
+      results.entries = [
+        result(
+          resStudent1,
+          answers: [
+            {'questionId': resQ1, 'selectedOption': 0, 'photoIds': <String>[]},
+          ],
+        ),
+      ];
+      final files = FakeExamFilesAccess(
+        questionsFile: buildFile('questions', [fileQuestion(resQ1, 1)]),
+      )..localMissing = true;
+      await pumpDetail(tester, files: files);
+      expect(files.calls, contains('questions'));
+      expect(find.text('خيار 1'), findsOneWidget);
+    });
+
     testWidgets('without the files on the device the answers show by number', (
       tester,
     ) async {
@@ -379,7 +505,7 @@ void main() {
       ];
       await pumpDetail(tester, files: FakeExamFilesAccess());
       expect(find.text('سؤال 1'), findsOneWidget);
-      expect(find.text('الاختيار 1'), findsOneWidget);
+      expect(find.text('الاختيار أ'), findsOneWidget);
     });
   });
 
@@ -438,7 +564,7 @@ void main() {
       await pumpHost(tester, perms: const ['view_students', ..._viewer]);
       await tester.tap(find.text('الامتحانات'));
       await tester.pumpAndSettle();
-      expect(find.text('لا توجد نتائج امتحانات'), findsOneWidget);
+      expect(find.text('مفيش نتايج امتحانات'), findsOneWidget);
     });
 
     testWidgets('the tab body itself fails closed', (tester) async {
@@ -581,7 +707,7 @@ void main() {
         await tester.enterText(find.byKey(const Key('bonusField')), '-1');
         await tester.tap(find.byKey(const Key('saveBonus')));
         await tester.pumpAndSettle();
-        expect(find.textContaining('سالبة'), findsOneWidget);
+        expect(find.textContaining('بالسالب'), findsOneWidget);
         expect(find.byKey(const Key('bonusField')), findsOneWidget);
         await tester.enterText(find.byKey(const Key('bonusField')), 'abc');
         await tester.tap(find.byKey(const Key('saveBonus')));
@@ -665,7 +791,7 @@ void main() {
   });
 
   test('the finished-only essays message is Arabic and mentions finishing', () {
-    expect(examFilesErrorAr(const EssaysNotAvailableYet()), contains('ينتهي'));
+    expect(examFilesErrorAr(const EssaysNotAvailableYet()), contains('يخلص'));
     expect(
       examFilesErrorAr(
         const ApiException(status: 404, code: 'not_found', message: 'x'),
@@ -704,18 +830,8 @@ void _followUps() {
       return ExamResultRow.fromJson(j);
     }
 
-    test('a no-essay result is ready to approve until it is approved', () {
-      expect(readyToApprove(row(source: 'online', total: '10.00')), isTrue);
-      expect(
-        readyToApprove(
-          row(
-            source: 'online',
-            total: '10.00',
-            approvedAt: '2026-12-01T10:00:00.000Z',
-          ),
-        ),
-        isFalse,
-      );
+    test('a result without essays waits for nobody', () {
+      expect(readyToApprove(row(source: 'online', total: '10.00')), isFalse);
     });
 
     test(
@@ -793,13 +909,13 @@ void _followUps() {
       expect(resultSummaryLine(row(eff: '7.50')), '7.5');
       expect(
         resultSummaryLine(row(total: '10.00', eff: '7.50', pct: '75.00')),
-        '7.5/10 · 75%',
+        '7.5/10 (75%)',
       );
       expect(
         resultSummaryLine(
           row(source: 'online', total: '10.00', eff: '0.00', pct: '0.00'),
         ),
-        '0/10 · 0%',
+        '0/10 (0%)',
       );
     });
   });

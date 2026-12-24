@@ -52,6 +52,11 @@ export function lastDayOfMonth(month: string): string {
   return `${month}-${String(day).padStart(2, '0')}`;
 }
 
+/** The date `n` days after `date` (n may be negative). */
+export function addDays(date: string, n: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+}
+
 /** SQL fragment: the tenant-local calendar date at `now` (default: the database clock). */
 export function tenantTodaySql(tz: string, now?: string | Date | null): RawBuilder<string> {
   return sql<string>`((coalesce(${now ?? null}::timestamptz, now())) at time zone ${tz})::date`;

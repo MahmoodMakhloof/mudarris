@@ -95,7 +95,7 @@ class _NotificationPrefsPageState extends State<NotificationPrefsPage> {
                       if (s.error != null)
                         StaleBanner(s.fetchedAt, error: homeRefreshFailed),
                       Text(
-                        '${e.studentName} · ${e.tenantName}',
+                        '${e.studentName}، ${e.tenantName}',
                         style: MdType.bodyStrong.copyWith(color: c.text),
                       ),
                       const SizedBox(height: MdSpace.s1),

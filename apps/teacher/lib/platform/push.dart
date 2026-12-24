@@ -4,11 +4,12 @@ import 'dart:convert';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:mudarris_design/mudarris_design.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../app/env.dart';
 import '../data/db/tables.dart';
-import '../features/registrations/registrations_routes.dart';
+import '../features/alerts/alerts_page.dart' show alertTapRoute;
 
 // Optional staff push (docs/NOTIFICATIONS.md). Everything here is a no-op until
 // the four FCM_* dart-defines are supplied at build time: no google-services.json,
@@ -248,7 +249,7 @@ class StaffPush {
   }
 
   void _tap(PushMessage m) {
-    if (m.kind == 'pending_registration') openRoute(kRegistrationsRoute);
+    openRoute(alertTapRoute(m.kind));
   }
 }
 
@@ -318,7 +319,7 @@ class LocalPushNotifier implements PushNotifier {
   Future<void> init() async {
     await _plugin.initialize(
       settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        android: AndroidInitializationSettings('ic_stat_mudarris'),
       ),
       onDidReceiveNotificationResponse: (r) {
         final payload = r.payload;
@@ -372,6 +373,7 @@ class LocalPushNotifier implements PushNotifier {
           priority: Priority.high,
           // The same id replaces its banner (a resend), like the server's tag.
           tag: m.id,
+          color: mdLight.primary,
         ),
       ),
       payload: jsonEncode(m.data),

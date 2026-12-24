@@ -52,7 +52,7 @@ describe('family home (one round trip)', () => {
     const { studentId, groupId } = await seedBillableStudent(app, a.accessToken, { price: '300.00', joinDate: '2025-01-01' });
     const w = { ...a, studentId, groupId };
     await one(a.accessToken, cmd('profile.patch', { fields: { graceDays: 5 } }));
-    // Nov: paid 350.00 → credit 50.00. Dec: partial 100.00.
+    // Nov: paid 350.00 → 50.00 over, spent on Dec by itself. Dec: that and 100.00, partial.
     await one(a.accessToken, cmd('invoice.create', { studentId, month: '2026-11' }));
     await one(a.accessToken, cmd('payment.record', { studentId, month: '2026-11', amount: '350.00', method: 'cash' }));
     await one(a.accessToken, cmd('invoice.create', { studentId, month: '2026-12' }));
@@ -82,9 +82,10 @@ describe('family home (one round trip)', () => {
       currentInvoice: money.invoices.find((i: { month: string }) => i.month === '2026-12'),
       outstandingTotal: money.outstandingTotal,
       creditBalance: money.creditBalance,
-      lastPayment: money.payments[0],
+      classesLeft: money.classesLeft,
+      lastPayment: money.payments.find((p: { kind: string }) => p.kind === 'payment'),
     });
-    expect(home.money).toMatchObject({ creditBalance: '50.00', outstandingTotal: '200.00', currentInvoice: { month: '2026-12', paid: '100.00', remaining: '200.00' } });
+    expect(home.money).toMatchObject({ creditBalance: '0.00', classesLeft: null, outstandingTotal: '150.00', currentInvoice: { month: '2026-12', paid: '150.00', remaining: '150.00' } });
     // Notes are not in the home slices; the parent walk finds money (non-vacuous).
     expect(deepKeys(home)).not.toContain('notes');
     expect(deepKeys(home)).toContain('outstandingTotal');
@@ -139,7 +140,7 @@ describe('family home (one round trip)', () => {
   });
 
   // R1 (2c): +1 for latestExam (one LIMIT 1 query over the ExamFamilyReads gate, whatever the number of exams).
-  it('runs at most 11 queries per home request (both scopes)', async () => {
+  it('runs at most 12 queries per home request (both scopes)', async () => {
     const w = await world();
     const reads = app.get(FamilyReadService) as unknown as { db: { withPlugin(p: KyselyPlugin): unknown } };
     const original = reads.db;
@@ -159,7 +160,7 @@ describe('family home (one round trip)', () => {
       reads.db = original;
       expect(r.status).toBe(200);
       expect(n).toBeGreaterThan(0);
-      expect(n).toBeLessThanOrEqual(11);
+      expect(n).toBeLessThanOrEqual(12);
     }
   });
 

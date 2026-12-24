@@ -3,9 +3,13 @@ import 'dart:async';
 import 'package:mudarris_teacher/app/sync_host.dart';
 import 'package:mudarris_teacher/data/repos/attendance_repository.dart';
 import 'package:mudarris_teacher/data/repos/billing_repository.dart';
+import 'package:mudarris_teacher/data/repos/cash_repository.dart';
+import 'package:mudarris_teacher/data/repos/classes_repository.dart';
 import 'package:mudarris_teacher/data/repos/exam_files_repository.dart';
 import 'package:mudarris_teacher/data/repos/exam_results_repository.dart';
 import 'package:mudarris_teacher/data/repos/exams_repository.dart';
+import 'package:mudarris_teacher/data/repos/expenses_repository.dart';
+import 'package:mudarris_teacher/data/repos/follow_up_repository.dart';
 import 'package:mudarris_teacher/data/repos/groups_repository.dart';
 import 'package:mudarris_teacher/data/repos/homework_repository.dart';
 import 'package:mudarris_teacher/data/repos/money_repository.dart';
@@ -118,13 +122,21 @@ class FakeSyncAccess implements SyncAccess {
   @override
   HomeworkAccess? homework;
   @override
+  ClassesAccess? classes;
+  @override
   MoneyAccess? money;
+  @override
+  CashAccess? cash;
+  @override
+  ExpensesAccess? expenses;
   @override
   RegistrationsAccess? registrations;
   @override
   BillingSummaryAccess? billingSummary;
   @override
   TemplatesAccess? templates;
+  @override
+  FollowUpAccess? followUp;
   @override
   QuestionBankAccess? questionBank;
   @override

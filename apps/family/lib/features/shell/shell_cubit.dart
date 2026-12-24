@@ -135,12 +135,7 @@ class ShellCubit extends Cubit<ShellState> {
         brands: state.brands,
       ),
     );
-    _watchBrand();
-  }
-
-  void selectGroup(String groupId) {
-    if (!state.groups.any((g) => g.groupId == groupId)) return;
-    emit(state.copyWith(selectedGroupId: groupId));
+    if (sel != null) await _groups.remember(sel);
     _watchBrand();
   }
 

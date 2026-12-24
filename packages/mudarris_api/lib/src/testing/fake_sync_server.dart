@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 
 import '../core/canonical_json.dart';
+import '../core/instapay.dart';
 import '../core/money.dart';
 import '../core/phone.dart';
 import '../ids/codes.dart';
@@ -108,7 +109,11 @@ const Map<String, String?> kFakeCommandPermissions = {
   'attendance.clear': 'mark_attendance',
   'homework.mark': 'mark_homework',
   'homework.clear': 'mark_homework',
+  'class.log': 'mark_homework',
+  'class.plan': 'edit_groups',
   'entity.delete': null,
+  // Nobody's permission: only the owner passes.
+  'student.erase': 'owner',
   'pending_registration.dismiss': 'edit_students',
   'pending_registration.convert': 'edit_students',
   'payment.record': 'collect_payments',
@@ -117,12 +122,16 @@ const Map<String, String?> kFakeCommandPermissions = {
   'invoice.cancel': 'edit_invoices',
   'invoice.uncancel': 'edit_invoices',
   'invoice.adjust': 'edit_invoices',
+  'invoice.add_extra': 'edit_invoices',
+  'invoice.remove_extra': 'edit_invoices',
   'invoice_adjustment.confirm': 'edit_invoices',
   'invoice_adjustment.dismiss': 'edit_invoices',
   'credit.apply': 'edit_invoices',
   'credit.refund': 'edit_invoices',
   'money_conflict.resolve': 'edit_invoices',
   'billing_calendar.set': 'manage_settings',
+  'expense.save': 'view_reports',
+  'expense.delete': 'view_reports',
 };
 
 /// The view permission of each feed entity (docs/SYNC_PROTOCOL.md "Feed entities");
@@ -138,6 +147,7 @@ const Map<String, String?> kFakeFeedViewPermissions = {
   'teacher_links': null,
   'attendance': 'view_attendance',
   'homework': 'view_homework',
+  'class_days': 'view_groups',
   'pending_registrations': 'view_students',
   'invoices': 'view_invoices',
   'invoice_adjustments': 'view_invoices',
@@ -145,6 +155,7 @@ const Map<String, String?> kFakeFeedViewPermissions = {
   'payment_events': 'view_payments',
   'student_credits': 'view_payments',
   'money_conflicts': 'view_payments',
+  'expenses': 'view_reports',
   'tenant_billing_summary': null,
 };
 
@@ -263,7 +274,9 @@ DateTime fakeCairoToday(DateTime instant) {
 /// Deliberately not modelled (validated, then `applied` with no feed effect): repricing
 /// (billing edits and the calendar never touch invoices here), per-session invoices,
 /// discounts on new invoices, exam question sets (`exam.set_questions`, `exam.regrade`) and
-/// grading (`essay.grade`, `exam_result.record_paper/approve/set_bonus`).
+/// grading (`essay.grade`, `exam_result.record_paper/approve/set_bonus`). Money in advance
+/// neither: credit stays until a `credit.apply` here, and money over the sum is always an
+/// `overpayment`, while the server spends it by itself and asks only when two people took it.
 ///
 /// Time: the clock is injected (no wall clock); the tenant-local day uses
 /// [fakeCairoOffset] (Africa/Cairo with Egypt's DST rule since 2023).
@@ -428,6 +441,13 @@ class FakeSyncServer {
     final r = _tables[entity]?[id.toLowerCase()];
     return r == null ? null : _copy(r);
   }
+
+  /// What REST changes on the profile (its pictures): the feed carries it like any other change.
+  void patchProfile(Map<String, dynamic> fields) => _put(
+    'teacher_profiles',
+    tenantId,
+    {...row('teacher_profiles', tenantId)!, ...fields},
+  );
 
   /// Every current row of [entity].
   List<Map<String, dynamic>> rows(String entity) => [
@@ -651,7 +671,12 @@ class FakeSyncServer {
     'attendance.clear': (c) => _sessionClear(c, SessionKind.attendance),
     'homework.mark': (c) => _sessionMark(c, SessionKind.homework),
     'homework.clear': (c) => _sessionClear(c, SessionKind.homework),
+    'class.log': _classLog,
+    'class.plan': _classPlan,
+    'expense.save': _expenseSave,
+    'expense.delete': _expenseDelete,
     'entity.delete': _entityDelete,
+    'student.erase': _studentErase,
     'pending_registration.dismiss': _registrationDismiss,
     'pending_registration.convert': _registrationConvert,
     'payment.record': _paymentRecord,
@@ -661,6 +686,8 @@ class FakeSyncServer {
     'invoice.uncancel': _invoiceUncancel,
     'money_conflict.resolve': _conflictResolve,
     'invoice.adjust': _invoiceAdjust,
+    'invoice.add_extra': _addExtra,
+    'invoice.remove_extra': _removeExtra,
     'invoice_adjustment.confirm': (c) => _adjustmentDecide(c, confirm: true),
     'invoice_adjustment.dismiss': (c) => _adjustmentDecide(c, confirm: false),
     'credit.apply': _creditApply,
@@ -851,13 +878,20 @@ class FakeSyncServer {
     'timezone': 'Africa/Cairo',
     'currency': 'EGP',
     'contactPhone': null,
+    'payWallet': null,
+    'payInstapay': null,
     'slogan': null,
     'bio': null,
     'registrationOpen': false,
+    'accent': 'green',
+    'pageShowSchedule': false,
+    'logoVersion': null,
+    'coverVersion': null,
     'dailySummaryEnabled': true,
     'dailySummaryHour': 21,
     'quietHoursStart': null,
     'quietHoursEnd': null,
+    'feeReminders': false,
     'billing': {
       'mode': 'monthly',
       'billDay': 1,
@@ -903,6 +937,8 @@ class FakeSyncServer {
         'billingMode': 'monthly',
         'pricePerMonth': '0.00',
         'pricePerSession': '0.00',
+        'sessionsPerPayment': 1,
+        'chargeAbsence': false,
         'isOnline': false,
         'color': null,
         'sortOrder': 0,
@@ -926,6 +962,7 @@ class FakeSyncServer {
         'proposedDiscount': null,
         'reason': 'rules_changed',
         'note': null,
+        'title': null,
         'status': 'proposed',
         'createdBy': null,
         'decidedBy': null,
@@ -1135,6 +1172,8 @@ class FakeSyncServer {
     'billingMode',
     'pricePerMonth',
     'pricePerSession',
+    'sessionsPerPayment',
+    'chargeAbsence',
     'isOnline',
     'color',
     'sortOrder',
@@ -1148,12 +1187,15 @@ class FakeSyncServer {
         'stage' => _enum(e.value, _stages, 'stage'),
         'gradeYear' => _str(e.value, 'gradeYear', max: 40),
         'schedule' => e.value is List ? e.value : _invalid('schedule'),
-        'maxStudents' => _int(e.value, 'maxStudents', 1, 10000),
+        'maxStudents' =>
+          e.value == null ? null : _int(e.value, 'maxStudents', 1, 10000),
         'billingMode' => _enum(e.value, {
           'monthly',
           'per_session',
         }, 'billingMode'),
         'pricePerMonth' || 'pricePerSession' => _money(e.value, e.key),
+        'sessionsPerPayment' => _int(e.value, 'sessionsPerPayment', 1, 60),
+        'chargeAbsence' => _bool(e.value, 'chargeAbsence'),
         'isOnline' => _bool(e.value, 'isOnline'),
         'color' =>
           e.value == null ||
@@ -1254,6 +1296,97 @@ class FakeSyncServer {
     return (student, group, date);
   }
 
+  // ---------------------------------------------------------------- classes
+
+  _Applied _classLog(_Ctx c) {
+    final p = c.payload;
+    if (!p.containsKey('topic') && !p.containsKey('homework')) {
+      _invalid('topic or homework is required');
+    }
+    String? text(String k) {
+      final v = _strOrNull(p[k], k);
+      return (v ?? '').trim().isEmpty ? null : v!.trim();
+    }
+
+    return _classWrite(c, 1, {
+      for (final k in ['topic', 'homework'])
+        if (p.containsKey(k)) k: text(k),
+    });
+  }
+
+  _Applied _classPlan(_Ctx c) {
+    final p = c.payload;
+    final plan = p['plan'];
+    final timed = plan == 'moved' || plan == 'extra';
+    if (timed != (p['newTime'] != null)) _invalid('newTime');
+    if ((plan == 'moved') != (p['newDate'] != null)) _invalid('newDate');
+    if (!timed && p['durationMinutes'] != null) _invalid('durationMinutes');
+    if (plan == null && p['note'] != null) _invalid('note');
+    return _classWrite(c, 366, {
+      for (final k in ['plan', 'newDate', 'newTime', 'durationMinutes', 'note'])
+        k: p[k],
+    });
+  }
+
+  _Applied _classWrite(_Ctx c, int ahead, Map<String, dynamic> change) {
+    final group = _uuid(c.payload['groupId'], 'groupId');
+    final date = _date(c.payload['date'], 'date');
+    if (_get('groups', group) == null) throw _Reject('not_found');
+    if (DateTime.parse(
+      '${date}T00:00:00Z',
+    ).isAfter(_localToday.add(Duration(days: ahead)))) {
+      _invalid('date is too far ahead');
+    }
+    final id = classDayId(group, date);
+    final row = {
+      'topic': null,
+      'homework': null,
+      'plan': null,
+      'newDate': null,
+      'newTime': null,
+      'durationMinutes': null,
+      'note': null,
+      ...?_get('class_days', id),
+      ...change,
+      'id': id,
+      'groupId': group,
+      'date': date,
+      'updatedBy': c.actor.userId,
+    };
+    if (row['topic'] == null &&
+        row['homework'] == null &&
+        row['plan'] == null) {
+      _delete('class_days', id);
+    } else {
+      _put('class_days', id, row);
+    }
+    return _Applied(id);
+  }
+
+  // ---------------------------------------------------------------- expenses
+
+  _Applied _expenseSave(_Ctx c) {
+    final p = c.payload;
+    final id = _uuid(p['id'], 'id');
+    final note = (_strOrNull(p['note'], 'note') ?? '').trim();
+    _put('expenses', id, {
+      'createdBy': c.actor.userId,
+      ...?_get('expenses', id),
+      'id': id,
+      'date': _date(p['date'], 'date'),
+      'category': p['category'],
+      'amount': Money.parse(p['amount'] as String).toWire(),
+      'note': note.isEmpty ? null : note,
+    });
+    return _Applied(id);
+  }
+
+  _Applied _expenseDelete(_Ctx c) {
+    final id = _uuid(c.payload['id'], 'id');
+    _delete('expenses', id);
+    return _Applied(id);
+  }
+
   // ---------------------------------------------------------------- entity.delete
 
   _Applied _entityDelete(_Ctx c) {
@@ -1302,6 +1435,44 @@ class FakeSyncServer {
         final e = _get('exams', id) ?? (throw _Reject('not_found'));
         _put('exams', id, {...e, 'status': 'deleted', 'updatedAt': _now});
     }
+    return _Applied(id);
+  }
+
+  // ---------------------------------------------------------------- student.erase
+
+  _Applied _studentErase(_Ctx c) {
+    _strict(c.payload, {'id'});
+    final id = _uuid(c.payload['id'], 'id');
+    final s = _get('students', id) ?? (throw _Reject('not_found'));
+    for (final t in ['attendance', 'homework', 'exam_results']) {
+      final his = [
+        for (final e in (_tables[t] ?? const {}).entries)
+          if (e.value['studentId'] == id) e.key,
+      ];
+      for (final row in his) {
+        _delete(t, row);
+      }
+    }
+    _put('students', id, {
+      ...s,
+      for (final k in [
+        'phone',
+        'parentName',
+        'parentPhone',
+        'groupId',
+        'familyId',
+        'exemptionReason',
+        'privateSchedule',
+        'notes',
+        'joinDate',
+      ])
+        k: null,
+      'name': 'طالب اتمسحت بياناته',
+      'cardCode': newId().replaceAll('-', '').substring(0, 8).toUpperCase(),
+      'status': 'inactive',
+      'deletedAt': s['deletedAt'] ?? _now,
+      'updatedAt': _now,
+    });
     return _Applied(id);
   }
 
@@ -1779,13 +1950,18 @@ class FakeSyncServer {
     'timezone',
     'currency',
     'contactPhone',
+    'payWallet',
+    'payInstapay',
     'slogan',
     'bio',
     'registrationOpen',
+    'accent',
+    'pageShowSchedule',
     'dailySummaryEnabled',
     'dailySummaryHour',
     'quietHoursStart',
     'quietHoursEnd',
+    'feeReminders',
   };
 
   /// Billing fields are sent flat and stored nested under `billing`;
@@ -1810,8 +1986,12 @@ class FakeSyncServer {
           }, 'honorific');
         case 'gender':
           next['gender'] = _enum(v, {'male', 'female'}, 'gender');
-        case 'contactPhone':
-          next['contactPhone'] = _phone(v, 'contactPhone');
+        case 'contactPhone' || 'payWallet':
+          next[e.key] = _phone(v, e.key);
+        case 'payInstapay':
+          next['payInstapay'] = v == null
+              ? null
+              : canonicalInstapay(v as String) ?? _invalid('payInstapay');
         case 'billingMode':
           billing['mode'] = _enum(v, {'monthly', 'per_session'}, 'billingMode');
         case 'billDay':
@@ -2129,6 +2309,13 @@ class FakeSyncServer {
         'The adjustment would make the invoice net negative',
       );
     }
+    _addToTotal(inv, delta);
+    _manual(c, newId(), inv, delta, note: (p['reason'] as String).trim());
+    _recompute(id);
+    return _Applied(id, _invoiceData(id));
+  }
+
+  void _addToTotal(Map<String, dynamic> inv, int delta) {
     final next = {
       ...inv,
       'adjustmentsTotal': Money(
@@ -2137,26 +2324,90 @@ class FakeSyncServer {
       'updatedAt': _now,
     };
     next['net'] = _net(next);
-    _put('invoices', id, next);
-    final adjId = newId();
-    _put('invoice_adjustments', adjId, {
-      'id': adjId,
-      'invoiceId': id,
-      'studentId': inv['studentId'],
-      'month': inv['month'],
-      'kind': 'manual',
-      'delta': Money(delta).toWire(),
-      'proposedGross': null,
-      'proposedDiscount': null,
-      'reason': 'manual',
-      'note': (p['reason'] as String).trim(),
-      'status': 'confirmed',
-      'createdBy': c.actor.userId,
-      'decidedBy': c.actor.userId,
-      'decidedAt': _now,
-      'createdAt': _now,
-    });
+    _put('invoices', inv['id'] as String, next);
+  }
+
+  void _manual(
+    _Ctx c,
+    String adjId,
+    Map<String, dynamic> inv,
+    int delta, {
+    String? note,
+    String? title,
+  }) => _put('invoice_adjustments', adjId, {
+    'id': adjId,
+    'invoiceId': inv['id'],
+    'studentId': inv['studentId'],
+    'month': inv['month'],
+    'kind': 'manual',
+    'delta': Money(delta).toWire(),
+    'proposedGross': null,
+    'proposedDiscount': null,
+    'reason': 'manual',
+    'note': note,
+    'title': title,
+    'status': 'confirmed',
+    'createdBy': c.actor.userId,
+    'decidedBy': c.actor.userId,
+    'decidedAt': _now,
+    'createdAt': _now,
+  });
+
+  /// extra.commands.ts: a named amount on the month, its row under the command's id. An invoice the server cancelled by itself
+  /// comes back with the extra alone; one cancelled by hand does not.
+  _Applied _addExtra(_Ctx c) {
+    final p = c.payload;
+    final studentId = _requireStudent(p['studentId']);
+    final month = _monthArg(p['month']);
+    var inv = _ensureInvoice(studentId, month, 'manual')!;
+    final id = inv['id'] as String;
+    if (inv['status'] == 'cancelled') {
+      if (inv['cancelReason'] == 'manual') {
+        throw _Reject(
+          'invoice_cancelled',
+          'The invoice of this month is cancelled',
+        );
+      }
+      inv = {
+        ...inv,
+        'status': 'pending',
+        'cancelReason': null,
+        'cancelledAt': null,
+        'gross': '0.00',
+        'discount': '0.00',
+      };
+    }
+    final amount = Money.parse(p['amount'] as String).piastres;
+    _addToTotal(inv, amount);
+    _manual(c, c.commandId, inv, amount, title: (p['title'] as String).trim());
     _recompute(id);
+    return _Applied(id, {..._invoiceData(id), 'extraId': c.commandId});
+  }
+
+  _Applied _removeExtra(_Ctx c) {
+    final x = _get('invoice_adjustments', c.payload['id'] as String);
+    if (x == null || x['title'] == null) {
+      throw _Reject('not_found', 'Extra not found');
+    }
+    final id = x['invoiceId'] as String;
+    if (x['status'] != 'dismissed') {
+      final inv = _get('invoices', id)!;
+      final amount = Money.parse(x['delta'] as String).piastres;
+      if (Money.parse(inv['net'] as String).piastres < amount) {
+        throw _Reject(
+          'net_would_be_negative',
+          'Without the extra the invoice net would be negative',
+        );
+      }
+      _addToTotal(inv, -amount);
+      _put('invoice_adjustments', x['id'] as String, {
+        ...x,
+        'status': 'dismissed',
+        'decidedBy': c.actor.userId,
+        'decidedAt': _now,
+      });
+      _recompute(id);
+    }
     return _Applied(id, _invoiceData(id));
   }
 

@@ -8,6 +8,7 @@ import 'package:mudarris_teacher/app/router.dart';
 import 'package:mudarris_teacher/data/repos/exams_repository.dart';
 import 'package:mudarris_teacher/features/exams/exam_questions_picker.dart';
 import 'package:mudarris_teacher/features/exams/exam_routes.dart';
+import 'package:mudarris_teacher/features/question_bank/question_form_page.dart';
 
 import '../../support/fake_auth_cubit.dart';
 import '../../support/fake_exams.dart';
@@ -20,7 +21,7 @@ import '../../support/fake_students.dart';
 import '../../support/fake_sync.dart';
 import '../../support/pump_app.dart';
 
-const kWarning = 'سيتم إلغاء أي تصحيح سابق لمفتاح الإجابة';
+const kWarning = 'أي تصحيح قديم لمفتاح الإجابة هيتلغي';
 const _q = [
   '00000000-0000-4000-8000-0000000000b1',
   '00000000-0000-4000-8000-0000000000b2',
@@ -269,7 +270,7 @@ void main() {
         await tester.tap(find.byKey(const Key('saveQuestions')));
         await tester.pumpAndSettle();
         expect(
-          find.text('الدرجة رقم أكبر من صفر وحتى 9999.99'),
+          find.text('الدرجة رقم أكبر من صفر لحد 9999.99'),
           findsOneWidget,
           reason: bad,
         );
@@ -369,11 +370,52 @@ void main() {
   });
 
   group('under the real router shell', () {
-    testWidgets('saving pops back to the exam page', (tester) async {
+    testWidgets('an empty bank: the questions are written here, and come back '
+        'chosen', (tester) async {
       tallScreen(tester);
       final auth = FakeAuthCubit(readyAs('owner'));
       final router = buildRouter(auth: auth);
       final exams = FakeExamsAccess(exams: [examEntry(fakeExamId)]);
+      final empty = FakeQuestionBankAccess();
+      await tester.pumpWidget(
+        TeacherApp(
+          router: router,
+          auth: auth,
+          sync: FakeSyncAccess()
+            ..exams = exams
+            ..groups = FakeGroupsAccess()
+            ..students = FakeStudentsAccess()
+            ..questionBank = empty
+            ..profile = FakeProfileAccess(profileJson()),
+          staff: FakeStaffAccess(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      router.go(examRoute(fakeExamId));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('firstQuestions')));
+      await tester.pumpAndSettle();
+      // Nothing to choose from and nothing to save yet.
+      expect(find.byKey(const Key('saveQuestions')), findsNothing);
+      await tester.tap(find.byKey(const Key('writeQuestion')));
+      await tester.pumpAndSettle();
+      expect(find.byType(QuestionFormPage), findsOneWidget);
+      empty.put(questionEntry(_q[0], text: 'السؤال الأول'));
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(find.byKey(Key('pick:${_q[0]}')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('saveQuestions')));
+      await tester.pumpAndSettle();
+      expect(exams.setQuestionsCalls.single.$2.single.bankQuestionId, _q[0]);
+    });
+
+    testWidgets('saving pops back to the exam page', (tester) async {
+      tallScreen(tester);
+      final auth = FakeAuthCubit(readyAs('owner'));
+      final router = buildRouter(auth: auth);
+      final exams = FakeExamsAccess(
+        exams: [examEntry(fakeExamId, questionCount: 1)],
+      );
       final sync = FakeSyncAccess()
         ..exams = exams
         ..groups = FakeGroupsAccess()

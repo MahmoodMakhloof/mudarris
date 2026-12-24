@@ -6,6 +6,7 @@ import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
+import '../../core/md_confirm.dart';
 import '../../data/repos/staff_repository.dart';
 import '../auth/auth_cubit.dart';
 import '../money/receipt_share.dart' show LinkLauncher;
@@ -26,11 +27,15 @@ class StaffFormPage extends StatelessWidget {
     super.key,
     required this.staff,
     this.memberId,
+    this.onActivity,
     this.launch,
   });
 
   final StaffAccess staff;
   final String? memberId;
+
+  /// Opens the log of what this member did.
+  final VoidCallback? onActivity;
 
   /// Opens WhatsApp for the password share; the platform launcher when null.
   final LinkLauncher? launch;
@@ -38,15 +43,26 @@ class StaffFormPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PermissionGate(
     perm: kStaffPermission,
-    child: _FormBody(staff: staff, memberId: memberId, launch: launch),
+    child: _FormBody(
+      staff: staff,
+      memberId: memberId,
+      onActivity: onActivity,
+      launch: launch,
+    ),
   );
 }
 
 class _FormBody extends StatefulWidget {
-  const _FormBody({required this.staff, this.memberId, this.launch});
+  const _FormBody({
+    required this.staff,
+    this.memberId,
+    this.onActivity,
+    this.launch,
+  });
 
   final StaffAccess staff;
   final String? memberId;
+  final VoidCallback? onActivity;
   final LinkLauncher? launch;
 
   @override
@@ -189,7 +205,9 @@ class _FormBodyState extends State<_FormBody> {
 
   String? get _emailError {
     if (!_showErrors) return null;
-    return _emailRe.hasMatch(_email.text.trim()) ? null : 'اكتب بريدًا صحيحًا.';
+    return _emailRe.hasMatch(_email.text.trim())
+        ? null
+        : 'الإيميل ده مش مظبوط.';
   }
 
   String? get _nameError {
@@ -200,7 +218,7 @@ class _FormBodyState extends State<_FormBody> {
 
   String? get _phoneError {
     if (!_showErrors || _phone.text.trim().isEmpty) return null;
-    return isValidPhoneInput(_phone.text) ? null : 'رقم الهاتف غير صحيح.';
+    return isValidPhoneInput(_phone.text) ? null : 'رقم الموبايل مش صح.';
   }
 
   List<String> get _ticks => [
@@ -267,6 +285,40 @@ class _FormBodyState extends State<_FormBody> {
     }
   }
 
+  /// He forgot his password: a new temporary one, handed over as the first was.
+  Future<void> _newPassword() async {
+    if (_busy) return;
+    final yes = await showMdConfirm(
+      context,
+      title: 'كلمة سر جديدة',
+      body:
+          'كلمة السر القديمة هتبطل، وأي موبايل داخل بحساب «${_member!.displayName}» هيخرج منه.',
+      confirmLabel: 'اعملها',
+      confirmKey: const Key('newPasswordConfirm'),
+    );
+    if (yes != true || !mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final made = await widget.staff.newPassword(widget.memberId!);
+      if (!mounted) return;
+      setState(() => _busy = false);
+      await showInitialPasswordSheet(
+        context,
+        email: made.email,
+        password: made.initialPassword,
+        again: true,
+        launch: widget.launch,
+      );
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = staffErrorAr(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   void _leave() {
     final nav = Navigator.of(context);
     if (nav.canPop()) nav.pop();
@@ -296,7 +348,7 @@ class _FormBodyState extends State<_FormBody> {
           Expanded(
             child: MdButton(
               key: const Key('nonePerms'),
-              label: 'لا شيء',
+              label: 'ولا حاجة',
               kind: MdButtonKind.ghost,
               dense: true,
               expand: true,
@@ -349,7 +401,7 @@ class _FormBodyState extends State<_FormBody> {
           action: _loadError == kStaffOfflineAr
               ? MdButton(
                   key: const Key('retry'),
-                  label: 'إعادة المحاولة',
+                  label: 'جرّب تاني',
                   onPressed: _loadMember,
                 )
               : null,
@@ -357,15 +409,34 @@ class _FormBodyState extends State<_FormBody> {
       );
     }
     if (_refused) {
-      return const Center(
-        child: MdEmptyState(title: 'لا يمكن تعديل هذا الحساب.'),
-      );
+      return const Center(child: MdEmptyState(title: 'الحساب ده مبيتعدّلش.'));
     }
     return ListView(
       padding: const EdgeInsetsDirectional.all(MdSpace.s4),
       children: [
         if (_editing)
-          MdListRow(title: _member!.displayName, subtitle: _member!.email)
+          MdListGroup(
+            children: [
+              MdListRow(title: _member!.displayName, subtitle: _member!.email),
+              if (widget.onActivity != null)
+                MdListRow(
+                  key: const Key('memberActivity'),
+                  title: 'عمل إيه؟',
+                  subtitle: 'الدفعات اللي اتلغت والأسعار اللي اتغيّرت بحسابه',
+                  trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+                  onTap: widget.onActivity,
+                ),
+              // Nobody signs in with a disabled account.
+              if (_member!.status == 'active')
+                MdListRow(
+                  key: const Key('newPassword'),
+                  title: 'نسي كلمة السر؟',
+                  subtitle: 'اعمله واحدة جديدة وابعتهاله',
+                  trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+                  onTap: _busy ? null : _newPassword,
+                ),
+            ],
+          )
         else ...[
           MdTextField(
             key: const Key('name'),
@@ -377,7 +448,7 @@ class _FormBodyState extends State<_FormBody> {
           const SizedBox(height: MdSpace.s3),
           MdTextField(
             key: const Key('email'),
-            label: 'البريد الإلكتروني (هيدخل بيه)',
+            label: 'الإيميل (هيدخل بيه)',
             controller: _email,
             keyboardType: TextInputType.emailAddress,
             textDirection: TextDirection.ltr,
@@ -396,7 +467,7 @@ class _FormBodyState extends State<_FormBody> {
           ),
           const SizedBox(height: 6),
           Text(
-            'عشان تبعتله كلمة المرور على واتساب. الرقم مش بيتحفظ.',
+            'عشان تبعتله كلمة السر على واتساب. الرقم مش بيتحفظ.',
             style: MdType.bodyS.copyWith(color: c.textMuted),
           ),
         ],
@@ -410,6 +481,7 @@ class _FormBodyState extends State<_FormBody> {
                 key: Key('role:$r'),
                 title: roleLabelAr(r),
                 subtitle: roleNoteAr(r),
+                subtitleLines: 4, // What he may not do comes last.
                 trailing: Icon(
                   r == _role
                       ? Icons.radio_button_checked_rounded

@@ -9,6 +9,8 @@ import { Permission } from '../permissions/permission.enum';
 import { CommandRegistry } from '../sync/commands/command.registry';
 import { CommandRejection } from '../sync/commands/command.types';
 import { StudentLimitGuard } from '../billing/student-limit.guard';
+import { auditTerms, touchesTerms } from './student-terms';
+import { loadStudentViews } from './student.view';
 import { StudentsService } from './students.service';
 
 const uuid = zUuid;
@@ -96,6 +98,7 @@ export class StudentCommands implements OnModuleInit {
         const { overLimit } = await this.limit.check(ctx);
         const s = await this.students.createInTrx(ctx.trx, ctx.tenantId, p);
         await this.limit.flag(ctx, s.id, overLimit);
+        if (touchesTerms(p)) await auditTerms(ctx, null, s);
         return { entityId: s.id, ...(s.cardCode !== p.cardCode ? { data: { cardCode: s.cardCode } } : {}) };
       },
     });
@@ -111,9 +114,11 @@ export class StudentCommands implements OnModuleInit {
           const cur = await ctx.trx.selectFrom('students').select(['status', 'deleted_at']).where('id', '=', p.id).executeTakeFirst();
           if (cur && !cur.deleted_at && cur.status !== 'active') overLimit = (await this.limit.check(ctx)).overLimit;
         }
+        const [before] = touchesTerms(p.fields) ? await loadStudentViews(ctx.trx, [p.id]) : [];
         const s = await this.students.patch(ctx.trx, ctx.tenantId, p.id, p.fields);
         if (!s) throw new CommandRejection('not_found', 'Student not found');
         await this.limit.flag(ctx, s.id, overLimit);
+        if (before) await auditTerms(ctx, before, s);
         return { entityId: s.id };
       },
     });

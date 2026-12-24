@@ -29,7 +29,7 @@ class ExamResultInputError implements Exception {
   String get messageAr =>
       _messageAr ??
       (code == 'negative_bonus'
-          ? 'الدرجة الإضافية لا يمكن أن تكون سالبة.'
+          ? 'الدرجة الإضافية ماينفعش تكون بالسالب.'
           : errorMessageAr(code));
 
   @override
@@ -76,10 +76,13 @@ class PaperAnswer {
 
 /// The local copy of a paper sheet.
 class PaperCopy {
-  const PaperCopy({required this.answers, this.overrideScore});
+  const PaperCopy({required this.answers, this.overrideScore, this.model});
 
   final List<PaperAnswer> answers;
   final String? overrideScore;
+
+  /// The printed model it was entered for, from 1.
+  final int? model;
 }
 
 /// What the result screens need; widget tests fake it.
@@ -108,7 +111,8 @@ abstract interface class ExamResultsAccess {
   Future<void> approve(String examId, List<String> studentIds);
 
   /// [totalMarks] is the student's total (their set's non-bonus marks) and
-  /// [setHasEssays] whether it holds an uncancelled essay.
+  /// [setHasEssays] whether it holds an uncancelled essay. [model] is the
+  /// printed model the student had, from 1; null for their own order.
   Future<void> recordPaper({
     required String examId,
     required String studentId,
@@ -116,6 +120,7 @@ abstract interface class ExamResultsAccess {
     String? overrideScoreText,
     required Marks totalMarks,
     required bool setHasEssays,
+    int? model,
   });
 
   Future<PaperCopy?> paperCopy(String examId, String studentId);
@@ -307,6 +312,7 @@ class ExamResultsRepository implements ExamResultsAccess {
     String? overrideScoreText,
     required Marks totalMarks,
     required bool setHasEssays,
+    int? model,
   }) async {
     final seen = <String>{};
     final sent = <Map<String, dynamic>>[];
@@ -346,10 +352,15 @@ class ExamResultsRepository implements ExamResultsAccess {
       'studentId': _id(studentId, 'studentId'),
       'answers': sent,
       'overrideScore': ?override,
+      'model': ?model,
     });
     await _db.insert(LocalTables.localPrefs, {
       'key': '$kPaperCopyPrefix$examId:$studentId',
-      'value': jsonEncode({'answers': sent, 'overrideScore': override}),
+      'value': jsonEncode({
+        'answers': sent,
+        'overrideScore': override,
+        'model': model,
+      }),
     }, conflictAlgorithm: ConflictAlgorithm.replace);
     _ticks.add(null);
   }
@@ -370,6 +381,7 @@ class ExamResultsRepository implements ExamResultsAccess {
           PaperAnswer.fromJson(a),
       ],
       overrideScore: j['overrideScore'] as String?,
+      model: j['model'] as int?,
     );
   }
 }

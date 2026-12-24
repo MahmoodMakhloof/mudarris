@@ -4,50 +4,66 @@ Stack (`deploy/docker-compose.yml`): postgres:17, redis:7, a one-shot `migrate` 
 (automatic TLS for `mudarris.online`, `www` and `api.mudarris.online`). Image: `apps/api/Dockerfile` (node:22-alpine, non-root, `/health` healthcheck).
 
 ## First deploy
-One ordered list, from an empty server to a smoke-tested site. Firebase (push) and Resend (email) are optional up front: leave
-`PUSH_PROVIDER=log` and `EMAIL_PROVIDER=log` and set them up later ("Push and email setup"); password reset emails are only
-logged until Resend is configured.
+From an empty server to a running, tested site. An Ubuntu (22.04 or newer) or Debian (12 or newer) machine with 2 vCPU, 4 GB
+of memory and 80 GB of disk carries the first couple of hundred teachers (measured, `docs/decisions/plans-rulings.md`
+P-INDEX); 2 GB of memory is enough to start with, `setup` adds the swap the build needs.
 
-0. **Where the data lives:** ask a lawyer before choosing the server, the bucket and the backups. Most of the people in this
-   database are children, and Egypt's personal data law (151/2020, fully in force since 1 November 2026) asks for a licence
-   to keep such data, another to keep it outside Egypt, and a guardian's written consent under 15.
-1. **Server:** Docker with the compose plugin, ports 80 and 443 open (and `restic` later, step 12).
-2. **DNS:** A records for the apex `mudarris.online`, `www.mudarris.online` and `api.mudarris.online` pointing at the server.
-   Caddy gets the certificates on first start, so the records must resolve before `up`. The apex and `www` point at the
-   older site today: move whoever uses it first, then replace those records. The zone is on Cloudflare: keep the three
-   records on "DNS only" (grey cloud). Behind its proxy every visitor would reach Caddy from Cloudflare's addresses, and
-   the limits per address would lock teachers out of their own sign-in.
-3. **Object storage:** create an S3-compatible bucket for exam files and an access key pair limited to it
-   (`S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`; compose refuses to start without the
-   bucket and keys). A second bucket (or prefix) with its own keys is needed for the restic backups (step 12).
-4. **Turnstile:** in the Cloudflare dashboard create a widget for `mudarris.online` (and `localhost` if you test locally). Keep the
-   site key (`TURNSTILE_SITE_KEY`, public) and the secret (`TURNSTILE_SECRET`). Set `TURNSTILE_ENABLED=true` only once both exist.
-5. **Env file:** `cp deploy/.env.example deploy/.env` and replace every `change-me`:
+1. **Where the data lives:** ask a lawyer before choosing the server and the backups. Most of the people in this database are
+   children, and Egypt's personal data law (151/2020, fully in force since 1 November 2026) asks for a licence to keep such
+   data, another to keep it outside Egypt, and a guardian's written consent under 15. The consent is ready and switched off:
+   put the lawyer's text in `/admin/consent`, then turn it on ("Guardian's consent" below). `/privacy` and `/terms` are written and
+   carry «مسودة»: in `apps/web/src/content/legal.ts` fill in `operator` (who runs the platform, his address, the server's
+   country), put the lawyer's changes in, and set `draft: false` on both.
+2. **DNS:** four A records pointing at the server: the apex `mudarris.online`, `www`, `api` and `files`. The apex and `www` point
+   at the older site today: move whoever uses it first, then replace those records. The zone is on Cloudflare: keep all four
+   on "DNS only" (grey cloud). Behind its proxy every visitor would reach Caddy from Cloudflare's addresses, and the limits
+   per address would lock teachers out of their own sign-in.
+3. **Set it up,** as root on the server:
 
-       openssl rand -hex 32      # POSTGRES_PASSWORD, MUDARRIS_APP_PASSWORD, JWT_SECRET, ADMIN_JWT_SECRET (different from JWT_SECRET), FORM_TOKEN_SECRET, RESTIC_PASSWORD
-       openssl rand -hex 16      # CODE_PEPPER
-       openssl rand -base64 32   # CODE_ENC_KEY
+       apt-get update && apt-get install -y git
+       git clone https://github.com/MahmoodMakhloof/mudarris /srv/mudarris
+       /srv/mudarris/deploy/mudarris setup
 
-   `DATABASE_OWNER_URL` must carry the same password as `POSTGRES_PASSWORD`, and `DATABASE_URL`/`MUDARRIS_APP_PASSWORD` the same
-   app password; use hex secrets only (a `/`, `@` or `:` would break the URLs). `WEB_DOMAIN`, `WEB_ORIGIN` and `APP_WEB_URL` must
-   agree (host and scheme); keep `TRUST_PROXY=1`. Never commit `deploy/.env`.
-6. **Check it:** `docker compose -f deploy/docker-compose.yml config -q` prints nothing when every required variable is set.
-7. **Start:** `docker compose -f deploy/docker-compose.yml up -d --build` (postgres -> migrate -> api -> web -> caddy; the api starts
-   only if migrate succeeded).
-8. **Health:** `docker compose -f deploy/docker-compose.yml ps` shows `api` and `web` healthy; `curl -sI https://mudarris.online/`
-   answers 200.
-9. **Platform admin:** create the first admin with the CLI ("Platform admin" below) and enrol its authenticator.
-10. **Smoke tenant:** sign up once at `https://mudarris.online/signup` with a dedicated address (see "Production smoke tenant") and keep
-    the credentials in the password manager.
-11. **Smoke:** `SMOKE_EMAIL=... SMOKE_PASSWORD=... WEB_BASE=https://mudarris.online deploy/smoke.sh https://api.mudarris.online` must end
-    with `SMOKE PASSED`.
-12. **Backups:** on the host install restic, `restic init` the repository (`RESTIC_REPOSITORY`, `RESTIC_PASSWORD`, `AWS_*` in `deploy/.env`),
-    keep the checkout at `/srv/mudarris` (the cron entry below uses that path) and add the nightly job ("Backups").
-13. **Keep offline** (a password manager plus a printed or offline copy; losing these is not recoverable):
-    - the Android keystore file and its passwords (lost = no more updates of the installed apps);
-    - `deploy/.env`, above all `CODE_ENC_KEY` and `CODE_PEPPER` (without them access codes and admin TOTP secrets cannot be read after a
-      database restore) and `JWT_SECRET`/`ADMIN_JWT_SECRET`;
-    - the restic password (without it the backups are unreadable).
+   It asks for the domain, an email and a password for the admin account, and does the rest: Docker, the firewall, security
+   updates, every secret (`deploy/.env`), the check of the DNS records, the build, the start, the admin with its
+   authenticator code, the nightly jobs, the smoke test and the first backup. Running it again changes nothing that is
+   already there. The `deploy` workflow runs exactly this on an empty machine for every change.
+4. **Keep away from the server** (a password manager plus an offline copy; losing these is not recoverable):
+   - a copy of `deploy/.env`: without `CODE_ENC_KEY` and `CODE_PEPPER` a restored database cannot read its own access codes and
+     admin authenticators, and without `RESTIC_PASSWORD` the backups are unreadable;
+   - the Android keystore and its passwords ("Android signing": lost = no more updates of the installed apps).
+5. **A second place for the backups** ("Backups" below). Until then they are on the same server: they save you from a mistake, not
+   from losing the machine.
+6. **Notifications:** a Firebase project, free ("Push"). The website tells parents that they hear of an absence at once, and without
+   it they only see it when they open the app. Before «release», because the apps are built with its settings.
+7. **The apps:** make the signing key, register both apps with Google before anybody installs them, then run «release» ("Android
+   signing"). Google starts asking for it worldwide in January 2027, for apps from a website too.
+8. **Your WhatsApp number:** `/admin/contact`. It is what a teacher or a parent who is stuck finds on `mudarris.online/contact`, and
+   both apps open that page from their settings. Until then there is only the mail (`hello@mudarris.online`: make sure that somebody
+   reads it, or put another one there).
+9. **Be told when it is down:** in the GitHub repository, Settings > Secrets and variables > Actions > Variables, add
+   `WATCH_DOMAIN` = `mudarris.online`. `.github/workflows/watch.yml` then looks at it from outside every 15 minutes and writes to
+   you once when something is wrong and once when it is over.
+10. **Later, when wanted:** email ("Push and email setup", with what happens until then), Turnstile, online payments ("Billing").
+
+The commands (all as root; `mudarris help` lists them):
+
+| Command | What it does |
+|---|---|
+| `mudarris status` | what runs, the disk, the last backup, what is switched on (notifications, mails, payments), anything wrong |
+| `mudarris update` | the newest version of `main`: a backup, the build, the start, the smoke test. When it does not start, the version before it comes back by itself |
+| `mudarris backup`, `mudarris restore`, `mudarris restore-test` | "Backups" |
+| `mudarris apps` | the newest signed Android apps for the download page (every hour by itself) |
+| `mudarris push`, `mudarris mail` | notifications and mails, once their accounts exist ("Push and email setup") |
+| `mudarris admin <email>` | one more person with access to `/admin` |
+| `mudarris erase-teacher [email]` | "Erasing and copies of the data" |
+| `mudarris logs [service]` | the logs of `api`, `web`, `caddy`, `postgres`, `files` |
+
+`setup` can be told everything beforehand, for a machine nobody sits at: `MUDARRIS_DOMAIN`, `MUDARRIS_ADMIN_EMAIL`,
+`MUDARRIS_ADMIN_PASSWORD`, `MUDARRIS_YES=1` (no questions); `MUDARRIS_BACKUP_TO`, `MUDARRIS_BACKUP_KEY_ID`, `MUDARRIS_BACKUP_SECRET`
+(backups in a bucket); `MUDARRIS_S3_ENDPOINT`, `_BUCKET`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY`, `_REGION` (exam photos in a
+bucket); `MUDARRIS_LISTEN` (the one address of the machine to serve the site on, where another address already has something on
+port 443).
 
 ### API environment (public registration)
 The `api` service needs these in `deploy/.env` (passed through by `deploy/docker-compose.yml`; the API refuses to boot
@@ -61,9 +77,10 @@ if a required one is missing or invalid):
 | `TURNSTILE_SECRET` | only when `TURNSTILE_ENABLED=true` | Turnstile secret key (from the Cloudflare dashboard) used to verify that token server-side. |
 | `STORAGE_DRIVER` | `s3` in production (`memory` is refused at boot) | Object storage backend for exam images and files. |
 | `S3_ENDPOINT`, `S3_REGION` | endpoint of the provider; region default `us-east-1` | S3-compatible endpoint and region. |
+| `S3_PUBLIC_ENDPOINT` | only with the photos on this server | The address signed links carry when phones reach the bucket by another one than the API does (`https://files.mudarris.online`, while the API uses `http://files:7070`). |
 | `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | yes (compose fails fast with `:?`) | Bucket and key pair; objects are keyed `t/<tenantId>/...`. |
 | `S3_FORCE_PATH_STYLE` | no, default `false` | `true` for providers that need path-style URLs (MinIO). |
-| `INVOICE_JOB_ENABLED` | no, default `true` | Runs the monthly invoice job inside the API process (first run 30 s after boot, then every interval). |
+| `INVOICE_JOB_ENABLED` | no, default `true` | Runs the monthly invoice job inside the API process (first run 30 s after boot, then every interval, and for one teacher two seconds after a student is added or moved). |
 | `INVOICE_JOB_INTERVAL_MS` | no, default `3600000` (hourly), at least `60000` | How often the invoice job runs. |
 | `PUSH_WORKER_ENABLED` | no, default `true` | Runs the push delivery worker inside the API process. |
 | `PUSH_WORKER_INTERVAL_MS` | no, default `2000`, at least `500` | How often the worker claims due deliveries. |
@@ -107,7 +124,7 @@ Without `SMOKE_EMAIL`/`SMOKE_PASSWORD` the script signs up a fresh tenant throug
 token), which is fine for local compose and staging.
 
 ## Web (mudarris.online)
-- **DNS:** A records for `mudarris.online`, `www.mudarris.online` and `api.mudarris.online` pointing at the VPS (ports 80/443 open).
+- **DNS:** A records for `mudarris.online`, `www`, `api` and `files` pointing at the VPS (ports 80/443 open).
   Caddy gets the certificates automatically; `www` redirects (301) to the apex.
 - **Env** (`deploy/.env`, see `.env.example`): `WEB_DOMAIN`, `WWW_DOMAIN`, `WEB_ORIGIN`, `API_DOMAIN`, `HTTP_PORT`/`HTTPS_PORT`,
   `APP_WEB_URL` (must equal the site origin exactly, it drives CSRF and the cookie; `WEB_DOMAIN`, `WEB_ORIGIN` and `APP_WEB_URL`
@@ -122,8 +139,7 @@ token), which is fine for local compose and staging.
   packages (their outputs are committed), runs `pnpm -C apps/web build` (prebuild copies brand assets), and the runtime
   stage ships standalone output, `.next/static`, `public` and the font folder the OG route reads. It runs as `node` on port 3000
   with `HOSTNAME=0.0.0.0` and a `/healthz` healthcheck.
-- **Build and deploy:** `git pull && docker compose -f deploy/docker-compose.yml up -d --build web caddy` (add `api migrate` when
-  the API or migrations changed). Images are built on the VPS so native modules (`@resvg/resvg-js`) match its arch.
+- **Build and deploy:** `mudarris update`. Images are built on the VPS so native modules (`@resvg/resvg-js`) match its arch.
 - **Caddy:** do not add HSTS or CSP to the web and www hosts (Next sets them). The api host does get HSTS from Caddy, because
   the API itself sets none. There is no `trusted_proxies`, on purpose, so Caddy overwrites a
   client-supplied `X-Forwarded-For` (the `/web-api/revalidate` limiter keys on its first entry). If a CDN is added later, trust only
@@ -143,36 +159,26 @@ token), which is fine for local compose and staging.
   The `deploy` workflow does exactly this on every change (`.github/workflows/deploy.yml`).
 
 ### Publishing APKs
-No restart needed (Caddy serves `deploy/downloads/` read-only at `/downloads/*`).
-1. Copy `mudarris-teacher-<ver>.apk` and `mudarris-family-<ver>.apk` into `deploy/downloads/`.
-2. Write `deploy/downloads/manifest.json` with the checksums, for example (run in `deploy/downloads/`, versions edited):
-```
-T=mudarris-teacher-1.0.0.apk; F=mudarris-family-1.0.0.apk
-jq -n --arg t "$T" --arg ts "$(sha256sum $T | cut -d' ' -f1)" --arg f "$F" --arg fs "$(sha256sum $F | cut -d' ' -f1)" \
-  '{teacher:{file:$t,sha256:$ts},family:{file:$f,sha256:$fs}}' > manifest.json
-```
-3. Check `curl -sI https://mudarris.online/downloads/manifest.json` (200, `cache-control: no-cache`) and that the `.apk` answers with
-   `application/vnd.android.package-archive` and `content-disposition: attachment`.
+Nothing to do on the server: `mudarris apps` looks every hour for a newer GitHub release of the repository ("Android signing",
+"A new version of the apps"), checks both files against their checksums and puts them in `deploy/downloads/`, which Caddy serves at
+`/downloads/*`. The download page reads `/downloads/manifest.json`. Check with
+`curl -sI https://mudarris.online/downloads/manifest.json` (200, `cache-control: no-cache`).
 
 ### Turnstile
 Create the widget in the Cloudflare dashboard for the hostnames `mudarris.online` and `localhost`. Set `TURNSTILE_SITE_KEY`
 (web), `TURNSTILE_SECRET` and `TURNSTILE_ENABLED=true` (API) in `deploy/.env`, then `docker compose -f deploy/docker-compose.yml up -d api web`.
-With Turnstile on, run the smoke as the pre-created smoke tenant (see above).
+With Turnstile on, run the smoke as the pre-created smoke tenant (see above), and add Cloudflare to `/privacy`, which says that the only
+cookie is the sign-in one.
 
-### VPS checklist
-The `deploy` workflow runs this on a throwaway machine for every change: images, first start, smoke, sign-up to public page,
-admin CLI, backup and restore, restart. On the VPS it is still needed once, for DNS, certificates, email and the bucket.
+### After the first start
+`mudarris setup` and the `deploy` workflow cover the images, the smoke test, sign-up to public page, the photos, the backup and
+the update. By hand, once, on the real domain:
 
-1. `docker compose -f deploy/docker-compose.yml config -q` (fails on a missing variable).
-2. `docker compose -f deploy/docker-compose.yml up -d --build`; `docker compose ps` shows `web` healthy.
-3. `docker images mudarris-web` is about 340 MB (the API about 315 MB); then `docker builder prune -f` if disk is tight.
-4. `WEB_BASE=https://mudarris.online deploy/smoke.sh https://api.mudarris.online` ends with `SMOKE PASSED`.
-5. Manual end to end: sign up at `/signup`; set slug, logo and accent in `/dashboard`; open `/<slug>` and register a student at
-   `/<slug>/register`; see the pending registration in `GET /api/sync/changes` as the owner; request a reset and open the
-   emailed `/reset-password#token=...` link; create an admin with the CLI, log in at `/admin`, suspend the tenant and see that
-   `/<slug>/register` shows closed. Confirm `/og/<slug>` returns a PNG (fonts and WASM present in the image).
-6. `curl -sI https://mudarris.online/ | grep -ci strict-transport-security` prints 1 (no duplicate HSTS/CSP from Caddy).
-7. Record the results in "Status".
+1. `curl -sI https://mudarris.online/ | grep -ci strict-transport-security` prints 1 (no duplicate HSTS/CSP from Caddy).
+2. Sign up at `/signup`; set slug, logo and accent in `/dashboard`; open `/<slug>` and register a student at `/<slug>/register`; see it
+   in the teacher app.
+3. Sign in at `/admin`; suspend that teacher, see that `/<slug>/register` shows closed, and restore them.
+4. Record the date in "Status".
 
 ## Web sessions (Phase 5)
 
@@ -181,7 +187,7 @@ Both share `AuthService` (same rotation, reuse detection, revocation, login thro
 
 | Route | Body | Answer |
 |---|---|---|
-| `POST /auth/web/signup` | the `/auth/signup` body (`acceptTerms`, `slug`, `honorific`) plus `turnstileToken` | `201 {accessToken, user, tenant}` + cookie |
+| `POST /auth/web/signup` | the `/auth/signup` body (`acceptTerms`, `slug`, `honorific`, and `phone`: the teacher's own number, optional, seen by the platform admin only) plus `turnstileToken` | `201 {accessToken, user, tenant}` + cookie |
 | `POST /auth/web/login` | `{email, password}` (device name `web`, login throttle 10/min/IP, 5/min/email) | `200 {accessToken, user, tenant, mustChangePassword}` + cookie |
 | `POST /auth/web/refresh` | none; reads the cookie | `200 {accessToken}` + rotated cookie; missing/invalid/reused cookie: `401 unauthorized` + cleared cookie |
 | `POST /auth/web/logout` | none; reads the cookie | `204` + cleared cookie; revokes the refresh family; idempotent |
@@ -273,10 +279,13 @@ no CSRF header. Errors are the usual `{error:{code,message}}`; a query or body t
 | Route | Answer |
 |---|---|
 | `GET /admin/stats` | `{tenantsByStatus:{trial,active,past_due,suspended}, signups7d, signups30d, activeStudentsTotal}` |
-| `GET /admin/tenants?q=&status=&page=1` | `{items:[{id, slug, displayName, status, createdAt, ownerEmail, staffCount, activeStudents, lastActivityAt}], total, page}`; 25 per page, newest first. `q` matches display name, slug or owner email (case-insensitive, `%` and `_` literal); `status` is one of the four statuses |
-| `GET /admin/tenants/:id` | the list fields plus `groupsActive, studentsTotal, familyDevices, pendingRegistrations, staff:[{email, role, status}]`; `404 not_found` |
+| `GET /admin/tenants?q=&status=&page=1` | `{items:[{id, slug, displayName, status, createdAt, ownerEmail, staffCount, activeStudents, lastActivityAt}], total, page}`; 25 per page, newest first. `q` matches display name (whichever way أ, ة and ى are written), slug, owner email or the owner's number, however it is typed (`%` and `_` literal); `status` is one of the four statuses. `lastActivityAt` is the last command from an app or act of the staff in the log: not the server's jobs, not the admin's own acts |
+| `GET /admin/tenants/:id` | the list fields plus `honorific, ownerPhone, contactedAt, steps, reached, groupsActive, studentsTotal, familyDevices, pendingRegistrations, staff:[{email, role, status}]`; `404 not_found`. `ownerPhone` is the number given at sign-up, else the one on his page |
+| `GET /admin/newcomers` | `{steps, items:[{id, displayName, honorific, ownerEmail, ownerPhone, createdAt, lastActivityAt, contactedAt, reached}]}`: the teachers of the last 30 days (trial or active) who have not reached all five first steps, newest first |
+| `POST /admin/tenants/:id/contacted` | empty body → `200 {contactedAt}`: the admin opened a message to the teacher from the panel (WhatsApp or mail; the server sends nothing). Audited as `admin.teacher_contacted` |
 | `GET /admin/tenants/:id/audit?before=&limit=50` | `{items:[{id, createdAt, actorType, actorId, actorEmail, action, entity, entityId, data}], nextBefore}`, newest first; `limit` 1..100; pass `nextBefore` back as `before` (opaque `<ISO µs>~<id>`; a plain ISO timestamp also works); `nextBefore: null` on the last page. `actorEmail` names the platform admin who acted (null for anyone else, and for the shared API token). Keys in `data` that look like credentials (`password`, `secret`, `token`, `hash`, ...) or exam answer keys (`correctOptions`, `acceptedAnswers`) come back as `"[redacted]"` at any depth |
 | `POST /admin/tenants/:id/status` | body `{status:'active'|'suspended', reason}` (reason 3..500 chars) → `200 {id, status}`; `409 no_change` if already in that status; `trial`/`past_due` are refused (`400`, billing owns them in Phase 6) |
+| `POST /admin/tenants/:id/password-link` | empty body → `200 {email, link, expiresAt}`: a new-password link for the owner, for a teacher the email does not reach. One use, 24 hours, and an older link stops working. **Whoever holds it can open the account**: the answer is the only place it appears (`no-store`, never logged), and `admin.password_link_issued` records who asked for it |
 
 - **Suspend** is read-only with all data kept. In Phase 5 it closes the public registration form and submissions (404),
   shows the page with `registrationOpen:false` and drops the page from the sitemap (the API memoises the sitemap for up to
@@ -286,23 +295,80 @@ no CSRF header. Errors are the usual `{error:{code,message}}`; a query or body t
 - **Audit data is sensitive.** A tenant's `audit_log.data` can hold student names, phones and money amounts. Only a platform admin
   reads it through the viewer (collapsed by default in the UI); do not copy it into tickets or chat. The viewer redacts credential and
   answer-key keys only, not personal data.
-- **How the cross-tenant reads work:** the app role stays under RLS. The list, detail and stats come from three
-  `SECURITY DEFINER` functions owned by the migrating role (migration `0034`: `admin_list_tenants`, `admin_tenant_detail`,
-  `admin_platform_stats`; `search_path` pinned, `EXECUTE` revoked from `PUBLIC`, granted to `mudarris_app`) that return
-  counts and tenant/staff identity only, never student names, phones or money. The audit viewer and the status change run
-  inside `withTenant(id)`.
+- **How the cross-tenant reads work:** the app role stays under RLS. The list, detail, stats, new teachers and a teacher's use of his
+  plan come from `SECURITY DEFINER` functions owned by the migrating role (migrations `0036`, `0053` and `0054`:
+  `admin_list_tenants`, `admin_tenant_detail`, `admin_platform_stats`, `admin_newcomers`, `admin_owner`, `admin_last_activity`,
+  `admin_usage`; `search_path` pinned, `EXECUTE` revoked from `PUBLIC`, granted to `mudarris_app`) that return counts and
+  tenant/staff identity only (the owner's own number included), never student names, phones or money. The audit viewer and the status
+  change run inside `withTenant(id)`. **Never open a big table to the admin with a second policy:** the two are joined by OR, no index
+  serves them, and every query of every teacher on that table reads all teachers' rows (`students` did until `0054`). A test in
+  `test/db/migrate.e2e-spec.ts` refuses it.
+- **A teacher who writes that he forgot his password:** search for him by the number he writes from. If it is not the number on his
+  page of the panel, send the link to the registered number anyway, never to the one that asked.
+
+## Guardian's consent
+`/admin/consent` («موافقة ولي الأمر») holds the text a guardian agrees to before a student's data is kept, and the switch.
+**Nobody is asked anything until it is turned on**, and the text that comes with the system (version 1) is a draft for the
+lawyer. Turned on:
+
+- the registration form on every teacher's page needs the guardian's name and his yes;
+- the family app shows the text to each guardian who has not agreed, once every time it opens; «مش دلوقتي» closes it, and the app
+  works the same without an answer;
+- in the teacher app, the student's «العائلة» tab says where the guardian stands, sends him the link (`/parent#<code>`), and
+  records a signed paper (`/consent` prints one) or a consent taken back; «رسائل واتساب» counts who is missing and sends to them
+  one by one.
+
+Existing students keep working either way: what a missing consent means for them is for the lawyer to say.
+
+A text is never edited. «غيّر النص» adds a version, and its tick decides whether those who agreed before are asked again: yes when
+what is done with the data changes, no for a corrected word. Every yes is a row in `guardian_consents` (who, when, from where, to
+which version), and the app role can only add to it. Each change of the text or the switch is audited (`admin.consent_text_added`,
+`admin.consent_switched`) with its reason.
+
+| Route | Answer |
+|---|---|
+| `GET /admin/consent` | `{asked, version, acceptedFrom, text, texts:[{version, text, createdAt}], history}`; `acceptedFrom` is the oldest version whose consent still counts |
+| `POST /admin/consent/texts` | body `{text, askAgain, reason}` (text 80..8000 characters): the next version; `409 no_change` for the same text |
+| `PUT /admin/consent` | body `{asked, reason}`: the switch; `409 no_change` when it stands there already |
+
+Same callers as the billing pages: a signed-in admin, or the shared token for scripts.
+
+## Erasing and copies of the data
+What the data law and the privacy page promise, and who does it:
+
+- **A copy.** «الإعدادات» > «بياناتك» in the teacher app gives him everything he keeps here as one Excel file (`GET /account/export`:
+  the owner, or whoever has `manage_backup`; six an hour).
+- **A student.** The teacher erases him from the delete dialog, «امسح بياناته نهائيًا» (`student.erase`, the owner only). The name,
+  numbers, attendance, results, codes and consent go at once, from his phones too; invoices and payments stay without a name.
+- **A teacher.** He asks from the same page with his password (`POST /account/erasure`). Nothing goes yet: `/admin` lists who is
+  waiting, and `mudarris erase-teacher` on the server does too. Talk to him first (he may only want to stop paying), let him take his
+  copy, then `mudarris erase-teacher <his e-mail>`: it says who he is and asks before it erases. The API cannot do this itself.
+  What he paid the platform stays (sum, plan, day), without his name.
+- **By letter or phone,** from somebody who does not have the app any more: check who he is, then the same command.
+
+The law gives six working days to answer any of these (article 32), and a leak has to reach the Data Protection Centre within 72 hours
+and whoever it touches within three days after that (article 7). `/privacy` says both.
+
+The files go in the retention job, within six hours of either. Backups keep whoever was erased until they are forgotten (eight weeks,
+"Backups"), and `mudarris restore` erases again whoever was erased since. **On a new server it cannot know**: what was erased after the
+last backup has to be erased again by hand, so keep the letters of the last day. `erasures` holds the list (ids and dates only).
 
 ## Push and email setup (Phase 2d)
 
 Contract: `docs/NOTIFICATIONS.md`. Tests never touch the network; the providers below only run in a real deploy.
 
 ### Push (FCM)
-1. Create a Firebase project; Project settings > Service accounts > Generate new private key (a JSON file, call it `sa.json`).
-2. Encode it on one line: `base64 -w0 sa.json` (macOS: `base64 -i sa.json | tr -d '\n'`). Put the output in
-   `FCM_SERVICE_ACCOUNT_B64`; the decoded JSON must contain `project_id`, `client_email` and `private_key`. Set `PUSH_PROVIDER=fcm`
-   and `up -d api`. Delete `sa.json` afterwards.
-3. **Until a Firebase project exists keep `PUSH_PROVIDER=log`**: deliveries are only logged (the API warns at boot in production)
-   and nothing leaves the server. In-app notifications work either way.
+**Until this is set up** (`PUSH_PROVIDER=log`) deliveries are only logged (the API warns at boot in production) and nothing reaches a
+phone by itself. Notifications inside the apps work either way.
+
+1. In the [Firebase console](https://console.firebase.google.com) make a project (free, no Analytics). Add two Android apps to it,
+   `online.mudarris.teacher` and `online.mudarris.family`; skip the steps it shows after each. Then download `google-services.json`
+   once: it has both.
+2. **For the apps:** in the GitHub repository, Settings > Secrets and variables > Actions > Variables, add `GOOGLE_SERVICES_JSON` with
+   what is in that file. «release» builds it in, so an app that is already installed needs the next version.
+3. **For the server:** in Firebase, Project settings > Service accounts > Generate new private key. Copy that file to the server
+   (`scp`), then as root `mudarris push <file>`: it checks the file, restarts the API with it, and puts everything back when the API
+   does not run. Then delete the file, there and on your computer. `mudarris push off` stops it.
 4. **Dead tokens** are pruned automatically: only FCM errorCode `UNREGISTERED` (or an `INVALID_ARGUMENT` naming the
    registration token) marks the delivery `dead` and removes that token from every device row. Nothing to do by hand; an
    app registers a new token on its next launch. A `SENDER_ID_MISMATCH` or a bare 404 is a **config error**, not a dead
@@ -314,11 +380,16 @@ Contract: `docs/NOTIFICATIONS.md`. Tests never touch the network; the providers 
 5. **Quiet hours** are per tenant (`profile.patch` `quietHoursStart`/`quietHoursEnd`, tenant-local). A push created inside the
    window waits in `notification_deliveries` (`pending`, future `next_attempt_at`) until the window ends. That is expected,
    not stuck.
-6. Rotating the key: create a new key in Firebase, update `FCM_SERVICE_ACCOUNT_B64`, `up -d api`, then delete the old key.
+6. Rotating the key: create a new one in Firebase, `mudarris push <file>`, then delete the old one in Firebase.
 
 ### Email (Resend, password reset)
+**Until this is set up** (`EMAIL_PROVIDER=log`) nothing is mailed, and nobody is told to wait for a mail: «نسيت كلمة السر» leads to
+`/contact`. The teacher writes to you, and you give him a link from his page in `/admin`, «رابط كلمة سر جديدة» (make sure that it is
+him: it opens his account). An assistant does not need you: his teacher gives him a new password from «المساعدين» in the app.
+
 1. In Resend, add and verify the domain `mudarris.online`: publish the SPF and DKIM DNS records it gives you (and a DMARC record).
-2. Create an API key; set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, optionally `EMAIL_FROM`, and `up -d api`.
+2. Create an API key with «Sending access», then on the server, as root, `mudarris mail`: it asks for the key and restarts the API with
+   it (`mudarris mail off` stops it). The sender is `EMAIL_FROM` in `deploy/.env`.
 3. **Turn click tracking OFF for the sending domain** (Resend dashboard > Domains > `mudarris.online` > Click Tracking off;
    open tracking is not needed either). With it on, reset links are rewritten through Resend's redirector and the reset
    token leaves our domain. Re-check after any domain change.
@@ -354,7 +425,8 @@ As the database owner (the app role is subject to RLS and sees one tenant at mos
 - [ ] No `*_ENABLED=false` left over from debugging (`PUSH_WORKER_ENABLED`, `SUMMARY_JOB_ENABLED`, `RETENTION_JOB_ENABLED`).
 
 ## Deploy an update / migrate
-`git pull && docker compose -f deploy/docker-compose.yml up -d --build`. The `migrate` service re-runs on every `up`
+`mudarris update` (a backup, `git pull`, build, start, smoke test; back to the images before it when the new ones do not start). By
+hand it is `git pull && docker compose -f deploy/docker-compose.yml up -d --build`. The `migrate` service re-runs on every `up`
 (idempotent, advisory-locked, applies only pending `apps/api/migrations/*.sql`, runs as `DATABASE_OWNER_URL`) and
 re-sets the `mudarris_app` password from `MUDARRIS_APP_PASSWORD`. Run alone: `docker compose -f deploy/docker-compose.yml run --rm migrate`.
 The API refuses to boot if `mudarris_app` is superuser/BYPASSRLS; check `docker compose logs api` if it exits.
@@ -369,7 +441,14 @@ The API refuses to boot if `mudarris_app` is superuser/BYPASSRLS; check `docker 
 ## Object storage (exams)
 Exam images and files live in an S3-compatible bucket (`S3_*` in `deploy/.env`); objects are keyed `t/<tenantId>/...` and only
 reachable through short-lived signed URLs (GET 5 min, PUT 10 min). The API refuses to boot with `STORAGE_DRIVER=memory` in
-production. Keep the bucket private, with no public ACL. Back it up with the provider's versioning/replication.
+production.
+
+- **On this server** (what `setup` does): the `files` service, a small S3 server on the machine's own disk
+  (`COMPOSE_PROFILES=files`), reached by phones at `https://files.mudarris.online` through Caddy, which lets signed links to a photo
+  through and nothing else. The nightly backup takes the photos too, and `mudarris check` warns when the disk passes 85%.
+- **In a bucket elsewhere:** empty `COMPOSE_PROFILES`, `FILES_DOMAIN` and `S3_PUBLIC_ENDPOINT`, fill the other `S3_*` values, `up -d`.
+  Keep the bucket private, with no public ACL, and back it up with the provider's versioning. Moving over: copy the volume
+  into the bucket first (`aws s3 sync` between the two endpoints), then switch; the keys (`t/<tenantId>/...`) stay the same.
 
 ## Billing (Phase 6)
 Subscriptions, Paymob payments, dunning, referrals and the admin API. Design: `docs/superpowers/specs/2026-12-04-mudarris-growth-design.md`. Env keys: `apps/api/.env.example`.
@@ -417,7 +496,7 @@ Payments: `billing_payments` (status `pending|success|failed|refunded`, `raw` sc
 ### Admin API
 Day to day, use the admin site: a teacher's page has their subscription (record a payment, extend a trial, free months), `/admin/billing` has revenue, who to call and the payments, `/admin/plans` the plans and the trial, `/admin/referrals` the held rewards. Every change is audited under the admin who made it.
 
-The same routes take the shared token for scripts: header `Authorization: Bearer <ADMIN_API_TOKEN>` (constant-time; optional: without it only signed-in admins get in; throttled per IP; its changes are audited with no name). Rotate by editing `deploy/.env` and `up -d api`. Routes: `GET /admin/billing/tenants`, `GET /admin/billing/tenants/:id` (billing view; the plain `/admin/tenants*` reads are the Phase 5 admin pages, admin JWT), `GET /admin/billing/due`, `GET`/`POST /admin/plans`, `PUT /admin/plans/:code` (the whole plan; `confirm: true` is the second yes), `GET`/`PUT /admin/billing/settings` (trial, prices on the website), `POST /admin/tenants/:id/{suspend,restore,extend-trial,grant-months,record-payment}`, `GET /admin/metrics/{mrr,funnel}`, `GET /admin/referrals`, `POST /admin/referrals/:id/resolve`, `GET /admin/billing/payments`, `POST /admin/billing/payments/:id/reconcile`. Every mutation requires `reason` (1..500 chars) and is audited.
+The same routes take the shared token for scripts: header `Authorization: Bearer <ADMIN_API_TOKEN>` (constant-time; optional: without it only signed-in admins get in; throttled per IP; its changes are audited with no name). Rotate by editing `deploy/.env` and `up -d api`. Routes: `GET /admin/billing/tenants`, `GET /admin/billing/tenants/:id` (billing view; the plain `/admin/tenants*` reads are the Phase 5 admin pages, admin JWT), `GET /admin/billing/due`, `GET`/`POST /admin/plans`, `PUT /admin/plans/:code` (the whole plan; `confirm: true` is the second yes), `GET`/`PUT /admin/billing/settings` (trial, prices on the website), `POST /admin/tenants/:id/{suspend,restore,extend-trial,grant-months,record-payment}`, `GET /admin/metrics/{mrr,funnel}`, `GET /admin/referrals`, `POST /admin/referrals/:id/resolve`, `GET /admin/billing/payments`, `POST /admin/billing/payments/:id/reconcile`, `GET`/`PUT /admin/contact`. Every mutation requires `reason` (1..500 chars) and is audited.
 
 ### Manual grant (beta teachers, goodwill)
     curl -X POST https://api.mudarris.online/admin/tenants/<tenant-id>/grant-months \
@@ -434,7 +513,9 @@ Saved card tokens are AES-256-GCM encrypted with this key. There is no re-encryp
 ### Before payments open (`BILLING_GATEWAY=off`)
 Production starts without Paymob: `off` needs no Paymob value. Checkout answers `503 payments_closed`, saved cards are not
 charged, webhooks are refused, and the billing job does not run, so no trial expires, nobody is suspended and no trial email
-goes out. Everything else works. The API logs a warning at boot while it is on.
+goes out. Everything else works. The API logs a warning at boot while it is on. The app does not count the trial's days down and
+offers no subscription; its page says that payments are not open yet and leads to `/contact`. A teacher who outgrows the trial's
+plan writes to you there: record a payment on a bigger plan, or raise the limit of the trial's plan in `/admin/plans`.
 
 **When you switch to `paymob`, the first job run (2 minutes after boot) suspends every trial that has already ended**,
 and starts reminding (then suspending) those whose recorded payment ran out. Give them time first: `/admin/billing`
@@ -488,12 +569,20 @@ Migrations are forward-only. Roll the code back by checking out the previous tag
 - Restic repository password: `restic key add` / `restic key remove`, then update `.env`.
 
 ## Backups
-`deploy/backup/backup.sh` streams `pg_dump -Fc` into a restic repository (`RESTIC_REPOSITORY`: S3-compatible URL in prod, plus `AWS_*` keys),
-then `forget --keep-daily 14 --keep-weekly 8 --prune` and `restic check`. Schedule nightly on the host (`crontab -e`):
+Every night at 03:15 (`/etc/cron.d/mudarris`): the database, the exam photos kept on the server and `deploy/.env`, encrypted, into the
+restic repository `RESTIC_REPOSITORY` (`deploy/backup/backup.sh`). Kept: the last ten, 14 days, 8 weeks. Every Friday the newest one is
+put in a spare database and counted (`mudarris restore-test`). `mudarris status` and the outside watcher say when either fails.
 
-    15 3 * * * /srv/mudarris/deploy/backup/backup.sh >> /var/log/mudarris-backup.log 2>&1
-
-Restore commands: `deploy/backup/restore.md`. Do a restore drill after any change to the backup setup and quarterly.
+- **A second place.** `setup` starts with a folder on the same server (`/var/backups/mudarris`). For a bucket, set
+  `RESTIC_REPOSITORY=s3:https://<endpoint>/<bucket>` and `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` in `deploy/.env` and run
+  `mudarris backup`. Without one, copy the folder to a computer of yours now and then; it is encrypted:
+  `scp -r root@<server>:/var/backups/mudarris ~/mudarris-backups`.
+- **After a mistake:** `mudarris restore` (or `mudarris restore <snapshot id>` from the list it shows). It checks the backup first, backs up
+  what is there now, puts the database and the photos of the same night back, and starts again.
+- **The server is gone:** on a new one, clone the repository, put your copy of `deploy/.env` in place (and the backups folder back in
+  `/var/backups/mudarris` when they were not in a bucket), run `mudarris setup`, then `mudarris restore`, and point the DNS records
+  at the new address.
+- What was entered since the last night is lost (RPO about 24 h). By hand, step by step: `deploy/backup/restore.md`.
 
 ## Running the tests
 Postgres and Redis from `deploy/docker-compose.yml` (or local ones) and `apps/api/.env` (copy `.env.example`):
@@ -511,30 +600,53 @@ unset in production = pg default 10).
 
 ## Android signing
 
-Release builds of `apps/teacher` read `apps/teacher/android/key.properties`; without it a release build fails on purpose and never falls back to debug signing (`apps/teacher/android/app/build.gradle.kts`). One upload key signs both apps (teacher now, family in Phase 4).
+One upload key signs both apps. Release builds read `apps/<app>/android/key.properties`; without it a release build fails on purpose
+and never falls back to debug signing (`apps/<app>/android/app/build.gradle.kts`).
 
-Run once, on the owner's Mac:
+**Once, on your own computer** (it needs any Java or Docker, and the GitHub CLI signed in):
 
-    mkdir -p ~/mudarris-keys
-    keytool -genkeypair -v -keystore ~/mudarris-keys/mudarris-upload.jks -alias mudarris -keyalg RSA -keysize 4096 -validity 10000
+    git clone https://github.com/MahmoodMakhloof/mudarris && cd mudarris
+    bash apps/tool/make_signing_key.sh
 
-Then create `apps/teacher/android/key.properties` (gitignored):
+It makes the key and its password in `~/mudarris-keys` and stores both, encrypted, in the repository's secrets
+(`ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`). **Copy that folder to a second place the same day.** An installed app only takes
+updates signed with the same key: without it every teacher and parent has to delete the app and install another one.
 
-    storeFile=/Users/<you>/mudarris-keys/mudarris-upload.jks
-    storePassword=<store password>
-    keyAlias=mudarris
-    keyPassword=<key password>
+### Google has to know who makes them
+From January 2027 Google spreads a rule to every country, first in the big app stores and within months for every other source, a
+website too: an app installs the usual way only when its maker has shown who he is and has registered it
+([developer.android.com/developer-verification](https://developer.android.com/developer-verification/guides)). Ours come from our own
+download page. Without this a teacher would need a way made for experts, with a day of waiting in it. **Do it before anybody installs
+the apps**: a name no phone has seen yet needs only the key's SHA-256; later Google also wants an APK made for the purpose.
 
-Rules:
-- **Back up the `.jks` and both passwords now**, in a password manager plus an offline copy (for example a USB stick). Losing them means the app can never be updated outside Play App Signing.
-- Never commit `key.properties` or any `*.jks` (both are in `.gitignore`; check `git status` after every build).
-- One upload key for both apps; the Family app uses the same upload keystore, through `apps/family/android/key.properties` (same four lines, same `storeFile`), which is gitignored.
+1. Open a [Google Play Console](https://play.google.com/console) account (25 dollars, once) and verify the identity. It registers what
+   is given outside Play as well, and it is needed for Play anyway. For a company it asks for a D-U-N-S number, which is free and can
+   take four weeks.
+2. On its page «Android developer verification», register `online.mudarris.teacher` and `online.mudarris.family`, each with the
+   SHA-256 that `make_signing_key.sh` prints (run it again to see it: the key stays as it is).
 
-Build: `apps/teacher/tool/build_release.sh [--dry-run]` (needs 3 GB free; `--dry-run` prints the commands and runs none). It defaults `API_BASE_URL` to `https://mudarris.online/api` and adds `--dart-define` for `WEB_BASE_URL` and each of `FCM_API_KEY`, `FCM_APP_ID`, `FCM_PROJECT_ID`, `FCM_SENDER_ID` that is set in the environment (all four are needed for push). Output: `dist/mudarris-teacher-<version>-arm64.apk` plus its sha256; the script ends with `flutter clean`. Script tests: `bash apps/teacher/tool/build_release_test.sh`.
+When the apps go on Play later, give Google this same key (Play App Signing, «use an existing key»). With a key of Google's own, the
+app from Play and the one from the download page are two different apps to a phone, and nobody goes from one to the other without
+deleting it.
 
-Family app: `apps/family/tool/build_release.sh [--dry-run]` works the same way (no `WEB_BASE_URL`), output `dist/mudarris-family-<version>-arm64.apk`; script tests: `bash apps/family/tool/build_release_test.sh`.
+### A new version of the apps
+GitHub > Actions > «release» > Run workflow, with the version (three numbers, always higher than the last). It builds both apps from
+`main`, signs them, and makes a GitHub release with:
 
-Owner steps and the device checklists: [TEACHER_SMOKE.md](TEACHER_SMOKE.md) (teacher, Phase 3), [FAMILY_SMOKE.md](FAMILY_SMOKE.md) (family).
+- an APK of each for the download page (one file for 32 and 64 bit phones) and `manifest.json`, which the server fetches within the
+  hour (`mudarris apps` fetches it now);
+- a bundle (`.aab`) of each for Google Play.
+
+The apps read the same `manifest.json` when they open and when they come back to the front, at most twice a day. An older one shows
+«فيه نسخة جديدة من التطبيق» on the home page with a button to the download page; the user can close it. One older than
+`apps/min-build.json` says «النسخة دي قديمة ولازم تتحدّث» instead, which cannot be closed but never blocks a teacher in the middle of a
+class. Raise a number there (to the build number of the version that replaces it) only when an old version must not stay in use.
+
+By hand: `apps/tool/build_release.sh <teacher|family>` with `key.properties` in place (`storeFile`, `storePassword`,
+`keyAlias=mudarris`, `keyPassword`; never commit it or a `*.jks`, both are in `.gitignore`). `--dry-run` prints the commands. Push needs
+the four `FCM_*` values, which `apps/tool/fcm_env.sh <app> < google-services.json` prints.
+
+The device checklists: [TEACHER_SMOKE.md](TEACHER_SMOKE.md), [FAMILY_SMOKE.md](FAMILY_SMOKE.md).
 
 ## Known hardening items (later)
 - Migrations currently run as the postgres container superuser, which creates `mudarris_app`. Later: a dedicated non-superuser owner role
@@ -557,9 +669,16 @@ Owner steps and the device checklists: [TEACHER_SMOKE.md](TEACHER_SMOKE.md) (tea
 |---|---|
 | Image build, local compose, `smoke.sh` | Done 2026-11-29 (local) |
 | Local restore drill | Done 2026-11-29: `tenants` 3/3, `staff_users` 3/3, `students` 2/2 (prod vs scratch DB), PASS |
-| Web container, Caddy routes, compose local override | Written and statically checked (bash -n, vitest); image build, compose run, image size and manual end to end PENDING on the VPS (checklist under "Web (mudarris.online)") |
-| Staging VPS deploy + `smoke.sh https://api.mudarris.online` | PENDING: owner to provide server and DNS |
-| Final privacy and terms text, guardian's consent, data licence (step 0 of "First deploy") | PENDING: owner and a lawyer. Both pages still say «مسودة» (`draft: true` in `apps/web/src/content/legal.ts`) |
-| Alarm when the server is down | PENDING: nothing watches it yet. Any outside checker on `https://api.mudarris.online/health` and `https://mudarris.online/healthz` will do |
-| Manual push to a test Android device (real Firebase project) | PENDING: owner to provide the Firebase project |
-| Restore drill on the VPS | PENDING (same procedure as `restore.md` section 2, record result here) |
+| Set up, smoke, photos, backup, restore, update, going back | Done 2026-12-24 on an empty machine, by the one command, for every change (`deploy` workflow) |
+| The real server and domain | PENDING: owner to provide the server and the four DNS records |
+| Privacy and terms | Written 2026-12-24 from what the system does, as drafts («مسودة»). PENDING: the lawyer's changes, who runs the platform, the server's country (step 1 of "First deploy") |
+| Data licence | PENDING: owner and a lawyer |
+| Guardian's consent | Ready and switched off: the lawyer's text goes into `/admin/consent`, then the switch |
+| Erasing a student or a teacher, and a copy of the data | Done 2026-12-24 ("Erasing and copies of the data"); erasing and restoring run on an empty machine for every change |
+| Signed Android apps | Ready (`release` workflow). PENDING: the owner makes the key once, on his own machine ("Android signing") |
+| Apps registered with Google | PENDING: the owner's developer account; the rule spreads worldwide from January 2027 ("Android signing") |
+| Both apps in use | Walked through on virtual phones, Android 7 and 15, for every change (`device` workflow). PENDING: real phones ([TEACHER_SMOKE.md](TEACHER_SMOKE.md), [FAMILY_SMOKE.md](FAMILY_SMOKE.md)) |
+| A number for whoever is stuck | Ready: `/contact` on the website, opened by both apps. PENDING: the owner puts his WhatsApp number in `/admin/contact` |
+| Alarm when the server is down | Ready (`watch` workflow): add the variable `WATCH_DOMAIN` once the domain points at the server |
+| Notifications on the phones | Ready ("Push"). PENDING: the owner's Firebase project, then one push to a real phone |
+| Restore drill on the VPS | Every Friday by itself (`mudarris restore-test`); record the first result here |

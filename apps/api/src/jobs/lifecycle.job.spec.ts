@@ -47,7 +47,7 @@ function lifecycleSetup(o: { done?: number; emailFails?: string[]; gender?: 'mal
   const keys = ['group_created', 'students_added', 'attendance_taken', 'invoices_issued', 'family_code_shared'];
   const onboarding = { checklist: async () => keys.map((key, i) => ({ key, reachedAt: i < done ? '2027-01-02T00:00:00Z' : null })) } as unknown as OnboardingService;
   const sent: EmailMessage[] = [];
-  const email = { send: async (m: EmailMessage) => { if (o.emailFails?.includes(m.to)) throw new Error('smtp down'); sent.push(m); } };
+  const email = { delivers: true, send: async (m: EmailMessage) => { if (o.emailFails?.includes(m.to)) throw new Error('smtp down'); sent.push(m); } };
   const referral = { summary: async () => ({ link: 'https://mudarris.online/join?ref=T-ABC123' }) } as never;
   const job = new LifecycleJob(billing, store, notifications, onboarding, email, referral);
   return { billing, store, alerts, sent, job, setDone: (n: number) => { done = n; } };
@@ -67,7 +67,7 @@ describe('nudgesFor (Cairo days)', () => {
     // As sign-up stores it: ends at the Cairo midnight after the last day.
     const week = trial({ trialEndsAt: at('2027-01-08T22:00:00Z') });
     const days = Array.from({ length: 9 }, (_, d) => nudgesFor(week, new Date(TRIAL_START.getTime() + d * 86_400_000)).map((n) => n.kind).join());
-    expect(days).toEqual(['', 'trial_d1', '', 'trial_d25', '', '', '', 'trial_d29', '']);
+    expect(days).toEqual(['', 'trial_d1', 'trial_d25', '', '', '', 'trial_d29', '', '']);
   });
   it('the day counts from sign-up, so extending a trial does not repeat or delay the welcome', () => {
     const longer = trial({ trialEndsAt: at('2027-03-01T22:00:00Z') });
@@ -236,7 +236,7 @@ function bothJobs(state: Partial<SubState>) {
     enqueue: async () => ({ id: 'n', deliveries: 0 }),
   } as unknown as NotificationService;
   const sent: EmailMessage[] = [];
-  const email = { send: async (m: EmailMessage) => { sent.push(m); } };
+  const email = { delivers: true, send: async (m: EmailMessage) => { sent.push(m); } };
   const billingJob = new BillingJob(store, gw, repo, usage(10), subs, webhook, notifications, email, KEY, new MemPlans());
   const lstore = new MemLifecycleStore();
   const onboarding = { checklist: async () => [] } as unknown as OnboardingService;
@@ -272,7 +272,7 @@ describe('dunning emails have a single source', () => {
     }
     expect(counts).toEqual([1, 1, 1, 1, 1]); // reminder, failed d0, retry d3, last day d5, suspended d6
     expect(s.sent.map((m) => m.subject)).toEqual([
-      expect.stringContaining('هيتجدد'), expect.stringContaining('حدّث وسيلة الدفع'), expect.stringContaining('حدّث وسيلة الدفع'), expect.stringContaining('آخر يوم'), expect.stringContaining('إيقاف'),
+      expect.stringContaining('هيتجدد'), expect.stringContaining('حدّث وسيلة الدفع'), expect.stringContaining('حدّث وسيلة الدفع'), expect.stringContaining('آخر يوم'), expect.stringContaining('وقف مؤقتًا'),
     ]);
   });
 

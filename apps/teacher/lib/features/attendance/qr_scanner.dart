@@ -46,8 +46,8 @@ class MobileQrScanner implements QrScanner {
         padding: const EdgeInsetsDirectional.all(MdSpace.s4),
         child: Text(
           error.errorCode == MobileScannerErrorCode.permissionDenied
-              ? 'اسمح للتطبيق باستخدام الكاميرا من إعدادات الجهاز.'
-              : 'تعذّر تشغيل الكاميرا. اكتب كود الكارت بدلًا من ذلك.',
+              ? 'اسمح للتطبيق يستخدم الكاميرا من إعدادات الموبايل.'
+              : 'الكاميرا مش راضية تشتغل. اكتب كود الكارت بدالها.',
           textAlign: TextAlign.center,
           style: MdType.body.copyWith(color: MdColors.of(context).textMuted),
         ),

@@ -8,7 +8,7 @@ type GroupRow = Selectable<GroupsTable>;
 
 export const GROUP_COLUMNS = [
   'id', 'name', 'subject', 'stage', 'grade_year', 'schedule', 'max_students', 'billing_mode', 'price_per_month',
-  'price_per_session', 'is_online', 'color', 'sort_order', 'status',
+  'price_per_session', 'sessions_per_payment', 'charge_absence', 'is_online', 'color', 'sort_order', 'status',
 ] as const;
 
 /** The group as REST and the change feed carry it (money as decimal strings). */
@@ -24,6 +24,8 @@ export function groupView(r: Pick<GroupRow, (typeof GROUP_COLUMNS)[number]>) {
     billingMode: r.billing_mode,
     pricePerMonth: r.price_per_month,
     pricePerSession: r.price_per_session,
+    sessionsPerPayment: r.sessions_per_payment,
+    chargeAbsence: r.charge_absence,
     isOnline: r.is_online,
     color: r.color,
     sortOrder: r.sort_order,

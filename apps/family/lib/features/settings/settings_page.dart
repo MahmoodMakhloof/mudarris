@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
+import '../../app/di.dart';
+import '../../app/env.dart';
 import '../../core/labels.dart';
+import '../../core/url_opener.dart';
 
 /// `/settings`: theme (follows the system, no override in v1), notifications,
-/// keys and about.
+/// keys, about, and two pages of the website: «كلّمنا» and what is kept about whom.
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
 
@@ -18,16 +21,25 @@ class SettingsPage extends StatelessWidget {
       String title, {
       String? subtitle,
       VoidCallback? onTap,
+      String? page,
       MdSection section = MdSection.info,
     }) => MdListRow(
       key: key,
       leading: MdIconTile(icon, section: section, size: 40),
       title: title,
       subtitle: subtitle,
-      trailing: onTap == null
+      trailing: onTap == null && page == null
           ? null
-          : Icon(Icons.chevron_right_rounded, color: c.textMuted, size: 20),
-      onTap: onTap,
+          : Icon(
+              page == null
+                  ? Icons.chevron_right_rounded
+                  : Icons.open_in_new_rounded,
+              color: c.textMuted,
+              size: 20,
+            ),
+      onTap: page == null
+          ? onTap
+          : () => getIt<UrlOpener>().open(Env.page(page)),
     );
     return Scaffold(
       appBar: const MdAppBar(title: settingsTitle),
@@ -63,6 +75,26 @@ class SettingsPage extends StatelessWidget {
                 settingsAbout,
                 section: MdSection.home,
                 onTap: () => context.push('/settings/about'),
+              ),
+            ],
+          ),
+          const SizedBox(height: MdSpace.s4),
+          MdListGroup(
+            children: [
+              row(
+                const Key('settings-contact'),
+                Icons.support_agent_outlined,
+                settingsContact,
+                subtitle: settingsContactNote,
+                section: MdSection.message,
+                page: '/contact',
+              ),
+              row(
+                const Key('settings-privacy'),
+                Icons.shield_outlined,
+                settingsPrivacy,
+                subtitle: settingsPrivacyNote,
+                page: '/privacy',
               ),
             ],
           ),

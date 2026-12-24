@@ -41,22 +41,18 @@ String scoreLine(ExamResultRow r) {
 /// `7.5/10 · 75%`, without the percentage while the total is unknown.
 String resultSummaryLine(ExamResultRow r) => totalUnknown(r)
     ? scoreLine(r)
-    : '${scoreLine(r)} · ${percentLine(r.percentage)}';
+    : '${scoreLine(r)} (${percentLine(r.percentage)})';
 
 /// `85%`, `87.5%`.
 String percentLine(Marks percentage) => '${markText(percentage)}%';
 
-/// Whether the server would approve this result now: every essay is graded
-/// (none at all counts), it is not approved yet, and the student is not still
-/// sitting the exam. A result with no essays is approved too: the server stamps
-/// it (`approvedAt`) although its `essayState` stays `none`.
+/// Whether the result waits for the teacher's word: its essays are all marked, and what he gave them is not approved yet.
+/// Without essays nothing waits: the family sees the result as soon as the exam ends, so there is nothing to ask him.
 bool readyToApprove(ExamResultRow r) =>
     r.status != ResultStatus.inProgress &&
+    r.essaysTotal > 0 &&
     r.essaysGraded == r.essaysTotal &&
-    r.essayState != EssayState.approved &&
-    // The server never clears approved_at, so it only tells "approved" apart
-    // for results without essays; with essays `essayState` decides.
-    (r.essaysTotal > 0 || r.approvedAt == null);
+    r.essayState != EssayState.approved;
 
 /// Student names by id from the students feed (a missing student is `طالب محذوف`).
 Map<String, String> studentNames(List<StudentEntry> list) => {

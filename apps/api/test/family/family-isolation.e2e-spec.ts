@@ -15,10 +15,10 @@ import { invoiceOf, seedBillableStudent } from '../support/money';
 import { cmd, postCommands, signupTeacher } from '../support/sync';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const FAMILY_GET_ROUTES = ['/family/me', '/family/home', '/family/teacher', '/family/student', '/family/attendance', '/family/homework', '/family/money', '/family/exams', '/family/notifications', '/family/notification-preferences', '/family/invite-link'];
+const FAMILY_GET_ROUTES = ['/family/me', '/family/home', '/family/teacher', '/family/student', '/family/attendance', '/family/homework', '/family/classes', '/family/money', '/family/exams', '/family/notifications', '/family/notification-preferences', '/family/invite-link'];
 // Parent-scope only: a student-scope token gets 403 forbidden_scope.
 const PARENT_ONLY_ROUTES = new Set(['/family/money', '/family/invite-link']);
-const MONTH_ROUTES = ['/family/home', '/family/attendance', '/family/homework', '/family/money'];
+const MONTH_ROUTES = ['/family/home', '/family/attendance', '/family/homework', '/family/classes', '/family/money'];
 
 const examOf = (n: number): FamilyExamResultSummary => ({
   examId: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, title: `Exam ${n}`, subject: 'math', examDate: '2026-11-01', status: 'graded',
@@ -29,7 +29,7 @@ const EXAM_OWNER = new Map<string, string>(); // examId -> studentId (filled by 
 const examSource: FamilyExamsSource = {
   list: (_t, f) => Promise.resolve([...EXAM_OWNER].filter(([, sid]) => sid === f.studentId).map(([id]) => examOf(Number(id.slice(-12))))),
   detail: (_t, f, id): Promise<FamilyExamDetail | null> =>
-    Promise.resolve(EXAM_OWNER.get(id) === f.studentId ? { ...examOf(Number(id.slice(-12))), answers: [{ questionId: QUESTION_ID, kind: 'numeric', correct: true, marks: '2.00', maxMarks: '2.00' }], gradedPaperUrls: [] } : null),
+    Promise.resolve(EXAM_OWNER.get(id) === f.studentId ? { ...examOf(Number(id.slice(-12))), answers: [{ questionId: QUESTION_ID, number: 1, kind: 'numeric', answered: true, correct: true, marks: '2.00', maxMarks: '2.00', note: null }], gradedPaperUrls: [] } : null),
   latest: (_t, f) => {
     const mine = [...EXAM_OWNER].find(([, sid]) => sid === f.studentId);
     return Promise.resolve(mine ? examOf(Number(mine[0].slice(-12))) : null);
@@ -90,9 +90,11 @@ describe('family scope and isolation matrix', () => {
       const refund = cmd('credit.refund', { studentId, amount: '20.00', note: 'x' });
       await one(token, refund);
       await one(token, cmd('invoice.create', { studentId, month: '2026-12' }));
-      const p2 = cmd('payment.record', { studentId, month: '2026-12', amount: '100.00', method: 'instapay' });
+      // November's 50.00 over went to December by itself, so 50.00 of this is over again.
+      const p2 = cmd('payment.record', { studentId, month: '2026-12', amount: '300.00', method: 'instapay' });
       await one(token, p2);
-      return [p1.commandId, refund.commandId, p2.commandId];
+      const spent = await tdb.owner.query("select id from payment_events where student_id = $1 and kind = 'credit'", [studentId]);
+      return [p1.commandId, refund.commandId, p2.commandId, ...spent.rows.map((r: { id: string }) => r.id)];
     };
     ids.push(...(await money(t.accessToken, A.studentId)));
     await money(t.accessToken, B);

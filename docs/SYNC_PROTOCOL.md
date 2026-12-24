@@ -172,6 +172,8 @@ Some entities converge across offline devices through a key instead of a server-
   `kind` is the literal `attendance` or `homework`. Reference implementation: `sessionRowId` in
   `apps/api/src/sessions/session-ids.ts` (unit tested). Use this namespace constant verbatim in Dart.
   The mark/clear result `entityId` is this id, and it is the id in the feed.
+- **Class rows** (`class_days`) are keyed by `(groupId, date)`: uuid v5 of `class|<groupId lowercase>|<YYYY-MM-DD>` in the same
+  namespace (`classDayId` in the same file).
 - **Invoices** are keyed by `(studentId, month)`; **billing calendar rows** by `month`. See "Money" for the ids and
   the namespace.
 - **Lessons** converge on `(subject, stage, gradeYear, term, name)` compared case-insensitively on subject and
@@ -218,7 +220,7 @@ Payload (strict):
 | `customMonthlyFee` | money string or null | no | |
 | `privateSchedule` | array (max 14) of schedule items or null | no | schedule item below |
 | `notes` | string or null | no | max 2000 |
-| `joinDate` | date | no | default today in the tenant time zone |
+| `joinDate` | date | no | default today in the tenant time zone. Billing starts with its month: a student who was here before the app joins on the 1st of the first month to bill, which may be the next one |
 | `status` | enum | no | default `active` |
 
 Schedule item (strict): `day` (`saturday` … `friday`, lowercase English), `time` (`HH:MM` 24h), `durationMinutes`
@@ -229,7 +231,7 @@ code. The student is created together with its parent and student access codes.
 Rejections: `validation_failed` (including `discountType: "free"` without a known `exemptionReason`),
 `forbidden`, `already_exists` (id exists, including a soft-deleted student), `not_found` (group missing or deleted).
 
-Side effect: once the tenant has 5 active students, records the `students_added` onboarding milestone (best effort, never fails the command).
+Side effect: once the tenant has 5 active students, records the `students_added` onboarding milestone (best effort, never fails the command). The student's invoice of the month follows within seconds, in a transaction of its own (see Monthly invoice job).
 
 ### `student.patch`
 
@@ -261,9 +263,11 @@ Payload (strict):
 | `stage` | enum | yes | |
 | `gradeYear` | grade key | yes | must end in `_<stage>` else `validation_failed` |
 | `schedule` | array (max 14) of schedule items | no | |
-| `maxStudents` | integer | no | 1 to 10000 |
+| `maxStudents` | integer or null | no | 1 to 10000: the places in the group. Null or omitted: no limit. Nothing is refused past it; the public page says the group is full |
 | `billingMode` | `monthly` or `per_session` | no | |
 | `pricePerMonth`, `pricePerSession` | money string | no | |
+| `sessionsPerPayment` | integer | no | 1 to 60, default 1. By the class: how many the teacher collects at once (4, 8, 12). It bills nothing; the apps offer that sum |
+| `chargeAbsence` | boolean | no | default `false`. By the class: one the student missed (`absent`) is billed like one he came to |
 | `isOnline` | boolean | no | |
 | `color` | `#RRGGBB` uppercase hex or null | no | not a Flutter ARGB int |
 | `sortOrder` | integer | no | 0 to 100000 |
@@ -278,11 +282,11 @@ Side effect: records the `group_created` onboarding milestone (best effort: a mi
 Permission: `edit_groups`
 
 Payload: `{ "id": uuid, "fields": { ... } }`; `fields` any of `name`, `subject`, `stage`, `gradeYear`,
-`schedule`, `maxStudents`, `billingMode`, `pricePerMonth`, `pricePerSession`, `isOnline`, `color`, `sortOrder`
-(same types as `group.create`, no `status`: deletion goes through `entity.delete`). The stage/grade pairing is
+`schedule`, `maxStudents`, `billingMode`, `pricePerMonth`, `pricePerSession`, `sessionsPerPayment`, `chargeAbsence`, `isOnline`,
+`color`, `sortOrder` (same types as `group.create`, no `status`: deletion goes through `entity.delete`). The stage/grade pairing is
 checked against the merged result.
 
-Side effect: `billingMode`/`pricePerMonth`/`pricePerSession` reprice the group's invoices (see Repricing).
+Side effect: `billingMode`/`pricePerMonth`/`pricePerSession`/`chargeAbsence` reprice the group's invoices (see Repricing).
 
 Result: `applied`, `entityId = id`.
 Rejections: `validation_failed`, `forbidden`, `not_found`, `entity_deleted`.
@@ -507,6 +511,7 @@ Payload (strict):
 | `examId`, `studentId` | uuid | an exam / student of the tenant (soft-deleted included), else `not_found` |
 | `answers` | ≤ 300 answers, distinct `questionId` (else `validation_failed`) | see below |
 | `overrideScore`? | marks string | a typed total that replaces the computed score |
+| `model`? | int 1..26 | the printed model the student had (1 = أ), see "Printed models"; left out for a paper in the student's own order |
 
 An answer (strict): `questionId` (exam question id), and optionally `selectedOption` (int 0..5 or null) and
 `numericMarkedCorrect` (boolean: the teacher marked the numeric answer right or wrong). `selectedOption` uses the
@@ -520,6 +525,8 @@ This is the only command that stores `numericMarkedCorrect`.
 - `overrideScore` when the student's question set contains a (non-cancelled) essay → `typed_score_with_essays`.
   Essay marks on paper are entered with `essay.grade`; the result then waits for `exam_result.approve` as usual.
   A cancelled essay needs no grade, so it never blocks a typed score.
+- `model` on an exam that gives students different questions (a subset, or bonus questions for some) → `validation_failed`.
+  The result carries it as `paperModel` (null otherwise); it changes no mark, only which number each question had.
 - `overrideScore` above the student's total marks (the non-bonus questions of their set, or the exam's `paperTotal` when it has no questions) → `marks_exceed_exam`
   (a typo guard; extra marks go through `exam_result.set_bonus`).
 - Each entry is stored (append-only, id = the `commandId`) as a submission with `source: "paper"`, `attempt: 0`,
@@ -600,6 +607,8 @@ The teacher profile is one row per tenant; its id is the **tenant id**. Payload:
 | `timezone` | IANA time zone name |
 | `currency` | `"EGP"` |
 | `contactPhone` | Egyptian mobile or null |
+| `payWallet` | Egyptian mobile or null: the phone wallet parents transfer the fees to. **Owner only** (`forbidden` for anyone else, whatever their permissions): whoever changes it changes whose pocket the fees go to |
+| `payInstapay` | null, or where InstaPay sends money: an address (`ahmed@instapay`; a bare `ahmed` is completed, stored in lower case), an Egyptian mobile, or a link `https://ipn.eg/...`. Owner only |
 | `slogan` | string or null, max 200 |
 | `bio` | string or null, max 2000 |
 | `registrationOpen` | boolean |
@@ -609,17 +618,20 @@ The teacher profile is one row per tenant; its id is the **tenant id**. Payload:
 | `dailySummaryHour` | integer 0 to 23 (default `21`), tenant-local hour from which the daily summary is sent |
 | `quietHoursStart` | integer 0 to 23 or null; push quiet hours start (tenant-local hour) |
 | `quietHoursEnd` | integer 0 to 23 or null; quiet hours end (exclusive). Checked on the merged row (the stored value is used for the one not sent): both null or both set, and different, else `validation_failed`. The window may wrap past midnight; a push created inside it waits until the next local `quietHoursEnd:00` (the in-app notification is immediate) |
+| `feeReminders` | boolean (default `false`): parents are reminded of unpaid fees by themselves (`docs/NOTIFICATIONS.md`, "Fee reminders") |
 | `billingMode` | `monthly` or `per_session` |
-| `billDay` | integer 1 to 28 |
+| `billDay` | integer 1 to 28: the day a month's invoices come out. Up to 15 the teacher collects at the start of the month, from 16 on at its end (see `dueOn`) |
 | `halfMonthThreshold` | integer 1 to 28 |
 | `graceDays` | integer 0 to 27 |
 | `siblingDiscountPercent` | JSON number 0 to 100 with at most 2 decimal places (more is `validation_failed`); the feed returns it as a decimal **string** with 2 places (`12.5` comes back as `"12.50"`) |
 | `exemptionReasons` | array (max 50) of `{ "key": "^[a-z0-9_]{1,32}$", "label": string 1 to 100 }`, keys unique; replaces the whole list |
 
 Note the asymmetry: billing fields are sent flat here (`billingMode`, `billDay`, ...) but the feed carries them
-nested under `billing` (`billing.mode`, ...). Changing a billing field writes an audit entry.
+nested under `billing` (`billing.mode`, ...). Changing a billing field writes an audit entry, and so does `payWallet` or
+`payInstapay` (`settings.pay_to_changed`).
 
-Side effect: `siblingDiscountPercent`/`halfMonthThreshold` reprice the tenant's invoices (see Repricing).
+Side effect: `siblingDiscountPercent`/`halfMonthThreshold` reprice the tenant's invoices (see Repricing). `billDay` gives the unpaid
+invoices of the current month and later their new `issuedOn` and `dueOn`, and runs the monthly invoice job for the tenant.
 
 **A title typed into `displayName` is not stored in the name.** Every surface prints `<honorific> <displayName>`, so
 the server peels one leading title off (`apps/api/src/settings/teacher-name.ts`): «أ. سامي» is stored as «سامي»,
@@ -675,7 +687,9 @@ the same actor is a no-op (no feed entry).
 
 Constraints: `date` must be at most **tomorrow** in the tenant time zone (the profile `timezone`). The student and
 the group must exist in the tenant; a **soft-deleted student and a deleted (or archived) group are both
-accepted** (offline work is never lost; the row stays visible in the feed).
+accepted** (offline work is never lost; the row stays visible in the feed). The group need not be the student's own: one who
+comes to another group's class in place of his is marked with that group, his family reads what that class was about, and a
+class of his is counted once wherever he had it.
 
 Side effect: the student's per-session invoice of `monthOf(date)` follows the attendance (see Per-session invoices); the first mark records the `attendance_taken` onboarding milestone.
 A money failure never rejects the mark. The mark also notifies the student's family (`attendance_present` for
@@ -722,6 +736,50 @@ Same as `attendance.clear` for homework rows.
 Result: `applied`, `entityId` = the natural-key id.
 Rejections: `validation_failed`, `forbidden`, `not_found`.
 
+### `class.log`
+
+Permission: `mark_homework`
+
+Payload (strict): `groupId` (uuid), `date` (date), and at least one of `topic` (what was taught; string or null, trimmed, max 200)
+and `homework` (the homework in words; string or null, trimmed, max 1000). An empty string is `null`.
+
+What a class of a group was about. One row per `(groupId, date)`; its id is uuid v5 of `class|<groupId>|<date>` in the namespace of the
+marks (`classDayId`). `date` is the day the class was held: for a moved class, the day it was moved to. Only the keys that are sent are
+written, so two people can write the topic and the homework, and neither touches a change of plan (`class.plan`); per key the last
+arrival wins. A row with no topic, no homework and no plan is deleted (`op:"delete"` in the feed).
+
+Constraints: as `attendance.mark` (`date` at most tomorrow; an archived or deleted group is accepted).
+
+Side effect: the first time a class has a homework, the family of every active student of the group is told (`homework_set`), unless the
+class is more than 2 days back.
+
+Result: `applied`, `entityId` = the natural-key id.
+Rejections: `validation_failed`, `forbidden`, `not_found` (group).
+
+### `class.plan`
+
+Permission: `edit_groups`
+
+Payload (strict): `groupId` (uuid), `date` (the day the timetable has the class, or the day of an extra one), `plan`:
+
+| `plan` | Meaning | Also |
+|---|---|---|
+| `cancelled` | The class is off | optional `note` |
+| `moved` | Held on `newDate` at `newTime` instead; `newDate` may be the same day | `newDate`, `newTime` (`HH:MM`) required; optional `durationMinutes` (15..480), `note` |
+| `extra` | One more class than the timetable has, on `date` at `newTime` | `newTime` required; optional `durationMinutes`, `note` |
+| `null` | As the timetable says (undoes any of the above) | nothing |
+
+`note` (trimmed, max 300) is told to the families. All of these are replaced together; the topic and the homework stay. `date` and
+`newDate` are at most 366 days ahead. The timetable itself (`groups.schedule`) is not touched: this is about one day. Which classes a day
+has is therefore: the slots of its weekday, without the ones cancelled or moved away, with the ones moved to it and the extra ones.
+Clients share one implementation of that rule: `packages/mudarris_api/lib/src/classes/classes_on.dart`.
+
+Side effect: the family of every active student of the group is told (`class_change`) when this is not what they were last told about the
+class; nothing for a class that is over.
+
+Result: `applied`, `entityId` = the natural-key id.
+Rejections: `validation_failed`, `forbidden`, `not_found` (group).
+
 ### `entity.delete`
 
 Permission: per entity (checked by the handler; the owner passes all)
@@ -741,6 +799,23 @@ Every delete is audited with the entity as it was before the delete.
 Result: `applied`, `entityId` = the affected id (for a lesson alias: the canonical lesson id).
 Rejections: `validation_failed`, `forbidden`, `not_found`.
 
+### `student.erase`
+
+Permission: `owner` (nobody else, whatever his permissions: nothing brings it back)
+
+Payload (strict): `{ "id": uuid }`. Deletes the student like `entity.delete` and forgets who he was: his name, numbers, notes and
+family, the attendance, homework, results and answers, the family's codes and devices, the guardian's consent, the notifications,
+and what the audit log said about him. Works on a student deleted before; a second time is a no-op success.
+
+What stays is money without a name: the row in `students` with a neutral `name`, a new `cardCode` and `deletedAt`, and his
+invoices, payments and credit with their notes emptied. The photos he handed in are removed from the storage within a day.
+
+In the feed: `students`, `payment_events` and `invoice_adjustments` upserts, and `op:"delete"` for each `attendance`, `homework`
+and `exam_results` row. A device has nothing else to do.
+
+Result: `applied`, `entityId = id`.
+Rejections: `validation_failed`, `forbidden`, `not_found`.
+
 ### `pending_registration.dismiss`
 
 Permission: `edit_students`
@@ -756,7 +831,8 @@ Permission: `edit_students`
 
 Payload (strict): `{ "id": uuid, "student": { ... } }` where `student` takes the `student.create` fields; `name` is
 required and `id` and `cardCode` are optional (the server generates them). The registration is deleted and a
-student plus its access codes created in one step.
+student plus its access codes created in one step. The guardian's consent given on the form, when there is one, becomes the
+student's, dated when the form was sent.
 
 Result: `applied`, `entityId` = the **new student's id** (not the registration id).
 Rejections: `validation_failed`, `forbidden`, `not_found` (registration missing, or group missing or deleted),
@@ -777,8 +853,10 @@ command replays it and never adds a second event). `clientTs` is stored as sent;
 created first from the current billing rules with `origin: "payment"` (an unbillable month gets a `0.00` invoice).
 
 **Money is never refused**: the payment is accepted for a cancelled, holiday, unbillable or soft-deleted-student
-invoice and whatever the tenant's status or plan. Anything above the net becomes `overpaid`, the student's credit and
-an open `overpayment` conflict. A payment whose `effectiveTs` is **before the invoice's `lastReopenTs`** is stored but
+invoice and whatever the tenant's status or plan. Anything above the net becomes `overpaid` and the student's credit. It is
+also an open `overpayment` conflict when the invoice is monthly and more than one person took its counted payments (a payment put
+back counts for whoever took it): then the same month may have been collected twice. One person who takes more than what is asked
+is paid in advance. A payment whose `effectiveTs` is **before the invoice's `lastReopenTs`** is stored but
 does not count; unless a later reopen listed it as seen, it joins the invoice's derived `voided_payment` conflict
 (see `payment.reopen`).
 
@@ -787,7 +865,8 @@ paying the same invoice offline both count (sums are commutative); arrival order
 
 Side effect: a **counted** payment notifies the student's parent devices only (`payment_recorded`, with the amount and
 the remaining balance; once per payment event). A payment that does not count, or one for a soft-deleted student, is
-not notified. A notification failure never rejects the payment.
+not notified. A notification failure never rejects the payment. What is over the sum goes to the student's other open months by
+itself (see Money in advance).
 
 Constraints: `month` from `2020-01` up to the tenant's current month + 2 (profile time zone). The student must exist
 in the tenant (soft-deleted students are accepted).
@@ -851,6 +930,9 @@ Result: `applied`, `entityId` = the invoice id, `data: { status, collected, rema
 Rejections: `validation_failed` (incl. missing `seenEventIds`, more than 200, a non-uuid), `forbidden`, `not_found`
 (student), `already_exists`, `not_billable` (as above).
 
+Side effect: credit the reopen gave back while it undid a payment pays the month again by itself; credit that was all it undid stays
+off that month (see Money in advance).
+
 ### `invoice.create`
 
 Permission: `edit_invoices`
@@ -864,6 +946,8 @@ private with a custom fee, or a monthly holiday month at 0%). A per-session stud
 gets a `0.00` invoice. An invoice created with net `0.00` (a free student, 0 sessions, an unbillable month taking a
 payment) is stored `paid` from the start (status is always derived: nothing owed), never `pending`, so it is never
 overdue; the same holds for the monthly job.
+
+Side effect: money the student has over goes to the invoice by itself (see Money in advance).
 
 ### `invoice.cancel`
 
@@ -884,6 +968,8 @@ Payload (strict): `studentId`, `month`. Clears the cancellation and re-derives t
 cancelled count again; their overpayment and credit clear). Not cancelled is `applied` with no write. Audited
 `invoice.uncancelled` (`cancelReason`: the previous `manual`/`holiday`/`no_sessions`, `before`/`after`).
 
+Side effect: money the student has over goes to the invoice by itself (see Money in advance).
+
 Result: `applied`, `entityId` = the invoice id, `data: { status, collected, remaining, overpaid }`.
 Rejections: `validation_failed`, `forbidden`, `not_found`.
 
@@ -898,13 +984,55 @@ Audited `invoice.adjusted` (`delta`, `reason`, `before`/`after`). Also records a
 `{ kind: "manual", reason: "manual", note: <reason>, status: "confirmed" }` (feed entity; informational, the amount
 is already in `adjustmentsTotal`).
 
+Side effect: money the student has over goes to the invoice by itself (see Money in advance).
+
 Result: `applied`, `entityId` = the invoice id, `data: { status, collected, remaining, overpaid }`.
 Rejections: `validation_failed`, `forbidden`, `not_found`, `net_would_be_negative`.
 
+### `invoice.add_extra`
+
+Permission: `edit_invoices`
+
+Payload (strict): `studentId`, `month`, `title` (trimmed, 1..60), `amount` (positive money string, at most `1000000.00`).
+A booklet, a book, a revision class on top of the month: `amount` is added to the invoice's `adjustmentsTotal`, and an
+`invoice_adjustments` row `{ kind: "manual", reason: "manual", title, delta: amount, note: null, status: "confirmed" }` is
+recorded **with the command id as its `id`**, so a device can show it before the command is sent. The `title` is read by the
+family (`GET /family/money` `extras`); the `reason` of `invoice.adjust` never is.
+
+- No invoice yet: it is created as by `invoice.create`, also for a student-month nothing else is billed for (a free student,
+  no group, a holiday): the extra is then all that is owed.
+- An invoice the server cancelled by itself (`cancelReason` `holiday` or `no_sessions`) comes back `pending` with only the
+  extra on it. One cancelled by hand is `invoice_cancelled`: `invoice.uncancel` first, or use another month.
+- While `adjustmentsTotal` is above zero an unpaid invoice is not cancelled by a holiday or by its last class being cleared:
+  its own amount goes to `0.00` and the extra stays owed.
+
+Audited `invoice.extra_added` (`title`, `amount`, `extraId`, `before`/`after`).
+
+Side effect: the student's parent devices are told (`invoice_extra`, with the title, the amount and what is owed now); see
+`docs/NOTIFICATIONS.md`. Money he has over goes to it by itself (see Money in advance).
+
+Result: `applied`, `entityId` = the invoice id, `data: { status, collected, remaining, overpaid, extraId }`.
+Rejections: `validation_failed`, `forbidden`, `not_found` (student), `invoice_cancelled`.
+
+### `invoice.remove_extra`
+
+Permission: `edit_invoices`
+
+Payload (strict): `{ "id": uuid }`, the extra's id. Takes `delta` out of `adjustmentsTotal` again and sets the row's `status`
+to `dismissed`; the family no longer sees it. What was paid for it is overpaid, so it becomes credit. One that is off already
+is `applied` with no write. Audited `invoice.extra_removed`.
+
+Side effect: that credit goes to the student's other open months by itself (see Money in advance).
+
+Result: `applied`, `entityId` = the invoice id, `data: { status, collected, remaining, overpaid }`.
+Rejections: `validation_failed`, `forbidden`, `not_found` (unknown id, or an adjustment without a title),
+`net_would_be_negative` (a discount by `invoice.adjust` on top of it).
+
 ### Monthly invoice job (server-side)
 
-Not a command. The server creates the month's invoices on its own (hourly, `origin: "job"`, audited
-`invoice.generated` with `actorType: "system"`); clients see them through the `invoices` feed. Per tenant, with
+Not a command. The server creates the month's invoices on its own (hourly, and for one tenant about two seconds after a
+`student.create`, a `pending_registration.convert` or a `student.patch` of a billing field or the status; `origin: "job"`,
+audited `invoice.generated` with `actorType: "system"`); clients see them through the `invoices` feed. Per tenant, with
 `today` = the tenant-local date (teacher `timezone`, DST-aware):
 
 - months = the previous month, plus the current month once `day(today) >= billDay`;
@@ -918,6 +1046,27 @@ Not a command. The server creates the month's invoices on its own (hourly, `orig
 A late joiner is caught up: on `2026-12-03` a student who joined `2026-11-20` gets a November invoice (half month by
 the threshold rule) and no December one before the bill day.
 
+Every run then spends the credit of whoever has an open month (next section), so a family that paid ahead is never asked again.
+
+### Money in advance (server-side)
+
+Not a command. Whatever a family pays over is the student's credit, and the server spends it on what comes next (`kind: "credit"`
+events, audited `credit.spent`): after every command that may leave money over or an invoice asking for more (their `Side effect:`
+lines say so) and after the monthly job.
+
+- The student's `pending`/`partial` invoices, the oldest month first. A monthly one takes what it asks and no more.
+- A per-session invoice of the student's newest month takes **all that is left** in one event: it is then `overpaid`, and the classes
+  to come eat from it. So a new month adds one line to the family's list, not one for each class.
+- An invoice whose credit somebody took off by hand (a `payment.reopen` that showed credit and no payment) is left alone from then on:
+  the staff meant to hand the money back (`credit.refund`), or will use `credit.apply`.
+- While an `overpayment` conflict of the student is open, none of his credit is spent: two people may have written the same money down,
+  and then it is not there. Resolving the conflict, by itself or with a refund, spends what is left.
+- The event's `clientTs` = `effectiveTs` = server now (raised to the invoice's `lastReopenTs` if that is later); `actorId` is whoever's
+  command brought it, or the owner in the monthly job.
+
+The credit balance never changes by it: what was over in one month is over, or spent, in another. A mark corrected in a month whose
+money was already spent can leave the balance below zero: that is the `credit_overdrawn` conflict of `credit.refund` below.
+
 ### Repricing (side effect of billing edits)
 
 Not a command: these edits reprice existing invoices **in the same command**. The repricing runs in its own nested
@@ -928,7 +1077,7 @@ back, an `invoice.refresh_skipped` audit `{ ...scope, trigger, code }` is writte
 | Edit | When | Invoices | `reason` |
 |---|---|---|---|
 | `student.patch` | `fields` has `groupId`, `discountType`, `discountValue`, `discountIsPercent`, `isPrivate`, `customMonthlyFee` or `joinDate` | the student's, month >= tenant current month | `student_changed` |
-| `group.patch` | `fields` has `billingMode`, `pricePerMonth` or `pricePerSession` | billed to the group or of its current students, month >= current | `group_changed` |
+| `group.patch` | `fields` has `billingMode`, `pricePerMonth`, `pricePerSession` or `chargeAbsence` | billed to the group or of its current students, month >= current | `group_changed` |
 | `profile.patch` | `fields` has `siblingDiscountPercent` or `halfMonthThreshold` | all, month >= current | `rules_changed` |
 | `billing_calendar.set` | always | exactly that month, past months included (the window does not apply) | `calendar_changed` |
 
@@ -950,8 +1099,8 @@ Per invoice, with `fresh` = the current rules for that student-month:
   amounts, or when the latest **dismissed** one did (a dismissal is not re-proposed). A net back at the billed amount
   supersedes the open proposal.
 - **Per-session (ruling R11)**: when both the invoice and the rules are per-session, the proposal is keyed on the
-  **pricing** (mode, unit price and the *effective* discount: the sibling percent only for a `sibling` discount,
-  value/isPercent only for a `custom` one), not on the net delta. Editing a discount field that does not apply raises
+  **pricing** (mode, unit price, whether absences count, and the *effective* discount: the sibling percent only for a `sibling`
+  discount, value/isPercent only for a `custom` one), not on the net delta. Editing a discount field that does not apply raises
   nothing. A snapshot that differs from the rules always has
   one open proposal, even at 0 sessions (then `delta: "0.00"`, e.g. a prepaid month before any session); it is
   superseded only when the rules return to the snapshot pricing, and attendance keeps it at the current count. A
@@ -971,8 +1120,9 @@ Every kept-amount rewrite (a per-session count change on an invoice with money o
 ### Per-session invoices (side effect of attendance)
 
 Not a command: `attendance.mark` and `attendance.clear` refresh the student's invoice of `monthOf(date)` **in the
-same command**. Sessions = the student's `present`/`late` attendance rows in that month across **all** groups
-(`absent` does not count; homework never does), an integer count. Gross = `pricing.unitPrice` x sessions.
+same command**. Sessions = the student's `present`/`late` attendance rows in that month across **all** groups, an integer
+count (homework never counts). `absent` rows count too when his group charges for absence (`pricing.absences: true` in the
+snapshot; an invoice keeps to its own). Gross = `pricing.unitPrice` x sessions.
 
 It runs only when the student bills per session now (the current pricing mode: a group with `billingMode:
 "per_session"` and no private custom fee) or that month's invoice already has `mode: "per_session"`. A monthly
@@ -985,8 +1135,8 @@ student's attendance never creates or touches an invoice.
   - an **unpaid** invoice whose count drops to **0** is cancelled with `cancelReason: "no_sessions"` (audited
     `invoice.cancelled`); the next session restores it (`pending`, audited `invoice.uncancelled`);
   - an invoice **with money on it** follows the count in place (`kept`; e.g. `150.00` paid on 3 x `75.00` →
-    `net 225.00`, `partial`); a prepayment on a 0-session invoice is `overpaid` until the sessions catch up, and its
-    `overpayment` conflict follows the excess and is `cleared` at 0;
+    `net 225.00`, `partial`); a prepayment is `overpaid` until the sessions catch up, in this month or in the next one (see Money
+    in advance), and never a conflict;
   - a count change is not a rule change: an open proposal (from a `pricePerSession` change, say) is refreshed to
     the new count (superseded by one with the same `reason` and the new `delta`), and stays open at 0 sessions.
     For a per-session invoice whose snapshot pricing differs from the rules with no open proposal (and not
@@ -1009,10 +1159,12 @@ Permission: `edit_invoices`
 Payload (strict): `{ "id": uuid }` (an `invoice_adjustments` id). Only a `proposed` adjustment of a non-cancelled
 invoice (`invoice.cancel` supersedes the invoice's open proposal): copies its proposed
 pricing, `gross` and `discount` into the invoice, marks it `confirmed` and re-derives the invoice (a lower net over
-what was collected becomes `overpaid`, credit and an `overpayment` conflict). A **per-session** proposal is priced at
+what was collected becomes `overpaid` and credit). A **per-session** proposal is priced at
 confirm time from the current session count (`gross = unitPrice x sessionCount`, `sessionCount` written with it), so
 the invoice never holds a gross that disagrees with its count. Audited `adjustment.confirmed` (`before`/`after`,
 `proposedGross`, `appliedGross`, `sessionCount`).
+
+Side effect: money the student has over goes to the invoice by itself (see Money in advance).
 
 Result: `applied`, `entityId` = the adjustment id, `data: { invoiceId, status, collected, remaining, overpaid }`.
 Rejections: `validation_failed`, `forbidden`, `not_found`, `adjustment_not_open` (confirmed, dismissed or superseded,
@@ -1034,7 +1186,8 @@ Rejections: `validation_failed`, `forbidden`, `not_found`, `adjustment_not_open`
 Permission: `edit_invoices`
 
 Payload (strict): `studentId` (uuid), `month` (`YYYY-MM`, same range as `payment.record`), `amount` (money string,
-> 0, at most `1000000.00`). **Credit is never applied automatically**; this command is the only way to spend it.
+> 0, at most `1000000.00`). The server spends credit by itself (see Money in advance); this is for a month whose credit was taken off
+by hand, or one that has no invoice yet.
 
 Ensures the `(studentId, month)` invoice (`origin: "manual"` if created; an unbillable month is `not_billable`),
 then appends one `payment_events` row with `kind: "credit"`, `id` = the commandId, `effectiveTs` as for
@@ -1058,12 +1211,15 @@ Permission: `edit_invoices`
 
 Payload (strict): `studentId` (uuid), `amount` (money string, > 0, at most `1000000.00`), optional `note` (string,
 trimmed, max 500; empty = none). Cash handed back to the family: appends a student-level `kind: "refund"` event (`invoiceId` and `month`
-null, `id` = commandId) and re-derives the credit balance. Audited `credit.refunded` (entity `student`).
+null, `id` = commandId) and re-derives the credit balance. Audited `credit.refunded` (entity `student`). The student's open
+`overpayment` conflicts that `amount` covers, or all of them when nothing is left, are `acknowledged` with it.
 
     balance = Σ invoices.overpaid − Σ counted credit events − Σ refunds
 
 A negative balance (credit spent, then its source payment reopened) opens the student's `credit_overdrawn`
 conflict for the deficit.
+
+Side effect: with no such conflict left, the rest of his credit goes to his open months by itself (see Money in advance).
 
 Result: `applied`, `entityId` = the student id, `data: { balance }`.
 Rejections: `validation_failed`, `forbidden`, `not_found` (student), `insufficient_credit` (`amount` above the
@@ -1104,6 +1260,9 @@ do, the conflict is resolved `cleared` and nothing is written.
   conflict, so it is never turned into cash. A restore that a later reopen voids without seeing it becomes its own
   `voided_payment` event and can be restored once in turn.
 
+Side effect: what a restored payment leaves over, or an `overpayment` that is acknowledged, goes to the student's other open months by
+itself (see Money in advance).
+
 Result: `applied`, `entityId` = the conflict id, `data: { status: "resolved", resolution, invoiceId (null for
 credit_overdrawn), restoredPaymentEventIds (the appended restore event ids; empty unless restore_payment) }`.
 Rejections: `validation_failed` (bad action, or `restore_payment` on a kind other than `voided_payment`),
@@ -1119,9 +1278,32 @@ A monthly fee is billed at `percent`, rounded half-up to a whole pound; `0` is a
 month's invoices are repriced (see Repricing). Audited `billing_calendar.changed` (`before`/`after` percent) when the
 percent changes.
 
+Side effect: a month that asks for less leaves money over, and it goes to the open months by itself (see Money in advance).
+
 Result: `applied`, `entityId` = `calendarRowId(month)`, `data: { percent, repriced, proposed, cancelled, restored,
 refreshSkipped }` (invoice counts; `refreshSkipped: true` when the month's repricing was rejected and rolled back,
 see Repricing; the counts are then 0).
+Rejections: `validation_failed`, `forbidden`.
+
+### `expense.save`
+
+Permission: `view_reports`
+
+Payload (strict): `id` (uuid, made on the device), `date` (at most 31 days ahead), `category` (`rent`/`staff`/`printing`/`transport`/
+`other`), `amount` (money string, more than zero, at most `1000000.00`), optional `note` (string or null, trimmed, max 200). Writes the
+whole expense, new or corrected; the last arrival wins. It touches no invoice and no family sees it. Audited `expense.saved`
+(`before`, `after`).
+
+Result: `applied`, `entityId` = `id`.
+Rejections: `validation_failed`, `forbidden`, `already_exists` (the id belongs to somebody else).
+
+### `expense.delete`
+
+Permission: `view_reports`
+
+Payload (strict): `id`. Deletes it (`op:"delete"` in the feed); one that is not there is `applied`. Audited `expense.deleted`.
+
+Result: `applied`, `entityId` = `id`.
 Rejections: `validation_failed`, `forbidden`.
 
 ## Money
@@ -1158,7 +1340,8 @@ recompute it from events. Two things are derived locally:
   `lastReopenTs` is null or `effectiveTs >= lastReopenTs`. `reopen` and `refund` events are never summed.
 - **`overdue`** (per invoice): never stored and never in the feed, because a time-based flip would produce no feed
   entry. An invoice is overdue iff `status` is `pending` or `partial` and tenant-local today
-  `> dueOn + billing.graceDays` (`dueOn` = last day of the month; `graceDays` from `teacher_profiles`). Cancelled
+  `> dueOn + billing.graceDays` (`graceDays` from `teacher_profiles`). `dueOn` is on the row: the last day of the month, or for a
+  monthly invoice of a teacher whose `billDay` is 15 or less, that day of the month (the student's `joinDate` when later). Cancelled
   and paid invoices are never overdue. The server derives it the same way for `GET /reports/money`.
 
 ### Rules every client must follow
@@ -1172,12 +1355,14 @@ recompute it from events. Two things are derived locally:
   (per event, `eventIds`); the teacher acknowledges (accepted as lost / settled outside) or restores it
   (`money_conflict.resolve`). Never send a reopen whose `seenEventIds` you cannot build: an empty list flags
   everything it voids.
-- **One command carries at most `1000000.00`** (`payment.record`, `credit.apply`, `credit.refund`, `|delta|` of
-  `invoice.adjust`); above that is `validation_failed`.
+- **One command carries at most `1000000.00`** (`payment.record`, `credit.apply`, `credit.refund`, `invoice.add_extra`, `|delta|`
+  of `invoice.adjust`); above that is `validation_failed`.
 - **Never refuse money**: a payment is accepted for a cancelled, holiday, unbillable or soft-deleted-student
   invoice, and whatever the tenant's status (`trial`/`past_due`/`suspended`) or plan limits. The excess becomes
-  student credit plus an `overpayment` conflict. A client must never block or drop a queued payment locally.
-- Credit is applied (`credit.apply`) or returned (`credit.refund`) only by explicit command. Check `counted` in the
+  student credit, and an `overpayment` conflict when two people may have collected the same month. A client must never block or drop
+  a queued payment locally.
+- Credit pays for what comes next by itself (see Money in advance); it is returned (`credit.refund`), or put on a month it was taken
+  off (`credit.apply`), only by explicit command. Check `counted` in the
   `credit.apply` result: `false` means it landed before a reopen and spent nothing. A reopen may take the
   balance negative, which raises a `credit_overdrawn` conflict instead of refusing the reopen.
 - Paid invoices keep their pricing snapshot; fee/discount changes on them arrive as `invoice_adjustments` with
@@ -1188,12 +1373,13 @@ recompute it from events. Two things are derived locally:
 `not_billable` (nothing can be billed for that student/month), `invoice_has_payments` (cancel while cash is
 collected), `adjustment_not_open` (confirm/dismiss a decided or superseded proposal), `insufficient_credit`,
 `exceeds_remaining` (`credit.apply` above the invoice's remaining), `conflict_not_open`, `net_would_be_negative`
-(`invoice_adjustment.confirm` / `invoice.adjust` would take the net below zero).
+(`invoice_adjustment.confirm` / `invoice.adjust` / `invoice.remove_extra` would take the net below zero), `invoice_cancelled`
+(`invoice.add_extra` on an invoice cancelled by hand).
 
 Permissions note: a role that has `edit_invoices` (reopen, resolve conflicts) also needs `view_payments` to see the
-`payment_events` and `money_conflicts` it acts on (and to build `seenEventIds`). The built-in presets that include
-`edit_invoices` (`cashier`, `assistant`) include `view_payments`; custom permission sets should be granted both. Money commands are never
-rejected for tenant status or plan.
+`payment_events` and `money_conflicts` it acts on (and to build `seenEventIds`). The built-in preset that includes
+`edit_invoices` (`cashier`; the `assistant` only looks at money) includes `view_payments`; custom permission sets should
+be granted both. Money commands are never rejected for tenant status or plan.
 
 ### Server-side behaviour
 
@@ -1249,6 +1435,11 @@ the `attempt`, so the LAN server, the student's device and the API compute the s
 **`apps/api/src/exams/question-set.vectors.json`**. A port must reproduce every vector exactly.
 
 - Lowercase every uuid input first (exam, student, question ids, `smartStudents[].studentId`, `bonusStudentIds`).
+- **Printed models.** An exam that is photocopied has a few models (أ, ب, ج, د) instead of one paper for each student.
+  Model `n` (from 1) is the set of a student who does not exist: `studentQuestionSet(settings, questions,
+  paperModelSeed(examId, n), 0)`, where `paperModelSeed` = `H("paper-model", examId, n)` cut to 32 hex digits and
+  written as a uuid (vectors: `paperModelSeeds` in the same file). Only for an exam where every student gets the same
+  questions (`sameQuestionsForAll`): a model changes the order, never the questions.
 - `H(parts…)` = lowercase hex SHA-256 of the UTF-8 parts joined by `|`. `seedKey` = `studentId` for attempt 0, else
   `studentId#<attempt>`. Sorting by key = ascending `H(<purpose>, examId, seedKey, questionId)`, compared by code
   unit; "by position" = `position`, then id.
@@ -1475,22 +1666,24 @@ Entity names are table names. "View permission": the permission the user needs t
 | Entity | View permission | Id column | Key fields in `data` |
 |---|---|---|---|
 | `students` | `view_students` | `id` | `id`, `name`, `cardCode`, `phone`, `parentName`, `parentPhone`, `groupId`, `discountType`, `discountValue` (money string), `discountIsPercent`, `exemptionReason`, `familyId`, `isPrivate`, `customMonthlyFee` (money string or null), `privateSchedule`, `status`, `notes`, `joinDate`, `deletedAt` (ISO or null), `overLimitAt` (ISO or null: created or re-activated past the plan limit, never cleared), `updatedAt` |
-| `groups` | `view_groups` | `id` | `id`, `name`, `subject`, `stage`, `gradeYear`, `schedule`, `maxStudents`, `billingMode`, `pricePerMonth`, `pricePerSession` (money strings), `isOnline`, `color`, `sortOrder`, `status` (includes `deleted`) |
+| `groups` | `view_groups` | `id` | `id`, `name`, `subject`, `stage`, `gradeYear`, `schedule`, `maxStudents` (null: no limit), `billingMode`, `pricePerMonth`, `pricePerSession` (money strings), `sessionsPerPayment`, `chargeAbsence`, `isOnline`, `color`, `sortOrder`, `status` (includes `deleted`) |
 | `lessons` | `view_exams` | `id` | `id`, `subject`, `stage`, `gradeYear`, `term`, `name`, `sortOrder` |
 | `question_bank` | `create_exams` | `id` | `id`, `subject`, `stage`, `gradeYear`, `term`, `lessonId`, `type`, `text`, `textAr`, `imageId`, `optionCount`, `options`, `optionsAr`, `optionsInImage`, `correctOptions`, `acceptedAnswers` (the answer key: only `create_exams` holders receive this entity), `explanation`, `explanationImageId`, `difficulty`, `tags`, `defaultMarks` (marks string), `timesUsed`, `deletedAt` (ISO or null), `updatedAt` |
 | `exams` | `view_exams` | `id` | `id`, `groupId`, `kind`, `title`, `subject`, `term`, `examDate`, `durationMinutes`, `shuffleQuestions`, `shuffleOptions`, `allowBack`, `questionsPerStudent`, `essaysPerStudent`, `participantStudentIds`, `smartStudents`, `bonusStudentIds`, `showWrongAnswersStudentIds`, `essayGraders`, `status` (`draft`/`ready`/`running`/`paused`/`finished`/`deleted`), `questionsHash`, `essaysHash` (sha256 hex or null; see "Exam question files"), `questionCount`, `essayCount`, `bonusCount`, `marksPool` (marks string), `paperTotal` (marks string or null: the typed total of a paper exam without questions), `createdAt`, `updatedAt`. Never question content or answer keys |
-| `exam_results` | `view_results` | natural-key id (`examResultId`) | `id`, `examId`, `studentId`, the winning submission's `source` (`online`/`paper`), `attempt`, `revision`, `status` (`in_progress`/`submitted`/`timed_out`/`blocked`), `answers` (in `questionId` order, each answer as sent plus `isCorrect`, `awardedMarks` (marks string), `feedback`, `gradedBy`, `gradedAt`; null for an answer outside the student's set; for a non-essay answer `isCorrect`, `awardedMarks` and `numericMarkedCorrect` are null until the exam is `finished`), `unknownAnswerIds`, `startedAt`, `submittedAt`, `timeTakenSeconds`, `blockedReason`, `tabSwitches`, `tabSwitchCount`, `offRoster`, `totalMarks`, `autoScore`, `essayScore`, `score`, `bonusEarned`, `manualBonus`, `bonus`, `effectiveScore` (marks strings; `effectiveScore` = score + bonus capped to 0..totalMarks), `percentage` (string `0.00`..`100.00`), `rank` (int or null), `essayState` (`none`/`pending`/`approved`), `essaysTotal`, `essaysGraded`, `approvedBy`, `approvedAt`, `familyVisible`, `familyVisibleAt` (first time visible), `updatedAt`. Never answer keys |
-| `teacher_profiles` | any staff | tenant id | `id`, `displayName`, `honorific`, `gender`, `subjects`, `gradesTaught`, `timezone`, `currency`, `contactPhone`, `slogan`, `bio`, `registrationOpen`, `accent`, `pageShowSchedule`, `logoVersion`, `coverVersion` (16 lowercase hex, the `v` of the public media URL, or null when unset), `dailySummaryEnabled`, `dailySummaryHour`, `quietHoursStart`, `quietHoursEnd` (int or null), `billing` { `mode`, `billDay`, `halfMonthThreshold`, `graceDays`, `siblingDiscountPercent` (decimal string, 2 places), `exemptionReasons` }, plus `id` (= the tenant id, same as the entry's `id`) |
+| `exam_results` | `view_results` | natural-key id (`examResultId`) | `id`, `examId`, `studentId`, the winning submission's `source` (`online`/`paper`), `attempt`, `revision`, `status` (`in_progress`/`submitted`/`timed_out`/`blocked`), `answers` (in `questionId` order, each answer as sent plus `isCorrect`, `awardedMarks` (marks string), `feedback`, `gradedBy`, `gradedAt`; null for an answer outside the student's set; for a non-essay answer `isCorrect`, `awardedMarks` and `numericMarkedCorrect` are null until the exam is `finished`), `unknownAnswerIds`, `startedAt`, `submittedAt`, `timeTakenSeconds`, `blockedReason`, `tabSwitches`, `tabSwitchCount`, `paperModel` (the printed model a paper was entered for, from 1, or null), `offRoster`, `totalMarks`, `autoScore`, `essayScore`, `score`, `bonusEarned`, `manualBonus`, `bonus`, `effectiveScore` (marks strings; `effectiveScore` = score + bonus capped to 0..totalMarks), `percentage` (string `0.00`..`100.00`), `rank` (int or null), `essayState` (`none`/`pending`/`approved`), `essaysTotal`, `essaysGraded`, `approvedBy`, `approvedAt`, `familyVisible`, `familyVisibleAt` (first time visible), `updatedAt`. Never answer keys |
+| `teacher_profiles` | any staff | tenant id | `id`, `displayName`, `honorific`, `gender`, `subjects`, `gradesTaught`, `timezone`, `currency`, `contactPhone`, `payWallet`, `payInstapay` (strings or null), `slogan`, `bio`, `registrationOpen`, `accent`, `pageShowSchedule`, `logoVersion`, `coverVersion` (16 lowercase hex, the `v` of the public media URL, or null when unset), `dailySummaryEnabled`, `dailySummaryHour`, `quietHoursStart`, `quietHoursEnd` (int or null), `feeReminders`, `billing` { `mode`, `billDay`, `halfMonthThreshold`, `graceDays`, `siblingDiscountPercent` (decimal string, 2 places), `exemptionReasons` }, plus `id` (= the tenant id, same as the entry's `id`) |
 | `teacher_links` | any staff | `id` | `id`, `platform`, `url`, `sortOrder` |
 | `attendance` | `view_attendance` | natural-key id | `id`, `studentId`, `groupId`, `date`, `status`, `notes`, `markedBy` |
 | `homework` | `view_homework` | natural-key id | `id`, `studentId`, `groupId`, `date`, `status`, `notes`, `markedBy` |
-| `pending_registrations` | `view_students` | `id` | `id`, `name`, `gradeYear`, `phone`, `parentPhone`, `areaName`, `exemptionReason`, `submittedAt` |
+| `class_days` | `view_groups` | natural-key id (`classDayId`) | `id`, `groupId`, `date`, `topic`, `homework`, `plan` (`cancelled`/`moved`/`extra` or null), `newDate`, `newTime`, `durationMinutes`, `note` (null when not given; see `class.plan`), `updatedBy` |
+| `pending_registrations` | `view_students` | `id` | `id`, `name`, `gradeYear`, `phone`, `parentPhone`, `areaName`, `exemptionReason`, `groupId` (the group asked for on the form; null: any), `guardianName` (who agreed to the data being kept; null when nobody was asked), `submittedAt` |
 | `invoices` | `view_invoices` | natural-key id (`invoiceId`) | `id`, `studentId`, `month`, `groupId`, `mode`, `sessionCount`, `pricing` (snapshot object), `gross`, `discount`, `adjustmentsTotal`, `net`, `collected`, `overpaid`, `remaining` (money strings; `remaining` is `"0.00"` when cancelled), `status` (`pending`/`partial`/`paid`/`cancelled`; overdue is never stored), `lastReopenTs` (ISO or null), `issuedOn`, `dueOn`, `origin`, `cancelledAt`, `cancelReason`, `updatedAt` |
-| `invoice_adjustments` | `view_invoices` | `id` | `id`, `invoiceId`, `studentId`, `month`, `kind` (`rules`/`manual`), `delta` (signed money string), `proposedGross`, `proposedDiscount` (money strings; null for `manual`), `reason` (`student_changed`/`group_changed`/`rules_changed`/`calendar_changed`/`manual`), `note`, `status` (`proposed`/`confirmed`/`dismissed`/`superseded`), `createdBy` (null = system), `decidedBy`, `decidedAt`, `createdAt`. At most one `proposed` per invoice |
+| `invoice_adjustments` | `view_invoices` | `id` | `id`, `invoiceId`, `studentId`, `month`, `kind` (`rules`/`manual`), `delta` (signed money string), `proposedGross`, `proposedDiscount` (money strings; null for `manual`), `reason` (`student_changed`/`group_changed`/`rules_changed`/`calendar_changed`/`manual`), `note`, `title` (an extra of `invoice.add_extra`; else null), `status` (`proposed`/`confirmed`/`dismissed`/`superseded`), `createdBy` (null = system), `decidedBy`, `decidedAt`, `createdAt`. At most one `proposed` per invoice; an extra taken off is `dismissed` |
 | `billing_calendar` | `view_invoices` | natural-key id (`calendarRowId`) | `id`, `month`, `percent` (integer 0..100; a full month has no row) |
 | `payment_events` | `view_payments` | `id` (= commandId) | `id`, `studentId`, `invoiceId`, `month`, `kind` (`payment`/`credit`/`reopen`/`refund`), `amount` (money string; null for `reopen`), `method` (`cash`/`instapay`/`wallet`/`other`; `restore` on a payment appended by `money_conflict.resolve` `restore_payment`; null for credit/reopen/refund), `note`, `seenCollected` (money string on `reopen` only, else null), `seenEventIds` (uuid array on `reopen` only, else null; R13), `restoresEventId` (on a `restore` payment: the voided event it re-adds, else null), `clientTs`, `effectiveTs`, `receivedAt`, `actorId`. Append-only. An event counts toward its invoice iff `effectiveTs >= invoice.lastReopenTs` (or `lastReopenTs` is null) |
 | `student_credits` | `view_payments` | student id | `studentId`, `balance` (signed money string) |
 | `money_conflicts` | `view_payments` | `id` | `id`, `studentId`, `invoiceId`, `kind` (`overpayment`/`voided_payment`/`credit_overdrawn`), `amount`, `paymentEventId`, `status` (`open`/`resolved`), `resolution` (`acknowledged`/`payment_restored`/`cleared`), `resolvedBy`, `resolvedAt`, `acknowledgedAmount` (money string on staff-resolved `overpayment`/`credit_overdrawn` rows, else null), `eventIds` (`voided_payment` only: the payment event ids it covers, `amount` = their sum; else null), `acknowledgedEventIds` (`voided_payment` resolved `acknowledged` only, else null); see `money_conflict.resolve`, `createdAt` |
+| `expenses` | `view_reports` | `id` | `id`, `date`, `category` (`rent`/`staff`/`printing`/`transport`/`other`), `amount` (money string), `note`, `createdBy` |
 | `tenant_billing_summary` | any staff | `id` (= tenant id) | `id`, `planCode`, `planName` (Arabic; the platform admin names the plans, so show this and never the code), `status` (`trial`/`active`/`past_due`/`suspended`/`cancelled`), `trialEndsAt`, `currentPeriodEnd`, `cancelAtPeriodEnd`, `pastDueSince` (ISO timestamps or null), `maxStudents` (null = unlimited), `maxAssistants`; no usage (see `GET /billing/subscription`) |
 
 A cashier without `view_attendance` never receives attendance rows; if their permissions later grow, `permsKey`
@@ -1532,7 +1725,8 @@ Used by the teacher's public page (`mudarris.online/<slug>`), not by the Flutter
 the teacher through the `pending_registrations` feed entity.
 
 `GET /public/t/:slug/registration-form` returns
-`{ "formToken": "...", "gradeYears": [grade keys offered], "exemptionReasons": [{key,label}], "turnstileSiteKeyRequired": bool }`.
+`{ "formToken": "...", "gradeYears": [grade keys offered], "exemptionReasons": [{key,label}], "turnstileSiteKeyRequired": bool, "consent": {version, text} | null, "groups": [...] }`.
+`groups` are the `schedule` of the public page (below), always fresh: what the visitor can ask for; `[]` while the teacher hides it.
 `404 not_found` if the slug is unknown, `registrationOpen` is false or the tenant is suspended (both routes; the
 answer is the same, so a suspension is not visible from outside).
 
@@ -1546,9 +1740,11 @@ answer is the same, so a suspension is not visible from outside).
 | `parentPhone` | required Egyptian mobile |
 | `areaName` | 2 to 60 chars |
 | `exemptionReason` | optional; must be one of the teacher's reason keys |
+| `groupId` | optional uuid: the group asked for. Kept while the page shows it and it is of `gradeYear`; otherwise the request is taken without it (never refused over it) |
 | `formToken` | the token from the form endpoint (HMAC bound to the tenant) |
 | `website` | honeypot, must be empty |
 | `turnstileToken` | required only when Turnstile is enabled |
+| `guardianName`, `consentVersion` | required while the form carries a `consent`: who agrees (2 to 80 chars), and the `version` he read. Another version than the one asked for now is `409 consent_changed`: load the form again and let him read the new text |
 
 Anti-abuse:
 
@@ -1558,11 +1754,25 @@ Anti-abuse:
 - Rate limits: 5 submissions per 10 minutes per client IP (all tenants), 60 created registrations per hour per
   tenant (`429 rate_limited`). At most **5 waiting registrations per parent phone** per tenant
   (`422 too_many_pending`). A duplicate (same parent phone and same name, case-insensitive) answers 202 and is not
-  stored again.
+  stored again; when it asks for a group, that wish and its grade replace the earlier ones.
 - `403 captcha_failed` when Turnstile is enabled and the token fails verification.
 
 Env (server side): `FORM_TOKEN_SECRET` (at least 32 chars, required), `TURNSTILE_ENABLED` (default `false`),
 `TURNSTILE_SECRET` (required when enabled). See `docs/RUNBOOK.md`.
+
+## Guardian's consent (REST)
+
+Egypt's data law asks for the guardian's consent to a child's data being kept. The text and the switch are the platform's
+(`/admin/consent`, `docs/RUNBOOK.md`); **while `asked` is false show nothing about it anywhere.** A consent comes from the form
+above, the link in a teacher's message, the family app (both in `docs/FAMILY_API.md`) or a signed paper the teacher marks here.
+Records are only ever added; the last one of a student is where he stands. Online only, never in the feed.
+
+| Route | Permission | Answer |
+|---|---|---|
+| `GET /students/:id/consent` | `view_students` | `{asked, status, at, source, guardianName}`. `status` is `none`, `given` or `withdrawn` (`none` also when the consent was to a text that no longer counts); `source` is `registration`, `link`, `family_app`, `paper` or null |
+| `POST /students/:id/consent` | `edit_students` | body `{decision: "given" \| "withdrawn", guardianName?}`: the teacher holds a signed paper (`given`), or was asked to take a consent back. The same answer; saying what already stands changes nothing |
+| `GET /consents/missing` | `view_students` | `{asked, total, missing: [student ids]}`: the active students without a consent that counts, out of `total` |
+| `GET /public/consent` | none | `{version, text}`, for the sheet to print and sign (`mudarris.online/consent`); `404` while nobody is asked |
 
 ## Teacher page media (logo and cover)
 
@@ -1595,6 +1805,53 @@ Response `200 { "kind": "logo", "version": "<16 hex>" }`. The same bytes again c
 `Cross-Origin-Resource-Policy: cross-origin`, and `Cache-Control: public, max-age=31536000, immutable` when `v`
 equals the current version, else `public, max-age=60`. Build the URL from the feed's `logoVersion`/`coverVersion`.
 
+## Who did what (the teacher's activity log)
+
+`GET /activity?before=<id>&limit=<1..50, default 30>&actor=<staff id>&topic=<money|students|exams|settings>`
+(`manage_employees`; the owner has every permission). Online only: it is read from the server's audit log, never synced.
+
+```json
+{
+  "items": [
+    {
+      "id": "0193a1b2-0000-7000-8000-000000000c01",
+      "at": "2026-12-20T17:30:00.000Z",
+      "action": "payment.reopened",
+      "topic": "money",
+      "actor": { "id": "0193a1b2-0000-7000-8000-000000000801", "name": "منى" },
+      "about": { "kind": "student", "id": "0193a1b2-0000-7000-8000-000000000101", "name": "أحمد سمير" },
+      "exam": null,
+      "month": "2026-12",
+      "amount": "200.00",
+      "from": null,
+      "to": null,
+      "note": "المبلغ غلط",
+      "detail": null,
+      "terms": null
+    }
+  ],
+  "next": null
+}
+```
+
+Newest first; send `next` back as `before`. It holds only what a person of this account decided and somebody may ask about later:
+payments undone, invoices cancelled, brought back or changed by hand, booklets, expenses, discounts and prices, deletions,
+registrations, codes and family phones, exams opened, closed, deleted or regraded, bonus marks, assistants, the page. The list is
+`ACTIVITY` in `apps/api/src/activity/activity.service.ts`. The daily work is not in it (payments, marks and absences are on their
+own screens), nor is what the server does by itself (an invoice cancelled because its month has no classes). `topic: money` needs
+`view_payments` as well: without it those entries are left out, not refused.
+
+- `about`: who or what it was done to (`kind` `student`, `group`, `exam` or `staff`). `id` is `null` once that is deleted (nothing
+  to open) and the name stays; an erased student has the name the erasing left. `null` when the entry is about nobody.
+- `exam`: the title of the exam a mark belongs to.
+- `month` (`YYYY-MM`), `amount`, `note` (words a person typed with it), `detail` (an expense's category, a code's scope, a
+  picture's kind, a link's platform, how a conflict was settled), `from`/`to` (a sum, a mark, a percentage, a role, a state, an
+  address): `null` where the action has none.
+- `terms`: for `student.terms_changed` and `group.terms_changed`, `{ "before": {...} | null, "after": {...} }` with `discountType`,
+  `discountValue`, `discountIsPercent`, `exemptionReason` and `customMonthlyFee`, or `billingMode`, `pricePerMonth`,
+  `pricePerSession` and `chargeAbsence`. `before` is `null` for a new student who starts with a discount. What the audit kept beyond these fields is
+  never sent.
+
 ## Public teacher page and sitemap (public, unauthenticated)
 
 Read by the web app (`mudarris.online`), not by the Flutter apps. Slugs match `^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$`;
@@ -1615,8 +1872,10 @@ without a database read. Otherwise:
   - `registrationOpen`: the profile's `registrationOpen` and the tenant is not suspended (a suspended tenant's
     page is still served);
   - `schedule`: `[]` when `pageShowSchedule` is false; else the `active` groups by `sortOrder`, then `name`, each
-    `{ name, subject, gradeYear, isOnline, slots }` where `slots` are the group's stored schedule items
-    `{ day, time, durationMinutes, location? }` (an item without a valid day, time and duration is left out). No prices, capacities, counts or ids;
+    `{ id, name, subject, gradeYear, isOnline, full, slots }` where `slots` are the group's stored schedule items
+    `{ day, time, durationMinutes, location? }` (an item without a valid day, time and duration is left out), `id` is what the
+    registration form takes as `groupId`, and `full` says the active students reached the group's `maxStudents`. No prices,
+    limits or counts;
   - `updatedAt`: ISO time of the latest `updated_at` of the profile, its links and its groups;
 - an **old** slug (in the slug history, any age) of a tenant that still has a current slug:
   `200 { "kind": "moved", "slug": "<current>" }` (the web answers a 308);
@@ -1634,7 +1893,7 @@ page can take up to 10 minutes to appear. 10 calls per minute per client IP (`42
 
 - Every write is a command; never write rows over REST (REST reads exist only for web/admin).
 - Money: strings. Dates: `YYYY-MM-DD`. Phones: canonical `01xxxxxxxxx`.
-- Attendance/homework ids: derive with uuid v5; send commands in the order the user acted.
+- Attendance/homework/class ids: derive with uuid v5; send commands in the order the user acted.
 - After a rejected command (any code, including unknown ones), drop it from the outbox and show the reason; after
   `retry`, stop and back off. On 401 refresh and resend the identical batch; on 5xx/timeout resend it; on 413 split it.
 - Cursor: advance with `next`; on `cursor_ahead` or a `permsKey` change reset to `0`.

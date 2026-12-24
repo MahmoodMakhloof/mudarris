@@ -14,7 +14,7 @@ export function LegalDoc({ doc }: { doc: LegalDocContent }) {
       </p>
       <p className="mt-6 text-[16px] leading-[1.85]">{doc.intro}</p>
       {doc.sections.map((s) => (
-        <section key={s.title} className="mt-10">
+        <section key={s.title} id={s.id} className="mt-10 scroll-mt-24">
           <h2 className="text-[22px] leading-[1.4] font-bold">{s.title}</h2>
           {s.body.map((para) => (
             <p key={para} className="mt-3 text-[15px] leading-[1.9] text-text-muted">

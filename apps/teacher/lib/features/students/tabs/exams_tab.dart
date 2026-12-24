@@ -31,7 +31,7 @@ class ExamsTab extends StatelessWidget {
     if (!context.can(kViewResults)) return const SizedBox.shrink();
     final results = ctx.examResults;
     if (results == null) {
-      return const Center(child: Text('الخدمة غير متاحة الآن.'));
+      return const Center(child: Text('مش متاح دلوقتي.'));
     }
     final canOpen = context.can(kViewExams);
     return StreamBuilder<List<ExamEntry>>(
@@ -46,7 +46,7 @@ class ExamsTab extends StatelessWidget {
           builder: (context, snap) {
             if (snap.hasError) {
               return const Center(
-                child: MdEmptyState(title: 'تعذّر تحميل النتائج'),
+                child: MdEmptyState(title: 'مقدرناش نحمّل النتايج'),
               );
             }
             final list = snap.data;
@@ -56,8 +56,8 @@ class ExamsTab extends StatelessWidget {
             if (list.isEmpty) {
               return const Center(
                 child: MdEmptyState(
-                  title: 'لا توجد نتائج امتحانات',
-                  body: 'هتظهر هنا نتائج الطالب بعد ما يمتحن.',
+                  title: 'مفيش نتايج امتحانات',
+                  body: 'هتظهر هنا نتايج الطالب بعد ما يمتحن.',
                 ),
               );
             }
@@ -76,7 +76,7 @@ class ExamsTab extends StatelessWidget {
                         title: titles[e.row.examId] ?? 'امتحان',
                         subtitle:
                             '${resultSummaryLine(e.row)}'
-                            '${e.row.rank == null ? '' : ' · الترتيب ${e.row.rank}'}',
+                            '${e.row.rank == null ? '' : '، الترتيب ${e.row.rank}'}',
                         onTap: canOpen
                             ? () => context.push<void>(
                                 examResultRoute(e.row.examId, ctx.student.id),

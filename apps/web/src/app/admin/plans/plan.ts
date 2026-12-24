@@ -43,7 +43,7 @@ const LINE: Record<string, (from: unknown, to: unknown) => string> = {
   maxStudents: (a, b) => `الطلاب من «${studentsLabel(a as number | null)}» لـ«${studentsLabel(b as number | null)}»`,
   maxAssistants: (a, b) => `المساعدين من «${assistantsLabel(a as number)}» لـ«${assistantsLabel(b as number)}»`,
   recommended: (_, b) => (b ? 'بقت الباقة المرشّحة' : 'مابقتش الباقة المرشّحة'),
-  visible: (_, b) => (b ? 'ظهرت للمعلّمين' : 'اتخفت عن المعلّمين الجداد'),
+  visible: (_, b) => (b ? 'ظهرت للمدرسين' : 'اتخفت عن المدرسين الجداد'),
   trialDays: (a, b) => `مدة التجربة من ${daysAr(a as number)} لـ${daysAr(b as number)}`,
   trialPlanCode: (a, b) => `باقة التجربة من «${a}» لـ«${b}»`,
   pricesPublic: (_, b) => (b ? 'الأسعار ظهرت على الموقع' : 'الأسعار اتخفت من الموقع'),

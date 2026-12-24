@@ -3,7 +3,7 @@ import 'package:sqflite_sqlcipher/sqflite.dart';
 import 'tables.dart';
 
 /// `PRAGMA user_version` of a tenant DB written by this build.
-const schemaVersion = 2;
+const schemaVersion = 3;
 
 String _feedTableDdl(FeedTableSpec s) {
   final cols = [
@@ -106,21 +106,33 @@ Future<void> createSchema(Database db, int version) async {
 /// `onUpgrade` for every opener. Each version adds an `if (from < N)` step here,
 /// never edits an earlier version's statements.
 ///
-/// v2 adds the `tenant_billing_summary` feed table. The feed only sends a row when it
-/// changes, so the step also flags a feed reset: the next sync cycle pulls from cursor 0
-/// and the new table is filled without waiting for a billing change.
+/// v2 adds the `tenant_billing_summary` feed table, v3 `class_days`, `expenses` and the title
+/// of an invoice's extra. The feed only sends a row when it changes, so a step with a new table
+/// or column also flags a feed reset: the next sync cycle pulls from cursor 0 and it is filled.
 Future<void> upgradeSchema(Database db, int from, int to) async {
-  if (from < 2) {
-    // Rejection details (plan-limit numbers) for the sync status page.
-    await db.execute('ALTER TABLE command_log ADD COLUMN details TEXT');
-    final spec = feedTableFor('tenant_billing_summary')!;
-    for (final sql in _feedTableStatements(spec)) {
-      await db.execute(sql);
+  Future<void> addTables(List<String> entities) async {
+    for (final e in entities) {
+      for (final sql in _feedTableStatements(feedTableFor(e)!)) {
+        await db.execute(sql);
+      }
     }
     await db.insert(LocalTables.syncState, {
       'key': SyncStateKeys.needsReset,
       'value': '1',
     }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  if (from < 2) {
+    // Rejection details (plan-limit numbers) for the sync status page.
+    await db.execute('ALTER TABLE command_log ADD COLUMN details TEXT');
+    await addTables(['tenant_billing_summary']);
+  }
+  if (from < 3) {
+    await db.execute('ALTER TABLE invoice_adjustments ADD COLUMN title TEXT');
+    await db.execute(
+      'CREATE INDEX idx_invoice_adjustments_title ON invoice_adjustments (title)',
+    );
+    await addTables(['class_days', 'expenses']);
   }
 }
 

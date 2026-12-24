@@ -1,6 +1,6 @@
 import {
   addMonthsCairo, cairoDay, cairoDaysBetween, dueAction, onPaymentSuccess, onRenewalFailure,
-  trialEndsAtFor, GRACE_DAYS, RETRY_DAYS, SUSPEND_DAY, RENEWAL_REMINDER_DAYS, type SubState,
+  daysLeftUntil, trialEndsAtFor, GRACE_DAYS, RETRY_DAYS, SUSPEND_DAY, RENEWAL_REMINDER_DAYS, type SubState,
 } from './subscription-machine';
 
 const base: SubState = {
@@ -61,6 +61,16 @@ describe('trial', () => {
   });
   it('summer time offset (+3) is respected', () => {
     expect(trialEndsAtFor(D('2026-06-01T10:00:00Z'), 30).toISOString()).toBe('2026-07-01T21:00:00.000Z');
+  });
+});
+
+describe('daysLeftUntil', () => {
+  it('a trial says its own length on the first day and 0 on the last', () => {
+    const start = D('2026-12-24T03:33:00Z');
+    const end = trialEndsAtFor(start, 30);
+    expect(daysLeftUntil(start, end)).toBe(30);
+    expect(daysLeftUntil(D('2027-01-23T20:00:00Z'), end)).toBe(0); // 22:00 in Cairo, the last evening
+    expect(daysLeftUntil(D('2027-02-01T10:00:00Z'), end)).toBe(0);
   });
 });
 

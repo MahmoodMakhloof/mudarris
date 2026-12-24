@@ -8,454 +8,225 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: 'Segoe UI', system-ui, sans-serif;
-      background: #F5F7F6;
-      color: #111917;
+      font-family: Zain, 'Segoe UI', system-ui, sans-serif;
+      font-size: 17px;
+      line-height: 1.6;
+      background: var(--page);
+      color: var(--text);
       user-select: none;
       -webkit-user-select: none;
+      -moz-user-select: none;
+      -webkit-tap-highlight-color: transparent;
       min-height: 100vh;
       min-height: 100dvh;
       display: flex;
       flex-direction: column;
       align-items: stretch;
     }
-    body { -moz-user-select: none; -ms-user-select: none; }
+    button, input, textarea { font-family: inherit; }
+    :focus-visible { outline: 3px solid var(--caution-fill); outline-offset: 2px; }
 
-    /* Header + question navigation are pinned together as one unit. Sticking
-       them individually would need the header's exact height as the toolbar's
-       `top:` offset, which changes with title wrapping and font scaling. */
-    .topbar {
-      position: sticky;
-      top: 0;
-      z-index: 100;
-      background: #ffffff;
-    }
-
-    /* Header — 8px gutters; full-width layout for wide question images */
+    /* The clock, the exam's name and the question numbers stay on screen. */
+    .topbar { position: sticky; top: 0; z-index: 100; background: var(--page); }
     .header {
-      background: #ffffff;
-      padding: 8px;
-      display: flex;
-      width: 100%;
-      align-items: center;
-      justify-content: space-between;
-      border-top: 4px solid var(--brand);
-      border-bottom: 2px solid var(--brand-line);
-      gap: 8px;
-    }
-    .exam-title { font-weight: 700; font-size: 16px; color: var(--brand-ink); }
-    .head-brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
-    .head-logo {
-      width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0;
-      object-fit: cover; border: 2px solid var(--brand-accent); background: #fff;
-    }
-    .brand-initials {
-      display: flex; align-items: center; justify-content: center;
       background: var(--brand);
-      color: #fff; font-weight: 800;
+      color: var(--surface);
+      border-radius: 0 0 22px 22px;
+      padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 14px;
     }
-    .head-teacher { font-size: 11px; font-weight: 700; color: var(--brand); letter-spacing: .2px; }
-    .hand-btn { border: 0; background: rgba(255,255,255,0.15); font-size: 20px; border-radius: 10px; padding: 4px 10px; margin-inline-end: 8px; cursor: pointer; }
-    .hand-btn.raised { background: #F6DF9B; }
-    .timer {
-      background: #E3F4EE;
-      padding: 6px 8px;
-      border-radius: 20px;
-      font-family: monospace;
-      font-size: 18px;
-      font-weight: bold;
-      color: #0B7A5C;
-      border: 1px solid #0B7A5C;
-    }
-    .timer.warning { color: #ea580c; border-color: #f97316; background: #FFF3D6; }
-    .timer.critical { color: #D1322B; border-color: #D1322B; background: #FDEBE9; animation: pulse 1s infinite; }
-    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.6} }
-    .progress { font-size: 13px; color: #55625D; }
-
-    /* Nav */
-    .nav-bar {
-      background: #ffffff;
-      padding: 8px;
-      display: flex;
-      width: 100%;
-      gap: 6px;
-      flex-wrap: wrap;
-      border-bottom: 1px solid #E3E8E6;
-    }
-    .q-btn {
-      width: 36px; height: 36px;
-      border-radius: 8px;
-      border: 2px solid #E3E8E6;
-      background: #EDF1F0;
-      color: #55625D;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
+    .head-row { display: flex; align-items: center; gap: 10px; max-width: 860px; margin: 0 auto; }
+    .head-text { flex: 1; min-width: 0; }
+    .exam-title { font-weight: 700; font-size: 19px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .progress { font-size: 14px; opacity: .92; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bar { max-width: 860px; height: 5px; margin: 10px auto 0; border-radius: 9px; background: rgba(255,255,255,.28); overflow: hidden; }
+    .bar i { display: block; height: 100%; width: 0; border-radius: 9px; background: var(--caution-fill); transition: width .25s; }
+    .hand-btn {
+      width: 48px; height: 48px; flex: none; border: 0; border-radius: 50%;
+      background: rgba(255,255,255,.18); color: var(--surface); cursor: pointer;
       display: flex; align-items: center; justify-content: center;
-      transition: all 0.15s;
     }
-    .q-btn:hover { border-color: var(--brand); color: var(--brand); }
-    .q-btn.answered { background: #E3F4EE; border-color: #0B7A5C; color: #0B7A5C; }
-    .q-btn.current { background: var(--brand); border-color: var(--brand); color: #fff; }
+    .hand-btn svg { width: 26px; height: 26px; }
+    .hand-btn.raised { background: var(--caution-fill); color: var(--on-caution); }
+    .timer {
+      flex: none; min-width: 92px; padding: 6px 14px; border-radius: 999px; text-align: center;
+      background: var(--surface); color: var(--brand);
+      font-size: 22px; line-height: 1.5; font-weight: 700; font-variant-numeric: tabular-nums; direction: ltr;
+    }
+    .timer.warning { background: var(--caution-fill); color: var(--on-caution); }
+    .timer.critical { background: var(--warn-fill); color: var(--surface); animation: pulse 1s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.6} }
 
-    /* Main — full viewport width, 8px side padding only */
-    .main {
-      padding: 8px;
-      width: 100%;
-      max-width: none;
-      margin: 0;
-      flex: 1;
-      box-sizing: border-box;
+    /* One row that slides under the finger on a phone; on a wide screen they all show. */
+    .nav-bar { display: flex; gap: 8px; overflow-x: auto; padding: 12px 16px; scrollbar-width: none; max-width: 892px; margin: 0 auto; width: 100%; }
+    .nav-bar::-webkit-scrollbar { display: none; }
+    @media (min-width: 768px) { .nav-bar { flex-wrap: wrap; } }
+    .q-btn {
+      width: 44px; height: 44px; flex: none; border-radius: 50%;
+      border: 2px solid var(--outline); background: var(--surface); color: var(--muted);
+      font-size: 16px; font-weight: 700; cursor: pointer;
     }
-    .question-card {
-      background: #ffffff;
-      border-radius: 8px;
-      padding: 0;
-      border: 1px solid #E3E8E6;
-      margin-bottom: 8px;
-      box-sizing: border-box;
-      width: 100%;
-      max-width: none;
-      overflow: hidden;
-    }
-    .q-number {
-      color: #55625D;
-      font-size: 13px;
-      margin-bottom: 8px;
-      padding: 8px 8px 0;
-    }
-    .q-text {
-      font-size: 17px;
-      line-height: 1.6;
-      margin-bottom: 12px;
-      font-weight: 500;
-      padding: 0 8px;
-    }
-    .q-image, .review-q-image {
-      width: 100%;
-      max-width: 100%;
-      height: auto;
-      border-radius: 4px;
-      margin-bottom: 8px;
-      padding: 0;
-      box-sizing: border-box;
-      background: transparent;
-      border: none;
-      display: block;
-    }
+    .q-btn.answered { background: var(--brand-soft); border-color: var(--brand-soft); color: var(--brand); }
+    .q-btn.current { background: var(--brand); border-color: var(--brand); color: var(--surface); }
+
+    .main { flex: 1; width: 100%; max-width: 892px; margin: 0 auto; padding: 0 16px 20px; }
+    .notice { text-align: center; padding: 32px 12px; color: var(--muted); font-weight: 700; }
+    .notice.bad { color: var(--warn); }
+    .notice.wait { color: var(--caution); }
+    .notice .btn { flex: none; margin-top: 16px; }
+    .question-card { background: var(--surface); border-radius: 22px; padding: 18px 16px 20px; }
+    .q-number { color: var(--brand); font-size: 15px; font-weight: 700; margin-bottom: 6px; }
+    .q-text { font-size: 20px; line-height: 1.7; font-weight: 700; margin-bottom: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .q-image, .review-q-image { display: block; width: 100%; height: auto; border-radius: 12px; margin-bottom: 14px; }
     .q-image { cursor: zoom-in; }
-
-    /* On a large screen an uncapped portrait image filled the viewport, pushing
-       the options below the fold: the student scrolled down to answer and back
-       up to navigate. Cap it against the viewport height and centre it so the
-       question, image and options are visible together. Phones keep the
-       full-width treatment, where width is the binding constraint. */
+    /* On a large screen a tall picture would push the choices below the fold. */
     @media (min-width: 768px) {
-      .q-image {
-        max-height: 50vh;
-        width: auto;
-        max-width: 100%;
-        margin-left: auto;
-        margin-right: auto;
-        object-fit: contain;
-      }
+      .q-image { max-height: 50vh; width: auto; max-width: 100%; margin-left: auto; margin-right: auto; object-fit: contain; }
     }
 
-    /* Tap-to-zoom: the height cap can shrink a detailed diagram, so the full
-       image stays one tap away. */
+    /* Tap-to-zoom: the full picture stays one tap away. */
     .zoom-overlay {
-      position: fixed; inset: 0;
-      background: rgba(15,23,42,0.92);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      z-index: 1200;
-      cursor: zoom-out;
-      overflow: auto;
-      padding: 16px;
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(17,25,23,.94); display: none; align-items: center;
+      justify-content: center; z-index: 1200; cursor: zoom-out; overflow: auto; padding: 16px;
     }
     .zoom-overlay.open { display: flex; }
-    .zoom-overlay img {
-      max-width: 100%;
-      max-height: 100%;
-      object-fit: contain;
-      display: block;
-      border-radius: 6px;
-    }
-    .zoom-hint {
-      position: fixed;
-      bottom: 16px; left: 0; right: 0;
-      text-align: center;
-      color: #E3E8E6;
-      font-size: 13px;
-      pointer-events: none;
-    }
+    .zoom-overlay img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; border-radius: 8px; }
+    .zoom-hint { position: fixed; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); left: 0; right: 0; text-align: center; color: var(--line); font-size: 15px; pointer-events: none; }
 
-    .options { display: flex; flex-direction: column; gap: 10px; padding: 0 8px; }
-    .answer-input-wrap { padding: 0 8px; }
-    .numeric-answer { width: 100%; font-size: 22px; padding: 14px; border-radius: 12px; border: 2px solid #CBD4D0; text-align: center; }
-    .essay-box { display: flex; flex-direction: column; gap: 10px; padding: 0 8px; }
-    .essay-photos { display: flex; flex-wrap: wrap; gap: 8px; }
-    .essay-photo { width: 104px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #55625D; }
-    .essay-photo img { width: 104px; height: 104px; object-fit: cover; border-radius: 10px; border: 1px solid #E3E8E6; }
-    .essay-photo.pending { height: 104px; align-items: center; justify-content: center; border: 2px dashed #CBD4D0; border-radius: 10px; }
-    .essay-photo-remove { border: 0; background: none; color: #D1322B; font-size: 12px; cursor: pointer; }
-    .essay-add-photo { display: inline-flex; justify-content: center; padding: 14px; border-radius: 12px; background: var(--brand); color: #fff; font-weight: 700; cursor: pointer; }
-    .essay-hint { font-size: 12px; color: #55625D; }
-    .essay-text { width: 100%; font-size: 16px; padding: 12px; border-radius: 12px; border: 2px solid #CBD4D0; }
-    .essays-pending { text-align: center; padding: 28px 16px; }
-    .essays-pending .pending-auto { font-size: 18px; margin: 12px 0; }
-    .essays-pending .pending-note { color: #8A5A00; font-weight: 600; }
-    /* Choices printed in the picture: four large letter buttons, in order. */
-    .options.letters { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .options.letters .option { justify-content: center; text-align: center; min-height: 64px; }
-    .options.letters .option-text { font-size: 26px; font-weight: 800; }
+    .options { display: flex; flex-direction: column; gap: 10px; }
     .option {
-      display: flex; align-items: center; gap: 12px;
-      padding: 14px 16px;
-      border-radius: 10px;
-      border: 2px solid #E3E8E6;
-      cursor: pointer;
-      transition: all 0.15s;
-      background: #F5F7F6;
+      display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 12px 16px;
+      border-radius: 16px; border: 2px solid var(--line); background: var(--surface); color: var(--text);
+      font-size: 18px; text-align: start; cursor: pointer;
     }
-    .option:hover { border-color: var(--brand); background: var(--brand-soft); }
-    .option.selected { border-color: var(--brand); background: var(--brand-soft); box-shadow: inset 0 0 0 1px var(--brand); }
-    .option-text { font-size: 15px; }
+    .option::before { content: ''; width: 24px; height: 24px; flex: none; border-radius: 50%; border: 2px solid var(--outline); background: var(--surface); }
+    .option.selected { border-color: var(--brand); background: var(--brand-soft); font-weight: 700; }
+    .option.selected::before { border: 7px solid var(--brand); }
+    .option-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    /* Choices printed in the picture: large letter buttons, in order. */
+    .options.letters { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .options.letters .option { min-height: 68px; }
+    .options.letters .option-text { font-size: 26px; font-weight: 700; }
 
+    .numeric-answer { width: 100%; height: 64px; font-size: 26px; font-weight: 700; border-radius: 16px; border: 2px solid var(--outline); text-align: center; outline: none; }
+    .essay-box { display: flex; flex-direction: column; gap: 12px; }
+    .essay-photos { display: flex; flex-wrap: wrap; gap: 10px; }
+    .essay-photos:empty { display: none; }
+    .essay-photo { width: 104px; display: flex; flex-direction: column; font-size: 14px; color: var(--muted); text-align: center; }
+    .essay-photo img { width: 104px; height: 104px; object-fit: cover; border-radius: 14px; border: 1px solid var(--line); }
+    .essay-photo.pending { height: 104px; align-items: center; justify-content: center; border: 2px dashed var(--outline); border-radius: 14px; }
+    .essay-photo-remove { min-height: 44px; border: 0; background: none; color: var(--warn); font-size: 15px; font-weight: 700; cursor: pointer; }
+    .essay-hint { font-size: 15px; color: var(--muted); }
+    .essay-text { width: 100%; font-size: 18px; line-height: 1.6; padding: 12px 14px; border-radius: 16px; border: 2px solid var(--outline); color: var(--text); outline: none; resize: vertical; }
+    .numeric-answer:focus, .essay-text:focus { border-color: var(--brand); }
+
+    /* Next and previous: under the thumb, whatever the length of the question. */
     .actions {
-      display: flex; gap: 12px; justify-content: flex-end;
-      padding: 8px 8px;
-      border-bottom: 1px solid #E3E8E6;
-      margin-bottom: 8px;
+      position: sticky; bottom: 0; z-index: 90; background: var(--surface); border-top: 1px solid var(--line);
+      padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
     }
+    .actions:empty { display: none; }
+    .actions-row { display: flex; gap: 10px; max-width: 860px; margin: 0 auto; }
     .btn {
-      padding: 10px 24px;
-      border-radius: 8px;
-      border: none;
-      font-size: 14px;
-      font-weight: 600;
-      cursor: pointer;
+      flex: 1; display: inline-flex; align-items: center; justify-content: center; min-height: 54px; padding: 8px 22px;
+      border: 0; border-radius: 16px; background: var(--brand); color: var(--surface); font-size: 18px; font-weight: 700; cursor: pointer;
     }
-    .btn-prev { background: #EDF1F0; color: #55625D; border: 1px solid #E3E8E6; }
-    .btn-next { background: var(--brand); color: #fff; }
-    .btn-submit { background: #D1322B; color: #fff; }
-    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn.quiet { background: var(--brand-soft); color: var(--brand); }
+    .btn:disabled { background: var(--sunken); color: var(--muted); cursor: default; }
 
-    /* Modals */
     .overlay {
-      position: fixed; inset: 0;
-      background: rgba(15,23,42,0.5);
-      display: flex; align-items: center; justify-content: center;
-      z-index: 999;
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(17,25,23,.55); display: flex; align-items: center;
+      justify-content: center; z-index: 999; padding: 16px;
     }
-    .modal {
-      background: #ffffff;
-      border-radius: 16px;
-      padding: 24px;
-      max-width: 420px;
-      width: 90%;
-      border: 1px solid #E3E8E6;
-      box-shadow: 0 8px 32px rgba(0,0,0,0.12);
-      text-align: center;
-    }
-    .modal h2 { margin-bottom: 12px; font-size: 20px; color: #111917; }
-    .modal p { color: #55625D; margin-bottom: 24px; line-height: 1.5; }
-    .modal-actions { display: flex; gap: 12px; justify-content: center; }
-    .btn-cancel { background: #EDF1F0; color: #55625D; padding: 10px 20px; border-radius: 8px; border: 1px solid #E3E8E6; cursor: pointer; font-size: 14px; font-weight: 600; }
-    .btn-confirm { background: #D1322B; color: #fff; padding: 10px 20px; border-radius: 8px; border: none; cursor: pointer; font-size: 14px; font-weight: 600; }
+    .modal { background: var(--surface); border-radius: 26px; padding: 26px 22px 22px; width: 100%; max-width: 440px; text-align: center; }
+    .modal.wide { max-width: 760px; max-height: 100%; overflow-y: auto; }
+    .modal h2 { font-size: 23px; line-height: 1.4; margin-bottom: 10px; }
+    .modal p { color: var(--muted); margin-bottom: 10px; }
+    .modal p.alert { color: var(--warn); font-weight: 700; }
+    .modal-actions { display: flex; gap: 10px; margin-top: 18px; }
+    /* Two of them side by side on a small phone, each on one line. */
+    .modal-actions .btn { padding: 8px 10px; font-size: 17px; }
 
-    .paused-banner {
-      background: #4a2800;
-      border: 2px solid #f97316;
-      color: #fb923c;
-      text-align: center;
-      padding: 12px;
-      font-weight: 700;
-      display: none;
-    }
+    .paused-banner { background: var(--caution-fill); color: var(--on-caution); text-align: center; padding: 12px; font-weight: 700; display: none; }
 
     .waiting-overlay {
-      position: fixed; inset: 0;
-      background: #ffffff;
-      display: none;
-      align-items: center;
-      justify-content: center;
-      flex-direction: column;
-      padding: 24px;
-      z-index: 500;
-      text-align: center;
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: var(--brand); color: var(--surface); display: none; align-items: center;
+      justify-content: center; flex-direction: column; padding: 24px; z-index: 500; text-align: center;
     }
     .waiting-overlay.show { display: flex; }
-    .waiting-overlay h2 { color: var(--brand-ink); font-size: 24px; margin-bottom: 12px; }
-    .waiting-logo {
-      width: 120px; height: 120px; border-radius: 50%; object-fit: cover;
-      border: 4px solid var(--brand-accent); background: #fff; margin-bottom: 12px;
-      box-shadow: 0 8px 28px rgba(0,0,0,.12); font-size: 44px;
-    }
-    .waiting-name { font-size: 22px; font-weight: 800; color: var(--brand-ink); }
-    .waiting-sub { font-size: 14px; color: var(--brand); margin: 2px 0 22px; }
-    .waiting-overlay p { color: #55625D; font-size: 16px; line-height: 1.6; max-width: 420px; }
+    .waiting-overlay h2 { font-size: 28px; line-height: 1.4; margin-bottom: 8px; }
+    .waiting-overlay p { font-size: 18px; max-width: 420px; }
+    .waiting-who { opacity: .85; margin-bottom: 28px; }
     .waiting-spinner {
-      width: 56px; height: 56px; border-radius: 50%;
-      border: 5px solid var(--brand-line);
-      border-top-color: var(--brand);
-      animation: spin 1s linear infinite;
-      margin-bottom: 20px;
+      width: 60px; height: 60px; border-radius: 50%; border: 5px solid rgba(255,255,255,.28);
+      border-top-color: var(--surface); animation: spin 1s linear infinite; margin-bottom: 24px;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .waiting-spinner { animation-duration: 4s; } .timer.critical { animation: none; } }
 
-    .result-card {
-      text-align: center;
-      padding: 32px;
-    }
-    .result-score { font-size: 56px; font-weight: bold; color: #0B7A5C; margin: 16px 0 8px; }
-    .result-detail { color: #55625D; }
+    .answer-review { width: 100%; text-align: start; }
+    .answer-review h3 { font-size: 20px; margin-bottom: 12px; }
+    .answer-review-item { margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+    .answer-review-item:last-child { border-bottom: 0; margin-bottom: 0; padding-bottom: 0; }
+    .answer-review-q { color: var(--brand); font-weight: 700; }
+    .answer-review-text { font-size: 18px; font-weight: 700; margin-bottom: 6px; white-space: pre-wrap; }
+    .answer-review-meta { font-size: 15px; color: var(--muted); margin-bottom: 8px; }
+    .option-review { padding: 10px 14px; border-radius: 14px; border: 2px solid var(--line); margin-bottom: 6px; }
+    .option-review.correct { border-color: var(--ok); background: var(--ok-soft); }
+    .option-review.wrong-selected { border-color: var(--warn-fill); background: var(--warn-soft); }
+    .option-review.neutral { color: var(--muted); }
+    .corrections-step-header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+    .corrections-step-header h2 { flex: 1; margin: 0; text-align: start; }
+    .corrections-step-header .btn { flex: none; }
 
-    .certificate-wrap { display: flex; flex-direction: column; align-items: center; gap: 20px; width: 100%; }
-    .certificate-modal { max-height: 100vh; max-height: 100dvh; overflow-y: auto; padding-bottom: env(safe-area-inset-bottom); }
-    .answer-review {
-      width: 100%;
-      max-width: 720px;
-      max-height: 38vh;
-      overflow-y: auto;
-      padding: 16px;
-      background: #ffffff;
-      border: 1px solid #E3E8E6;
-      border-radius: 12px;
-      text-align: left;
+    .save-status {
+      position: fixed; bottom: calc(86px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); z-index: 900;
+      width: max-content; max-width: calc(100vw - 32px); font-size: 15px; font-weight: 700; padding: 8px 18px; border-radius: 999px;
+      background: var(--text); color: var(--surface); display: none; text-align: center;
     }
-    .answer-review h3 { font-size: 16px; margin-bottom: 12px; color: #111917; }
-    .answer-review-item {
-      margin-bottom: 20px;
-      padding-bottom: 16px;
-      border-bottom: 1px solid #E3E8E6;
+    .save-status.saving, .save-status.saved, .save-status.offline { display: block; }
+    .save-status.offline { background: var(--caution-fill); color: var(--on-caution); border-radius: 18px; }
+    .save-status.saved { background: var(--ok); }
+    .teacher-msg { width: calc(100% - 32px); max-width: 860px; margin: 0 auto 12px; padding: 14px 16px; border-radius: 18px; background: var(--caution-soft); color: var(--text); }
+    .teacher-msg-title { font-size: 15px; font-weight: 700; color: var(--caution); }
+    .teacher-msg-text { font-size: 18px; font-weight: 700; margin-bottom: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .teacher-msg .btn { min-height: 44px; }
+    .time-toast {
+      position: fixed; top: 96px; left: 50%; transform: translateX(-50%); background: var(--ok); color: var(--surface);
+      padding: 10px 20px; border-radius: 999px; font-weight: 700; z-index: 1000; white-space: nowrap;
     }
-    .answer-review-item:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
-    .answer-review-q { font-size: 14px; color: #35413C; margin-bottom: 8px; font-weight: 600; }
-    .answer-review-meta { font-size: 12px; color: #55625D; margin-bottom: 8px; }
-    .option-review {
-      padding: 10px 12px;
-      border-radius: 8px;
-      border: 2px solid #E3E8E6;
-      margin-bottom: 6px;
-      font-size: 14px;
-      display: flex;
-      align-items: flex-start;
-      gap: 8px;
-      color: #35413C;
+    .shot-warning {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 10000; width: max-content; max-width: 90vw;
+      background: var(--warn-fill); color: var(--surface); padding: 18px 26px; border-radius: 18px; font-size: 18px; font-weight: 700; text-align: center;
     }
-    .option-review.correct { border-color: #0B7A5C; background: #E3F4EE; }
-    .option-review.wrong-selected { border-color: #D1322B; background: #FDEBE9; }
-    .option-review.neutral { opacity: 0.75; }
-    .cert-actions {
-      display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;
-    }
-    .cert-actions button {
-      padding: 10px 20px; border-radius: 8px; border: none; font-size: 14px; font-weight: 600; cursor: pointer;
-    }
-    .cert-actions .btn-share { background: var(--brand, #255FCF); color: #fff; }
-    .cert-actions .btn-download { background: #0B7A5C; color: #fff; }
-    .cert-actions .btn-print { background: #EDF1F0; color: #35413C; border: 1px solid #E3E8E6; }
-    .btn-view-corrections {
-      width: 100%;
-      max-width: 720px;
-      padding: 12px 20px;
-      border-radius: 10px;
-      border: none;
-      font-size: 15px;
-      font-weight: 600;
-      cursor: pointer;
-      background: var(--brand);
-      color: #fff;
-    }
-    .btn-view-corrections:hover { filter: brightness(1.08); }
-    .corrections-step {
-      width: 100%;
-      max-width: 720px;
-      text-align: left;
-    }
-    .corrections-step-header {
-      display: flex;
-      flex-direction: column;
-      align-items: stretch;
-      gap: 12px;
-      margin-bottom: 16px;
-    }
-    .corrections-step-header h2 {
-      font-size: 18px;
-      color: #111917;
-      text-align: center;
-    }
-    .btn-back-corrections {
-      align-self: flex-start;
-      padding: 10px 18px;
-      border-radius: 8px;
-      border: 1px solid #E3E8E6;
-      font-size: 14px;
-      font-weight: 600;
-      cursor: pointer;
-      background: #EDF1F0;
-      color: #35413C;
-    }
-    .btn-back-corrections:hover { background: #E3E8E6; }
-    .answer-review.answer-review--page {
-      max-height: min(72vh, calc(100vh - 200px));
-    }
-    @media print {
-      @page { size: landscape; margin: 12mm; }
-      body * { visibility: hidden !important; }
-      #resultOverlay { visibility: visible !important; position: fixed !important; left: 0 !important; top: 0 !important; width: 100vw !important; height: 100vh !important; margin: 0 !important; padding: 0 !important; background: #fff !important; display: flex !important; align-items: center !important; justify-content: center !important; z-index: 99999 !important; overflow-y: auto !important; }
-      #resultOverlay .modal { max-width: none !important; padding: 16px !important; background: transparent !important; }
-      #resultOverlay .certificate-wrap * { visibility: visible !important; }
-      #resultOverlay .cert-actions { display: none !important; visibility: hidden !important; }
-      #viewCorrectionsBtn, #resultCorrectionsStep { display: none !important; visibility: hidden !important; }
-      #resultReceivedStep { display: flex !important; visibility: visible !important; }
-      .certificate-card { visibility: visible !important; box-shadow: none !important; }
-      .answer-review { background: #F5F7F6 !important; border-color: #CBD4D0 !important; }
-      .answer-review h3 { color: #111917 !important; }
-      .answer-review-q { color: #111917 !important; }
-      .answer-review-meta { color: #55625D !important; }
-      .option-review { border-color: #E3E8E6 !important; color: #111 !important; }
-      .option-review.correct { border-color: #0B7A5C !important; background: #E3F4EE !important; }
-      .option-review.wrong-selected { border-color: #D1322B !important; background: #FDEBE9 !important; }
-      .option-review.neutral { opacity: 1 !important; background: #fff !important; }
-    }
-    .save-status { position: fixed; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); z-index: 900; font-size: 13px; padding: 6px 14px; border-radius: 999px; background: rgba(15,23,42,.85); color: #E3E8E6; display: none; max-width: 92vw; text-align: center; }
-    .save-status.saving, .save-status.saved { display: block; }
-    .save-status.offline { display: block; background: #8A5A00; color: #fff; }
-    .save-status.saved { background: rgba(22,163,74,.9); color: #fff; }
-    .teacher-msg { margin: 8px 12px; padding: 12px 14px; border-radius: 12px; background: var(--brand-ink); border-inline-start: 5px solid var(--brand-accent); color: #fff; box-shadow: 0 4px 16px rgba(0,0,0,.3); }
-    .teacher-msg-title { font-size: 12px; opacity: .85; margin-bottom: 4px; }
-    .teacher-msg-text { font-size: 16px; font-weight: 700; margin-bottom: 8px; white-space: pre-wrap; }
-    .time-toast { position: fixed; top: 80px; left: 50%; transform: translateX(-50%); background: #0B7A5C; color: #fff; padding: 10px 18px; border-radius: 10px; font-weight: 700; z-index: 10001; }
+    #watermark { position: fixed; top: 0; left: 0; right: 0; bottom: 0; pointer-events: none; z-index: 9999; overflow: hidden; }
+    #watermark div { position: absolute; transform: rotate(-32deg); color: var(--text); opacity: .07; font-size: 17px; font-weight: 700; white-space: nowrap; }
   </style>
 </head>
 <body oncontextmenu="return false">
-<div class="paused-banner" id="pausedBanner">&#9208; {{pausedBanner}}</div>
+<div class="paused-banner" id="pausedBanner">{{pausedBanner}}</div>
 <div class="waiting-overlay" id="waitingOverlay">
-  <div class="waiting-name">{{brandName}}</div>
-  <div class="waiting-sub">{{brandSubtitle}}</div>
-  <div class="waiting-spinner"></div>
+  <p class="waiting-who">{{who}}</p>
+  <div class="waiting-spinner" id="waitingSpinner"></div>
   <h2 id="waitingTitle">{{waitingForTeacherTitle}}</h2>
   <p id="waitingMsg">{{waitingForTeacherMsg}}</p>
-  <p id="waitingHint" style="display:none;margin-top:12px;font-weight:700;color:var(--brand)"></p>
+  <p id="waitingHint" style="display:none;margin-top:16px;font-weight:700"></p>
 </div>
 <div class="topbar">
   <div class="header">
-    <div class="head-brand">
-      <div style="min-width:0">
-        <div class="head-teacher">{{brandName}}</div>
-        <div class="exam-title" id="examTitle">Loading...</div>
+    <div class="head-row">
+      <div class="head-text">
+        <div class="exam-title" id="examTitle"></div>
         <div class="progress" id="progressText"></div>
       </div>
+      <button type="button" class="hand-btn" id="handBtn" onclick="raiseHand()" aria-label="{{handNoteTitle}}" title="{{handNoteTitle}}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 12.500V6M11.200 11.500V3.800M14.400 11.500V4.800M17.600 12.500V7.500M8 12.500l-1.800-1.900a1.700 1.700 0 0 0-2.500 2.300l3.800 5.200A6.300 6.300 0 0 0 12.600 20.700h.7a4.300 4.300 0 0 0 4.300-4.300V12.500"/></svg>
+      </button>
+      <div class="timer" id="timer" role="timer">--:--</div>
     </div>
-    <button type="button" class="hand-btn" id="handBtn" onclick="raiseHand()" aria-label="raise hand">✋</button>
-    <div class="timer" id="timer">--:--</div>
+    <div class="bar"><i id="bar"></i></div>
   </div>
-  <div class="actions" id="qToolbar"></div>
+  <div class="nav-bar" id="navBar"></div>
 </div>
-<div class="nav-bar" id="navBar"></div>
 <div id="teacherMsg" class="teacher-msg" style="display:none" role="alert">
   <div class="teacher-msg-title" id="teacherMsgTitle"></div>
   <div class="teacher-msg-text" id="teacherMsgText"></div>
@@ -463,25 +234,27 @@
 </div>
 <div id="saveStatus" class="save-status" aria-live="polite"></div>
 <div class="main" id="mainContent">
-  <div style="text-align:center;padding:8px;color:#888;">{{loadingExam}}</div>
+  <div class="notice">{{loadingExam}}</div>
 </div>
+<!-- Next and previous stay on screen: a tall picture never pushes them out of reach. -->
+<div class="actions" id="qToolbar"></div>
 
 <!-- Full-size question image, opened by tapping the capped image -->
 <div class="zoom-overlay" id="imageZoomOverlay" onclick="closeImageZoom()">
-  <img id="imageZoomTarget" alt="Question image" draggable="false">
+  <img id="imageZoomTarget" alt="{{questionImage}}" draggable="false">
   <div class="zoom-hint">{{zoomHint}}</div>
 </div>
 
 <!-- Submit confirm modal -->
 <div class="overlay" id="submitModal" style="display:none">
   <div class="modal">
-    <h2>&#128203; {{submitModalTitle}}</h2>
-    <p id="submitMsg">{{submitModalMsgDefault}}</p>
-    <p class="submit-confirm-final">{{submitConfirmFinal}}</p>
+    <h2>{{submitModalTitle}}</h2>
+    <p id="submitMsg"></p>
+    <p>{{submitConfirmFinal}}</p>
     <div class="modal-actions">
-      <button type="button" class="btn-cancel" id="submitModalReviewBtn" onclick="closeModal('submitModal')">{{reviewAnswers}}</button>
-      <button type="button" class="btn-cancel" id="submitModalContinueBtn" style="display:none" onclick="closeModal('submitModal')">{{continueExam}}</button>
-      <button type="button" class="btn-confirm" onclick="confirmSubmit()">{{submitNow}}</button>
+      <button type="button" class="btn quiet" id="submitModalReviewBtn" onclick="closeModal('submitModal')">{{reviewAnswers}}</button>
+      <button type="button" class="btn quiet" id="submitModalContinueBtn" style="display:none" onclick="closeModal('submitModal')">{{continueExam}}</button>
+      <button type="button" class="btn" onclick="confirmSubmit()">{{submitNow}}</button>
     </div>
   </div>
 </div>
@@ -489,11 +262,11 @@
 <!-- Change answer confirm modal -->
 <div class="overlay" id="changeAnswerModal" style="display:none">
   <div class="modal">
-    <h2>&#128221; {{changeAnswerModalTitle}}</h2>
+    <h2>{{changeAnswerModalTitle}}</h2>
     <p id="changeAnswerMsg"></p>
     <div class="modal-actions">
-      <button class="btn-cancel" onclick="closeModal('changeAnswerModal')">{{changeAnswerCancel}}</button>
-      <button class="btn-confirm" onclick="confirmChangeAnswer()">{{changeAnswerConfirm}}</button>
+      <button class="btn quiet" onclick="closeModal('changeAnswerModal')">{{changeAnswerCancel}}</button>
+      <button class="btn" onclick="confirmChangeAnswer()">{{changeAnswerConfirm}}</button>
     </div>
   </div>
 </div>
@@ -501,11 +274,11 @@
 <!-- Raise hand: optional note for the teacher -->
 <div class="overlay" id="handModal" style="display:none">
   <div class="modal">
-    <h2>&#9995; {{handNoteTitle}}</h2>
+    <h2>{{handNoteTitle}}</h2>
     <textarea id="handNoteInput" class="essay-text" rows="2" maxlength="200" dir="auto" placeholder="{{handNotePlaceholder}}"></textarea>
-    <div class="modal-actions" style="margin-top:12px">
-      <button type="button" class="btn-cancel" onclick="closeModal('handModal')">{{changeAnswerCancel}}</button>
-      <button type="button" class="btn-confirm" onclick="sendRaiseHand()">{{handSend}}</button>
+    <div class="modal-actions">
+      <button type="button" class="btn quiet" onclick="closeModal('handModal')">{{changeAnswerCancel}}</button>
+      <button type="button" class="btn" onclick="sendRaiseHand()">{{handSend}}</button>
     </div>
   </div>
 </div>
@@ -513,23 +286,23 @@
 <!-- Blocked modal -->
 <div class="overlay" id="blockedModal" style="display:none">
   <div class="modal">
-    <h2 style="color:#D1322B">&#128683; {{blockedTitle}}</h2>
+    <h2>{{blockedTitle}}</h2>
     <p id="blockedReason">{{blockedReason}}</p>
   </div>
 </div>
 
 <!-- Result overlay: the answers were received, then (when the teacher allows) questions & corrections -->
 <div class="overlay" id="resultOverlay" style="display:none">
-  <div class="modal" style="max-width:760px;width:100%;box-sizing:border-box;padding:16px;max-height:100dvh;overflow-y:auto">
-    <div id="resultReceivedStep" style="text-align:center">
+  <div class="modal wide">
+    <div id="resultReceivedStep">
       <h2>{{resultTitle}}</h2>
-      <p class="pending-note" id="receivedNote">{{receivedNote}}</p>
+      <p id="receivedNote">{{receivedNote}}</p>
       <p>{{resultClose}}</p>
-      <button type="button" class="btn-view-corrections" id="viewCorrectionsBtn" style="display:none">{{viewQuestionsCorrections}}</button>
+      <button type="button" class="btn quiet" id="viewCorrectionsBtn" style="display:none">{{viewQuestionsCorrections}}</button>
     </div>
     <div id="resultCorrectionsStep" class="corrections-step" style="display:none">
       <div class="corrections-step-header">
-        <button type="button" class="btn-back-corrections" id="backToCertificateBtn">{{backToCertificate}}</button>
+        <button type="button" class="btn quiet" id="backToCertificateBtn">{{backToCertificate}}</button>
         <h2 id="correctionsHeading">{{correctionsPageTitle}}</h2>
       </div>
       <div id="answerReviewHost"></div>
@@ -564,7 +337,7 @@
     window.location.replace('/done?s=' + encodeURIComponent(TOKEN) + '&reason=' + r);
     return true;
   }
-  const STUDENT_NAME = localStorage.getItem('studentName') || 'Student';
+  const STUDENT_NAME = localStorage.getItem('studentName') || '';
 
   if (!TOKEN) { window.location.href = '/'; }
 
@@ -759,60 +532,42 @@
 
   function showScreenshotWarning() {
     const warning = document.createElement('div');
-    warning.style.cssText = `
-      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
-      background: #D1322B; color: white; padding: 20px 30px; border-radius: 8px;
-      font-size: 16px; font-weight: bold; z-index: 10000; box-shadow: 0 4px 20px rgba(0,0,0,0.5);
-    `;
-    warning.innerHTML = '⚠️ ' + (E.screenshotWarning || 'Screenshot detected! This action has been logged.');
+    warning.className = 'shot-warning';
+    warning.textContent = E.screenshotWarning || 'Screenshot detected.';
     document.body.appendChild(warning);
     setTimeout(() => warning.remove(), 3000);
   }
 
-  // Add watermark overlay
+  // Who is looking, faintly over the page: a photo of the screen says whose it is.
   function addWatermark(data) {
     const watermark = document.createElement('div');
     watermark.id = 'watermark';
-    watermark.style.cssText = `
-      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-      pointer-events: none; z-index: 9999; user-select: none;
-      background-image: repeating-linear-gradient(
-        45deg,
-        transparent,
-        transparent 200px,
-        rgba(255,255,255,0.03) 200px,
-        rgba(255,255,255,0.03) 400px
-      );
-    `;
-    
-    // Add student name + timestamp watermarks at multiple positions
-    const positions = [
-      { top: '10%', left: '10%' },
-      { top: '10%', right: '10%' },
-      { bottom: '10%', left: '10%' },
-      { bottom: '10%', right: '10%' },
-      { top: '50%', left: '50%', transform: 'translate(-50%, -50%)' }
-    ];
-    
-    const textValue = `${data.studentName} • ${data.studentId} • ${data.seed}`;
-
-    positions.forEach(pos => {
-      const text = document.createElement('div');
-      text.style.cssText = `
-        position: absolute;
-        color: rgba(233, 69, 96, 0.15);
-        font-size: 14px;
-        font-weight: bold;
-        transform: rotate(-45deg);
-        white-space: nowrap;
-        user-select: none;
-      `;
-      Object.assign(text.style, pos);
-      text.textContent = textValue;
-      watermark.appendChild(text);
+    const text = (data.studentName || '') + ' ' + String(data.studentId || '').slice(-6);
+    [['12%', '6%'], ['30%', '52%'], ['50%', '10%'], ['68%', '56%'], ['86%', '14%']].forEach(function(p) {
+      const t = document.createElement('div');
+      t.style.top = p[0];
+      t.style.left = p[1];
+      t.textContent = text;
+      watermark.appendChild(t);
     });
-
     document.body.appendChild(watermark);
+  }
+
+  function notice(text, kind) {
+    const box = document.createElement('div');
+    box.className = 'notice' + (kind ? ' ' + kind : '');
+    box.textContent = text;
+    const main = document.getElementById('mainContent');
+    main.innerHTML = '';
+    main.appendChild(box);
+    document.getElementById('qToolbar').innerHTML = '';
+    return box;
+  }
+
+  // One, two, a few and many are four words in Arabic: `<key>One` … `<key>Many`.
+  function counted(n, key) {
+    const form = n === 1 ? 'One' : n === 2 ? 'Two' : n >= 3 && n <= 10 && n === Math.round(n) ? 'Few' : 'Many';
+    return (E[key + form] || '{n}').replace('{n}', n);
   }
 
   // ── Load exam ────────────────────────────────────────────────────────────
@@ -828,28 +583,21 @@
           if (goDone('submitted')) return;
           // A refresh after submitting: bring the certificate back.
           if (await showStoredResult()) return;
-          document.getElementById('mainContent').innerHTML =
-            '<div style="text-align:center;padding:8px;color:#F6B40E">' +
-            (E.alreadySubmittedMsg || 'You have already submitted this exam. You cannot enter again. You may close this window.') +
-            '</div>';
-          document.getElementById('examTitle').textContent = 'Exam — ' + STUDENT_NAME;
+          notice(E.alreadySubmittedMsg || 'You have already submitted this exam.', 'wait');
+          document.getElementById('examTitle').textContent = E.examTabTitle || '';
           return;
         }
         showBlocked(d.blockedReason || E.blockedByAdmin);
         return;
       }
       if (!res.ok) {
-        var msg = E.failedToLoad || 'Failed to load exam. Please refresh.';
-        
-        document.getElementById('mainContent').innerHTML =
-          '<div style="text-align:center;padding:8px;color:#D1322B">' + msg + '</div>';
+        notice(E.failedToLoad || 'Failed to load exam. Please refresh.', 'bad');
         return;
       }
       const raw = await res.json();
 
       if (raw && raw.waiting) {
-        document.getElementById('examTitle').textContent =
-          (raw.examTitle || 'Exam') + ' — ' + STUDENT_NAME;
+        document.getElementById('examTitle').textContent = raw.examTitle || E.examTabTitle || '';
         var hint = document.getElementById('waitingHint');
         if (raw.pendingApproval) {
           document.getElementById('waitingTitle').textContent = E.approvalTitle || '';
@@ -869,11 +617,8 @@
       examData = raw;
 
       if (!examData.questions || examData.questions.length === 0) {
-        document.getElementById('mainContent').innerHTML =
-          '<div style="text-align:center;padding:8px;color:#F6B40E">' +
-          (E.noQuestionsInExam || 'This exam has no questions yet. Please ask the teacher to add questions.') +
-          '</div>';
-        document.getElementById('examTitle').textContent = (examData.examTitle || 'Exam') + ' — ' + STUDENT_NAME;
+        notice(E.noQuestionsInExam || 'This exam has no questions yet.', 'wait');
+        document.getElementById('examTitle').textContent = examData.examTitle || E.examTabTitle || '';
         return;
       }
 
@@ -892,7 +637,7 @@
       if (photoQueue.length) uploadPhotos();
       applyServerTime(examData.durationSeconds);
 
-      document.getElementById('examTitle').textContent = examData.examTitle + ' — ' + STUDENT_NAME;
+      document.getElementById('examTitle').textContent = examData.examTitle || E.examTabTitle || '';
       renderNavBar();
       renderQuestion(currentIndex);
       startTimer();
@@ -903,15 +648,14 @@
       syncTimerNow();
       
       // Add watermark to deter screenshots
-      addWatermark(examData.watermark || { studentName: STUDENT_NAME, studentId: 'unknown', seed: 'watermark' });
+      addWatermark(examData.watermark || { studentName: STUDENT_NAME });
 
       if (examData.isPaused) showPaused();
       lastHeartbeatWasPaused = !!examData.isPaused;
 
       history.pushState({ exam: true }, '', location.href);
     } catch (e) {
-      document.getElementById('mainContent').innerHTML =
-        '<div style="text-align:center;padding:8px;color:#D1322B">' + (E.failedToLoad || 'Failed to load exam. Please refresh.') + '</div>';
+      notice(E.failedToLoad || 'Failed to load exam. Please refresh.', 'bad');
     }
   }
 
@@ -1019,7 +763,7 @@
       });
       if (res.ok) {
         if (btn) btn.classList.add('raised');
-        showHandNote('✋ ' + (E.handRaised || 'The teacher was told'));
+        showHandNote(E.handRaised || 'The teacher was told');
       }
     } catch (e) {
       showHandNote(E.saveOffline || 'Connection lost');
@@ -1035,7 +779,7 @@
   function onHandAnswered() {
     var btn = document.getElementById('handBtn');
     if (btn) btn.classList.remove('raised');
-    showHandNote('✓ ' + (E.handAnswered || 'The teacher saw your request and is coming'));
+    showHandNote(E.handAnswered || 'The teacher saw your request and is coming');
     if (navigator.vibrate) { try { navigator.vibrate(150); } catch (e) {} }
   }
 
@@ -1161,38 +905,37 @@
       nb.appendChild(btn);
     });
 
-    const pt = document.getElementById('progressText');
+    const total = examData.questions.length;
     const answered = examData.questions.filter(isAnswered).length;
-    pt.textContent = answered + ' / ' + examData.questions.length + ' ' + (E.answered || 'answered');
+    const name = (examData.watermark && examData.watermark.studentName) || STUDENT_NAME;
+    document.getElementById('progressText').textContent =
+      (E.answeredOf || '{n} / {all}').replace('{n}', answered).replace('{all}', total) + (name ? '، ' + name : '');
+    document.getElementById('bar').style.width = Math.round(answered * 100 / total) + '%';
+    // The number of the open question is always on screen, in the middle when there is room.
+    const cur = nb.children[currentIndex];
+    if (cur) nb.scrollLeft += cur.getBoundingClientRect().left - nb.getBoundingClientRect().left - (nb.clientWidth - cur.offsetWidth) / 2;
   }
 
   function renderQuestion(index) {
     const q = examData.questions[index];
     const sel = answers[q.id];
 
-    // Navigation lives in the pinned top bar, not in the scrolling card, so a
-    // tall question image can never push Previous/Next out of reach.
-    let nav = '';
-    // In Arabic "previous" is to the right, so the arrows flip.
-    const rtl = document.documentElement.dir === 'rtl';
-    const backArrow = rtl ? '&#8594;' : '&#8592;';
-    const fwdArrow = rtl ? '&#8592;' : '&#8594;';
-    if (examData.allowBack) {
-      nav += '<button class="btn btn-prev" onclick="navigateTo(' + (index-1) + ')" ' +
-        (index === 0 ? 'disabled' : '') + '>' + backArrow + ' ' + (E.previous || 'Previous') + '</button>';
+    let nav = '<div class="actions-row">';
+    if (examData.allowBack && index > 0) {
+      nav += '<button type="button" class="btn quiet" onclick="navigateTo(' + (index - 1) + ')">' + (E.previous || 'Previous') + '</button>';
     }
     if (index < examData.questions.length - 1) {
-      nav += '<button class="btn btn-next" onclick="navigateTo(' + (index+1) + ')">' + (E.next || 'Next') + ' ' + fwdArrow + '</button>';
+      nav += '<button type="button" class="btn" onclick="navigateTo(' + (index + 1) + ')">' + (E.next || 'Next') + '</button>';
     } else {
-      nav += '<button class="btn btn-submit" onclick="showSubmitModal()">' + (E.submitExamBtn || 'Submit Exam') + ' &#10003;</button>';
+      nav += '<button type="button" class="btn" onclick="showSubmitModal()">' + (E.submitExamBtn || 'Submit Exam') + '</button>';
     }
-    document.getElementById('qToolbar').innerHTML = nav;
+    document.getElementById('qToolbar').innerHTML = nav + '</div>';
 
     let html = '<div class="question-card">';
     html += '<div class="q-number">' + (E.questionOf || 'Question') + ' ' + (index + 1) + ' ' + (E.of || 'of') + ' ' + examData.questions.length;
-    html += ' &nbsp;•&nbsp; ' + q.marks + ' ' + (q.marks !== 1 ? (E.marks || 'marks') : (E.mark || 'mark')) + '</div>';
+    html += '، ' + counted(q.marks, 'marks') + '</div>';
     if (q.questionText) {
-      html += '<div class="q-text">' + escapeHtml(q.questionText) + '</div>';
+      html += '<div class="q-text" dir="auto">' + escapeHtml(q.questionText) + '</div>';
     }
     if (q.hasImage) {
       // The current question's image is always on-screen, so do NOT lazy-load
@@ -1200,7 +943,7 @@
       // is injected via innerHTML. onerror retries transient failures so a
       // dropped request doesn't leave a permanently broken image.
       var qImgUrl = '/api/question-image/' + encodeURIComponent(q.id) + '?t=' + encodeURIComponent(TOKEN);
-      html += '<img class="q-image" decoding="async" alt="Question image" data-src="' + qImgUrl + '" src="' + qImgUrl + '" onerror="retryQuestionImage(this)" onclick="openImageZoom(this)">';
+      html += '<img class="q-image" decoding="async" alt="' + escapeHtml(E.questionImage || '') + '" data-src="' + qImgUrl + '" src="' + qImgUrl + '" onerror="retryQuestionImage(this)" onclick="openImageZoom(this)">';
     }
 
     if (q.type === 'numeric') {
@@ -1228,7 +971,7 @@
       }
       html += '</div>';
       if (photos.length + queued < 3) {
-        html += '<label class="btn essay-add-photo" onclick="beginCapture()">' + escapeHtml(E.essayAddPhoto || 'Add photo') +
+        html += '<label class="btn quiet" onclick="beginCapture()">' + escapeHtml(E.essayAddPhoto || 'Add photo') +
           '<input type="file" accept="image/*" capture="environment" hidden onclick="beginCapture()" onchange="onPhotoChosen(' + index + ', this)"></label>';
       }
       html += '<div class="essay-hint">' + escapeHtml(E.essayPhotosHint || '') + '</div>';
@@ -1240,10 +983,10 @@
       html += '<div class="options' + (q.choicesInImage ? ' letters' : '') + '">';
       q.options.forEach(function(opt, i) {
         const isSelected = sel === i;
-        html += '<div class="option' + (isSelected ? ' selected' : '') +
+        html += '<button type="button" class="option' + (isSelected ? ' selected' : '') + '" aria-pressed="' + isSelected +
           '" onclick="selectOption(' + index + ',' + i + ')">';
-        html += '<div class="option-text">' + escapeHtml(opt) + '</div>';
-        html += '</div>';
+        html += '<span class="option-text" dir="auto">' + escapeHtml(opt) + '</span>';
+        html += '</button>';
       });
       html += '</div>';
     }
@@ -1377,7 +1120,7 @@
     el.className = 'save-status ' + state;
     el.textContent = state === 'saving' ? (E.saveSaving || 'Saving…')
       : state === 'offline' ? (E.saveOffline || 'Connection lost — your answers are kept')
-      : state === 'saved' ? '✓ ' + (E.saveSaved || 'Answers saved') : '';
+      : state === 'saved' ? (E.saveSaved || 'Answers saved') : '';
     if (state === 'saved') {
       savedStatusTimer = setTimeout(function() { el.className = 'save-status'; }, 1500);
     }
@@ -1581,17 +1324,9 @@
     const answered = examData.questions.filter(isAnswered).length;
     const total = examData.questions.length;
     const unanswered = total - answered;
-    let msg = answered + ' ' + (E.of || 'of') + ' ' + total + ' ' + (E.questionsAnswered || 'questions answered.');
     const submitMsgEl = document.getElementById('submitMsg');
-    if (unanswered > 0) {
-      msg = '⚠️ ' + (E.unanswered || 'You have') + ' ' + unanswered + ' ' + (E.unansweredSuffix || 'unanswered question(s).') + ' ' + msg;
-      submitMsgEl.style.color = '#D1322B';
-      submitMsgEl.style.fontWeight = '700';
-    } else {
-      submitMsgEl.style.color = '';
-      submitMsgEl.style.fontWeight = '';
-    }
-    submitMsgEl.textContent = msg;
+    submitMsgEl.className = unanswered > 0 ? 'alert' : '';
+    submitMsgEl.textContent = unanswered > 0 ? counted(unanswered, 'left') : (E.allAnswered || '');
     const reviewBtn = document.getElementById('submitModalReviewBtn');
     const continueBtn = document.getElementById('submitModalContinueBtn');
     if (examData.allowBack) {
@@ -1706,16 +1441,11 @@
   }
 
   function showSubmitProblem(message, canRetry) {
-    var main = document.getElementById('mainContent');
-    main.innerHTML = '';
-    var box = document.createElement('div');
-    box.style.cssText = 'text-align:center;padding:24px 12px;color:#F6B40E;font-weight:600';
-    box.textContent = message;
-    main.appendChild(box);
+    var box = notice(message, 'wait');
     if (canRetry) {
       var btn = document.createElement('button');
-      btn.className = 'btn btn-submit';
-      btn.style.marginTop = '12px';
+      btn.type = 'button';
+      btn.className = 'btn';
       btn.textContent = E.submitRetryBtn || 'Try again';
       btn.onclick = function() { sendSubmit(); };
       box.appendChild(document.createElement('br'));
@@ -1745,7 +1475,7 @@
     var wrap = document.createElement('div');
     wrap.className = 'answer-review';
     var h3 = document.createElement('h3');
-    h3.textContent = E.wrongAnswersTitle || E.answerReviewTitle || 'Your incorrect answers';
+    h3.textContent = E.wrongAnswersTitle || 'Your incorrect answers';
     wrap.appendChild(h3);
     for (var i = 0; i < items.length; i++) {
       var item = items[i];
@@ -1759,15 +1489,14 @@
       div.appendChild(qn);
       if (item.questionText) {
         var qt = document.createElement('div');
-        qt.className = 'answer-review-meta';
-        qt.style.color = '#7D8A84';
+        qt.className = 'answer-review-text';
         qt.textContent = item.questionText;
         div.appendChild(qt);
       }
       if (item.hasImage && item.questionId) {
         var img = document.createElement('img');
         img.className = 'review-q-image';
-        img.alt = 'Question image';
+        img.alt = E.questionImage || '';
         img.decoding = 'async';
         var rImgUrl = '/api/question-image/' + encodeURIComponent(item.questionId) + '?t=' + encodeURIComponent(TOKEN);
         img.setAttribute('data-src', rImgUrl);
@@ -1780,12 +1509,12 @@
       var sel = item.selectedOption;
       var parts = [];
       if (item.marks != null) {
-        parts.push(String(item.marks) + ' ' + ((item.marks !== 1) ? (E.marks || 'marks') : (E.mark || 'mark')));
+        parts.push(counted(item.marks, 'marks'));
       }
       if (item.isCorrect) parts.push(E.correctAnswerLabel || '');
       else if (sel == null || sel === undefined) parts.push(E.unansweredLabel || '');
       else parts.push(E.yourAnswerLabel || '');
-      meta.textContent = parts.join(' · ');
+      meta.textContent = parts.join('، ');
       div.appendChild(meta);
       var opts = item.options || [];
       for (var j = 0; j < opts.length; j++) {
@@ -1833,7 +1562,6 @@
     var host = document.getElementById('answerReviewHost');
     host.innerHTML = '';
     var section = buildAnswerReviewSection(lastAnswerReviewItems);
-    section.classList.add('answer-review--page');
     host.appendChild(section);
     host.dataset.correctionsSig = correctionsSignature(lastAnswerReviewItems);
     document.getElementById('correctionsHeading').textContent = E.correctionsPageTitle || '';
@@ -1842,7 +1570,7 @@
   };
   document.getElementById('backToCertificateBtn').onclick = function() {
     document.getElementById('resultCorrectionsStep').style.display = 'none';
-    document.getElementById('resultReceivedStep').style.display = 'flex';
+    document.getElementById('resultReceivedStep').style.display = 'block';
   };
 
   // Poll the server so the teacher enabling/disabling "show wrong answers"
@@ -1879,7 +1607,6 @@
         if (host.dataset.correctionsSig !== sig || !host.firstChild) {
           host.innerHTML = '';
           var section = buildAnswerReviewSection(items);
-          section.classList.add('answer-review--page');
           host.appendChild(section);
           host.dataset.correctionsSig = sig;
         }
@@ -1893,7 +1620,7 @@
         closedHost.innerHTML = '';
         delete closedHost.dataset.correctionsSig;
         document.getElementById('resultCorrectionsStep').style.display = 'none';
-        document.getElementById('resultReceivedStep').style.display = 'flex';
+        document.getElementById('resultReceivedStep').style.display = 'block';
       }
     }
   }
@@ -1975,8 +1702,9 @@
           clearInterval(waitingPollTimer);
           waitingPollTimer = null;
           localStorage.removeItem('examToken');
-          document.getElementById('waitingTitle').textContent = '';
-          document.getElementById('waitingMsg').textContent = E.rejected || '';
+          document.getElementById('waitingSpinner').style.display = 'none';
+          document.getElementById('waitingTitle').textContent = E.rejected || '';
+          document.getElementById('waitingMsg').textContent = '';
           return;
         }
         if (s && s.examStarted && !s.pendingApproval) {

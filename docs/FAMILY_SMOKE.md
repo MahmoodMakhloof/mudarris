@@ -1,16 +1,10 @@
 # Family app: release build and device smoke test
 
-Owner-only steps. Nothing here was run by the implementer (no `flutter build`, no `adb`, no keystore). Use a real Android phone, a staging server, and a Phase 3 teacher APK. Signing setup: [RUNBOOK.md](RUNBOOK.md#android-signing).
+What only a real phone in a real room can show, with both apps installed from the download page
+([RUNBOOK.md](RUNBOOK.md#android-signing)). The release build, its signature and the main flows on an old and a new Android run on every
+change (`android` and `device` workflows).
 
-## A. Release build
-
-- [ ] 1. Create `apps/family/android/key.properties` (gitignored) pointing at the same upload keystore as the teacher app.
-- [ ] 2. `bash apps/family/tool/build_release.sh --dry-run` exits 0 and prints the commands. Move `key.properties` away and rerun: it exits 1 with "android/key.properties missing".
-- [ ] 3. Run `flutter clean` in `apps/teacher` first so at least 3 GB are free. Then, with push configured, export `FCM_API_KEY`, `FCM_APP_ID`, `FCM_PROJECT_ID`, `FCM_SENDER_ID` (and `API_BASE_URL` for staging) and run `bash apps/family/tool/build_release.sh`.
-- [ ] 4. `dist/mudarris-family-<version>-arm64.apk` exists and its sha256 was printed. `git status` shows no `.jks`, no `key.properties`, no APK.
-- [ ] 5. Release without signing must fail: in a scratch checkout without `key.properties`, `flutter build apk --release` in `apps/family` stops with the GradleException (it must never produce a debug-signed release).
-
-## B. Device smoke test (against staging, after `adb install -r dist/mudarris-family-<version>-arm64.apk`)
+## B. Device smoke test (against the live server)
 
 - [ ] 1. Scan a printed card's parent QR (Phase 3 Task 34). The home view shows the money.
 - [ ] 2. Scan the student QR of the same child. The same child group gets a second chip, and student mode shows no amounts.
@@ -30,5 +24,4 @@ Owner-only steps. Nothing here was run by the implementer (no `flutter build`, n
 - [ ] **Wi-Fi binding with mobile data on (Task 18, review I1).** On the hotspot with mobile data enabled, discovery, verification and login all go over the Wi-Fi network (not mobile data), and normal API calls still work afterwards. Check the credential top-up: after redeeming a code, the exam LAN credentials are fetched, and a refresh never re-inserts a key that was removed.
 - [ ] **Startup recovery screen (Task 4/8, review I4).** Force a real keystore failure (for example clear the app's Keystore-backed secrets, or restore app data onto another device). The app shows the startup recovery screen instead of crash-looping, and re-scan restores it.
 - [ ] **Trend chart RTL direction (Task 10).** The owner checks the trend chart reads right to left (oldest on the right) and approves, or asks for a flip.
-- [ ] **Release fails without key.properties.** Covered by A.5; record the result.
 - [ ] **Family icon decision (Task 4).** The family icon may be identical to the teacher icon. The owner decides whether a distinct family icon is needed before release.

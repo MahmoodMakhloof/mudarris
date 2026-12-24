@@ -19,7 +19,11 @@ final _reasons = [
   {'key': 'poor', 'label': 'حالة خاصة'},
 ];
 
-Widget app(Widget page) => wrapApp(FakeAuthCubit(readyAs('owner')), page);
+Widget app(
+  Widget page, {
+  String role = 'owner',
+  List<String> perms = const [],
+}) => wrapApp(FakeAuthCubit(readyAs(role, perms)), page);
 
 Finder field(String key) =>
     find.descendant(of: find.byKey(Key(key)), matching: find.byType(TextField));
@@ -31,20 +35,26 @@ StudentEntry entry(Map<String, dynamic> extra) => StudentEntry(
 
 void main() {
   late FakeStudentsAccess students;
+  late FakeProfileAccess profile;
 
   Future<void> create(
     WidgetTester tester, {
     List<Map<String, String>>? reasons,
+    String role = 'owner',
+    List<String> perms = const [],
   }) async {
     tallScreen(tester);
     students = FakeStudentsAccess();
+    profile = FakeProfileAccess(profileJson(reasons: reasons ?? _reasons));
     await tester.pumpWidget(
       app(
         StudentFormPage(
           students: students,
           groups: FakeGroupsAccess(),
-          profile: FakeProfileAccess(profileJson(reasons: reasons ?? _reasons)),
+          profile: profile,
         ),
+        role: role,
+        perms: perms,
       ),
     );
     await tester.pumpAndSettle();
@@ -100,7 +110,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(field('discountValue'), '150');
       await save(tester);
-      expect(find.text('النسبة لا تزيد عن 100'), findsOneWidget);
+      expect(find.text('النسبة مبتزيدش عن 100'), findsOneWidget);
       expect(students.created, isEmpty);
     });
 
@@ -148,15 +158,56 @@ void main() {
       expect(d.exemptionReason, 'orphan');
     });
 
-    testWidgets('free with no reasons configured cannot be saved', (
+    testWidgets('with no reasons, one who cannot add any is told', (
       tester,
     ) async {
-      await create(tester, reasons: const []);
+      await create(
+        tester,
+        reasons: const [],
+        role: 'assistant',
+        perms: const ['view_students', 'edit_students'],
+      );
       await tester.tap(find.byKey(const Key('discount:free')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('noReasons')), findsOneWidget);
+      expect(find.byKey(const Key('newReason')), findsNothing);
       await save(tester);
       expect(students.created, isEmpty);
+    });
+
+    testWidgets('a reason that is missing is added without leaving the form', (
+      tester,
+    ) async {
+      await create(tester);
+      await tester.tap(find.byKey(const Key('discount:free')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('newReason')));
+      await tester.pumpAndSettle();
+      // One he has already is not offered, and not taken twice.
+      expect(find.byKey(const Key('usual:يتيم')), findsNothing);
+      await tester.enterText(field('reasonInput'), 'يتيم');
+      await tester.tap(find.byKey(const Key('addReason')));
+      await tester.pumpAndSettle();
+      expect(find.text('السبب ده موجود قبل كده'), findsOneWidget);
+      expect(profile.patches, isEmpty);
+
+      await tester.tap(find.byKey(const Key('usual:متفوق')));
+      await tester.pumpAndSettle();
+      expect(profile.patches.single, {
+        'exemptionReasons': [
+          ..._reasons,
+          {'key': 'reason_1', 'label': 'متفوق'},
+        ],
+      });
+      expect(
+        tester
+            .widget<ChoiceChip>(find.byKey(const Key('reason:reason_1')))
+            .selected,
+        isTrue,
+      );
+      await save(tester);
+      expect(students.created.single.exemptionReason, 'reason_1');
+      expect(students.created.single.name, 'منى');
     });
 
     testWidgets('sibling discount and none', (tester) async {
@@ -316,4 +367,4 @@ void main() {
 }
 
 const kAmountInvalidMessageForTest =
-    'اكتب مبلغًا صحيحًا (جنيه، رقمين عشريين بحد أقصى)';
+    'اكتب مبلغ صحيح بالجنيه، ورقمين بعد العلامة على الأكتر';

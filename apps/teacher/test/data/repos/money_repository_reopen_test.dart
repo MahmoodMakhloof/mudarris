@@ -777,7 +777,7 @@ void main() {
         expect(log.single['status'], 'rejected');
         expect(
           rejectionMessageAr(log.single['code'] as String?),
-          'لا يمكن إلغاء فاتورة عليها مدفوعات',
+          'الفاتورة اللي عليها مدفوعات مبتتلغيش',
         );
       },
     );

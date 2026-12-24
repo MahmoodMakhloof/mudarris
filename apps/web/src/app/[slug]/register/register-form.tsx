@@ -2,11 +2,16 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type SelectHTMLAttributes } from 'react';
 import { FormAlert, MSG, generalMessage, isRateLimited } from '@/components/auth/AuthUi';
+import { CONSENT_ERR, ConsentBox, consentErrors } from '@/components/consent/ConsentBox';
+import { Icon } from '@/components/marketing/Icons';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
+import { Pill } from '@/components/ui/Pill';
+import { Select } from '@/components/ui/Select';
 import { ApiError, clientFetch } from '@/lib/api';
 import { canonicalEgyptPhone } from '@/lib/egypt';
-import { gradeLabel } from '@/lib/labels';
+import { gradeLabel, slotLines } from '@/lib/labels';
+import { groupPlace, willContact, type PublicScheduleGroup } from '@/lib/page-model';
 import { Turnstile, type TurnstileHandle } from '@/lib/turnstile';
 
 // The public registration form (API: apps/api/src/registrations, docs/SYNC_PROTOCOL.md «Registration endpoints»).
@@ -23,12 +28,16 @@ type FormInfo = {
   gradeYears: string[];
   exemptionReasons: { key: string; label: string }[];
   turnstileSiteKeyRequired: boolean;
+  /** What the guardian agrees to; null while guardians are not asked (/admin/consent). */
+  consent: { version: number; text: string } | null;
+  /** The groups the page shows; empty while the teacher hides them. */
+  groups: PublicScheduleGroup[];
 };
 
-type FieldKey = 'name' | 'gradeYear' | 'phone' | 'parentPhone' | 'areaName' | 'exemptionReason';
-type Errors = Partial<Record<FieldKey | 'general', string>>;
+type FieldKey = 'name' | 'gradeYear' | 'phone' | 'parentPhone' | 'areaName' | 'exemptionReason' | 'guardianName';
+type Errors = Partial<Record<FieldKey | 'agree' | 'general', string>>;
 
-const FIELD_KEYS: readonly FieldKey[] = ['name', 'gradeYear', 'phone', 'parentPhone', 'areaName', 'exemptionReason'];
+const FIELD_KEYS: readonly FieldKey[] = ['name', 'gradeYear', 'phone', 'parentPhone', 'areaName', 'exemptionReason', 'guardianName'];
 
 const ERR = {
   server: 'القيمة دي مش صحيحة',
@@ -49,7 +58,8 @@ const cpLen = (s: string) => [...s].length;
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, Math.max(0, ms)));
 
-type Teacher = { name: string; gender: 'male' | 'female' };
+/** `whatsapp` is his number as wa.me takes it. */
+type Teacher = { name: string; gender: 'male' | 'female'; whatsapp?: string | null };
 
 type Props = {
   slug: string;
@@ -65,7 +75,7 @@ function SelectField({
   error,
   children,
   ...rest
-}: { label: string; name: string; error?: string; children: ReactNode } & Omit<SelectHTMLAttributes<HTMLSelectElement>, 'name'>) {
+}: { label: string; name: string; error?: string; children: ReactNode } & Omit<SelectHTMLAttributes<HTMLSelectElement>, 'name' | 'className'>) {
   const id = useId();
   const errorId = error ? `${id}-error` : undefined;
   return (
@@ -73,26 +83,53 @@ function SelectField({
       <label htmlFor={id} className="text-[13px] leading-[1.6] font-semibold">
         {label}
       </label>
-      <select
+      <Select
         {...rest}
         id={id}
         name={name}
         aria-invalid={error ? true : undefined}
         aria-describedby={errorId}
-        className={[
-          'w-full min-h-12 px-4 rounded-md border border-hairline bg-surface text-text font-ui text-[15px]',
-          'focus-visible:outline-none focus-visible:border-focus focus-visible:shadow-[0_0_0_1px_var(--md-focus)]',
-          'aria-invalid:border-warn',
-        ].join(' ')}
       >
         {children}
-      </select>
+      </Select>
       {error && (
         <span id={errorId} role="alert" className="text-xs leading-normal text-warn">
           {error}
         </span>
       )}
     </div>
+  );
+}
+
+/** The groups of his grade with their times, and «any of them», which is what is chosen until he picks one. */
+function GroupChoice({ groups, value, onChange }: { groups: PublicScheduleGroup[]; value: string; onChange: (id: string) => void }) {
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-2 text-[13px] leading-[1.6] font-semibold">المجموعة اللي تناسبك</legend>
+      <label className="md-pick">
+        <input type="radio" name="groupId" value="" checked={value === ''} onChange={() => onChange('')} />
+        <span>أي ميعاد</span>
+      </label>
+      {groups.map((g) => {
+        const place = groupPlace(g);
+        return (
+          <label key={g.id} className="md-pick" data-full={g.full || undefined}>
+            <input type="radio" name="groupId" value={g.id} checked={value === g.id} disabled={g.full} onChange={() => onChange(g.id)} />
+            <span>
+              {slotLines(g.slots).map((l) => (
+                <span key={l.range} className="block">
+                  <b>{l.days}</b> {l.range}
+                </span>
+              ))}
+              <small>
+                {[g.name, place].filter(Boolean).join('، ')}
+                {g.full && <Pill className="ms-2">مكتملة</Pill>}
+              </small>
+            </span>
+          </label>
+        );
+      })}
+    </fieldset>
   );
 }
 
@@ -113,6 +150,7 @@ export function RegisterForm({ slug, siteKey, teacher, closed }: Props) {
   const mounted = useRef(true);
   const busyRef = useRef(false);
   const issuedAt = useRef(0);
+  const chosen = useRef(false);
   const [phase, setPhase] = useState<'loading' | 'ready' | 'closed' | 'load-error' | 'done'>('loading');
   const [info, setInfo] = useState<FormInfo | null>(null);
   const [name, setName] = useState('');
@@ -121,6 +159,10 @@ export function RegisterForm({ slug, siteKey, teacher, closed }: Props) {
   const [parentPhone, setParentPhone] = useState('');
   const [areaName, setAreaName] = useState('');
   const [exemptionReason, setExemptionReason] = useState('');
+  /** The group asked for; empty: any. */
+  const [groupId, setGroupId] = useState('');
+  const [guardian, setGuardian] = useState('');
+  const [agree, setAgree] = useState(false);
   const [website, setWebsite] = useState('');
   const [captcha, setCaptcha] = useState<string | null>(null);
   const [errors, setErrors] = useState<Errors>({});
@@ -131,9 +173,21 @@ export function RegisterForm({ slug, siteKey, teacher, closed }: Props) {
   /** GET the form; records when the token was issued. Returns the info, or null when closed / failed. */
   const loadForm = useCallback(async (): Promise<FormInfo | null> => {
     try {
-      const f = await clientFetch<FormInfo>(`${base}/registration-form`);
+      const got = await clientFetch<FormInfo>(`${base}/registration-form`);
+      // An API from before the groups (0052) sends none.
+      const f = { ...got, groups: got.groups ?? [] };
       issuedAt.current = Date.now();
       if (!mounted.current) return null;
+      if (!chosen.current) {
+        // He came from a group's card on the page: that group and its grade are chosen already.
+        chosen.current = true;
+        const asked = new URLSearchParams(window.location.search).get('group');
+        const g = f.groups.find((x) => x.id === asked && !x.full && f.gradeYears.includes(x.gradeYear));
+        if (g) {
+          setGradeYear(g.gradeYear);
+          setGroupId(g.id);
+        }
+      }
       setInfo(f);
       setPhase('ready');
       return f;
@@ -168,6 +222,7 @@ export function RegisterForm({ slug, siteKey, teacher, closed }: Props) {
     if (!pp) v.parentPhone = ERR.parentPhone;
     const a = cpLen(collapse(areaName));
     if (a < 2 || a > 60) v.areaName = ERR.areaName;
+    if (info?.consent) Object.assign(v, consentErrors(guardian, agree));
     if (siteKey && !captcha && Object.keys(v).length === 0) v.general = ERR.captchaPending;
     return { errors: v, phone: p, parentPhone: pp };
   }
@@ -197,7 +252,9 @@ export function RegisterForm({ slug, siteKey, teacher, closed }: Props) {
       parentPhone: checked.parentPhone,
       areaName: collapse(areaName),
       exemptionReason: exemptionReason || null,
+      groupId: groupId || null,
       website,
+      ...(info.consent ? { guardianName: collapse(guardian), consentVersion: info.consent.version } : {}),
       ...(siteKey && captcha ? { turnstileToken: captcha } : {}),
     };
     try {
@@ -226,6 +283,12 @@ export function RegisterForm({ slug, siteKey, teacher, closed }: Props) {
       const status = err instanceof ApiError ? err.status : 0;
       if (status === 404) setPhase('closed');
       else if (code === 'captcha_failed') setErrors({ general: ERR.captcha });
+      else if (code === 'consent_changed') {
+        // Another text since the form was opened: it is read again before anybody agrees to it.
+        setAgree(false);
+        await loadForm();
+        if (mounted.current) setErrors({ general: CONSENT_ERR.changed });
+      }
       else if (code === 'too_many_pending') setErrors({ general: ERR.tooMany });
       else if (isRateLimited(err)) setErrors({ general: MSG.rateLimited });
       else if (code === 'validation_failed') {
@@ -239,9 +302,11 @@ export function RegisterForm({ slug, siteKey, teacher, closed }: Props) {
   }
 
   function another() {
-    // Siblings usually share the parent phone and the area: keep those two.
+    // Siblings usually share the parent, his phone and the area: keep those. His yes is for each child.
+    setAgree(false);
     setName('');
     setGradeYear('');
+    setGroupId('');
     setPhone('');
     setExemptionReason('');
     setWebsite('');
@@ -255,14 +320,34 @@ export function RegisterForm({ slug, siteKey, teacher, closed }: Props) {
   if (phase === 'closed') return <>{closed}</>;
 
   if (phase === 'done') {
+    const phoneText = canonicalEgyptPhone(parentPhone);
     return (
       <div role="status" className="flex flex-col items-start gap-4">
-        <p className="text-[22px] leading-[1.4] font-bold">
-          وصلنا طلبك ✓ — {teacher.name} {teacher.gender === 'female' ? 'هتتواصل' : 'هيتواصل'} معاك
-        </p>
-        <Button kind="ghost" onClick={another}>
-          تسجيل طالب تاني
-        </Button>
+        <span className="md-tp-tile">
+          <Icon name="check" size={26} stroke={2.6} />
+        </span>
+        <div>
+          <p className="text-[24px] leading-[1.4] font-bold">وصلنا طلبك</p>
+          <p className="mt-1 text-[17px] leading-[1.8] text-text-muted">
+            {teacher.name} {willContact(teacher.gender)} المجموعة والميعاد{phoneText && <> على <bdi dir="ltr">{phoneText}</bdi></>}.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          {teacher.whatsapp && (
+            <Button
+              native
+              kind="accent"
+              href={`https://wa.me/${teacher.whatsapp}?text=${encodeURIComponent(`أهلًا، سجّلت ${collapse(name)} من صفحتك.`)}`}
+              rel="noopener"
+              target="_blank"
+            >
+              ابعتله على واتساب
+            </Button>
+          )}
+          <Button kind="ghost" onClick={another}>
+            تسجيل طالب تاني
+          </Button>
+        </div>
       </div>
     );
   }
@@ -292,6 +377,8 @@ export function RegisterForm({ slug, siteKey, teacher, closed }: Props) {
     );
   }
 
+  const groups = info.groups.filter((g) => g.gradeYear === gradeYear && g.slots.length > 0);
+
   return (
     <form method="post" noValidate onSubmit={onSubmit} className="relative flex flex-col gap-5">
       {errors.general && <FormAlert>{errors.general}</FormAlert>}
@@ -305,7 +392,17 @@ export function RegisterForm({ slug, siteKey, teacher, closed }: Props) {
         onChange={(e) => setName(e.target.value)}
         error={errors.name}
       />
-      <SelectField label="السنة الدراسية" name="gradeYear" required value={gradeYear} onChange={(e) => setGradeYear(e.target.value)} error={errors.gradeYear}>
+      <SelectField
+        label="السنة الدراسية"
+        name="gradeYear"
+        required
+        value={gradeYear}
+        onChange={(e) => {
+          setGradeYear(e.target.value);
+          setGroupId('');
+        }}
+        error={errors.gradeYear}
+      >
         <option value="">اختار السنة</option>
         {info.gradeYears.map((g) => (
           <option key={g} value={g}>
@@ -313,18 +410,7 @@ export function RegisterForm({ slug, siteKey, teacher, closed }: Props) {
           </option>
         ))}
       </SelectField>
-      <Field
-        label="موبايل الطالب (اختياري)"
-        name="phone"
-        type="tel"
-        inputMode="tel"
-        autoComplete="off"
-        maxLength={24}
-        placeholder="01xxxxxxxxx"
-        value={phone}
-        onChange={(e) => setPhone(e.target.value)}
-        error={errors.phone}
-      />
+      {groups.length > 0 && <GroupChoice groups={groups} value={groupId} onChange={setGroupId} />}
       <Field
         label="موبايل ولي الأمر"
         name="parentPhone"
@@ -339,6 +425,18 @@ export function RegisterForm({ slug, siteKey, teacher, closed }: Props) {
         error={errors.parentPhone}
       />
       <Field
+        label="موبايل الطالب (اختياري)"
+        name="phone"
+        type="tel"
+        inputMode="tel"
+        autoComplete="off"
+        maxLength={24}
+        placeholder="01xxxxxxxxx"
+        value={phone}
+        onChange={(e) => setPhone(e.target.value)}
+        error={errors.phone}
+      />
+      <Field
         label="المنطقة"
         name="areaName"
         autoComplete="off"
@@ -350,19 +448,22 @@ export function RegisterForm({ slug, siteKey, teacher, closed }: Props) {
       />
       {info.exemptionReasons.length > 0 && (
         <SelectField
-          label="سبب إعفاء"
+          label="ظروف خاصة (اختياري)"
           name="exemptionReason"
           value={exemptionReason}
           onChange={(e) => setExemptionReason(e.target.value)}
           error={errors.exemptionReason}
         >
-          <option value="">لا يوجد</option>
+          <option value="">مفيش</option>
           {info.exemptionReasons.map((r) => (
             <option key={r.key} value={r.key}>
               {r.label}
             </option>
           ))}
         </SelectField>
+      )}
+      {info.consent && (
+        <ConsentBox text={info.consent.text} name={guardian} onName={setGuardian} agree={agree} onAgree={setAgree} errors={errors} />
       )}
       {/* Honeypot: off-screen, unfocusable, outside the accessibility tree. A filled value = bot (API drops it). */}
       <div aria-hidden="true" className="absolute -start-[10000px] top-auto size-px overflow-hidden">

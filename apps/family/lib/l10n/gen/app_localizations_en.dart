@@ -34,6 +34,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get codeFieldHint => 'XXXX-XXXX-XXXX';
 
   @override
+  String get codeWhere =>
+      'Your teacher gives you the code: on WhatsApp, or printed with the student\'s card. Ask for it if you do not have it.';
+
+  @override
   String get codeSubmit => 'Confirm';
 
   @override
@@ -144,7 +148,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get kioskOpening => 'Opening the exam…';
 
   @override
-  String get kioskLost => 'Connection lost · your answers are saved';
+  String get kioskLost => 'Connection lost, your answers are saved';
 
   @override
   String get kioskCannotExit =>

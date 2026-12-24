@@ -14,15 +14,20 @@ export const AUDIT_ACTIONS = [
   'staff.permissions_changed',
   'staff.disabled',
   'staff.enabled',
+  'staff.password_reset',
   'access_code.rotated',
   'family_device.redeemed',
   'family_device.revoked',
   // Phase 2a (sync commands)
   'student.deleted',
+  // What a student or a group pays: the discount, the exemption, the fee, the price
+  'student.terms_changed',
+  'group.terms_changed',
   'group.deleted',
   'lesson.deleted',
   'settings.billing_rules_changed',
   'settings.slug_changed',
+  'settings.pay_to_changed',
   'settings.media_changed',
   'pending_registration.converted',
   'pending_registration.dismissed',
@@ -35,16 +40,21 @@ export const AUDIT_ACTIONS = [
   'invoice.repriced',
   'invoice.refresh_skipped',
   'invoice.adjusted',
+  'invoice.extra_added',
+  'invoice.extra_removed',
   'adjustment.proposed',
   'adjustment.confirmed',
   'adjustment.dismissed',
   'payment.recorded',
   'payment.reopened',
   'credit.applied',
+  'credit.spent',
   'credit.refunded',
   'money_conflict.raised',
   'money_conflict.resolved',
   'billing_calendar.changed',
+  'expense.saved',
+  'expense.deleted',
   // Phase 2c (exams)
   'question.created',
   'question.patched',
@@ -67,12 +77,23 @@ export const AUDIT_ACTIONS = [
   'auth.password_reset_requested',
   'auth.password_reset',
   'retention.pruned',
+  // The guardian's consent (0043)
+  'consent.given',
+  'consent.withdrawn',
+  // Erasing (0044). A teacher's own rows go with him, so tenant.erased has no tenant; the function writes it itself.
+  'student.erased',
+  'tenant.erased',
+  'account.erasure_requested',
+  'account.erasure_withdrawn',
+  'account.exported',
   // Phase 6 (billing / admin)
   'billing.subscription_changed',
   'billing.payment_recorded',
   'billing.webhook_rejected',
   'admin.tenant_suspended',
   'admin.tenant_restored',
+  'admin.password_link_issued',
+  'admin.teacher_contacted',
   'admin.trial_extended',
   'admin.months_granted',
   'admin.referral_resolved',
@@ -82,6 +103,10 @@ export const AUDIT_ACTIONS = [
   'admin.plan_created',
   'admin.plan_updated',
   'admin.billing_settings_changed',
+  // The consent page (tenant null)
+  'admin.consent_text_added',
+  'admin.consent_switched',
+  'admin.contact_changed',
   // Phase 5 (platform admin; tenant null, actorType 'admin')
   'admin.login',
   'admin.login_failed',
@@ -104,18 +129,26 @@ export interface AuditEvent {
 export class AuditService {
   /** Pass the caller's transaction so the entry commits/rolls back with the change it describes. */
   async record(trx: Transaction<DB> | Kysely<DB>, e: AuditEvent): Promise<void> {
+    await this.recordMany(trx, [e]);
+  }
+
+  /** Many entries of one change, in one statement. */
+  async recordMany(trx: Transaction<DB> | Kysely<DB>, events: AuditEvent[]): Promise<void> {
+    if (events.length === 0) return;
     await trx
       .insertInto('audit_log')
-      .values({
-        id: newId(),
-        tenant_id: e.tenantId,
-        actor_type: e.actorType,
-        actor_id: e.actorId,
-        action: e.action,
-        entity: e.entity,
-        entity_id: e.entityId ?? null,
-        data: JSON.stringify(e.data ?? {}),
-      })
+      .values(
+        events.map((e) => ({
+          id: newId(),
+          tenant_id: e.tenantId,
+          actor_type: e.actorType,
+          actor_id: e.actorId,
+          action: e.action,
+          entity: e.entity,
+          entity_id: e.entityId ?? null,
+          data: JSON.stringify(e.data ?? {}),
+        })),
+      )
       .execute();
   }
 }

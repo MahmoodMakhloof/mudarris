@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:mudarris_api/mudarris_api.dart' show FamilyScope;
 import 'package:mudarris_family/features/lan_exam/lan_client.dart';
 import 'package:mudarris_family/features/lan_exam/lan_credentials_store.dart';
 import 'package:mudarris_family/features/lan_exam/lan_cubit.dart';
@@ -150,6 +151,30 @@ void main() {
     expect(b.cubit.state.phase, LanPhase.searching);
   });
 
+  test('both codes of one child are one student: nothing to choose', () async {
+    final b = await boot();
+    final e = b.h.entry;
+    await b.h.keyring.add(
+      await b.h.api.redeem(
+        b.h.fake.issueCode(
+          e.scope == FamilyScope.student
+              ? FamilyScope.parent
+              : FamilyScope.student,
+          studentId: e.studentId,
+          studentName: e.studentName,
+          tenantId: e.tenantId,
+          tenantName: e.tenantName,
+        ),
+      ),
+      'x',
+    );
+    await b.cubit.start();
+    b.hear();
+    await b.cubit.stream.firstWhere((s) => s.phase != LanPhase.searching);
+    expect(b.cubit.state.phase, isNot(LanPhase.choosing));
+    expect(b.cubit.state.entry!.scope, FamilyScope.student);
+  });
+
   test(
     'a wrong-tenant beacon changes nothing; two keys of a tenant: choose',
     () async {
@@ -208,6 +233,28 @@ void main() {
     await until(b.cubit, LanPhase.ready);
     await sub.cancel();
     expect(phases, contains(LanPhase.awaitingApproval));
+  });
+
+  test('a second phone waits for the teacher, and a refusal says so', () async {
+    final b = await boot();
+    var n = 0;
+    b.h.lanHttp.intercept = (r, body) =>
+        r.method != 'POST' || r.url.path != '/auth'
+        ? null
+        : http.Response(
+            ++n == 1 ? '{"error":"already_in_exam"}' : '{"error":"rejected"}',
+            403,
+          );
+    final waits = <bool>[];
+    final sub = b.cubit.stream.listen((s) {
+      if (s.phase == LanPhase.awaitingApproval) waits.add(s.otherPhone);
+    });
+    await b.cubit.start();
+    b.hear();
+    await until(b.cubit, LanPhase.failed);
+    await sub.cancel();
+    expect(waits, [true]);
+    expect(b.cubit.state.problem, LanProblem.rejected);
   });
 
   test(

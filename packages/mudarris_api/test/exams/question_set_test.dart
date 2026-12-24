@@ -50,6 +50,48 @@ void main() {
     }
   });
 
+  test('printed models are the same as the API makes them', () {
+    final seeds = (vectors['paperModelSeeds'] as List)
+        .cast<Map<String, dynamic>>();
+    expect(seeds, isNotEmpty);
+    for (final s in seeds) {
+      expect(
+        paperModelSeed(s['examId'] as String, s['model'] as int),
+        s['seed'],
+      );
+    }
+  });
+
+  test('models need the same questions for everybody', () {
+    FrozenQuestion q(int n, {String type = 'mcq', bool bonus = false}) =>
+        FrozenQuestion(
+          id: '$n',
+          position: n,
+          type: type,
+          isBonus: bonus,
+          difficulty: 'easy',
+          optionsInImage: false,
+          optionCount: 4,
+        );
+    bool same({int? n, int? m, List<String> bonusFor = const []}) =>
+        sameQuestionsForAll(
+          ExamSettings(
+            examId: 'e',
+            shuffleQuestions: true,
+            shuffleOptions: true,
+            questionsPerStudent: n,
+            essaysPerStudent: m,
+            bonusStudentIds: bonusFor,
+          ),
+          [q(1), q(2), q(3), q(4, type: 'essay'), q(5, bonus: true)],
+        );
+    expect(same(), isTrue);
+    expect(same(n: 3, m: 1), isTrue);
+    expect(same(n: 2), isFalse);
+    expect(same(m: 0), isFalse);
+    expect(same(bonusFor: ['s']), isFalse);
+  });
+
   test(
     'fixture is identical to the API copy',
     () {

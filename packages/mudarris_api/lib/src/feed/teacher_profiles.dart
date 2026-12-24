@@ -56,13 +56,20 @@ class TeacherProfileRow extends FeedRow {
       timezone = raw['timezone'] as String,
       currency = raw['currency'] as String,
       contactPhone = raw['contactPhone'] as String?,
+      payWallet = raw['payWallet'] as String?,
+      payInstapay = raw['payInstapay'] as String?,
       slogan = raw['slogan'] as String?,
       bio = raw['bio'] as String?,
       registrationOpen = raw['registrationOpen'] as bool,
+      accent = raw['accent'] as String? ?? 'green',
+      pageShowSchedule = raw['pageShowSchedule'] as bool? ?? false,
+      logoVersion = raw['logoVersion'] as String?,
+      coverVersion = raw['coverVersion'] as String?,
       dailySummaryEnabled = raw['dailySummaryEnabled'] as bool,
       dailySummaryHour = raw['dailySummaryHour'] as int,
       quietHoursStart = raw['quietHoursStart'] as int?,
       quietHoursEnd = raw['quietHoursEnd'] as int?,
+      feeReminders = raw['feeReminders'] as bool? ?? false,
       billing = TeacherBilling.fromJson(jsonMap(raw['billing']));
 
   @override
@@ -78,13 +85,28 @@ class TeacherProfileRow extends FeedRow {
   final String timezone;
   final String currency;
   final String? contactPhone;
+
+  /// Where parents transfer the fees: a phone wallet, and an InstaPay address, mobile or link.
+  final String? payWallet;
+  final String? payInstapay;
   final String? slogan;
   final String? bio;
   final bool registrationOpen;
+
+  /// The colour of the teacher's page and of his part of the family app: a name of the shared accents.
+  final String accent;
+  final bool pageShowSchedule;
+
+  /// The `v` of the picture's public address; null when there is none.
+  final String? logoVersion;
+  final String? coverVersion;
   final bool dailySummaryEnabled;
   final int dailySummaryHour;
   final int? quietHoursStart;
   final int? quietHoursEnd;
+
+  /// Parents are reminded of unpaid fees by themselves.
+  final bool feeReminders;
   final TeacherBilling billing;
 
   /// The tenant id (feed rows always carry it).

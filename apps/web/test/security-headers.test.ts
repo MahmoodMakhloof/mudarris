@@ -44,7 +44,7 @@ describe('securityHeaders()', () => {
   });
 
   it('every route carries the baseline headers and frame-ancestors none', () => {
-    const paths = ['/', '/healthz', '/signup', '/ahmed', '/ahmed/register', '/reset-password', '/admin/tenants/x', '/dashboard/x/y'];
+    const paths = ['/', '/healthz', '/signup', '/ahmed', '/ahmed/register', '/reset-password', '/parent', '/admin/tenants/x', '/dashboard/x/y'];
     for (const path of paths) {
       const h = resolveHeaders(path);
       expect(directive(h['Content-Security-Policy'], 'frame-ancestors')).toBe("frame-ancestors 'none'");
@@ -53,7 +53,7 @@ describe('securityHeaders()', () => {
       expect(h['X-Content-Type-Options']).toBe('nosniff');
       expect(h['Strict-Transport-Security']).toBe('max-age=31536000; includeSubDomains');
       expect(h['Permissions-Policy']).toBe('camera=(), microphone=(), geolocation=()');
-      expect(h['Referrer-Policy']).toBe(path === '/reset-password' ? 'no-referrer' : 'strict-origin-when-cross-origin');
+      expect(h['Referrer-Policy']).toBe(['/reset-password', '/parent'].includes(path) ? 'no-referrer' : 'strict-origin-when-cross-origin');
     }
   });
 

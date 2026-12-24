@@ -1,5 +1,8 @@
 # Restoring a Mudarris backup
 
+`mudarris restore` does section 3 with the checks in the right order, and `mudarris restore-test` does section 2. This is the same by
+hand, for the day the command itself is the problem.
+
 Backups are `pg_dump -Fc` streams stored in a restic repository (`deploy/backup/backup.sh`).
 All commands run from the repo root on the server. `deploy/.env` supplies `RESTIC_REPOSITORY`,
 `RESTIC_PASSWORD` and (for S3) `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`.

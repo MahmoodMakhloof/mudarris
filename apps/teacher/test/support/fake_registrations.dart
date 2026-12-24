@@ -12,6 +12,7 @@ PendingRegistrationRow registrationRow(
   String areaName = 'مدينة نصر',
   String gradeYear = '2nd_secondary',
   String? exemptionReason,
+  String? groupId,
   String submittedAt = '2026-12-01T10:00:00.000Z',
 }) => PendingRegistrationRow.fromJson({
   'id': id,
@@ -21,6 +22,7 @@ PendingRegistrationRow registrationRow(
   'parentPhone': parentPhone,
   'areaName': areaName,
   'exemptionReason': exemptionReason,
+  'groupId': groupId,
   'submittedAt': submittedAt,
 });
 

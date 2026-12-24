@@ -32,13 +32,15 @@ class StaffAuthApi {
 
   /// `POST /auth/signup` -> 201 (a new tenant with this user as owner). `409 email_taken`.
   /// [acceptTerms] must be true (the server requires `acceptTerms: true`); a false
-  /// value fails before any request.
+  /// value fails before any request. [phone] is the teacher's own number, for whoever
+  /// runs the platform; it is never on his page.
   Future<StaffSession> signup({
     required String email,
     required String password,
     required String displayName,
     required String teacherName,
     required bool acceptTerms,
+    String? phone,
   }) async {
     if (!acceptTerms) {
       throw ArgumentError.value(acceptTerms, 'acceptTerms', 'must be true');
@@ -52,6 +54,7 @@ class StaffAuthApi {
         'password': password,
         'displayName': displayName,
         'teacherName': teacherName,
+        'phone': ?phone,
         'acceptTerms': true,
       },
       auth: AuthMode.none,
@@ -115,14 +118,16 @@ class StaffAuthApi {
     return Claims.fromJson(r.jsonMap);
   }
 
-  /// `POST /auth/password-reset/request` -> always `202 {"status":"sent"}` (no enumeration).
-  Future<void> requestPasswordReset(String email) async {
-    await _api.send(
+  /// `POST /auth/password-reset/request` -> always `202 {"status":"sent"}` (no enumeration). False when the answer is
+  /// `email_off`: the server sends no mail to anybody yet, so there is no link to wait for.
+  Future<bool> requestPasswordReset(String email) async {
+    final r = await _api.send(
       'POST',
       '/auth/password-reset/request',
       json: {'email': email},
       auth: AuthMode.none,
     );
+    return r.jsonMap['status'] != 'email_off';
   }
 
   static void _checkNewPassword(String p) {

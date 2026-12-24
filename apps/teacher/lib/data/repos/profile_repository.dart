@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
+import '../db/tables.dart';
 import '../sync/outbox.dart';
 import 'profile_specs.dart';
 
@@ -20,7 +22,17 @@ abstract interface class ProfileAccess {
 
   /// The public slug, from `GET /profile` (online only); null when unset.
   Future<String?> currentSlug();
+
+  /// The public slug as this phone last heard it: his page can be sent without the net. Null when it never heard one.
+  Future<String?> knownSlug();
   Future<String> setSlug(String slug);
+
+  /// The logo or the cover of his page, as everybody sees it. Null without one, and without the net.
+  Future<Uint8List?> media(PageMedia kind);
+
+  /// Online: puts the picture in place of the one before.
+  Future<void> setMedia(PageMedia kind, Uint8List bytes, String contentType);
+  Future<void> removeMedia(PageMedia kind);
 }
 
 /// The teacher's profile and links: reads the local feed tables, writes through the
@@ -95,11 +107,97 @@ class ProfileRepository implements ProfileAccess {
     return out.stream;
   }
 
+  static const _slugKey = 'public_slug';
+
+  ProfileApi get _online =>
+      _api ?? (throw StateError('ProfileRepository has no ProfileApi'));
+
   @override
   Future<String?> currentSlug() async {
-    final api = _api;
-    if (api == null) throw StateError('ProfileRepository has no ProfileApi');
-    return (await api.get()).slug;
+    final slug = (await _online.get()).slug;
+    await _keepSlug(slug);
+    return slug;
+  }
+
+  @override
+  Future<String?> knownSlug() async {
+    final rows = await _db.query(
+      LocalTables.localPrefs,
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: [_slugKey],
+    );
+    return rows.isEmpty ? null : rows.first['value'] as String?;
+  }
+
+  Future<void> _keepSlug(String? slug) => slug == null
+      ? _db.delete(
+          LocalTables.localPrefs,
+          where: 'key = ?',
+          whereArgs: [_slugKey],
+        )
+      : _db.insert(LocalTables.localPrefs, {
+          'key': _slugKey,
+          'value': slug,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+
+  /// The pictures already fetched or sent, each under its version.
+  final _pictures = <PageMedia, (String, Uint8List)>{};
+
+  static String _versionKey(PageMedia kind) => '${kind.name}Version';
+
+  @override
+  Future<Uint8List?> media(PageMedia kind) async {
+    final version = (await _read())?.raw[_versionKey(kind)] as String?;
+    if (version == null) return null;
+    if (_pictures[kind] case (final v, final bytes) when v == version) {
+      return bytes;
+    }
+    try {
+      final slug = await knownSlug() ?? await currentSlug();
+      if (slug == null) return null;
+      final bytes = await _online.publicMedia(slug, kind, version);
+      if (bytes != null) _pictures[kind] = (version, bytes);
+      return bytes;
+    } on Object {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> setMedia(
+    PageMedia kind,
+    Uint8List bytes,
+    String contentType,
+  ) async {
+    final version = await _online.uploadMedia(kind, bytes, contentType);
+    _pictures[kind] = (version, bytes);
+    await _setVersion(kind, version);
+  }
+
+  @override
+  Future<void> removeMedia(PageMedia kind) async {
+    await _online.removeMedia(kind);
+    _pictures.remove(kind);
+    await _setVersion(kind, null);
+  }
+
+  /// The feed says the same with its next page; until then the page here must not show the picture before.
+  Future<void> _setVersion(PageMedia kind, String? version) async {
+    await _db.transaction((tx) async {
+      final rows = await tx.query('teacher_profiles', limit: 1);
+      if (rows.isEmpty) return;
+      final data = (jsonDecode(rows.first['data']! as String) as Map)
+          .cast<String, dynamic>();
+      data[_versionKey(kind)] = version;
+      await tx.update(
+        'teacher_profiles',
+        {'data': jsonEncode(data)},
+        where: 'id = ?',
+        whereArgs: [rows.first['id']],
+      );
+    });
+    _ticks.add(null);
   }
 
   /// The current profile (null before the first pull), then every change.
@@ -147,7 +245,8 @@ class ProfileRepository implements ProfileAccess {
         throw ArgumentError.value(e.key, 'fields', 'not a profile.patch field');
       }
       clean[e.key] = switch (e.key) {
-        'contactPhone' => _phone(e.value),
+        'contactPhone' || 'payWallet' => _phone(e.value, e.key),
+        'payInstapay' => _instapay(e.value),
         'siblingDiscountPercent' => _percent(e.value),
         _ => e.value,
       };
@@ -185,10 +284,10 @@ class ProfileRepository implements ProfileAccess {
   /// `PUT /profile/slug` (online only). Throws [ApiException] `slug_taken` (409) or
   /// `validation_failed` (400, reserved or malformed).
   @override
-  Future<String> setSlug(String slug) {
-    final api = _api;
-    if (api == null) throw StateError('ProfileRepository has no ProfileApi');
-    return api.setSlug(slug.trim().toLowerCase());
+  Future<String> setSlug(String slug) async {
+    final saved = await _online.setSlug(slug.trim().toLowerCase());
+    await _keepSlug(saved);
+    return saved;
   }
 
   static void _checkPlatform(String platform) {
@@ -198,15 +297,25 @@ class ProfileRepository implements ProfileAccess {
     if (!ok) throw ArgumentError.value(platform, 'platform', 'unknown');
   }
 
-  static String? _phone(Object? v) {
+  static String? _phone(Object? v, String field) {
     if (v == null) return null;
     final s = (v as String).trim();
     if (s.isEmpty) return null;
     final p = canonicalPhone(s);
     if (p == null) {
-      throw ArgumentError.value(v, 'contactPhone', 'not an Egyptian mobile');
+      throw ArgumentError.value(v, field, 'not an Egyptian mobile');
     }
     return p;
+  }
+
+  static String? _instapay(Object? v) {
+    if (v == null || (v as String).trim().isEmpty) return null;
+    return canonicalInstapay(v) ??
+        (throw ArgumentError.value(
+          v,
+          'payInstapay',
+          'not an InstaPay address',
+        ));
   }
 
   /// A JSON number 0..100 with at most 2 decimals (ledger P3-11).
@@ -220,7 +329,11 @@ class ProfileRepository implements ProfileAccess {
       throw ArgumentError.value(v, 'siblingDiscountPercent');
     }
     if (!RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(text)) {
-      throw ArgumentError.value(v, 'siblingDiscountPercent', 'at most 2 decimals');
+      throw ArgumentError.value(
+        v,
+        'siblingDiscountPercent',
+        'at most 2 decimals',
+      );
     }
     final n = num.parse(text);
     if (n < 0 || n > 100) {

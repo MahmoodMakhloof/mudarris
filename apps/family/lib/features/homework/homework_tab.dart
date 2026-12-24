@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 
+import '../../core/dates.dart';
+import '../../core/labels.dart' show classFrom, classHomework;
 import '../../data/keyring_store.dart';
 import '../../features/home/home_sections.dart' show homeworkLabel;
 import '../month/month_data.dart';
@@ -36,8 +38,16 @@ MonthData homeworkMonthData(Map<String, dynamic> json, {required bool parent}) {
           label: homeworkLabel(d.status),
           tone: homeworkDayTone(d.status),
           notes: parent ? d.notes : null,
+          words: [if (d.homework != null) (classHomework, d.homework!)],
         ),
     ],
+    ask: switch (m.due) {
+      final due? => (
+        '$classFrom ${weekdayOf(due.date)} ${dayMonth(due.date)}',
+        due.homework,
+      ),
+      null => null,
+    },
     counts: [
       for (final s in _order)
         CountItem(

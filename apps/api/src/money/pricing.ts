@@ -1,5 +1,5 @@
 import { canonicalJson } from '../common/canonical-json';
-import { monthOf } from '../common/dates';
+import { lastDayOfMonth, monthOf } from '../common/dates';
 import { formatMoney, maxMoney, minMoney, parseMoney, percentOf } from '../common/money';
 
 /** Stored as `invoices.pricing` (jsonb): the snapshot a paid invoice keeps. */
@@ -12,6 +12,8 @@ export interface PricingInputs {
   halfMonth: boolean;
   /** Monthly only, 1..100 (0 never reaches here: unbillable). Always 100 for per-session. */
   calendarPercent: number;
+  /** Per-session only: a class the student missed counts too. Left out when it does not, as in every snapshot before it existed. */
+  absences?: true;
   discount: { type: 'none' | 'sibling' | 'free' | 'custom'; value: string; isPercent: boolean; siblingPercent: string };
 }
 
@@ -32,6 +34,7 @@ export interface PricingSource {
     billingMode: 'monthly' | 'per_session';
     pricePerMonth: string;
     pricePerSession: string;
+    chargeAbsence?: boolean;
   } | null;
   profile: { halfMonthThreshold: number; siblingDiscountPercent: string };
   /** 100 when the month has no billing_calendar row. */
@@ -68,6 +71,7 @@ export function pricingInputsFor(src: PricingSource): PricingInputs | null {
     unitPrice,
     halfMonth,
     calendarPercent: mode === 'monthly' ? src.calendarPercent : 100,
+    ...(mode === 'per_session' && group!.chargeAbsence ? { absences: true as const } : {}),
     discount: {
       type: student.discountType,
       value: student.discountValue,
@@ -90,6 +94,20 @@ export function unbillablePricing(src: PricingSource): PricingInputs {
     calendarPercent: src.calendarPercent,
     discount: { type: 'none', value: '0.00', isPercent: true, siblingPercent: src.profile.siblingDiscountPercent },
   };
+}
+
+/** A teacher whose invoices come out up to this day of the month collects the month at its start; from then on, at its end. */
+export const EARLY_BILL_DAY = 15;
+
+/**
+ * The day a month is asked for; the grace days come after it. Who bills early in the month collects it then: on the bill day, or on
+ * the day the student joined when that was later. Who bills late has until the month ends, and so does who charges by the class,
+ * whose sum is known only then.
+ */
+export function dueDay(month: string, billDay: number, mode: PricingInputs['mode'], joinDate: string | null): string {
+  if (billDay > EARLY_BILL_DAY || mode === 'per_session') return lastDayOfMonth(month);
+  const day = `${month}-${String(billDay).padStart(2, '0')}`;
+  return joinDate !== null && monthOf(joinDate) === month && joinDate > day ? joinDate : day;
 }
 
 /** Pure amount from a pricing snapshot. `sessionCount` matters only for per-session. */
@@ -129,8 +147,20 @@ export function computeInvoiceAmount(p: PricingInputs, sessionCount: number): In
 }
 
 /**
+ * What one more class costs the student, for saying how many his credit covers. Null when he does not pay by the class, or pays nothing
+ * for it. A discount of a fixed sum comes off the month once, so it says nothing about one class.
+ */
+export function classPrice(src: PricingSource): bigint | null {
+  const p = pricingInputsFor(src);
+  if (p?.mode !== 'per_session') return null;
+  const perClass: PricingInputs = p.discount.type === 'custom' && !p.discount.isPercent ? { ...p, discount: { ...p.discount, type: 'none' } } : p;
+  const net = parseMoney(computeInvoiceAmount(perClass, 1).net);
+  return net > 0n ? net : null;
+}
+
+/**
  * What a pricing snapshot actually bills by (ruling R11, per-session proposals keyed on pricing):
- * mode, unit price and the EFFECTIVE discount only. `siblingPercent` counts only for a sibling
+ * mode, unit price, whether absences count, and the EFFECTIVE discount only. `siblingPercent` counts only for a sibling
  * discount and `value`/`isPercent` only for a custom one, so editing a discount field that does
  * not apply (e.g. the tenant sibling % for a no-discount student) changes nothing.
  */
@@ -142,5 +172,5 @@ export function effectivePricingKey(p: PricingInputs): string {
       : d.type === 'custom'
         ? { type: d.type, value: d.value, isPercent: d.isPercent }
         : { type: d.type };
-  return canonicalJson({ mode: p.mode, unitPrice: p.unitPrice, discount });
+  return canonicalJson({ mode: p.mode, unitPrice: p.unitPrice, discount, ...(p.absences ? { absences: true } : {}) });
 }

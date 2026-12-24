@@ -33,7 +33,7 @@ class ExamRow extends StatelessWidget {
     final sub = [
       if (exam.subject != null && exam.subject!.isNotEmpty) exam.subject!,
       if (exam.examDate != null) fullDate(exam.examDate!),
-    ].join(' · ');
+    ].join('، ');
     return Padding(
       padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
       child: MdCard(

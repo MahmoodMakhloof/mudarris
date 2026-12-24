@@ -18,49 +18,59 @@ class AppLocalizationsAr extends AppLocalizations {
   String get authLoginTitle => 'تسجيل الدخول';
 
   @override
-  String get authLoginSubtitle => 'أهلاً بك في مدرِس';
+  String get authLoginSubtitle => 'أهلاً بيك في مدرِس';
 
   @override
-  String get authEmail => 'البريد الإلكتروني';
+  String get authEmail => 'الإيميل';
 
   @override
-  String get authPassword => 'كلمة المرور';
+  String get authPassword => 'كلمة السر';
 
   @override
-  String get authShowPassword => 'إظهار كلمة المرور';
+  String get authPhone => 'رقم الواتساب بتاعك (اختياري)';
 
   @override
-  String get authHidePassword => 'إخفاء كلمة المرور';
+  String get authPhoneWhy =>
+      'لو نسيت كلمة السر أو وقفت في حاجة، نكلّمك عليه. مش بيظهر لأولياء الأمور.';
+
+  @override
+  String get authInvalidPhone => 'ده مش رقم موبايل مصري.';
+
+  @override
+  String get authShowPassword => 'إظهار كلمة السر';
+
+  @override
+  String get authHidePassword => 'إخفاء كلمة السر';
 
   @override
   String get authLoginButton => 'دخول';
 
   @override
-  String get authForgotPassword => 'نسيت كلمة المرور؟';
+  String get authForgotPassword => 'نسيت كلمة السر؟';
 
   @override
   String get authCreateAccount => 'إنشاء حساب جديد';
 
   @override
-  String get authHaveAccount => 'لديك حساب بالفعل؟ سجّل الدخول';
+  String get authHaveAccount => 'عندك حساب؟ سجّل الدخول';
 
   @override
   String get authSignupTitle => 'حساب جديد';
 
   @override
-  String get authSignupSubtitle => 'حساب المدرس، وتضيف مساعديك من داخله.';
+  String get authSignupSubtitle => 'حساب المدرس، وتضيف مساعدينك من جواه.';
 
   @override
   String get authDisplayName => 'اسمك زي ما هيظهر لأولياء الأمور';
 
   @override
-  String get authTeacherNameHint => 'الاسم فقط، بدون لقب';
+  String get authTeacherNameHint => 'الاسم بس، من غير لقب';
 
   @override
-  String get authAcceptTerms => 'موافق على الشروط والأحكام وسياسة الخصوصية';
+  String get authAcceptTerms => 'موافق على الشروط وسياسة الخصوصية';
 
   @override
-  String get authTermsLink => 'الشروط والأحكام';
+  String get authTermsLink => 'الشروط';
 
   @override
   String get authPrivacyLink => 'سياسة الخصوصية';
@@ -69,79 +79,82 @@ class AppLocalizationsAr extends AppLocalizations {
   String get authSignupButton => 'إنشاء الحساب';
 
   @override
-  String get authChangePasswordTitle => 'تغيير كلمة المرور';
+  String get authChangePasswordTitle => 'تغيير كلمة السر';
 
   @override
-  String get authMustChangeBody =>
-      'يجب تغيير كلمة المرور المؤقتة قبل المتابعة.';
+  String get authMustChangeBody => 'لازم تغيّر كلمة السر المؤقتة الأول.';
 
   @override
-  String get authCurrentPassword => 'كلمة المرور الحالية';
+  String get authCurrentPassword => 'كلمة السر الحالية';
 
   @override
-  String get authNewPassword => 'كلمة المرور الجديدة';
+  String get authNewPassword => 'كلمة السر الجديدة';
 
   @override
-  String get authConfirmPassword => 'تأكيد كلمة المرور الجديدة';
+  String get authConfirmPassword => 'كلمة السر الجديدة تاني';
 
   @override
-  String get authChangePasswordButton => 'حفظ كلمة المرور';
+  String get authChangePasswordButton => 'حفظ كلمة السر';
 
   @override
-  String get authPasswordChanged => 'تم تغيير كلمة المرور.';
+  String get authPasswordChanged => 'كلمة السر اتغيّرت.';
 
   @override
-  String get authPasswordsDoNotMatch => 'كلمتا المرور غير متطابقتين.';
+  String get authPasswordsDoNotMatch => 'الكلمتين مش زي بعض.';
 
   @override
   String authPasswordLength(String min, String max) {
-    return 'كلمة المرور من $min إلى $max حرفًا.';
+    return 'كلمة السر من $min لـ $max حرف.';
   }
 
   @override
-  String get authFieldRequired => 'هذا الحقل مطلوب.';
+  String get authFieldRequired => 'الخانة دي مطلوبة.';
 
   @override
-  String get authInvalidEmail => 'أدخل بريدًا إلكترونيًا صحيحًا.';
+  String get authInvalidEmail => 'الإيميل ده مش مظبوط.';
 
   @override
-  String get authForgotTitle => 'استعادة كلمة المرور';
+  String get authForgotTitle => 'نسيت كلمة السر';
 
   @override
   String get authForgotBody =>
-      'أدخل بريدك الإلكتروني وسنرسل لك رابط إعادة التعيين.';
+      'اكتب إيميلك وهنبعتلك رابط تختار بيه كلمة سر جديدة.';
 
   @override
-  String get authForgotSend => 'إرسال';
+  String get authForgotSend => 'ابعت';
 
   @override
   String get authResetSent =>
-      'إذا كان البريد مسجلاً، ستصلك رسالة لإعادة تعيين كلمة المرور.';
+      'لو الإيميل متسجّل عندنا، هيوصلك رابط تغيير كلمة السر.';
 
   @override
-  String get authBackToLogin => 'العودة لتسجيل الدخول';
+  String get authResetByHand =>
+      'ابعتلنا الإيميل اللي بتدخل بيه، وهنبعتلك رابط تختار بيه كلمة سر جديدة. لو إنت مساعد، المدرس يقدر يعملك واحدة من التطبيق عنده.';
+
+  @override
+  String get authBackToLogin => 'ارجع لتسجيل الدخول';
 
   @override
   String get authNetworkError =>
-      'تعذّر الاتصال بالخادم. تحقّق من الإنترنت وحاول مرة أخرى.';
+      'مقدرناش نوصل للسيرفر. اتأكد من النت وجرّب تاني.';
 
   @override
   String authOtherUserPending(String name) {
-    return 'يوجد عمليات لم تُرسل بعد لحساب $name. سجّل الدخول بنفس الحساب أولاً.';
+    return 'فيه عمليات لسه ماتبعتتش من حساب $name. ادخل بنفس الحساب الأول.';
   }
 
   @override
-  String get authSessionExpired => 'انتهت الجلسة. سجّل الدخول مرة أخرى.';
+  String get authSessionExpired => 'خرجت من حسابك. سجّل الدخول تاني.';
 
   @override
   String get authPinLockedOut =>
-      'تم إيقاف رمز القفل بعد محاولات خاطئة كثيرة. سجّل الدخول بكلمة المرور.';
+      'رمز القفل وقف بعد محاولات غلط كتير. ادخل بكلمة السر.';
 
   @override
   String get pinLockTitle => 'التطبيق مقفل';
 
   @override
-  String get pinLockBody => 'أدخل رمز القفل للمتابعة.';
+  String get pinLockBody => 'اكتب رمز القفل عشان تكمّل.';
 
   @override
   String get pinLabel => 'رمز القفل';
@@ -151,19 +164,19 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String pinWrong(String remaining) {
-    return 'رمز غير صحيح. المحاولات المتبقية: $remaining';
+    return 'الرمز غلط. المحاولات اللي فاضلة: $remaining';
   }
 
   @override
-  String get pinUsePassword => 'الدخول بكلمة المرور';
+  String get pinUsePassword => 'ادخل بكلمة السر';
 
   @override
   String get authOtherUserPendingUnknown =>
-      'يوجد عمليات لم تُرسل بعد لحساب مستخدم آخر. سجّل الدخول بنفس الحساب أولاً.';
+      'فيه عمليات لسه ماتبعتتش من حساب تاني. ادخل بنفس الحساب الأول.';
 
   @override
-  String get authStartFailed => 'تعذّر فتح الجلسة المحفوظة.';
+  String get authStartFailed => 'مقدرناش نفتح حسابك المحفوظ.';
 
   @override
-  String get authRetry => 'إعادة المحاولة';
+  String get authRetry => 'جرّب تاني';
 }

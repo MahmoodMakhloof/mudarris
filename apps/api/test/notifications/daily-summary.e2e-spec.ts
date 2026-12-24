@@ -110,18 +110,45 @@ describe('daily summary job', () => {
       const s = await student(a.accessToken);
       expect(await job.runOnce(new Date('2026-11-30T18:59:00Z'))).toEqual({ tenants: 1, sent: 0, failed: [] });
       expect(await summaries()).toEqual([]);
-      expect(await job.runOnce(AT_21)).toEqual({ tenants: 1, sent: 2, failed: [] });
+      expect(await job.runOnce(AT_21)).toEqual({ tenants: 1, sent: 1, failed: [] });
+      const [r, ...more] = await summaries();
+      expect(more).toEqual([]);
+      expect(r).toMatchObject({
+        dedupe_key: `daily_summary|${s.studentId}|${DAY}`, audience: 'both', tenant_id: a.tenantId, student_id: s.studentId, title: 'ملخص اليوم', data: { studentId: s.studentId, date: DAY },
+      });
+    });
+
+    it('tells who had the class what was taught and the homework, and nobody else', async () => {
+      const a = await signupTeacher(app, 'a@mail.com');
+      const s = await student(a.accessToken);
+      const away = await student(a.accessToken, { active: false });
+      await applied(a.accessToken, 'class.log', { groupId: s.groupId, date: DAY, topic: 'المعادلات', homework: 'صفحة 40' });
+      await applied(a.accessToken, 'class.log', { groupId: away.groupId, date: DAY, topic: 'حاجة تانية' });
+      expect((await job.runOnce(AT_21)).sent).toBe(1);
       const rows = await summaries();
-      expect(rows.map((r) => r.dedupe_key)).toEqual([`daily_summary|parent|${s.studentId}|${DAY}`, `daily_summary|student|${s.studentId}|${DAY}`]);
-      expect(rows.map((r) => r.audience)).toEqual(['parent', 'student']);
-      for (const r of rows) expect(r).toMatchObject({ tenant_id: a.tenantId, student_id: s.studentId, title: 'ملخص اليوم', data: { studentId: s.studentId, date: DAY } });
+      expect(rows.every((r) => r.student_id === s.studentId && r.body.includes('اتشرح: المعادلات') && r.body.includes('واجب المرة الجاية: صفحة 40'))).toBe(true);
+    });
+
+    it('a class made up with another group is the one told, though he missed his own that day', async () => {
+      const a = await signupTeacher(app, 'a@mail.com');
+      const s = await student(a.accessToken, { active: false });
+      const other = await student(a.accessToken, { active: false });
+      await applied(a.accessToken, 'attendance.mark', { studentId: s.studentId, groupId: s.groupId, date: DAY, status: 'absent' });
+      await applied(a.accessToken, 'attendance.mark', { studentId: s.studentId, groupId: other.groupId, date: DAY, status: 'present' });
+      await applied(a.accessToken, 'class.log', { groupId: s.groupId, date: DAY, topic: 'حصة مجموعته' });
+      await applied(a.accessToken, 'class.log', { groupId: other.groupId, date: DAY, topic: 'اللي حضرها' });
+      expect((await job.runOnce(AT_21)).sent).toBe(1);
+      const [r] = await summaries();
+      expect(r.body).toContain('الحضور: حاضر');
+      expect(r.body).toContain('اتشرح: اللي حضرها');
+      expect(r.body).not.toContain('حصة مجموعته');
     });
 
     it('Cairo hour 21, summer (UTC+3): 17:59Z → none, 18:00Z → sent', async () => {
       const a = await signupTeacher(app, 'a@mail.com');
       await student(a.accessToken, { date: '2026-07-15' });
       expect((await job.runOnce(new Date('2026-07-15T17:59:00Z'))).sent).toBe(0);
-      expect((await job.runOnce(new Date('2026-07-15T18:00:00Z'))).sent).toBe(2);
+      expect((await job.runOnce(new Date('2026-07-15T18:00:00Z'))).sent).toBe(1);
       expect((await summaries()).every((r) => r.dedupe_key.endsWith('|2026-07-15'))).toBe(true);
     });
 
@@ -131,13 +158,13 @@ describe('daily summary job', () => {
       await profile(dubai.tenantId, "timezone = 'Asia/Dubai'");
       await student(cairo.accessToken);
       const d = await student(dubai.accessToken);
-      expect(await job.runOnce(new Date('2026-11-30T17:00:00Z'))).toEqual({ tenants: 2, sent: 2, failed: [] });
+      expect(await job.runOnce(new Date('2026-11-30T17:00:00Z'))).toEqual({ tenants: 2, sent: 1, failed: [] });
       const rows = await summaries();
-      expect(rows).toHaveLength(2);
+      expect(rows).toHaveLength(1);
       expect(rows.every((r) => r.tenant_id === dubai.tenantId && r.student_id === d.studentId)).toBe(true);
     });
 
-    it('two concurrent runs → one parent and one student row per student; a rerun at 21:30 → 0 new rows and 0 new deliveries', async () => {
+    it('two concurrent runs → one row per student, for both of his devices; a rerun at 21:30 → 0 new rows and 0 new deliveries', async () => {
       const a = await signupTeacher(app, 'a@mail.com');
       const s1 = await student(a.accessToken);
       const s2 = await student(a.accessToken);
@@ -146,15 +173,12 @@ describe('daily summary job', () => {
       const [r1, r2] = await Promise.all([job.runOnce(AT_21), job.runOnce(AT_21)]);
       expect(r1.failed).toEqual([]);
       expect(r2.failed).toEqual([]);
-      expect(r1.sent + r2.sent).toBe(4);
-      const rows = await summaries();
-      expect(rows.map((r) => `${r.student_id}|${r.audience}`).sort()).toEqual(
-        [`${s1.studentId}|parent`, `${s1.studentId}|student`, `${s2.studentId}|parent`, `${s2.studentId}|student`].sort(),
-      );
+      expect(r1.sent + r2.sent).toBe(2);
+      expect((await summaries()).map((r) => r.student_id).sort()).toEqual([s1.studentId, s2.studentId].sort());
       expect(await summaryDeliveries()).toHaveLength(2);
 
       expect(await job.runOnce(new Date('2026-11-30T19:30:00Z'))).toEqual({ tenants: 1, sent: 0, failed: [] });
-      expect(await summaries()).toHaveLength(4);
+      expect(await summaries()).toHaveLength(2);
       expect(await summaryDeliveries()).toHaveLength(2);
     });
 
@@ -175,10 +199,10 @@ describe('daily summary job', () => {
       const summerDev = await device(a.accessToken, summer.studentId, 'parent');
 
       // 23:00 Cairo winter (UTC+2) → release 07:00 Cairo next day = 05:00Z.
-      expect((await job.runOnce(new Date('2026-11-30T21:00:00Z'))).sent).toBe(2);
+      expect((await job.runOnce(new Date('2026-11-30T21:00:00Z'))).sent).toBe(1);
       // 23:00 Cairo summer (UTC+3) → release 07:00 Cairo next day = 04:00Z.
-      expect((await job.runOnce(new Date('2026-07-15T20:00:00Z'))).sent).toBe(2);
-      expect(await summaries()).toHaveLength(4);
+      expect((await job.runOnce(new Date('2026-07-15T20:00:00Z'))).sent).toBe(1);
+      expect(await summaries()).toHaveLength(2);
       const byDevice = new Map((await summaryDeliveries()).map((d) => [d.device_id, d.next_attempt_at.toISOString()]));
       expect(byDevice.get(winterDev)).toBe('2026-12-01T05:00:00.000Z');
       expect(byDevice.get(summerDev)).toBe('2026-07-16T04:00:00.000Z');
@@ -186,22 +210,16 @@ describe('daily summary job', () => {
   });
 
   describe('content and selection', () => {
-    it('present + done + a 250.00 invoice with 100.00 collected: the parent row has the dues line; the student row has no money', async () => {
+    it('says what the day was, and never what is owed', async () => {
       const a = await signupTeacher(app, 'a@mail.com');
       const s = await student(a.accessToken);
       await applied(a.accessToken, 'payment.record', { studentId: s.studentId, month: '2026-11', amount: '100.00' });
-      expect((await job.runOnce(AT_21)).sent).toBe(2);
-      const [parent, studentRow] = await summaries();
-      expect(parent.audience).toBe('parent');
-      expect(parent.contains_money).toBe(true);
-      expect(parent.body).toContain('الحضور: حاضر');
-      expect(parent.body).toContain('الواجب: تم التسليم');
-      expect(parent.body).toContain('المتبقي 150.00 ج.م');
-      expect(studentRow.audience).toBe('student');
-      expect(studentRow.contains_money).toBe(false);
-      expect(studentRow.body).toContain('الحضور: حاضر');
-      expect(studentRow.body).toContain('الواجب: تم التسليم');
-      expect(studentRow.body).not.toContain('ج.م');
+      expect((await job.runOnce(AT_21)).sent).toBe(1);
+      const [r] = await summaries();
+      expect(r.contains_money).toBe(false);
+      expect(r.body).toContain('الحضور: حاضر');
+      expect(r.body).toContain('الواجب: اتسلّم');
+      expect(r.body).not.toContain('ج.م');
     });
 
     it('a student with no activity today → nothing, even with dues', async () => {
@@ -224,8 +242,8 @@ describe('daily summary job', () => {
       const a = await signupTeacher(app, 'a@mail.com');
       await student(a.accessToken);
       await tdb.owner.query("update tenants set status = 'suspended' where id = $1", [a.tenantId]);
-      expect((await job.runOnce(AT_21)).sent).toBe(2);
-      expect(await summaries()).toHaveLength(2);
+      expect((await job.runOnce(AT_21)).sent).toBe(1);
+      expect(await summaries()).toHaveLength(1);
     });
 
     it("a failure at tenant B's 2nd student → B rolled back (0 rows), A complete, failed [B]; a rerun completes B", async () => {
@@ -240,18 +258,18 @@ describe('daily summary job', () => {
           if (tenantId === b.tenantId && n === 2) throw new Error('injected failure');
         },
       });
-      expect(r).toEqual({ tenants: 2, sent: 4, failed: [b.tenantId] });
+      expect(r).toEqual({ tenants: 2, sent: 2, failed: [b.tenantId] });
       const rows = await summaries();
-      expect(rows).toHaveLength(4);
+      expect(rows).toHaveLength(2);
       expect(rows.every((row) => row.tenant_id === a.tenantId)).toBe(true);
 
-      expect(await job.runOnce(AT_21)).toEqual({ tenants: 2, sent: 4, failed: [] });
+      expect(await job.runOnce(AT_21)).toEqual({ tenants: 2, sent: 2, failed: [] });
       const after = await summaries();
-      expect(after.filter((row) => row.tenant_id === b.tenantId)).toHaveLength(4);
-      expect(after).toHaveLength(8);
+      expect(after.filter((row) => row.tenant_id === b.tenantId)).toHaveLength(2);
+      expect(after).toHaveLength(4);
     });
 
-    it('a test-bound ExamResultsSource returning one result → a الامتحانات line in both rows (the student counts as active)', async () => {
+    it('a test-bound ExamResultsSource returning one result → a line with the mark (the student counts as active)', async () => {
       const a = await signupTeacher(app, 'a@mail.com');
       const s = await student(a.accessToken, { active: false });
       const calls: { date: string; tz: string }[] = [];
@@ -259,12 +277,12 @@ describe('daily summary job', () => {
         calls.push({ date, tz });
         return new Map(ids.filter((id) => id === s.studentId).map((id) => [id, [{ examTitle: 'Algebra', score: '18.50', total: '20.00' }]]));
       };
-      expect((await job.runOnce(AT_21)).sent).toBe(2);
+      expect((await job.runOnce(AT_21)).sent).toBe(1);
       expect(calls).toEqual([{ date: DAY, tz: 'Africa/Cairo' }]);
       const rows = await summaries();
-      expect(rows).toHaveLength(2);
+      expect(rows).toHaveLength(1);
       for (const r of rows) {
-        expect(r.body).toContain('الامتحانات: Algebra 18.50 من 20.00');
+        expect(r.body).toContain('نتيجة «Algebra»: 18.5 من 20');
         expect(r.body).not.toContain('الحضور');
       }
     });
@@ -294,12 +312,12 @@ describe('daily summary job', () => {
       const w = await examWorld();
       await applied(w.a.accessToken, 'exam.set_status', { examId: w.examId, status: 'finished' });
       await backdate();
-      expect((await job.runOnce(AT_21)).sent).toBe(2);
+      expect((await job.runOnce(AT_21)).sent).toBe(1);
       const rows = await summaries();
-      expect(rows).toHaveLength(2);
+      expect(rows).toHaveLength(1);
       for (const r of rows) {
         expect(r.student_id).toBe(w.sid);
-        expect(r.body).toContain('الامتحانات: Algebra 1.00 من 2.00');
+        expect(r.body).toContain('نتيجة «Algebra»: 1 من 2');
       }
     });
 
@@ -313,10 +331,10 @@ describe('daily summary job', () => {
       expect((await job.runOnce(AT_21)).sent).toBe(0);
       // With attendance the summary is sent, without the exam line.
       await applied(w.a.accessToken, 'attendance.mark', { studentId: w.sid, groupId: w.groupId, date: DAY, status: 'present' });
-      expect((await job.runOnce(AT_21)).sent).toBe(2);
+      expect((await job.runOnce(AT_21)).sent).toBe(1);
       for (const r of await summaries()) {
         expect(r.body).toContain('الحضور: حاضر');
-        expect(r.body).not.toContain('الامتحانات');
+        expect(r.body).not.toContain('نتيجة');
       }
     });
   });

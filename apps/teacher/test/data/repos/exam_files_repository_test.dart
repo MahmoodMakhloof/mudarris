@@ -430,7 +430,7 @@ void main() {
         }
         expect(
           examFilesErrorAr(const EssaysNotAvailableYet()),
-          contains('ينتهي'),
+          contains('يخلص'),
         );
       },
     );

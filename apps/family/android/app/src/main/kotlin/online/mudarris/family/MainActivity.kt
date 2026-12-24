@@ -2,12 +2,14 @@ package online.mudarris.family
 
 import android.app.ActivityManager
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
+import android.provider.Settings
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -59,6 +61,7 @@ class MainActivity : FlutterActivity() {
                     "isLocked" -> result.success(isLocked())
                     "bindToWifi" -> result.success(bindToWifi())
                     "unbindWifi" -> result.success(unbindWifi())
+                    "openWifi" -> result.success(openWifi())
                     "isInMultiWindow" -> result.success(
                         Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInMultiWindowMode,
                     )
@@ -85,6 +88,23 @@ class MainActivity : FlutterActivity() {
         }
         // No Wi-Fi now: do not stay bound to one that has gone.
         cm.bindProcessToNetwork(null)
+        return false
+    }
+
+    /** The phone's list of networks: a sheet over the app from Android 10, the settings page before that. */
+    private fun openWifi(): Boolean {
+        val pages = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            listOf(Settings.Panel.ACTION_WIFI, Settings.ACTION_WIFI_SETTINGS)
+        } else {
+            listOf(Settings.ACTION_WIFI_SETTINGS)
+        }
+        for (page in pages) {
+            try {
+                startActivity(Intent(page))
+                return true
+            } catch (_: Exception) {
+            }
+        }
         return false
     }
 

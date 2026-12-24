@@ -79,6 +79,21 @@ export function formatTime12(hhmm: string): string {
 
 export type Slot = { day: string; time: string; durationMinutes: number; location?: string };
 
+/** `السبت والتلات`. */
+const joinDays = (days: string[]): string => days.join(' و');
+
+/** The classes of a week, the days that meet at one hour together: `السبت والتلات`, `4:00 م – 5:30 م`. */
+export function slotLines(slots: Slot[]): { days: string; range: string }[] {
+  const out = new Map<string, string[]>();
+  for (const s of slots) {
+    const { day, range } = formatSlot(s);
+    const days = out.get(range) ?? [];
+    if (day && !days.includes(day)) days.push(day);
+    out.set(range, days);
+  }
+  return [...out].map(([range, days]) => ({ days: joinDays(days), range }));
+}
+
 /** A schedule slot as the day label and a «start – end» range; end = time + durationMinutes. */
 export function formatSlot(s: Slot): { day: string; range: string } {
   const start = minutesOf(s.time);

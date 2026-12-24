@@ -32,13 +32,13 @@ final Map<String, CommandSpec> moneySpecs = {
   'credit.apply': const CommandSpec(
     type: 'credit.apply',
     permission: kEditInvoices,
-    labelAr: 'استخدام رصيد',
+    labelAr: 'دفع من المدفوع مقدم',
     applyLocal: _noLocalEffect,
   ),
   'credit.refund': const CommandSpec(
     type: 'credit.refund',
     permission: kEditInvoices,
-    labelAr: 'رد رصيد',
+    labelAr: 'رجوع فلوس للطالب',
     applyLocal: _noLocalEffect,
   ),
   'invoice.create': const CommandSpec(
@@ -64,6 +64,18 @@ final Map<String, CommandSpec> moneySpecs = {
     permission: kEditInvoices,
     labelAr: 'تعديل مبلغ فاتورة',
     applyLocal: _noLocalEffect,
+  ),
+  'invoice.add_extra': const CommandSpec(
+    type: 'invoice.add_extra',
+    permission: kEditInvoices,
+    labelAr: 'إضافة مبلغ على فاتورة',
+    applyLocal: _applyExtraAdd,
+  ),
+  'invoice.remove_extra': const CommandSpec(
+    type: 'invoice.remove_extra',
+    permission: kEditInvoices,
+    labelAr: 'شيل مبلغ إضافي',
+    applyLocal: _applyExtraRemove,
   ),
   'money_conflict.resolve': const CommandSpec(
     type: 'money_conflict.resolve',
@@ -167,6 +179,72 @@ Future<void> _applyAdjustmentDismiss(
   (d) => {...d, 'status': 'dismissed'},
 );
 
+/// Marks an extra taken off here while the server's invoice still has its amount: [MoneyRepository] takes it out of what is
+/// shown until the feed brings both rows.
+const kRemovingKey = 'removing';
+
+/// The row has the command's id on the server too, so the feed's takes its place. `INSERT OR IGNORE` as for a payment.
+Future<void> _applyExtraAdd(
+  Transaction tx,
+  Map<String, dynamic> p,
+  String commandId,
+) async {
+  final spec = feedTableFor('invoice_adjustments')!;
+  final studentId = p['studentId']! as String, month = p['month']! as String;
+  final at = await _clientTsOf(tx, commandId);
+  await tx.insert(
+    spec.table,
+    spec.toRow(
+      commandId,
+      {
+        'id': commandId,
+        'invoiceId': invoiceId(studentId, month),
+        'studentId': studentId,
+        'month': month,
+        'kind': 'manual',
+        'delta': p['amount'],
+        'proposedGross': null,
+        'proposedDiscount': null,
+        'reason': 'manual',
+        'note': null,
+        'title': p['title'],
+        'status': 'confirmed',
+        'createdBy': null,
+        'decidedBy': null,
+        'decidedAt': at,
+        'createdAt': at,
+      },
+      pending: true,
+      pendingCommandId: commandId,
+    ),
+    conflictAlgorithm: ConflictAlgorithm.ignore,
+  );
+}
+
+Future<void> _applyExtraRemove(
+  Transaction tx,
+  Map<String, dynamic> p,
+  String commandId,
+) async {
+  final id = p['id']! as String;
+  final row = (await tx.query(
+    'invoice_adjustments',
+    columns: [kPendingColumn],
+    where: 'id = ?',
+    whereArgs: [id],
+  )).firstOrNull;
+  if (row == null) return;
+  // One the server has not heard of yet was never in its total.
+  final known = row[kPendingColumn] == 0;
+  await _rewrite(
+    tx,
+    'invoice_adjustments',
+    id,
+    commandId,
+    (d) => {...d, 'status': 'dismissed', if (known) kRemovingKey: true},
+  );
+}
+
 /// 100 % has no row (a full month): the local row goes. Otherwise an existing row
 /// is updated in place (its pending marker unchanged) and a missing one is
 /// inserted pending, so the acked-command clearing removes it once the feed has
@@ -259,7 +337,7 @@ Future<String> _clientTsOf(Transaction tx, String commandId) async {
   if (ts == null || ts.isEmpty) {
     // Never a wall-clock fallback: effective_ts must be identical on every
     // re-projection. The outbox row is always written first, in this transaction.
-    throw StateError('payment.record $commandId has no outbox client_ts');
+    throw StateError('$commandId has no outbox client_ts');
   }
   return ts;
 }

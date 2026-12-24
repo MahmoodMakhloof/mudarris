@@ -1,0 +1,21 @@
+[
+  ["ahmed@instapay", "ahmed@instapay"],
+  [" Ahmed ", "ahmed@instapay"],
+  ["AHMED.HADY-99@InstaPay", "ahmed.hady-99@instapay"],
+  ["mr_ahmed", "mr_ahmed@instapay"],
+  ["+20 101 234 5678", "01012345678"],
+  ["٠١٠١٢٣٤٥٦٧٨", "01012345678"],
+  ["https://ipn.eg/S/ahmed/instapay/3AbCdE", "https://ipn.eg/S/ahmed/instapay/3AbCdE"],
+  ["", null],
+  ["a", null],
+  ["12345", null],
+  ["أحمد", null],
+  ["ahmed hady", null],
+  ["ahmed@bank", null],
+  ["-ahmed", null],
+  ["ahmed.", null],
+  ["http://ipn.eg/S/ahmed", null],
+  ["https://ipn.eg.evil.example/S/ahmed", null],
+  ["https://evil.example/ipn.eg/ahmed", null],
+  ["https://ipn.eg/S/ahmed?x=1", null]
+]

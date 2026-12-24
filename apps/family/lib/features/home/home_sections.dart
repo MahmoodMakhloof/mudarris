@@ -37,6 +37,9 @@ class HomeScroll extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              const AppUpdateNotice(
+                padding: EdgeInsets.only(bottom: MdSpace.s3),
+              ),
               for (var i = 0; i < children.length; i++) ...[
                 if (i > 0) const SizedBox(height: MdSpace.s3),
                 children[i],
@@ -295,6 +298,7 @@ class AttendanceCard extends StatelessWidget {
         if (late > 0) '$late $attendanceLate',
       ].join('، '),
       allDone: homeAllPresent,
+      none: homeNoSessions,
       days: [
         for (final d in _byDate(summary.lastDays, (d) => d.date))
           _Day(
@@ -332,6 +336,7 @@ class HomeworkCard extends StatelessWidget {
         if (late > 0) '$late $homeworkLate',
       ].join('، '),
       allDone: homeAllDone,
+      none: homeNoHomework,
       days: [
         for (final d in _byDate(summary.lastDays, (d) => d.date))
           _Day(
@@ -382,6 +387,7 @@ class _MonthBlock extends StatelessWidget {
     required this.total,
     required this.note,
     required this.allDone,
+    required this.none,
     required this.days,
   });
   final String title;
@@ -391,6 +397,7 @@ class _MonthBlock extends StatelessWidget {
   final int total;
   final String note;
   final String allDone;
+  final String none;
   final List<Widget> days;
 
   @override
@@ -402,7 +409,7 @@ class _MonthBlock extends StatelessWidget {
       stretch: true,
       value: MdRollingText(total == 0 ? '—' : '$done $homeOf $total'),
       note: total == 0
-          ? homeNoSessions
+          ? none
           : note.isEmpty
           ? allDone
           : note,

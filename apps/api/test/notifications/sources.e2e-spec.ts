@@ -134,7 +134,7 @@ describe('notification sources', () => {
       return { a, ...s, parentDev, studentDev };
     }
 
-    it('Review Focus 3: parent + student devices → one parent-only payment_recorded, one delivery (parent device), 250.00 ج.م, contains_money', async () => {
+    it('Review Focus 3: parent + student devices → one parent-only payment_recorded, one delivery (parent device), 250 ج.م, contains_money', async () => {
       const w = await world();
       const c = pay(w.studentId, '250.00');
       expect(await one(w.a.accessToken, c)).toMatchObject({ status: 'applied', data: { remaining: '0.00' } });
@@ -148,8 +148,8 @@ describe('notification sources', () => {
         dedupe_key: `payment|${c.commandId}`,
         data: { studentId: w.studentId, month, invoiceId: invoiceId(w.studentId, month) },
       });
-      expect(ns[0].body).toContain('250.00 ج.م');
-      expect(ns[0].body).toContain('تم السداد بالكامل');
+      expect(ns[0].body).toContain('250 ج.م');
+      expect(ns[0].body).toContain('كده الشهر اتدفع كله');
       expect(Object.keys(ns[0].data).sort()).toEqual(['invoiceId', 'month', 'studentId']);
       expect(await deliveries()).toEqual([{ notification_id: ns[0].id, device_id: w.parentDev }]);
     });
@@ -271,13 +271,13 @@ describe('notification sources', () => {
       expect(await notifications()).toHaveLength(1);
     });
 
-    it('homework.mark done → homework notification "… تم التسليم"', async () => {
+    it('homework.mark done → homework notification "… اتسلّم"', async () => {
       const w = await world();
       const date = cairoDay();
       expect(await one(w.a.accessToken, mark('homework', w, 'done', date))).toMatchObject({ status: 'applied' });
       const [n] = await notifications('homework');
       expect(n).toMatchObject({ audience: 'both', dedupe_key: `homework|${sessionRowId('homework', w.studentId, w.groupId, date)}|done` });
-      expect(n.body.endsWith('تم التسليم')).toBe(true);
+      expect(n.body.endsWith('اتسلّم')).toBe(true);
     });
 
     it('a notification that aborts the transaction (SQL error inside enqueue) → the command still applies and its row persists', async () => {
@@ -398,7 +398,7 @@ describe('notification sources', () => {
         dedupe_key: `exam_result|${resultId}|1`,
         data: { studentId: w.sid, examId: e.examId, resultId, score: '1.00', total: '2.00' },
       });
-      expect(ns[0].body).toBe('Ali — Algebra: 1.00 من 2.00');
+      expect(ns[0].body).toBe('نتيجة Ali في «Algebra»: 1 من 2');
       expect((await deliveries()).map((d) => d.device_id).sort()).toEqual([w.parentDev, w.studentDev].sort());
 
       expect((await postCommands(app, w.a.accessToken, finish)).body.results[0]).toMatchObject({ status: 'applied', replayed: true });

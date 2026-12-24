@@ -7,10 +7,12 @@ import { Logo } from '@/components/ui/Logo';
 import { adminLogout } from '@/lib/admin-session';
 
 const LINKS = [
-  { href: '/admin', label: 'المعلّمين' },
+  { href: '/admin', label: 'المدرسين' },
   { href: '/admin/billing', label: 'الاشتراكات والمدفوعات' },
   { href: '/admin/plans', label: 'الباقات' },
   { href: '/admin/referrals', label: 'الإحالات' },
+  { href: '/admin/consent', label: 'موافقة ولي الأمر' },
+  { href: '/admin/contact', label: 'بيانات التواصل' },
 ];
 /** The teachers' list owns its detail pages too. */
 const isHere = (href: string, pathname: string) => (href === '/admin' ? pathname === '/admin' || pathname.startsWith('/admin/tenants') : pathname.startsWith(href));

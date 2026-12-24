@@ -32,6 +32,12 @@ class _Wifi implements WifiBinder {
     calls.add('unbind');
     return true;
   }
+
+  @override
+  Future<bool> openNetworks() async {
+    calls.add('open');
+    return true;
+  }
 }
 
 class _B {
@@ -53,9 +59,9 @@ class _B {
       h.lanHttp.log.where((e) => e.url.path == path).length;
 }
 
-Future<_B> _boot() async {
+Future<_B> _boot({Duration maxWait = const Duration(minutes: 10)}) async {
   final h = LanHarness();
-  await h.setUp();
+  await h.setUp(maxWait: maxWait);
   final src = StreamController<LanDatagram>.broadcast();
   final wifi = _Wifi();
   final cubit = LanCubit(
@@ -160,9 +166,12 @@ void main() {
   });
 
   group('A-I3: each 403 has its own result', () {
+    // «Another phone has the exam» is asked again for a while: the teacher may let the student carry on here.
+    const maxWait = Duration(seconds: 7);
+
     Future<LoginKind> kindFor(String body) async {
       final h = LanHarness();
-      await h.setUp();
+      await h.setUp(maxWait: maxWait);
       addTearDown(h.tearDown);
       h.lanHttp.intercept = (r, b) =>
           r.method == 'POST' && r.url.path == '/auth'
@@ -198,7 +207,7 @@ void main() {
         ('on_paper', LanProblem.onPaper),
         ('already_submitted', LanProblem.alreadySubmitted),
       ]) {
-        final b = await _boot();
+        final b = await _boot(maxWait: maxWait);
         final inner = b.h.lanHttp.intercept;
         b.h.lanHttp.intercept = (r, body) =>
             r.method == 'POST' && r.url.path == '/auth'
@@ -218,7 +227,7 @@ void main() {
     testWidgets('already_in_exam shows its own Arabic text, with retry', (
       t,
     ) async {
-      final b = (await t.runAsync(_boot))!;
+      final b = (await t.runAsync(() => _boot(maxWait: maxWait)))!;
       final inner = b.h.lanHttp.intercept;
       b.h.lanHttp.intercept = (r, body) =>
           r.method == 'POST' && r.url.path == '/auth'

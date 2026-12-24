@@ -435,7 +435,7 @@ class _DaySheetState extends State<_DaySheet> {
               children: [
                 MdHeaderButton(
                   key: const Key('prevMonthPage'),
-                  tooltip: 'الشهر السابق',
+                  tooltip: 'الشهر اللي قبله',
                   icon: Icons.chevron_left_rounded,
                   onTap: () => _step(-1),
                 ),
@@ -450,7 +450,7 @@ class _DaySheetState extends State<_DaySheet> {
                 ),
                 MdHeaderButton(
                   key: const Key('nextMonthPage'),
-                  tooltip: 'الشهر التالي',
+                  tooltip: 'الشهر اللي بعده',
                   icon: Icons.chevron_right_rounded,
                   onTap: () => _step(1),
                 ),

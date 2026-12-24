@@ -79,6 +79,7 @@ describe('SignupForm', () => {
     const body = JSON.parse((f.mock.calls[0][1] as RequestInit).body as string);
     expect(body).toMatchObject({ turnstileToken: 'cf-token', acceptTerms: true, teacherName: 'سامي', displayName: 'سامي', honorific: 'mister' });
     expect(body).not.toHaveProperty('slug');
+    expect(body).not.toHaveProperty('phone');
     expect(resets).not.toHaveBeenCalled();
   });
 
@@ -114,6 +115,21 @@ describe('SignupForm', () => {
     submit();
     await waitFor(() => expect(push).toHaveBeenCalledWith('/dashboard?welcome=1'));
     expect(JSON.parse((f.mock.calls[0][1] as RequestInit).body as string)).toMatchObject({ teacherName: 'هدى سمير', honorific: 'miss' });
+  });
+
+  it('his own number is optional, sent the one way it is stored, and a wrong one is said before anything is sent', async () => {
+    const f = reply(201, { accessToken: 'a.b.c', user: { id: 'u' }, tenant: { id: 't' } });
+    render(<SignupForm siteKey="site-key" />);
+    fillValid();
+    const phone = screen.getByLabelText('رقم الواتساب بتاعك (اختياري)');
+    fireEvent.change(phone, { target: { value: '0101234' } });
+    submit();
+    await screen.findByText(/رقم موبايل مصري مظبوط/);
+    expect(f).not.toHaveBeenCalled();
+    fireEvent.change(phone, { target: { value: '+20 101 234 5678' } });
+    submit();
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(JSON.parse((f.mock.calls[0][1] as RequestInit).body as string)).toMatchObject({ phone: '01012345678' });
   });
 
   it('unticked terms and a short password send nothing', async () => {

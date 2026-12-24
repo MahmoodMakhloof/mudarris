@@ -5,10 +5,10 @@ import type { Accent } from './home';
 
 export const download = {
   title: 'حمّل تطبيقات مدرِس',
-  lead: 'تطبيق للمدرس ومساعدينه، وتطبيق للأسرة يتابع منه ولي الأمر والطالب.',
+  lead: 'تطبيق للمدرس ومساعدينه، وتطبيق للعائلة يتابع منه ولي الأمر والطالب.',
   apps: {
     teacher: { icon: 'phone' as IconName, accent: 'green' as Accent, name: 'تطبيق المدرس', body: 'للمدرس والمساعدين: الطلاب والحضور والتحصيل والامتحانات، شغال من غير نت.' },
-    family: { icon: 'family' as IconName, accent: 'pink' as Accent, name: 'تطبيق الأسرة', body: 'لولي الأمر والطالب: امسح كود الكارت وتابع الحضور والدرجات والفواتير.' },
+    family: { icon: 'family' as IconName, accent: 'pink' as Accent, name: 'تطبيق العائلة', body: 'لولي الأمر والطالب: امسح كود الكارت وتابع الحضور والدرجات والفواتير.' },
   },
   button: 'تحميل',
   soon: 'قريباً',

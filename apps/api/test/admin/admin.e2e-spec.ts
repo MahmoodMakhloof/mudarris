@@ -186,7 +186,9 @@ describe('admin API', () => {
       const ids = (r: { body: { due: { tenantId: string }[] } }) => r.body.due.map((x) => x.tenantId).filter((id) => [ended, soon, later, paid].includes(id));
       const week = await get('/admin/billing/due').expect(200);
       expect(ids(week)).toEqual([ended, paid, soon]);
-      expect(week.body.due.find((x: { tenantId: string }) => x.tenantId === ended)).toMatchObject({ status: 'trial', tenantName: 'Teacher', planName: 'محترف' });
+      expect(week.body.due.find((x: { tenantId: string }) => x.tenantId === ended)).toMatchObject({
+        status: 'trial', tenantName: 'Teacher', planName: 'محترف', ownerPhone: null, contactedAt: null, ownerEmail: expect.stringContaining('@'),
+      });
       expect(ids(await get('/admin/billing/due?days=30').expect(200))).toEqual([ended, paid, soon, later]);
       expect((await get('/admin/billing/due?days=999')).status).toBe(400);
     });

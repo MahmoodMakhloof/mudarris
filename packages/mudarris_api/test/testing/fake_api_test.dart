@@ -496,6 +496,35 @@ void main() {
       expect(h.fake.sync.row('students', studentA)!['deletedAt'], isNotNull);
     });
 
+    test('student.erase forgets who he was and what he did', () async {
+      final h = await Harness.start();
+      await h.send([cmd('student.create', studentCreate(studentA))]);
+      h.fake.seedEntity('groups', {'id': groupA, 'name': 'ج'});
+      final mark = {
+        'studentId': studentA,
+        'groupId': groupA,
+        'date': '2026-12-01',
+        'status': 'present',
+      };
+      await h.send([cmd('attendance.mark', mark)]);
+      final r = await h.send([
+        cmd('student.erase', {'id': studentA}),
+      ]);
+      expect(r.results.single.status, CommandStatus.applied);
+      final row = h.fake.sync.row('students', studentA)!;
+      expect(row['deletedAt'], isNotNull);
+      for (final k in ['phone', 'parentName', 'parentPhone', 'notes']) {
+        expect(row[k], isNull, reason: k);
+      }
+      expect(
+        h.fake.sync.row(
+          'attendance',
+          sessionRowId(SessionKind.attendance, studentA, groupA, '2026-12-01'),
+        ),
+        isNull,
+      );
+    });
+
     test(
       'attendance.mark uses the natural-key id; identical re-mark is a no-op; clear deletes',
       () async {
@@ -547,6 +576,90 @@ void main() {
         expect(entry.id, rowId);
       },
     );
+  });
+
+  group('classes and expenses', () {
+    late Harness h;
+    const key = {'groupId': groupA, 'date': '2026-12-01'};
+    final id = classDayId(groupA, '2026-12-01');
+
+    setUp(() async {
+      h = await Harness.start();
+      h.fake.seedEntity('groups', {'id': groupA, 'name': 'ج'});
+    });
+
+    Map<String, dynamic>? row() => h.fake.sync.row('class_days', id);
+
+    test(
+      'class.log and class.plan share one row, gone once it is empty',
+      () async {
+        final r = await h.one(
+          cmd('class.log', {...key, 'topic': ' الجبر ', 'homework': 'ص 40'}),
+        );
+        expect(r.entityId, id);
+        await h.one(
+          cmd('class.plan', {
+            ...key,
+            'plan': 'moved',
+            'newDate': '2026-12-02',
+            'newTime': '18:00',
+          }),
+        );
+        expect(ClassDayRow.fromJson(row()!).topic, 'الجبر');
+        expect(ClassDayRow.fromJson(row()!).change!.heldOn, '2026-12-02');
+        // One field alone leaves the other.
+        await h.one(cmd('class.log', {...key, 'topic': null}));
+        expect(row()!['homework'], 'ص 40');
+        await h.one(cmd('class.log', {...key, 'homework': ''}));
+        expect(row()!['plan'], 'moved');
+        await h.one(cmd('class.plan', {...key, 'plan': null}));
+        expect(row(), isNull);
+      },
+    );
+
+    test('what the server refuses', () async {
+      Future<String?> code(String type, Map<String, Object?> p) async =>
+          (await h.one(cmd(type, {...key, ...p}))).code;
+      expect(await code('class.log', {}), 'validation_failed');
+      expect(
+        await code('class.log', {'date': '2026-12-03', 'topic': 'س'}),
+        'validation_failed',
+      );
+      expect(
+        await code('class.log', {'groupId': examA, 'topic': 'س'}),
+        'not_found',
+      );
+      expect(await code('class.plan', {'plan': 'moved'}), 'validation_failed');
+      expect(
+        await code('class.plan', {'plan': 'cancelled', 'newTime': '18:00'}),
+        'validation_failed',
+      );
+      expect(
+        await code('class.plan', {'plan': 'extra', 'newTime': '6:00'}),
+        'validation_failed',
+      );
+      expect(row(), isNull);
+    });
+
+    test('an expense is saved, changed and deleted', () async {
+      final e = newId();
+      Map<String, Object?> save(String amount) => {
+        'id': e,
+        'date': '2026-12-01',
+        'category': 'rent',
+        'amount': amount,
+        'note': ' القاعة ',
+      };
+      await h.one(cmd('expense.save', save('1500')));
+      final seen = ExpenseRow.fromJson(h.fake.sync.row('expenses', e)!);
+      expect(seen.amount.toWire(), '1500.00');
+      expect(seen.note, 'القاعة');
+      expect(seen.createdBy, FakeApi.ownerId);
+      await h.one(cmd('expense.save', save('900.50')));
+      expect(h.fake.sync.row('expenses', e)!['amount'], '900.50');
+      await h.one(cmd('expense.delete', {'id': e}));
+      expect(h.fake.sync.row('expenses', e), isNull);
+    });
   });
 
   group('money', () {
@@ -1205,6 +1318,12 @@ void main() {
         list.map((m) => m.email),
         containsAll([FakeApi.ownerEmail, 'a@mudarris.test']),
       );
+      final again = await api.newPassword(created.id);
+      expect(again.initialPassword, isNot(created.initialPassword));
+      await expectLater(
+        api.newPassword(FakeApi.ownerId),
+        throwsA(isA<ApiException>().having((e) => e.code, 'code', 'forbidden')),
+      );
       final updated = await api.update(created.id, status: 'disabled');
       expect(updated.status, 'disabled');
       await expectLater(
@@ -1212,7 +1331,7 @@ void main() {
         throwsA(isA<ApiException>().having((e) => e.code, 'code', 'forbidden')),
       );
       final s = await h.fake
-          .signIn(email: 'a@mudarris.test', password: created.initialPassword)
+          .signIn(email: 'a@mudarris.test', password: again.initialPassword)
           .then<Object?>((v) => v, onError: (Object e) => e);
       expect(
         s,
@@ -1698,6 +1817,56 @@ void main() {
           }),
         );
         expect(missing.code, 'not_found');
+      },
+    );
+
+    test(
+      'invoice.add_extra: a named amount on the month, taken off again once',
+      () async {
+        final add = cmd('invoice.add_extra', {
+          'studentId': studentA,
+          'month': nov,
+          'title': ' ملزمة ',
+          'amount': '60.00',
+        });
+        final ok = await h.one(add);
+        expect(ok.data, {
+          'status': 'pending',
+          'collected': '0.00',
+          'remaining': '160.00',
+          'overpaid': '0.00',
+          'extraId': add.commandId,
+        });
+        final row = InvoiceAdjustmentRow.fromJson(
+          h.fake.sync.rows('invoice_adjustments').single,
+        );
+        expect(
+          (row.id, row.title, row.note, row.delta.toWire(), row.status),
+          (add.commandId, 'ملزمة', null, '60.00', AdjustmentStatus.confirmed),
+        );
+        for (var i = 0; i < 2; i++) {
+          final off = await h.one(
+            cmd('invoice.remove_extra', {'id': add.commandId}),
+          );
+          expect(off.data!['remaining'], '100.00');
+        }
+        expect(
+          h.fake.sync.rows('invoice_adjustments').single['status'],
+          'dismissed',
+        );
+
+        await h.one(
+          cmd('invoice.cancel', {'studentId': studentA, 'month': nov}),
+        );
+        final gone = await h.one(
+          cmd('invoice.add_extra', {
+            'studentId': studentA,
+            'month': nov,
+            'title': 'كتاب',
+            'amount': '60.00',
+          }),
+        );
+        expect(gone.code, 'invoice_cancelled');
       },
     );
 

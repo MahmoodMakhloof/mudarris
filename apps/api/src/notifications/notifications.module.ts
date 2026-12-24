@@ -4,8 +4,10 @@ import { ENV, type Env } from '../config/env.module';
 import { ExamsModule } from '../exams/exams.module';
 import { MoneyModule } from '../money/money.module';
 import { SyncModule } from '../sync/sync.module';
+import { ClassNotifier } from './class-notifier';
 import { DailySummaryJob } from './daily-summary.job';
-import { DailySummaryScheduler } from './daily-summary.scheduler';
+import { FamilyEveningScheduler } from './family-evening.scheduler';
+import { FeeReminderJob } from './fee-reminder.job';
 import { DevicesController } from './devices.controller';
 import { ExamResultNotifier } from './exam-result-notifier';
 import { EXAM_RESULTS_SOURCE, ExamFamilyResultsSource } from './exam-results.source';
@@ -41,15 +43,17 @@ function pushSenderFactory(env: Env): PushSender {
     StaffNotificationWriteThrottleGuard,
     NotificationService,
     NotificationHooks,
+    ClassNotifier,
     ExamResultNotifier,
     PushWorker,
     PushScheduler,
     DailySummaryJob,
-    DailySummaryScheduler,
+    FeeReminderJob,
+    FamilyEveningScheduler,
     { provide: EXAM_RESULTS_SOURCE, useClass: ExamFamilyResultsSource },
     { provide: PUSH_SENDER, inject: [ENV], useFactory: pushSenderFactory },
     { provide: CLOCK, useValue: () => Date.now() },
   ],
-  exports: [NotificationService, ExamResultNotifier, PushWorker, PUSH_SENDER, InboxService, DailySummaryJob],
+  exports: [NotificationService, ExamResultNotifier, PushWorker, PUSH_SENDER, InboxService, DailySummaryJob, FeeReminderJob],
 })
 export class NotificationsModule {}

@@ -9,10 +9,12 @@ import 'package:mudarris_teacher/data/repos/groups_repository.dart';
 import 'package:mudarris_teacher/features/auth/auth_cubit.dart';
 import 'package:mudarris_teacher/features/groups/group_form_page.dart';
 import 'package:mudarris_teacher/features/groups/groups_list_page.dart';
+import 'package:mudarris_teacher/features/students/student_form_page.dart';
 
 import '../../support/fake_auth_cubit.dart';
 import '../../support/fake_groups.dart';
 import '../../support/fake_profile.dart';
+import '../../support/fake_students.dart';
 import '../../support/fake_sync.dart';
 import '../../support/pump_app.dart';
 
@@ -83,12 +85,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('slotDay:saturday')));
       await tester.pumpAndSettle();
-      expect(fieldText(tester, 'name'), 'تالتة ثانوي – السبت والثلاثاء');
+      expect(fieldText(tester, 'name'), 'تالتة ثانوي، السبت والثلاثاء');
       await tester.enterText(textField('pricePerMonth'), '٢٥٠');
       await tester.tap(find.byKey(const Key('save')));
       await tester.pumpAndSettle();
       final d = groups.created.single;
-      expect(d.name, 'تالتة ثانوي – السبت والثلاثاء');
+      expect(d.name, 'تالتة ثانوي، السبت والثلاثاء');
       expect(d.subject, 'physics');
       expect(d.stage, 'secondary');
       expect(d.gradeYear, '3rd_secondary');
@@ -99,7 +101,7 @@ void main() {
         [('saturday', '17:00', 90), ('tuesday', '17:00', 90)],
       );
       // What comes next is offered.
-      await tester.tap(find.text('أضف طلابها'));
+      await tester.tap(find.text('ضيف طلابها'));
       expect(added, hasLength(1));
     });
 
@@ -125,6 +127,75 @@ void main() {
       await tester.pump();
       expect(find.byKey(const Key('pricePerMonth')), findsNothing);
       expect(find.byKey(const Key('pricePerSession')), findsOneWidget);
+    });
+
+    testWidgets('by the class, eight at once: the price is for the eight', (
+      tester,
+    ) async {
+      tallScreen(tester);
+      final groups = FakeGroupsAccess();
+      await tester.pumpWidget(
+        app(
+          GroupFormPage(
+            groups: groups,
+            profile: FakeProfileAccess(profileJson()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(textField('name'), 'أ');
+      await tester.tap(find.byKey(const Key('billing:per_session')));
+      await tester.pump();
+      await tester.enterText(textField('pricePerSession'), '50');
+      await tester.pump();
+      // The same price, said for eight.
+      await tester.tap(find.byKey(const Key('together:8')));
+      await tester.pump();
+      expect(fieldText(tester, 'pricePerSession'), '400');
+      expect(find.text('سعر الـ 8 حصص (ج.م)'), findsOneWidget);
+      expect(find.textContaining('الحصة بـ 50 ج.م.'), findsOneWidget);
+      await tester.enterText(textField('pricePerSession'), '٣٤٥');
+      await tester.tap(find.byKey(const Key('chargeAbsence')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('save')));
+      await tester.pumpAndSettle();
+      final d = groups.created.single;
+      expect(d.billingMode, 'per_session');
+      // Eight of them never come to more than what he asks for.
+      expect(d.pricePerSession, const Money(4312));
+      expect((d.sessionsPerPayment, d.chargeAbsence), (8, true));
+    });
+
+    testWidgets('a monthly group asks for nothing by the class', (
+      tester,
+    ) async {
+      tallScreen(tester);
+      final groups = FakeGroupsAccess();
+      await tester.pumpWidget(
+        app(
+          GroupFormPage(
+            groups: groups,
+            profile: FakeProfileAccess(profileJson()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(textField('name'), 'أ');
+      // He looked at the other way and came back.
+      await tester.tap(find.byKey(const Key('billing:per_session')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('together:8')));
+      await tester.tap(find.byKey(const Key('chargeAbsence')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('billing:monthly')));
+      await tester.pump();
+      expect(find.byKey(const Key('together:8')), findsNothing);
+      await tester.enterText(textField('pricePerMonth'), '250');
+      await tester.tap(find.byKey(const Key('save')));
+      await tester.pumpAndSettle();
+      final d = groups.created.single;
+      expect(d.pricePerMonth, const Money(25000));
+      expect((d.sessionsPerPayment, d.chargeAbsence), (1, false));
     });
 
     test('a new group takes the first colour no other group has', () {
@@ -172,7 +243,7 @@ void main() {
         await tester.tap(find.byKey(const Key('save')));
         await tester.pumpAndSettle();
         expect(find.text('اكتب اسم المجموعة'), findsOneWidget);
-        expect(find.text('اختر الصف'), findsOneWidget);
+        expect(find.text('اختار الصف'), findsOneWidget);
         expect(groups.created, isEmpty);
       },
     );
@@ -263,6 +334,40 @@ void main() {
       expect(groups.patches.single.$1, _id);
       expect(groups.patches.single.$2, {'name': 'اسم جديد', 'isOnline': true});
     });
+
+    testWidgets('a lot that does not divide opens as it was said', (
+      tester,
+    ) async {
+      tallScreen(tester);
+      final groups = FakeGroupsAccess([
+        GroupEntry(
+          GroupRow.fromJson({
+            ...groupJson(_id),
+            'billingMode': 'per_session',
+            'pricePerSession': '43.12',
+            'sessionsPerPayment': 8,
+          }),
+          pending: false,
+        ),
+      ]);
+      await tester.pumpWidget(app(GroupFormPage(groups: groups, groupId: _id)));
+      await tester.pumpAndSettle();
+      expect(fieldText(tester, 'pricePerSession'), '345');
+      // Nothing touched, nothing sent.
+      await tester.tap(find.byKey(const Key('save')));
+      await tester.pumpAndSettle();
+      expect(groups.patches, isEmpty);
+      await tester.tap(find.byKey(const Key('together:4')));
+      await tester.pump();
+      expect(fieldText(tester, 'pricePerSession'), '172.48');
+      await tester.enterText(textField('pricePerSession'), '180');
+      await tester.tap(find.byKey(const Key('save')));
+      await tester.pumpAndSettle();
+      expect(groups.patches.single.$2, {
+        'pricePerSession': const Money(4500),
+        'sessionsPerPayment': 4,
+      });
+    });
   });
 
   group('list', () {
@@ -273,7 +378,7 @@ void main() {
       await tester.pumpWidget(app(GroupsListPage(groups: groups)));
       await tester.pumpAndSettle();
       expect(find.text('ثالثة ثانوي'), findsOneWidget);
-      expect(find.text('قيد المزامنة'), findsOneWidget);
+      expect(find.text('لسه بيتزامن'), findsOneWidget);
       expect(find.byKey(const Key('addGroup')), findsOneWidget);
 
       await tester.pumpWidget(
@@ -299,7 +404,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('ثالثة ثانوي'), findsNothing);
-      expect(find.text('ليس لديك صلاحية عرض المجموعات.'), findsOneWidget);
+      expect(find.text('معندكش صلاحية تشوف المجموعات.'), findsOneWidget);
     });
   });
 
@@ -315,6 +420,7 @@ void main() {
       groups = FakeGroupsAccess([entry()]);
       final sync = FakeSyncAccess()
         ..groups = groups
+        ..students = FakeStudentsAccess()
         ..profile = FakeProfileAccess(profileJson());
       await tester.pumpWidget(
         TeacherApp(router: router, auth: auth, sync: sync),
@@ -348,7 +454,31 @@ void main() {
       expect(groups.deleted, [_id]);
       expect(find.byKey(const Key('deleteGroup')), findsNothing);
       expect(location(), '/groups');
-      expect(find.text('لا توجد مجموعات بعد'), findsOneWidget);
+      expect(find.text('لسه مفيش مجموعات'), findsOneWidget);
+    });
+
+    // The form is closed when the button is pressed: its own context leads
+    // nowhere any more.
+    testWidgets('«أضف طلابها» opens the student form in the new group', (
+      tester,
+    ) async {
+      await pump(tester, readyAs('owner'));
+      router.push('/groups/new');
+      await tester.pumpAndSettle();
+      await tester.enterText(textField('name'), 'مجموعة جديدة');
+      await tester.enterText(textField('pricePerMonth'), '300');
+      await tester.tap(find.byKey(const Key('save')));
+      await tester.pumpAndSettle();
+      expect(groups.created, hasLength(1));
+      expect(location(), '/groups');
+      await tester.tap(find.text('ضيف طلابها'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(StudentFormPage), findsOneWidget);
+      expect(
+        tester.widget<StudentFormPage>(find.byType(StudentFormPage)).groupId,
+        isNotNull,
+      );
     });
 
     testWidgets('cancelling the dialog keeps the group', (tester) async {

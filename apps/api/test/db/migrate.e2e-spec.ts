@@ -24,6 +24,10 @@ const APP_GRANTS: Record<string, string[]> = {
   lesson_aliases: ['SELECT', 'INSERT', 'DELETE'],
   attendance: CRUD,
   homework: CRUD,
+  // A class's log and its changes (0047): a row with nothing left to say is deleted.
+  class_days: CRUD,
+  // What a teacher spends (0048): his own notes, corrected and deleted freely.
+  expenses: CRUD,
   pending_registrations: CRUD,
   // Phase 2b (money). payment_events is append-only: no UPDATE/DELETE, ever.
   billing_calendar: CRUD,
@@ -66,6 +70,14 @@ const APP_GRANTS: Record<string, string[]> = {
   // UPDATE only on the columns in APP_COLUMN_GRANTS (0035), never table-wide.
   platform_admins: ['SELECT', 'INSERT'],
   platform_admin_sessions: ['SELECT', 'INSERT'],
+  // The guardian's consent (0043). The texts and the records are append-only: what somebody agreed to is never edited.
+  consent_texts: ['SELECT', 'INSERT'],
+  consent_settings: ['SELECT', 'UPDATE'],
+  guardian_consents: ['SELECT', 'INSERT'],
+  // Who was erased, and which teacher waits to be (0044): ids only. DELETE is a teacher's request taken back (policy: only while it waits).
+  erasures: ['SELECT', 'INSERT', 'DELETE'],
+  // How to reach the people who run the platform (0045): one row, changed on /admin/contact.
+  contact_settings: ['SELECT', 'UPDATE'],
 };
 /**
  * Column-level grants of mudarris_app (pg_attribute.attacl), as `table.column` -> privileges. Every column
@@ -78,6 +90,8 @@ const APP_COLUMN_GRANTS: Record<string, string[]> = {
   'platform_admin_sessions.prev_token_hash': ['UPDATE'],
   'platform_admin_sessions.revoked_at': ['UPDATE'],
   'platform_admin_sessions.token_hash': ['UPDATE'],
+  // The retention job says that the files are gone too (0044).
+  'erasures.files_erased_at': ['UPDATE'],
 };
 /** Tenant tables deliberately outside the change feed. Every other tenant table must be synced. */
 const NOT_SYNCED = ['memberships', 'access_codes', 'family_devices', 'audit_log', 'tenant_sync_state', 'sync_changes', 'sync_commands', 'lesson_aliases',
@@ -90,7 +104,12 @@ const NOT_SYNCED = ['memberships', 'access_codes', 'family_devices', 'audit_log'
   // Notification outbox, push deliveries and staff push devices: served by their own routes and the push worker.
   'notifications', 'notification_deliveries', 'staff_devices',
   // Billing: served by billing routes / jobs only. tenant_billing_summary is the one synced billing table.
-  'subscriptions', 'billing_cards', 'billing_payments', 'billing_events', 'family_invite_links', 'onboarding_milestones', 'lifecycle_events'];
+  'subscriptions', 'billing_cards', 'billing_payments', 'billing_events', 'family_invite_links', 'onboarding_milestones', 'lifecycle_events',
+  // Who agreed to what, and when: read by its own routes, never kept on a phone.
+  'guardian_consents'];
+
+/** Definer functions the API must not be able to call: they erase a whole teacher (0044) and run on the server only. */
+const OWNER_ONLY = ['erase_tenant', 'erase_again'];
 
 describe('migrations', () => {
   let db: TestDb;
@@ -232,7 +251,7 @@ describe('migrations', () => {
     expect(actual).toEqual(expected);
   });
 
-  it('every SECURITY DEFINER function pins search_path, is not executable by PUBLIC, and is executable by mudarris_app', async () => {
+  it('every SECURITY DEFINER function pins search_path, is not executable by PUBLIC, and is executable by mudarris_app unless it is the owner\'s alone', async () => {
     const { rows } = await db.owner.query(
       `select p.proname,
               coalesce(p.proconfig, '{}') as config,
@@ -253,7 +272,7 @@ describe('migrations', () => {
       expect({ fn: r.proname, config: r.config, app: r.app_exec, pub: r.public_exec }).toEqual({
         fn: r.proname,
         config: ['search_path=public, pg_temp'],
-        app: true,
+        app: !OWNER_ONLY.includes(r.proname),
         pub: false,
       });
     }
@@ -278,10 +297,25 @@ describe('migrations', () => {
     const { rows } = await db.owner.query(
       `select tablename, cmd, roles::text as roles from pg_policies where policyname = 'admin_owner_select' order by tablename`,
     );
-    expect(rows.map((r) => `${r.tablename}.${r.cmd}`)).toEqual(['audit_log.SELECT', 'groups.SELECT', 'pending_registrations.SELECT', 'students.SELECT']);
+    expect(rows.map((r) => r.tablename)).toEqual([
+      'audit_log', 'groups', 'onboarding_milestones', 'pending_registrations', 'students', 'sync_commands', 'teacher_profiles',
+    ]);
+    expect(new Set(rows.map((r) => r.cmd))).toEqual(new Set(['SELECT']));
     for (const r of rows) expect(r.roles).not.toContain('mudarris_app');
     const idx = await db.owner.query(`select indexdef from pg_indexes where indexname = 'audit_log_tenant_created_idx'`);
     expect(idx.rows[0]?.indexdef).toMatch(/\(tenant_id, at DESC\)/);
+  });
+
+  it('a big table has the tenant rule alone: a second rule is joined by OR, and then a query that leaves the tenant to it reads every teacher', async () => {
+    const { rows } = await db.owner.query<{ tablename: string }>(
+      `select tablename from pg_policies where cmd in ('SELECT', 'ALL') and 'public' = any (roles)
+       group by tablename having count(*) > 1 or bool_or(qual like '% OR %') order by tablename`,
+    );
+    // The billing tables hold a few rows a teacher; audit_log and memberships are always asked for one tenant by name.
+    expect(rows.map((r) => r.tablename)).toEqual([
+      'audit_log', 'billing_cards', 'billing_events', 'billing_payments', 'erasures', 'family_invite_links', 'lifecycle_events', 'memberships',
+      'onboarding_milestones', 'referral_rewards', 'subscriptions', 'tenant_billing_summary',
+    ]);
   });
 
   it('notifications is append-only for the app role: UPDATE and DELETE fail with 42501', async () => {

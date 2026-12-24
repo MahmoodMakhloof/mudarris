@@ -23,7 +23,7 @@ class StaffMember {
   final String status;
 }
 
-/// The `POST /staff` answer. [initialPassword] is shown once to the owner and never logged.
+/// The answer of `POST /staff` and `POST /staff/:id/password`. [initialPassword] is shown once to the owner and never logged.
 class CreatedStaff {
   CreatedStaff.fromJson(Map<String, dynamic> json)
     : id = json['id'] as String,
@@ -69,6 +69,12 @@ class StaffApi {
         'permissions': ?permissions,
       },
     );
+    return CreatedStaff.fromJson(r.jsonMap);
+  }
+
+  /// A new temporary password for a member who forgot his: the old one stops working, and he is signed out everywhere.
+  Future<CreatedStaff> newPassword(String id) async {
+    final r = await _api.send('POST', '/staff/$id/password');
     return CreatedStaff.fromJson(r.jsonMap);
   }
 

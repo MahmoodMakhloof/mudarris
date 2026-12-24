@@ -29,8 +29,8 @@ class AdjustmentsPage extends StatelessWidget {
     if (!context.can(kViewInvoices)) {
       return const Center(
         child: MdEmptyState(
-          title: 'غير متاح',
-          body: 'ليس لديك صلاحية عرض الفواتير.',
+          title: 'مش متاح ليك',
+          body: 'معندكش صلاحية تشوف الفواتير.',
         ),
       );
     }
@@ -42,7 +42,7 @@ class AdjustmentsPage extends StatelessWidget {
         builder: (context, snap) {
           if (snap.hasError) {
             return const Center(
-              child: MdEmptyState(title: 'تعذّر تحميل التعديلات'),
+              child: MdEmptyState(title: 'مقدرناش نحمّل التعديلات'),
             );
           }
           final list = snap.data;

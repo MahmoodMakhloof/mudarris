@@ -11,6 +11,9 @@ import { AdminTenantsController } from './admin-tenants.controller';
 import { AdminTenantsService } from './admin-tenants.service';
 import { AdminAnyGuard } from './admin-any.guard';
 import { AdminController } from './admin.controller';
+import { AdminConsentController } from './admin-consent.controller';
+import { AdminConsentService } from './admin-consent.service';
+import { AdminContactController } from './admin-contact.controller';
 import { AdminPlansController } from './admin-plans.controller';
 import { AdminPlansService } from './admin-plans.service';
 import { AdminGuard } from './admin.guard';
@@ -25,7 +28,7 @@ import { AdminService } from './admin.service';
  */
 @Module({
   imports: [AuthModule, BillingModule],
-  controllers: [AdminAuthController, AdminTenantsController, AdminController, AdminPlansController],
+  controllers: [AdminAuthController, AdminTenantsController, AdminController, AdminPlansController, AdminConsentController, AdminContactController],
   providers: [
     AdminAuthService,
     AdminJwtGuard,
@@ -36,6 +39,7 @@ import { AdminService } from './admin.service';
     AdminAnyGuard,
     AdminService,
     AdminPlansService,
+    AdminConsentService,
     AdminMetricsService,
     { provide: ADMIN_READ_REPO, useClass: KyselyAdminReadRepo },
   ],

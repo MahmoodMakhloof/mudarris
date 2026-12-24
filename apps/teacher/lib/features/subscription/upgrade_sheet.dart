@@ -56,7 +56,7 @@ class PlanLimitInfo {
   String body({required bool isOwner}) {
     if (suspended) {
       return 'بياناتك كلها محفوظة وتقدر تتصفحها وتسجّل الحضور والمدفوعات '
-          'زي ما أنت. إضافة طلاب أو مساعدين أو مجموعات هتشتغل تاني أول ما '
+          'زي ما إنت. إضافة طلاب أو مساعدين أو مجموعات هتشتغل تاني أول ما '
           'الاشتراك يتجدد.';
     }
     final what = resourceNameAr(resource);

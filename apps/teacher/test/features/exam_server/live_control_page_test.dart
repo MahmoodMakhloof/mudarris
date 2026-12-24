@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
@@ -36,8 +37,6 @@ import '../../support/pump_app.dart';
 const _s1 = '00000000-0000-4000-8000-000000000a01';
 const _s2 = '00000000-0000-4000-8000-000000000a02';
 const _runner = ['view_exams', 'run_exams'];
-const _hotspot =
-    'شغّل نقطة الاتصال (Hotspot) على هذا الهاتف واطلب من الطلاب الاتصال بها.';
 
 const _notReady = PrepStatus(
   missingQuestions: true,
@@ -52,6 +51,7 @@ Future<
     FakeExamsAccess exams,
     FakePrep prep,
     ExamServerCubit cubit,
+    int Function() synced,
   })
 >
 pumpControl(
@@ -61,11 +61,20 @@ pumpControl(
   List<String> perms = _runner,
   String role = 'assistant',
   String kind = 'online',
+  int questions = 10,
 }) async {
   tallScreen(tester);
   final server = FakeLanServer();
+  var synced = 0;
   final exams = FakeExamsAccess(
-    exams: [examEntry(fakeExamId, status: status, kind: kind)],
+    exams: [
+      examEntry(
+        fakeExamId,
+        status: status,
+        kind: kind,
+        questionCount: questions,
+      ),
+    ],
   );
   final cubit = ExamServerCubit(server: server, exams: exams);
   addTearDown(cubit.close);
@@ -81,11 +90,18 @@ pumpControl(
         ]),
         prep: fakePrep,
         lan: cubit,
+        syncNow: () async => synced++,
       ),
     ),
   );
   await tester.pumpAndSettle();
-  return (server: server, exams: exams, prep: fakePrep, cubit: cubit);
+  return (
+    server: server,
+    exams: exams,
+    prep: fakePrep,
+    cubit: cubit,
+    synced: () => synced,
+  );
 }
 
 Future<({FakeLanServer server, FakeExamsAccess exams, ExamServerCubit cubit})>
@@ -126,41 +142,42 @@ pumpLive(
 void main() {
   _liveStatusTests();
   group('prep card', () {
-    testWidgets('not prepared: start is disabled and its tooltip names what is '
-        'missing', (tester) async {
+    testWidgets('not prepared: getting it is the one next step', (
+      tester,
+    ) async {
       final h = await pumpControl(tester, prep: _notReady);
-      expect(find.text('الأسئلة'), findsOneWidget);
-      expect(find.text('الصور (2/5)'), findsOneWidget);
-      expect(find.text('مفتاح الشبكة المحلية'), findsOneWidget);
-      expect(find.text('جهّز الآن'), findsOneWidget);
-      final tip = tester.widget<Tooltip>(
-        find.ancestor(
-          of: find.byKey(const Key('startOnLan')),
-          matching: find.byType(Tooltip),
-        ),
-      );
-      expect(tip.message, contains('الأسئلة'));
-      expect(tip.message, contains('الصور (2/5)'));
-      expect(tip.message, contains('مفتاح الشبكة المحلية'));
-      await tester.tap(find.byKey(const Key('startOnLan')));
-      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('prepareNow')), findsOneWidget);
+      expect(find.byKey(const Key('startOnLan')), findsNothing);
+      // Nothing was tried yet: no list of what is missing.
+      expect(find.textContaining('لسه ما نزلش'), findsNothing);
       expect(h.server.calls, isEmpty);
-      expect(h.exams.statuses, isEmpty);
     });
 
-    testWidgets('prepare now calls the prep service and refreshes the '
-        'checklist', (tester) async {
-      final h = await pumpControl(tester, prep: _notReady);
+    testWidgets('preparing sends the exam first, then opens the way in', (
+      tester,
+    ) async {
+      final h = await pumpControl(tester, prep: _notReady, status: 'draft');
       h.prep.onPrepare = const PrepReport(status: PrepStatus(totalImages: 5));
       await tester.tap(find.byKey(const Key('prepareNow')));
       await tester.pumpAndSettle();
+      // The files are made by the server: it has to know the exam is ready.
+      expect(h.exams.statuses, [(fakeExamId, ExamStatus.ready)]);
+      expect(h.synced(), 1);
       expect(h.prep.prepared, [fakeExamId]);
-      expect(find.text('الصور (5/5)'), findsOneWidget);
-      final tip = find.ancestor(
-        of: find.byKey(const Key('startOnLan')),
-        matching: find.byType(Tooltip),
+      expect(find.byKey(const Key('startOnLan')), findsOneWidget);
+      expect(find.byKey(const Key('prepareNow')), findsNothing);
+    });
+
+    testWidgets('what did not come down is named after a try', (tester) async {
+      final h = await pumpControl(tester, prep: _notReady);
+      h.prep.onPrepare = const PrepReport(status: _notReady);
+      await tester.tap(find.byKey(const Key('prepareNow')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('لسه ما نزلش: الأسئلة، الصور (2/5)، مفتاح دخول الطلاب'),
+        findsOneWidget,
       );
-      expect(tip, findsNothing);
+      expect(find.byKey(const Key('prepareNow')), findsOneWidget);
     });
 
     testWidgets('prepare errors are shown in Egyptian Arabic, never raw', (
@@ -187,17 +204,10 @@ void main() {
       expect(find.byKey(const Key('prepStale')), findsOneWidget);
     });
 
-    testWidgets('ready: start enables, starts the server and goes running', (
+    testWidgets('ready: start opens the server and goes running', (
       tester,
     ) async {
       final h = await pumpControl(tester, prep: const PrepStatus());
-      expect(
-        find.ancestor(
-          of: find.byKey(const Key('startOnLan')),
-          matching: find.byType(Tooltip),
-        ),
-        findsNothing,
-      );
       await tester.tap(find.byKey(const Key('startOnLan')));
       await tester.pumpAndSettle();
       expect(h.server.calls, ['start:$fakeExamId']);
@@ -242,9 +252,10 @@ void main() {
       expect(find.byKey(const Key('startOnLan')), findsNothing);
     });
 
-    testWidgets('a draft exam has no LAN card', (tester) async {
-      await pumpControl(tester, status: 'draft', prep: _notReady);
+    testWidgets('an exam without questions has no LAN card', (tester) async {
+      await pumpControl(tester, status: 'draft', questions: 0);
       expect(find.byKey(const Key('startOnLan')), findsNothing);
+      expect(find.byKey(const Key('prepareNow')), findsNothing);
     });
 
     testWidgets('without run_exams the card, start and live entry are gone', (
@@ -283,8 +294,7 @@ void main() {
       tester,
     ) async {
       await pumpLive(tester);
-      expect(find.text(_hotspot), findsOneWidget);
-      expect(find.textContaining('8080'), findsOneWidget);
+      expect(find.text(kHotspotHintAr), findsOneWidget);
     });
 
     testWidgets('no hotspot text when the server is not running', (
@@ -294,7 +304,7 @@ void main() {
       h.server.isRunning = false;
       h.cubit.syncFromServer();
       await tester.pumpAndSettle();
-      expect(find.text(_hotspot), findsNothing);
+      expect(find.text(kHotspotHintAr), findsNothing);
     });
 
     testWidgets('shows students with presence and raised hands', (
@@ -355,6 +365,63 @@ void main() {
       expect(h.server.calls, ['reject:$_s1', 'approveAll']);
     });
 
+    testWidgets('a second phone is asked about by name, on its own', (
+      tester,
+    ) async {
+      final h = await pumpLive(
+        tester,
+        started: true,
+        sessions: [session(_s1, 'أحمد علي', otherPhone: true)],
+      );
+      expect(find.text('عايز يكمّل من موبايل تاني'), findsOneWidget);
+      // It can be somebody else with his code: never part of «approve all».
+      expect(find.byKey(const Key('approveAll')), findsNothing);
+      await tester.tap(find.byKey(const Key('approve:$_s1')));
+      await tester.tap(find.byKey(const Key('reject:$_s1')));
+      await tester.pumpAndSettle();
+      expect(h.server.calls, ['newDevice:$_s1', 'refuseDevice:$_s1']);
+    });
+
+    testWidgets('the way in comes first, and folds away once it runs', (
+      tester,
+    ) async {
+      final h = await pumpLive(
+        tester,
+        sessions: [session(_s1, 'أحمد علي')],
+        localIp: () async => '192.168.43.1',
+      );
+      await tester.pumpAndSettle();
+      final url = find.byKey(const Key('studentUrl'));
+      expect(
+        tester.getTopLeft(url).dy,
+        lessThan(tester.getTopLeft(find.byKey(const Key('student:$_s1'))).dy),
+      );
+      h.server.examStarted = true;
+      h.cubit.syncFromServer();
+      await tester.pumpAndSettle();
+      expect(url, findsNothing);
+      // A student who comes late still needs it.
+      await tester.tap(find.text('طالب لسه عايز يدخل؟'));
+      await tester.pumpAndSettle();
+      expect(url, findsOneWidget);
+    });
+
+    testWidgets('a student who handed in sits it again, after a question', (
+      tester,
+    ) async {
+      final h = await pumpLive(
+        tester,
+        started: true,
+        sessions: [session(_s1, 'أحمد علي', status: SnapshotStatus.submitted)],
+      );
+      await tester.tap(find.byKey(const Key('reEnter:$_s1')));
+      await tester.pumpAndSettle();
+      expect(h.server.calls, isEmpty);
+      await tester.tap(find.byKey(const Key('confirmReEnter')));
+      await tester.pumpAndSettle();
+      expect(h.server.calls, ['reenter:$_s1']);
+    });
+
     testWidgets('begin releases the exam to the students', (tester) async {
       final h = await pumpLive(tester);
       await tester.tap(find.byKey(const Key('beginExam')));
@@ -413,7 +480,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(h.server.calls, ['end']);
       expect(h.exams.statuses, [(fakeExamId, ExamStatus.finished)]);
-      expect(find.text(_hotspot), findsNothing);
+      expect(find.text(kHotspotHintAr), findsNothing);
     });
 
     testWidgets('cancelling the end dialog ends nothing', (tester) async {
@@ -434,7 +501,7 @@ void main() {
         perms: const ['view_exams'],
         sessions: [session(_s1, 'أحمد علي', pending: true)],
       );
-      expect(find.text(_hotspot), findsNothing);
+      expect(find.text(kHotspotHintAr), findsNothing);
       expect(find.byKey(const Key('approve:$_s1')), findsNothing);
       expect(find.byKey(const Key('endExam')), findsNothing);
       expect(find.byKey(const Key('pause')), findsNothing);
@@ -454,7 +521,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text(_hotspot), findsNothing);
+      expect(find.text(kHotspotHintAr), findsNothing);
     });
 
     testWidgets('a server error is shown in Arabic', (tester) async {
@@ -607,7 +674,7 @@ void main() {
         'under the shell', (tester) async {
       await pump(tester, examLiveRoute(fakeExamId));
       expect(find.byType(LiveControlPage), findsOneWidget);
-      expect(find.text(_hotspot), findsOneWidget);
+      expect(find.text(kHotspotHintAr), findsOneWidget);
       await tester.tap(find.byKey(const Key('endExam')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('confirmEnd')), findsOneWidget);
@@ -618,6 +685,9 @@ void main() {
       expect(find.byType(LiveControlPage), findsOneWidget);
       expect(server.calls, ['end']);
       expect(exams.statuses, [(fakeExamId, ExamStatus.finished)]);
+      // The page says it is over, and the results are one tap away.
+      expect(find.text('الامتحان خلص'), findsOneWidget);
+      expect(find.byKey(const Key('toResults')), findsOneWidget);
     });
 
     testWidgets('the live route needs run_exams: a viewer goes to the exams '
@@ -630,6 +700,63 @@ void main() {
       );
       expect(find.byType(LiveControlPage), findsNothing);
       expect(find.byType(ExamControlPage), findsNothing);
+    });
+
+    testWidgets('the way back to a running exam is on every other page', (
+      tester,
+    ) async {
+      final shakes = <Object?>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'HapticFeedback.vibrate') {
+            shakes.add(call.arguments);
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      final strip = find.byKey(const Key('examStrip'));
+      await pump(tester, '/students');
+      expect(find.text('الامتحان شغّال'), findsOneWidget);
+
+      server.sessionInfos = [
+        session(_s1, 'أحمد', pending: true),
+        session(_s2, 'منى', hand: true),
+      ];
+      cubit.syncFromServer();
+      await tester.pumpAndSettle();
+      expect(find.text('طالبين مستنيينك في الامتحان'), findsOneWidget);
+      expect(shakes, hasLength(1));
+
+      await tester.tap(strip);
+      await tester.pumpAndSettle();
+      expect(find.byType(LiveControlPage), findsOneWidget);
+      expect(strip, findsNothing);
+
+      server.isRunning = false;
+      cubit.syncFromServer();
+      router.go('/students');
+      await tester.pumpAndSettle();
+      expect(strip, findsNothing);
+      expect(shakes, hasLength(1));
+    });
+
+    testWidgets('who may not run exams is not shown the way back', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        '/students',
+        role: 'assistant',
+        perms: const ['view_students', 'view_exams'],
+      );
+      expect(find.byKey(const Key('examStrip')), findsNothing);
     });
 
     testWidgets('the control page opens the live page from its button', (
@@ -983,7 +1110,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('resumePrompt')), findsOneWidget);
-      expect(find.text('كمّل الامتحان'), findsOneWidget);
+      final button = tester.widget<MdButton>(
+        find.byKey(const Key('startOnLan')),
+      );
+      expect(button.label, 'كمّل الامتحان');
     });
 
     testWidgets('no resume prompt without a snapshot', (tester) async {
@@ -1042,13 +1172,15 @@ void _liveStatusTests() {
     }
 
     testWidgets(
-      'live for this exam: finish and pause are disabled with a hint',
+      'live for this exam: finish is disabled with a hint, and pause is gone',
       (tester) async {
         await pumpControlLive(tester, liveForThisExam: true);
-        for (final k in ['status:paused', 'status:finished']) {
-          final b = tester.widget<MdButton>(find.byKey(Key(k)));
-          expect(b.onPressed, isNull, reason: k);
-        }
+        final b = tester.widget<MdButton>(
+          find.byKey(const Key('status:finished')),
+        );
+        expect(b.onPressed, isNull);
+        // The live page pauses it: here the server's clock would go on.
+        expect(find.byKey(const Key('status:paused')), findsNothing);
         expect(find.byKey(const Key('liveStatusHint')), findsOneWidget);
         expect(find.byKey(const Key('openLive')), findsOneWidget);
       },

@@ -1,5 +1,6 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { z } from 'zod';
+import { canonicalJson } from '../common/canonical-json';
 import { GRADES, STAGES } from '../common/egypt';
 import { zMoney } from '../common/money';
 import { zUuid } from '../common/uuid';
@@ -27,10 +28,12 @@ const fields = {
   stage: z.enum(STAGES),
   gradeYear: z.enum(GRADES),
   schedule: z.array(scheduleItem).max(14),
-  maxStudents: z.number().int().min(1).max(10000),
+  maxStudents: z.number().int().min(1).max(10000).nullable(),
   billingMode: z.enum(['monthly', 'per_session']),
   pricePerMonth: zMoney,
   pricePerSession: zMoney,
+  sessionsPerPayment: z.number().int().min(1).max(60),
+  chargeAbsence: z.boolean(),
   isOnline: z.boolean(),
   color: z.string().regex(/^#[0-9A-F]{6}$/, 'must be #RRGGBB (uppercase)').nullable(),
   sortOrder: z.number().int().min(0).max(100000),
@@ -46,6 +49,8 @@ const createSchema = z
     billingMode: fields.billingMode.optional(),
     pricePerMonth: fields.pricePerMonth.optional(),
     pricePerSession: fields.pricePerSession.optional(),
+    sessionsPerPayment: fields.sessionsPerPayment.optional(),
+    chargeAbsence: fields.chargeAbsence.optional(),
     isOnline: fields.isOnline.optional(),
     color: fields.color.optional(),
     sortOrder: fields.sortOrder.optional(),
@@ -74,10 +79,21 @@ const COLUMNS = {
   billingMode: 'billing_mode',
   pricePerMonth: 'price_per_month',
   pricePerSession: 'price_per_session',
+  sessionsPerPayment: 'sessions_per_payment',
+  chargeAbsence: 'charge_absence',
   isOnline: 'is_online',
   color: 'color',
   sortOrder: 'sort_order',
 } as const;
+
+/** What a group's students pay. */
+const TERMS = ['billing_mode', 'price_per_month', 'price_per_session', 'charge_absence'] as const;
+const termsOf = (g: { billing_mode: string; price_per_month: string | null; price_per_session: string | null; charge_absence: boolean }) => ({
+  billingMode: g.billing_mode,
+  pricePerMonth: g.price_per_month,
+  pricePerSession: g.price_per_session,
+  chargeAbsence: g.charge_absence,
+});
 
 /** group.create / group.patch + the `groups` feed entity. (group delete lives in entity.delete.) */
 @Injectable()
@@ -118,6 +134,8 @@ export class GroupCommands implements OnModuleInit {
             ...(p.billingMode !== undefined ? { billing_mode: p.billingMode } : {}),
             ...(p.pricePerMonth !== undefined ? { price_per_month: p.pricePerMonth } : {}),
             ...(p.pricePerSession !== undefined ? { price_per_session: p.pricePerSession } : {}),
+            ...(p.sessionsPerPayment !== undefined ? { sessions_per_payment: p.sessionsPerPayment } : {}),
+            ...(p.chargeAbsence !== undefined ? { charge_absence: p.chargeAbsence } : {}),
             ...(p.isOnline !== undefined ? { is_online: p.isOnline } : {}),
             ...(p.sortOrder !== undefined ? { sort_order: p.sortOrder } : {}),
           })
@@ -131,7 +149,11 @@ export class GroupCommands implements OnModuleInit {
       permission: Permission.EditGroups,
       schema: patchSchema,
       apply: async (ctx, p) => {
-        const cur = await ctx.trx.selectFrom('groups').select(['id', 'stage', 'grade_year', 'status']).where('id', '=', p.id).executeTakeFirst();
+        const cur = await ctx.trx
+          .selectFrom('groups')
+          .select(['id', 'stage', 'grade_year', 'status', ...TERMS])
+          .where('id', '=', p.id)
+          .executeTakeFirst();
         if (!cur) throw new CommandRejection('not_found', 'Group not found');
         if (cur.status === 'deleted') throw new CommandRejection('entity_deleted', 'Group was deleted');
         const f = p.fields;
@@ -145,6 +167,21 @@ export class GroupCommands implements OnModuleInit {
           set[col] = col === 'schedule' ? JSON.stringify(v) : v;
         }
         await ctx.trx.updateTable('groups').set(set).where('id', '=', p.id).execute();
+        if (TERMS.some((c) => c in set)) {
+          const next = await ctx.trx.selectFrom('groups').select(TERMS).where('id', '=', p.id).executeTakeFirstOrThrow();
+          const before = termsOf(cur), after = termsOf(next);
+          if (canonicalJson(before) !== canonicalJson(after)) {
+            await ctx.audit.record(ctx.trx, {
+              tenantId: ctx.tenantId,
+              actorType: 'staff',
+              actorId: ctx.actor.sub,
+              action: 'group.terms_changed',
+              entity: 'group',
+              entityId: p.id,
+              data: { before, after },
+            });
+          }
+        }
         return { entityId: p.id };
       },
     });

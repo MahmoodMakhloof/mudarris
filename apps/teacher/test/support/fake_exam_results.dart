@@ -53,6 +53,17 @@ class FakeExamResultsAccess implements ExamResultsAccess {
   Object? summaryError;
   int summaryCalls = 0;
 
+  /// A result that arrives while a page is open.
+  void put(ResultEntry e) {
+    entries = [
+      for (final x in entries)
+        if (x.row.studentId != e.row.studentId || x.row.examId != e.row.examId)
+          x,
+      e,
+    ];
+    _changes.add(null);
+  }
+
   Stream<T> _live<T>(T Function() read) async* {
     yield read();
     await for (final _ in _changes.stream) {
@@ -148,6 +159,7 @@ class FakeExamResultsAccess implements ExamResultsAccess {
     String? overrideScoreText,
     required Marks totalMarks,
     required bool setHasEssays,
+    int? model,
   }) async {
     if (paperError != null) throw paperError!;
     papers.add({
@@ -156,6 +168,7 @@ class FakeExamResultsAccess implements ExamResultsAccess {
       'override': overrideScoreText,
       'total': totalMarks.toWire(),
       'essays': setHasEssays,
+      'model': ?model,
     });
   }
 

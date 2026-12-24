@@ -18,25 +18,25 @@ export const billingMail = {
   renewalReminder(a: { planName: string; periodEnd: string; amountEgp: string; autoCharge: boolean; checkoutUrl?: string }): Mail {
     const when = arabicDate(a.periodEnd);
     const how = a.autoCharge
-      ? 'هيتم خصم المبلغ تلقائيًا من بطاقتك المحفوظة.'
+      ? 'المبلغ هيتخصم لوحده من بطاقتك المحفوظة.'
       : 'ادفع من الرابط تحت عشان اشتراكك يتجدد من غير انقطاع.';
-    return mail('اشتراكك في مدرِس هيتجدد قريب', [`اشتراكك في خطة ${a.planName} ينتهي يوم ${when}.`, `قيمة التجديد ${a.amountEgp} ج.م. ${how}`], a.autoCharge ? undefined : a.checkoutUrl);
+    return mail('اشتراكك في مدرِس هيتجدد قريب', [`اشتراكك في باقة ${a.planName} بيخلص يوم ${when}.`, `قيمة التجديد ${a.amountEgp} ج.م. ${how}`], a.autoCharge ? undefined : a.checkoutUrl);
   },
   paymentFailed(a: { planName: string; checkoutUrl?: string }): Mail {
-    return mail('تعذّر تجديد اشتراكك، حدّث وسيلة الدفع', [
-      `ماقدرناش نجدد اشتراكك في خطة ${a.planName}.`,
-      'حسابك شغال بكل مميزاته لمدة ٥ أيام. حدّث وسيلة الدفع قبل ما المهلة تخلص.',
+    return mail('اشتراكك ما اتجددش، حدّث وسيلة الدفع', [
+      `ماقدرناش نجدد اشتراكك في باقة ${a.planName}.`,
+      'حسابك شغال بكل مميزاته لمدة 5 أيام. حدّث وسيلة الدفع قبل ما المهلة تخلص.',
     ], a.checkoutUrl);
   },
   lastDay(a: { planName: string; checkoutUrl?: string }): Mail {
     return mail('آخر يوم في مهلة التجديد', [
-      `النهاردة آخر يوم في مهلة اشتراكك في خطة ${a.planName}.`,
+      `النهاردة آخر يوم في مهلة اشتراكك في باقة ${a.planName}.`,
       'لو ماتجددش، هيتوقف إضافة طلاب أو مساعدين جدد، وبياناتك كلها هتفضل محفوظة.',
     ], a.checkoutUrl);
   },
   suspended(a: { planName: string; checkoutUrl?: string }): Mail {
-    return mail('تم إيقاف اشتراكك مؤقتًا', [
-      `اشتراكك في خطة ${a.planName} اتوقف لأن التجديد ماتمش.`,
+    return mail('اشتراكك وقف مؤقتًا', [
+      `اشتراكك في باقة ${a.planName} وقف عشان ما اتجددش.`,
       'تقدر تفتح بياناتك وتسجل الدفعات والحضور زي ما هو، بس مش هتقدر تضيف طلاب أو مساعدين جدد لحد ما تجدد.',
     ], a.checkoutUrl);
   },
@@ -45,10 +45,10 @@ export const billingMail = {
 const alert = (title: string, body: string): Rendered => ({ title, body, containsMoney: false });
 
 export const billingAlert = {
-  renewalReminder: (a: { periodEnd: string }): Rendered => alert('اشتراكك هيتجدد قريب', `اشتراكك ينتهي يوم ${arabicDate(a.periodEnd)}.`),
-  paymentFailed: (): Rendered => alert('تعذّر تجديد الاشتراك', 'ماقدرناش نخصم قيمة التجديد. حدّث وسيلة الدفع خلال ٥ أيام عشان حسابك مايتوقفش.'),
+  renewalReminder: (a: { periodEnd: string }): Rendered => alert('اشتراكك هيتجدد قريب', `اشتراكك بيخلص يوم ${arabicDate(a.periodEnd)}.`),
+  paymentFailed: (): Rendered => alert('اشتراكك ما اتجددش', 'ماقدرناش نخصم قيمة التجديد. حدّث وسيلة الدفع خلال 5 أيام عشان حسابك مايتوقفش.'),
   lastDay: (): Rendered => alert('آخر يوم في مهلة التجديد', 'جدد اشتراكك النهاردة عشان تفضل تضيف طلاب جدد.'),
-  suspended: (): Rendered => alert('تم إيقاف الاشتراك مؤقتًا', 'جدد اشتراكك عشان ترجع تضيف طلاب ومساعدين جدد.'),
+  suspended: (): Rendered => alert('اشتراكك وقف مؤقتًا', 'جدد اشتراكك عشان ترجع تضيف طلاب ومساعدين جدد.'),
   cardUnusable: (): Rendered => alert('بطاقتك المحفوظة مش شغالة', 'ماقدرناش نستخدم بطاقتك المحفوظة. أضف بطاقتك من جديد من شاشة الاشتراك عشان التجديد يكمل.'),
-  planChangeDropped: (): Rendered => alert('اتلغى تغيير الخطة', 'عدد الطلاب أو المساعدين أكبر من حد الخطة اللي اخترتها، فاتجدد اشتراكك على خطتك الحالية.'),
+  planChangeDropped: (): Rendered => alert('تغيير الباقة اتلغى', 'عدد الطلاب أو المساعدين أكبر من حد الباقة اللي اخترتها، فاشتراكك اتجدد على باقتك الحالية.'),
 };

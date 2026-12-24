@@ -4,11 +4,15 @@ import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
 import '../../core/teacher_copy.dart';
+import '../../data/repos/cash_repository.dart';
+import '../../data/repos/groups_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
+import '../cash/today_cash.dart';
 import 'collect_payment_sheet.dart';
 import 'invoice_actions.dart';
+import 'invoices_ahead.dart';
 import 'money_labels.dart';
 import 'money_support.dart';
 import 'receipt_share.dart';
@@ -36,16 +40,34 @@ class InvoicesPage extends StatefulWidget {
     required this.money,
     required this.students,
     this.profile,
+    this.groups,
     this.launch,
     this.onOpenUnpaid,
+    this.cash,
+    this.onOpenCash,
+    this.onAddExtra,
     this.initialMonth,
+    this.onOpenRules,
   });
+
+  /// Opens the billing rules, where the day of the invoices is (null, or without `manage_settings`: not offered).
+  final VoidCallback? onOpenRules;
 
   final MoneyAccess money;
   final StudentsAccess students;
   final ProfileAccess? profile;
+
+  /// How a student's group pays, for the payment sheet.
+  final GroupsAccess? groups;
   final LinkLauncher? launch;
   final VoidCallback? onOpenUnpaid;
+
+  /// Today's drawer, in a row that opens the reports.
+  final CashAccess? cash;
+  final VoidCallback? onOpenCash;
+
+  /// Puts a booklet or a book on everybody of a group; offered to whoever may edit invoices.
+  final VoidCallback? onAddExtra;
 
   /// `YYYY-MM`; the tenant's current month when null.
   final String? initialMonth;
@@ -54,7 +76,7 @@ class InvoicesPage extends StatefulWidget {
   State<InvoicesPage> createState() => _InvoicesPageState();
 }
 
-class _InvoicesPageState extends State<InvoicesPage> {
+class _InvoicesPageState extends State<InvoicesPage> with FollowsBillDays {
   String? _month;
   InvoiceFilter _filter = InvoiceFilter.all;
   String _query = '';
@@ -65,6 +87,7 @@ class _InvoicesPageState extends State<InvoicesPage> {
   @override
   void initState() {
     super.initState();
+    followBillDays(widget.profile);
     _init();
   }
 
@@ -101,13 +124,34 @@ class _InvoicesPageState extends State<InvoicesPage> {
     if (!context.can(kViewInvoices)) {
       return const Center(
         child: MdEmptyState(
-          title: 'غير متاح',
-          body: 'ليس لديك صلاحية عرض الفواتير.',
+          title: 'مش متاح ليك',
+          body: 'معندكش صلاحية تشوف الفواتير.',
         ),
       );
     }
     if (_month == null) return const Center(child: CircularProgressIndicator());
     final canCollect = context.can(kCollectPayments);
+    final ways = [
+      if (widget.cash != null &&
+          widget.onOpenCash != null &&
+          TodayCash.isFor(context))
+        TodayCash(cash: widget.cash!, onOpen: widget.onOpenCash!),
+      if (widget.onAddExtra != null && context.can(kEditInvoices))
+        MdListRow(
+          key: const Key('addExtra'),
+          title: 'مبلغ على مجموعة',
+          subtitle: 'ملزمة، كتاب، مراجعة',
+          leading: const MdIconTile(
+            Icons.menu_book_outlined,
+            section: MdSection.money,
+          ),
+          trailing: Icon(
+            Icons.chevron_right_rounded,
+            color: MdColors.of(context).textMuted,
+          ),
+          onTap: widget.onAddExtra,
+        ),
+    ];
     return StudentsById(
       students: widget.students,
       builder: (context, byId) => CreditsBuilder(
@@ -120,6 +164,7 @@ class _InvoicesPageState extends State<InvoicesPage> {
               for (final v in list ?? const <InvoiceView>[])
                 if (_isWanted(byId[v.row.studentId]?.student)) v,
             ];
+            final ahead = byId.isEmpty ? null : days?.comesOn(_month!);
             return ListView(
               padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s6),
               children: [
@@ -134,7 +179,7 @@ class _InvoicesPageState extends State<InvoicesPage> {
                         children: [
                           MdHeaderButton(
                             key: const Key('prevMonth'),
-                            tooltip: 'الشهر السابق',
+                            tooltip: 'الشهر اللي قبله',
                             icon: Icons.chevron_left_rounded,
                             onTap: () => _shift(-1),
                           ),
@@ -150,7 +195,7 @@ class _InvoicesPageState extends State<InvoicesPage> {
                           ),
                           MdHeaderButton(
                             key: const Key('nextMonth'),
-                            tooltip: 'الشهر التالي',
+                            tooltip: 'الشهر اللي بعده',
                             icon: Icons.chevron_right_rounded,
                             onTap: () => _shift(1),
                           ),
@@ -160,6 +205,22 @@ class _InvoicesPageState extends State<InvoicesPage> {
                     ],
                   ),
                 ),
+                if (ways.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      16,
+                      12,
+                      16,
+                      0,
+                    ),
+                    child: MdListGroup(children: ways),
+                  ),
+                if (ahead != null && (list?.isNotEmpty ?? false))
+                  InvoicesAhead(
+                    key: const Key('invoicesAhead'),
+                    comesOn: ahead,
+                    onOpenRules: widget.onOpenRules,
+                  ),
                 const SizedBox(height: MdSpace.s4),
                 MdChipBar(
                   children: [
@@ -188,14 +249,21 @@ class _InvoicesPageState extends State<InvoicesPage> {
                   ),
                 ),
                 if (snap.hasError)
-                  const MdEmptyState(title: 'تعذّر تحميل الفواتير')
+                  const MdEmptyState(title: 'مقدرناش نحمّل الفواتير')
                 else if (list == null)
                   const Center(child: CircularProgressIndicator())
                 else ...[
-                  if (shown.isEmpty)
+                  if (list.isEmpty && ahead != null)
+                    InvoicesAhead(
+                      key: const Key('invoicesAhead'),
+                      comesOn: ahead,
+                      empty: true,
+                      onOpenRules: widget.onOpenRules,
+                    )
+                  else if (shown.isEmpty)
                     MdEmptyState(
                       title: list.isEmpty
-                          ? 'لا توجد فواتير'
+                          ? 'مفيش فواتير'
                           : 'مفيش فاتورة بالاسم ده',
                     ),
                   for (final v in shown)
@@ -218,6 +286,8 @@ class _InvoicesPageState extends State<InvoicesPage> {
                                 student: byId[v.row.studentId]!.student,
                                 month: v.row.month,
                                 remaining: v.displayRemaining,
+                                groups: widget.groups,
+                                profile: widget.profile,
                                 copy: _copy,
                                 launch: widget.launch,
                               )

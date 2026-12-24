@@ -122,7 +122,7 @@ class _Loaded extends StatelessWidget {
       children: [
         TeacherBand(
           padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 14),
-          overlap: MdCard(raised: true, child: TrendChart(percents: s.trend)),
+          overlap: MdCard(raised: true, child: TrendChart(points: s.trend)),
           child: Builder(
             builder: (context) => Text(
               examsTrendTitle,

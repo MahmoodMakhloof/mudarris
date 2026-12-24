@@ -4,6 +4,7 @@ import 'package:mudarris_teacher/features/whatsapp/template_vars.dart';
 import 'package:mudarris_teacher/features/whatsapp/templates_repository.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
+import '../../support/eventually.dart';
 import '../../support/ffi_db_opener.dart';
 
 void main() {
@@ -18,20 +19,61 @@ void main() {
   });
   tearDown(() => db.close());
 
-  test('seeds the three defaults, once', () async {
+  /// The built-in texts.
+  const builtin = 7;
+
+  test('seeds the defaults, once', () async {
     final first = await repo.list();
     expect(
       [for (final t in first) t.kind],
       [
         TemplateKind.paymentReminder,
         TemplateKind.absence,
+        TemplateKind.homework,
         TemplateKind.examResult,
+        TemplateKind.followUp,
+        TemplateKind.monthReport,
+        TemplateKind.registration,
       ],
     );
     // A second repository over the same database does not seed again.
     final again = await TemplatesRepository(db: db).list();
-    expect(again.length, 3);
-    expect(await db.query(LocalTables.whatsappTemplates), hasLength(3));
+    expect(again.length, builtin);
+    expect(await db.query(LocalTables.whatsappTemplates), hasLength(builtin));
+  });
+
+  test('a phone from before the newer texts gets those alone', () async {
+    await repo.list();
+    // As it was with three texts, one of them edited.
+    for (final k in [
+      'follow_up',
+      'month_report',
+      'homework',
+      'registration',
+    ]) {
+      await db.delete(
+        LocalTables.whatsappTemplates,
+        where: 'id = ?',
+        whereArgs: ['default-$k'],
+      );
+    }
+    await db.update(
+      LocalTables.localPrefs,
+      {'value': '1'},
+      where: 'key = ?',
+      whereArgs: ['whatsapp_templates_seeded'],
+    );
+    final old = TemplatesRepository(db: db);
+    final absence = (await repo.list()).firstWhere(
+      (t) => t.kind == TemplateKind.absence,
+    );
+    await repo.save(absence.copyWith(body: 'نصي أنا'));
+    final now = await old.list();
+    expect(now, hasLength(builtin));
+    expect(
+      now.firstWhere((t) => t.kind == TemplateKind.absence).body,
+      'نصي أنا',
+    );
   });
 
   test('a failed seeding is not cached: the next call seeds', () async {
@@ -42,19 +84,19 @@ void main() {
     await db.execute(
       'ALTER TABLE wa_tmp RENAME TO ${LocalTables.whatsappTemplates}',
     );
-    expect((await repo.list()).length, 3);
-    expect(await db.query(LocalTables.whatsappTemplates), hasLength(3));
+    expect((await repo.list()).length, builtin);
+    expect(await db.query(LocalTables.whatsappTemplates), hasLength(builtin));
   });
 
   test(
     'a deleted custom template is gone; defaults cannot be deleted',
     () async {
       final t = await repo.create(title: 'تهنئة', body: 'مبروك {اسم_الطالب}');
-      expect((await repo.list()).length, 4);
+      expect((await repo.list()).length, builtin + 1);
       await repo.delete(t.id);
-      expect((await repo.list()).length, 3);
+      expect((await repo.list()).length, builtin);
       await repo.delete((await repo.list()).first.id);
-      expect((await repo.list()).length, 3);
+      expect((await repo.list()).length, builtin);
     },
   );
 
@@ -99,12 +141,12 @@ void main() {
   test('watch re-emits after a change', () async {
     final seen = <int>[];
     final sub = repo.watch().listen((l) => seen.add(l.length));
-    await pumpEventQueue();
+    await eventually(() => seen.isNotEmpty);
     await repo.create(title: 'ج', body: 'نص');
-    await pumpEventQueue();
+    await eventually(() => seen.last > builtin);
     await sub.cancel();
-    expect(seen.first, 3);
-    expect(seen.last, 4);
+    expect(seen.first, builtin);
+    expect(seen.last, builtin + 1);
   });
 
   group('who was written to', () {
@@ -135,16 +177,26 @@ void main() {
       expect((await repo.sentIn('codes')).ids, {'s1'});
     });
 
-    test('old rounds are dropped, the codes never', () async {
+    test('many at once, and some of them taken back', () async {
+      await repo.markAllSent('cards', ['s1', 's2', 's3']);
+      await repo.markAllSent('cards', ['s2'], sent: false);
+      expect((await repo.sentIn('cards')).ids, {'s1', 's3'});
+      await repo.markAllSent('cards', ['s1', 's4']);
+      expect((await repo.sentIn('cards')).ids, {'s1', 's3', 's4'});
+    });
+
+    test('old rounds are dropped, the codes and the cards never', () async {
       Future<void> old(String round) => db.insert(LocalTables.localPrefs, {
         'key': 'whatsapp_sent:$round',
         'value': '{"at":"2020-01-01T00:00:00.000Z","ids":["s1"]}',
       });
       await old('absent:2020-01-01');
       await old('codes');
+      await old('cards');
       await repo.markSent('absent:2026-12-04', 's1');
       expect((await repo.sentIn('absent:2020-01-01')).ids, isEmpty);
       expect((await repo.sentIn('codes')).ids, {'s1'});
+      expect((await repo.sentIn('cards')).ids, {'s1'});
     });
   });
 }

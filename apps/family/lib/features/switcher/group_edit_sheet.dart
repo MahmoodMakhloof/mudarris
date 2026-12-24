@@ -109,7 +109,7 @@ class _GroupEditSheetState extends State<_GroupEditSheet> {
                   child: MdListRow(
                     key: Key('merge-${o.groupId}'),
                     title: o.displayName,
-                    subtitle: o.entries.map((e) => e.tenantName).join(' · '),
+                    subtitle: o.entries.map((e) => e.tenantName).join('، '),
                     trailing: Icon(Icons.merge_type, color: c.textMuted),
                     onTap: () => _run(
                       () => widget.cubit.merge(group.groupId, o.groupId),

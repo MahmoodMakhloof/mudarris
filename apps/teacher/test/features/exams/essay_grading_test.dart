@@ -330,7 +330,7 @@ void main() {
       (tester) async {
         files.essaysError = const EssaysNotAvailableYet();
         await pump(tester, role: 'owner');
-        expect(find.textContaining('ينتهي'), findsWidgets);
+        expect(find.textContaining('يخلص'), findsWidgets);
         expect(find.byKey(const Key('retryEssays')), findsOneWidget);
         files.essaysError = null;
         await tester.tap(find.byKey(const Key('retryEssays')));
@@ -346,7 +346,7 @@ void main() {
         find.text(examFilesErrorAr(const ExamFileIntegrityError('x'))),
         findsOneWidget,
       );
-      expect(find.textContaining('ينتهي'), findsNothing);
+      expect(find.textContaining('يخلص'), findsNothing);
     });
   });
 

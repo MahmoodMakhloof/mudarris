@@ -12,6 +12,8 @@ export interface FamilyInvoiceView {
   gross: string;
   discount: string;
   adjustmentsTotal: string;
+  /** What was added to the month under a name (a booklet, a book), oldest first; its sum is inside adjustmentsTotal. */
+  extras: { title: string; amount: string }[];
   net: string;
   /** min(collected, amount due); the excess is credit, shown in creditBalance. */
   paid: string;
@@ -36,12 +38,22 @@ export interface FamilyPaymentView {
   paidOn: string;
 }
 
+/** A phone wallet, and an InstaPay address, mobile or link. */
+export interface PayTo {
+  wallet: string | null;
+  instapay: string | null;
+}
+
 export interface FamilyMoneyView {
   today: string;
   /** student_credits.balance; '0.00' when no row (may be negative: shown as is). */
   creditBalance: string;
+  /** How many more classes the credit covers; null when the student does not pay by the class. */
+  classesLeft: number | null;
   /** Σ remaining of live invoices that are overdue/pending/partial with month <= current month. */
   outstandingTotal: string;
+  /** Where the teacher takes transfers; null when he named nothing. Either of the two may be null. */
+  payTo: PayTo | null;
   /** All months, newest first. */
   invoices: FamilyInvoiceView[];
   /** Counted only, newest first. */
@@ -64,6 +76,8 @@ export interface MoneyInvoiceRow {
   /** due_on + grace_days, computed in SQL. */
   pay_by: string;
   cancel_reason: 'manual' | 'holiday' | 'no_sessions' | null;
+  /** The adjustments with a title that still stand, oldest first. */
+  extras: { title: string; amount: string }[];
 }
 
 /** Every payment event of the student (voided ones too: a restore needs its original's method and date). */
@@ -112,6 +126,9 @@ export function familyMoneyView(input: {
   currentMonth: string;
   graceDays: number;
   creditBalance: string | null;
+  /** What one more class costs him, for who pays by the class. */
+  classPrice: bigint | null;
+  payTo: PayTo | null;
   invoices: MoneyInvoiceRow[];
   events: MoneyEventRow[];
 }): FamilyMoneyView {
@@ -130,6 +147,7 @@ export function familyMoneyView(input: {
         gross: r.gross,
         discount: r.discount,
         adjustmentsTotal: r.adjustments_total,
+        extras: r.extras,
         net: r.net,
         paid: formatMoney(maxMoney(0n, minMoney(collected, due))),
         remaining: formatMoney(maxMoney(0n, due - collected)),
@@ -163,10 +181,13 @@ export function familyMoneyView(input: {
     .sort((a, b) => (a.ts === b.ts ? (a.view.id < b.view.id ? -1 : 1) : a.ts < b.ts ? 1 : -1))
     .map((p) => p.view);
 
+  const credit = parseMoney(input.creditBalance ?? '0.00');
   return {
     today: input.today,
-    creditBalance: input.creditBalance === null ? '0.00' : formatMoney(parseMoney(input.creditBalance)),
+    creditBalance: formatMoney(credit),
+    classesLeft: input.classPrice === null ? null : Number(maxMoney(0n, credit) / input.classPrice),
     outstandingTotal: formatMoney(outstanding),
+    payTo: input.payTo,
     invoices,
     payments,
   };

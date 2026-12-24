@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplica
 import { CLOCK, type Clock } from '../common/clock';
 import { IntervalRunner } from '../common/interval-runner';
 import { ENV, type Env } from '../config/env.module';
+import { ErasedFilesJob } from '../privacy/erased-files.job';
 import { RetentionJob } from './retention.job';
 
 /** First run 10 minutes after boot (or after one interval, if shorter). */
@@ -17,6 +18,7 @@ export class RetentionScheduler implements OnApplicationBootstrap, OnModuleDestr
     @Inject(ENV) env: Env,
     @Inject(CLOCK) private readonly clock: Clock,
     private readonly job: RetentionJob,
+    private readonly erased: ErasedFilesJob,
   ) {
     this.runner = new IntervalRunner({
       name: 'retention job',
@@ -37,6 +39,8 @@ export class RetentionScheduler implements OnApplicationBootstrap, OnModuleDestr
     if (r.syncCommands + r.notifications + r.resetTokens > 0) {
       this.logger.log(`retention: ${r.syncCommands} sync commands, ${r.notifications} notifications, ${r.resetTokens} reset tokens pruned`);
     }
+    const e = await this.erased.runOnce(new Date(this.clock()));
+    if (e.erasures > 0) this.logger.log(`erased: ${e.files} files of ${e.erasures} erasures`);
   }
 
   /** Runs before any OnApplicationShutdown hook (the DB pool closes there): stop and drain. */

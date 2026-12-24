@@ -8,7 +8,9 @@ library;
 
 export 'src/accent.dart';
 export 'src/amount_text.dart';
+export 'src/app_update.dart';
 export 'src/normalizing_controller.dart';
+export 'src/server_trust.dart';
 export 'src/skeleton.dart';
 export 'src/stale_banner.dart';
 export 'src/status_pills.dart';

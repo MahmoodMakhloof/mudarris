@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
@@ -8,8 +9,10 @@ import '../../app/permission_gate.dart';
 import '../../core/teacher_copy.dart';
 import '../../data/repos/access_codes_repository.dart';
 import '../../data/repos/attendance_repository.dart';
+import '../../data/repos/classes_repository.dart';
 import '../../data/repos/exam_results_repository.dart';
 import '../../data/repos/exams_repository.dart';
+import '../../data/repos/follow_up_repository.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/homework_repository.dart';
 import '../../data/repos/money_repository.dart';
@@ -18,6 +21,7 @@ import '../../data/repos/students_repository.dart';
 import '../whatsapp/send_round.dart';
 import '../whatsapp/send_sheet.dart';
 import '../whatsapp/templates_repository.dart';
+import 'delete_student_dialog.dart';
 import 'student_header.dart';
 import 'student_tabs.dart';
 import 'tabs/profile_tab.dart' show statusLabel;
@@ -30,6 +34,7 @@ class StudentDetailPage extends StatefulWidget {
     required this.students,
     required this.studentId,
     required this.tabs,
+    this.tab,
     this.groups,
     this.attendance,
     this.homework,
@@ -38,12 +43,17 @@ class StudentDetailPage extends StatefulWidget {
     this.exams,
     this.accessCodes,
     this.profile,
+    this.followUp,
+    this.classes,
     this.launch,
   });
 
   final StudentsAccess students;
   final String studentId;
   final List<StudentTab> tabs;
+
+  /// The id of the tab to open on; the first one when it is null or not his to see.
+  final String? tab;
   final GroupsAccess? groups;
   final AttendanceAccess? attendance;
   final HomeworkAccess? homework;
@@ -54,6 +64,10 @@ class StudentDetailPage extends StatefulWidget {
 
   /// Supplies the teacher's title for the WhatsApp message.
   final ProfileAccess? profile;
+
+  /// The student's month, for a report to the family.
+  final FollowUpAccess? followUp;
+  final ClassesAccess? classes;
   final Future<bool> Function(Uri uri)? launch;
 
   @override
@@ -100,6 +114,8 @@ class _StudentDetailPageState extends State<StudentDetailPage> {
         money: money,
         results: results,
         exams: widget.exams,
+        followUp: widget.followUp,
+        classes: widget.classes,
       ).timeout(const Duration(seconds: 3));
     } on Object {
       // The sheet opens anyway; what is missing is typed.
@@ -115,38 +131,22 @@ class _StudentDetailPageState extends State<StudentDetailPage> {
   }
 
   Future<void> _delete(StudentRow s) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      barrierColor: MdColors.of(context).scrim,
-      builder: (dialogContext) => Dialog(
-        backgroundColor: Colors.transparent,
-        child: MdDialog(
-          title: 'حذف الطالب؟',
-          body: 'سيتم حذف «${s.name}» وتعطيل أكواد العائلة الخاصة به.',
-          actions: [
-            MdButton(
-              label: 'إلغاء',
-              kind: MdButtonKind.ghost,
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-            ),
-            MdButton(
-              key: const Key('confirmDelete'),
-              label: 'حذف',
-              kind: MdButtonKind.danger,
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-            ),
-          ],
-        ),
-      ),
+    final how = await showDeleteStudent(
+      context,
+      name: s.name,
+      mayErase: context.canNow(kOwnerOnly),
     );
-    if (ok != true || !mounted) return;
+    if (how == null || !mounted) return;
     try {
-      await widget.students.delete(s.id);
+      await switch (how) {
+        StudentRemoval.delete => widget.students.delete(s.id),
+        StudentRemoval.erase => widget.students.erase(s.id),
+      };
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(content: Text('تعذّر الحذف. حاول مرة أخرى.')),
-        );
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(const SnackBar(content: Text('متحذفش. جرّب تاني.')));
       }
       return;
     }
@@ -179,16 +179,16 @@ class _StudentDetailPageState extends State<StudentDetailPage> {
         final s = entry?.student;
         final Widget? problem = !canView || visible.isEmpty
             ? const MdEmptyState(
-                title: 'غير متاح',
-                body: 'ليس لديك صلاحية عرض بيانات الطالب.',
+                title: 'مش متاح ليك',
+                body: 'معندكش صلاحية تشوف بيانات الطالب.',
               )
             : snap.hasError
-            ? const MdEmptyState(title: 'تعذّر تحميل بيانات الطالب')
+            ? const MdEmptyState(title: 'مقدرناش نحمّل بيانات الطالب')
             : snap.connectionState == ConnectionState.waiting &&
                   snap.data == null
             ? const CircularProgressIndicator()
             : s == null
-            ? const MdEmptyState(title: 'الطالب غير موجود')
+            ? const MdEmptyState(title: 'الطالب مش موجود')
             : null;
         if (problem != null) {
           return Scaffold(
@@ -209,6 +209,7 @@ class _StudentDetailPageState extends State<StudentDetailPage> {
           examResults: widget.examResults,
           exams: widget.exams,
           accessCodes: widget.accessCodes,
+          profile: widget.profile,
           copy: _copy,
           launch: widget.launch,
         );
@@ -226,7 +227,9 @@ class _StudentDetailPageState extends State<StudentDetailPage> {
               body: _Body(
                 key: ValueKey(visible.map((t) => t.id).join(',')),
                 tabs: visible,
+                first: visible.indexWhere((t) => t.id == widget.tab),
                 ctx: ctx,
+                color: hue.color,
                 header: MdHeader(
                   title: 'الطالب',
                   color: hue.color,
@@ -289,7 +292,7 @@ class _Who extends StatelessWidget {
               style: MdType.headline.copyWith(color: hue.on, height: 1.3),
             ),
             Text(
-              group?.name ?? 'بدون مجموعة',
+              group?.name ?? 'من غير مجموعة',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: MdType.body.copyWith(color: hue.on),
@@ -307,48 +310,94 @@ class _Body extends StatelessWidget {
   const _Body({
     super.key,
     required this.tabs,
+    required this.first,
     required this.ctx,
     required this.header,
+    required this.color,
     required this.onMessage,
   });
 
   final List<StudentTab> tabs;
+
+  /// The tab to open on; below zero, the first.
+  final int first;
   final StudentTabContext ctx;
   final Widget header;
+
+  /// The header's colour.
+  final Color color;
   final VoidCallback? onMessage;
 
   @override
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
+    final status = MediaQuery.paddingOf(context).top;
+    final pinned = tabs.length > 1;
     return DefaultTabController(
       length: tabs.length,
-      child: NestedScrollView(
-        headerSliverBuilder: (context, _) => [
-          SliverToBoxAdapter(child: header),
-          SliverToBoxAdapter(
+      initialIndex: first < 0 ? 0 : first,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Stays under the clock and the battery, so nothing scrolls over them.
+          AnnotatedRegion<SystemUiOverlayStyle>(
+            value: MdHeader.statusBarOn(color),
             child: ColoredBox(
-              color: c.surface,
-              child: StudentSummary(ctx: ctx, onMessage: onMessage),
+              color: color,
+              child: SizedBox(height: status),
             ),
           ),
-          if (tabs.length > 1)
-            SliverPersistentHeader(
-              pinned: true,
-              delegate: _PinnedTabs(
-                color: c.surface,
-                line: c.hairline,
-                child: MdSectionTabs(
-                  tabs: [
-                    for (final t in tabs)
-                      (label: t.title, icon: t.icon, section: t.section),
-                  ],
+          Expanded(
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              child: NestedScrollView(
+                headerSliverBuilder: (context, _) => [
+                  SliverToBoxAdapter(child: header),
+                  SliverToBoxAdapter(
+                    child: ColoredBox(
+                      color: c.surface,
+                      child: StudentSummary(ctx: ctx, onMessage: onMessage),
+                    ),
+                  ),
+                  if (pinned)
+                    // The tabs lie over the top of the tab's page, which is moved down by their height below: without this
+                    // the page scrolls under them, and another tab opens with its first lines hidden.
+                    SliverOverlapAbsorber(
+                      handle: NestedScrollView.sliverOverlapAbsorberHandleFor(
+                        context,
+                      ),
+                      sliver: SliverPersistentHeader(
+                        pinned: true,
+                        delegate: _PinnedTabs(
+                          color: c.surface,
+                          line: c.hairline,
+                          child: MdSectionTabs(
+                            tabs: [
+                              for (final t in tabs)
+                                (
+                                  label: t.title,
+                                  icon: t.icon,
+                                  section: t.section,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+                body: Padding(
+                  padding: EdgeInsetsDirectional.only(
+                    top: pinned ? _PinnedTabs.height : 0,
+                  ),
+                  child: TabBarView(
+                    children: [for (final t in tabs) t.builder(context, ctx)],
+                  ),
                 ),
               ),
             ),
+          ),
         ],
-        body: TabBarView(
-          children: [for (final t in tabs) t.builder(context, ctx)],
-        ),
       ),
     );
   }
@@ -365,10 +414,12 @@ class _PinnedTabs extends SliverPersistentHeaderDelegate {
   final Color color;
   final Color line;
 
+  static const height = 80.0;
+
   @override
-  double get minExtent => 80;
+  double get minExtent => height;
   @override
-  double get maxExtent => 80;
+  double get maxExtent => height;
 
   @override
   Widget build(BuildContext context, double shrink, bool overlaps) => Container(

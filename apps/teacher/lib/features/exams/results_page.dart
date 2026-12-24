@@ -4,14 +4,20 @@ import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
+import '../../core/teacher_copy.dart';
 import '../../data/repos/exam_files_repository.dart' show examFilesErrorAr;
 import '../../data/repos/exam_results_repository.dart';
 import '../../data/repos/exams_repository.dart';
+import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
+import '../classes/class_words.dart' show chatPickerUri;
+import '../money/receipt_share.dart' show LinkLauncher, launchExternal;
+import '../whatsapp/send_sheet.dart' show kWhatsAppOpenFailedAr;
 import '../whatsapp/whatsapp_routes.dart';
 import 'exam_labels.dart';
 import 'exam_routes.dart';
 import 'result_labels.dart';
+import 'top_students.dart';
 
 /// The results of one exam: the server summary, one row per student, the entry
 /// points to paper sheets and essay grading, and "approve the ready ones".
@@ -24,12 +30,18 @@ class ResultsPage extends StatefulWidget {
     required this.results,
     required this.examId,
     this.students,
+    this.profile,
+    this.launch,
   });
 
   final ExamsAccess exams;
   final ExamResultsAccess results;
   final String examId;
   final StudentsAccess? students;
+
+  /// Signs the list of the best.
+  final ProfileAccess? profile;
+  final LinkLauncher? launch;
 
   @override
   State<ResultsPage> createState() => _ResultsPageState();
@@ -52,10 +64,10 @@ class _ResultsPageState extends State<ResultsPage> {
       builder: (dialogContext) => Dialog(
         backgroundColor: Colors.transparent,
         child: MdDialog(
-          title: 'اعتماد النتائج؟',
+          title: 'اعتماد النتايج؟',
           body:
-              'هيتم اعتماد ${ready.length} نتيجة صُحّحت مقالاتها كلها. '
-              'النتيجة بتظهر لولي الأمر بعد إنهاء الامتحان.',
+              'هتتعتمد ${ready.length} نتيجة كل مقالاتها اتصحّحت. '
+              'النتيجة بتظهر لولي الأمر بعد ما تنهي الامتحان.',
           actions: [
             MdButton(
               label: 'إلغاء',
@@ -77,7 +89,7 @@ class _ResultsPageState extends State<ResultsPage> {
       await widget.results.approve(widget.examId, [
         for (final e in ready) e.row.studentId,
       ]);
-      _snack('تم الاعتماد.');
+      _snack('اتعتمدت.');
     } on Object {
       _snack(kGenericErrorAr);
     } finally {
@@ -88,7 +100,7 @@ class _ResultsPageState extends State<ResultsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const MdAppBar(title: 'النتائج', section: MdSection.exam),
+      appBar: const MdAppBar(title: 'النتايج', section: MdSection.exam),
       body: PermissionGate(
         perm: kViewResults,
         child: StreamBuilder<ExamEntry?>(
@@ -99,7 +111,7 @@ class _ResultsPageState extends State<ResultsPage> {
               return examSnap.connectionState == ConnectionState.waiting
                   ? const Center(child: CircularProgressIndicator())
                   : const Center(
-                      child: MdEmptyState(title: 'الامتحان غير موجود'),
+                      child: MdEmptyState(title: 'الامتحان مش موجود'),
                     );
             }
             return StreamBuilder<List<StudentEntry>>(
@@ -111,7 +123,7 @@ class _ResultsPageState extends State<ResultsPage> {
                   builder: (context, snap) {
                     if (snap.hasError) {
                       return const Center(
-                        child: MdEmptyState(title: 'تعذّر تحميل النتائج'),
+                        child: MdEmptyState(title: 'مقدرناش نحمّل النتايج'),
                       );
                     }
                     final list = snap.data;
@@ -144,6 +156,28 @@ class _ResultsPageState extends State<ResultsPage> {
       );
     });
     return out;
+  }
+
+  /// The best of the exam on the group's own chat, which the teacher picks in WhatsApp.
+  Future<void> _sendTop(
+    ExamRow exam,
+    List<ResultEntry> list,
+    Map<String, String> names,
+  ) async {
+    var ok = false;
+    try {
+      final row = await widget.profile!.watch().firstWhere((r) => r != null);
+      final text = topStudentsAr(
+        exam: exam,
+        results: list,
+        names: names,
+        copy: TeacherCopy(row!),
+      );
+      ok = await (widget.launch ?? launchExternal)(chatPickerUri(text!));
+    } on Object {
+      // Said below.
+    }
+    if (!ok && mounted) _snack(kWhatsAppOpenFailedAr);
   }
 
   Widget _body(
@@ -191,7 +225,7 @@ class _ResultsPageState extends State<ResultsPage> {
               if (exam.status != ExamStatus.finished) ...[
                 const SizedBox(height: MdSpace.s2),
                 Text(
-                  'النتائج بتظهر لأولياء الأمور بعد إنهاء الامتحان.',
+                  'النتايج بتظهر لأولياء الأمور بعد ما تنهي الامتحان.',
                   key: const Key('notFinishedNote'),
                   style: MdType.body.copyWith(color: MdSection.exam.on),
                 ),
@@ -227,7 +261,7 @@ class _ResultsPageState extends State<ResultsPage> {
           padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
           child: MdButton(
             key: const Key('openPaper'),
-            label: exam.marksOnly ? 'رصد الدرجات' : 'إدخال الأوراق',
+            label: exam.marksOnly ? 'رصد الدرجات' : 'سجّل الورق',
             kind: MdButtonKind.secondary,
             expand: true,
             onPressed: () => context.push<void>(examPaperRoute(exam.id)),
@@ -271,10 +305,25 @@ class _ResultsPageState extends State<ResultsPage> {
                 context.push<void>(sendRoute(SendTo.results, examId: exam.id)),
           ),
         ),
+      if (exam.status == ExamStatus.finished &&
+          widget.profile != null &&
+          hasTopStudents(sorted, names) &&
+          context.can(kWhatsAppPermission))
+        Padding(
+          padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+          child: MdButton(
+            key: const Key('sendTop'),
+            label: 'الأوائل على جروب المجموعة',
+            icon: Icons.emoji_events_outlined,
+            kind: MdButtonKind.secondary,
+            expand: true,
+            onPressed: () => _sendTop(exam, sorted, names),
+          ),
+        ),
       const SizedBox(height: MdSpace.s2),
       if (sorted.isEmpty)
         const MdEmptyState(
-          title: 'لا توجد نتائج بعد',
+          title: 'لسه مفيش نتايج',
           body: 'هتظهر هنا أول ما طالب يسلّم أو تسجّل ورقته.',
         )
       else
@@ -355,12 +404,12 @@ class _SummaryCard extends StatelessWidget {
                 children: [
                   _Stat('سلّموا', '${s.submitted + s.timedOut}'),
                   _Stat('بيحلّوا', '${s.inProgress}'),
-                  _Stat('غائبون', '${s.absent}'),
+                  _Stat('غابوا', '${s.absent}'),
                 ],
               ),
               Row(
                 children: [
-                  _Stat('المشاركون', '${s.participants}'),
+                  _Stat('المشتركين', '${s.participants}'),
                   _Stat('مقالي منتظر', '${s.pendingEssays}'),
                   const Spacer(),
                 ],
@@ -516,7 +565,7 @@ class _ResultRow extends StatelessWidget {
       if (r.essayState == EssayState.approved)
         const MdPill(label: 'معتمد', tone: MdPillTone.ok),
       if (entry.pending)
-        const MdPill(label: 'قيد المزامنة', tone: MdPillTone.caution),
+        const MdPill(label: 'لسه بيتزامن', tone: MdPillTone.caution),
     ],
   );
 }

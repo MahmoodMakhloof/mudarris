@@ -1,4 +1,4 @@
-import { computeInvoiceAmount, effectivePricingKey, PricingInputs, PricingSource, pricingInputsFor } from './pricing';
+import { classPrice, computeInvoiceAmount, dueDay, effectivePricingKey, PricingInputs, PricingSource, pricingInputsFor } from './pricing';
 
 const GROUP_ID = '11111111-1111-4111-8111-111111111111';
 
@@ -187,6 +187,11 @@ describe('pricingInputsFor + computeInvoiceAmount', () => {
       expect(amount(src, 3)).toEqual(amt('226.50', '0.00', '226.50'));
     });
     it('× 0 → 0.00', () => expect(amount(source({ group: ps }), 0)).toEqual(amt('0.00', '0.00', '0.00')));
+    it('a group that charges for absence says so in the snapshot, and only by the class', () => {
+      expect(pricingInputsFor(source({ group: { ...ps, chargeAbsence: true } }))).toMatchObject({ absences: true });
+      expect(pricingInputsFor(source({ group: { ...ps, chargeAbsence: false } }))).not.toHaveProperty('absences');
+      expect(pricingInputsFor(source({ group: { chargeAbsence: true } }))).not.toHaveProperty('absences');
+    });
     it('sibling discount on per-session gross', () =>
       expect(amount(source({ group: ps, student: { discountType: 'sibling' } }), 3)).toEqual(amt('226.50', '113.25', '113.25')));
     it('rejects a negative or fractional session count', () => {
@@ -194,6 +199,40 @@ describe('pricingInputsFor + computeInvoiceAmount', () => {
       expect(() => computeInvoiceAmount(p, -1)).toThrow();
       expect(() => computeInvoiceAmount(p, 1.5)).toThrow();
     });
+  });
+});
+
+describe('classPrice', () => {
+  const by = (o: Parameters<typeof source>[0] = {}) => source({ ...o, group: { billingMode: 'per_session', pricePerSession: '50.00', ...o.group } });
+
+  it('is what he pays for one, and nothing for who pays by the month or pays nothing', () => {
+    expect(classPrice(by())).toBe(5000n);
+    expect(classPrice(by({ student: { discountType: 'custom', discountValue: '10', discountIsPercent: true } }))).toBe(4500n);
+    // 20 pounds off the month are not 20 off each class.
+    expect(classPrice(by({ student: { discountType: 'custom', discountValue: '20.00', discountIsPercent: false } }))).toBe(5000n);
+    expect(classPrice(by({ student: { discountType: 'free' } }))).toBeNull();
+    expect(classPrice(by({ group: { pricePerSession: '0.00' } }))).toBeNull();
+    expect(classPrice(by({ student: { isPrivate: true, customMonthlyFee: '600.00' } }))).toBeNull();
+    expect(classPrice(source())).toBeNull();
+    expect(classPrice(source({ group: null }))).toBeNull();
+  });
+});
+
+describe('dueDay', () => {
+  it('who bills late collects by the end of the month, whoever joined when', () => {
+    expect(dueDay('2026-12', 25, 'monthly', null)).toBe('2026-12-31');
+    expect(dueDay('2026-02', 16, 'monthly', '2026-02-20')).toBe('2026-02-28');
+  });
+  it('who bills early collects on that day, and from a student who joined later on the day he joined', () => {
+    expect(dueDay('2026-12', 1, 'monthly', null)).toBe('2026-12-01');
+    expect(dueDay('2026-12', 15, 'monthly', '2026-12-01')).toBe('2026-12-15');
+    expect(dueDay('2026-12', 1, 'monthly', '2026-12-20')).toBe('2026-12-20');
+    expect(dueDay('2026-12', 1, 'monthly', '2026-11-20')).toBe('2026-12-01');
+    // Paid ahead of the month he starts in.
+    expect(dueDay('2026-12', 1, 'monthly', '2027-01-01')).toBe('2026-12-01');
+  });
+  it('by the class, the sum is known when the month ends', () => {
+    expect(dueDay('2026-12', 1, 'per_session', null)).toBe('2026-12-31');
   });
 });
 
@@ -219,6 +258,7 @@ describe('effectivePricingKey', () => {
     const k = effectivePricingKey(base);
     expect(effectivePricingKey({ ...base, mode: 'monthly' })).not.toBe(k);
     expect(effectivePricingKey({ ...base, unitPrice: '80.00' })).not.toBe(k);
+    expect(effectivePricingKey({ ...base, absences: true })).not.toBe(k);
     expect(effectivePricingKey(withDiscount({ type: 'sibling', siblingPercent: '20.00' }))).not.toBe(effectivePricingKey(withDiscount({ type: 'sibling' })));
     expect(effectivePricingKey(withDiscount({ type: 'custom', value: '6.00' }))).not.toBe(effectivePricingKey(withDiscount({ type: 'custom', value: '5.00' })));
     expect(effectivePricingKey(withDiscount({ type: 'custom', isPercent: false }))).not.toBe(effectivePricingKey(withDiscount({ type: 'custom' })));

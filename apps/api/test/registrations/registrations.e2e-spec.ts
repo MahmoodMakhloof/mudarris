@@ -101,6 +101,62 @@ describe('public registrations', () => {
     expect(typeof e.data.submittedAt).toBe('string');
   });
 
+  describe('the group asked for', () => {
+    const groups = async (a: { accessToken: string }) => {
+      const [first, third] = [randomUUID(), randomUUID()];
+      const r = await postCommands(app, a.accessToken, [
+        cmd('group.create', { id: first, name: 'Sat', subject: 'Math', stage: 'secondary', gradeYear: '1st_secondary', schedule: [{ day: 'saturday', time: '16:00', durationMinutes: 90 }] }),
+        cmd('group.create', { id: third, name: 'Sun', subject: 'Math', stage: 'secondary', gradeYear: '3rd_secondary' }),
+      ]);
+      expect(r.body.results.map((x) => x.status)).toEqual(['applied', 'applied']);
+      return { first, third };
+    };
+
+    it('the form offers what the page shows; the wish reaches the teacher, in the row and in the alert', async () => {
+      const a = await teacher('mr-ahmed');
+      const { first } = await groups(a);
+      const form = (await http().get('/public/t/mr-ahmed/registration-form')).body;
+      expect(form.groups).toEqual([
+        { id: first, name: 'Sat', subject: 'Math', gradeYear: '1st_secondary', isOnline: false, full: false, slots: [{ day: 'saturday', time: '16:00', durationMinutes: 90 }] },
+        expect.objectContaining({ name: 'Sun', gradeYear: '3rd_secondary' }),
+      ]);
+      expect((await submit('mr-ahmed', body(a, { groupId: first }))).status).toBe(202);
+      expect(await rows(a)).toMatchObject([{ group_id: first }]);
+      const feed = await http().get('/sync/changes?after=0').set(bearer(a.accessToken));
+      expect(feed.body.changes.find((c: { entity: string }) => c.entity === 'pending_registrations').data.groupId).toBe(first);
+      const alert = await tdb.owner.query(`select body from notifications where tenant_id = $1 and kind = 'pending_registration'`, [a.tenantId]);
+      expect(alert.rows[0].body).toContain('عايز مجموعة Sat');
+    });
+
+    it('a group of another grade, of another teacher, hidden or gone is left out, and the request is still taken', async () => {
+      const a = await teacher('mr-ahmed');
+      const { first, third } = await groups(a);
+      const b = await teacher('ms-mona');
+      const other = await groups(b);
+      for (const groupId of [third, other.first, randomUUID(), null]) {
+        expect((await submit('mr-ahmed', body(a, { groupId }))).status).toBe(202);
+      }
+      expect((await rows(a)).map((r) => r.group_id)).toEqual([null, null, null, null]);
+      expect((await submit('mr-ahmed', body(a, { groupId: 'x' }))).status).toBe(400);
+
+      await postCommands(app, a.accessToken, [cmd('profile.patch', { fields: { pageShowSchedule: false } })]);
+      expect((await http().get('/public/t/mr-ahmed/registration-form')).body.groups).toEqual([]);
+      expect((await submit('mr-ahmed', body(a, { groupId: first, parentPhone: '01112345678' }))).status).toBe(202);
+      expect((await rows(a)).every((r) => r.group_id === null)).toBe(true);
+    });
+
+    it('sent again with another group: the last wish stands, in the same request', async () => {
+      const a = await teacher('mr-ahmed');
+      const { first, third } = await groups(a);
+      const again = (extra: object) => submit('mr-ahmed', body(a, { name: 'Mona Ali Hassan', ...extra }));
+      await again({ groupId: first });
+      await again({ groupId: third, gradeYear: '3rd_secondary' });
+      expect(await rows(a)).toMatchObject([{ group_id: third, grade_year: '3rd_secondary' }]);
+      await again({});
+      expect(await rows(a)).toMatchObject([{ group_id: third, grade_year: '3rd_secondary' }]);
+    });
+  });
+
   it('GET -> POST round trip: the served form token works after 4 s and not before, and expires after 2 h', async () => {
     const a = await teacher('mr-ahmed');
     const form = async () => (await http().get('/public/t/mr-ahmed/registration-form')).body.formToken as string;

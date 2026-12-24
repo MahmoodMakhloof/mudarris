@@ -1,18 +1,23 @@
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import Redis from 'ioredis';
-import type { KyselyPlugin } from 'kysely';
+import type { Kysely, KyselyPlugin } from 'kysely';
 import request from 'supertest';
 import { CLOCK } from '../../src/common/clock';
 import { loadEnv } from '../../src/config/env';
+import { KYSELY } from '../../src/db/kysely';
+import type { DB } from '../../src/db/schema';
 import { examQuestionId } from '../../src/exams/exam-ids';
+import { ExamResults } from '../../src/exams/exam-results.service';
+import { paperModelSeed } from '../../src/exams/question-set';
 import { FamilyReadService } from '../../src/family/family-read.service';
 import { AMOUNT_KEYS } from '../../src/family/views/money.student';
 import { MemoryObjectStore } from '../../src/storage/memory-object-store';
 import { OBJECT_STORE } from '../../src/storage/object-store';
+import { withTenant } from '../../src/tenancy/with-tenant';
 import { createTestApp } from '../support/app';
 import { createTestDb, TestDb } from '../support/db';
-import { essaySpec, mcqSpec, seedExam, seedGroup, seedQuestions } from '../support/exams';
+import { essaySpec, feedAll, mcqSpec, numericSpec, seedExam, seedGroup, seedQuestions } from '../support/exams';
 import { amountLeaks, deepKeys, familyGet, familyToken } from '../support/family';
 import { cmd, postCommands, signupTeacher } from '../support/sync';
 
@@ -104,7 +109,7 @@ describe('family exams over ExamFamilyReads', () => {
   }
 
   async function approveEssay(w: Awaited<ReturnType<typeof world>>) {
-    await one(w.a.accessToken, 'essay.grade', { examId: w.examE, studentId: w.sid, questionId: w.eq[2], marks: '1.50' });
+    await one(w.a.accessToken, 'essay.grade', { examId: w.examE, studentId: w.sid, questionId: w.eq[2], marks: '1.50', feedback: 'Show the steps.' });
     await one(w.a.accessToken, 'exam_result.approve', { examId: w.examE, studentIds: [w.sid] });
   }
 
@@ -118,20 +123,23 @@ describe('family exams over ExamFamilyReads', () => {
         score: '3.00', totalMarks: '4.00', percent: 75, submittedAt: '2026-12-10T09:30:00.000Z',
       },
     ]);
-    expect(before.body.trend).toEqual([{ examId: w.examM, percent: 75 }]);
+    expect(before.body.trend).toEqual([{ examId: w.examM, title: 'Algebra', date: '2026-12-10', percent: 75 }]);
     expect((await familyGet(app, t, `/family/exams/${w.examE}`)).status).toBe(404);
 
     await approveEssay(w);
     const after = await familyGet(app, t, '/family/exams').expect(200);
     expect(after.body.items.map((x: { examId: string }) => x.examId)).toEqual([w.examE, w.examM]);
     expect(after.body.items[0]).toMatchObject({ status: 'graded', score: '2.50', totalMarks: '4.00', percent: 62.5 });
-    expect(after.body.trend).toEqual([{ examId: w.examM, percent: 75 }, { examId: w.examE, percent: 62.5 }]);
+    expect(after.body.trend).toEqual([
+      { examId: w.examM, title: 'Algebra', date: '2026-12-10', percent: 75 },
+      { examId: w.examE, title: 'Essay exam', date: '2026-12-10', percent: 62.5 },
+    ]);
 
     const home = await familyGet(app, t, '/family/home').expect(200);
     expect(home.body.latestExam).toEqual(after.body.items[0]);
   });
 
-  it('detail: answers with kind/correct/marks/maxMarks in question order and signed photo URLs; never staff internals or answer keys', async () => {
+  it('detail: numbered answers with kind/correct/marks/maxMarks and signed photo URLs; never staff internals or answer keys', async () => {
     const w = await world();
     await approveEssay(w);
     for (const scope of ['parent', 'student'] as const) {
@@ -139,9 +147,9 @@ describe('family exams over ExamFamilyReads', () => {
       const d = await familyGet(app, t, `/family/exams/${w.examE}`).expect(200);
       expect(d.body).toMatchObject({ examId: w.examE, title: 'Essay exam', status: 'graded', score: '2.50', totalMarks: '4.00', percent: 62.5 });
       expect(d.body.answers).toEqual([
-        { questionId: w.eq[0], kind: 'mcq', correct: true, marks: '1.00', maxMarks: '1.00' },
-        { questionId: w.eq[1], kind: 'mcq', correct: false, marks: '0.00', maxMarks: '1.00' },
-        { questionId: w.eq[2], kind: 'essay', correct: false, marks: '1.50', maxMarks: '2.00' },
+        { questionId: w.eq[0], number: 1, kind: 'mcq', answered: true, correct: true, marks: '1.00', maxMarks: '1.00', note: null },
+        { questionId: w.eq[1], number: 2, kind: 'mcq', answered: true, correct: false, marks: '0.00', maxMarks: '1.00', note: null },
+        { questionId: w.eq[2], number: 3, kind: 'essay', answered: true, correct: false, marks: '1.50', maxMarks: '2.00', note: 'Show the steps.' },
       ]);
       expect(d.body.gradedPaperUrls).toHaveLength(1);
       expect(d.body.gradedPaperUrls[0]).toContain(w.photoId);
@@ -154,6 +162,91 @@ describe('family exams over ExamFamilyReads', () => {
         expect(amountLeaks((await familyGet(app, t, '/family/home')).body, AMOUNT_KEYS)).toEqual([]);
       }
     }
+  });
+
+  describe('the answers are the paper the student had', () => {
+    type Row = { questionId: string; number: number; answered: boolean; correct: boolean | null; marks: string; note: string | null };
+    const answersOf = async (token: string, sid: string, examId: string): Promise<Row[]> =>
+      (await familyGet(app, await familyToken(app, token, sid, 'student'), `/family/exams/${examId}`).expect(200)).body.answers;
+
+    it('in each student\'s own order, numbered from 1, the blank questions included', async () => {
+      const w = await world();
+      const bank = await seedQuestions(app, w.a.accessToken, Array.from({ length: 6 }, () => mcqSpec()));
+      const examId = await seedExam(app, w.a.accessToken, { groupId: w.groupId, questions: bank, status: 'finished', settings: { shuffleQuestions: true } });
+      const qs = bank.map((b) => examQuestionId(examId, b));
+      const results = app.get(ExamResults);
+      const order = (studentId: string) =>
+        withTenant(app.get<Kysely<DB>>(KYSELY), w.a.tenantId, async (trx) => (await results.studentSet(trx, examId, studentId, 0)).set.questionIds);
+      for (const sid of [w.sid, w.other]) {
+        await one(w.a.accessToken, 'exam_result.submit', submit(examId, sid, [{ questionId: qs[0], selectedOption: 1 }, { questionId: qs[1], selectedOption: 0 }]));
+        const rows = await answersOf(w.a.accessToken, sid, examId);
+        expect(rows.map((r) => r.questionId)).toEqual(await order(sid));
+        expect(rows.map((r) => r.number)).toEqual([1, 2, 3, 4, 5, 6]);
+        const by = new Map(rows.map((r) => [r.questionId, r]));
+        expect(by.get(qs[0])).toMatchObject({ answered: true, correct: true, marks: '1.00' });
+        expect(by.get(qs[1])).toMatchObject({ answered: true, correct: false, marks: '0.00' });
+        for (const q of qs.slice(2)) expect(by.get(q)).toMatchObject({ answered: false, correct: false, marks: '0.00', note: null });
+      }
+      expect(await order(w.sid)).not.toEqual(await order(w.other));
+    });
+
+    it('a paper: an essay marked by hand has its mark and note, and a typed mark shows only what was entered', async () => {
+      const w = await world();
+      const bank = await seedQuestions(app, w.a.accessToken, [mcqSpec(), numericSpec(), essaySpec({ defaultMarks: '2.00' })]);
+      const examId = await seedExam(app, w.a.accessToken, { groupId: w.groupId, questions: bank, kind: 'paper', status: 'finished' });
+      const qs = bank.map((b) => examQuestionId(examId, b));
+      await one(w.a.accessToken, 'exam_result.record_paper', { examId, studentId: w.sid, answers: [{ questionId: qs[1], numericMarkedCorrect: true }] });
+      await one(w.a.accessToken, 'essay.grade', { examId, studentId: w.sid, questionId: qs[2], marks: '2.00', feedback: 'Good.' });
+      await one(w.a.accessToken, 'exam_result.approve', { examId, studentIds: [w.sid] });
+      expect(await answersOf(w.a.accessToken, w.sid, examId)).toEqual([
+        { questionId: qs[0], number: 1, kind: 'mcq', answered: false, correct: false, marks: '0.00', maxMarks: '1.00', note: null },
+        { questionId: qs[1], number: 2, kind: 'numeric', answered: true, correct: true, marks: '1.00', maxMarks: '1.00', note: null },
+        { questionId: qs[2], number: 3, kind: 'essay', answered: true, correct: true, marks: '2.00', maxMarks: '2.00', note: 'Good.' },
+      ]);
+
+      const plain = await seedExam(app, w.a.accessToken, { groupId: w.groupId, questions: bank.slice(0, 2), kind: 'paper', status: 'finished' });
+      const typed = (studentId: string, answers: object[]) =>
+        one(w.a.accessToken, 'exam_result.record_paper', { examId: plain, studentId, answers, overrideScore: '1.50' });
+      await typed(w.sid, []);
+      await typed(w.other, [{ questionId: examQuestionId(plain, bank[1]), numericMarkedCorrect: true }]);
+      expect(await answersOf(w.a.accessToken, w.sid, plain)).toEqual([]);
+      expect(await answersOf(w.a.accessToken, w.other, plain)).toMatchObject([{ number: 2, correct: true }]);
+    });
+
+    it('a photocopied model has its own order, and is refused where students get different questions', async () => {
+      const w = await world();
+      const bank = await seedQuestions(app, w.a.accessToken, Array.from({ length: 6 }, () => mcqSpec()));
+      const paper = (settings: object) =>
+        seedExam(app, w.a.accessToken, { groupId: w.groupId, questions: bank, kind: 'paper', status: 'finished', settings: { shuffleQuestions: true, ...settings } });
+      const examId = await paper({});
+      const answers = [{ questionId: examQuestionId(examId, bank[0]), selectedOption: 1 }];
+      await one(w.a.accessToken, 'exam_result.record_paper', { examId, studentId: w.sid, answers, model: 2 });
+      await one(w.a.accessToken, 'exam_result.record_paper', { examId, studentId: w.other, answers });
+      const order = (id: string) =>
+        withTenant(app.get<Kysely<DB>>(KYSELY), w.a.tenantId, async (trx) => (await app.get(ExamResults).studentSet(trx, examId, id, 0)).set.questionIds);
+      expect((await answersOf(w.a.accessToken, w.sid, examId)).map((r) => r.questionId)).toEqual(await order(paperModelSeed(examId, 2)));
+      expect((await answersOf(w.a.accessToken, w.other, examId)).map((r) => r.questionId)).toEqual(await order(w.other));
+      const feed = await feedAll(app, w.a.accessToken);
+      const model = (studentId: string) => feed.changes.filter((c) => c.entity === 'exam_results' && c.data?.studentId === studentId && c.data?.examId === examId).pop()?.data?.paperModel;
+      expect([model(w.sid), model(w.other)]).toEqual([2, null]);
+
+      const subset = await paper({ questionsPerStudent: 4 });
+      const r = await postCommands(app, w.a.accessToken, [cmd('exam_result.record_paper', { examId: subset, studentId: w.sid, answers: [], model: 1 })]);
+      expect(r.body.results[0]).toMatchObject({ status: 'rejected', code: 'validation_failed' });
+    });
+
+    it('a cancelled question gives its marks to a student who left it blank', async () => {
+      const w = await world();
+      const bank = await seedQuestions(app, w.a.accessToken, [mcqSpec(), mcqSpec()]);
+      const examId = await seedExam(app, w.a.accessToken, { groupId: w.groupId, questions: bank, status: 'finished' });
+      const qs = bank.map((b) => examQuestionId(examId, b));
+      await one(w.a.accessToken, 'exam_result.submit', submit(examId, w.sid, [{ questionId: qs[0], selectedOption: 1 }]));
+      await one(w.a.accessToken, 'exam.regrade', { examId, questionId: qs[1], action: 'cancel' });
+      expect(await answersOf(w.a.accessToken, w.sid, examId)).toMatchObject([
+        { number: 1, answered: true, correct: true, marks: '1.00' },
+        { number: 2, answered: false, correct: true, marks: '1.00' },
+      ]);
+    });
   });
 
   it("another student's exam and a tenant-B exam id are 404 not_found, byte-identical to a random uuid", async () => {
