@@ -361,6 +361,65 @@ void main() {
       expect(files.calls.where((c) => !c.startsWith('local')), isEmpty);
     });
 
+    testWidgets('a wrong answer has the right one beside it, and a question '
+        'left blank is on the page', (tester) async {
+      results.entries = [
+        result(
+          resStudent1,
+          answers: [
+            {
+              'questionId': resQ1,
+              'selectedOption': 1,
+              'photoIds': <String>[],
+              'isCorrect': false,
+              'awardedMarks': '0.00',
+            },
+          ],
+        ),
+      ];
+      await pumpDetail(
+        tester,
+        files: FakeExamFilesAccess(
+          questionsFile: buildFile('questions', [
+            fileQuestion(resQ1, 1)..['correctOptions'] = [3],
+            fileQuestion(resQ2, 2),
+          ]),
+        ),
+      );
+      final first = find.byKey(const Key('answer:$resQ1'));
+      Finder inFirst(String s) =>
+          find.descendant(of: first, matching: find.text(s));
+      expect(inFirst('خيار 2'), findsOneWidget);
+      expect(inFirst('غلط'), findsOneWidget);
+      expect(inFirst('خيار 4'), findsOneWidget);
+      expect(find.byKey(const Key('right:$resQ1')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('answer:$resQ2')),
+          matching: find.text('ما اتحلّش'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a file that is only on the server is fetched; refused, the '
+        'answers show by number', (tester) async {
+      results.entries = [
+        result(
+          resStudent1,
+          answers: [
+            {'questionId': resQ1, 'selectedOption': 0, 'photoIds': <String>[]},
+          ],
+        ),
+      ];
+      final files = FakeExamFilesAccess(
+        questionsFile: buildFile('questions', [fileQuestion(resQ1, 1)]),
+      )..localMissing = true;
+      await pumpDetail(tester, files: files);
+      expect(files.calls, contains('questions'));
+      expect(find.text('خيار 1'), findsOneWidget);
+    });
+
     testWidgets('without the files on the device the answers show by number', (
       tester,
     ) async {
@@ -379,7 +438,7 @@ void main() {
       ];
       await pumpDetail(tester, files: FakeExamFilesAccess());
       expect(find.text('سؤال 1'), findsOneWidget);
-      expect(find.text('الاختيار 1'), findsOneWidget);
+      expect(find.text('الاختيار أ'), findsOneWidget);
     });
   });
 

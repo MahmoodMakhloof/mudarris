@@ -197,6 +197,15 @@ void main() {
 
   testWidgets('a mark goes with the exam and out of how many', (tester) async {
     await pump(tester, SendTo.results);
+    // What is read before sending is the whole message: the mark is near its end.
+    final preview = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const Key('roundPreview')),
+        matching: find.byType(Text),
+      ),
+    );
+    expect(preview.maxLines, isNull);
+    expect(preview.data, contains('4/10 · 40%'));
     await tap(tester, 'sendNext');
     expect(body(opened.single), contains('امتحان الشهر'));
     expect(body(opened.single), contains('4/10 · 40%'));

@@ -491,8 +491,8 @@ class _BodyState extends State<_Body> {
           children: [
             Expanded(
               child: Text(
-                'في انتظار الموافقة (${waiting.length})',
-                style: MdType.titleL.copyWith(color: c.text),
+                'مستنيين موافقتك (${waiting.length})',
+                style: MdType.titleM.copyWith(color: c.text),
               ),
             ),
             // Another phone is looked at one by one: it can be somebody else with his code.

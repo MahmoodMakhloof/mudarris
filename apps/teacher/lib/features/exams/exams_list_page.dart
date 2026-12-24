@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
+import '../../core/count_label.dart';
 import '../../core/day_label.dart';
 import '../../data/repos/exams_repository.dart';
 import '../../data/repos/groups_repository.dart';
@@ -107,8 +108,9 @@ class _ExamTiles extends StatelessWidget {
                       ?names[e.exam.groupId],
                       e.exam.marksOnly
                           ? 'من ${markText(e.exam.paperTotal!)}'
-                          : '${e.exam.questionCount} سؤال',
-                    ].join('، '),
+                          : questionsAr(e.exam.questionCount),
+                      // Each on its own line: together they break wherever the phone is too narrow.
+                    ].join('\n'),
                     trailing: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.end,

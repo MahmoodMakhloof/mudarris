@@ -5,6 +5,7 @@ import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
+import '../../core/count_label.dart';
 import '../../core/day_label.dart';
 import '../../core/egypt_defaults.dart';
 import '../../data/repos/exams_repository.dart';
@@ -266,7 +267,10 @@ class _ExamControlPageState extends State<ExamControlPage> {
               children: e.marksOnly
                   ? [_Figure(markText(e.paperTotal!), 'الدرجة النهائية')]
                   : [
-                      _Figure('${e.questionCount}', 'سؤال'),
+                      _Figure(
+                        '${e.questionCount}',
+                        questionWordAr(e.questionCount),
+                      ),
                       if (e.essayCount > 0)
                         _Figure('${e.essayCount}', 'منها مقالي'),
                       _Figure(markText(e.marksPool), 'درجة'),

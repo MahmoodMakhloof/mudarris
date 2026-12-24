@@ -426,7 +426,7 @@ class _GradeCardState extends State<_GradeCard> {
           const SizedBox(height: MdSpace.s2),
           MdTextField(
             key: const Key('noteField'),
-            label: 'ملاحظة (اختياري)',
+            label: 'ملاحظة للطالب (اختياري)',
             controller: _note,
             maxLines: 2,
           ),

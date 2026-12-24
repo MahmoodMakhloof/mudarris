@@ -1,5 +1,8 @@
 import 'package:mudarris_api/mudarris_api.dart';
 
+/// The printed letters of the options.
+const kOptionLetters = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
+
 /// One question of a student's printed sheet, in sheet order.
 class PaperQuestion {
   const PaperQuestion({

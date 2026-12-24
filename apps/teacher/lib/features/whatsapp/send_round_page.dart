@@ -400,12 +400,8 @@ class _SendRoundPageState extends State<SendRoundPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: Text(
-              sample,
-              maxLines: 4,
-              overflow: TextOverflow.ellipsis,
-              style: MdType.body.copyWith(color: c.text),
-            ),
+            // The whole of it: what is read here is what goes out, and a mark is on the last line but one.
+            child: Text(sample, style: MdType.body.copyWith(color: c.text)),
           ),
           const SizedBox(width: MdSpace.s2),
           Icon(Icons.edit_outlined, size: 20, color: c.textMuted),

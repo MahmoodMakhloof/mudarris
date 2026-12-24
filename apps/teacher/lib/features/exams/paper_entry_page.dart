@@ -5,6 +5,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/permission_gate.dart';
+import '../../core/count_label.dart';
 import '../../data/repos/exam_files_repository.dart';
 import '../../data/repos/exam_results_repository.dart';
 import '../../data/repos/exams_repository.dart';
@@ -19,9 +20,6 @@ import 'result_labels.dart';
 const kPaperDraftWarningAr =
     'الامتحان لسه مسودة. الورقة اللي تسجّلها دلوقتي بتتجاهل بعد ما الامتحان يتجهّز، '
     'فجهّز الامتحان الأول وبعدين سجّل الأوراق.';
-
-/// The printed letters of the options.
-const kOptionLetters = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
 
 /// Paper entry: the roster of the exam with who already has a sheet. Needs
 /// `grade_exams` (fail closed).
@@ -756,14 +754,20 @@ class _QuestionBox extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'سؤال ${pq.number} · ${markText(q.marks)}',
+                  'سؤال ${pq.number}',
                   style: MdType.titleM.copyWith(color: c.text),
                 ),
               ),
-              if (pq.bonus)
-                const MdPill(label: 'إضافي', tone: MdPillTone.caution),
-              if (q.cancelled)
-                const MdPill(label: 'ملغي', tone: MdPillTone.warn),
+              Wrap(
+                spacing: MdSpace.s1,
+                children: [
+                  if (pq.bonus)
+                    const MdPill(label: 'إضافي', tone: MdPillTone.caution),
+                  if (q.cancelled)
+                    const MdPill(label: 'ملغي', tone: MdPillTone.warn),
+                  MdPill(label: marksAr(markText(q.marks))),
+                ],
+              ),
             ],
           ),
           if (q.text != null) ...[

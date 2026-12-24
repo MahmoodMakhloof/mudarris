@@ -16,6 +16,7 @@ class MdListRow extends StatelessWidget {
     this.leading,
     this.onTap,
     this.written = false,
+    this.subtitleLines = 2,
   });
 
   final String title;
@@ -23,6 +24,10 @@ class MdListRow extends StatelessWidget {
   /// The title is something a person wrote in whatever language, a question: it reads in its own direction.
   final bool written;
   final String? subtitle;
+
+  /// A subtitle that does not fit goes on to a second line: beside a pill or two buttons one line of a small phone is
+  /// only a few words long.
+  final int subtitleLines;
   final Widget? trailing;
   final Widget? leading;
   final VoidCallback? onTap;
@@ -75,7 +80,7 @@ class MdListRow extends StatelessWidget {
                         if (subtitle != null)
                           Text(
                             subtitle!,
-                            maxLines: 1,
+                            maxLines: subtitleLines,
                             overflow: TextOverflow.ellipsis,
                             style: MdType.bodyS.copyWith(color: c.textMuted),
                           ),
