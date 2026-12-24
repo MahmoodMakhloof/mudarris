@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { Logger } from '@nestjs/common';
-import { Kysely, PostgresDialect, sql } from 'kysely';
-import { Pool, PoolClient } from 'pg';
+import { type Kysely, sql } from 'kysely';
+import type { PoolClient } from 'pg';
+import { createKysely } from '../../src/db/kysely';
 import type { DB } from '../../src/db/schema';
 import { SyncWriter } from '../../src/sync/sync-writer';
 import type { SyncNotifier } from '../../src/sync/sync-notifier';
@@ -22,7 +23,7 @@ describe('change feed core (DB level)', () => {
 
   beforeAll(async () => {
     tdb = await createTestDb();
-    db = new Kysely<DB>({ dialect: new PostgresDialect({ pool: new Pool({ connectionString: tdb.appUrl }) }) });
+    db = createKysely(tdb.appUrl);
   }, 120_000);
   afterAll(async () => {
     await db?.destroy();

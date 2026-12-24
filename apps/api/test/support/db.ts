@@ -57,6 +57,8 @@ export async function createTestDb(): Promise<TestDb> {
   const appUrl = withDb(baseOwnerUrl, name, 'mudarris_app', testAppPassword());
   const owner = new Pool({ connectionString: ownerUrl, max: TEST_POOL_MAX });
   const app = new Pool({ connectionString: appUrl, max: TEST_POOL_MAX });
+  // The forced drop below ends whatever is still open; a late word of it is not the next spec's failure.
+  for (const pool of [owner, app]) pool.on('error', () => undefined);
 
   return {
     owner,
