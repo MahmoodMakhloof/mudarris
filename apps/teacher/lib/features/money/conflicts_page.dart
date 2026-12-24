@@ -11,11 +11,11 @@ import 'money_support.dart';
 
 String _explain(MoneyConflictKind k) => switch (k) {
   MoneyConflictKind.overpayment =>
-    'اتنين حصّلوا منه في نفس الشهر. لو اتسجّلت مرتين بالغلط، افتح حسابه، الغي المدفوع وسجّله مرة واحدة.',
+    'اتنين حصّلوا نفس الشهر. لو اتسجّل مرتين بالغلط، افتح الحساب، الغي المدفوع وسجّله مرة واحدة.',
   MoneyConflictKind.voidedPayment =>
     'الدفعة دي اتسجّلت من موبايل تاني، واتلغت من غير ما اللي لغاها يشوفها. لو الفلوس اتدفعت فعلًا، رجّعها.',
   MoneyConflictKind.creditOverdrawn =>
-    'شهر اتدفع من فلوس مدفوعة مقدم، وبعدها الفلوس دي اتلغت، فبقى عليه الفرق. راجع حسابه.',
+    'شهر اتدفع من فلوس مدفوعة مقدم، وبعدها الفلوس دي اتلغت، فبقى فيه فرق. راجع الحساب.',
   MoneyConflictKind.unknown => 'محتاجة نسخة أحدث من التطبيق عشان تتراجع.',
 };
 
@@ -143,7 +143,7 @@ class _ConflictCardState extends State<_ConflictCard> {
       body: action == ConflictAction.restorePayment
           ? 'هتتحسب من جديد على الفاتورة.'
           : c.kind == MoneyConflictKind.overpayment
-          ? 'الزيادة هتتخصم لوحدها من أول شهر عليه.'
+          ? 'الزيادة هتتخصم لوحدها من أول شهر لسه ماتدفعش.'
           : 'هيتسجّل إنك راجعتها، ومش هتظهر هنا تاني.',
       confirmLabel: action == ConflictAction.acknowledge
           ? 'تمام'
@@ -221,7 +221,7 @@ class _ConflictCardState extends State<_ConflictCard> {
                 key: Key('account:${k.id}'),
                 style: TextButton.styleFrom(padding: EdgeInsets.zero),
                 onPressed: widget.onOpenAccount,
-                child: const Text('افتح حسابه'),
+                child: const Text('افتح الحساب'),
               ),
             ),
           if (widget.canAct) ...[

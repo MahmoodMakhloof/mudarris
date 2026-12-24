@@ -103,7 +103,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('افتح حسابه'), findsNothing);
+      expect(find.text('افتح الحساب'), findsNothing);
     });
 
     testWidgets('no open conflicts says so', (tester) async {
