@@ -1,6 +1,8 @@
+import '../../classes/classes_on.dart';
 import '../../core/money.dart';
 import '../../feed/feed_json.dart' show money;
 import 'attendance_month.dart';
+import 'classes_month.dart';
 import 'exams.dart';
 import 'family_json.dart';
 import 'homework_month.dart';
@@ -54,7 +56,11 @@ class _HomeBase {
       homework = HomeworkSummary.fromJson(jsonMap(j['homework'])),
       latestExam = j['latestExam'] == null
           ? null
-          : ExamSummary.fromJson(jsonMap(j['latestExam']));
+          : ExamSummary.fromJson(jsonMap(j['latestExam'])),
+      classChanges = mapList(j['classChanges'], ClassChange.fromJson),
+      lastClass = j['lastClass'] == null
+          ? null
+          : ClassNote.fromJson(jsonMap(j['lastClass']));
   final String today;
   final String month;
   final TeacherBrand teacher;
@@ -62,6 +68,12 @@ class _HomeBase {
   final AttendanceSummary attendance;
   final HomeworkSummary homework;
   final ExamSummary? latestExam;
+
+  /// The classes of the group that are not as the timetable says, from today on.
+  final List<ClassChange> classChanges;
+
+  /// The last class with something written: what was taught, the homework.
+  final ClassNote? lastClass;
 }
 
 class HomeMoney {

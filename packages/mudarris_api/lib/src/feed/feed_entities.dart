@@ -1,7 +1,9 @@
 import 'attendance.dart';
 import 'billing_calendar.dart';
+import 'class_days.dart';
 import 'exam_results.dart';
 import 'exams.dart';
+import 'expenses.dart';
 import 'feed_json.dart';
 import 'groups.dart';
 import 'homework.dart';
@@ -29,6 +31,7 @@ final Map<String, FeedRow Function(Map<String, dynamic>)> _decoders = {
   'teacher_links': TeacherLinkRow.fromJson,
   'attendance': AttendanceRow.fromJson,
   'homework': HomeworkRow.fromJson,
+  'class_days': ClassDayRow.fromJson,
   'pending_registrations': PendingRegistrationRow.fromJson,
   'invoices': InvoiceRow.fromJson,
   'invoice_adjustments': InvoiceAdjustmentRow.fromJson,
@@ -36,6 +39,7 @@ final Map<String, FeedRow Function(Map<String, dynamic>)> _decoders = {
   'payment_events': PaymentEventRow.fromJson,
   'student_credits': StudentCreditRow.fromJson,
   'money_conflicts': MoneyConflictRow.fromJson,
+  'expenses': ExpenseRow.fromJson,
   'tenant_billing_summary': BillingSummary.fromJson,
 };
 

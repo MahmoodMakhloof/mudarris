@@ -578,6 +578,90 @@ void main() {
     );
   });
 
+  group('classes and expenses', () {
+    late Harness h;
+    const key = {'groupId': groupA, 'date': '2026-12-01'};
+    final id = classDayId(groupA, '2026-12-01');
+
+    setUp(() async {
+      h = await Harness.start();
+      h.fake.seedEntity('groups', {'id': groupA, 'name': 'ج'});
+    });
+
+    Map<String, dynamic>? row() => h.fake.sync.row('class_days', id);
+
+    test(
+      'class.log and class.plan share one row, gone once it is empty',
+      () async {
+        final r = await h.one(
+          cmd('class.log', {...key, 'topic': ' الجبر ', 'homework': 'ص 40'}),
+        );
+        expect(r.entityId, id);
+        await h.one(
+          cmd('class.plan', {
+            ...key,
+            'plan': 'moved',
+            'newDate': '2026-12-02',
+            'newTime': '18:00',
+          }),
+        );
+        expect(ClassDayRow.fromJson(row()!).topic, 'الجبر');
+        expect(ClassDayRow.fromJson(row()!).change!.heldOn, '2026-12-02');
+        // One field alone leaves the other.
+        await h.one(cmd('class.log', {...key, 'topic': null}));
+        expect(row()!['homework'], 'ص 40');
+        await h.one(cmd('class.log', {...key, 'homework': ''}));
+        expect(row()!['plan'], 'moved');
+        await h.one(cmd('class.plan', {...key, 'plan': null}));
+        expect(row(), isNull);
+      },
+    );
+
+    test('what the server refuses', () async {
+      Future<String?> code(String type, Map<String, Object?> p) async =>
+          (await h.one(cmd(type, {...key, ...p}))).code;
+      expect(await code('class.log', {}), 'validation_failed');
+      expect(
+        await code('class.log', {'date': '2026-12-03', 'topic': 'س'}),
+        'validation_failed',
+      );
+      expect(
+        await code('class.log', {'groupId': examA, 'topic': 'س'}),
+        'not_found',
+      );
+      expect(await code('class.plan', {'plan': 'moved'}), 'validation_failed');
+      expect(
+        await code('class.plan', {'plan': 'cancelled', 'newTime': '18:00'}),
+        'validation_failed',
+      );
+      expect(
+        await code('class.plan', {'plan': 'extra', 'newTime': '6:00'}),
+        'validation_failed',
+      );
+      expect(row(), isNull);
+    });
+
+    test('an expense is saved, changed and deleted', () async {
+      final e = newId();
+      Map<String, Object?> save(String amount) => {
+        'id': e,
+        'date': '2026-12-01',
+        'category': 'rent',
+        'amount': amount,
+        'note': ' القاعة ',
+      };
+      await h.one(cmd('expense.save', save('1500')));
+      final seen = ExpenseRow.fromJson(h.fake.sync.row('expenses', e)!);
+      expect(seen.amount.toWire(), '1500.00');
+      expect(seen.note, 'القاعة');
+      expect(seen.createdBy, FakeApi.ownerId);
+      await h.one(cmd('expense.save', save('900.50')));
+      expect(h.fake.sync.row('expenses', e)!['amount'], '900.50');
+      await h.one(cmd('expense.delete', {'id': e}));
+      expect(h.fake.sync.row('expenses', e), isNull);
+    });
+  });
+
   group('money', () {
     late Harness h;
     final inv = invoiceId(studentA, '2026-12');

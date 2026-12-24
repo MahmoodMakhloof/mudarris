@@ -87,6 +87,7 @@ void main() {
       'teacher_links': TeacherLinkRow,
       'attendance': AttendanceRow,
       'homework': HomeworkRow,
+      'class_days': ClassDayRow,
       'pending_registrations': PendingRegistrationRow,
       'invoices': InvoiceRow,
       'invoice_adjustments': InvoiceAdjustmentRow,
@@ -94,6 +95,7 @@ void main() {
       'payment_events': PaymentEventRow,
       'student_credits': StudentCreditRow,
       'money_conflicts': MoneyConflictRow,
+      'expenses': ExpenseRow,
       'tenant_billing_summary': BillingSummary,
     });
   });
@@ -263,6 +265,31 @@ void main() {
       },
     );
 
+    test('ClassDayRow: the log, and the change of plan', () {
+      final c = ClassDayRow.fromJson(feedFixture('class_days'));
+      expect(c.topic, 'المعادلات التربيعية');
+      expect(c.homework, 'صفحة 40 من 1 لـ10');
+      expect(c.change!.plan, ClassPlan.moved);
+      expect(c.change!.heldOn, '2026-12-27');
+      expect(c.change!.newTime, '18:30');
+      expect(c.change!.durationMinutes, isNull);
+      final logged = ClassDayRow.fromJson({
+        ...feedFixture('class_days'),
+        'plan': null,
+        'newDate': null,
+        'newTime': null,
+        'note': null,
+      });
+      expect(logged.change, isNull);
+    });
+
+    test('ExpenseRow', () {
+      final e = ExpenseRow.fromJson(feedFixture('expenses'));
+      expect(e.category, ExpenseCategory.rent);
+      expect(e.amount.toWire(), '1500.00');
+      expect(e.note, 'القاعة');
+    });
+
     test('InvoiceRow money fields are Money', () {
       final i = InvoiceRow.fromJson(feedFixture('invoices'));
       expect(i.collected, isA<Money>());
@@ -344,6 +371,8 @@ void main() {
         'tenant_billing_summary': ['status'],
         'attendance': ['status'],
         'homework': ['status'],
+        'class_days': ['plan'],
+        'expenses': ['category'],
         'invoices': ['mode', 'status', 'origin', 'cancelReason'],
         'invoice_adjustments': ['kind', 'reason', 'status'],
         'payment_events': ['kind', 'method'],

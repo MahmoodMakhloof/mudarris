@@ -34,6 +34,10 @@ String sessionRowId(
   '${kind.name}|${studentId.toLowerCase()}|${groupId.toLowerCase()}|$date',
 );
 
+/// A class's log and its change of plan: uuid v5 of `class|<groupId>|<date>`.
+String classDayId(String groupId, String date) =>
+    _v5(sessionIdNamespace, 'class|${groupId.toLowerCase()}|$date');
+
 /// Invoice: uuid v5 of `invoice|<studentId>|<YYYY-MM>`.
 String invoiceId(String studentId, String month) =>
     _v5(moneyIdNamespace, 'invoice|${studentId.toLowerCase()}|$month');

@@ -108,6 +108,8 @@ const Map<String, String?> kFakeCommandPermissions = {
   'attendance.clear': 'mark_attendance',
   'homework.mark': 'mark_homework',
   'homework.clear': 'mark_homework',
+  'class.log': 'mark_homework',
+  'class.plan': 'edit_groups',
   'entity.delete': null,
   // Nobody's permission: only the owner passes.
   'student.erase': 'owner',
@@ -125,6 +127,8 @@ const Map<String, String?> kFakeCommandPermissions = {
   'credit.refund': 'edit_invoices',
   'money_conflict.resolve': 'edit_invoices',
   'billing_calendar.set': 'manage_settings',
+  'expense.save': 'view_reports',
+  'expense.delete': 'view_reports',
 };
 
 /// The view permission of each feed entity (docs/SYNC_PROTOCOL.md "Feed entities");
@@ -140,6 +144,7 @@ const Map<String, String?> kFakeFeedViewPermissions = {
   'teacher_links': null,
   'attendance': 'view_attendance',
   'homework': 'view_homework',
+  'class_days': 'view_groups',
   'pending_registrations': 'view_students',
   'invoices': 'view_invoices',
   'invoice_adjustments': 'view_invoices',
@@ -147,6 +152,7 @@ const Map<String, String?> kFakeFeedViewPermissions = {
   'payment_events': 'view_payments',
   'student_credits': 'view_payments',
   'money_conflicts': 'view_payments',
+  'expenses': 'view_reports',
   'tenant_billing_summary': null,
 };
 
@@ -653,6 +659,10 @@ class FakeSyncServer {
     'attendance.clear': (c) => _sessionClear(c, SessionKind.attendance),
     'homework.mark': (c) => _sessionMark(c, SessionKind.homework),
     'homework.clear': (c) => _sessionClear(c, SessionKind.homework),
+    'class.log': _classLog,
+    'class.plan': _classPlan,
+    'expense.save': _expenseSave,
+    'expense.delete': _expenseDelete,
     'entity.delete': _entityDelete,
     'student.erase': _studentErase,
     'pending_registration.dismiss': _registrationDismiss,
@@ -1255,6 +1265,97 @@ class FakeSyncServer {
       throw _Reject('not_found', 'student or group not found');
     }
     return (student, group, date);
+  }
+
+  // ---------------------------------------------------------------- classes
+
+  _Applied _classLog(_Ctx c) {
+    final p = c.payload;
+    if (!p.containsKey('topic') && !p.containsKey('homework')) {
+      _invalid('topic or homework is required');
+    }
+    String? text(String k) {
+      final v = _strOrNull(p[k], k);
+      return (v ?? '').trim().isEmpty ? null : v!.trim();
+    }
+
+    return _classWrite(c, 1, {
+      for (final k in ['topic', 'homework'])
+        if (p.containsKey(k)) k: text(k),
+    });
+  }
+
+  _Applied _classPlan(_Ctx c) {
+    final p = c.payload;
+    final plan = p['plan'];
+    final timed = plan == 'moved' || plan == 'extra';
+    if (timed != (p['newTime'] != null)) _invalid('newTime');
+    if ((plan == 'moved') != (p['newDate'] != null)) _invalid('newDate');
+    if (!timed && p['durationMinutes'] != null) _invalid('durationMinutes');
+    if (plan == null && p['note'] != null) _invalid('note');
+    return _classWrite(c, 366, {
+      for (final k in ['plan', 'newDate', 'newTime', 'durationMinutes', 'note'])
+        k: p[k],
+    });
+  }
+
+  _Applied _classWrite(_Ctx c, int ahead, Map<String, dynamic> change) {
+    final group = _uuid(c.payload['groupId'], 'groupId');
+    final date = _date(c.payload['date'], 'date');
+    if (_get('groups', group) == null) throw _Reject('not_found');
+    if (DateTime.parse(
+      '${date}T00:00:00Z',
+    ).isAfter(_localToday.add(Duration(days: ahead)))) {
+      _invalid('date is too far ahead');
+    }
+    final id = classDayId(group, date);
+    final row = {
+      'topic': null,
+      'homework': null,
+      'plan': null,
+      'newDate': null,
+      'newTime': null,
+      'durationMinutes': null,
+      'note': null,
+      ...?_get('class_days', id),
+      ...change,
+      'id': id,
+      'groupId': group,
+      'date': date,
+      'updatedBy': c.actor.userId,
+    };
+    if (row['topic'] == null &&
+        row['homework'] == null &&
+        row['plan'] == null) {
+      _delete('class_days', id);
+    } else {
+      _put('class_days', id, row);
+    }
+    return _Applied(id);
+  }
+
+  // ---------------------------------------------------------------- expenses
+
+  _Applied _expenseSave(_Ctx c) {
+    final p = c.payload;
+    final id = _uuid(p['id'], 'id');
+    final note = (_strOrNull(p['note'], 'note') ?? '').trim();
+    _put('expenses', id, {
+      'createdBy': c.actor.userId,
+      ...?_get('expenses', id),
+      'id': id,
+      'date': _date(p['date'], 'date'),
+      'category': p['category'],
+      'amount': Money.parse(p['amount'] as String).toWire(),
+      'note': note.isEmpty ? null : note,
+    });
+    return _Applied(id);
+  }
+
+  _Applied _expenseDelete(_Ctx c) {
+    final id = _uuid(c.payload['id'], 'id');
+    _delete('expenses', id);
+    return _Applied(id);
   }
 
   // ---------------------------------------------------------------- entity.delete

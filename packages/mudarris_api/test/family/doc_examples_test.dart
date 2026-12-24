@@ -16,6 +16,7 @@ final decoders = <String, Decoder>{
       s == 'parent' ? ParentHome.fromJson(j) : StudentHome.fromJson(j),
   'GET /family/attendance': (_, j) => AttendanceMonth.fromJson(j),
   'GET /family/homework': (_, j) => HomeworkMonth.fromJson(j),
+  'GET /family/classes': (_, j) => ClassesMonth.fromJson(j),
   'GET /family/money': (_, j) => MoneyView.fromJson(j),
   'GET /family/exams': (_, j) => ExamList.fromJson(j),
   'GET /family/exams/:examId': (_, j) => ExamDetail.fromJson(j),

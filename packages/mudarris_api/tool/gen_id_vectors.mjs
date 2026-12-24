@@ -36,6 +36,7 @@ const lc = (s) => s.toLowerCase();
 const fns = {
   sessionRowId: (kind, studentId, groupId, date) =>
     v5(`${kind}|${lc(studentId)}|${lc(groupId)}|${date}`, SESSION_ID_NAMESPACE),
+  classDayId: (groupId, date) => v5(`class|${lc(groupId)}|${date}`, SESSION_ID_NAMESPACE),
   invoiceId: (studentId, month) => v5(`invoice|${lc(studentId)}|${month}`, MONEY_ID_NAMESPACE),
   calendarRowId: (month) => v5(`billing_calendar|${month}`, MONEY_ID_NAMESPACE),
   restoreEventId: (commandId, eventId) => v5(`${lc(commandId)}|${lc(eventId)}`, MONEY_ID_NAMESPACE),
@@ -55,6 +56,10 @@ const cases = {
     ['attendance', A, B, '2026-12-01'],
     ['homework', A, B, '2026-12-01'],
     ['attendance', C, D, '2027-02-28'],
+  ],
+  classDayId: [
+    [A, '2026-12-01'],
+    [D, '2027-01-31'],
   ],
   invoiceId: [
     [A, '2026-12'],

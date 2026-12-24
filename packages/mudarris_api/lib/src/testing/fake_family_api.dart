@@ -322,6 +322,8 @@ class FakeFamilyApi {
     'attendance_present',
     'attendance_absent',
     'homework',
+    'homework_set',
+    'class_change',
     'payment_recorded',
     'exam_result',
     'daily_summary',

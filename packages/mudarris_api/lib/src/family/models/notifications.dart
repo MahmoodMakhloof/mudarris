@@ -4,6 +4,8 @@ enum FamilyNotificationKind implements WireEnum {
   attendancePresent('attendance_present'),
   attendanceAbsent('attendance_absent'),
   homework('homework'),
+  homeworkSet('homework_set'),
+  classChange('class_change'),
   paymentRecorded('payment_recorded'),
   examResult('exam_result'),
   dailySummary('daily_summary'),

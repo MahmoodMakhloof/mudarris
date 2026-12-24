@@ -525,6 +525,7 @@ final Map<String, FakeCheck> kFakeCommandSchemas = {
     'studentId': _req(_uuid),
     'answers': _req(_arr(_paperAnswer, max: 300, distinctBy: _qid)),
     'overrideScore': _opt(_marks),
+    'model': _opt(_int(1, 26)),
   }),
   'essay.grade': _obj({
     'examId': _req(_uuid),
@@ -553,6 +554,31 @@ final Map<String, FakeCheck> kFakeCommandSchemas = {
   'attendance.clear': _session,
   'homework.mark': _sessionMark({'not_submitted', 'done', 'not_done', 'late'}),
   'homework.clear': _session,
+  'class.log': _obj({
+    'groupId': _req(_uuid),
+    'date': _req(_date),
+    'topic': _opt(_nul(_str(max: 200))),
+    'homework': _opt(_nul(_str(max: 1000))),
+  }),
+  'class.plan': _obj({
+    'groupId': _req(_uuid),
+    'date': _req(_date),
+    'plan': _req(_nul(_enum({'cancelled', 'moved', 'extra'}))),
+    'newDate': _opt(_date),
+    'newTime': _opt(_re(RegExp(r'^([01]\d|2[0-3]):[0-5]\d$'))),
+    'durationMinutes': _opt(_int(15, 480)),
+    'note': _opt(_nul(_str(max: 300))),
+  }),
+  'expense.save': _obj({
+    'id': _req(_uuid),
+    'date': _req(_date),
+    'category': _req(
+      _enum({'rent', 'staff', 'printing', 'transport', 'other'}),
+    ),
+    'amount': _req(_amount),
+    'note': _opt(_nul(_str(max: 200))),
+  }),
+  'expense.delete': _obj({'id': _req(_uuid)}),
   'entity.delete': _obj({
     'entity': _req(_enum({'group', 'student', 'lesson', 'question', 'exam'})),
     'id': _req(_uuid),
