@@ -19,6 +19,11 @@ dev_dependencies:
 flutter:
   # Material icons in widget goldens (the consuming apps enable it too).
   uses-material-design: true
+  # For the exam page a student opens in a browser on the teacher's Wi-Fi (no internet there): a third of the .ttf files
+  # after compression.
+  assets:
+    - fonts/Zain-Regular-web.woff2
+    - fonts/Zain-Bold-web.woff2
   fonts:
     - family: Zain
       fonts:

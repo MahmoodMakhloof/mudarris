@@ -27,6 +27,10 @@ final decoders = <String, Decoder>{
       NotificationPrefs.fromJson(j),
   'GET /family/exam-lan/credentials': (_, j) => LanCredentials.fromJson(j),
   'GET /family/invite-link': (_, j) => InviteLink.fromJson(j),
+  'GET /family/consent': (_, j) => j['consent'] == null
+      ? 'nobody is asked'
+      : ConsentAsk.fromJson((j['consent'] as Map).cast()),
+  'POST /family/consent': (_, j) => ConsentState.fromJson(j),
 };
 
 class Example {

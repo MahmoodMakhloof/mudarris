@@ -36,6 +36,9 @@ class _Code {
   final String tenantName;
   final Map<String, Object?> bodies;
   bool active = true;
+
+  /// What `/family/consent` answers this code; null while nobody is asked.
+  Map<String, Object?>? consent;
 }
 
 class _Force {
@@ -74,7 +77,8 @@ class FakeFamilyApi {
       sha256.convert(utf8.encode('fake-lan-secret|$tenantId')).bytes;
 
   String _newCode() {
-    const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    // The server's (Crockford): no I, L, O or U.
+    const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
     String four() =>
         List.generate(4, (_) => alphabet[_rnd.nextInt(alphabet.length)]).join();
     return '${four()}-${four()}-${four()}';
@@ -135,6 +139,21 @@ class FakeFamilyApi {
       _bodies['${scope.wire}|$path'] = json;
     }
   }
+
+  /// Asks the guardian behind [code] for his consent to [text]; [given] when he agreed before.
+  void askConsent(
+    String code, {
+    int version = 1,
+    String text = 'نص الموافقة',
+    bool given = false,
+  }) => _codes[_norm(code)]!.consent = {
+    'version': version,
+    'text': text,
+    'status': given ? 'given' : 'none',
+    'at': given ? '2026-12-01T10:00:00.000Z' : null,
+    'source': given ? 'link' : null,
+    'guardianName': given ? 'ولي الأمر' : null,
+  };
 
   /// Appends in-app notifications to [code]'s `/family/notifications` body.
   void pushNotifications(String code, List<Map<String, Object?>> items) {
@@ -203,6 +222,9 @@ class FakeFamilyApi {
         ],
       };
     }
+    if (path == '/family/consent') {
+      return {'consent': c.scope == FamilyScope.parent ? c.consent : null};
+    }
     if (path == '/family/me') {
       return {
         'scope': c.scope.wire,
@@ -270,6 +292,9 @@ class FakeFamilyApi {
     if (path == '/family/notification-preferences' && req.method == 'PUT') {
       return _putPrefs(c, req);
     }
+    if (path == '/family/consent' && req.method == 'POST') {
+      return _giveConsent(c, req);
+    }
     if (req.method != 'GET') return http.Response('', 204);
     if (path == '/family/exam-lan/credentials') return _lan(c);
 
@@ -333,6 +358,31 @@ class FakeFamilyApi {
     };
     c.bodies[key] = out;
     return _json(out, 200);
+  }
+
+  /// The server's answers: `403` for a student's key, `409` for another text than the one asked for.
+  http.Response _giveConsent(_Code c, http.Request req) {
+    if (c.scope != FamilyScope.parent) {
+      return _error(403, 'forbidden_scope', 'Only the guardian can consent');
+    }
+    final body = (jsonDecode(req.body) as Map).cast<String, Object?>();
+    final asked = c.consent;
+    if (asked == null || body['version'] != asked['version']) {
+      return _error(409, 'consent_changed', 'The consent text has changed');
+    }
+    if (asked['status'] != 'given') {
+      c.consent = {
+        ...asked,
+        'status': 'given',
+        'at': '2026-12-24T05:00:00.000Z',
+        'source': 'family_app',
+        'guardianName': body['guardianName'],
+      };
+    }
+    return _json({
+      for (final k in ['status', 'at', 'source', 'guardianName'])
+        k: c.consent![k],
+    }, 200);
   }
 
   http.Response _redeem(http.Request req) {

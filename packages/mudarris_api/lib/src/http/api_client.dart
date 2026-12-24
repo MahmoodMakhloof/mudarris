@@ -114,6 +114,8 @@ class ApiClient {
   /// [jsonBuilder] (exclusive with [json]) is called and encoded on every attempt,
   /// for a body that must change after a refresh (change-password carries the
   /// refresh token, which the refresh has just rotated).
+  ///
+  /// [timeout] replaces the client's own for an answer that is long to make.
   Future<ApiResponse> send(
     String method,
     String path, {
@@ -122,7 +124,9 @@ class ApiClient {
     Map<String, String>? query,
     Map<String, String>? headers,
     AuthMode auth = AuthMode.staff,
+    Duration? timeout,
   }) async {
+    final wait = timeout ?? _timeout;
     final url = urlFor(path, query);
     if (json != null && jsonBuilder != null) {
       throw ArgumentError('pass either json or jsonBuilder, not both');
@@ -140,7 +144,15 @@ class ApiClient {
     }
 
     final token = auth == AuthMode.none ? null : await tokens!.accessToken();
-    final first = await _once(method, url, await body(), headers, auth, token);
+    final first = await _once(
+      method,
+      url,
+      await body(),
+      headers,
+      auth,
+      token,
+      wait,
+    );
     if (first.statusCode != 401 ||
         auth != AuthMode.staff ||
         !_isAccessFailure(first)) {
@@ -155,7 +167,9 @@ class ApiClient {
       next = await _refreshOnce(tokens);
     }
     if (next == null) return _finish(first);
-    return _finish(await _once(method, url, await body(), headers, auth, next));
+    return _finish(
+      await _once(method, url, await body(), headers, auth, next, wait),
+    );
   }
 
   Future<String?> _refreshOnce(TokenProvider tokens) {
@@ -178,6 +192,7 @@ class ApiClient {
     Map<String, String>? extra,
     AuthMode auth,
     String? token,
+    Duration wait,
   ) async {
     final req = http.Request(method, url);
     req.headers['accept'] = 'application/json';
@@ -190,11 +205,11 @@ class ApiClient {
       req.bodyBytes = body;
     }
     try {
-      final streamed = await _http.send(req).timeout(_timeout);
-      return await http.Response.fromStream(streamed).timeout(_timeout);
+      final streamed = await _http.send(req).timeout(wait);
+      return await http.Response.fromStream(streamed).timeout(wait);
     } on TimeoutException {
       throw NetworkException(
-        '$method ${url.path} timed out after ${_timeout.inSeconds}s',
+        '$method ${url.path} timed out after ${wait.inSeconds}s',
         isTimeout: true,
       );
     } on ApiException {

@@ -24,18 +24,22 @@ Future<T?> showMdDialog<T>(
   );
 }
 
-/// The dialog panel used by [showMdDialog]: title, optional body and a row of
-/// actions aligned to the end edge.
+/// The dialog panel used by [showMdDialog]: title, optional body and content, and
+/// a row of actions aligned to the end edge.
 class MdDialog extends StatelessWidget {
   const MdDialog({
     super.key,
     required this.title,
     this.body,
+    this.content,
     required this.actions,
   });
 
   final String title;
   final String? body;
+
+  /// Something to fill in or to choose, under [body].
+  final Widget? content;
   final List<MdButton> actions;
 
   @override
@@ -62,6 +66,10 @@ class MdDialog extends StatelessWidget {
               if (body != null) ...[
                 const SizedBox(height: MdSpace.s2),
                 Text(body!, style: MdType.body.copyWith(color: c.textMuted)),
+              ],
+              if (content != null) ...[
+                const SizedBox(height: MdSpace.s4),
+                content!,
               ],
               const SizedBox(height: MdSpace.s6),
               Wrap(

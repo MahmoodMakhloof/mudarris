@@ -496,6 +496,35 @@ void main() {
       expect(h.fake.sync.row('students', studentA)!['deletedAt'], isNotNull);
     });
 
+    test('student.erase forgets who he was and what he did', () async {
+      final h = await Harness.start();
+      await h.send([cmd('student.create', studentCreate(studentA))]);
+      h.fake.seedEntity('groups', {'id': groupA, 'name': 'ج'});
+      final mark = {
+        'studentId': studentA,
+        'groupId': groupA,
+        'date': '2026-12-01',
+        'status': 'present',
+      };
+      await h.send([cmd('attendance.mark', mark)]);
+      final r = await h.send([
+        cmd('student.erase', {'id': studentA}),
+      ]);
+      expect(r.results.single.status, CommandStatus.applied);
+      final row = h.fake.sync.row('students', studentA)!;
+      expect(row['deletedAt'], isNotNull);
+      for (final k in ['phone', 'parentName', 'parentPhone', 'notes']) {
+        expect(row[k], isNull, reason: k);
+      }
+      expect(
+        h.fake.sync.row(
+          'attendance',
+          sessionRowId(SessionKind.attendance, studentA, groupA, '2026-12-01'),
+        ),
+        isNull,
+      );
+    });
+
     test(
       'attendance.mark uses the natural-key id; identical re-mark is a no-op; clear deletes',
       () async {

@@ -28,13 +28,18 @@ class MdHeader extends StatelessWidget {
   final Widget? below;
   final Widget? overlap;
 
+  /// The clock and the battery on [color].
+  static SystemUiOverlayStyle statusBarOn(Color color) =>
+      (color.computeLuminance() > 0.4
+              ? SystemUiOverlayStyle.dark
+              : SystemUiOverlayStyle.light)
+          .copyWith(statusBarColor: Colors.transparent);
+
   @override
   Widget build(BuildContext context) {
     final canPop = ModalRoute.canPopOf(context) ?? false;
-    final light = color.computeLuminance() > 0.4;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: (light ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light)
-          .copyWith(statusBarColor: Colors.transparent),
+      value: statusBarOn(color),
       child: MdBand(
         color: color,
         on: on,

@@ -557,6 +557,7 @@ final Map<String, FakeCheck> kFakeCommandSchemas = {
     'entity': _req(_enum({'group', 'student', 'lesson', 'question', 'exam'})),
     'id': _req(_uuid),
   }),
+  'student.erase': _obj({'id': _req(_uuid)}),
   'pending_registration.dismiss': _obj({'id': _req(_uuid)}),
   'pending_registration.convert': _obj({
     'id': _req(_uuid),

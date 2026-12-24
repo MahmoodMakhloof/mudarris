@@ -194,6 +194,8 @@ abstract final class MdTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
+        // «تم الحفظ» and its button fit on one line of any phone.
+        actionOverflowThreshold: 0.5,
         backgroundColor: c.surfaceInverse,
         contentTextStyle: MdType.bodyStrong.copyWith(color: c.onSurfaceInverse),
         actionTextColor: brightness == Brightness.light

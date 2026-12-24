@@ -109,6 +109,8 @@ const Map<String, String?> kFakeCommandPermissions = {
   'homework.mark': 'mark_homework',
   'homework.clear': 'mark_homework',
   'entity.delete': null,
+  // Nobody's permission: only the owner passes.
+  'student.erase': 'owner',
   'pending_registration.dismiss': 'edit_students',
   'pending_registration.convert': 'edit_students',
   'payment.record': 'collect_payments',
@@ -652,6 +654,7 @@ class FakeSyncServer {
     'homework.mark': (c) => _sessionMark(c, SessionKind.homework),
     'homework.clear': (c) => _sessionClear(c, SessionKind.homework),
     'entity.delete': _entityDelete,
+    'student.erase': _studentErase,
     'pending_registration.dismiss': _registrationDismiss,
     'pending_registration.convert': _registrationConvert,
     'payment.record': _paymentRecord,
@@ -1302,6 +1305,44 @@ class FakeSyncServer {
         final e = _get('exams', id) ?? (throw _Reject('not_found'));
         _put('exams', id, {...e, 'status': 'deleted', 'updatedAt': _now});
     }
+    return _Applied(id);
+  }
+
+  // ---------------------------------------------------------------- student.erase
+
+  _Applied _studentErase(_Ctx c) {
+    _strict(c.payload, {'id'});
+    final id = _uuid(c.payload['id'], 'id');
+    final s = _get('students', id) ?? (throw _Reject('not_found'));
+    for (final t in ['attendance', 'homework', 'exam_results']) {
+      final his = [
+        for (final e in (_tables[t] ?? const {}).entries)
+          if (e.value['studentId'] == id) e.key,
+      ];
+      for (final row in his) {
+        _delete(t, row);
+      }
+    }
+    _put('students', id, {
+      ...s,
+      for (final k in [
+        'phone',
+        'parentName',
+        'parentPhone',
+        'groupId',
+        'familyId',
+        'exemptionReason',
+        'privateSchedule',
+        'notes',
+        'joinDate',
+      ])
+        k: null,
+      'name': 'طالب اتمسحت بياناته',
+      'cardCode': newId().replaceAll('-', '').substring(0, 8).toUpperCase(),
+      'status': 'inactive',
+      'deletedAt': s['deletedAt'] ?? _now,
+      'updatedAt': _now,
+    });
     return _Applied(id);
   }
 

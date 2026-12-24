@@ -119,6 +119,8 @@ class MdButton extends StatelessWidget {
 
     if (expand) button = SizedBox(width: double.infinity, child: button);
     return Semantics(
+      // Its own place on the screen for a screen reader, also inside a band or a card that can be pressed.
+      container: true,
       button: true,
       enabled: enabled && !loading,
       label: loading ? label : null,

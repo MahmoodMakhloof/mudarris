@@ -136,6 +136,64 @@ void main() {
       );
     });
 
+    test(
+      'the consent: where he stands, a signed paper, who is missing',
+      () async {
+        final rec = Recorder(
+          (r) => ok({
+            'asked': true,
+            'status': 'given',
+            'at': '2026-12-24T05:00:00.000Z',
+            'source': 'a_newer_way',
+            'guardianName': null,
+          }),
+        );
+        final api = ConsentApi(rec.client());
+        final c = await api.show(student);
+        expect(rec.lastPath, '/students/$student/consent');
+        expect(c.asked, isTrue);
+        expect(c.state.status, ConsentStatus.given);
+        expect(c.state.source, ConsentSource.unknown);
+
+        await api.record(student, given: true, guardianName: 'طارق حسن');
+        expect(rec.last.method, 'POST');
+        expect(rec.lastBody, {'decision': 'given', 'guardianName': 'طارق حسن'});
+        await api.record(student, given: false);
+        expect(rec.lastBody, {'decision': 'withdrawn'});
+
+        rec.answer = (r) => ok({
+          'asked': true,
+          'total': 12,
+          'missing': [student],
+        });
+        final m = await api.missing();
+        expect(rec.lastPath, '/consents/missing');
+        expect(m.total, 12);
+        expect(m.studentIds, {student});
+      },
+    );
+
+    test('AccountApi: the copy, and asking to be erased', () async {
+      final rec = Recorder((r) => http.Response.bytes([80, 75, 3, 4], 200));
+      final api = AccountApi(rec.client());
+      expect(await api.export(), [80, 75, 3, 4]);
+      expect(rec.lastPath, '/account/export');
+
+      rec.answer = (r) => ok({'requestedAt': null});
+      expect(await api.erasureRequestedAt(), isNull);
+      rec.answer = (r) => ok({'requestedAt': '2026-12-24T10:00:00.000Z'});
+      expect(
+        await api.requestErasure('secret123'),
+        DateTime.utc(2026, 12, 24, 10),
+      );
+      expect(rec.last.method, 'POST');
+      expect(rec.lastPath, '/account/erasure');
+      expect(rec.lastBody, {'password': 'secret123'});
+      rec.answer = (r) => ok(null, 204);
+      await api.withdrawErasure();
+      expect(rec.last.method, 'DELETE');
+    });
+
     test('devices decodes the snake_case rows exactly', () async {
       final rows = fixture('devices.json')! as List;
       expect((rows.first as Map).keys.toList()..sort(), [

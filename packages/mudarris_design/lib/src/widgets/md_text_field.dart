@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../md_colors.dart';
 import '../tokens.g.dart';
+import 'md_read_text.dart';
 
 /// A labelled text input. The label sits above the field (start-aligned) so
 /// long Arabic labels never collide with the input text.
@@ -74,39 +75,47 @@ class MdTextField extends StatelessWidget {
             ),
           ),
         ),
-        TextField(
-          controller: controller,
-          keyboardType: keyboardType,
-          obscureText: obscure,
-          maxLines: maxLines,
-          maxLength: maxLength,
-          textDirection: textDirection,
-          inputFormatters: inputFormatters,
-          onChanged: onChanged,
-          onSubmitted: onSubmitted,
-          textInputAction: textInputAction,
-          enabled: enabled,
-          readOnly: readOnly,
-          autofocus: autofocus,
-          focusNode: focusNode,
-          style: MdType.bodyL.copyWith(color: c.text),
-          cursorColor: c.focus,
-          decoration: InputDecoration(
-            hintText: hint,
-            errorText: error,
-            // maxLength enforces the limit; the "3/6" counter is noise.
-            counterText: maxLength == null ? null : '',
-            errorStyle: MdType.caption.copyWith(color: c.warn),
-            isDense: true,
-            contentPadding: const EdgeInsetsDirectional.symmetric(
-              horizontal: 16,
-              vertical: 14,
+        // The box says its name too. Before Android 9 it cannot (the engine has nowhere to put it), so the line above
+        // stays readable for everybody.
+        Semantics(
+          label: label,
+          child: TextField(
+            controller: controller,
+            keyboardType: keyboardType,
+            obscureText: obscure,
+            maxLines: maxLines,
+            maxLength: maxLength,
+            textDirection: textDirection,
+            // A phone number is written from the left, but it stands where every other field's text stands: under its label.
+            textAlign: alignOnPage(context, textDirection),
+            inputFormatters: inputFormatters,
+            onChanged: onChanged,
+            onSubmitted: onSubmitted,
+            textInputAction: textInputAction,
+            enabled: enabled,
+            readOnly: readOnly,
+            autofocus: autofocus,
+            focusNode: focusNode,
+            style: MdType.bodyL.copyWith(color: c.text),
+            cursorColor: c.focus,
+            decoration: InputDecoration(
+              hintText: hint,
+              hintTextDirection: textDirection,
+              errorText: error,
+              // maxLength enforces the limit; the "3/6" counter is noise.
+              counterText: maxLength == null ? null : '',
+              errorStyle: MdType.caption.copyWith(color: c.warn),
+              isDense: true,
+              contentPadding: const EdgeInsetsDirectional.symmetric(
+                horizontal: 16,
+                vertical: 14,
+              ),
+              // On a band the icons would take its colour and vanish on the paper of the field.
+              prefixIcon: prefix,
+              prefixIconColor: c.textMuted,
+              suffixIcon: suffix,
+              suffixIconColor: c.textMuted,
             ),
-            // On a band the icons would take its colour and vanish on the paper of the field.
-            prefixIcon: prefix,
-            prefixIconColor: c.textMuted,
-            suffixIcon: suffix,
-            suffixIconColor: c.textMuted,
           ),
         ),
       ],
@@ -251,16 +260,21 @@ class MdPickField extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
+                      // A date cut in the middle says nothing: it gets smaller before it loses a letter.
                       Expanded(
-                        child: Text(
-                          value ?? hint ?? '',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: value == null
-                              ? MdType.bodyL.copyWith(color: c.textMuted)
-                              : MdType.titleM.copyWith(color: c.text),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                            value ?? hint ?? '',
+                            maxLines: 1,
+                            style: value == null
+                                ? MdType.bodyL.copyWith(color: c.textMuted)
+                                : MdType.titleM.copyWith(color: c.text),
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 6),
                       Icon(icon, size: 22, color: c.textMuted),
                     ],
                   ),

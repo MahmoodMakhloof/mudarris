@@ -1,3 +1,4 @@
+import '../core/consent.dart';
 import '../http/api_client.dart';
 import 'models/lan_credentials.dart';
 import 'models/notifications.dart';
@@ -131,6 +132,36 @@ class FamilyApi {
       headers: _auth(deviceToken),
       auth: AuthMode.none,
     );
+  }
+
+  /// `GET /family/consent`: null while nobody is asked, and for a student's key.
+  Future<ConsentAsk?> consent(String deviceToken) async {
+    final r = await _api.send(
+      'GET',
+      '/family/consent',
+      headers: _auth(deviceToken),
+      auth: AuthMode.none,
+    );
+    final ask = r.jsonMap['consent'];
+    return ask == null
+        ? null
+        : ConsentAsk.fromJson((ask as Map).cast<String, dynamic>());
+  }
+
+  /// `POST /family/consent`: the guardian agrees to the text he read. `409 consent_changed` when it is another one by now.
+  Future<ConsentState> giveConsent(
+    String deviceToken, {
+    required int version,
+    required String guardianName,
+  }) async {
+    final r = await _api.send(
+      'POST',
+      '/family/consent',
+      json: {'version': version, 'guardianName': guardianName},
+      headers: _auth(deviceToken),
+      auth: AuthMode.none,
+    );
+    return ConsentState.fromJson(r.jsonMap);
   }
 
   /// `GET /family/exam-lan/credentials`: never cached, no ETag.

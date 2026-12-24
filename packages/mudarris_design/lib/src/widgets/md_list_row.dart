@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../md_colors.dart';
 import '../tokens.g.dart';
 import 'md_list_group.dart';
+import 'md_read_text.dart';
 
 /// A row; a sheet of paper on its own, plain inside an [MdListGroup]: optional [leading], a title with an optional subtitle on
 /// the start side, and [trailing] (usually an `MdPill`) on the end side.
@@ -14,9 +15,13 @@ class MdListRow extends StatelessWidget {
     this.trailing,
     this.leading,
     this.onTap,
+    this.written = false,
   });
 
   final String title;
+
+  /// The title is something a person wrote in whatever language, a question: it reads in its own direction.
+  final bool written;
   final String? subtitle;
   final Widget? trailing;
   final Widget? leading;
@@ -57,6 +62,9 @@ class MdListRow extends StatelessWidget {
                       children: [
                         Text(
                           title,
+                          textDirection: written
+                              ? readingDirection(title)
+                              : null,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: MdType.titleM.copyWith(
