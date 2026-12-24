@@ -9,7 +9,7 @@ import type { DB, InvoicesTable } from '../db/schema';
 import { CommandRejection } from '../sync/commands/command.types';
 import { deriveInvoiceState, type InvoiceStatus, type LedgerEvent, voidedPaymentConflict } from './ledger';
 import { invoiceId } from './money-ids';
-import { computeInvoiceAmount, type PricingSource, pricingInputsFor, unbillablePricing } from './pricing';
+import { computeInvoiceAmount, type PricingInputs, type PricingSource, pricingInputsFor, unbillablePricing } from './pricing';
 
 export type AuditActor = { type: 'staff'; id: string } | { type: 'system' };
 
@@ -122,6 +122,31 @@ export class InvoiceLedger {
     });
     await this.onboarding.reachSafe(trx, tenantId, 'invoices_issued');
     return { id, created: true };
+  }
+
+  /**
+   * Brings back an invoice the server cancelled by itself (a holiday month, a month without classes) with nothing of the month's own on
+   * it: an extra is about to be. A holiday that is billed again, or a class, prices it like any unpaid invoice. The caller recomputes.
+   */
+  async reviveEmpty(trx: Transaction<DB>, tenantId: string, id: string): Promise<void> {
+    const inv = await trx.selectFrom('invoices').select(['student_id', 'month', 'pricing', 'cancel_reason']).where('id', '=', id).executeTakeFirstOrThrow();
+    const pricing =
+      inv.cancel_reason === 'no_sessions' ? (inv.pricing as PricingInputs) : unbillablePricing((await this.loadPricingSource(trx, tenantId, inv.student_id, inv.month)).src);
+    await trx
+      .updateTable('invoices')
+      .set({
+        cancelled_at: null,
+        cancel_reason: null,
+        status: 'pending',
+        pricing: JSON.stringify(pricing),
+        mode: pricing.mode,
+        group_id: pricing.groupId,
+        session_count: pricing.mode === 'per_session' ? 0 : null,
+        gross: '0.00',
+        discount: '0.00',
+      })
+      .where('id', '=', id)
+      .execute();
   }
 
   /**

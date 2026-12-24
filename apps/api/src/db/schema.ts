@@ -777,6 +777,8 @@ export interface InvoiceAdjustmentsTable {
   proposed_discount: string | null;
   reason: 'student_changed' | 'group_changed' | 'rules_changed' | 'calendar_changed' | 'manual';
   note: string | null;
+  /** An extra (0049): what the family reads. */
+  title: ColumnType<string | null, string | null | undefined, string | null>;
   status: 'proposed' | 'confirmed' | 'dismissed' | 'superseded';
   /** NULL = system. */
   created_by: Uuid | null;

@@ -54,6 +54,7 @@ describe('familyMoneyView (parent scope)', () => {
     due_on: `${o.month}-28`,
     pay_by: `${o.month}-28`,
     cancel_reason: null,
+    extras: [],
     ...o,
   });
   const ev = (o: Partial<MoneyEventRow> & Pick<MoneyEventRow, 'id' | 'ts'>): MoneyEventRow => ({

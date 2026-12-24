@@ -156,7 +156,7 @@ export async function loadCalendarViews(trx: Transaction<DB>, ids: string[]): Pr
 // ---- invoice adjustments -------------------------------------------------------------
 
 export const INVOICE_ADJUSTMENT_COLUMNS = [
-  'id', 'invoice_id', 'student_id', 'month', 'kind', 'delta', 'proposed_gross', 'proposed_discount', 'reason', 'note', 'status',
+  'id', 'invoice_id', 'student_id', 'month', 'kind', 'delta', 'proposed_gross', 'proposed_discount', 'reason', 'note', 'title', 'status',
   'created_by', 'decided_by', 'decided_at', 'created_at',
 ] as const;
 
@@ -172,6 +172,7 @@ export function invoiceAdjustmentView(r: Selectable<Pick<InvoiceAdjustmentsTable
     proposedDiscount: r.proposed_discount,
     reason: r.reason,
     note: r.note,
+    title: r.title,
     status: r.status,
     createdBy: r.created_by,
     decidedBy: r.decided_by,

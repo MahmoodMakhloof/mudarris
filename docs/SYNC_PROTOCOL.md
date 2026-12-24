@@ -968,6 +968,43 @@ is already in `adjustmentsTotal`).
 Result: `applied`, `entityId` = the invoice id, `data: { status, collected, remaining, overpaid }`.
 Rejections: `validation_failed`, `forbidden`, `not_found`, `net_would_be_negative`.
 
+### `invoice.add_extra`
+
+Permission: `edit_invoices`
+
+Payload (strict): `studentId`, `month`, `title` (trimmed, 1..60), `amount` (positive money string, at most `1000000.00`).
+A booklet, a book, a revision class on top of the month: `amount` is added to the invoice's `adjustmentsTotal`, and an
+`invoice_adjustments` row `{ kind: "manual", reason: "manual", title, delta: amount, note: null, status: "confirmed" }` is
+recorded **with the command id as its `id`**, so a device can show it before the command is sent. The `title` is read by the
+family (`GET /family/money` `extras`); the `reason` of `invoice.adjust` never is.
+
+- No invoice yet: it is created as by `invoice.create`, also for a student-month nothing else is billed for (a free student,
+  no group, a holiday): the extra is then all that is owed.
+- An invoice the server cancelled by itself (`cancelReason` `holiday` or `no_sessions`) comes back `pending` with only the
+  extra on it. One cancelled by hand is `invoice_cancelled`: `invoice.uncancel` first, or use another month.
+- While `adjustmentsTotal` is above zero an unpaid invoice is not cancelled by a holiday or by its last class being cleared:
+  its own amount goes to `0.00` and the extra stays owed.
+
+Audited `invoice.extra_added` (`title`, `amount`, `extraId`, `before`/`after`).
+
+Side effect: the student's parent devices are told (`invoice_extra`, with the title, the amount and what is owed now); see
+`docs/NOTIFICATIONS.md`.
+
+Result: `applied`, `entityId` = the invoice id, `data: { status, collected, remaining, overpaid, extraId }`.
+Rejections: `validation_failed`, `forbidden`, `not_found` (student), `invoice_cancelled`.
+
+### `invoice.remove_extra`
+
+Permission: `edit_invoices`
+
+Payload (strict): `{ "id": uuid }`, the extra's id. Takes `delta` out of `adjustmentsTotal` again and sets the row's `status`
+to `dismissed`; the family no longer sees it. What was paid for it is overpaid, so it becomes credit. One that is off already
+is `applied` with no write. Audited `invoice.extra_removed`.
+
+Result: `applied`, `entityId` = the invoice id, `data: { status, collected, remaining, overpaid }`.
+Rejections: `validation_failed`, `forbidden`, `not_found` (unknown id, or an adjustment without a title),
+`net_would_be_negative` (a discount by `invoice.adjust` on top of it).
+
 ### Monthly invoice job (server-side)
 
 Not a command. The server creates the month's invoices on its own (hourly, `origin: "job"`, audited
@@ -1260,8 +1297,8 @@ recompute it from events. Two things are derived locally:
   (per event, `eventIds`); the teacher acknowledges (accepted as lost / settled outside) or restores it
   (`money_conflict.resolve`). Never send a reopen whose `seenEventIds` you cannot build: an empty list flags
   everything it voids.
-- **One command carries at most `1000000.00`** (`payment.record`, `credit.apply`, `credit.refund`, `|delta|` of
-  `invoice.adjust`); above that is `validation_failed`.
+- **One command carries at most `1000000.00`** (`payment.record`, `credit.apply`, `credit.refund`, `invoice.add_extra`, `|delta|`
+  of `invoice.adjust`); above that is `validation_failed`.
 - **Never refuse money**: a payment is accepted for a cancelled, holiday, unbillable or soft-deleted-student
   invoice, and whatever the tenant's status (`trial`/`past_due`/`suspended`) or plan limits. The excess becomes
   student credit plus an `overpayment` conflict. A client must never block or drop a queued payment locally.
@@ -1276,7 +1313,8 @@ recompute it from events. Two things are derived locally:
 `not_billable` (nothing can be billed for that student/month), `invoice_has_payments` (cancel while cash is
 collected), `adjustment_not_open` (confirm/dismiss a decided or superseded proposal), `insufficient_credit`,
 `exceeds_remaining` (`credit.apply` above the invoice's remaining), `conflict_not_open`, `net_would_be_negative`
-(`invoice_adjustment.confirm` / `invoice.adjust` would take the net below zero).
+(`invoice_adjustment.confirm` / `invoice.adjust` / `invoice.remove_extra` would take the net below zero), `invoice_cancelled`
+(`invoice.add_extra` on an invoice cancelled by hand).
 
 Permissions note: a role that has `edit_invoices` (reopen, resolve conflicts) also needs `view_payments` to see the
 `payment_events` and `money_conflicts` it acts on (and to build `seenEventIds`). The built-in presets that include
@@ -1580,7 +1618,7 @@ Entity names are table names. "View permission": the permission the user needs t
 | `class_days` | `view_groups` | natural-key id (`classDayId`) | `id`, `groupId`, `date`, `topic`, `homework`, `plan` (`cancelled`/`moved`/`extra` or null), `newDate`, `newTime`, `durationMinutes`, `note` (null when not given; see `class.plan`), `updatedBy` |
 | `pending_registrations` | `view_students` | `id` | `id`, `name`, `gradeYear`, `phone`, `parentPhone`, `areaName`, `exemptionReason`, `guardianName` (who agreed to the data being kept; null when nobody was asked), `submittedAt` |
 | `invoices` | `view_invoices` | natural-key id (`invoiceId`) | `id`, `studentId`, `month`, `groupId`, `mode`, `sessionCount`, `pricing` (snapshot object), `gross`, `discount`, `adjustmentsTotal`, `net`, `collected`, `overpaid`, `remaining` (money strings; `remaining` is `"0.00"` when cancelled), `status` (`pending`/`partial`/`paid`/`cancelled`; overdue is never stored), `lastReopenTs` (ISO or null), `issuedOn`, `dueOn`, `origin`, `cancelledAt`, `cancelReason`, `updatedAt` |
-| `invoice_adjustments` | `view_invoices` | `id` | `id`, `invoiceId`, `studentId`, `month`, `kind` (`rules`/`manual`), `delta` (signed money string), `proposedGross`, `proposedDiscount` (money strings; null for `manual`), `reason` (`student_changed`/`group_changed`/`rules_changed`/`calendar_changed`/`manual`), `note`, `status` (`proposed`/`confirmed`/`dismissed`/`superseded`), `createdBy` (null = system), `decidedBy`, `decidedAt`, `createdAt`. At most one `proposed` per invoice |
+| `invoice_adjustments` | `view_invoices` | `id` | `id`, `invoiceId`, `studentId`, `month`, `kind` (`rules`/`manual`), `delta` (signed money string), `proposedGross`, `proposedDiscount` (money strings; null for `manual`), `reason` (`student_changed`/`group_changed`/`rules_changed`/`calendar_changed`/`manual`), `note`, `title` (an extra of `invoice.add_extra`; else null), `status` (`proposed`/`confirmed`/`dismissed`/`superseded`), `createdBy` (null = system), `decidedBy`, `decidedAt`, `createdAt`. At most one `proposed` per invoice; an extra taken off is `dismissed` |
 | `billing_calendar` | `view_invoices` | natural-key id (`calendarRowId`) | `id`, `month`, `percent` (integer 0..100; a full month has no row) |
 | `payment_events` | `view_payments` | `id` (= commandId) | `id`, `studentId`, `invoiceId`, `month`, `kind` (`payment`/`credit`/`reopen`/`refund`), `amount` (money string; null for `reopen`), `method` (`cash`/`instapay`/`wallet`/`other`; `restore` on a payment appended by `money_conflict.resolve` `restore_payment`; null for credit/reopen/refund), `note`, `seenCollected` (money string on `reopen` only, else null), `seenEventIds` (uuid array on `reopen` only, else null; R13), `restoresEventId` (on a `restore` payment: the voided event it re-adds, else null), `clientTs`, `effectiveTs`, `receivedAt`, `actorId`. Append-only. An event counts toward its invoice iff `effectiveTs >= invoice.lastReopenTs` (or `lastReopenTs` is null) |
 | `student_credits` | `view_payments` | student id | `studentId`, `balance` (signed money string) |

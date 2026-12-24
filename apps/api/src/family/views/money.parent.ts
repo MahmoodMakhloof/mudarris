@@ -12,6 +12,8 @@ export interface FamilyInvoiceView {
   gross: string;
   discount: string;
   adjustmentsTotal: string;
+  /** What was added to the month under a name (a booklet, a book), oldest first; its sum is inside adjustmentsTotal. */
+  extras: { title: string; amount: string }[];
   net: string;
   /** min(collected, amount due); the excess is credit, shown in creditBalance. */
   paid: string;
@@ -64,6 +66,8 @@ export interface MoneyInvoiceRow {
   /** due_on + grace_days, computed in SQL. */
   pay_by: string;
   cancel_reason: 'manual' | 'holiday' | 'no_sessions' | null;
+  /** The adjustments with a title that still stand, oldest first. */
+  extras: { title: string; amount: string }[];
 }
 
 /** Every payment event of the student (voided ones too: a restore needs its original's method and date). */
@@ -130,6 +134,7 @@ export function familyMoneyView(input: {
         gross: r.gross,
         discount: r.discount,
         adjustmentsTotal: r.adjustments_total,
+        extras: r.extras,
         net: r.net,
         paid: formatMoney(maxMoney(0n, minMoney(collected, due))),
         remaining: formatMoney(maxMoney(0n, due - collected)),

@@ -100,6 +100,19 @@ describe('paymentRecorded', () => {
   });
 });
 
+describe('invoiceExtra', () => {
+  const x = { student: 'علي', month: '2026-11', title: 'ملزمة الباب الأول', amount: '60.00' };
+  it('says what it is and what is owed now', () => {
+    const r = copy.invoiceExtra(mister, { ...x, remaining: '310.00' });
+    expect(r.title).toBe('مبلغ إضافي');
+    expect(r.body).toBe('اتضاف 60.00 ج.م على حساب علي في نوفمبر 2026: ملزمة الباب الأول. المطلوب دلوقتي 310.00 ج.م.');
+    expect(r.containsMoney).toBe(true);
+  });
+  it('nothing is owed when credit was on the invoice', () => {
+    expect(copy.invoiceExtra(mister, { ...x, remaining: '0.00' }).body).toBe('اتضاف 60.00 ج.م على حساب علي في نوفمبر 2026: ملزمة الباب الأول.');
+  });
+});
+
 describe('examResult', () => {
   it('both titles', () => {
     const r = { student: 'علي', examTitle: 'امتحان الشهر', score: '17.00', total: '20.00' };

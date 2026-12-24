@@ -246,6 +246,11 @@ export class FamilyReadService {
       .select([
         sql<string>`to_char(due_on, 'YYYY-MM-DD')`.as('due_on'),
         sql<string>`to_char(due_on + ${ctx.graceDays}::int, 'YYYY-MM-DD')`.as('pay_by'),
+        // Only the ones with a title: a plain adjustment's note is the staff's own.
+        sql<{ title: string; amount: string }[]>`(
+          select coalesce(jsonb_agg(jsonb_build_object('title', a.title, 'amount', a.delta::text) order by a.created_at, a.id), '[]')
+          from invoice_adjustments a
+          where a.tenant_id = invoices.tenant_id and a.invoice_id = invoices.id and a.title is not null and a.status = 'confirmed')`.as('extras'),
       ])
       .where('tenant_id', '=', f.tenantId)
       .where('student_id', '=', f.studentId)

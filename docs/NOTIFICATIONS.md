@@ -16,6 +16,7 @@ Notifications are **not** feed entities (`docs/SYNC_PROTOCOL.md`): they are read
 | `homework_set` | family | `both` | no | `school` | the homework of a class is written (`class.log`), once for a class, to every active student of the group |
 | `class_change` | family | `both` | no | `school` | a class is cancelled, moved or added, or is back as it was (`class.plan`), to every active student of the group; only a change from what the family was last told |
 | `payment_recorded` | family | `parent` | **yes** | `money` | a counted payment is recorded |
+| `invoice_extra` | family | `parent` | **yes** | `money` | an amount with a name is added to a month (`invoice.add_extra`); taking it off is silent |
 | `exam_result` | family | `both` | no | `school` | a result becomes family-visible, or its visible grade changes |
 | `daily_summary` | family | `parent` and `student` (separate rows) | parent row only | `school` | once per day per student with activity |
 | `pending_registration` | staff | none (permission `view_students`) | no | `staff` | a public registration arrives |
@@ -25,7 +26,7 @@ Notifications are **not** feed entities (`docs/SYNC_PROTOCOL.md`): they are read
 
 - Audience: `parent` = parent devices only, `student` = student devices only, `both` = either.
 - **Money rule.** A student device never receives, lists or can mute money. For family rows a DB CHECK enforces it
-  (`contains_money` implies audience `parent`; `payment_recorded` is parent-only). Filtering also happens at fan-out
+  (`contains_money` implies audience `parent`; `payment_recorded` and `invoice_extra` are parent-only). Filtering also happens at fan-out
   and at read. **The CHECK does not cover staff rows** (their audience is NULL): the refusal in the enqueue code is the
   only money guard for staff alerts, so a staff alert must never carry money.
 - No notification is written for backfills older than 2 days (attendance, homework, the homework of a class), for a class that is over, for clears, for soft-deleted

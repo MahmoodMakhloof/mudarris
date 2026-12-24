@@ -17,6 +17,7 @@ const Set<String> kCommandRejectionCodes = {
   'exceeds_remaining',
   'conflict_not_open',
   'net_would_be_negative',
+  'invoice_cancelled',
   // Exams.
   'exam_locked',
   'invalid_transition',
@@ -107,6 +108,8 @@ const Map<String, String> kErrorMessagesAr = {
   'exceeds_remaining': 'المبلغ أكبر من اللي فاضل على الفاتورة.',
   'conflict_not_open': 'التعارض ده اتحل قبل كده.',
   'net_would_be_negative': 'صافي الفاتورة ماينفعش يبقى بالسالب.',
+  'invoice_cancelled':
+      'فاتورة الشهر ده ملغية. رجّعها الأول، أو ضيف المبلغ على شهر تاني.',
   'exam_locked': 'أسئلة الامتحان وإعداداته مبتتغيّرش بعد ما بدأ.',
   'invalid_transition': 'الامتحان ماينفعش يتنقل للحالة دي.',
   'result_not_found': 'الطالب ده مالوش نتيجة في الامتحان ده.',

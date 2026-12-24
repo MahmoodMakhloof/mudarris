@@ -616,6 +616,12 @@ final Map<String, FakeCheck> kFakeCommandSchemas = {
     'delta': _req(_delta),
     'reason': _req(_str(min: 1, max: 200)),
   }),
+  'invoice.add_extra': _obj({
+    ..._moneyKey,
+    'title': _req(_str(min: 1, max: 60)),
+    'amount': _req(_amount),
+  }),
+  'invoice.remove_extra': _obj({'id': _req(_uuid)}),
   'invoice_adjustment.confirm': _obj({'id': _req(_uuid)}),
   'invoice_adjustment.dismiss': _obj({'id': _req(_uuid)}),
   'credit.apply': _obj({..._moneyKey, 'amount': _req(_amount)}),

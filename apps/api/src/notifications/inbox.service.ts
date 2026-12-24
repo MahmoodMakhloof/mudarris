@@ -10,7 +10,7 @@ import { KYSELY } from '../db/kysely';
 import type { DB } from '../db/schema';
 import type { FamilyContext } from '../family/family-auth.guard';
 import { withTenant } from '../tenancy/with-tenant';
-import { FAMILY_KINDS } from './kinds';
+import { FAMILY_KINDS, PARENT_KINDS } from './kinds';
 
 export type FamilyKind = (typeof FAMILY_KINDS)[number];
 
@@ -48,7 +48,7 @@ type Visible = (eb: ExpressionBuilder<DB, 'notifications'>) => ReturnType<Expres
 
 /** Kinds a scope may see (and so mute): money never reaches a student scope. */
 export function availableKinds(scope: FamilyContext['scope']): FamilyKind[] {
-  return FAMILY_KINDS.filter((k) => scope === 'parent' || k !== 'payment_recorded');
+  return FAMILY_KINDS.filter((k) => scope === 'parent' || !PARENT_KINDS.includes(k));
 }
 
 /**

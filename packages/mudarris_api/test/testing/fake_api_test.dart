@@ -1821,6 +1821,56 @@ void main() {
     );
 
     test(
+      'invoice.add_extra: a named amount on the month, taken off again once',
+      () async {
+        final add = cmd('invoice.add_extra', {
+          'studentId': studentA,
+          'month': nov,
+          'title': ' ملزمة ',
+          'amount': '60.00',
+        });
+        final ok = await h.one(add);
+        expect(ok.data, {
+          'status': 'pending',
+          'collected': '0.00',
+          'remaining': '160.00',
+          'overpaid': '0.00',
+          'extraId': add.commandId,
+        });
+        final row = InvoiceAdjustmentRow.fromJson(
+          h.fake.sync.rows('invoice_adjustments').single,
+        );
+        expect(
+          (row.id, row.title, row.note, row.delta.toWire(), row.status),
+          (add.commandId, 'ملزمة', null, '60.00', AdjustmentStatus.confirmed),
+        );
+        for (var i = 0; i < 2; i++) {
+          final off = await h.one(
+            cmd('invoice.remove_extra', {'id': add.commandId}),
+          );
+          expect(off.data!['remaining'], '100.00');
+        }
+        expect(
+          h.fake.sync.rows('invoice_adjustments').single['status'],
+          'dismissed',
+        );
+
+        await h.one(
+          cmd('invoice.cancel', {'studentId': studentA, 'month': nov}),
+        );
+        final gone = await h.one(
+          cmd('invoice.add_extra', {
+            'studentId': studentA,
+            'month': nov,
+            'title': 'كتاب',
+            'amount': '60.00',
+          }),
+        );
+        expect(gone.code, 'invoice_cancelled');
+      },
+    );
+
+    test(
       'invoice_adjustment.confirm/dismiss decide only open proposals',
       () async {
         final inv = invoiceId(studentA, nov);

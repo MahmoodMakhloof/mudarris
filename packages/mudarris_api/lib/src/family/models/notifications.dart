@@ -7,6 +7,7 @@ enum FamilyNotificationKind implements WireEnum {
   homeworkSet('homework_set'),
   classChange('class_change'),
   paymentRecorded('payment_recorded'),
+  invoiceExtra('invoice_extra'),
   examResult('exam_result'),
   dailySummary('daily_summary'),
   unknown('');

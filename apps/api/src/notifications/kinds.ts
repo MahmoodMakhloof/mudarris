@@ -7,9 +7,12 @@ export const FAMILY_KINDS = [
   'homework_set',
   'class_change',
   'payment_recorded',
+  'invoice_extra',
   'exam_result',
   'daily_summary',
 ] as const;
+/** Money, so the parent's alone: a student device never receives, lists or can mute them. */
+export const PARENT_KINDS: readonly string[] = ['payment_recorded', 'invoice_extra'];
 export const STAFF_KINDS = ['pending_registration', 'plan_limit', 'billing', 'billing_notice'] as const;
 export type NotificationKind = (typeof FAMILY_KINDS)[number] | (typeof STAFF_KINDS)[number];
 
@@ -27,6 +30,7 @@ export const CHANNEL: Record<NotificationKind, 'money' | 'school' | 'staff'> = {
   homework_set: 'school',
   class_change: 'school',
   payment_recorded: 'money',
+  invoice_extra: 'money',
   exam_result: 'school',
   daily_summary: 'school',
   pending_registration: 'staff',

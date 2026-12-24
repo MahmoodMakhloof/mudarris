@@ -150,8 +150,8 @@ export class Repricer {
       return;
     }
 
-    // Attendance took an unpaid per-session invoice down to 0 sessions: nothing to bill.
-    if (opts.attendance && parseMoney(inv.collected) === 0n && inv.mode === 'per_session' && fresh?.mode === 'per_session' && count === 0) {
+    // Attendance took an unpaid per-session invoice down to 0 sessions: nothing to bill, unless an extra is still owed on it.
+    if (opts.attendance && adjustments <= 0n && parseMoney(inv.collected) === 0n && inv.mode === 'per_session' && fresh?.mode === 'per_session' && count === 0) {
       await trx.updateTable('invoices').set({ cancelled_at: new Date(), cancel_reason: 'no_sessions', status: 'cancelled', session_count: 0 }).where('id', '=', id).execute();
       await this.supersedeOpen(trx, id, actor);
       const { after } = await this.ledger.recompute(trx, tenantId, id, actor);
@@ -165,7 +165,15 @@ export class Repricer {
     if (parseMoney(inv.collected) === 0n && (!freshAmount || fits(freshAmount))) {
       let action: 'invoice.cancelled' | 'invoice.repriced' | null = null;
       // Only a 0% calendar month is a holiday; an otherwise unbillable invoice is left alone.
-      if (!fresh && reason === 'calendar_changed' && src.calendarPercent === 0) {
+      const holiday = !fresh && reason === 'calendar_changed' && src.calendarPercent === 0;
+      if (holiday && adjustments > 0n) {
+        // An extra is owed whatever the month is: only the month's own amount goes.
+        await this.writePricing(trx, id, unbillablePricing(src), { gross: '0.00', discount: '0.00' }, null);
+        if (inv.gross !== '0.00' || inv.discount !== '0.00') {
+          action = 'invoice.repriced';
+          out.repriced.push(id);
+        }
+      } else if (holiday) {
         await trx.updateTable('invoices').set({ cancelled_at: new Date(), cancel_reason: 'holiday', status: 'cancelled' }).where('id', '=', id).execute();
         action = 'invoice.cancelled';
         out.cancelled.push(id);
@@ -274,6 +282,7 @@ export class Repricer {
         .selectFrom('invoice_adjustments')
         .select(['proposed_gross', 'proposed_discount', 'proposed_pricing'])
         .where('invoice_id', '=', id)
+        .where('kind', '=', 'rules')
         .where('status', '=', 'dismissed')
         .orderBy('decided_at', 'desc')
         .orderBy('created_at', 'desc')

@@ -9,6 +9,7 @@ import { AdjustmentCommands } from './adjustment.commands';
 import { CalendarCommands } from './calendar.commands';
 import { CreditCommands } from './credit.commands';
 import { ExpenseCommands } from './expense.commands';
+import { ExtraCommands } from './extra.commands';
 import { OnboardingModule } from '../billing/onboarding.module';
 import { MoneyHooks } from './money.hooks';
 import { Repricer } from './repricer';
@@ -20,7 +21,7 @@ import { ReportsService } from './reports.service';
 @Module({
   imports: [SyncModule, OnboardingModule],
   controllers: [ReportsController],
-  providers: [InvoiceLedger, Repricer, MoneyFeed, PaymentCommands, InvoiceCommands, AdjustmentCommands, CalendarCommands, CreditCommands, ExpenseCommands, MoneyHooks, InvoiceJob, InvoiceScheduler, ReportsService, { provide: CLOCK, useValue: () => Date.now() }],
+  providers: [InvoiceLedger, Repricer, MoneyFeed, PaymentCommands, InvoiceCommands, AdjustmentCommands, CalendarCommands, CreditCommands, ExpenseCommands, ExtraCommands, MoneyHooks, InvoiceJob, InvoiceScheduler, ReportsService, { provide: CLOCK, useValue: () => Date.now() }],
   exports: [InvoiceLedger, InvoiceJob],
 })
 export class MoneyModule {}

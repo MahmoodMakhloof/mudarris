@@ -121,6 +121,8 @@ const Map<String, String?> kFakeCommandPermissions = {
   'invoice.cancel': 'edit_invoices',
   'invoice.uncancel': 'edit_invoices',
   'invoice.adjust': 'edit_invoices',
+  'invoice.add_extra': 'edit_invoices',
+  'invoice.remove_extra': 'edit_invoices',
   'invoice_adjustment.confirm': 'edit_invoices',
   'invoice_adjustment.dismiss': 'edit_invoices',
   'credit.apply': 'edit_invoices',
@@ -674,6 +676,8 @@ class FakeSyncServer {
     'invoice.uncancel': _invoiceUncancel,
     'money_conflict.resolve': _conflictResolve,
     'invoice.adjust': _invoiceAdjust,
+    'invoice.add_extra': _addExtra,
+    'invoice.remove_extra': _removeExtra,
     'invoice_adjustment.confirm': (c) => _adjustmentDecide(c, confirm: true),
     'invoice_adjustment.dismiss': (c) => _adjustmentDecide(c, confirm: false),
     'credit.apply': _creditApply,
@@ -939,6 +943,7 @@ class FakeSyncServer {
         'proposedDiscount': null,
         'reason': 'rules_changed',
         'note': null,
+        'title': null,
         'status': 'proposed',
         'createdBy': null,
         'decidedBy': null,
@@ -2271,6 +2276,13 @@ class FakeSyncServer {
         'The adjustment would make the invoice net negative',
       );
     }
+    _addToTotal(inv, delta);
+    _manual(c, newId(), inv, delta, note: (p['reason'] as String).trim());
+    _recompute(id);
+    return _Applied(id, _invoiceData(id));
+  }
+
+  void _addToTotal(Map<String, dynamic> inv, int delta) {
     final next = {
       ...inv,
       'adjustmentsTotal': Money(
@@ -2279,26 +2291,90 @@ class FakeSyncServer {
       'updatedAt': _now,
     };
     next['net'] = _net(next);
-    _put('invoices', id, next);
-    final adjId = newId();
-    _put('invoice_adjustments', adjId, {
-      'id': adjId,
-      'invoiceId': id,
-      'studentId': inv['studentId'],
-      'month': inv['month'],
-      'kind': 'manual',
-      'delta': Money(delta).toWire(),
-      'proposedGross': null,
-      'proposedDiscount': null,
-      'reason': 'manual',
-      'note': (p['reason'] as String).trim(),
-      'status': 'confirmed',
-      'createdBy': c.actor.userId,
-      'decidedBy': c.actor.userId,
-      'decidedAt': _now,
-      'createdAt': _now,
-    });
+    _put('invoices', inv['id'] as String, next);
+  }
+
+  void _manual(
+    _Ctx c,
+    String adjId,
+    Map<String, dynamic> inv,
+    int delta, {
+    String? note,
+    String? title,
+  }) => _put('invoice_adjustments', adjId, {
+    'id': adjId,
+    'invoiceId': inv['id'],
+    'studentId': inv['studentId'],
+    'month': inv['month'],
+    'kind': 'manual',
+    'delta': Money(delta).toWire(),
+    'proposedGross': null,
+    'proposedDiscount': null,
+    'reason': 'manual',
+    'note': note,
+    'title': title,
+    'status': 'confirmed',
+    'createdBy': c.actor.userId,
+    'decidedBy': c.actor.userId,
+    'decidedAt': _now,
+    'createdAt': _now,
+  });
+
+  /// extra.commands.ts: a named amount on the month, its row under the command's id. An invoice the server cancelled by itself
+  /// comes back with the extra alone; one cancelled by hand does not.
+  _Applied _addExtra(_Ctx c) {
+    final p = c.payload;
+    final studentId = _requireStudent(p['studentId']);
+    final month = _monthArg(p['month']);
+    var inv = _ensureInvoice(studentId, month, 'manual')!;
+    final id = inv['id'] as String;
+    if (inv['status'] == 'cancelled') {
+      if (inv['cancelReason'] == 'manual') {
+        throw _Reject(
+          'invoice_cancelled',
+          'The invoice of this month is cancelled',
+        );
+      }
+      inv = {
+        ...inv,
+        'status': 'pending',
+        'cancelReason': null,
+        'cancelledAt': null,
+        'gross': '0.00',
+        'discount': '0.00',
+      };
+    }
+    final amount = Money.parse(p['amount'] as String).piastres;
+    _addToTotal(inv, amount);
+    _manual(c, c.commandId, inv, amount, title: (p['title'] as String).trim());
     _recompute(id);
+    return _Applied(id, {..._invoiceData(id), 'extraId': c.commandId});
+  }
+
+  _Applied _removeExtra(_Ctx c) {
+    final x = _get('invoice_adjustments', c.payload['id'] as String);
+    if (x == null || x['title'] == null) {
+      throw _Reject('not_found', 'Extra not found');
+    }
+    final id = x['invoiceId'] as String;
+    if (x['status'] != 'dismissed') {
+      final inv = _get('invoices', id)!;
+      final amount = Money.parse(x['delta'] as String).piastres;
+      if (Money.parse(inv['net'] as String).piastres < amount) {
+        throw _Reject(
+          'net_would_be_negative',
+          'Without the extra the invoice net would be negative',
+        );
+      }
+      _addToTotal(inv, -amount);
+      _put('invoice_adjustments', x['id'] as String, {
+        ...x,
+        'status': 'dismissed',
+        'decidedBy': c.actor.userId,
+        'decidedAt': _now,
+      });
+      _recompute(id);
+    }
     return _Applied(id, _invoiceData(id));
   }
 

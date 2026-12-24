@@ -77,7 +77,7 @@ interface ClassRow {
 interface ExpenseRow { date: string; category: string; amount: string; note: string | null; by: string }
 interface GroupRow { name: string; subject: string; grade: string; schedule: Slot[] | null; mode: string; month: string; session: string; status: string }
 interface InvoiceRow {
-  month: string; student: string; group_name: string | null; gross: string; discount: string; adjustments: string; net: string;
+  month: string; student: string; group_name: string | null; gross: string; discount: string; adjustments: string; extras: string | null; net: string;
   collected: string; due: string; status: string;
 }
 interface EventRow { at: string; student: string; month: string | null; kind: string; amount: string | null; method: string | null; by: string; note: string | null }
@@ -166,6 +166,7 @@ const PARTS: Part<never>[] = [
       ['المبلغ', 11, (r) => money(r.gross)],
       ['الخصم', 11, (r) => money(r.discount)],
       ['تعديلات', 11, (r) => money(r.adjustments)],
+      ['مبالغ إضافية', 30, (r) => r.extras],
       ['المطلوب', 11, (r) => money(r.net)],
       ['اتحصّل', 11, (r) => money(r.collected)],
       ['آخر ميعاد', 12, (r) => r.due],
@@ -175,6 +176,8 @@ const PARTS: Part<never>[] = [
       (
         await sql<InvoiceRow>`
           select i.month, s.name as student, g.name as group_name, i.gross, i.discount, i.adjustments_total as adjustments, i.net,
+                 (select string_agg(a.title || ' ' || trim_scale(a.delta), '، ' order by a.created_at, a.id) from invoice_adjustments a
+                  where a.tenant_id = i.tenant_id and a.invoice_id = i.id and a.title is not null and a.status = 'confirmed') as extras,
                  i.collected, to_char(i.due_on, 'YYYY-MM-DD') as due, i.status
           from invoices i
           join students s on s.tenant_id = i.tenant_id and s.id = i.student_id

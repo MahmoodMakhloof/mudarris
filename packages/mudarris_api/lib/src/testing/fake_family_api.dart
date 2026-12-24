@@ -325,6 +325,7 @@ class FakeFamilyApi {
     'homework_set',
     'class_change',
     'payment_recorded',
+    'invoice_extra',
     'exam_result',
     'daily_summary',
   ];
@@ -338,7 +339,9 @@ class FakeFamilyApi {
         ? [for (final k in cur['available'] as List) k as String]
         : [
             for (final k in _kinds)
-              if (c.scope == FamilyScope.parent || k != 'payment_recorded') k,
+              if (c.scope == FamilyScope.parent ||
+                  !const {'payment_recorded', 'invoice_extra'}.contains(k))
+                k,
           ];
     Object? body;
     try {

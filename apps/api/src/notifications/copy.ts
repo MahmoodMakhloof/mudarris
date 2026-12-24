@@ -137,6 +137,15 @@ export const copy = {
     };
   },
 
+  invoiceExtra(_t: TeacherVoice, x: { student: string; month: string; title: string; amount: string; remaining: string }): Rendered {
+    const tail = x.remaining === '0.00' ? '' : ` المطلوب دلوقتي ${x.remaining} ج.م.`;
+    return {
+      title: 'مبلغ إضافي',
+      body: `اتضاف ${x.amount} ج.م على حساب ${x.student} في ${arabicMonth(x.month)}: ${x.title}.${tail}`,
+      containsMoney: true,
+    };
+  },
+
   examResult(_t: TeacherVoice, r: { student: string; examTitle: string; score: string; total: string; change: 'shown' | 'grade_changed' }): Rendered {
     return {
       title: r.change === 'grade_changed' ? 'تعديل نتيجة امتحان' : 'نتيجة امتحان',

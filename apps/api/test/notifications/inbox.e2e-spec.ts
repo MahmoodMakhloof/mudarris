@@ -3,7 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import Redis from 'ioredis';
 import request from 'supertest';
 import { loadEnv } from '../../src/config/env';
-import { FAMILY_KINDS } from '../../src/notifications/kinds';
+import { FAMILY_KINDS, PARENT_KINDS } from '../../src/notifications/kinds';
 import { PUSH_SENDER } from '../../src/notifications/push/push-sender';
 import { PushWorker } from '../../src/notifications/push-worker';
 import { createTestApp } from '../support/app';
@@ -186,12 +186,12 @@ describe('notification inboxes, devices and preferences', () => {
   });
 
   describe('family preferences', () => {
-    it('GET defaults; student available excludes payment_recorded', async () => {
+    it('GET defaults; student available excludes the money kinds', async () => {
       const w = await world();
       expect((await familyGet(app, w.parent, '/family/notification-preferences')).body).toEqual({ mutedKinds: [], available: [...FAMILY_KINDS] });
       expect((await familyGet(app, w.student, '/family/notification-preferences')).body).toEqual({
         mutedKinds: [],
-        available: FAMILY_KINDS.filter((k) => k !== 'payment_recorded'),
+        available: FAMILY_KINDS.filter((k) => !PARENT_KINDS.includes(k)),
       });
     });
 

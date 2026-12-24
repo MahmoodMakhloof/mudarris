@@ -40,6 +40,8 @@ const ACTION: Record<string, string> = {
   'invoice.repriced': 'تغيير سعر فاتورة',
   'invoice.refresh_skipped': 'فاتورة ماتحدّثتش',
   'invoice.adjusted': 'تعديل فاتورة',
+  'invoice.extra_added': 'إضافة مبلغ على فاتورة',
+  'invoice.extra_removed': 'شيل مبلغ إضافي من فاتورة',
   'adjustment.proposed': 'اقتراح تعديل على فاتورة',
   'adjustment.confirmed': 'تأكيد تعديل على فاتورة',
   'adjustment.dismissed': 'رفض تعديل على فاتورة',

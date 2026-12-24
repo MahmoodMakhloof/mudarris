@@ -403,9 +403,10 @@ Response (parent):
       "status": "partial",
       "mode": "monthly",
       "sessionCount": null,
-      "gross": "300.00",
+      "gross": "240.00",
       "discount": "0.00",
-      "adjustmentsTotal": "0.00",
+      "adjustmentsTotal": "60.00",
+      "extras": [{ "title": "Chapter 1 booklet", "amount": "60.00" }],
       "net": "300.00",
       "paid": "100.00",
       "remaining": "200.00",
@@ -683,6 +684,7 @@ Scope: parent
 Student scope: `403 forbidden_scope`. All amounts are decimal strings. Rules:
 
 - `invoices`: every month, newest first. `status` is `pending | partial | paid | cancelled | overdue` (overdue derived at tenant `today`). `mode` is `monthly | per_session` (`sessionCount` is set for per-session). `paid` is capped at the amount due (a cancelled invoice has `remaining` and `paid` of `0.00`); any overpayment shows up as `creditBalance`, so a parent never sees "paid 320 of 250". `cancelReason` is `manual | holiday | no_sessions | null`.
+- `invoices[].extras`: what the teacher added to the month under a name (a booklet, a book), oldest first, `[]` without any. Their sum is inside `adjustmentsTotal`; what is left of `adjustmentsTotal` is a plain correction, whose reason is never sent.
 - `payments`: newest first, only what currently counts: payments and applied credit (`credit_applied`) plus refunds. Voided and reopened payments are hidden; a restored payment appears once, with the original's method and date. `kind` is `payment | credit_applied | refund`; `month` is `null` for refunds; `method` is `cash | instapay | wallet | other`, `null` for credit and refunds. `paidOn` is the tenant-local date.
 - `outstandingTotal`: sum of `remaining` over overdue, pending and partial invoices up to the current month. `creditBalance` may be negative and is shown as is.
 
@@ -702,9 +704,10 @@ Response (parent):
       "status": "partial",
       "mode": "monthly",
       "sessionCount": null,
-      "gross": "300.00",
+      "gross": "240.00",
       "discount": "0.00",
-      "adjustmentsTotal": "0.00",
+      "adjustmentsTotal": "60.00",
+      "extras": [{ "title": "Chapter 1 booklet", "amount": "60.00" }],
       "net": "300.00",
       "paid": "100.00",
       "remaining": "200.00",
@@ -912,14 +915,15 @@ Scope: both
 
 The device's in-app notifications (Phase 2d), newest first (`createdAt`, then `id`). Only this student's, and only
 those for the token's scope: a parent sees parent and shared notifications, a student sees student and shared ones.
-**Money notifications (`payment_recorded`, and the parent daily summary with its dues) are parent-only and never appear
-for a student token.** Muted kinds are still listed (muting only stops the push).
+**Money notifications (`payment_recorded`, `invoice_extra`, and the parent daily summary with its dues) are parent-only and
+never appear for a student token.** Muted kinds are still listed (muting only stops the push).
 
 Query: optional `limit` (1 to 50, default 30) and `before` (a notification `id` from this list: pass the previous
 page's `next`). A `before` that is not one of this device's visible notifications is `400 validation_failed`.
 `next` is the id to pass as `before` for the following page, or `null` on the last page.
 
-- `kind` is one of `attendance_present | attendance_absent | homework | payment_recorded | exam_result | daily_summary`.
+- `kind` is one of `attendance_present | attendance_absent | homework | homework_set | class_change | payment_recorded |
+  invoice_extra | exam_result | daily_summary`; treat an unknown one as a plain message.
 - `title` and `body` are ready-to-show Arabic text (amounts appear only in a parent's `body`).
 - `data` holds ids for deep links; its keys depend on the kind and are all optional: `studentId`, `groupId`, `date`,
   `month`, `invoiceId`, `examId`, `resultId`, `score`, `total` (`score`/`total` are exam marks, never money). There
@@ -1004,7 +1008,7 @@ Nullable: none
 Scope: both
 
 The device's mute list. `available` is every kind this scope can receive (a student's list never contains
-`payment_recorded`); `mutedKinds` is the subset muted on this device (in `available` order). Preferences are per
+`payment_recorded` or `invoice_extra`); `mutedKinds` is the subset muted on this device (in `available` order). Preferences are per
 device. No query keys.
 
 Nullable: none
@@ -1014,7 +1018,7 @@ Response (parent):
 ```json
 {
   "mutedKinds": ["homework"],
-  "available": ["attendance_present", "attendance_absent", "homework", "payment_recorded", "exam_result", "daily_summary"]
+  "available": ["attendance_present", "attendance_absent", "homework", "homework_set", "class_change", "payment_recorded", "invoice_extra", "exam_result", "daily_summary"]
 }
 ```
 
@@ -1023,16 +1027,16 @@ Response (student):
 ```json
 {
   "mutedKinds": [],
-  "available": ["attendance_present", "attendance_absent", "homework", "exam_result", "daily_summary"]
+  "available": ["attendance_present", "attendance_absent", "homework", "homework_set", "class_change", "exam_result", "daily_summary"]
 }
 ```
 ## PUT /family/notification-preferences
 
 Scope: both
 
-Body: `{ "mutedKinds": ["homework"] }`: the whole mute list (replaces it), unique kinds from `available`, at most 6;
+Body: `{ "mutedKinds": ["homework"] }`: the whole mute list (replaces it), unique kinds from `available`, at most 9;
 `[]` unmutes everything. A muted kind gets no push on this device but is still listed in `GET /family/notifications`.
-An unknown or duplicate kind, or (for a student token) `payment_recorded`, is `400 validation_failed`. `200` with the
+An unknown or duplicate kind, or (for a student token) a money kind, is `400 validation_failed`. `200` with the
 same shape as `GET /family/notification-preferences`. Write limit: 30 per minute per device.
 
 Nullable: none
@@ -1042,7 +1046,7 @@ Response (parent):
 ```json
 {
   "mutedKinds": ["homework"],
-  "available": ["attendance_present", "attendance_absent", "homework", "payment_recorded", "exam_result", "daily_summary"]
+  "available": ["attendance_present", "attendance_absent", "homework", "homework_set", "class_change", "payment_recorded", "invoice_extra", "exam_result", "daily_summary"]
 }
 ```
 ## PUT /family/push-token

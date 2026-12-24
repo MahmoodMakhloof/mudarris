@@ -60,6 +60,9 @@ enum FamilyPaymentMethod implements WireEnum {
 
 Money _m(Object? v) => Money.parse(v as String);
 
+/// Something added to a month under a name: a booklet, a book.
+typedef FamilyExtra = ({String title, Money amount});
+
 class FamilyInvoice {
   FamilyInvoice.fromJson(Map<String, dynamic> j)
     : id = j['id'] as String,
@@ -79,6 +82,10 @@ class FamilyInvoice {
       gross = _m(j['gross']),
       discount = _m(j['discount']),
       adjustmentsTotal = _m(j['adjustmentsTotal']),
+      extras = mapList(
+        j['extras'] ?? const <Object?>[],
+        (x) => (title: x['title'] as String, amount: _m(x['amount'])),
+      ),
       net = _m(j['net']),
       paid = _m(j['paid']),
       remaining = _m(j['remaining']),
@@ -98,6 +105,9 @@ class FamilyInvoice {
   final Money gross;
   final Money discount;
   final Money adjustmentsTotal;
+
+  /// Oldest first; their sum is inside [adjustmentsTotal].
+  final List<FamilyExtra> extras;
   final Money net;
   final Money paid;
   final Money remaining;
