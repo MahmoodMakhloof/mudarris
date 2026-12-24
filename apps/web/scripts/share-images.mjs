@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const base = process.argv[2] ?? 'http://127.0.0.1:3001';
 const out = fileURLToPath(new URL('../public/share/', import.meta.url));
-const PAGES = { home: '/', attendance: '/features/attendance', payments: '/features/payments', exams: '/features/exams', 'family-app': '/features/family-app' };
+const PAGES = { home: '/', attendance: '/features/attendance', payments: '/features/payments', exams: '/features/exams', 'family-app': '/features/family-app', 'follow-up': '/features/follow-up', 'teacher-page': '/features/teacher-page' };
 
 // Only the name, the heading and the phone; larger than on the page, because these are seen small.
 const LOOK = `
@@ -33,6 +33,8 @@ for (const [name, path] of Object.entries(PAGES)) {
   await page.goto(base + path, { waitUntil: 'load' });
   await page.addStyleTag({ content: LOOK });
   await page.evaluate(() => document.fonts.ready);
+  // The picture on the phone is decoded apart from the page: without this it can still be black.
+  await page.evaluate(() => Promise.all([...document.querySelectorAll('.md-top img')].map((i) => i.decode())));
   await page.screenshot({ path: `${out}${name}.jpg`, type: 'jpeg', quality: 88 });
 }
 await browser.close();

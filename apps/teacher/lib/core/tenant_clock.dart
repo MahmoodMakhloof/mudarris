@@ -4,6 +4,9 @@ import 'package:timezone/timezone.dart' as tz;
 
 import 'egypt_defaults.dart';
 
+/// The phone's clock. The pictures for the site put a fixed afternoon here, so they always show the same day.
+DateTime Function() phoneClock = DateTime.now;
+
 bool _loaded = false;
 
 tz.Location _location(String name) {
@@ -22,7 +25,7 @@ tz.Location _location(String name) {
 /// the real clock). Never the device's own zone; an unknown zone name falls back
 /// to the Egyptian default.
 String tenantToday(String timezone, {DateTime? now}) {
-  final t = tz.TZDateTime.from(now ?? DateTime.now(), _location(timezone));
+  final t = tz.TZDateTime.from(now ?? phoneClock(), _location(timezone));
   return ymd(DateTime(t.year, t.month, t.day));
 }
 
@@ -36,7 +39,7 @@ String addDays(String date, int days) {
 /// Minutes since local midnight in the tenant's [timezone] at [now] (default:
 /// the real clock).
 int tenantMinutesOfDay(String timezone, {DateTime? now}) {
-  final t = tz.TZDateTime.from(now ?? DateTime.now(), _location(timezone));
+  final t = tz.TZDateTime.from(now ?? phoneClock(), _location(timezone));
   return t.hour * 60 + t.minute;
 }
 

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
 import type { Accent, HomeContent, TilePoint } from '@/content/home';
@@ -91,6 +92,26 @@ export function Setup({ setup }: { setup: HomeContent['setup'] }) {
         </div>
         <div className="md-setup__phone">
           <AppShot shot="groups" alt={setup.shotAlt} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** His own page on the web: a band like an hour of the day, without the clock. */
+export function OwnPage({ page }: { page: HomeContent['page'] }) {
+  return (
+    <section data-accent={page.accent} className="md-band md-scene md-own" aria-labelledby="own-title">
+      <div className="md-wrap md-own__grid">
+        <div>
+          <h2 id="own-title">{page.title}</h2>
+          <p className="md-scene__body">{page.body}</p>
+          <Link href={page.more.href} prefetch={false} className="md-scene__more">
+            {page.more.label}
+          </Link>
+        </div>
+        <div className="md-own__phone">
+          <AppShot shot="teacher-page" alt={page.shotAlt} />
         </div>
       </div>
     </section>

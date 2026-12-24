@@ -1,13 +1,17 @@
 // The pictures of the app on mudarris.online (apps/web/public/app): the real screens over made-up data.
 // Run: SCREENS_DIR=<dir> flutter test test/screens/site_shots_test.dart, then save each PNG there as WebP (quality 86).
 // Without SCREENS_DIR it only checks that the screens hold a full class.
+//
+// The day is a fixed Tuesday, twenty minutes into the first class: the same day the family app's picture is of.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_teacher/app/app.dart';
 import 'package:mudarris_teacher/app/router.dart';
+import 'package:mudarris_teacher/core/tenant_clock.dart';
 import 'package:mudarris_teacher/data/repos/exam_results_repository.dart';
+import 'package:mudarris_teacher/data/repos/follow_up_repository.dart';
 import 'package:mudarris_teacher/data/repos/groups_repository.dart';
 import 'package:mudarris_teacher/data/repos/students_repository.dart';
 
@@ -17,6 +21,7 @@ import '../support/fake_auth_cubit.dart';
 import '../support/fake_billing.dart';
 import '../support/fake_exam_results.dart';
 import '../support/fake_exams.dart';
+import '../support/fake_follow_up.dart';
 import '../support/fake_groups.dart';
 import '../support/fake_homework.dart';
 import '../support/fake_money.dart';
@@ -52,23 +57,18 @@ const _last = [
   'محمود',
 ];
 
-String _two(int n) => n.toString().padLeft(2, '0');
+const _today = '2026-12-22';
+const _month = '2026-12';
 
 void main() {
   setUpAll(loadBrandFonts);
+  setUp(() => phoneClock = () => DateTime.utc(2026, 12, 22, 14, 20));
+  tearDown(() => phoneClock = DateTime.now);
 
   testWidgets('pictures for the site', (tester) async {
     usePhone(tester);
     // Real shadows, not the test's outlines.
     debugDisableShadows = false;
-    final now = DateTime.now();
-    final today = '${now.year}-${_two(now.month)}-${_two(now.day)}';
-    final month = today.substring(0, 7);
-    final day = weekdayKeyOf(today);
-    // A class that starts within the hour, whatever the clock says.
-    final soon = now.toUtc().add(const Duration(hours: 2, minutes: 25));
-    final time = '${_two(soon.hour)}:${_two(soon.minute ~/ 10 * 10)}';
-
     GroupEntry group(
       int n,
       String name,
@@ -93,11 +93,10 @@ void main() {
       pending: false,
     );
 
-    List<GroupEntry> groups({required bool withSoon}) => [
+    final groups = [
       group(1, 'تالتة ثانوي، السبت والتلات', MdAccent.blue, '3rd_secondary', [
         ('saturday', '16:00'),
         ('tuesday', '16:00'),
-        if (withSoon) (day, time),
       ]),
       group(2, 'تالتة ثانوي، الأحد والأربع', MdAccent.cyan, '3rd_secondary', [
         ('sunday', '17:00'),
@@ -121,7 +120,7 @@ void main() {
         attendanceEntry(
           _id(100 + i),
           _id(1),
-          today,
+          _today,
           i == 2 || i == 9
               ? AttendanceStatus.late
               : i == 5
@@ -130,18 +129,17 @@ void main() {
         ),
     ];
     final attendance = FakeAttendanceAccess(
-      todayValue: today,
+      todayValue: _today,
       initial: [
         for (final (d, s) in [
-          ('$month-01', AttendanceStatus.present),
-          ('$month-02', AttendanceStatus.absent),
-          ('$month-03', AttendanceStatus.present),
-          ('$month-04', AttendanceStatus.present),
+          ('$_month-01', AttendanceStatus.present),
+          ('$_month-02', AttendanceStatus.absent),
+          ('$_month-03', AttendanceStatus.present),
+          ('$_month-04', AttendanceStatus.present),
         ])
           attendanceEntry(_id(100), _id(1), d, s),
       ],
     );
-    final groupsAccess = FakeGroupsAccess(groups(withSoon: true));
     const titles = [
       'امتحان الشهر',
       'الفصل التاني',
@@ -153,7 +151,7 @@ void main() {
 
     final sync = FakeSyncAccess()
       ..profile = FakeProfileAccess(profileJson(name: 'أحمد حسن'))
-      ..groups = groupsAccess
+      ..groups = FakeGroupsAccess(groups)
       ..students = FakeStudentsAccess([
         for (var i = 0; i < 28; i++)
           StudentEntry(
@@ -183,7 +181,7 @@ void main() {
             if (i != 2)
               invoiceView(
                 _id(100 + i),
-                month,
+                _month,
                 net: '400.00',
                 collected: '400.00',
                 status: 'paid',
@@ -191,16 +189,16 @@ void main() {
           for (var i = 0; i < 12; i++)
             invoiceView(
               _id(300 + i),
-              month,
+              _month,
               net: '450.00',
               collected: '300.00',
               status: 'partial',
             ),
           for (var i = 0; i < 18; i++)
-            invoiceView(_id(400 + i), month, net: '400.00'),
+            invoiceView(_id(400 + i), _month, net: '400.00'),
           invoiceView(
             _id(102),
-            month,
+            _month,
             net: '450.00',
             collected: '300.00',
             status: 'partial',
@@ -236,6 +234,25 @@ void main() {
           ),
       ]);
 
+    StudentRow of(int i) => StudentRow.fromJson(
+      studentJson(
+        _id(100 + i),
+        name: '${_first[i % 10]} ${_last[(i * 3) % 8]}',
+        groupId: _id(1),
+        parentPhone: '01000000000',
+      ),
+    );
+    sync.followUp = FakeFollowUpAccess(
+      list: [
+        FollowUp(of(5), absentInRow: 3, homework: (missed: 3, of: 4)),
+        FollowUp(of(3), marks: (now: 61, before: 84)),
+        FollowUp(of(8), homework: (missed: 4, of: 4)),
+        FollowUp(of(2), money: (months: 2, left: Money.parse('600.00'))),
+        FollowUp(of(6), absentInRow: 2),
+        FollowUp(of(9), marks: (now: 47, before: null)),
+      ],
+    );
+
     final auth = FakeAuthCubit(readyAs('owner'));
     final router = buildRouter(auth: auth);
     await tester.pumpWidget(
@@ -248,11 +265,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     await saveScreen(tester, 'home');
+    router.go('/students/follow-up');
+    await tester.pumpAndSettle();
+    await saveScreen(tester, 'follow-up');
     attendance.entries.addAll(marks);
     router.go('/more/attendance?group=${_id(1)}');
     await tester.pumpAndSettle();
     await saveScreen(tester, 'attendance');
-    groupsAccess.entries = groups(withSoon: false);
     router.go('/groups');
     await tester.pumpAndSettle();
     await saveScreen(tester, 'groups');

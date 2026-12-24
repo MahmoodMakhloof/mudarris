@@ -61,6 +61,8 @@ export type HomeContent = {
     close: { totals: { accent: Accent; value: number; unit?: string; label: string }[]; note: string; cta: string };
   };
   setup: { title: string; lead: string; shotAlt: string; steps: { title: string; body: string }[]; demoCta: string };
+  /** His own page on the web. */
+  page: { accent: Accent; title: string; body: string; shotAlt: string; more: { label: string; href: string } };
   trust: { title: string; points: TilePoint[] };
   faq: { title: string; items: { q: string; a: string }[] };
   finalCta: { title: string; body: string; cta: string };
@@ -105,6 +107,7 @@ export const home: HomeContent = {
         title: 'مروان مجاش، ووالدته عرفت من غير ما تتصل',
         body: 'الغياب بيوصل لولي الأمر إشعار في تطبيق العائلة. من غير ما تبعت رسالة ولا تعمل مكالمة.',
         alt: 'قايمة الحصة وفيها طالب غائب، وإشعار الغياب عند ولي أمره',
+        more: { label: 'المتابعة وتقارير أولياء الأمور', href: '/features/follow-up' },
       },
       {
         scene: 'payment',
@@ -126,7 +129,7 @@ export const home: HomeContent = {
         part: 'بالليل',
         tab: 'الامتحان',
         title: 'امتحان على موبايلات الطلاب، والنت مقطوع',
-        body: 'جهازك هو السيرفر على شبكة السنتر، وبتشوف كل طالب وصل لأنهي سؤال. وأول ما تتوصّل بالنت، التصحيح والترتيب بيطلعوا لوحدهم.',
+        body: 'جهازك هو السيرفر على شبكة السنتر، وبتشوف كل طالب وصل لأنهي سؤال. ولو الامتحان على الورق، الكاميرا بتصحّحه.',
         alt: 'الطلاب بيحلّوا من غير نت، وبعدها الدرجات والترتيب ظهروا',
         more: { label: 'الامتحانات بالتفصيل', href: '/features/exams' },
       },
@@ -230,6 +233,13 @@ export const home: HomeContent = {
       { title: 'اطبع الكروت وابعت الأكواد', body: 'التطبيق بيطلّع كارت لكل طالب جاهز للطباعة، وولي الأمر يمسح الكود ويتابع.' },
     ],
     demoCta: 'شوف صفحة مدرس',
+  },
+  page: {
+    accent: 'orange',
+    title: 'وصفحة باسمك، الطلاب يسجّلوا منها وانت نايم',
+    body: 'ابعت الرابط، أو علّق الكود على باب السنتر. الطالب يشوف مواعيدك ويختار مجموعته، والطلب يوصلك على موبايلك تضيفه بلمسة.',
+    shotAlt: 'صفحة مستر أحمد حسن: مادته وصفوفه ومواعيد مجموعاته وزرار التسجيل',
+    more: { label: 'صفحتك بالتفصيل', href: '/features/teacher-page' },
   },
   trust: {
     title: 'وبيانات طلابك؟ ليك لوحدك.',

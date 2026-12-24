@@ -191,7 +191,7 @@ class HomeCubit extends Cubit<HomeState> {
        _attendance = attendance,
        _registrations = registrations,
        _profile = profile,
-       _now = now ?? DateTime.now,
+       _now = now ?? phoneClock,
        super(const HomeState()) {
     _start();
   }

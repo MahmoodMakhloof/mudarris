@@ -38,7 +38,7 @@ function strings(v: unknown, path = 'home'): { path: string; value: string }[] {
 
 describe('home copy', () => {
   it('has every section, in page order', () => {
-    expect(Object.keys(home)).toEqual(['hero', 'day', 'setup', 'trust', 'faq', 'finalCta']);
+    expect(Object.keys(home)).toEqual(['hero', 'day', 'setup', 'page', 'trust', 'faq', 'finalCta']);
   });
 
   it('says what the product is in the first two lines', () => {
@@ -49,12 +49,12 @@ describe('home copy', () => {
     expect(home.setup.steps).toHaveLength(3);
   });
 
-  it('the day runs forward, one hour per scene, and leads to every feature page in that page’s colour', () => {
+  it('the day runs forward, one hour per scene; with the band of his own page it leads to every feature page in that page’s colour', () => {
     const { scenes } = home.day;
     const minutes = scenes.map((s) => s.time.split(':').reduce((h, m) => h * 60 + Number(m), 0));
     expect(minutes).toEqual([...minutes].sort((a, b) => a - b));
     expect(new Set(scenes.map((s) => s.id)).size).toBe(scenes.length);
-    const linked = scenes.flatMap((s) => (s.more ? [[s.more.href, s.accent]] : []));
+    const linked = [...scenes, home.page].flatMap((s) => (s.more ? [[s.more.href, s.accent]] : []));
     expect(linked).toEqual(featurePages.map((f) => [`/features/${f.slug}`, f.accent]));
   });
 

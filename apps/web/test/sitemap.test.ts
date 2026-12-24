@@ -33,6 +33,6 @@ describe('sitemap', () => {
   it('falls back to the marketing pages when the API is down', async () => {
     serverGet.mockRejectedValue(new Error('down'));
     const entries = await sitemap();
-    expect(entries).toHaveLength(10);
+    expect(entries).toHaveLength(12);
   });
 });

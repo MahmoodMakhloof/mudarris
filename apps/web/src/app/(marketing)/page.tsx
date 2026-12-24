@@ -1,5 +1,5 @@
 import { Day } from '@/components/marketing/day/Day';
-import { Faq, FinalCta, Hero, Setup, Trust } from '@/components/marketing/HomeSections';
+import { Faq, FinalCta, Hero, OwnPage, Setup, Trust } from '@/components/marketing/HomeSections';
 import { JsonLd } from '@/components/marketing/JsonLd';
 import { SitePage } from '@/components/marketing/SitePage';
 import { home } from '@/content/home';
@@ -27,6 +27,7 @@ export default function HomePage() {
       <Hero hero={home.hero} />
       <Day day={home.day} />
       <Setup setup={home.setup} />
+      <OwnPage page={home.page} />
       <Trust trust={home.trust} />
       <Faq faq={home.faq} />
       <FinalCta cta={home.finalCta} />
