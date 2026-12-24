@@ -34,6 +34,33 @@ mudarris restore
 want "the backup that had him does not bring him back" "$(gone)" 0
 want "and everybody else is there" "$(pg "select string_agg(name, ',' order by id) from students where name <> 'طالب اتمسحت بياناته'")" "$names"
 
+# The two accounts that come later: a key that is none changes nothing, a good one is in use, and it can be taken back.
+now() { sed -n "s/^$1=//p" $R/deploy/.env; }
+web() { curl -fsS --cacert /var/lib/mudarris/local-ca.crt "$@"; }
+# Once only: five of these in a quarter of an hour are too many from one address.
+want "no mail yet, and it says so" "$(web -H 'Content-Type: application/json' -d '{"email":"nobody@example.com"}' \
+  "$(now WEB_ORIGIN)/api/auth/password-reset/request" | jq -r .status)" email_off
+MUDARRIS_RESEND_KEY=re_throwaway mudarris mail
+want "mails are on" "$(now EMAIL_PROVIDER)" resend
+mudarris mail off
+want "and off again" "$(now EMAIL_PROVIDER)" log
+echo '{"project_info":{}}' >/tmp/phone.json
+if mudarris push /tmp/phone.json 2>/dev/null; then echo "FAIL the apps' file passed for the server's"; exit 1; fi
+jq -n --arg k "$(openssl genrsa 2048 2>/dev/null)" '{type: "service_account", project_id: "ci", client_email: "ci@example.com", private_key: $k}' >/tmp/key.json
+mudarris push /tmp/key.json
+want "notifications are on" "$(now PUSH_PROVIDER)" fcm
+jq '.private_key = "none"' /tmp/key.json >/tmp/bad.json
+if mudarris push /tmp/bad.json >/dev/null 2>&1; then echo "FAIL a broken key was accepted"; exit 1; fi
+mudarris push off
+want "and off again" "$(now PUSH_PROVIDER)" log
+# A setting that the API does not start with.
+cp $R/deploy/.env /tmp/before
+sed '/^case "\${1:-help}" in/,$d' $R/deploy/mudarris >$R/deploy/lib.tmp
+if (. $R/deploy/lib.tmp && with_settings PUSH_PROVIDER=nonsense) >/dev/null 2>&1; then echo "FAIL the API runs with nonsense"; exit 1; fi
+rm $R/deploy/lib.tmp
+want "the settings from before are back" "$(cmp $R/deploy/.env /tmp/before && echo same)" same
+want "and the API runs with them" "$(web "$(now WEB_ORIGIN)/api/public/contact" | jq -r .email)" hello@mudarris.online
+
 git clone -q --bare $R /tmp/origin.git
 git -C $R remote set-url origin /tmp/origin.git
 git clone -q /tmp/origin.git /tmp/next

@@ -63,17 +63,23 @@ jobs:
           umask 077
           base64 -d <<<"$KEY" >"$RUNNER_TEMP/upload.jks"
           printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=mudarris\nkeyPassword=%s\n' "$RUNNER_TEMP/upload.jks" "$PASS" "$PASS" >"apps/$APP/android/key.properties"
+      - name: notifications
+        env:
+          APP: ${{ matrix.app }}
+          # google-services.json as Firebase gives it. A variable and not a secret: every installed app carries what is in it.
+          FILE: ${{ vars.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$FILE" ]; then
+            echo '::warning::The apps are built without notifications: there is no variable GOOGLE_SERVICES_JSON yet (docs/RUNBOOK.md, "Push")'
+          else
+            apps/tool/fcm_env.sh "$APP" <<<"$FILE" >>"$GITHUB_ENV"
+          fi
       - name: build
         env:
           APP: ${{ matrix.app }}
           AAB: "1"
           BUILD_NAME: ${{ inputs.version }}
           BUILD_NUMBER: ${{ needs.number.outputs.build }}
-          # The Firebase settings of the apps are public values: repository variables, not secrets. None = no push.
-          FCM_API_KEY: ${{ vars.FCM_API_KEY }}
-          FCM_APP_ID: ${{ matrix.app == 'teacher' && vars.FCM_APP_ID_TEACHER || vars.FCM_APP_ID_FAMILY }}
-          FCM_PROJECT_ID: ${{ vars.FCM_PROJECT_ID }}
-          FCM_SENDER_ID: ${{ vars.FCM_SENDER_ID }}
         run: |
           apps/tool/build_release.sh "$APP"
           for f in dist/*; do apps/tool/check_native.py "$f" arm64-v8a armeabi-v7a; done

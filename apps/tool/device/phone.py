@@ -202,7 +202,16 @@ class Phone:
     # ---- apps and network
 
     def install(self, apk):
-        self.adb("install", "-r", "-g", apk, timeout=600)
+        """Now and then a phone takes the file and never answers. The next try goes through."""
+        for left in (2, 1, 0):
+            try:
+                return self.adb("install", "-r", "-g", apk, timeout=120)
+            except subprocess.TimeoutExpired:
+                if not left:
+                    raise
+                print(f"  no answer to {os.path.basename(apk)}, once more", flush=True)
+                self.adb("kill-server", check=False)
+                self.adb("wait-for-device")
 
     def open(self, package):
         self.shell(f"monkey -p {package} -c android.intent.category.LAUNCHER 1")

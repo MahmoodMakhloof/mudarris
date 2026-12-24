@@ -279,6 +279,15 @@ cmd_setup() {
   case "$(env_get RESTIC_REPOSITORY)" in
     /*) note "The backups are on this same server. They save you from a mistake, not from losing it: docs/RUNBOOK.md, \"Backups\"." ;;
   esac
+  note "Next, on $(env_get WEB_ORIGIN)/admin/contact: the WhatsApp number that whoever is stuck writes to."
+  switched
+}
+
+# What waits for an account of the owner's, and the command that switches it on.
+switched() {
+  case "$(env_get PUSH_PROVIDER)" in fcm) note "notifications on the phones: on" ;; *) note "notifications on the phones: off (mudarris push <file>)" ;; esac
+  case "$(env_get EMAIL_PROVIDER)" in resend) note "mails: on" ;; *) note "mails: off (mudarris mail)" ;; esac
+  case "$(env_get BILLING_GATEWAY)" in off) note "payments: closed, no trial ends" ;; *) note "payments: open" ;; esac
 }
 
 # --------------------------------------------------------------------------------------------------------- update
@@ -485,6 +494,8 @@ cmd_status() {
   if [ "$h" = 99999 ]; then note "no backup yet"; else note "last backup $h hours ago, to $(env_get RESTIC_REPOSITORY)"; fi
   h=$(age_hours "$STATE/restore.ok")
   if [ "$h" = 99999 ]; then note "no backup was restored for a test yet"; else note "last restore test $((h / 24)) days ago"; fi
+  say "Switched on"
+  switched
   say "Anything wrong?"
   cmd_check || true
 }
@@ -521,6 +532,55 @@ cmd_apps() (
   done
   note "the download page has $(jq -r '.teacher.file + " and " + .family.file' "$downloads/manifest.json")"
 )
+
+# ---------------------------------------------------------------------------------- what needs an account of the owner's
+
+# with_settings NAME=value...: the API with these settings. When it does not run with them, the ones from before come back.
+with_settings() {
+  local before kv; before=$(mktemp)
+  cp "$ENV_FILE" "$before"
+  for kv in "$@"; do env_set "${kv%%=*}" "${kv#*=}"; done
+  up() { "${COMPOSE[@]}" up -d --no-build --wait --wait-timeout 180 api >/dev/null 2>&1 && healthy; }
+  if up; then rm -f "$before"; return 0; fi
+  "${COMPOSE[@]}" logs --tail 12 api || true
+  cat "$before" >"$ENV_FILE" && rm -f "$before"
+  up || die "the API does not run with the old settings either: mudarris status"
+  die "the API does not run with that. Everything is as it was before; the reason is in the lines above"
+}
+
+# Notifications on the phones (docs/RUNBOOK.md, "Push"): the key file Firebase gives for a server.
+cmd_push() {
+  need_root push
+  need_env
+  local file="${1:-}"
+  one_at_a_time
+  if [ "$file" = off ]; then with_settings PUSH_PROVIDER=log; note "nothing is sent to the phones; the apps still show everything inside"; return; fi
+  [ -f "$file" ] || die "the key file from Firebase is missing: mudarris push <file>"
+  jq -e '.type == "service_account" and ([.project_id, .client_email, .private_key] | all(type == "string" and length > 0))' "$file" >/dev/null 2>&1 ||
+    die "$file is not a server's key: Firebase > Project settings > Service accounts > Generate new private key"
+  jq -r .private_key "$file" | openssl pkey -noout 2>/dev/null || die "the key in $file is broken: make a new one in Firebase"
+  with_settings PUSH_PROVIDER=fcm "FCM_SERVICE_ACCOUNT_B64=$(base64 -w0 "$file")"
+  say "Notifications are on, through $(jq -r .project_id "$file")"
+  note "The server keeps its own copy: delete $file, here and on your computer."
+  note "The apps have to be built for the same project: docs/RUNBOOK.md, \"Push\"."
+}
+
+# Mails (docs/RUNBOOK.md, "Email"): the key Resend gives. Asked for, so that it stays out of the shell's history.
+cmd_mail() {
+  need_root mail
+  need_env
+  one_at_a_time
+  if [ "${1:-}" = off ]; then with_settings EMAIL_PROVIDER=log; note "no mail is sent; whoever forgot his password is led to $(env_get WEB_ORIGIN)/contact"; return; fi
+  local key="${MUDARRIS_RESEND_KEY:-}"
+  if [ -z "$key" ]; then
+    { : </dev/tty; } 2>/dev/null || die "nobody is there to type the key: set MUDARRIS_RESEND_KEY"
+    read -rsp "   The key from Resend (re_..., not shown): " key </dev/tty; echo
+  fi
+  [[ "$key" =~ ^re_[A-Za-z0-9_-]+$ ]] || die "a key from Resend starts with re_"
+  with_settings EMAIL_PROVIDER=resend "RESEND_API_KEY=$key"
+  say "Mails are on, from $(env_get EMAIL_FROM)"
+  note "Try it: ask for a new password at $(env_get WEB_ORIGIN)/forgot-password. Nothing came? mudarris logs api"
+}
 
 # A teacher who asked to be erased (docs/RUNBOOK.md, "Erasing a teacher"). Without an e-mail it says who is waiting.
 cmd_erase_teacher() {
@@ -562,13 +622,15 @@ cmd_erase_teacher() {
 usage() {
   cat <<'EOF'
 mudarris setup            the first time, on an empty server
-mudarris status           what runs, the disk, the backups, anything wrong
+mudarris status           what runs, the disk, the backups, what is switched on, anything wrong
 mudarris update           the newest version, with a backup first; goes back by itself when it does not run
 mudarris backup           a backup now (one is made every night)
 mudarris restore [id]     put a backup back in place of what is here (it asks first)
 mudarris restore-test     put the newest backup in a spare database and compare (runs every Friday)
 mudarris apps             fetch the newest Android apps for the download page (runs every hour)
 mudarris smoke            try the running system like a teacher would
+mudarris push <file>      notifications on the phones, with the key file from Firebase («push off» stops them)
+mudarris mail             mails, with the key from Resend («mail off» stops them)
 mudarris admin <email>    one more person with access to /admin
 mudarris erase-teacher    who asked to be erased; with an e-mail, erases that teacher and all he kept (it asks first)
 mudarris logs [service]   what the services say (api, web, caddy, postgres, files)
@@ -588,6 +650,8 @@ case "${1:-help}" in
   apps) shift; cmd_apps "$@" ;;
   smoke) need_root smoke; need_env; smoke ;;
   admin) need_root admin; need_env; add_admin "${2:-}" ;;
+  push) shift; cmd_push "$@" ;;
+  mail) shift; cmd_mail "$@" ;;
   erase-teacher) shift; cmd_erase_teacher "$@" ;;
   logs) shift; "${COMPOSE[@]}" logs --tail 200 -f "$@" ;;
   help | -h | --help) usage ;;

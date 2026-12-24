@@ -63,6 +63,9 @@ class Walk:
         p.see("الرئيسية", 90)
         p.settle()
         p.shot("home")
+        # This server takes no payments, as on the first day of the real one.
+        if p.look("اشترك"):
+            raise Lost("the home asks for a subscription that nobody can pay for")
 
     def group(self):
         p = self.p
