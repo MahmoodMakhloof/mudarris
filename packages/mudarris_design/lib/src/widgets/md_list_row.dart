@@ -17,6 +17,7 @@ class MdListRow extends StatelessWidget {
     this.onTap,
     this.written = false,
     this.subtitleLines = 2,
+    this.by,
   });
 
   final String title;
@@ -28,6 +29,9 @@ class MdListRow extends StatelessWidget {
   /// A subtitle that does not fit goes on to a second line: beside a pill or two buttons one line of a small phone is
   /// only a few words long.
   final int subtitleLines;
+
+  /// Who did it and when, under the subtitle in the ink of the title.
+  final String? by;
   final Widget? trailing;
   final Widget? leading;
   final VoidCallback? onTap;
@@ -83,6 +87,16 @@ class MdListRow extends StatelessWidget {
                             maxLines: subtitleLines,
                             overflow: TextOverflow.ellipsis,
                             style: MdType.bodyS.copyWith(color: c.textMuted),
+                          ),
+                        if (by != null)
+                          Text(
+                            by!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: MdType.bodyS.copyWith(
+                              color: c.text,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                       ],
                     ),

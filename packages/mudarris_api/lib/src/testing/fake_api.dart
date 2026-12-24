@@ -375,6 +375,7 @@ class FakeApi {
   final Map<String, Map<String, String>> _examImages =
       {}; // '$examId|$set' -> imageId -> key
   final List<_Alert> _alerts = [];
+  final List<Map<String, Object?>> _activity = [];
   final List<_Device> _devices = [];
   final List<Map<String, Object?>> _lanSecrets = [];
 
@@ -544,6 +545,23 @@ class FakeApi {
   }) {
     final id = newId();
     _alerts.add(_Alert(id, kind, title, body, data, _iso(_clock())));
+    return id;
+  }
+
+  /// Adds an entry to the log of who did what (newest last), with the facts of [entry] over nulls. Returns its id.
+  String addActivity(Map<String, Object?> entry) {
+    final id = newId();
+    _activity.add({
+      'id': id,
+      'at': _iso(_clock()),
+      'topic': 'money',
+      for (final k in const [
+        'actor', 'about', 'exam', 'month', 'amount', 'from', 'to', 'note', //
+        'detail', 'terms',
+      ])
+        k: null,
+      ...entry,
+    });
     return id;
   }
 
@@ -788,6 +806,10 @@ class FakeApi {
       case ('PATCH', ['staff', final id]):
         _need(u, ['manage_employees']);
         return _updateStaff(u, id, _obj(req));
+
+      case ('GET', ['activity']):
+        _need(u, ['manage_employees']);
+        return _listActivity(u, req.url.queryParameters);
 
       case ('GET', ['alerts']):
         return _listAlerts(req.url.queryParameters);
@@ -1256,6 +1278,28 @@ class FakeApi {
       if (status != 'active') _signOut(target);
     }
     return _json(target.toJson());
+  }
+
+  http.Response _listActivity(FakeStaffUser u, Map<String, String> q) {
+    final limit = int.tryParse(q['limit'] ?? '30') ?? 30;
+    final money = u.role == 'owner' || u.perms.contains('view_payments');
+    var list = [
+      for (final e in _activity.reversed)
+        if ((q['actor'] == null || (e['actor'] as Map?)?['id'] == q['actor']) &&
+            (q['topic'] == null || e['topic'] == q['topic']) &&
+            (money || e['topic'] != 'money'))
+          e,
+    ];
+    final before = q['before'];
+    if (before != null) {
+      final i = list.indexWhere((e) => e['id'] == before);
+      list = i < 0 ? [] : list.sublist(i + 1);
+    }
+    final page = list.take(limit).toList();
+    return _json({
+      'items': page,
+      'next': list.length > limit ? page.last['id'] : null,
+    });
   }
 
   http.Response _listAlerts(Map<String, String> q) {

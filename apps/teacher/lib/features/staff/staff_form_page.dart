@@ -27,11 +27,15 @@ class StaffFormPage extends StatelessWidget {
     super.key,
     required this.staff,
     this.memberId,
+    this.onActivity,
     this.launch,
   });
 
   final StaffAccess staff;
   final String? memberId;
+
+  /// Opens the log of what this member did.
+  final VoidCallback? onActivity;
 
   /// Opens WhatsApp for the password share; the platform launcher when null.
   final LinkLauncher? launch;
@@ -39,15 +43,26 @@ class StaffFormPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PermissionGate(
     perm: kStaffPermission,
-    child: _FormBody(staff: staff, memberId: memberId, launch: launch),
+    child: _FormBody(
+      staff: staff,
+      memberId: memberId,
+      onActivity: onActivity,
+      launch: launch,
+    ),
   );
 }
 
 class _FormBody extends StatefulWidget {
-  const _FormBody({required this.staff, this.memberId, this.launch});
+  const _FormBody({
+    required this.staff,
+    this.memberId,
+    this.onActivity,
+    this.launch,
+  });
 
   final StaffAccess staff;
   final String? memberId;
+  final VoidCallback? onActivity;
   final LinkLauncher? launch;
 
   @override
@@ -403,6 +418,14 @@ class _FormBodyState extends State<_FormBody> {
           MdListGroup(
             children: [
               MdListRow(title: _member!.displayName, subtitle: _member!.email),
+              if (widget.onActivity != null)
+                MdListRow(
+                  key: const Key('memberActivity'),
+                  title: 'عمل إيه؟',
+                  subtitle: 'الدفعات اللي اتلغت والأسعار اللي اتغيّرت بحسابه',
+                  trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+                  onTap: widget.onActivity,
+                ),
               // Nobody signs in with a disabled account.
               if (_member!.status == 'active')
                 MdListRow(

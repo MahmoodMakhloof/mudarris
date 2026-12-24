@@ -38,13 +38,13 @@ export async function postCommands(
 export async function staffSession(
   app: INestApplication,
   ownerToken: string,
-  opts: { email: string; role: 'supervisor' | 'cashier' | 'assistant'; permissions?: string[] },
+  opts: { email: string; role: 'supervisor' | 'cashier' | 'assistant'; permissions?: string[]; displayName?: string },
 ): Promise<string> {
   const http = () => request(app.getHttpServer());
   const created = await http()
     .post('/staff')
     .set({ Authorization: `Bearer ${ownerToken}` })
-    .send({ email: opts.email, displayName: 'Staff', role: opts.role, ...(opts.permissions ? { permissions: opts.permissions } : {}) });
+    .send({ email: opts.email, displayName: opts.displayName ?? 'Staff', role: opts.role, ...(opts.permissions ? { permissions: opts.permissions } : {}) });
   if (created.status !== 201) throw new Error(`staffSession failed: ${created.status} ${JSON.stringify(created.body)}`);
   const initial = created.body.initialPassword;
   const l = await http().post('/auth/login').send({ email: opts.email, password: initial });

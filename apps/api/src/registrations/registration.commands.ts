@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { zUuid } from '../common/uuid';
 import { StudentLimitGuard } from '../billing/student-limit.guard';
 import { Permission } from '../permissions/permission.enum';
+import { auditTerms, touchesTerms } from '../students/student-terms';
 import { studentCreateSchema } from '../students/student.commands';
 import { StudentsService } from '../students/students.service';
 import { ConsentService } from '../consent/consent.service';
@@ -86,6 +87,7 @@ export class RegistrationCommands implements OnModuleInit {
         const { overLimit } = await this.limit.check(ctx);
         const student = await this.students.createInTrx(ctx.trx, ctx.tenantId, p.student);
         await this.limit.flag(ctx, student.id, overLimit);
+        if (touchesTerms(p.student)) await auditTerms(ctx, null, student);
         if (reg.consent_version !== null && reg.guardian_name !== null) {
           await this.consent.fromRegistration(ctx.trx, {
             tenantId: ctx.tenantId,

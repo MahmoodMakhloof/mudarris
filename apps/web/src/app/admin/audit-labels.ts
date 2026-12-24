@@ -18,6 +18,8 @@ const ACTION: Record<string, string> = {
   'family_device.redeemed': 'موبايل جديد دخل بالكود',
   'family_device.revoked': 'إلغاء موبايل من العائلة',
   'student.deleted': 'حذف طالب',
+  'student.terms_changed': 'تغيير خصم أو سعر طالب',
+  'group.terms_changed': 'تغيير سعر مجموعة',
   'consent.given': 'تسجيل موافقة ولي أمر',
   'consent.withdrawn': 'سحب موافقة ولي أمر',
   'student.erased': 'مسح بيانات طالب نهائيًا',

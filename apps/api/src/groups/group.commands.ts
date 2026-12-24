@@ -1,5 +1,6 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { z } from 'zod';
+import { canonicalJson } from '../common/canonical-json';
 import { GRADES, STAGES } from '../common/egypt';
 import { zMoney } from '../common/money';
 import { zUuid } from '../common/uuid';
@@ -79,6 +80,14 @@ const COLUMNS = {
   sortOrder: 'sort_order',
 } as const;
 
+/** What a group's students pay. */
+const TERMS = ['billing_mode', 'price_per_month', 'price_per_session'] as const;
+const termsOf = (g: { billing_mode: string; price_per_month: string | null; price_per_session: string | null }) => ({
+  billingMode: g.billing_mode,
+  pricePerMonth: g.price_per_month,
+  pricePerSession: g.price_per_session,
+});
+
 /** group.create / group.patch + the `groups` feed entity. (group delete lives in entity.delete.) */
 @Injectable()
 export class GroupCommands implements OnModuleInit {
@@ -131,7 +140,11 @@ export class GroupCommands implements OnModuleInit {
       permission: Permission.EditGroups,
       schema: patchSchema,
       apply: async (ctx, p) => {
-        const cur = await ctx.trx.selectFrom('groups').select(['id', 'stage', 'grade_year', 'status']).where('id', '=', p.id).executeTakeFirst();
+        const cur = await ctx.trx
+          .selectFrom('groups')
+          .select(['id', 'stage', 'grade_year', 'status', ...TERMS])
+          .where('id', '=', p.id)
+          .executeTakeFirst();
         if (!cur) throw new CommandRejection('not_found', 'Group not found');
         if (cur.status === 'deleted') throw new CommandRejection('entity_deleted', 'Group was deleted');
         const f = p.fields;
@@ -145,6 +158,21 @@ export class GroupCommands implements OnModuleInit {
           set[col] = col === 'schedule' ? JSON.stringify(v) : v;
         }
         await ctx.trx.updateTable('groups').set(set).where('id', '=', p.id).execute();
+        if (TERMS.some((c) => c in set)) {
+          const next = await ctx.trx.selectFrom('groups').select(TERMS).where('id', '=', p.id).executeTakeFirstOrThrow();
+          const before = termsOf(cur), after = termsOf(next);
+          if (canonicalJson(before) !== canonicalJson(after)) {
+            await ctx.audit.record(ctx.trx, {
+              tenantId: ctx.tenantId,
+              actorType: 'staff',
+              actorId: ctx.actor.sub,
+              action: 'group.terms_changed',
+              entity: 'group',
+              entityId: p.id,
+              data: { before, after },
+            });
+          }
+        }
         return { entityId: p.id };
       },
     });

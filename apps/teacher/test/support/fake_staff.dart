@@ -74,6 +74,38 @@ class FakeStaffAccess implements StaffAccess {
     });
   }
 
+  /// The log, newest first; filtered and cut in pages of [activityPage] like the server's.
+  List<ActivityEntry> log = [];
+  int activityPage = 30;
+  Object? activityError;
+
+  /// Each request for the log: who and what it asked for.
+  final activityAsks = <({String? before, String? actor, String? topic})>[];
+
+  @override
+  Future<ActivityPage> activity({
+    String? before,
+    String? actor,
+    String? topic,
+  }) async {
+    activityAsks.add((before: before, actor: actor, topic: topic));
+    if (activityError != null) throw activityError!;
+    var all = [
+      for (final e in log)
+        if ((actor == null || e.actorId == actor) &&
+            (topic == null || e.topic == topic))
+          e,
+    ];
+    if (before != null) {
+      all = all.sublist(all.indexWhere((e) => e.id == before) + 1);
+    }
+    final page = all.take(activityPage).toList();
+    return ActivityPage.of(
+      page,
+      all.length > page.length ? page.last.id : null,
+    );
+  }
+
   @override
   Future<CreatedStaff> newPassword(String id) async {
     resets.add(id);

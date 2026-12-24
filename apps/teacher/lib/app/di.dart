@@ -292,7 +292,9 @@ void configureDependencies() {
       ),
     )
     ..registerSingleton<AlertsAccess>(AlertsRepository(AlertsApi(clients.api)))
-    ..registerSingleton<StaffAccess>(StaffRepository(StaffApi(clients.api)))
+    ..registerSingleton<StaffAccess>(
+      StaffRepository(StaffApi(clients.api), ActivityApi(clients.api)),
+    )
     ..registerSingleton<BillingAccess>(
       BillingRepository(
         BillingApi(clients.api),

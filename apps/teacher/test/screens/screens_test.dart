@@ -17,6 +17,7 @@ import 'package:mudarris_teacher/features/exam_server/presentation/exam_server_b
 import 'package:mudarris_teacher/features/subscription/subscription_page.dart';
 import 'package:mudarris_teacher/features/sync/sync_controls.dart';
 
+import '../support/activity_log.dart';
 import '../support/fake_account.dart';
 import '../support/fake_alerts.dart';
 import '../support/fake_attendance.dart';
@@ -360,6 +361,7 @@ final _owner = <String, String>{
   '13-registrations': '/more/registrations',
   '14-subscription': '/more/subscription',
   '16-employees': '/more/employees',
+  '16b-activity': '/more/activity',
   '17-exams': '/more/exams',
   '18-exam-bank': '/more/exams/bank',
   '19-settings': '/more/settings',
@@ -423,7 +425,7 @@ Future<void> _show(
       staff: FakeStaffAccess([
         member(staffUuid1),
         member(staffUuid2, name: 'كريم عادل', role: 'assistant'),
-      ]),
+      ])..log = sampleLog(),
       alerts: FakeAlertsAccess(
         unseen: 1,
         pages: [

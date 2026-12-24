@@ -20,6 +20,9 @@ export const AUDIT_ACTIONS = [
   'family_device.revoked',
   // Phase 2a (sync commands)
   'student.deleted',
+  // What a student or a group pays: the discount, the exemption, the fee, the price
+  'student.terms_changed',
+  'group.terms_changed',
   'group.deleted',
   'lesson.deleted',
   'settings.billing_rules_changed',

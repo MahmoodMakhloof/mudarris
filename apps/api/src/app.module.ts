@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import type Redis from 'ioredis';
+import { ActivityModule } from './activity/activity.module';
 import { AdminModule } from './admin/admin.module';
 import { AuditModule } from './audit/audit.module';
 import { JwtGuard } from './auth/jwt.guard';
@@ -55,6 +56,7 @@ import { RateLimitModule } from './rate-limit/rate-limit.module';
     EmailModule,
     AuthModule,
     StaffModule,
+    ActivityModule,
     AccessCodesModule,
     StudentsModule,
     FamilyModule,

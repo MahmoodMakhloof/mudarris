@@ -5,6 +5,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 import '../../app/contact.dart';
 import '../../app/permission_gate.dart';
 import '../../data/repos/registrations_repository.dart';
+import '../activity/activity_routes.dart';
 import '../followup/follow_up_page.dart' show kFollowUpRoute;
 import '../money/money_routes.dart';
 import '../question_bank/question_bank_routes.dart';
@@ -124,6 +125,14 @@ const List<MoreEntry> kMoreEntries = [
     perm: 'manage_employees',
     part: MorePart.manage,
     note: 'مين معاك، ويقدر يعمل إيه',
+  ),
+  MoreEntry(
+    'مين عمل إيه',
+    Icons.manage_search_rounded,
+    kActivityRoute,
+    perm: 'manage_employees',
+    part: MorePart.manage,
+    note: 'دفعة اتلغت، سعر اتغيّر، طالب اتحذف',
   ),
   MoreEntry(
     'الإعدادات',

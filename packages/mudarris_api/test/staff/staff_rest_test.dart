@@ -263,6 +263,55 @@ void main() {
     });
   });
 
+  group('ActivityApi', () {
+    test('list parses the SYNC_PROTOCOL.md example and pages', () async {
+      final doc = docJsonMap('SYNC_PROTOCOL.md', '## Who did what');
+      final rec = Recorder((r) => ok(doc));
+      final api = ActivityApi(rec.client());
+      final page = await api.list();
+      expect(rec.last.method, 'GET');
+      expect(rec.lastPath, '/activity');
+      expect(rec.last.url.query, '');
+      final e = page.items.single;
+      expect(e.action, 'payment.reopened');
+      expect(
+        (e.actorName, e.about?.kind, e.about?.name),
+        ('منى', 'student', 'أحمد سمير'),
+      );
+      expect((e.month, e.amount, e.note), ('2026-12', '200.00', 'المبلغ غلط'));
+      expect(e.termsAfter, isNull);
+      expect(page.next, isNull);
+
+      await api.list(before: 'x', limit: 5, actor: 'a', topic: 'money');
+      expect(rec.last.url.queryParameters, {
+        'before': 'x',
+        'limit': '5',
+        'actor': 'a',
+        'topic': 'money',
+      });
+    });
+
+    test('what a student pays, before and after; a new one has no before', () {
+      Map<String, Object?> entry(Object? before) => {
+        'id': 'e',
+        'at': '2026-12-20T17:30:00.000Z',
+        'action': 'student.terms_changed',
+        'topic': 'money',
+        'actor': null,
+        'about': {'kind': 'student', 'id': null, 'name': 'هنا'},
+        'terms': {
+          'before': before,
+          'after': {'discountType': 'free'},
+        },
+      };
+      final changed = ActivityEntry.fromJson(entry({'discountType': 'none'}));
+      expect(changed.termsBefore, {'discountType': 'none'});
+      expect(changed.termsAfter, {'discountType': 'free'});
+      expect(changed.about?.id, isNull);
+      expect(ActivityEntry.fromJson(entry(null)).termsBefore, isNull);
+    });
+  });
+
   group('ReportsApi', () {
     test('money(month) parses the SYNC_PROTOCOL.md example as Money', () async {
       final doc = docJsonMap(

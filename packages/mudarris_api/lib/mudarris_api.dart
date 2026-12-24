@@ -61,6 +61,7 @@ export 'src/ids/codes.dart';
 export 'src/ids/ids.dart';
 export 'src/staff/access_codes_api.dart';
 export 'src/staff/account_api.dart';
+export 'src/staff/activity_api.dart';
 export 'src/staff/alerts_api.dart';
 export 'src/staff/billing_api.dart';
 export 'src/staff/consent_api.dart';

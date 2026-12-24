@@ -8,6 +8,8 @@ import 'package:mudarris_design/mudarris_design.dart';
 
 import '../data/repos/attendance_repository.dart';
 import '../data/repos/profile_repository.dart';
+import '../features/activity/activity_page.dart';
+import '../features/activity/activity_routes.dart';
 import '../features/alerts/alerts_page.dart';
 import '../features/attendance/attendance_routes.dart';
 import '../features/attendance/qr_scanner.dart';
@@ -560,6 +562,11 @@ GoRouter buildRouter({required AuthCubit auth}) {
                     ],
                   ),
                   GoRoute(
+                    path: 'activity',
+                    builder: (context, state) =>
+                        _activity(context, state.uri.queryParameters['who']),
+                  ),
+                  GoRoute(
                     path: 'employees',
                     builder: (context, state) => _staffList(context),
                     routes: [
@@ -1009,13 +1016,36 @@ Widget _staffList(BuildContext context) {
         );
 }
 
+Widget _activity(BuildContext context, String? who) {
+  final services = AppServices.of(context);
+  final staff = services.staff;
+  return staff == null
+      ? const _SyncUnavailable()
+      : Scaffold(
+          appBar: const MdAppBar(title: 'مين عمل إيه'),
+          body: WhoDidWhatPage(
+            key: ValueKey(who),
+            staff: staff,
+            profile: services.sync?.profile,
+            who: who,
+            onOpen: (route) => context.push<void>(route),
+          ),
+        );
+}
+
 Widget _staffForm(BuildContext context, String? id) {
   final staff = AppServices.of(context).staff;
   return staff == null
       ? const _SyncUnavailable()
       : Scaffold(
           appBar: MdAppBar(title: id == null ? 'إضافة مساعد' : 'تعديل المساعد'),
-          body: StaffFormPage(staff: staff, memberId: id),
+          body: StaffFormPage(
+            staff: staff,
+            memberId: id,
+            onActivity: id == null
+                ? null
+                : () => context.push<void>(activityOfRoute(id)),
+          ),
         );
 }
 

@@ -1743,6 +1743,53 @@ Response `200 { "kind": "logo", "version": "<16 hex>" }`. The same bytes again c
 `Cross-Origin-Resource-Policy: cross-origin`, and `Cache-Control: public, max-age=31536000, immutable` when `v`
 equals the current version, else `public, max-age=60`. Build the URL from the feed's `logoVersion`/`coverVersion`.
 
+## Who did what (the teacher's activity log)
+
+`GET /activity?before=<id>&limit=<1..50, default 30>&actor=<staff id>&topic=<money|students|exams|settings>`
+(`manage_employees`; the owner has every permission). Online only: it is read from the server's audit log, never synced.
+
+```json
+{
+  "items": [
+    {
+      "id": "0193a1b2-0000-7000-8000-000000000c01",
+      "at": "2026-12-20T17:30:00.000Z",
+      "action": "payment.reopened",
+      "topic": "money",
+      "actor": { "id": "0193a1b2-0000-7000-8000-000000000801", "name": "منى" },
+      "about": { "kind": "student", "id": "0193a1b2-0000-7000-8000-000000000101", "name": "أحمد سمير" },
+      "exam": null,
+      "month": "2026-12",
+      "amount": "200.00",
+      "from": null,
+      "to": null,
+      "note": "المبلغ غلط",
+      "detail": null,
+      "terms": null
+    }
+  ],
+  "next": null
+}
+```
+
+Newest first; send `next` back as `before`. It holds only what a person of this account decided and somebody may ask about later:
+payments undone, invoices cancelled, brought back or changed by hand, booklets, expenses, discounts and prices, deletions,
+registrations, codes and family phones, exams opened, closed, deleted or regraded, bonus marks, assistants, the page. The list is
+`ACTIVITY` in `apps/api/src/activity/activity.service.ts`. The daily work is not in it (payments, marks and absences are on their
+own screens), nor is what the server does by itself (an invoice cancelled because its month has no classes). `topic: money` needs
+`view_payments` as well: without it those entries are left out, not refused.
+
+- `about`: who or what it was done to (`kind` `student`, `group`, `exam` or `staff`). `id` is `null` once that is deleted (nothing
+  to open) and the name stays; an erased student has the name the erasing left. `null` when the entry is about nobody.
+- `exam`: the title of the exam a mark belongs to.
+- `month` (`YYYY-MM`), `amount`, `note` (words a person typed with it), `detail` (an expense's category, a code's scope, a
+  picture's kind, a link's platform, how a conflict was settled), `from`/`to` (a sum, a mark, a percentage, a role, a state, an
+  address): `null` where the action has none.
+- `terms`: for `student.terms_changed` and `group.terms_changed`, `{ "before": {...} | null, "after": {...} }` with `discountType`,
+  `discountValue`, `discountIsPercent`, `exemptionReason` and `customMonthlyFee`, or `billingMode`, `pricePerMonth` and
+  `pricePerSession`. `before` is `null` for a new student who starts with a discount. What the audit kept beyond these fields is
+  never sent.
+
 ## Public teacher page and sitemap (public, unauthenticated)
 
 Read by the web app (`mudarris.online`), not by the Flutter apps. Slugs match `^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$`;
