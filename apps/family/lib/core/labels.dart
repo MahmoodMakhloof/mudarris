@@ -123,7 +123,17 @@ const moneyNoInvoice = 'الشهر ده من غير فاتورة';
 const moneyRemaining = 'المتبقي';
 const moneyPayBy = 'آخر موعد للسداد';
 const moneyOutstanding = 'إجمالي المستحق';
-const moneyCredit = 'رصيد ليكم';
+const moneyCredit = 'مدفوع مقدم';
+const _moneyCreditNext = 'هيتخصم لوحده من الشهر الجاي';
+
+/// What becomes of the money paid ahead: `يكفّي 5 حصص`, or the next month for who pays by the month ([classes] null).
+String moneyCreditFor(int? classes) => switch (classes) {
+  null || <= 0 => _moneyCreditNext,
+  1 => 'يكفّي الحصة الجاية',
+  2 => 'يكفّي حصتين',
+  <= 10 => 'يكفّي $classes حصص',
+  _ => 'يكفّي $classes حصة',
+};
 const moneyLastPayment = 'آخر دفعة';
 const invoicePending = 'مطلوب سداد';
 const invoicePartial = 'مسدد جزئيًا';
@@ -175,7 +185,7 @@ const cancelManual = 'ألغاها المدرس';
 const cancelHoliday = 'إجازة';
 const cancelNoSessions = 'مفيش حصص';
 const paymentKindPayment = 'دفعة';
-const paymentKindCredit = 'خصم من الرصيد';
+const paymentKindCredit = 'من المدفوع مقدم';
 const paymentKindRefund = 'استرداد';
 const payMethodCash = 'نقدي';
 const payMethodInstapay = 'إنستاباي';

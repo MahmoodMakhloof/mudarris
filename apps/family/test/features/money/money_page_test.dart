@@ -73,12 +73,14 @@ Map<String, Object?> _pay(
 
 Map<String, Object?> _money({
   String credit = '0.00',
+  int? classesLeft,
   String outstanding = '888.88',
   List<Map<String, Object?>>? invoices,
   List<Map<String, Object?>>? payments,
 }) => {
   'today': '2026-12-10',
   'creditBalance': credit,
+  'classesLeft': classesLeft,
   'outstandingTotal': outstanding,
   'invoices':
       invoices ??
@@ -295,7 +297,32 @@ void main() {
   testWidgets('a negative credit balance is shown as is', (t) async {
     await _open(t, money: _money(credit: '-50.00'));
     expect(find.text(AmountText.label(Money.parse('-50.00'))), findsOneWidget);
+    expect(find.byKey(const Key('creditFor')), findsNothing);
   });
+
+  testWidgets('money paid ahead says what it covers; none is not a line', (
+    t,
+  ) async {
+    await _open(t, money: _money());
+    expect(find.text(moneyCredit), findsNothing);
+  });
+
+  for (final (left, says) in const [
+    (null, 'هيتخصم لوحده من الشهر الجاي'),
+    (1, 'يكفّي الحصة الجاية'),
+    (2, 'يكفّي حصتين'),
+    (5, 'يكفّي 5 حصص'),
+    (12, 'يكفّي 12 حصة'),
+  ]) {
+    testWidgets('paid ahead, $left classes: «$says»', (t) async {
+      await _open(
+        t,
+        money: _money(credit: '250.00', classesLeft: left),
+      );
+      expect(find.text(moneyCredit), findsOneWidget);
+      expect(find.text(says), findsOneWidget);
+    });
+  }
 
   testWidgets('cancelled invoices are muted with their Arabic reason', (
     t,

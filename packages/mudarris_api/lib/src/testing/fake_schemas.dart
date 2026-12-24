@@ -247,6 +247,8 @@ final Map<String, _Key> _groupFields = {
   'billingMode': _opt(_enum({'monthly', 'per_session'})),
   'pricePerMonth': _opt(_money),
   'pricePerSession': _opt(_money),
+  'sessionsPerPayment': _opt(_int(1, 60)),
+  'chargeAbsence': _opt(_bool),
   'isOnline': _opt(_bool),
   'color': _opt(_nul(_re(RegExp(r'^#[0-9A-F]{6}$')))),
   'sortOrder': _opt(_int(0, 100000)),

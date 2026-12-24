@@ -247,6 +247,20 @@ void main() {
       );
     });
 
+    test('what is paid ahead says how many classes it covers, or nothing', () {
+      Map<String, dynamic> copyOf(Object v) =>
+          jsonDecode(jsonEncode(v)) as Map<String, dynamic>;
+      final h = copyOf(home);
+      expect(ParentHome.fromJson(h).money.classesLeft, isNull);
+      h['money']['classesLeft'] = 5;
+      expect(ParentHome.fromJson(h).money.classesLeft, 5);
+      final m = copyOf(docJsonMap('FAMILY_API.md', '## GET /family/money'));
+      expect(MoneyView.fromJson(m).classesLeft, isNull);
+      expect(MoneyView.fromJson(m..['classesLeft'] = 0).classesLeft, 0);
+      // A server that does not know it yet.
+      expect(MoneyView.fromJson(m..remove('classesLeft')).classesLeft, isNull);
+    });
+
     test('a student home without money decodes; its type has no money', () {
       final j = jsonDecode(jsonEncode(home)) as Map<String, dynamic>
         ..remove('money')

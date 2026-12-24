@@ -127,6 +127,14 @@ void main() {
       expect(g.stage, Stage.preparatory);
       expect(g.billingMode, BillingMode.monthly);
       expect(g.pricePerMonth, const Money(25000));
+      expect((g.sessionsPerPayment, g.chargeAbsence), (8, true));
+      // A row an older server sent, or one this phone kept from then: a class at a time.
+      final old = GroupRow.fromJson(
+        {...feedFixture('groups')}
+          ..remove('sessionsPerPayment')
+          ..remove('chargeAbsence'),
+      );
+      expect((old.sessionsPerPayment, old.chargeAbsence), (1, false));
       expect(g.schedule, hasLength(2));
       expect(g.status, GroupStatus.active);
       expect(

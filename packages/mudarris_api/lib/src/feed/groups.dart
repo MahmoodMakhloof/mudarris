@@ -16,6 +16,8 @@ class GroupRow extends FeedRow {
       billingMode = BillingMode.decode(raw['billingMode']),
       pricePerMonth = moneyOrNull(raw['pricePerMonth']),
       pricePerSession = moneyOrNull(raw['pricePerSession']),
+      sessionsPerPayment = raw['sessionsPerPayment'] as int? ?? 1,
+      chargeAbsence = raw['chargeAbsence'] as bool? ?? false,
       isOnline = raw['isOnline'] as bool,
       color = raw['color'] as String?,
       sortOrder = raw['sortOrder'] as int,
@@ -36,6 +38,12 @@ class GroupRow extends FeedRow {
   final BillingMode billingMode;
   final Money? pricePerMonth;
   final Money? pricePerSession;
+
+  /// By the class: how many the teacher collects at once.
+  final int sessionsPerPayment;
+
+  /// By the class: one the student missed is billed too.
+  final bool chargeAbsence;
   final bool isOnline;
 
   /// `#RRGGBB` uppercase, or null.

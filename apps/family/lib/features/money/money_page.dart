@@ -158,18 +158,27 @@ class _Loaded extends StatelessWidget {
                     ),
                   ),
                   AmountText(m.outstandingTotal, size: AmountSize.hero),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          moneyCredit,
-                          style: MdType.body.copyWith(color: on),
+                  // As the server sent it, a negative one included.
+                  if (m.creditBalance.piastres != 0) ...[
+                    const SizedBox(height: MdSpace.s2),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            moneyCredit,
+                            style: MdType.body.copyWith(color: on),
+                          ),
                         ),
+                        AmountText(m.creditBalance),
+                      ],
+                    ),
+                    if (m.creditBalance.piastres > 0)
+                      Text(
+                        moneyCreditFor(m.classesLeft),
+                        key: const Key('creditFor'),
+                        style: MdType.bodyS.copyWith(color: on),
                       ),
-                      // Shown as the server sent it, a negative one included.
-                      AmountText(m.creditBalance),
-                    ],
-                  ),
+                  ],
                   if (onContact != null) ...[
                     const SizedBox(height: MdSpace.s3),
                     MdButton(

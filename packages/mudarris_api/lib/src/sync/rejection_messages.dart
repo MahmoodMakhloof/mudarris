@@ -104,7 +104,7 @@ const Map<String, String> kErrorMessagesAr = {
   'not_billable': 'الطالب ده مفيش حاجة يتحاسب عليها الشهر ده.',
   'invoice_has_payments': 'الفاتورة اللي عليها مدفوعات مبتتلغيش.',
   'adjustment_not_open': 'التعديل ده اتقرر فيه قبل كده.',
-  'insufficient_credit': 'رصيد الطالب مش كفاية.',
+  'insufficient_credit': 'المدفوع مقدم للطالب مش كفاية.',
   'exceeds_remaining': 'المبلغ أكبر من اللي فاضل على الفاتورة.',
   'conflict_not_open': 'التعارض ده اتحل قبل كده.',
   'net_would_be_negative': 'صافي الفاتورة ماينفعش يبقى بالسالب.',

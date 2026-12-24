@@ -236,7 +236,7 @@ void main() {
       (e) => e.route == 'GET /family/home' && e.scope == 'parent',
     );
     final h = ParentHome.fromJson(home.json);
-    expect(h.money.currentInvoice!.remaining, const Money(20000));
+    expect(h.money.currentInvoice!.remaining, const Money(15000));
     expect(h.money.lastPayment!.method, FamilyPaymentMethod.instapay);
     expect(h.latestExam!.score, Marks.parse('17.00'));
     expect(h.latestExam!.percent, 85);

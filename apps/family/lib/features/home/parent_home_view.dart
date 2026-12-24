@@ -118,8 +118,10 @@ class MoneyCard extends StatelessWidget {
             AmountText(money.outstandingTotal),
             first: true,
           ),
-          if (money.creditBalance.piastres > 0)
+          if (money.creditBalance.piastres > 0) ...[
             line(moneyCredit, AmountText(money.creditBalance)),
+            Text(moneyCreditFor(money.classesLeft), style: muted),
+          ],
           if (pay != null) ...[
             line(moneyLastPayment, AmountText(pay.amount)),
             Padding(

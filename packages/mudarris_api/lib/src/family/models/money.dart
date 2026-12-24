@@ -162,12 +162,18 @@ class MoneyView {
   MoneyView.fromJson(Map<String, dynamic> j)
     : today = j['today'] as String,
       creditBalance = _m(j['creditBalance']),
+      classesLeft = (j['classesLeft'] as num?)?.toInt(),
       outstandingTotal = _m(j['outstandingTotal']),
       payTo = j['payTo'] == null ? null : PayTo.fromJson(jsonMap(j['payTo'])),
       invoices = mapList(j['invoices'], FamilyInvoice.fromJson),
       payments = mapList(j['payments'], FamilyPayment.fromJson);
   final String today;
+
+  /// Paid ahead; the server takes it off what comes next.
   final Money creditBalance;
+
+  /// How many classes that covers, for who pays by the class; null for everybody else.
+  final int? classesLeft;
   final Money outstandingTotal;
 
   /// Null when the teacher named nothing.

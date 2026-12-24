@@ -12,6 +12,8 @@
   "billingMode": "monthly",
   "pricePerMonth": "250.00",
   "pricePerSession": "0.00",
+  "sessionsPerPayment": 8,
+  "chargeAbsence": true,
   "isOnline": false,
   "color": "#C9A227",
   "sortOrder": 10,

@@ -274,7 +274,9 @@ DateTime fakeCairoToday(DateTime instant) {
 /// Deliberately not modelled (validated, then `applied` with no feed effect): repricing
 /// (billing edits and the calendar never touch invoices here), per-session invoices,
 /// discounts on new invoices, exam question sets (`exam.set_questions`, `exam.regrade`) and
-/// grading (`essay.grade`, `exam_result.record_paper/approve/set_bonus`).
+/// grading (`essay.grade`, `exam_result.record_paper/approve/set_bonus`). Money in advance
+/// neither: credit stays until a `credit.apply` here, and money over the sum is always an
+/// `overpayment`, while the server spends it by itself and asks only when two people took it.
 ///
 /// Time: the clock is injected (no wall clock); the tenant-local day uses
 /// [fakeCairoOffset] (Africa/Cairo with Egypt's DST rule since 2023).
@@ -935,6 +937,8 @@ class FakeSyncServer {
         'billingMode': 'monthly',
         'pricePerMonth': '0.00',
         'pricePerSession': '0.00',
+        'sessionsPerPayment': 1,
+        'chargeAbsence': false,
         'isOnline': false,
         'color': null,
         'sortOrder': 0,
@@ -1168,6 +1172,8 @@ class FakeSyncServer {
     'billingMode',
     'pricePerMonth',
     'pricePerSession',
+    'sessionsPerPayment',
+    'chargeAbsence',
     'isOnline',
     'color',
     'sortOrder',
@@ -1188,6 +1194,8 @@ class FakeSyncServer {
           'per_session',
         }, 'billingMode'),
         'pricePerMonth' || 'pricePerSession' => _money(e.value, e.key),
+        'sessionsPerPayment' => _int(e.value, 'sessionsPerPayment', 1, 60),
+        'chargeAbsence' => _bool(e.value, 'chargeAbsence'),
         'isOnline' => _bool(e.value, 'isOnline'),
         'color' =>
           e.value == null ||

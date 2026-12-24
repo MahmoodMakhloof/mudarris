@@ -83,12 +83,16 @@ class HomeMoney {
           : FamilyInvoice.fromJson(jsonMap(j['currentInvoice'])),
       outstandingTotal = money(j['outstandingTotal']),
       creditBalance = money(j['creditBalance']),
+      classesLeft = (j['classesLeft'] as num?)?.toInt(),
       lastPayment = j['lastPayment'] == null
           ? null
           : FamilyPayment.fromJson(jsonMap(j['lastPayment']));
   final FamilyInvoice? currentInvoice;
   final Money outstandingTotal;
   final Money creditBalance;
+
+  /// How many classes the credit covers, for who pays by the class; null for everybody else.
+  final int? classesLeft;
   final FamilyPayment? lastPayment;
 }
 
