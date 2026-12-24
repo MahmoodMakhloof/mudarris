@@ -112,7 +112,7 @@ class _GroupFormPageState extends State<GroupFormPage> {
       body: PermissionGate(
         perm: kEditGroups,
         child: _missing
-            ? const Center(child: MdEmptyState(title: 'المجموعة غير موجودة'))
+            ? const Center(child: MdEmptyState(title: 'المجموعة مش موجودة'))
             : !_ready
             ? const Center(child: CircularProgressIndicator())
             : _GroupForm(
@@ -180,7 +180,13 @@ class _GroupFormState extends State<_GroupForm> {
   late final _session = TextEditingController(
     text: _moneyText(widget.group?.pricePerSession),
   );
-  late String? _grade = widget.group?.gradeYear;
+
+  /// A teacher of one grade is not asked which.
+  late String? _grade =
+      widget.group?.gradeYear ??
+      (widget.group == null && widget.grades.length == 1
+          ? widget.grades.single
+          : null);
   late String _billing = widget.group?.billingMode == BillingMode.perSession
       ? 'per_session'
       : 'monthly';
@@ -201,6 +207,12 @@ class _GroupFormState extends State<_GroupForm> {
   bool _saving = false;
   String? _formError;
 
+  @override
+  void initState() {
+    super.initState();
+    _suggestName();
+  }
+
   static String _moneyText(Money? m) => m == null || m.piastres == 0
       ? ''
       : m.toWire().replaceAll(RegExp(r'\.00$'), '');
@@ -217,13 +229,14 @@ class _GroupFormState extends State<_GroupForm> {
   void _suggestName() {
     if (_named) return;
     _name.text = suggestGroupName(_grade, _schedule, taken: widget.names);
+    if (_name.text.isNotEmpty) _errors.remove('name');
   }
 
   Money? _money(TextEditingController c, String key) {
     final t = c.text.trim();
     if (t.isEmpty) return null;
     final m = Money.tryParseInput(t);
-    if (m == null) _errors[key] = 'اكتب مبلغًا صحيحًا';
+    if (m == null) _errors[key] = 'اكتب مبلغ صحيح';
     return m;
   }
 
@@ -235,13 +248,13 @@ class _GroupFormState extends State<_GroupForm> {
     if (name.length > 200) _errors['name'] = 'الاسم طويل جدًا';
     if (subject.isEmpty) _errors['subject'] = 'اكتب المادة';
     if (subject.length > 100) _errors['subject'] = 'اسم المادة طويل جدًا';
-    if (_grade == null) _errors['grade'] = 'اختر الصف';
+    if (_grade == null) _errors['grade'] = 'اختار الصف';
     int? max;
     final maxText = normalizeDigits(_max.text).trim();
     if (maxText.isNotEmpty) {
       max = int.tryParse(maxText);
       if (max == null || max < 1 || max > 10000) {
-        _errors['max'] = 'العدد من 1 إلى 10000';
+        _errors['max'] = 'العدد من 1 لـ 10000';
       }
     }
     final month = _money(_month, 'month');
@@ -251,6 +264,7 @@ class _GroupFormState extends State<_GroupForm> {
         _formError = null;
         _more = _more || _errors.keys.any(_folded);
       });
+      showFirstError(context);
       return;
     }
     final grade = _grade!;
@@ -288,7 +302,7 @@ class _GroupFormState extends State<_GroupForm> {
             context,
             action: add == null
                 ? null
-                : SnackBarAction(label: 'أضف طلابها', onPressed: () => add(id)),
+                : SnackBarAction(label: 'ضيف طلابها', onPressed: () => add(id)),
           );
         }
       } else {
@@ -316,9 +330,7 @@ class _GroupFormState extends State<_GroupForm> {
       }
     } on Object {
       if (mounted) {
-        setState(
-          () => _formError = 'تعذّر الحفظ. راجع البيانات وحاول مرة أخرى.',
-        );
+        setState(() => _formError = 'متحفظش. راجع البيانات وجرّب تاني.');
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -350,7 +362,7 @@ class _GroupFormState extends State<_GroupForm> {
         backgroundColor: Colors.transparent,
         child: MdDialog(
           title: 'حذف المجموعة؟',
-          body: 'سيتم حذف «${g.name}» من القائمة.',
+          body: '«${g.name}» هتتشال من القايمة.',
           actions: [
             MdButton(
               label: 'إلغاء',
@@ -378,7 +390,7 @@ class _GroupFormState extends State<_GroupForm> {
       if (mounted) {
         setState(() {
           _saving = false;
-          _formError = 'تعذّر الحذف. حاول مرة أخرى.';
+          _formError = 'متحذفش. جرّب تاني.';
         });
       }
     }
@@ -563,6 +575,7 @@ class _GroupFormState extends State<_GroupForm> {
 
   void _setGrade(String grade) => setState(() {
     _grade = grade;
+    _errors.remove('grade');
     _suggestName();
   });
 
@@ -596,14 +609,7 @@ class _GroupFormState extends State<_GroupForm> {
             ),
           ],
         ),
-      if (_errors['grade'] != null)
-        Padding(
-          padding: const EdgeInsetsDirectional.only(top: MdSpace.s1),
-          child: Text(
-            _errors['grade']!,
-            style: MdType.caption.copyWith(color: c.warn),
-          ),
-        ),
+      if (_errors['grade'] case final e?) FieldError(e),
     ],
   );
 }

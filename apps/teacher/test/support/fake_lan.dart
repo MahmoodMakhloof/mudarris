@@ -8,6 +8,7 @@ StudentSessionInfo session(
   bool pending = false,
   bool hand = false,
   bool away = false,
+  bool otherPhone = false,
   SnapshotStatus status = SnapshotStatus.inProgress,
 }) => StudentSessionInfo(
   studentId: id,
@@ -26,6 +27,7 @@ StudentSessionInfo session(
   handRaised: hand,
   handNote: hand ? 'عندي سؤال' : null,
   allowNewDevice: false,
+  newDeviceAsked: otherPhone,
   attempt: 1,
 );
 
@@ -63,6 +65,16 @@ class FakeLanServer implements ExamServer {
 
   @override
   Future<bool> hasRestorableSnapshot(String id) async => restorable;
+
+  @override
+  void allowNewDevice(String studentId) => calls.add('newDevice:$studentId');
+
+  @override
+  void refuseNewDevice(String studentId) =>
+      calls.add('refuseDevice:$studentId');
+
+  @override
+  void allowReEnterStudent(String studentId) => calls.add('reenter:$studentId');
 
   @override
   Future<void> blockStudent(String studentId, String reason) async =>

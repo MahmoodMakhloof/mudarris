@@ -45,9 +45,9 @@ class _AttendanceTabState extends State<AttendanceTab> {
       );
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(content: Text('تعذّر الحفظ. حاول مرة أخرى.')),
-        );
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(const SnackBar(content: Text('متحفظش. جرّب تاني.')));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -59,7 +59,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
     final a = widget.ctx.attendance;
     if (!context.can(kViewAttendance)) return const SizedBox.shrink();
     if (a == null) {
-      return const Center(child: Text('الخدمة غير متاحة الآن.'));
+      return const Center(child: Text('مش متاح دلوقتي.'));
     }
     final c = MdColors.of(context);
     final canMark = context.can(kMarkAttendance);
@@ -67,7 +67,9 @@ class _AttendanceTabState extends State<AttendanceTab> {
       stream: a.watchStudent(widget.ctx.student.id),
       builder: (context, snap) {
         if (snap.hasError) {
-          return const Center(child: MdEmptyState(title: 'تعذّر تحميل الحضور'));
+          return const Center(
+            child: MdEmptyState(title: 'مقدرناش نحمّل الحضور'),
+          );
         }
         final list = snap.data;
         if (list == null) {
@@ -113,8 +115,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
               ),
             ],
             const SizedBox(height: MdSpace.s4),
-            if (list.isEmpty)
-              const MdEmptyState(title: 'لا يوجد حضور مسجّل بعد'),
+            if (list.isEmpty) const MdEmptyState(title: 'لسه مفيش حضور متسجّل'),
             MdListGroup(
               children: [
                 for (final e in list)

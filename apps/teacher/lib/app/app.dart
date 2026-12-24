@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
+import 'package:mudarris_kit/mudarris_kit.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../data/repos/access_codes_repository.dart';
 import '../data/repos/alerts_repository.dart';
@@ -39,6 +43,7 @@ class AppServices extends InheritedWidget {
     required this.sync,
     required this.recovery,
     this.examFiles,
+    this.account,
     this.accessCodes,
     this.alerts,
     this.staff,
@@ -52,6 +57,9 @@ class AppServices extends InheritedWidget {
 
   /// The exam-files API (LAN secret page); null in tests without a network.
   final ExamFilesApi? examFiles;
+
+  /// The copy of the data and the request to be erased (online); null in tests without a network.
+  final AccountApi? account;
 
   /// Family access codes (online); null in tests without a network.
   final AccessCodesAccess? accessCodes;
@@ -79,6 +87,7 @@ class AppServices extends InheritedWidget {
       sync != old.sync ||
       recovery != old.recovery ||
       examFiles != old.examFiles ||
+      account != old.account ||
       accessCodes != old.accessCodes ||
       alerts != old.alerts ||
       staff != old.staff ||
@@ -139,11 +148,13 @@ class TeacherApp extends StatelessWidget {
     this.sync,
     this.recovery,
     this.examFiles,
+    this.account,
     this.accessCodes,
     this.alerts,
     this.staff,
     this.billing,
     this.scannerFactory,
+    this.updates,
   });
 
   final GoRouter router;
@@ -151,11 +162,15 @@ class TeacherApp extends StatelessWidget {
   final SyncAccess? sync;
   final RecoveryNoticeSource? recovery;
   final ExamFilesApi? examFiles;
+  final AccountApi? account;
   final AccessCodesAccess? accessCodes;
   final AlertsAccess? alerts;
   final StaffAccess? staff;
   final BillingAccess? billing;
   final QrScannerFactory? scannerFactory;
+
+  /// Tells the home page when a newer version is out; none in tests.
+  final AppUpdates? updates;
 
   @override
   Widget build(BuildContext context) {
@@ -175,7 +190,7 @@ class TeacherApp extends StatelessWidget {
       darkTheme: MdTheme.dark(),
       themeMode: ThemeMode.system,
       builder: (context, child) {
-        var w = child ?? const SizedBox.shrink();
+        Widget w = MdSystemBars(child: child ?? const SizedBox.shrink());
         final a = auth;
         if (a != null) {
           w = BlocProvider<AuthCubit>.value(
@@ -187,10 +202,21 @@ class TeacherApp extends StatelessWidget {
             ),
           );
         }
+        final u = updates;
+        if (u != null) {
+          w = AppUpdateScope(
+            updates: u,
+            open: (page) => unawaited(
+              launchUrl(page, mode: LaunchMode.externalApplication),
+            ),
+            child: w,
+          );
+        }
         return AppServices(
           sync: sync,
           recovery: recovery,
           examFiles: examFiles,
+          account: account,
           accessCodes: accessCodes,
           alerts: alerts,
           staff: staff,

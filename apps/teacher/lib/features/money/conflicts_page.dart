@@ -40,8 +40,8 @@ class ConflictsPage extends StatelessWidget {
     if (!context.can(kViewPayments)) {
       return const Center(
         child: MdEmptyState(
-          title: 'غير متاح',
-          body: 'ليس لديك صلاحية عرض المدفوعات.',
+          title: 'مش متاح ليك',
+          body: 'معندكش صلاحية تشوف المدفوعات.',
         ),
       );
     }
@@ -55,7 +55,7 @@ class ConflictsPage extends StatelessWidget {
           builder: (context, snap) {
             if (snap.hasError) {
               return const Center(
-                child: MdEmptyState(title: 'تعذّر تحميل الدفعات'),
+                child: MdEmptyState(title: 'مقدرناش نحمّل الدفعات'),
               );
             }
             final list = snap.data;

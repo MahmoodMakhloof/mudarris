@@ -118,7 +118,7 @@ class _RegistrationsPageState extends State<RegistrationsPage> {
     } on RegistrationGone {
       // Already gone (converted or dismissed elsewhere): nothing to do.
     } on Object {
-      _toast('تعذّر تنفيذ العملية. حاول مرة أخرى.');
+      _toast('العملية متمتش. جرّب تاني.');
     }
   }
 
@@ -148,7 +148,7 @@ class _RegistrationsPageState extends State<RegistrationsPage> {
     _toast(
       failed == 0
           ? 'اتسجل رفض ${ids.length} طلب'
-          : 'تعذّر رفض $failed طلب. حاول مرة أخرى.',
+          : '$failed طلب متلغوش. جرّب تاني.',
     );
   }
 
@@ -157,8 +157,8 @@ class _RegistrationsPageState extends State<RegistrationsPage> {
     if (!context.can(kViewStudents)) {
       return const Center(
         child: MdEmptyState(
-          title: 'غير متاح',
-          body: 'ليس لديك صلاحية عرض طلبات التسجيل.',
+          title: 'مش متاح ليك',
+          body: 'معندكش صلاحية تشوف طلبات التسجيل.',
         ),
       );
     }
@@ -170,8 +170,8 @@ class _RegistrationsPageState extends State<RegistrationsPage> {
           return const Center(
             child: MdEmptyState(
               key: Key('registrationsError'),
-              title: 'تعذّر تحميل الطلبات',
-              body: 'حاول تاني بعد شوية.',
+              title: 'مقدرناش نحمّل الطلبات',
+              body: 'جرّب تاني بعد شوية.',
             ),
           );
         }
@@ -199,7 +199,7 @@ class _RegistrationsPageState extends State<RegistrationsPage> {
                   ? const Center(
                       child: MdEmptyState(
                         key: Key('noMatches'),
-                        title: 'مفيش نتائج',
+                        title: 'مفيش نتايج',
                         body: 'جرّب كلمة تانية.',
                       ),
                     )
@@ -235,7 +235,7 @@ class _RegistrationsPageState extends State<RegistrationsPage> {
       children: [
         Expanded(
           child: Text(
-            'تم اختيار ${_selected.length}',
+            'اخترت ${_selected.length}',
             style: MdType.titleL.copyWith(color: MdSection.people.on),
           ),
         ),
@@ -327,6 +327,8 @@ class _RegistrationsPageState extends State<RegistrationsPage> {
             if (r.phone != null)
               Text('موبايل الطالب: ${r.phone}', style: muted),
             Text('موبايل ولي الأمر: ${r.parentPhone}', style: muted),
+            if (r.guardianName != null)
+              Text('ولي الأمر وافق: ${r.guardianName}', style: muted),
             if (r.exemptionReason != null) Text('طلب إعفاء', style: muted),
             Text(
               'اتبعت ${submittedAtLabel(r.submittedAt, timezone: _zone)}',

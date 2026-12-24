@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:mudarris_api/mudarris_api.dart';
+import 'package:mudarris_kit/mudarris_kit.dart';
 
 import 'app/app.dart';
 import 'app/di.dart';
@@ -21,6 +22,7 @@ import 'platform/push.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   Env.assertReleaseSafe(isRelease: kReleaseMode);
+  trustServerAuthority();
   // `ar`, not `ar_EG`: Western digits in every NumberFormat/DateFormat.
   Intl.defaultLocale = 'ar';
   configureDependencies();
@@ -35,10 +37,16 @@ void main() {
       sync: getIt<SyncHost>(),
       recovery: getIt<RecoveryNoticeSource>(),
       examFiles: getIt<ExamFilesApi>(),
+      account: getIt<AccountApi>(),
       accessCodes: getIt<AccessCodesAccess>(),
       alerts: getIt<AlertsAccess>(),
       staff: getIt<StaffAccess>(),
       billing: getIt<BillingAccess>(),
+      updates: AppUpdates(
+        app: 'teacher',
+        build: Env.appBuild,
+        site: Uri.parse(Env.webBaseUrl),
+      ),
     ),
   );
 }

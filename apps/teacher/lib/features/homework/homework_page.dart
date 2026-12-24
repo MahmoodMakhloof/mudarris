@@ -89,8 +89,8 @@ class _HomeworkPageState
     if (!context.can(kViewHomework)) {
       return const Center(
         child: MdEmptyState(
-          title: 'غير متاح',
-          body: 'ليس لديك صلاحية عرض الواجب.',
+          title: 'مش متاح ليك',
+          body: 'معندكش صلاحية تشوف الواجب.',
         ),
       );
     }
@@ -110,8 +110,8 @@ class _HomeworkPageState
         if (groups.isEmpty)
           const MdEmptyState(
             icon: Icons.layers_outlined,
-            title: 'لا توجد مجموعات',
-            body: 'أضف مجموعة أولًا لتسجيل الواجب.',
+            title: 'مفيش مجموعات',
+            body: 'ضيف مجموعة الأول عشان تسجّل الواجب.',
           )
         else ...[
           MdBand(
@@ -142,7 +142,7 @@ class _HomeworkPageState
                   children: [
                     Expanded(
                       child: Text(
-                        'لم يُسجَّل واجب ${missing.length} من ${roster.length}',
+                        'لسه واجب ${missing.length} من ${roster.length}',
                         style: MdType.bodyStrong.copyWith(color: c.text),
                       ),
                     ),
@@ -159,11 +159,11 @@ class _HomeworkPageState
             ),
           if (roster.isEmpty)
             const MdEmptyState(
-              title: 'لا يوجد طلاب في المجموعة',
-              body: 'أضف طلابًا إلى هذه المجموعة أولًا.',
+              title: 'المجموعة لسه من غير طلاب',
+              body: 'ضيف طلاب للمجموعة الأول.',
             )
           else if (shown.isEmpty)
-            const MdEmptyState(title: 'لا يوجد طالب بهذا الاسم'),
+            const MdEmptyState(title: 'مفيش طالب بالاسم ده'),
           for (final s in shown)
             Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 10),
@@ -219,9 +219,7 @@ class _StudentRow extends StatelessWidget {
                 ),
               if (!canMark)
                 MdPill(
-                  label: current == null
-                      ? 'لم يُسجَّل'
-                      : homeworkLabelAr(current),
+                  label: current == null ? 'لسه' : homeworkLabelAr(current),
                   tone: current == null
                       ? MdPillTone.neutral
                       : homeworkTone(current),

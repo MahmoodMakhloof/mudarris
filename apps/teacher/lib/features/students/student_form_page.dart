@@ -112,7 +112,7 @@ class _StudentFormPageState extends State<StudentFormPage> {
       body: PermissionGate(
         perm: kEditStudents,
         child: _missing
-            ? const Center(child: MdEmptyState(title: 'الطالب غير موجود'))
+            ? const Center(child: MdEmptyState(title: 'الطالب مش موجود'))
             : !_ready
             ? const Center(child: CircularProgressIndicator())
             : _StudentForm(
@@ -271,7 +271,7 @@ class _StudentFormState extends State<_StudentForm> {
       try {
         final v = parseFeeInput(_discountValue.text, field: 'discountValue');
         if (_isPercent && v.piastres > 10000) {
-          _errors['discountValue'] = 'النسبة لا تزيد عن 100';
+          _errors['discountValue'] = 'النسبة مبتزيدش عن 100';
         } else {
           _discountAmount = v;
         }
@@ -281,7 +281,7 @@ class _StudentFormState extends State<_StudentForm> {
     }
     if (_discount == DiscountType.free) {
       final known = widget.reasons.any((r) => r.key == _reason);
-      if (!known) _errors['exemptionReason'] = 'اختر سبب الإعفاء';
+      if (!known) _errors['exemptionReason'] = 'اختار سبب الإعفاء';
     }
     if (_isPrivate && _customFee.text.trim().isNotEmpty) {
       try {
@@ -340,6 +340,7 @@ class _StudentFormState extends State<_StudentForm> {
         _formError = null;
         _more = _more || _errors.keys.any(_inMore.contains);
       });
+      showFirstError(context);
       return;
     }
     setState(() {
@@ -410,9 +411,7 @@ class _StudentFormState extends State<_StudentForm> {
       }
     } on Object {
       if (mounted) {
-        setState(
-          () => _formError = 'تعذّر الحفظ. راجع البيانات وحاول مرة أخرى.',
-        );
+        setState(() => _formError = 'متحفظش. راجع البيانات وجرّب تاني.');
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -444,7 +443,7 @@ class _StudentFormState extends State<_StudentForm> {
   }
 
   static String _discountLabel(DiscountType d) => switch (d) {
-    DiscountType.none => 'بدون خصم',
+    DiscountType.none => 'من غير خصم',
     DiscountType.sibling => 'خصم إخوة',
     DiscountType.free => 'مجاني (إعفاء)',
     DiscountType.custom => 'خصم مخصص',
@@ -492,7 +491,7 @@ class _StudentFormState extends State<_StudentForm> {
           const SizedBox(height: MdSpace.s3),
           if (widget.reasons.isEmpty)
             Text(
-              'مفيش أسباب إعفاء متسجلة. أضف أسباب من الإعدادات الأول.',
+              'مفيش أسباب إعفاء متسجلة. ضيف أسباب من الإعدادات الأول.',
               key: const Key('noReasons'),
               style: MdType.caption.copyWith(color: c.warn),
             )
@@ -513,15 +512,8 @@ class _StudentFormState extends State<_StudentForm> {
                   ),
               ],
             ),
-          if (_errors['exemptionReason'] != null)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(top: MdSpace.s1),
-              child: Text(
-                _errors['exemptionReason']!,
-                key: const Key('exemptionError'),
-                style: MdType.caption.copyWith(color: c.warn),
-              ),
-            ),
+          if (_errors['exemptionReason'] case final e?)
+            FieldError(e, key: const Key('exemptionError')),
         ],
         if (_discount == DiscountType.custom) ...[
           const SizedBox(height: MdSpace.s3),
@@ -639,7 +631,7 @@ class _StudentFormState extends State<_StudentForm> {
                     ),
                   MdChip(
                     key: const Key('group:none'),
-                    label: 'بدون مجموعة',
+                    label: 'من غير مجموعة',
                     selected: _groupId == null,
                     onTap: () => setState(() => _groupId = null),
                   ),

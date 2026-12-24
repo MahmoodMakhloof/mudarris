@@ -21,7 +21,7 @@ import '../../support/fake_staff.dart';
 import '../../support/fake_sync.dart';
 import '../../support/pump_app.dart';
 
-const offlineText = 'يتطلب اتصالاً بالإنترنت';
+const offlineText = 'محتاج إنترنت';
 
 Finder field(String key) =>
     find.descendant(of: find.byKey(Key(key)), matching: find.byType(TextField));
@@ -265,7 +265,7 @@ void main() {
       // The server has no owner-side reset and `email_taken` is global.
       expect(
         kStaffExistsHintAr,
-        'هذا البريد مسجّل بالفعل. استخدم بريدًا آخر، أو اطلب من صاحب الحساب يضغط «نسيت كلمة المرور» في شاشة الدخول.',
+        'الإيميل ده متسجّل قبل كده. استخدم إيميل تاني، أو خلّي صاحبه يدوس «نسيت كلمة السر» في شاشة الدخول.',
       );
     });
 
@@ -296,9 +296,9 @@ void main() {
 
   group('the initial password sheet', () {
     const expectedText =
-        'تم إضافتك مساعدًا في مدرِس. البريد: sara@example.com '
-        'كلمة المرور المؤقتة: Xk7mPq2Rtz '
-        'حمّل تطبيق مدرِس وسجّل الدخول، وسيُطلب منك تغيير كلمة المرور.';
+        'بقيت مساعد على مدرِس. الإيميل: sara@example.com '
+        'كلمة السر المؤقتة: Xk7mPq2Rtz '
+        'نزّل تطبيق مدرِس وسجّل الدخول، وهيطلب منك تغيّر كلمة السر.';
 
     test('the share text is the brief text verbatim', () {
       expect(
@@ -727,7 +727,7 @@ void main() {
       router.go(staffEditRoute(staffUuid1));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('save')), findsNothing);
-      expect(find.text('لا يمكن تعديل هذا الحساب.'), findsOneWidget);
+      expect(find.text('الحساب ده مبيتعدّلش.'), findsOneWidget);
     });
 
     testWidgets('editing yourself by a deep link is refused', (tester) async {

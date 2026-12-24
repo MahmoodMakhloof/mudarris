@@ -27,6 +27,7 @@ class ExamControlPage extends StatefulWidget {
     this.groups,
     this.prep,
     this.lan,
+    this.syncNow,
   });
 
   final ExamsAccess exams;
@@ -37,6 +38,9 @@ class ExamControlPage extends StatefulWidget {
   /// network layer).
   final ExamPrepService? prep;
   final ExamServerCubit? lan;
+
+  /// Sends what is waiting on this phone and fetches what is new.
+  final Future<void> Function()? syncNow;
 
   @override
   State<ExamControlPage> createState() => _ExamControlPageState();
@@ -90,8 +94,7 @@ class _ExamControlPageState extends State<ExamControlPage> {
     if (to == ExamStatus.finished) {
       final ok = await _confirm(
         title: 'إنهاء الامتحان؟',
-        body:
-            'ستظهر النتائج لأولياء الأمور بعد الإنهاء، ولن يستطيع الطلاب الدخول.',
+        body: 'النتايج هتظهر لأولياء الأمور، والطلاب مش هيقدروا يدخلوا تاني.',
         action: 'إنهاء',
         actionKey: const Key('confirmFinish'),
       );
@@ -101,7 +104,7 @@ class _ExamControlPageState extends State<ExamControlPage> {
     try {
       await widget.exams.setStatus(exam.id, to);
     } on Object {
-      await _failed('تعذّر تغيير الحالة. حاول مرة أخرى.');
+      await _failed('الحالة متغيّرتش. جرّب تاني.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -110,7 +113,7 @@ class _ExamControlPageState extends State<ExamControlPage> {
   Future<void> _delete(ExamRow exam) async {
     final ok = await _confirm(
       title: 'حذف الامتحان؟',
-      body: 'سيُحذف «${exam.title}» وتبقى نتائج الطلاب محفوظة.',
+      body: '«${exam.title}» هيتحذف، ونتايج الطلاب بتفضل محفوظة.',
       action: 'حذف',
       actionKey: const Key('confirmDelete'),
       danger: true,
@@ -120,7 +123,7 @@ class _ExamControlPageState extends State<ExamControlPage> {
       await widget.exams.delete(exam.id);
       if (mounted && context.canPop()) context.pop();
     } on Object {
-      await _failed('تعذّر الحذف. حاول مرة أخرى.');
+      await _failed('متحذفش. جرّب تاني.');
     }
   }
 
@@ -136,8 +139,8 @@ class _ExamControlPageState extends State<ExamControlPage> {
             if (snap.hasError) {
               return const Center(
                 child: MdEmptyState(
-                  title: 'تعذّر تحميل الامتحان',
-                  body: 'حاول مرة أخرى بعد قليل.',
+                  title: 'مقدرناش نحمّل الامتحان',
+                  body: 'جرّب تاني بعد شوية.',
                 ),
               );
             }
@@ -147,7 +150,7 @@ class _ExamControlPageState extends State<ExamControlPage> {
             final entry = snap.data;
             if (entry == null) {
               return const Center(
-                child: MdEmptyState(title: 'الامتحان غير موجود'),
+                child: MdEmptyState(title: 'الامتحان مش موجود'),
               );
             }
             return _body(context, entry);
@@ -162,19 +165,26 @@ class _ExamControlPageState extends State<ExamControlPage> {
     context.push<void>(examLiveRoute(id));
   }
 
-  /// The LAN card of an online exam that can run (ready, running or paused), or
-  /// the way back into the live control when its server is already up.
+  /// The files are made by the server, so the exam goes there first, marked ready.
+  Future<void> _sendReady(ExamRow e) async {
+    if (e.status == ExamStatus.draft) {
+      await widget.exams.setStatus(e.id, ExamStatus.ready);
+    }
+    try {
+      await widget.syncNow?.call();
+    } on Object {
+      // Without the internet the files say so themselves.
+    }
+  }
+
+  /// The next step of an exam taken on the students' phones, or the way back into
+  /// the live control when its server is already up.
   Widget _lanSection(ExamRow e, ExamPrepService prep, ExamServerCubit lan) {
-    final canLan =
-        e.kind == ExamKind.online &&
-        (e.status == ExamStatus.ready ||
-            e.status == ExamStatus.running ||
-            e.status == ExamStatus.paused);
-    if (!canLan) return const SizedBox.shrink();
+    if (e.status == ExamStatus.finished) return const SizedBox.shrink();
     return BlocBuilder<ExamServerCubit, ExamServerState>(
       bloc: lan,
       builder: (context, state) => Padding(
-        padding: const EdgeInsetsDirectional.only(top: MdSpace.s6),
+        padding: const EdgeInsetsDirectional.only(top: MdSpace.s5),
         child: state.live && state.examId == e.id
             ? MdButton(
                 key: const Key('openLive'),
@@ -183,9 +193,12 @@ class _ExamControlPageState extends State<ExamControlPage> {
                 onPressed: () => _openLive(e.id),
               )
             : PrepCard(
+                key: const Key('prepCard'),
                 examId: e.id,
+                status: e.status,
                 prep: prep,
                 lan: lan,
+                onPrepare: () => _sendReady(e),
                 onStarted: () => _openLive(e.id),
               ),
       ),
@@ -196,7 +209,9 @@ class _ExamControlPageState extends State<ExamControlPage> {
   /// a generic "finish" would leave the server running and refuse the students' last
   /// answers, and pause/resume would drift from the server's own clock (B-I1). The
   /// live page owns those moves.
-  Widget _statusMoves(ExamRow e, List<ExamStatus> moves) {
+  ///
+  /// With [quiet] they are the way out and not the next step, which the LAN card has.
+  Widget _statusMoves(ExamRow e, List<ExamStatus> moves, {bool quiet = false}) {
     Widget column(bool liveHere) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -215,7 +230,9 @@ class _ExamControlPageState extends State<ExamControlPage> {
             child: MdButton(
               key: Key('status:${to.wire}'),
               label: transitionLabel(e.status, to),
-              kind: to == ExamStatus.running
+              kind: quiet
+                  ? MdButtonKind.ghost
+                  : to == ExamStatus.running
                   ? MdButtonKind.primary
                   : MdButtonKind.secondary,
               expand: true,
@@ -289,7 +306,7 @@ class _ExamControlPageState extends State<ExamControlPage> {
                     MdPill(label: examKindLabel(e.kind)),
                     if (entry.pending)
                       const MdPill(
-                        label: 'قيد المزامنة',
+                        label: 'لسه بيتزامن',
                         tone: MdPillTone.caution,
                       ),
                   ],
@@ -318,7 +335,44 @@ class _ExamControlPageState extends State<ExamControlPage> {
     bool canAuthor,
   ) {
     final c = MdColors.of(context);
+    final prep = widget.prep;
+    final lan = widget.lan;
+    // Taken on the students' phones: this phone opens it, so there is nothing to start by its status alone.
+    final onPhones =
+        e.kind == ExamKind.online && canRun && prep != null && lan != null;
+    final empty =
+        e.status == ExamStatus.draft && !e.marksOnly && e.questionCount == 0;
+    if (onPhones) {
+      moves = [
+        for (final to in moves)
+          if (e.status == ExamStatus.finished ||
+              to == ExamStatus.draft ||
+              to == ExamStatus.finished)
+            to,
+      ];
+    }
     return [
+      if (empty) ...[
+        const SizedBox(height: MdSpace.s5),
+        if (canAuthor)
+          MdButton(
+            key: const Key('firstQuestions'),
+            label: 'اختار الأسئلة',
+            expand: true,
+            onPressed: () => context.push<void>(examQuestionsRoute(e.id)),
+          )
+        else
+          Text(
+            'لسه مفيش أسئلة في الامتحان ده.',
+            style: MdType.body.copyWith(color: c.textMuted),
+          ),
+      ] else if (onPhones) ...[
+        _lanSection(e, prep, lan),
+        if (moves.isNotEmpty) ...[
+          const SizedBox(height: MdSpace.s3),
+          _statusMoves(e, moves, quiet: true),
+        ],
+      ],
       if (e.marksOnly && context.can(kGradeExams)) ...[
         const SizedBox(height: MdSpace.s4),
         MdButton(
@@ -330,14 +384,16 @@ class _ExamControlPageState extends State<ExamControlPage> {
         ),
       ],
       // Marks by hand are shown to the families from their own page; there is nothing to run.
-      if (canRun && moves.isNotEmpty && !e.marksOnly) ...[
+      if (canRun &&
+          moves.isNotEmpty &&
+          !e.marksOnly &&
+          !onPhones &&
+          !empty) ...[
         const SizedBox(height: MdSpace.s6),
         Text('الحالة', style: MdType.titleM.copyWith(color: c.text)),
         const SizedBox(height: MdSpace.s2),
         _statusMoves(e, moves),
       ],
-      if (canRun && widget.prep != null && widget.lan != null)
-        _lanSection(e, widget.prep!, widget.lan!),
       if (context.can(kViewResults) || canAuthor) ...[
         const SizedBox(height: MdSpace.s5),
         MdListGroup(
@@ -345,12 +401,12 @@ class _ExamControlPageState extends State<ExamControlPage> {
             if (context.can(kViewResults))
               _row(
                 'openResults',
-                'النتائج',
+                'النتايج',
                 Icons.leaderboard_outlined,
                 () => context.push<void>(examResultsRoute(e.id)),
               ),
             if (canAuthor) ...[
-              if (!e.marksOnly)
+              if (!e.marksOnly && !empty)
                 _row(
                   'pickQuestions',
                   'اختيار الأسئلة',

@@ -30,6 +30,9 @@ final _resultsPage = RegExp('^$kExamsRoute/$_uuid/results(/$_uuid)?\$');
 final _livePage = RegExp('^$kExamsRoute/$_uuid/live\$');
 final _gradingPage = RegExp('^$kExamsRoute/$_uuid/(paper(/$_uuid)?|essays)\$');
 
+/// Whether [location] is the page of an exam that is running.
+bool isExamLivePage(String location) => _livePage.hasMatch(location);
+
 /// The permission a nested exam page needs; null for an unknown page (the router
 /// then sends the user to the section page, failing closed).
 String? examsNestedPermission(String location) {

@@ -41,7 +41,7 @@ void main() {
     });
 
     test('day phrasing', () {
-      expect(daysLeftAr(0), 'ينتهي النهارده');
+      expect(daysLeftAr(0), 'آخر يوم النهارده');
       expect(trialDaysLeftAr(0), 'آخر يوم في الفترة التجريبية');
       expect(trialDaysLeftAr(5), 'باقي 5 أيام في الفترة التجريبية');
       expect(daysLeftAr(1), 'باقي يوم');
@@ -190,6 +190,23 @@ void main() {
         expect(opened, [kSubscriptionRoute]);
       },
     );
+
+    testWidgets('a trial that ends at midnight ends with the day before it', (
+      tester,
+    ) async {
+      // As the server stores it: 00:00 on Dec 7 in Cairo closes Dec 6.
+      await pump(
+        tester,
+        summary: summaryOf(
+          status: 'trial',
+          trialEndsAt: '2026-12-06T22:00:00.000Z',
+        ),
+      );
+      expect(
+        tester.widget<Text>(find.byKey(const Key('bannerTitle'))).data,
+        'باقي يوم في الفترة التجريبية',
+      );
+    });
 
     testWidgets('a trial ending 23:30 UTC counts the next Cairo day', (
       tester,

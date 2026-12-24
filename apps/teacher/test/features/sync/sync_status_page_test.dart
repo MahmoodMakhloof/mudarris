@@ -61,7 +61,7 @@ void main() {
         ),
       );
       expect(find.text('تسجيل دفعة'), findsOneWidget);
-      expect(find.text('ليس لديك صلاحية لهذه العملية'), findsOneWidget);
+      expect(find.text('معندكش صلاحية للعملية دي'), findsOneWidget);
     });
 
     testWidgets('an unknown code falls back with the code in it', (
@@ -74,29 +74,29 @@ void main() {
           log: [rejected('c1', 'student.patch', 'zzz')],
         ),
       );
-      expect(find.text('تعذّر تنفيذ العملية (zzz)'), findsOneWidget);
+      expect(find.text('العملية متمتش (zzz)'), findsOneWidget);
     });
 
     test('the fixed table', () {
       const table = {
-        'forbidden': 'ليس لديك صلاحية لهذه العملية',
-        'not_found': 'العنصر غير موجود أو تم حذفه',
-        'entity_deleted': 'تم حذف هذا العنصر',
-        'validation_failed': 'بيانات غير صالحة',
-        'already_exists': 'موجود بالفعل',
-        'invalid_transition': 'لا يمكن تغيير الحالة بهذا الشكل',
-        'invoice_has_payments': 'لا يمكن إلغاء فاتورة عليها مدفوعات',
-        'insufficient_credit': 'الرصيد غير كافٍ',
+        'forbidden': 'معندكش صلاحية للعملية دي',
+        'not_found': 'مش موجود أو اتحذف',
+        'entity_deleted': 'ده اتحذف',
+        'validation_failed': 'البيانات مش مظبوطة',
+        'already_exists': 'موجود قبل كده',
+        'invalid_transition': 'الحالة مبتتغيّرش كده',
+        'invoice_has_payments': 'الفاتورة اللي عليها مدفوعات مبتتلغيش',
+        'insufficient_credit': 'الرصيد مش كفاية',
         'exceeds_remaining': 'المبلغ أكبر من المتبقي',
-        'net_would_be_negative': 'الصافي سيصبح بالسالب',
-        'adjustment_not_open': 'تم البت في هذا التعديل بالفعل',
-        'conflict_not_open': 'تم حل هذا التعارض بالفعل',
-        'not_billable': 'لا يوجد ما يُحاسب عليه لهذا الشهر',
+        'net_would_be_negative': 'الصافي هيبقى بالسالب',
+        'adjustment_not_open': 'التعديل ده اتقرر فيه قبل كده',
+        'conflict_not_open': 'التعارض ده اتحل قبل كده',
+        'not_billable': 'الشهر ده مفيش حاجة تتحاسب',
       };
       for (final e in table.entries) {
         expect(rejectionMessageAr(e.key), e.value, reason: e.key);
       }
-      expect(rejectionMessageAr(null), 'تعذّر تنفيذ العملية');
+      expect(rejectionMessageAr(null), 'العملية متمتش');
     });
 
     testWidgets('acknowledge removes the entry', (tester) async {
@@ -110,7 +110,7 @@ void main() {
       await tester.tap(find.text('تم'));
       await tester.pumpAndSettle();
       expect(c.calls, ['ack:c1']);
-      expect(find.text('ليس لديك صلاحية لهذه العملية'), findsNothing);
+      expect(find.text('معندكش صلاحية للعملية دي'), findsNothing);
     });
 
     testWidgets(
@@ -175,7 +175,7 @@ void main() {
           ],
         ),
       );
-      expect(find.text('انتهت مهلة هذه العملية قبل إرسالها'), findsOneWidget);
+      expect(find.text('العملية دي وقتها فات قبل ما تتبعت'), findsOneWidget);
     });
   });
 
@@ -192,7 +192,7 @@ void main() {
       );
       expect(find.text('تعديل بيانات طالب'), findsOneWidget);
       expect(find.text('تسجيل دفعة'), findsOneWidget);
-      expect(find.textContaining('بانتظار الإرسال: 2'), findsOneWidget);
+      expect(find.textContaining('مستنية تتبعت: 2'), findsOneWidget);
     });
 
     testWidgets('a very old queued payment is flagged', (tester) async {
@@ -218,7 +218,7 @@ void main() {
         SyncSnapshot(status: status(pullError: 'SocketException: boom')),
       );
       expect(
-        find.text('تعذّر تحديث البيانات من الخادم. سنحاول مرة أخرى تلقائيًا.'),
+        find.text('مقدرناش نحدّث البيانات من السيرفر. هنجرّب تاني لوحدنا.'),
         findsOneWidget,
       );
       expect(find.textContaining('SocketException'), findsNothing);
@@ -230,7 +230,7 @@ void main() {
         SyncSnapshot(status: status(updateRequired: true)),
       );
       expect(
-        find.text('يلزم تحديث التطبيق لمتابعة المزامنة. حدّث مدرِس من المتجر.'),
+        find.text('لازم تحدّث التطبيق عشان المزامنة تكمّل. نزّل آخر نسخة من mudarris.online.'),
         findsOneWidget,
       );
     });
@@ -248,19 +248,19 @@ void main() {
     testWidgets('stuck photos are counted', (tester) async {
       await pumpPage(tester, SyncSnapshot(status: status(stuckPhotos: 3)));
       expect(
-        find.textContaining('عمليات بانتظار رفع الصور: 3'),
+        find.textContaining('عمليات مستنية رفع الصور: 3'),
         findsOneWidget,
       );
     });
 
     testWidgets('quiet when everything is fine', (tester) async {
       await pumpPage(tester, SyncSnapshot(status: status()));
-      expect(find.text('كل شيء مُرسل ومحدّث'), findsOneWidget);
+      expect(find.text('كل حاجة اتبعتت ومتحدّثة'), findsOneWidget);
     });
 
     testWidgets('sync now calls the controls', (tester) async {
       final c = await pumpPage(tester, SyncSnapshot(status: status()));
-      await tester.tap(find.text('مزامنة الآن'));
+      await tester.tap(find.text('زامن دلوقتي'));
       await tester.pumpAndSettle();
       expect(c.calls, ['syncNow']);
     });
@@ -273,7 +273,7 @@ void main() {
           lastPullAt: DateTime.now().subtract(const Duration(minutes: 5)),
         ),
       );
-      expect(find.textContaining('آخر تحديث: منذ 5 دقائق'), findsOneWidget);
+      expect(find.textContaining('آخر تحديث: من 5 دقايق'), findsOneWidget);
     });
   });
 
@@ -301,7 +301,7 @@ void main() {
       expect(s1.dy, lessThan(s2.dy));
       expect(find.byKey(const Key('quarantine-highlight-p1')), findsOneWidget);
       expect(find.byKey(const Key('quarantine-highlight-s1')), findsNothing);
-      expect(find.text('إعادة المحاولة'), findsNWidgets(3));
+      expect(find.text('جرّب تاني'), findsNWidgets(3));
     });
 
     testWidgets('the page orders a payment first even if handed it last', (
@@ -345,10 +345,10 @@ void main() {
       );
       expect(find.textContaining('SocketException'), findsNothing);
       expect(
-        find.text('تعذّر إرسال هذه العملية. حاول مرة أخرى.'),
+        find.text('العملية دي ماتبعتتش. جرّب تاني.'),
         findsOneWidget,
       );
-      expect(find.text('ليس لديك صلاحية لهذه العملية'), findsOneWidget);
+      expect(find.text('معندكش صلاحية للعملية دي'), findsOneWidget);
     });
 
     testWidgets('a snapshot that throws (closed DB) does not crash the page', (
@@ -374,7 +374,7 @@ void main() {
           quarantined: [q('p1', 'payment.record')],
         ),
       );
-      await tester.tap(find.text('إعادة المحاولة'));
+      await tester.tap(find.text('جرّب تاني'));
       await tester.pumpAndSettle();
       expect(c.calls, ['retry:p1']);
       expect(find.byKey(const Key('quarantine-p1')), findsNothing);

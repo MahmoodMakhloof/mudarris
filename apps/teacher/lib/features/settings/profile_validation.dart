@@ -4,7 +4,7 @@ import 'package:mudarris_api/mudarris_api.dart';
 /// (`apps/api/src/settings/profile.commands.ts`), so an invalid value never reaches
 /// the outbox (and never shows optimistically).
 
-const kNeedStartAndEnd = 'اختر بداية ونهاية مختلفتين';
+const kNeedStartAndEnd = 'اختار بداية ونهاية مختلفين';
 
 /// Arabic labels of the four honorifics, in display order. The honorific also
 /// fixes the gender (server rule: `mister`/`ustaz` are male, the others female).
@@ -47,7 +47,7 @@ String? validateBio(String v) =>
 String? validateContactPhone(String v) {
   final t = v.trim();
   if (t.isEmpty) return null;
-  return canonicalPhone(t) == null ? 'رقم موبايل مصري غير صالح' : null;
+  return canonicalPhone(t) == null ? 'ده مش رقم موبايل مصري' : null;
 }
 
 /// Both null (cleared) or both set and different.
@@ -64,8 +64,8 @@ String? validateSubject(String v, List<String> existing) {
   final t = v.trim();
   if (t.isEmpty) return 'اكتب اسم المادة';
   if (t.length > kMaxSubjectLength) return 'اسم المادة طويل';
-  if (existing.contains(t)) return 'المادة مضافة بالفعل';
-  if (existing.length >= kMaxSubjects) return 'الحد الأقصى $kMaxSubjects مادة';
+  if (existing.contains(t)) return 'المادة دي موجودة قبل كده';
+  if (existing.length >= kMaxSubjects) return 'على الأكتر $kMaxSubjects مادة';
   return null;
 }
 

@@ -106,12 +106,16 @@ abstract interface class StudentsAccess {
     Set<String>? exemptionKeys,
   });
   Future<void> delete(String id);
+
+  /// Deletes him and forgets who he was, here and on the server; his invoices and payments stay without a name. The owner
+  /// only. Nothing brings it back.
+  Future<void> erase(String id);
   Future<List<StudentRow>> siblings(String familyId);
   Future<void> linkSibling(String a, String b);
 }
 
 /// Students: reads the `students` feed table, writes through the outbox
-/// (`student.create`, `student.patch`, `entity.delete`).
+/// (`student.create`, `student.patch`, `entity.delete`, `student.erase`).
 class StudentsRepository implements StudentsAccess {
   StudentsRepository({
     required Database db,
@@ -356,6 +360,12 @@ class StudentsRepository implements StudentsAccess {
   @override
   Future<void> delete(String id) async {
     await _outbox.enqueue('entity.delete', {'entity': 'student', 'id': id});
+    _ticks.add(null);
+  }
+
+  @override
+  Future<void> erase(String id) async {
+    await _outbox.enqueue('student.erase', {'id': id});
     _ticks.add(null);
   }
 

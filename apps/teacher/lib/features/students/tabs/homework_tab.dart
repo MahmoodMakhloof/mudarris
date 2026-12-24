@@ -45,9 +45,9 @@ class _HomeworkTabState extends State<HomeworkTab> {
       );
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(content: Text('تعذّر الحفظ. حاول مرة أخرى.')),
-        );
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(const SnackBar(content: Text('متحفظش. جرّب تاني.')));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -59,7 +59,7 @@ class _HomeworkTabState extends State<HomeworkTab> {
     final h = widget.ctx.homework;
     if (!context.can(kViewHomework)) return const SizedBox.shrink();
     if (h == null) {
-      return const Center(child: Text('الخدمة غير متاحة الآن.'));
+      return const Center(child: Text('مش متاح دلوقتي.'));
     }
     final c = MdColors.of(context);
     final canMark = context.can(kMarkHomework);
@@ -67,7 +67,9 @@ class _HomeworkTabState extends State<HomeworkTab> {
       stream: h.watchStudent(widget.ctx.student.id),
       builder: (context, snap) {
         if (snap.hasError) {
-          return const Center(child: MdEmptyState(title: 'تعذّر تحميل الواجب'));
+          return const Center(
+            child: MdEmptyState(title: 'مقدرناش نحمّل الواجب'),
+          );
         }
         final list = snap.data;
         if (list == null) {
@@ -116,8 +118,7 @@ class _HomeworkTabState extends State<HomeworkTab> {
               ),
             ],
             const SizedBox(height: MdSpace.s4),
-            if (list.isEmpty)
-              const MdEmptyState(title: 'لا يوجد واجب مسجّل بعد'),
+            if (list.isEmpty) const MdEmptyState(title: 'لسه مفيش واجب متسجّل'),
             MdListGroup(
               children: [
                 for (final e in list)

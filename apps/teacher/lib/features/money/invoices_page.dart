@@ -101,8 +101,8 @@ class _InvoicesPageState extends State<InvoicesPage> {
     if (!context.can(kViewInvoices)) {
       return const Center(
         child: MdEmptyState(
-          title: 'غير متاح',
-          body: 'ليس لديك صلاحية عرض الفواتير.',
+          title: 'مش متاح ليك',
+          body: 'معندكش صلاحية تشوف الفواتير.',
         ),
       );
     }
@@ -134,7 +134,7 @@ class _InvoicesPageState extends State<InvoicesPage> {
                         children: [
                           MdHeaderButton(
                             key: const Key('prevMonth'),
-                            tooltip: 'الشهر السابق',
+                            tooltip: 'الشهر اللي قبله',
                             icon: Icons.chevron_left_rounded,
                             onTap: () => _shift(-1),
                           ),
@@ -150,7 +150,7 @@ class _InvoicesPageState extends State<InvoicesPage> {
                           ),
                           MdHeaderButton(
                             key: const Key('nextMonth'),
-                            tooltip: 'الشهر التالي',
+                            tooltip: 'الشهر اللي بعده',
                             icon: Icons.chevron_right_rounded,
                             onTap: () => _shift(1),
                           ),
@@ -188,14 +188,14 @@ class _InvoicesPageState extends State<InvoicesPage> {
                   ),
                 ),
                 if (snap.hasError)
-                  const MdEmptyState(title: 'تعذّر تحميل الفواتير')
+                  const MdEmptyState(title: 'مقدرناش نحمّل الفواتير')
                 else if (list == null)
                   const Center(child: CircularProgressIndicator())
                 else ...[
                   if (shown.isEmpty)
                     MdEmptyState(
                       title: list.isEmpty
-                          ? 'لا توجد فواتير'
+                          ? 'مفيش فواتير'
                           : 'مفيش فاتورة بالاسم ده',
                     ),
                   for (final v in shown)
@@ -218,6 +218,7 @@ class _InvoicesPageState extends State<InvoicesPage> {
                                 student: byId[v.row.studentId]!.student,
                                 month: v.row.month,
                                 remaining: v.displayRemaining,
+                                profile: widget.profile,
                                 copy: _copy,
                                 launch: widget.launch,
                               )

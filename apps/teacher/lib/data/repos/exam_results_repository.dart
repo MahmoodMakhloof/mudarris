@@ -29,7 +29,7 @@ class ExamResultInputError implements Exception {
   String get messageAr =>
       _messageAr ??
       (code == 'negative_bonus'
-          ? 'الدرجة الإضافية لا يمكن أن تكون سالبة.'
+          ? 'الدرجة الإضافية ماينفعش تكون بالسالب.'
           : errorMessageAr(code));
 
   @override

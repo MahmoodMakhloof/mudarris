@@ -59,7 +59,7 @@ class GroupPage extends StatelessWidget {
           child: g != null
               ? _body(context, g, hue)
               : snap.hasData || snap.hasError
-              ? const Center(child: MdEmptyState(title: 'المجموعة غير موجودة'))
+              ? const Center(child: MdEmptyState(title: 'المجموعة مش موجودة'))
               : const Center(child: CircularProgressIndicator()),
         ),
       );
@@ -177,7 +177,7 @@ class _Students extends StatelessWidget {
                       key: const Key('groupImport'),
                       onPressed: () =>
                           context.push('/students/import?group=${group.id}'),
-                      child: const Text('إضافة قائمة'),
+                      child: const Text('إضافة قايمة'),
                     ),
                 ],
               ),

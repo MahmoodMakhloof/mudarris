@@ -19,6 +19,7 @@ extension _AuthRoutes on ExamServer {
   void _mountAuthRoutes(Router r) {
     r
       ..get('/', _handleLoginPage)
+      ..get('/font/<weight>', _handleFont)
       ..get('/api/brand', (Request _) => _json(_brand.toJson()))
       ..get('/api/lan-proof', _handleLanProof)
       ..get('/auth/challenge', _handleChallenge)
@@ -32,6 +33,19 @@ extension _AuthRoutes on ExamServer {
       'Cache-Control': 'no-store',
     },
   );
+
+  Future<Response> _handleFont(Request request, String weight) async {
+    final asset = ExamPages.fontAssets[weight];
+    if (asset == null) return _json({'error': 'not_found'}, status: 404);
+    final data = await _loadBytes(asset);
+    return Response.ok(
+      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+      headers: {
+        'Content-Type': 'font/woff2',
+        'Cache-Control': 'public, max-age=604800',
+      },
+    );
+  }
 
   Response _handleLanProof(Request request) {
     final q = request.url.queryParameters;
@@ -153,6 +167,7 @@ extension _AuthRoutes on ExamServer {
         kiosk: true,
         deviceId: deviceId,
         ip: ip,
+        asksAgain: body['waiting'] == true,
       );
     }
 
@@ -185,6 +200,7 @@ extension _AuthRoutes on ExamServer {
       kiosk: false,
       deviceId: null,
       ip: ip,
+      asksAgain: body['waiting'] == true,
     );
   }
 
@@ -207,7 +223,8 @@ extension _AuthRoutes on ExamServer {
     'studentName': s.studentName,
   });
 
-  /// Creates, resumes or queues the student's session after a good login.
+  /// Creates, resumes or queues the student's session after a good login. With
+  /// [asksAgain] the page is waiting for the answer to a request it already made.
   Future<Response> _enter({
     required String studentId,
     required String name,
@@ -215,9 +232,16 @@ extension _AuthRoutes on ExamServer {
     required bool kiosk,
     required String? deviceId,
     required String ip,
+    bool asksAgain = false,
   }) async {
     if (_onPaper.contains(studentId)) {
       return _json({'error': 'on_paper'}, status: 403);
+    }
+    // Refused: a page that is still waiting stops there instead of asking the teacher over and over. A new try asks again.
+    if (!asksAgain) {
+      _refused.remove(studentId);
+    } else if (_refused.contains(studentId)) {
+      return _json({'error': 'rejected'}, status: 403);
     }
     final content = _content!;
     var existing = _sessions[studentId];
@@ -243,7 +267,7 @@ extension _AuthRoutes on ExamServer {
           ..deviceId = deviceId
           ..clientKind = kiosk ? 'kiosk' : 'browser'
           ..isAway = false
-          ..lastHeartbeat = DateTime.now();
+          ..lastHeartbeat = _clock();
         _broadcast({'event': 'student_new_device', 'studentId': studentId});
         _changed();
         return existing.pendingApproval ? _awaiting() : _granted(existing);
@@ -251,12 +275,22 @@ extension _AuthRoutes on ExamServer {
       final sameDevice = existing.deviceId != null && deviceId != null
           ? existing.deviceId == deviceId
           : existing.ip == 'unknown' || ip == 'unknown'
-          ? existing.isHeartbeatLost
+          ? existing.isSilentAt(_clock())
           : existing.ip == ip;
       if (!sameDevice) {
+        // A phone that died, or somebody else with his code: the teacher sees who asks, and answers.
+        if (!existing.newDeviceAsked && !existing.pendingApproval) {
+          existing.newDeviceAsked = true;
+          _needsTeacher(existing, 'new_device');
+          _broadcast({
+            'event': 'student_asks_new_device',
+            'studentId': studentId,
+          });
+          _changed();
+        }
         return _json({'error': 'already_in_exam'}, status: 403);
       }
-      existing.lastHeartbeat = DateTime.now();
+      existing.lastHeartbeat = _clock();
       return existing.pendingApproval ? _awaiting() : _granted(existing);
     }
 
@@ -274,6 +308,7 @@ extension _AuthRoutes on ExamServer {
       startedAt: pending
           ? now
           : _firstEntryAt.putIfAbsent(studentId, () => now),
+      lastHeartbeat: now,
       clientKind: kiosk ? 'kiosk' : 'browser',
       deviceId: deviceId,
     )..pendingApproval = pending;

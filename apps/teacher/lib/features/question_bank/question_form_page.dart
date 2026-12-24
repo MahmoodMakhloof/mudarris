@@ -115,7 +115,7 @@ class _QuestionFormPageState extends State<QuestionFormPage> {
       body: PermissionGate(
         perm: kCreateExams,
         child: _missing
-            ? const Center(child: MdEmptyState(title: 'السؤال غير موجود'))
+            ? const Center(child: MdEmptyState(title: 'السؤال مش موجود'))
             : !_ready
             ? const Center(child: CircularProgressIndicator())
             : _QuestionForm(
@@ -298,8 +298,7 @@ class _QuestionFormState extends State<_QuestionForm> {
     } on Object {
       if (mounted) {
         setState(
-          () =>
-              _imageError = 'تعذّر رفع الصورة. تأكد من الاتصال وحاول مرة أخرى.',
+          () => _imageError = 'الصورة ماترفعتش. اتأكد من النت وجرّب تاني.',
         );
       }
     } finally {
@@ -347,26 +346,38 @@ class _QuestionFormState extends State<_QuestionForm> {
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
+  /// A box left empty is a choice the question does not have: with two written, it goes by itself.
+  void _dropEmptyOptions() {
+    if (_type != 'mcq' || _inImage) return;
+    bool empty(int i) => _options[i].text.trim().isEmpty;
+    final all = List.generate(_options.length, (i) => i);
+    if (all.where((i) => !empty(i)).length < 2) return;
+    for (final i in all.reversed) {
+      if (empty(i) && !_correct.contains(i)) _removeOption(i);
+    }
+  }
+
   Future<void> _save({bool next = false}) async {
     _errors.clear();
+    _dropEmptyOptions();
     final subject = _subject.text.trim();
     final text = _text.text.trim();
-    if (_stage == null) _errors['stage'] = 'اختر المرحلة';
+    if (_stage == null) _errors['stage'] = 'اختار المرحلة';
     if (subject.isEmpty) _errors['subject'] = 'اكتب المادة';
     if (subject.length > 100) _errors['subject'] = 'اسم المادة طويل جدًا';
     if (text.isEmpty && _imageId == null) {
-      _errors['text'] = 'اكتب نص السؤال أو أضف صورة';
+      _errors['text'] = 'اكتب نص السؤال أو ضيف صورة';
     }
     if (text.length > 5000) _errors['text'] = 'النص طويل جدًا';
     final explanation = _explanation.text.trim();
     if (explanation.length > 5000) _errors['explanation'] = 'الشرح طويل جدًا';
     final marks = _parseMarks();
     if (marks == null || marks.hundredths > 999999) {
-      _errors['marks'] = 'الدرجة من 0.01 إلى 9999.99';
+      _errors['marks'] = 'الدرجة من 0.01 لـ 9999.99';
     }
     final tags = _parseTags();
     if (tags == null) {
-      _errors['tags'] = 'الوسوم: حتى 20 وسمًا، كل وسم حتى 40 حرفًا';
+      _errors['tags'] = 'الوسوم: لحد 20 وسم، كل واحد لحد 40 حرف';
     }
     List<String>? options;
     List<String>? accepted;
@@ -375,19 +386,19 @@ class _QuestionFormState extends State<_QuestionForm> {
       if (typed.any((o) => o.length > 500)) {
         _errors['options'] = 'نص الاختيار طويل جدًا';
       } else if (!_inImage && typed.any((o) => o.isEmpty)) {
-        _errors['options'] = 'اكتب كل الاختيارات، أو احذف الزيادة';
+        _errors['options'] = 'اكتب اختيارين على الأقل، والصح واحد منهم';
       }
       options = typed.every((o) => o.isEmpty) ? null : typed;
-      if (_correct.isEmpty) _errors['correct'] = 'اختر الإجابة الصحيحة';
+      if (_correct.isEmpty) _errors['correct'] = 'اختار الإجابة الصح';
     } else if (_type == 'numeric') {
       final parsed = parseAcceptedAnswers(_accepted.text);
       if (parsed.answers.isEmpty) {
         _errors['accepted'] = 'اكتب الإجابة الصحيحة';
       } else if (parsed.invalid.isNotEmpty) {
-        _errors['accepted'] = 'إجابات غير صالحة: ${parsed.invalid.join('، ')}';
+        _errors['accepted'] = 'إجابات مش مظبوطة: ${parsed.invalid.join('، ')}';
       } else if (parsed.answers.length > 10 ||
           parsed.answers.any((a) => a.length > 40)) {
-        _errors['accepted'] = 'حتى 10 إجابات، كل إجابة حتى 40 حرفًا';
+        _errors['accepted'] = 'لحد 10 إجابات، كل واحدة لحد 40 حرف';
       }
       accepted = parsed.answers;
     }
@@ -399,6 +410,7 @@ class _QuestionFormState extends State<_QuestionForm> {
             _errors.keys.any({'subject', 'explanation', 'tags'}.contains) ||
             (!_askStage && _errors.containsKey('stage'));
       });
+      showFirstError(context);
       return;
     }
     final stage = _stage!;
@@ -478,9 +490,7 @@ class _QuestionFormState extends State<_QuestionForm> {
       }
     } on Object {
       if (mounted) {
-        setState(
-          () => _formError = 'تعذّر الحفظ. راجع البيانات وحاول مرة أخرى.',
-        );
+        setState(() => _formError = 'متحفظش. راجع البيانات وجرّب تاني.');
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -506,7 +516,7 @@ class _QuestionFormState extends State<_QuestionForm> {
         child: MdDialog(
           title: 'حذف السؤال؟',
           body:
-              'سيُحذف السؤال من البنك. الامتحانات التي استخدمته تحتفظ بنسختها.',
+              'السؤال هيتحذف من البنك. الامتحانات اللي استخدمته بتفضل زي ما هي.',
           actions: [
             MdButton(
               label: 'إلغاء',
@@ -532,21 +542,11 @@ class _QuestionFormState extends State<_QuestionForm> {
       if (mounted) {
         setState(() {
           _saving = false;
-          _formError = 'تعذّر الحذف. حاول مرة أخرى.';
+          _formError = 'متحذفش. جرّب تاني.';
         });
       }
     }
   }
-
-  Widget _caption(BuildContext context, String? message) => message == null
-      ? const SizedBox.shrink()
-      : Padding(
-          padding: const EdgeInsetsDirectional.only(top: MdSpace.s1),
-          child: Text(
-            message,
-            style: MdType.caption.copyWith(color: MdColors.of(context).warn),
-          ),
-        );
 
   Widget _chips<T>({
     required String title,
@@ -573,7 +573,7 @@ class _QuestionFormState extends State<_QuestionForm> {
             ),
         ],
       ),
-      _caption(context, error),
+      if (error != null) FieldError(error),
     ],
   );
 
@@ -636,7 +636,8 @@ class _QuestionFormState extends State<_QuestionForm> {
           loading: _uploading,
           onPressed: _uploading ? null : () => _pick(explanation: explanation),
         ),
-        if (!explanation) _caption(context, _imageError),
+        if (!explanation)
+          if (_imageError case final e?) FieldError(e),
       ],
     );
   }
@@ -670,21 +671,26 @@ class _QuestionFormState extends State<_QuestionForm> {
                   onPressed: () => _toggleCorrect(i),
                 ),
                 Expanded(
-                  child: TextField(
-                    key: Key('option$i'),
+                  child: MdReadsAsTyped(
                     controller: _options[i],
-                    maxLength: 500,
-                    textInputAction: TextInputAction.next,
-                    style: MdType.bodyL.copyWith(color: c.text),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      counterText: '',
-                      hintText: _correct.length > 1 && _correct.first == i
-                          ? 'اختيار ${i + 1} (الإجابة الأساسية)'
-                          : 'اختيار ${i + 1}',
-                      contentPadding: const EdgeInsetsDirectional.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
+                    builder: (context, direction) => TextField(
+                      key: Key('option$i'),
+                      controller: _options[i],
+                      maxLength: 500,
+                      textInputAction: TextInputAction.next,
+                      textDirection: direction,
+                      textAlign: alignOnPage(context, direction),
+                      style: MdType.bodyL.copyWith(color: c.text),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        counterText: '',
+                        hintText: _correct.length > 1 && _correct.first == i
+                            ? 'اختيار ${i + 1} (الإجابة الأساسية)'
+                            : 'اختيار ${i + 1}',
+                        contentPadding: const EdgeInsetsDirectional.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
                       ),
                     ),
                   ),
@@ -699,8 +705,8 @@ class _QuestionFormState extends State<_QuestionForm> {
               ],
             ),
           ),
-        _caption(context, _errors['options']),
-        _caption(context, _errors['correct']),
+        for (final k in const ['options', 'correct'])
+          if (_errors[k] case final e?) FieldError(e),
         if (_options.length < 6)
           Align(
             alignment: AlignmentDirectional.centerStart,
@@ -716,7 +722,7 @@ class _QuestionFormState extends State<_QuestionForm> {
           Padding(
             padding: const EdgeInsetsDirectional.only(top: MdSpace.s1),
             child: Text(
-              'أول إجابة صحيحة تم اختيارها هي الأساسية.',
+              'أول إجابة صح اخترتها هي الأساسية.',
               style: MdType.caption.copyWith(color: c.textMuted),
             ),
           ),
@@ -796,13 +802,17 @@ class _QuestionFormState extends State<_QuestionForm> {
       keyPrefix: 'difficulty:',
       onSelected: (v) => setState(() => _difficulty = v),
     ),
-    MdTextField(
-      key: const Key('explanation'),
-      label: 'شرح الإجابة (اختياري)',
+    MdReadsAsTyped(
       controller: _explanation,
-      error: _errors['explanation'],
-      maxLines: 3,
-      maxLength: 5000,
+      builder: (_, direction) => MdTextField(
+        key: const Key('explanation'),
+        label: 'شرح الإجابة (اختياري)',
+        controller: _explanation,
+        error: _errors['explanation'],
+        maxLines: 3,
+        maxLength: 5000,
+        textDirection: direction,
+      ),
     ),
     _imageField(
       context,
@@ -841,7 +851,7 @@ class _QuestionFormState extends State<_QuestionForm> {
             items: [
               const DropdownMenuItem<String?>(
                 value: null,
-                child: Text('بدون درس'),
+                child: Text('من غير درس'),
               ),
               for (final l in widget.lessons)
                 DropdownMenuItem<String?>(value: l.id, child: Text(l.name)),
@@ -877,13 +887,17 @@ class _QuestionFormState extends State<_QuestionForm> {
               ),
           ],
         ),
-        MdTextField(
-          key: const Key('text'),
-          label: 'السؤال',
+        MdReadsAsTyped(
           controller: _text,
-          error: _errors['text'],
-          maxLines: 4,
-          maxLength: 5000,
+          builder: (_, direction) => MdTextField(
+            key: const Key('text'),
+            label: 'السؤال',
+            controller: _text,
+            error: _errors['text'],
+            maxLines: 4,
+            maxLength: 5000,
+            textDirection: direction,
+          ),
         ),
         _imageField(
           context,

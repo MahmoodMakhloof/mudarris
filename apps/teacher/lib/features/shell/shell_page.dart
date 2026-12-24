@@ -7,6 +7,8 @@ import '../../core/teacher_copy.dart';
 import '../../core/tenant_clock.dart';
 import '../../data/repos/alerts_repository.dart';
 import '../alerts/alerts_bell.dart';
+import '../exam_server/presentation/exam_strip.dart';
+import '../exams/exam_routes.dart';
 import '../home/home_page.dart';
 import '../subscription/plan_rejection_watcher.dart';
 import '../sync/sync_badge.dart';
@@ -47,6 +49,7 @@ class ShellPage extends StatelessWidget {
     this.recovery,
     this.alerts,
     this.nested = false,
+    this.onExamPage = false,
   });
 
   final StatefulNavigationShell navigationShell;
@@ -60,9 +63,13 @@ class ShellPage extends StatelessWidget {
   /// bar with the way back: the tab's bar and the notice step aside for it.
   final bool nested;
 
+  /// The page of the exam that is running is open: it needs no way back to itself.
+  final bool onExamPage;
+
   @override
   Widget build(BuildContext context) {
     final controls = sync?.controls;
+    final exam = sync?.examControl;
     return Scaffold(
       appBar: nested
           ? null
@@ -96,13 +103,24 @@ class ShellPage extends StatelessWidget {
           ],
         ),
       ),
-      bottomNavigationBar: MdBottomNav(
-        items: _tabs,
-        index: navigationShell.currentIndex,
-        onChanged: (i) => navigationShell.goBranch(
-          i,
-          initialLocation: i == navigationShell.currentIndex,
-        ),
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (exam != null)
+            ExamStrip(
+              cubit: exam,
+              hidden: onExamPage,
+              onOpen: (id) => context.push(examLiveRoute(id)),
+            ),
+          MdBottomNav(
+            items: _tabs,
+            index: navigationShell.currentIndex,
+            onChanged: (i) => navigationShell.goBranch(
+              i,
+              initialLocation: i == navigationShell.currentIndex,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -165,7 +183,7 @@ class _RecoveryBannerState extends State<RecoveryBanner> {
     final n = _notice;
     if (n == null) return const SizedBox.shrink();
     final c = MdColors.of(context);
-    final count = n.lost == null ? 'غير معروف' : '${n.lost}';
+    final count = n.lost == null ? 'مش معروف' : '${n.lost}';
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(
         MdSpace.s4,
@@ -185,14 +203,14 @@ class _RecoveryBannerState extends State<RecoveryBanner> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'تعذّر فتح البيانات المحفوظة على هذا الجهاز، فبدأنا بنسخة جديدة '
-                'وسنعيد تنزيل بياناتك من الخادم. العمليات التي لم تُرسل من '
-                'النسخة القديمة لم نتمكن من استرجاعها (عددها $count).',
+                'البيانات اللي كانت على الموبايل ده مش راضية تفتح، فبدأنا بنسخة جديدة '
+                'وبننزّل بياناتك من السيرفر تاني. اللي سجّلته ولسه ماتبعتش من '
+                'النسخة القديمة مقدرناش نرجّعه (عدده $count).',
                 style: MdType.bodyS.copyWith(color: c.text),
               ),
               const SizedBox(height: MdSpace.s2),
               MdButton(
-                label: 'حسنًا',
+                label: 'تمام',
                 kind: MdButtonKind.secondary,
                 onPressed: _dismiss,
               ),

@@ -111,7 +111,7 @@ class _ResultDetailPageState extends State<ResultDetailPage> {
     setState(() => _busy = true);
     try {
       await widget.results.approve(widget.examId, [widget.studentId]);
-      _snack('تم الاعتماد.');
+      _snack('اتعتمدت.');
     } on Object {
       _snack(kGenericErrorAr);
     } finally {
@@ -130,7 +130,7 @@ class _ResultDetailPageState extends State<ResultDetailPage> {
           builder: (context, snap) {
             if (snap.hasError) {
               return const Center(
-                child: MdEmptyState(title: 'تعذّر تحميل النتيجة'),
+                child: MdEmptyState(title: 'مقدرناش نحمّل النتيجة'),
               );
             }
             if (snap.connectionState == ConnectionState.waiting &&
@@ -141,7 +141,7 @@ class _ResultDetailPageState extends State<ResultDetailPage> {
             if (entry == null) {
               return const Center(
                 child: MdEmptyState(
-                  title: 'لا توجد نتيجة لهذا الطالب',
+                  title: 'الطالب ده مالوش نتيجة',
                   body: 'لسه ما سلّمش ولا اتسجّلت ورقته.',
                 ),
               );
@@ -213,7 +213,7 @@ class _ResultDetailPageState extends State<ResultDetailPage> {
                     const MdPill(label: 'ظاهر للأهل', tone: MdPillTone.caution),
                   if (entry.pending)
                     const MdPill(
-                      label: 'قيد المزامنة',
+                      label: 'لسه بيتزامن',
                       tone: MdPillTone.caution,
                     ),
                 ],

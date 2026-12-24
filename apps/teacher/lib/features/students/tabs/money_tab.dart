@@ -34,7 +34,7 @@ class MoneyTab extends StatelessWidget {
     if (!context.can(kViewInvoices)) return const SizedBox.shrink();
     final money = ctx.money;
     if (money == null) {
-      return const Center(child: Text('الخدمة غير متاحة الآن.'));
+      return const Center(child: Text('مش متاح دلوقتي.'));
     }
     final canCollect = context.can(kCollectPayments);
     final canEdit = context.can(kEditInvoices);
@@ -48,6 +48,8 @@ class MoneyTab extends StatelessWidget {
         student: student,
         month: m,
         remaining: remaining,
+        groups: ctx.groups,
+        profile: ctx.profile,
         copy: ctx.copy,
         launch: ctx.launch,
       );
@@ -60,7 +62,7 @@ class MoneyTab extends StatelessWidget {
         builder: (context, snap) {
           if (snap.hasError) {
             return const Center(
-              child: MdEmptyState(title: 'تعذّر تحميل الفواتير'),
+              child: MdEmptyState(title: 'مقدرناش نحمّل الفواتير'),
             );
           }
           final list = snap.data;
@@ -110,7 +112,7 @@ class MoneyTab extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: MdSpace.s4),
-              if (list.isEmpty) const MdEmptyState(title: 'لا توجد فواتير بعد'),
+              if (list.isEmpty) const MdEmptyState(title: 'لسه مفيش فواتير'),
               for (final v in list)
                 Padding(
                   padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),

@@ -121,6 +121,10 @@ class FakeFiles implements ExamFilesAccess {
   ) => throw StateError('the server must not use the network path');
 }
 
+/// `packages/<name>/<file>` as the app bundles it, read from the package here.
+Future<ByteData> readPackageAsset(String key) async =>
+    ByteData.sublistView(await File('../../$key').readAsBytes());
+
 class Clock {
   DateTime now = DateTime.utc(2026, 12, 3, 10);
   DateTime call() => now;
@@ -210,6 +214,7 @@ class LanEnv {
       files: files,
       secretStore: (t) => LanSecretStore(kv, t),
       loadAsset: (p) => File(p).readAsString(),
+      loadBytes: readPackageAsset,
       beacon: ExamBeacon(port: 45999),
       ports: const [0],
       bindAddress: InternetAddress.loopbackIPv4,

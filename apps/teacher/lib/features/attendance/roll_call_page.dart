@@ -98,13 +98,11 @@ class _RollCallPageState
     ScaffoldMessenger.maybeOf(context)
       ?..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(
+        mdActionSnackBar(
           key: const Key('restDone'),
-          content: Text(
-            status == AttendanceStatus.present
-                ? 'اتسجّل حضور ${done.length}'
-                : 'اتسجّل غياب ${done.length}',
-          ),
+          message: status == AttendanceStatus.present
+              ? 'اتسجّل حضور ${done.length}'
+              : 'اتسجّل غياب ${done.length}',
           action: SnackBarAction(
             label: 'تراجع',
             onPressed: () => run(() async {
@@ -126,8 +124,8 @@ class _RollCallPageState
     if (!context.can(kViewAttendance)) {
       return const Center(
         child: MdEmptyState(
-          title: 'غير متاح',
-          body: 'ليس لديك صلاحية عرض الحضور.',
+          title: 'مش متاح ليك',
+          body: 'معندكش صلاحية تشوف الحضور.',
         ),
       );
     }
@@ -164,7 +162,7 @@ class _RollCallPageState
                     ),
                   (
                     key: const Key('count:لم يُسجَّل'),
-                    label: 'لم يُسجَّل',
+                    label: 'لسه',
                     n: missing,
                     ink: c.text,
                     fill: c.idle,
@@ -178,8 +176,8 @@ class _RollCallPageState
               if (groups.isEmpty)
                 const MdEmptyState(
                   icon: Icons.layers_outlined,
-                  title: 'لا توجد مجموعات',
-                  body: 'أضف مجموعة أولًا لتسجيل الحضور.',
+                  title: 'مفيش مجموعات',
+                  body: 'ضيف مجموعة الأول عشان تسجّل الحضور.',
                 )
               else ...[
                 if (dateError != null) buildDateError(context),
@@ -190,8 +188,8 @@ class _RollCallPageState
                 if (roster.isEmpty)
                   const MdEmptyState(
                     icon: Icons.people_outline_rounded,
-                    title: 'لا يوجد طلاب في المجموعة',
-                    body: 'أضف طلابًا إلى هذه المجموعة أولًا.',
+                    title: 'المجموعة لسه من غير طلاب',
+                    body: 'ضيف طلاب للمجموعة الأول.',
                   )
                 else ...[
                   // For who came without the card, in a group too long to look through.
@@ -440,7 +438,7 @@ class _StudentRow extends StatelessWidget {
             )
           else
             MdPill(
-              label: current == null ? 'لم يُسجَّل' : statusLabelAr(current),
+              label: current == null ? 'لسه' : statusLabelAr(current),
               tone: current == null ? MdPillTone.neutral : statusTone(current),
             ),
         ],

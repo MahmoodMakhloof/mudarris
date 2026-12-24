@@ -20,7 +20,7 @@ String? alertRoute(StaffAlert a, {required bool Function(String) can}) =>
 /// The Arabic text of a failed alerts read.
 String alertsErrorAr(Object e) => e is NetworkException
     ? 'مفيش اتصال بالإنترنت. التنبيهات بتتحمّل من النت بس، اتأكد من الاتصال وجرّب تاني.'
-    : 'تعذّر تحميل التنبيهات. حاول تاني بعد شوية.';
+    : 'مقدرناش نحمّل التنبيهات. جرّب تاني بعد شوية.';
 
 /// The staff alerts list (online). Opening it marks everything up to the newest
 /// alert as seen; the unseen ones stay highlighted for this visit.
@@ -113,7 +113,7 @@ class _StaffAlertsPageState extends State<StaffAlertsPage> {
           body: alertsErrorAr(err),
           action: MdButton(
             key: const Key('alertsRetry'),
-            label: 'إعادة المحاولة',
+            label: 'جرّب تاني',
             onPressed: _load,
           ),
         ),

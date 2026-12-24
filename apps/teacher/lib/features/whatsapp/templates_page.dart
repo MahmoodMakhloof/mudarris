@@ -21,7 +21,7 @@ class TemplatesPage extends StatelessWidget {
       builder: (context, snap) {
         if (snap.hasError) {
           return const Center(
-            child: MdEmptyState(title: 'تعذّر تحميل القوالب'),
+            child: MdEmptyState(title: 'مقدرناش نحمّل الرسايل الجاهزة'),
           );
         }
         final list = snap.data;
@@ -32,7 +32,7 @@ class TemplatesPage extends StatelessWidget {
           padding: const EdgeInsetsDirectional.all(MdSpace.s4),
           children: [
             Text(
-              'القوالب محفوظة على هذا الجهاز فقط. المتغيّرات بتتملّي لوحدها عند الإرسال.',
+              'الرسايل دي محفوظة على الموبايل ده بس. الاسم والتاريخ والباقي بيتملّوا لوحدهم وقت الإرسال.',
               style: MdType.bodyS.copyWith(
                 color: MdColors.of(context).textMuted,
               ),
@@ -131,7 +131,7 @@ class _EditDialogState extends State<_EditDialog> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = 'تعذّر الحفظ. حاول مرة أخرى.';
+          _error = 'متحفظش. جرّب تاني.';
         });
       }
     }

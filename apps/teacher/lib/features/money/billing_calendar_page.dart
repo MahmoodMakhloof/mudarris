@@ -19,7 +19,7 @@ const kMonthsAhead = 2;
 
 String percentLabelAr(int p) => switch (p) {
   100 => 'كامل',
-  50 => 'نصف',
+  50 => 'نص',
   0 => 'إجازة',
   _ => '$p%',
 };
@@ -56,7 +56,7 @@ class _BillingCalendarPageState extends State<BillingCalendarPage> {
       await widget.money.setCalendar(month, percent);
       if (mounted) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(content: Text('تم الحفظ، وهتتعاد حسبة فواتير الشهر')),
+          const SnackBar(content: Text('اتحفظ، وفواتير الشهر هتتحسب من جديد')),
         );
       }
     } on Object catch (e) {
@@ -91,7 +91,7 @@ class _BillingCalendarPageState extends State<BillingCalendarPage> {
               builder: (context, snap) {
                 if (snap.hasError) {
                   return const Center(
-                    child: MdEmptyState(title: 'تعذّر تحميل التقويم'),
+                    child: MdEmptyState(title: 'مقدرناش نحمّل التقويم'),
                   );
                 }
                 final cal = snap.data ?? const <String, int>{};
@@ -103,7 +103,7 @@ class _BillingCalendarPageState extends State<BillingCalendarPage> {
                   padding: const EdgeInsetsDirectional.all(MdSpace.s4),
                   children: [
                     Text(
-                      'شهر نصّه إجازة؟ اختار «نصف» وفواتيره تنزل بالنص لوحدها.',
+                      'شهر نصّه إجازة؟ اختار «نص» وفواتيره تنزل بالنص لوحدها.',
                       style: MdType.bodyS.copyWith(color: c.textMuted),
                     ),
                     const SizedBox(height: MdSpace.s3),
@@ -231,7 +231,7 @@ class _PercentDialogState extends State<_PercentDialog> {
     final t = normalizeDigits(_controller.text).trim();
     final v = int.tryParse(t);
     if (v == null || v < 0 || v > 100) {
-      setState(() => _error = 'اكتب رقمًا صحيحًا من 0 إلى 100');
+      setState(() => _error = 'اكتب رقم صحيح من 0 لـ 100');
       return;
     }
     Navigator.of(context).pop(v);
@@ -243,7 +243,7 @@ class _PercentDialogState extends State<_PercentDialog> {
     content: [
       MdTextField(
         key: const Key('percentField'),
-        label: 'النسبة من 0 إلى 100',
+        label: 'النسبة من 0 لـ 100',
         controller: _controller,
         error: _error,
         keyboardType: TextInputType.number,

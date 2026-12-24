@@ -52,10 +52,10 @@ class _ResultsPageState extends State<ResultsPage> {
       builder: (dialogContext) => Dialog(
         backgroundColor: Colors.transparent,
         child: MdDialog(
-          title: 'اعتماد النتائج؟',
+          title: 'اعتماد النتايج؟',
           body:
-              'هيتم اعتماد ${ready.length} نتيجة صُحّحت مقالاتها كلها. '
-              'النتيجة بتظهر لولي الأمر بعد إنهاء الامتحان.',
+              'هتتعتمد ${ready.length} نتيجة كل مقالاتها اتصحّحت. '
+              'النتيجة بتظهر لولي الأمر بعد ما تنهي الامتحان.',
           actions: [
             MdButton(
               label: 'إلغاء',
@@ -77,7 +77,7 @@ class _ResultsPageState extends State<ResultsPage> {
       await widget.results.approve(widget.examId, [
         for (final e in ready) e.row.studentId,
       ]);
-      _snack('تم الاعتماد.');
+      _snack('اتعتمدت.');
     } on Object {
       _snack(kGenericErrorAr);
     } finally {
@@ -88,7 +88,7 @@ class _ResultsPageState extends State<ResultsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const MdAppBar(title: 'النتائج', section: MdSection.exam),
+      appBar: const MdAppBar(title: 'النتايج', section: MdSection.exam),
       body: PermissionGate(
         perm: kViewResults,
         child: StreamBuilder<ExamEntry?>(
@@ -99,7 +99,7 @@ class _ResultsPageState extends State<ResultsPage> {
               return examSnap.connectionState == ConnectionState.waiting
                   ? const Center(child: CircularProgressIndicator())
                   : const Center(
-                      child: MdEmptyState(title: 'الامتحان غير موجود'),
+                      child: MdEmptyState(title: 'الامتحان مش موجود'),
                     );
             }
             return StreamBuilder<List<StudentEntry>>(
@@ -111,7 +111,7 @@ class _ResultsPageState extends State<ResultsPage> {
                   builder: (context, snap) {
                     if (snap.hasError) {
                       return const Center(
-                        child: MdEmptyState(title: 'تعذّر تحميل النتائج'),
+                        child: MdEmptyState(title: 'مقدرناش نحمّل النتايج'),
                       );
                     }
                     final list = snap.data;
@@ -191,7 +191,7 @@ class _ResultsPageState extends State<ResultsPage> {
               if (exam.status != ExamStatus.finished) ...[
                 const SizedBox(height: MdSpace.s2),
                 Text(
-                  'النتائج بتظهر لأولياء الأمور بعد إنهاء الامتحان.',
+                  'النتايج بتظهر لأولياء الأمور بعد ما تنهي الامتحان.',
                   key: const Key('notFinishedNote'),
                   style: MdType.body.copyWith(color: MdSection.exam.on),
                 ),
@@ -227,7 +227,7 @@ class _ResultsPageState extends State<ResultsPage> {
           padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
           child: MdButton(
             key: const Key('openPaper'),
-            label: exam.marksOnly ? 'رصد الدرجات' : 'إدخال الأوراق',
+            label: exam.marksOnly ? 'رصد الدرجات' : 'سجّل الورق',
             kind: MdButtonKind.secondary,
             expand: true,
             onPressed: () => context.push<void>(examPaperRoute(exam.id)),
@@ -274,7 +274,7 @@ class _ResultsPageState extends State<ResultsPage> {
       const SizedBox(height: MdSpace.s2),
       if (sorted.isEmpty)
         const MdEmptyState(
-          title: 'لا توجد نتائج بعد',
+          title: 'لسه مفيش نتايج',
           body: 'هتظهر هنا أول ما طالب يسلّم أو تسجّل ورقته.',
         )
       else
@@ -355,12 +355,12 @@ class _SummaryCard extends StatelessWidget {
                 children: [
                   _Stat('سلّموا', '${s.submitted + s.timedOut}'),
                   _Stat('بيحلّوا', '${s.inProgress}'),
-                  _Stat('غائبون', '${s.absent}'),
+                  _Stat('غابوا', '${s.absent}'),
                 ],
               ),
               Row(
                 children: [
-                  _Stat('المشاركون', '${s.participants}'),
+                  _Stat('المشتركين', '${s.participants}'),
                   _Stat('مقالي منتظر', '${s.pendingEssays}'),
                   const Spacer(),
                 ],
@@ -516,7 +516,7 @@ class _ResultRow extends StatelessWidget {
       if (r.essayState == EssayState.approved)
         const MdPill(label: 'معتمد', tone: MdPillTone.ok),
       if (entry.pending)
-        const MdPill(label: 'قيد المزامنة', tone: MdPillTone.caution),
+        const MdPill(label: 'لسه بيتزامن', tone: MdPillTone.caution),
     ],
   );
 }

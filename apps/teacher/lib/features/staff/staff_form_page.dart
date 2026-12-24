@@ -189,7 +189,9 @@ class _FormBodyState extends State<_FormBody> {
 
   String? get _emailError {
     if (!_showErrors) return null;
-    return _emailRe.hasMatch(_email.text.trim()) ? null : 'اكتب بريدًا صحيحًا.';
+    return _emailRe.hasMatch(_email.text.trim())
+        ? null
+        : 'الإيميل ده مش مظبوط.';
   }
 
   String? get _nameError {
@@ -200,7 +202,7 @@ class _FormBodyState extends State<_FormBody> {
 
   String? get _phoneError {
     if (!_showErrors || _phone.text.trim().isEmpty) return null;
-    return isValidPhoneInput(_phone.text) ? null : 'رقم الهاتف غير صحيح.';
+    return isValidPhoneInput(_phone.text) ? null : 'رقم الموبايل مش صح.';
   }
 
   List<String> get _ticks => [
@@ -296,7 +298,7 @@ class _FormBodyState extends State<_FormBody> {
           Expanded(
             child: MdButton(
               key: const Key('nonePerms'),
-              label: 'لا شيء',
+              label: 'ولا حاجة',
               kind: MdButtonKind.ghost,
               dense: true,
               expand: true,
@@ -349,7 +351,7 @@ class _FormBodyState extends State<_FormBody> {
           action: _loadError == kStaffOfflineAr
               ? MdButton(
                   key: const Key('retry'),
-                  label: 'إعادة المحاولة',
+                  label: 'جرّب تاني',
                   onPressed: _loadMember,
                 )
               : null,
@@ -357,9 +359,7 @@ class _FormBodyState extends State<_FormBody> {
       );
     }
     if (_refused) {
-      return const Center(
-        child: MdEmptyState(title: 'لا يمكن تعديل هذا الحساب.'),
-      );
+      return const Center(child: MdEmptyState(title: 'الحساب ده مبيتعدّلش.'));
     }
     return ListView(
       padding: const EdgeInsetsDirectional.all(MdSpace.s4),
@@ -377,7 +377,7 @@ class _FormBodyState extends State<_FormBody> {
           const SizedBox(height: MdSpace.s3),
           MdTextField(
             key: const Key('email'),
-            label: 'البريد الإلكتروني (هيدخل بيه)',
+            label: 'الإيميل (هيدخل بيه)',
             controller: _email,
             keyboardType: TextInputType.emailAddress,
             textDirection: TextDirection.ltr,
@@ -396,7 +396,7 @@ class _FormBodyState extends State<_FormBody> {
           ),
           const SizedBox(height: 6),
           Text(
-            'عشان تبعتله كلمة المرور على واتساب. الرقم مش بيتحفظ.',
+            'عشان تبعتله كلمة السر على واتساب. الرقم مش بيتحفظ.',
             style: MdType.bodyS.copyWith(color: c.textMuted),
           ),
         ],

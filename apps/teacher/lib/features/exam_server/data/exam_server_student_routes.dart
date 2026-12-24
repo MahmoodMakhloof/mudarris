@@ -557,7 +557,7 @@ extension _StudentRoutes on ExamServer {
   Future<Response> _handleHeartbeat(Request request) async {
     final s = _sessionOf(request);
     if (s == null) return _unauthorized();
-    s.lastHeartbeat = DateTime.now();
+    s.lastHeartbeat = _clock();
     final body = await _readJson(request);
     _recordTabSwitches(s, body['tabSwitchCount']);
     final away = body['away'];
@@ -639,7 +639,7 @@ extension _StudentRoutes on ExamServer {
         ? null
         : (raw.length > 200 ? raw.substring(0, 200) : raw);
     final first = s.handRaisedAt == null;
-    s.handRaisedAt ??= DateTime.now();
+    s.handRaisedAt ??= _clock();
     s.handNote = note ?? s.handNote;
     s.handAnswered = false;
     _broadcast({
@@ -656,7 +656,7 @@ extension _StudentRoutes on ExamServer {
   Future<Response> _handleStatus(Request request) async {
     final s = _sessionOf(request);
     // The waiting room polls this: it shows the student is still connected.
-    if (s != null) s.lastHeartbeat = DateTime.now();
+    if (s != null) s.lastHeartbeat = _clock();
     final token =
         request.url.queryParameters['s'] ??
         (request.headers['Authorization'] ?? '').replaceFirst('Bearer ', '');

@@ -119,31 +119,31 @@ abstract class AppLocalizations {
   /// Login screen subtitle.
   ///
   /// In ar, this message translates to:
-  /// **'أهلاً بك في مدرِس'**
+  /// **'أهلاً بيك في مدرِس'**
   String get authLoginSubtitle;
 
   /// Email field label.
   ///
   /// In ar, this message translates to:
-  /// **'البريد الإلكتروني'**
+  /// **'الإيميل'**
   String get authEmail;
 
   /// Password field label.
   ///
   /// In ar, this message translates to:
-  /// **'كلمة المرور'**
+  /// **'كلمة السر'**
   String get authPassword;
 
   /// Tooltip of the show-password toggle.
   ///
   /// In ar, this message translates to:
-  /// **'إظهار كلمة المرور'**
+  /// **'إظهار كلمة السر'**
   String get authShowPassword;
 
   /// Tooltip of the hide-password toggle.
   ///
   /// In ar, this message translates to:
-  /// **'إخفاء كلمة المرور'**
+  /// **'إخفاء كلمة السر'**
   String get authHidePassword;
 
   /// Login button.
@@ -155,7 +155,7 @@ abstract class AppLocalizations {
   /// Link to the forgot-password screen.
   ///
   /// In ar, this message translates to:
-  /// **'نسيت كلمة المرور؟'**
+  /// **'نسيت كلمة السر؟'**
   String get authForgotPassword;
 
   /// Link to the signup screen.
@@ -167,7 +167,7 @@ abstract class AppLocalizations {
   /// Link from signup back to login.
   ///
   /// In ar, this message translates to:
-  /// **'لديك حساب بالفعل؟ سجّل الدخول'**
+  /// **'عندك حساب؟ سجّل الدخول'**
   String get authHaveAccount;
 
   /// Signup screen title.
@@ -179,7 +179,7 @@ abstract class AppLocalizations {
   /// Signup screen subtitle.
   ///
   /// In ar, this message translates to:
-  /// **'حساب المدرس، وتضيف مساعديك من داخله.'**
+  /// **'حساب المدرس، وتضيف مساعدينك من جواه.'**
   String get authSignupSubtitle;
 
   /// Signup: the teacher's own name, which families see too.
@@ -191,19 +191,19 @@ abstract class AppLocalizations {
   /// Signup: placeholder of the teacher name field (the title is chosen separately).
   ///
   /// In ar, this message translates to:
-  /// **'الاسم فقط، بدون لقب'**
+  /// **'الاسم بس، من غير لقب'**
   String get authTeacherNameHint;
 
   /// Signup: the required terms checkbox.
   ///
   /// In ar, this message translates to:
-  /// **'موافق على الشروط والأحكام وسياسة الخصوصية'**
+  /// **'موافق على الشروط وسياسة الخصوصية'**
   String get authAcceptTerms;
 
   /// Signup: link to the terms page.
   ///
   /// In ar, this message translates to:
-  /// **'الشروط والأحكام'**
+  /// **'الشروط'**
   String get authTermsLink;
 
   /// Signup: link to the privacy policy page.
@@ -221,121 +221,121 @@ abstract class AppLocalizations {
   /// Change-password screen title.
   ///
   /// In ar, this message translates to:
-  /// **'تغيير كلمة المرور'**
+  /// **'تغيير كلمة السر'**
   String get authChangePasswordTitle;
 
   /// Shown when the account has a temporary password.
   ///
   /// In ar, this message translates to:
-  /// **'يجب تغيير كلمة المرور المؤقتة قبل المتابعة.'**
+  /// **'لازم تغيّر كلمة السر المؤقتة الأول.'**
   String get authMustChangeBody;
 
   /// Current password label.
   ///
   /// In ar, this message translates to:
-  /// **'كلمة المرور الحالية'**
+  /// **'كلمة السر الحالية'**
   String get authCurrentPassword;
 
   /// New password label.
   ///
   /// In ar, this message translates to:
-  /// **'كلمة المرور الجديدة'**
+  /// **'كلمة السر الجديدة'**
   String get authNewPassword;
 
   /// Confirm new password label.
   ///
   /// In ar, this message translates to:
-  /// **'تأكيد كلمة المرور الجديدة'**
+  /// **'كلمة السر الجديدة تاني'**
   String get authConfirmPassword;
 
   /// Save new password button.
   ///
   /// In ar, this message translates to:
-  /// **'حفظ كلمة المرور'**
+  /// **'حفظ كلمة السر'**
   String get authChangePasswordButton;
 
   /// Shown after a successful password change.
   ///
   /// In ar, this message translates to:
-  /// **'تم تغيير كلمة المرور.'**
+  /// **'كلمة السر اتغيّرت.'**
   String get authPasswordChanged;
 
   /// Validation: new and confirm differ.
   ///
   /// In ar, this message translates to:
-  /// **'كلمتا المرور غير متطابقتين.'**
+  /// **'الكلمتين مش زي بعض.'**
   String get authPasswordsDoNotMatch;
 
   /// Validation: password length bounds.
   ///
   /// In ar, this message translates to:
-  /// **'كلمة المرور من {min} إلى {max} حرفًا.'**
+  /// **'كلمة السر من {min} لـ {max} حرف.'**
   String authPasswordLength(String min, String max);
 
   /// Validation: empty field.
   ///
   /// In ar, this message translates to:
-  /// **'هذا الحقل مطلوب.'**
+  /// **'الخانة دي مطلوبة.'**
   String get authFieldRequired;
 
   /// Validation: malformed email.
   ///
   /// In ar, this message translates to:
-  /// **'أدخل بريدًا إلكترونيًا صحيحًا.'**
+  /// **'الإيميل ده مش مظبوط.'**
   String get authInvalidEmail;
 
   /// Forgot-password screen title.
   ///
   /// In ar, this message translates to:
-  /// **'استعادة كلمة المرور'**
+  /// **'نسيت كلمة السر'**
   String get authForgotTitle;
 
   /// Forgot-password explanation.
   ///
   /// In ar, this message translates to:
-  /// **'أدخل بريدك الإلكتروني وسنرسل لك رابط إعادة التعيين.'**
+  /// **'اكتب إيميلك وهنبعتلك رابط تختار بيه كلمة سر جديدة.'**
   String get authForgotBody;
 
   /// Send reset request button.
   ///
   /// In ar, this message translates to:
-  /// **'إرسال'**
+  /// **'ابعت'**
   String get authForgotSend;
 
   /// Shown after any reset request (no account enumeration).
   ///
   /// In ar, this message translates to:
-  /// **'إذا كان البريد مسجلاً، ستصلك رسالة لإعادة تعيين كلمة المرور.'**
+  /// **'لو الإيميل متسجّل عندنا، هيوصلك رابط تغيير كلمة السر.'**
   String get authResetSent;
 
   /// Back to login link.
   ///
   /// In ar, this message translates to:
-  /// **'العودة لتسجيل الدخول'**
+  /// **'ارجع لتسجيل الدخول'**
   String get authBackToLogin;
 
   /// No HTTP answer (offline, DNS, timeout).
   ///
   /// In ar, this message translates to:
-  /// **'تعذّر الاتصال بالخادم. تحقّق من الإنترنت وحاول مرة أخرى.'**
+  /// **'مقدرناش نوصل للسيرفر. اتأكد من النت وجرّب تاني.'**
   String get authNetworkError;
 
   /// Login refused: another staff user has unsent commands on this phone (Review Focus 1).
   ///
   /// In ar, this message translates to:
-  /// **'يوجد عمليات لم تُرسل بعد لحساب {name}. سجّل الدخول بنفس الحساب أولاً.'**
+  /// **'فيه عمليات لسه ماتبعتتش من حساب {name}. ادخل بنفس الحساب الأول.'**
   String authOtherUserPending(String name);
 
   /// The refresh token was refused.
   ///
   /// In ar, this message translates to:
-  /// **'انتهت الجلسة. سجّل الدخول مرة أخرى.'**
+  /// **'خرجت من حسابك. سجّل الدخول تاني.'**
   String get authSessionExpired;
 
   /// Five wrong PINs: a password login is required.
   ///
   /// In ar, this message translates to:
-  /// **'تم إيقاف رمز القفل بعد محاولات خاطئة كثيرة. سجّل الدخول بكلمة المرور.'**
+  /// **'رمز القفل وقف بعد محاولات غلط كتير. ادخل بكلمة السر.'**
   String get authPinLockedOut;
 
   /// PIN lock screen title.
@@ -347,7 +347,7 @@ abstract class AppLocalizations {
   /// PIN lock screen explanation.
   ///
   /// In ar, this message translates to:
-  /// **'أدخل رمز القفل للمتابعة.'**
+  /// **'اكتب رمز القفل عشان تكمّل.'**
   String get pinLockBody;
 
   /// PIN field label.
@@ -365,31 +365,31 @@ abstract class AppLocalizations {
   /// Wrong PIN; remaining tries before lockout (Western digits).
   ///
   /// In ar, this message translates to:
-  /// **'رمز غير صحيح. المحاولات المتبقية: {remaining}'**
+  /// **'الرمز غلط. المحاولات اللي فاضلة: {remaining}'**
   String pinWrong(String remaining);
 
   /// Leave the lock screen for a password login.
   ///
   /// In ar, this message translates to:
-  /// **'الدخول بكلمة المرور'**
+  /// **'ادخل بكلمة السر'**
   String get pinUsePassword;
 
   /// Login refused: another user's unsent work, when that user's name is unknown.
   ///
   /// In ar, this message translates to:
-  /// **'يوجد عمليات لم تُرسل بعد لحساب مستخدم آخر. سجّل الدخول بنفس الحساب أولاً.'**
+  /// **'فيه عمليات لسه ماتبعتتش من حساب تاني. ادخل بنفس الحساب الأول.'**
   String get authOtherUserPendingUnknown;
 
   /// Startup could not read the stored session (retryable).
   ///
   /// In ar, this message translates to:
-  /// **'تعذّر فتح الجلسة المحفوظة.'**
+  /// **'مقدرناش نفتح حسابك المحفوظ.'**
   String get authStartFailed;
 
   /// Retry button.
   ///
   /// In ar, this message translates to:
-  /// **'إعادة المحاولة'**
+  /// **'جرّب تاني'**
   String get authRetry;
 }
 

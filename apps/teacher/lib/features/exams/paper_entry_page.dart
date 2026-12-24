@@ -53,7 +53,7 @@ class PaperEntryPage extends StatelessWidget {
               return examSnap.connectionState == ConnectionState.waiting
                   ? const Center(child: CircularProgressIndicator())
                   : const Center(
-                      child: MdEmptyState(title: 'الامتحان غير موجود'),
+                      child: MdEmptyState(title: 'الامتحان مش موجود'),
                     );
             }
             return StreamBuilder<List<StudentEntry>>(
@@ -139,7 +139,7 @@ class PaperEntryPage extends StatelessWidget {
                 const SizedBox(height: MdSpace.s3),
               ],
               if (list.isEmpty)
-                const MdEmptyState(title: 'لا يوجد طلاب في المجموعة')
+                const MdEmptyState(title: 'المجموعة لسه من غير طلاب')
               else if (exam.marksOnly)
                 _HandMarks(
                   key: ValueKey(exam.id),
@@ -379,7 +379,7 @@ class _HandMarksDone extends StatelessWidget {
     if (!finished && context.can(kRunExams)) {
       button = MdButton(
         key: const Key('publishMarks'),
-        label: 'خلّصت، أظهر النتيجة للأهالي',
+        label: 'خلّصت، اعرض النتيجة للأهالي',
         icon: Icons.check_rounded,
         expand: true,
         onPressed: () async {
@@ -586,7 +586,7 @@ class _PaperSheetPageState extends State<PaperSheetPage> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       MdEmptyState(
-                        title: 'تعذّر تحميل الأسئلة',
+                        title: 'مقدرناش نحمّل الأسئلة',
                         body: examFilesErrorAr(snap.error!),
                       ),
                       MdButton(
@@ -768,7 +768,10 @@ class _QuestionBox extends StatelessWidget {
           ),
           if (q.text != null) ...[
             const SizedBox(height: MdSpace.s1),
-            Text(q.text!, style: MdType.bodyS.copyWith(color: c.textMuted)),
+            MdReadText(
+              q.text!,
+              style: MdType.bodyS.copyWith(color: c.textMuted),
+            ),
           ],
           const SizedBox(height: MdSpace.s2),
           if (q.type == QuestionType.mcq)
@@ -790,13 +793,13 @@ class _QuestionBox extends StatelessWidget {
               children: [
                 ChoiceChip(
                   key: Key('num:${q.id}:true'),
-                  label: const Text('صحيحة'),
+                  label: const Text('صح'),
                   selected: numeric == true,
                   onSelected: enabled ? (_) => onNumeric(true) : null,
                 ),
                 ChoiceChip(
                   key: Key('num:${q.id}:false'),
-                  label: const Text('خاطئة'),
+                  label: const Text('غلط'),
                   selected: numeric == false,
                   onSelected: enabled ? (_) => onNumeric(false) : null,
                 ),

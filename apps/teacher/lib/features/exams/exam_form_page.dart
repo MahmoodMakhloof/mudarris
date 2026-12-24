@@ -22,9 +22,6 @@ import 'result_labels.dart';
 import 'student_subset_dialog.dart';
 
 final _marksFormat = RegExp(r'^\d{1,4}(\.\d{1,2})?$');
-final _uuid = RegExp(
-  r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
-);
 
 /// How an exam is taken, as a teacher thinks of it.
 enum ExamMode {
@@ -134,7 +131,6 @@ class _ExamFormState extends State<_ExamForm> {
   final _duration = TextEditingController(text: '45');
   final _qps = TextEditingController();
   final _essays = TextEditingController();
-  final _graderId = TextEditingController();
 
   bool _loading = true;
   String? _loadError;
@@ -156,7 +152,7 @@ class _ExamFormState extends State<_ExamForm> {
   Map<String, List<String>> _graders = {};
   List<StaffMember>? _candidates;
   final _errors = <String, String>{};
-  String? _graderError;
+  bool _staffFailed = false;
   String? _saveError;
   bool _busy = false;
   bool _done = false;
@@ -176,15 +172,7 @@ class _ExamFormState extends State<_ExamForm> {
 
   @override
   void dispose() {
-    for (final c in [
-      _title,
-      _subject,
-      _total,
-      _duration,
-      _qps,
-      _essays,
-      _graderId,
-    ]) {
+    for (final c in [_title, _subject, _total, _duration, _qps, _essays]) {
       c.dispose();
     }
     super.dispose();
@@ -199,7 +187,7 @@ class _ExamFormState extends State<_ExamForm> {
       if (_editing) {
         final entry = await widget.exams.watchOne(widget.examId!).first;
         if (entry == null) {
-          if (mounted) setState(() => _loadError = 'الامتحان غير موجود');
+          if (mounted) setState(() => _loadError = 'الامتحان مش موجود');
           return;
         }
         _fill(entry.exam);
@@ -212,7 +200,7 @@ class _ExamFormState extends State<_ExamForm> {
       }
       await _loadStaff();
     } on Object {
-      if (mounted) setState(() => _loadError = 'تعذّر تحميل البيانات');
+      if (mounted) setState(() => _loadError = 'مقدرناش نحمّل البيانات');
       return;
     }
     if (mounted) setState(() => _loading = false);
@@ -246,8 +234,8 @@ class _ExamFormState extends State<_ExamForm> {
     };
   }
 
-  /// `GET /staff` needs `manage_employees`: without it (or when it fails) the
-  /// picker falls back to the id field and nothing is fetched.
+  /// `GET /staff` needs `manage_employees`: without it nothing is fetched, and
+  /// the page says who can choose the graders.
   Future<void> _loadStaff() async {
     final staff = widget.staff;
     final claims = claimsOf(context.read<AuthCubit>().state);
@@ -257,8 +245,10 @@ class _ExamFormState extends State<_ExamForm> {
     if (staff == null || !allowed) return;
     try {
       _candidates = essayGraderCandidates(await staff.list());
+      _staffFailed = false;
     } on Object {
       _candidates = null;
+      _staffFailed = true;
     }
   }
 
@@ -285,7 +275,7 @@ class _ExamFormState extends State<_ExamForm> {
     final subject = _subject.text.trim();
     if (subject.isEmpty) _errors['subject'] = 'اكتب المادة';
     if (subject.length > 100) _errors['subject'] = 'المادة أطول من 100 حرف';
-    if (_groupId == null) _errors['group'] = 'اختر المجموعة';
+    if (_groupId == null) _errors['group'] = 'اختار المجموعة';
     Marks? total;
     if (_mode == ExamMode.marks) {
       final t = normalizeDigits(_total.text.trim());
@@ -297,10 +287,10 @@ class _ExamFormState extends State<_ExamForm> {
     }
     final dur = int.tryParse(normalizeDigits(_duration.text.trim()));
     if (dur == null || dur < 1 || dur > 600) {
-      _errors['duration'] = 'المدة من 1 إلى 600 دقيقة';
+      _errors['duration'] = 'المدة من 1 لـ 600 دقيقة';
     }
-    final qps = _intField(_qps, 1, 'qps', 'العدد من 1 إلى 300');
-    final essays = _intField(_essays, 0, 'essays', 'العدد من 0 إلى 300');
+    final qps = _intField(_qps, 1, 'qps', 'العدد من 1 لـ 300');
+    final essays = _intField(_essays, 0, 'essays', 'العدد من 0 لـ 300');
     if (_errors.isNotEmpty) return null;
     return {
       'kind': _mode.kind,
@@ -376,6 +366,7 @@ class _ExamFormState extends State<_ExamForm> {
         () => _more =
             _more || _errors.keys.any({'subject', 'qps', 'essays'}.contains),
       );
+      showFirstError(context);
       return;
     }
     String? created;
@@ -405,14 +396,12 @@ class _ExamFormState extends State<_ExamForm> {
     } on ExamLockedException {
       if (mounted) {
         setState(
-          () => _saveError = 'لا يمكن تغيير هذه البيانات بعد بدء الامتحان.',
+          () => _saveError = 'البيانات دي مبتتغيّرش بعد ما الامتحان بدأ.',
         );
       }
     } on Object {
       if (mounted) {
-        setState(
-          () => _saveError = 'تعذّر الحفظ. راجع البيانات وحاول مرة أخرى.',
-        );
+        setState(() => _saveError = 'متحفظش. راجع البيانات وجرّب تاني.');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -458,7 +447,7 @@ class _ExamFormState extends State<_ExamForm> {
   }) async {
     final group = _groupId;
     if (group == null) {
-      setState(() => _errors['group'] = 'اختر المجموعة');
+      setState(() => _errors['group'] = 'اختار المجموعة');
       return;
     }
     final list = (await widget.students.watch(groupId: group).first)
@@ -473,23 +462,6 @@ class _ExamFormState extends State<_ExamForm> {
       withHardCount: withHardCount,
     );
     if (result != null) setState(() => apply(result));
-  }
-
-  void _addGraderId() {
-    final id = _graderId.text.trim().toLowerCase();
-    if (!_uuid.hasMatch(id)) {
-      setState(() => _graderError = 'معرّف المساعد غير صحيح');
-      return;
-    }
-    if (_graders.length >= 20 && !_graders.containsKey(id)) {
-      setState(() => _graderError = 'الحد الأقصى 20 مصححًا');
-      return;
-    }
-    setState(() {
-      _graders.putIfAbsent(id, () => []);
-      _graderError = null;
-      _graderId.clear();
-    });
   }
 
   // ---- build --------------------------------------------------------------
@@ -513,7 +485,7 @@ class _ExamFormState extends State<_ExamForm> {
             Padding(
               padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s3),
               child: Text(
-                'بدأ الامتحان: لا يمكن تغيير نوعه ولا عدد الأسئلة ولا خلطها ولا قوائم الطلاب الخاصة.',
+                'الامتحان بدأ: نوعه وعدد أسئلته وخلطها وقوايم الطلاب الخاصة مبيتغيّروش.',
                 key: const Key('lockedNote'),
                 style: MdType.bodyS.copyWith(color: c.warn),
               ),
@@ -576,7 +548,7 @@ class _ExamFormState extends State<_ExamForm> {
                 ),
             ],
           ),
-          if (_errors['group'] != null) _error(_errors['group']!),
+          if (_errors['group'] case final e?) FieldError(e),
           const SizedBox(height: MdSpace.s4),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -704,7 +676,7 @@ class _ExamFormState extends State<_ExamForm> {
             ),
             _switch(
               'allowBack',
-              'السماح بالرجوع للسؤال السابق',
+              'الطالب يقدر يرجع لسؤال فات',
               _allowBack,
               (v) => setState(() => _allowBack = v),
             ),
@@ -713,7 +685,7 @@ class _ExamFormState extends State<_ExamForm> {
       if (questions) ...[
         MdTextField(
           key: const Key('questionsPerStudent'),
-          label: 'عدد الأسئلة لكل طالب (فارغ = الكل)',
+          label: 'عدد الأسئلة لكل طالب (فاضي = الكل)',
           controller: _qps,
           error: _errors['qps'],
           keyboardType: TextInputType.number,
@@ -721,7 +693,7 @@ class _ExamFormState extends State<_ExamForm> {
         ),
         MdTextField(
           key: const Key('essaysPerStudent'),
-          label: 'عدد الأسئلة المقالية لكل طالب (فارغ = الكل)',
+          label: 'عدد الأسئلة المقالية لكل طالب (فاضي = الكل)',
           controller: _essays,
           error: _errors['essays'],
           keyboardType: TextInputType.number,
@@ -733,10 +705,10 @@ class _ExamFormState extends State<_ExamForm> {
         children: [
           _subsetButton(
             'participants',
-            'الطلاب المشاركون (فارغ = كل المجموعة)',
+            'الطلاب اللي هيمتحنوا (فاضي = كل المجموعة)',
             _participants.length,
             () => _pickSubset(
-              title: 'الطلاب المشاركون',
+              title: 'الطلاب اللي هيمتحنوا',
               initial: {for (final id in _participants) id: null},
               apply: (r) => _participants = r.keys.toList(),
             ),
@@ -744,12 +716,12 @@ class _ExamFormState extends State<_ExamForm> {
           if (questions) ...[
             _subsetButton(
               'smartStudents',
-              'طلاب بأسئلة صعبة إضافية (ذكي)',
+              'طلاب ياخدوا أسئلة أصعب',
               _smart.length,
               locked
                   ? null
                   : () => _pickSubset(
-                      title: 'الطلاب الأذكياء',
+                      title: 'طلاب ياخدوا أسئلة أصعب',
                       initial: _smart,
                       withHardCount: true,
                       apply: (r) => _smart = r,
@@ -769,10 +741,10 @@ class _ExamFormState extends State<_ExamForm> {
             ),
             _subsetButton(
               'showWrong',
-              'طلاب يرون إجاباتهم الخاطئة',
+              'طلاب يشوفوا إجاباتهم الغلط',
               _showWrong.length,
               () => _pickSubset(
-                title: 'طلاب يرون الإجابات الخاطئة',
+                title: 'طلاب يشوفوا إجاباتهم الغلط',
                 initial: {for (final id in _showWrong) id: null},
                 apply: (r) => _showWrong = r.keys.toList(),
               ),
@@ -783,7 +755,7 @@ class _ExamFormState extends State<_ExamForm> {
       if (questions)
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [_label('مصححو الأسئلة المقالية'), _graderSection(c)],
+          children: [_label('مين يصحّح الأسئلة المقالية'), _graderSection(c)],
         ),
     ];
   }
@@ -809,34 +781,33 @@ class _ExamFormState extends State<_ExamForm> {
                 }
               }),
             )
-        else ...[
+        else
           Text(
-            'اكتب معرّف المساعد لإضافته مصححًا.',
+            _staffFailed
+                ? 'مقدرناش نجيب مساعدينك. اتأكد من النت وجرّب تاني.'
+                : 'اللي معاه صلاحية المساعدين هو اللي يقدر يختار مين يصحّح.',
+            key: const Key('gradersNote'),
             style: MdType.bodyS.copyWith(color: c.textMuted),
           ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: MdTextField(
-                  key: const Key('graderId'),
-                  label: 'معرّف المساعد',
-                  controller: _graderId,
-                  error: _graderError,
-                  textDirection: TextDirection.ltr,
-                ),
-              ),
-              const SizedBox(width: MdSpace.s2),
-              MdButton(
-                key: const Key('addGrader'),
-                label: 'إضافة',
-                kind: MdButtonKind.secondary,
-                onPressed: _addGraderId,
-              ),
-            ],
+        if (candidates?.isEmpty ?? false)
+          Text(
+            'لسه مفيش مساعدين. الأسئلة المقالية هتستنى تصحيحك إنت.',
+            style: MdType.bodyS.copyWith(color: c.textMuted),
           ),
-        ],
-        // Graders the picker does not list (typed ids, or no longer active) stay
+        if (_staffFailed)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: MdButton(
+              key: const Key('retryGraders'),
+              label: 'جرّب تاني',
+              kind: MdButtonKind.secondary,
+              onPressed: () async {
+                await _loadStaff();
+                if (mounted) setState(() {});
+              },
+            ),
+          ),
+        // Graders the list does not show (it did not load, or they left) stay
         // visible and removable.
         Wrap(
           spacing: MdSpace.s2,
@@ -845,7 +816,9 @@ class _ExamFormState extends State<_ExamForm> {
               if (!known.contains(id))
                 InputChip(
                   key: Key('removeGrader:$id'),
-                  label: Text(id.substring(0, 8)),
+                  label: Text(
+                    candidates == null ? 'مساعد مختار' : 'مساعد مبقاش معاك',
+                  ),
                   onDeleted: () => setState(() => _graders.remove(id)),
                 ),
           ],

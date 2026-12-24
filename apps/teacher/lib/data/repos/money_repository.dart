@@ -42,7 +42,7 @@ const kCreditAlreadyQueuedMessage =
     'فيه طلب رصيد لنفس الطالب لسه متبعتش. استنى لما يتبعت وبعدين جرّب تاني';
 
 const kAmountInvalidMessage =
-    'اكتب مبلغًا صحيحًا (جنيه، رقمين عشريين بحد أقصى)';
+    'اكتب مبلغ صحيح بالجنيه، ورقمين بعد العلامة على الأكتر';
 const kAmountZeroMessage = 'المبلغ لازم يكون أكبر من صفر';
 const kAmountTooBigMessage = 'المبلغ أكبر من الحد المسموح (1,000,000)';
 
@@ -80,8 +80,7 @@ Money _parseUnsigned(
 Money parseFeeInput(String typed, {String field = 'fee'}) =>
     _parseUnsigned(typed, field: field, allowZero: true);
 
-const kDeltaInvalidMessage =
-    'اكتب مبلغًا صحيحًا، سالبًا للخصم أو موجبًا للزيادة';
+const kDeltaInvalidMessage = 'اكتب مبلغ صحيح: بالسالب للخصم أو بالموجب للزيادة';
 
 /// A signed adjustment (`invoice.adjust` delta): an optional `+` or `-` (also the
 /// Arabic minus signs), then the same amount rules as [parseAmountInput]. Zero and
@@ -532,12 +531,12 @@ class MoneyRepository implements MoneyAccess {
     if (!RegExp(
       r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
     ).hasMatch(sid)) {
-      throw const CollectInputError('studentId', 'الطالب غير معروف');
+      throw const CollectInputError('studentId', 'الطالب مش معروف');
     }
     final money = parseAmountInput(amount);
     await _checkMonth(month);
     if (!_methods.contains(method)) {
-      throw const CollectInputError('method', 'طريقة الدفع غير مدعومة');
+      throw const CollectInputError('method', 'طريقة الدفع دي مش مدعومة');
     }
     final n = note?.trim() ?? '';
     if (n.length > 500) {
@@ -564,7 +563,7 @@ class MoneyRepository implements MoneyAccess {
   static String _studentUuid(String studentId) {
     final sid = studentId.toLowerCase();
     if (!_uuidRe.hasMatch(sid)) {
-      throw const CollectInputError('studentId', 'الطالب غير معروف');
+      throw const CollectInputError('studentId', 'الطالب مش معروف');
     }
     return sid;
   }
@@ -594,14 +593,14 @@ class MoneyRepository implements MoneyAccess {
     if (pending != null) {
       return (studentId: pending.studentId, month: pending.month, row: null);
     }
-    throw const CollectInputError('invoice', 'الفاتورة غير موجودة');
+    throw const CollectInputError('invoice', 'الفاتورة مش موجودة');
   }
 
   static const _tooManyEvents = ReopenUnavailable(
-    'عدد الحركات على الفاتورة أكبر من أن يُرسل مرة واحدة',
+    'الفاتورة عليها حركات أكتر من اللي ينفع يتبعت مرة واحدة',
   );
   static const _cannotListEvents = ReopenUnavailable(
-    'مش قادرين نعرض مدفوعات الفاتورة دي على الجهاز، فمينفعش نعيد فتحها من هنا',
+    'مش قادرين نعرض مدفوعات الفاتورة دي على الموبايل، فماينفعش تتفتح تاني من هنا',
   );
 
   @override
@@ -734,7 +733,7 @@ class MoneyRepository implements MoneyAccess {
   Future<void> resolveConflict(String id, ConflictAction action) async {
     final rows = await _all('money_conflicts', 'id = ?', [id.toLowerCase()]);
     if (rows.isEmpty) {
-      throw const CollectInputError('id', 'التعارض غير موجود');
+      throw const CollectInputError('id', 'التعارض مش موجود');
     }
     final c = MoneyConflictRow.fromJson(rows.first.cast());
     if (c.status != MoneyConflictStatus.open) {
@@ -744,7 +743,7 @@ class MoneyRepository implements MoneyAccess {
         c.kind != MoneyConflictKind.voidedPayment) {
       throw const CollectInputError(
         'action',
-        'الاسترجاع للمدفوعات الملغاة بالتعارض فقط',
+        'الاسترجاع للدفعات اللي اتلغت بالتعارض بس',
       );
     }
     await _outbox.enqueue('money_conflict.resolve', {
@@ -767,7 +766,7 @@ class MoneyRepository implements MoneyAccess {
       id.toLowerCase(),
     ]);
     if (rows.isEmpty) {
-      throw const CollectInputError('id', 'التعديل غير موجود');
+      throw const CollectInputError('id', 'التعديل مش موجود');
     }
     final a = InvoiceAdjustmentRow.fromJson(rows.first.cast());
     if (a.status != AdjustmentStatus.proposed) {
@@ -937,7 +936,7 @@ class MoneyRepository implements MoneyAccess {
   Future<void> setCalendar(String month, int percent) async {
     await _checkMonth(month);
     if (percent < 0 || percent > 100) {
-      throw const CollectInputError('percent', 'النسبة من 0 إلى 100');
+      throw const CollectInputError('percent', 'النسبة من 0 لـ 100');
     }
     await _outbox.enqueue('billing_calendar.set', {
       'month': month,
@@ -964,18 +963,18 @@ class MoneyRepository implements MoneyAccess {
     } on ApiException catch (e) {
       throw MoneyReportException(
         e.status == 403
-            ? 'ليس لديك صلاحية عرض التقارير'
-            : 'تعذّر تحميل التقرير. حاول مرة أخرى.',
+            ? 'معندكش صلاحية تشوف التقارير'
+            : 'مقدرناش نحمّل التقرير. جرّب تاني.',
       );
     } on Object {
-      throw const MoneyReportException('تعذّر تحميل التقرير. حاول مرة أخرى.');
+      throw const MoneyReportException('مقدرناش نحمّل التقرير. جرّب تاني.');
     }
   }
 
   /// `YYYY-MM`, `2020-01` up to the tenant's current month + 2.
   Future<void> _checkMonth(String month) async {
     final m = RegExp(r'^(\d{4})-(0[1-9]|1[0-2])$').firstMatch(month);
-    const bad = CollectInputError('month', 'الشهر غير صحيح');
+    const bad = CollectInputError('month', 'الشهر مش مظبوط');
     if (m == null) throw bad;
     int idx(int y, int mo) => y * 12 + (mo - 1);
     final value = idx(int.parse(m.group(1)!), int.parse(m.group(2)!));

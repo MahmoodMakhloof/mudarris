@@ -34,7 +34,7 @@ class DbOpenResult {
   final bool recoveredFromUnreadable;
 
   /// Unsent commands lost with the old file, when they could be counted. When the
-  /// key is gone the outbox cannot be read, so this is null ("غير معروف").
+  /// key is gone the outbox cannot be read, so this is null ("مش معروف").
   final int? lostOutboxCount;
 
   /// Where the unreadable file went (`<file>.unreadable-<epochMs>`), when

@@ -65,6 +65,27 @@ void main() {
     verify(() => cubit.login('a@b.test', 'secret-1')).called(1);
   });
 
+  testWidgets('the form scrolls under the band behind the clock, not over it', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 420);
+    tester.view.padding = const FakeViewPadding(top: 24);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_app(cubit, const SignupPage()));
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byType(SingleChildScrollView),
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.byType(MdLogo)).dy, lessThan(0));
+    expect(
+      tester.getRect(find.byKey(const Key('statusBarBand'))),
+      const Rect.fromLTRB(0, 0, 360, 24),
+    );
+  });
+
   testWidgets('login refused for another user names that user', (tester) async {
     when(
       () => cubit.login(any(), any()),
@@ -73,7 +94,7 @@ void main() {
     await fillLogin(tester);
     expect(
       find.text(
-        'يوجد عمليات لم تُرسل بعد لحساب المالك. سجّل الدخول بنفس الحساب أولاً.',
+        'فيه عمليات لسه ماتبعتتش من حساب المالك. ادخل بنفس الحساب الأول.',
       ),
       findsOneWidget,
     );
@@ -83,7 +104,7 @@ void main() {
     await tester.pumpWidget(_app(cubit, const LoginPage()));
     await tester.tap(find.text('دخول'));
     await tester.pumpAndSettle();
-    expect(find.text('هذا الحقل مطلوب.'), findsNWidgets(2));
+    expect(find.text('الخانة دي مطلوبة.'), findsNWidgets(2));
     verifyNever(() => cubit.login(any(), any()));
   });
 
@@ -92,7 +113,7 @@ void main() {
   ) async {
     when(() => cubit.state).thenReturn(const AuthExpired('token_reused'));
     await tester.pumpWidget(_app(cubit, const LoginPage()));
-    expect(find.text('انتهت الجلسة. سجّل الدخول مرة أخرى.'), findsOneWidget);
+    expect(find.text('خرجت من حسابك. سجّل الدخول تاني.'), findsOneWidget);
   });
 
   testWidgets('forgot-password posts and shows the fixed message', (
@@ -101,11 +122,11 @@ void main() {
     when(() => cubit.requestReset(any())).thenAnswer((_) async => null);
     await tester.pumpWidget(_app(cubit, const ForgotPasswordPage()));
     await tester.enterText(find.byType(TextField), 'who@b.test');
-    await tester.tap(find.text('إرسال'));
+    await tester.tap(find.text('ابعت'));
     await tester.pumpAndSettle();
     verify(() => cubit.requestReset('who@b.test')).called(1);
     expect(
-      find.text('إذا كان البريد مسجلاً، ستصلك رسالة لإعادة تعيين كلمة المرور.'),
+      find.text('لو الإيميل متسجّل عندنا، هيوصلك رابط تغيير كلمة السر.'),
       findsOneWidget,
     );
   });
@@ -116,16 +137,13 @@ void main() {
       () => cubit.state,
     ).thenReturn(const AuthMustChangePassword(_user, _tenant));
     await tester.pumpWidget(_app(cubit, const ChangePasswordPage()));
-    expect(
-      find.text('يجب تغيير كلمة المرور المؤقتة قبل المتابعة.'),
-      findsOneWidget,
-    );
+    expect(find.text('لازم تغيّر كلمة السر المؤقتة الأول.'), findsOneWidget);
     await tester.enterText(find.byType(TextField).at(0), 'old-pass-1');
     await tester.enterText(find.byType(TextField).at(1), 'new-pass-1');
     await tester.enterText(find.byType(TextField).at(2), 'new-pass-2');
-    await tester.tap(find.text('حفظ كلمة المرور'));
+    await tester.tap(find.text('حفظ كلمة السر'));
     await tester.pumpAndSettle();
-    expect(find.text('كلمتا المرور غير متطابقتين.'), findsOneWidget);
+    expect(find.text('الكلمتين مش زي بعض.'), findsOneWidget);
     verifyNever(
       () => cubit.changePassword(
         current: any(named: 'current'),
@@ -147,7 +165,7 @@ void main() {
     await tester.enterText(find.byType(TextField).at(0), 'old-pass-1');
     await tester.enterText(find.byType(TextField).at(1), 'new-pass-1');
     await tester.enterText(find.byType(TextField).at(2), 'new-pass-1');
-    await tester.tap(find.text('حفظ كلمة المرور'));
+    await tester.tap(find.text('حفظ كلمة السر'));
     await tester.pumpAndSettle();
     expect(find.text(errorMessageAr('wrong_password')), findsOneWidget);
   });
@@ -168,7 +186,7 @@ void main() {
     await tester.tap(find.text('فتح'));
     await tester.pumpAndSettle();
     verify(() => cubit.unlock('1234')).called(1);
-    expect(find.text('رمز غير صحيح. المحاولات المتبقية: 4'), findsOneWidget);
+    expect(find.text('الرمز غلط. المحاولات اللي فاضلة: 4'), findsOneWidget);
   });
 
   testWidgets('an unknown pending user falls back to a generic phrase', (
@@ -181,7 +199,7 @@ void main() {
     await fillLogin(tester);
     expect(
       find.text(
-        'يوجد عمليات لم تُرسل بعد لحساب مستخدم آخر. سجّل الدخول بنفس الحساب أولاً.',
+        'فيه عمليات لسه ماتبعتتش من حساب تاني. ادخل بنفس الحساب الأول.',
       ),
       findsOneWidget,
     );
@@ -297,7 +315,7 @@ void main() {
         addTearDown(tester.view.reset);
         await tester.pumpWidget(_app(cubit, const SignupPage()));
         await tester.pump();
-        expect(find.text('الاسم فقط، بدون لقب'), findsOneWidget);
+        expect(find.text('الاسم بس، من غير لقب'), findsOneWidget);
       },
     );
   });

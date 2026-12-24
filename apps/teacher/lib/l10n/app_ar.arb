@@ -12,23 +12,23 @@
   "@authLoginTitle": {
     "description": "Login screen title."
   },
-  "authLoginSubtitle": "أهلاً بك في مدرِس",
+  "authLoginSubtitle": "أهلاً بيك في مدرِس",
   "@authLoginSubtitle": {
     "description": "Login screen subtitle."
   },
-  "authEmail": "البريد الإلكتروني",
+  "authEmail": "الإيميل",
   "@authEmail": {
     "description": "Email field label."
   },
-  "authPassword": "كلمة المرور",
+  "authPassword": "كلمة السر",
   "@authPassword": {
     "description": "Password field label."
   },
-  "authShowPassword": "إظهار كلمة المرور",
+  "authShowPassword": "إظهار كلمة السر",
   "@authShowPassword": {
     "description": "Tooltip of the show-password toggle."
   },
-  "authHidePassword": "إخفاء كلمة المرور",
+  "authHidePassword": "إخفاء كلمة السر",
   "@authHidePassword": {
     "description": "Tooltip of the hide-password toggle."
   },
@@ -36,7 +36,7 @@
   "@authLoginButton": {
     "description": "Login button."
   },
-  "authForgotPassword": "نسيت كلمة المرور؟",
+  "authForgotPassword": "نسيت كلمة السر؟",
   "@authForgotPassword": {
     "description": "Link to the forgot-password screen."
   },
@@ -44,7 +44,7 @@
   "@authCreateAccount": {
     "description": "Link to the signup screen."
   },
-  "authHaveAccount": "لديك حساب بالفعل؟ سجّل الدخول",
+  "authHaveAccount": "عندك حساب؟ سجّل الدخول",
   "@authHaveAccount": {
     "description": "Link from signup back to login."
   },
@@ -52,7 +52,7 @@
   "@authSignupTitle": {
     "description": "Signup screen title."
   },
-  "authSignupSubtitle": "حساب المدرس، وتضيف مساعديك من داخله.",
+  "authSignupSubtitle": "حساب المدرس، وتضيف مساعدينك من جواه.",
   "@authSignupSubtitle": {
     "description": "Signup screen subtitle."
   },
@@ -60,15 +60,15 @@
   "@authDisplayName": {
     "description": "Signup: the teacher's own name, which families see too."
   },
-  "authTeacherNameHint": "الاسم فقط، بدون لقب",
+  "authTeacherNameHint": "الاسم بس، من غير لقب",
   "@authTeacherNameHint": {
     "description": "Signup: placeholder of the teacher name field (the title is chosen separately)."
   },
-  "authAcceptTerms": "موافق على الشروط والأحكام وسياسة الخصوصية",
+  "authAcceptTerms": "موافق على الشروط وسياسة الخصوصية",
   "@authAcceptTerms": {
     "description": "Signup: the required terms checkbox."
   },
-  "authTermsLink": "الشروط والأحكام",
+  "authTermsLink": "الشروط",
   "@authTermsLink": {
     "description": "Signup: link to the terms page."
   },
@@ -80,39 +80,39 @@
   "@authSignupButton": {
     "description": "Signup button."
   },
-  "authChangePasswordTitle": "تغيير كلمة المرور",
+  "authChangePasswordTitle": "تغيير كلمة السر",
   "@authChangePasswordTitle": {
     "description": "Change-password screen title."
   },
-  "authMustChangeBody": "يجب تغيير كلمة المرور المؤقتة قبل المتابعة.",
+  "authMustChangeBody": "لازم تغيّر كلمة السر المؤقتة الأول.",
   "@authMustChangeBody": {
     "description": "Shown when the account has a temporary password."
   },
-  "authCurrentPassword": "كلمة المرور الحالية",
+  "authCurrentPassword": "كلمة السر الحالية",
   "@authCurrentPassword": {
     "description": "Current password label."
   },
-  "authNewPassword": "كلمة المرور الجديدة",
+  "authNewPassword": "كلمة السر الجديدة",
   "@authNewPassword": {
     "description": "New password label."
   },
-  "authConfirmPassword": "تأكيد كلمة المرور الجديدة",
+  "authConfirmPassword": "كلمة السر الجديدة تاني",
   "@authConfirmPassword": {
     "description": "Confirm new password label."
   },
-  "authChangePasswordButton": "حفظ كلمة المرور",
+  "authChangePasswordButton": "حفظ كلمة السر",
   "@authChangePasswordButton": {
     "description": "Save new password button."
   },
-  "authPasswordChanged": "تم تغيير كلمة المرور.",
+  "authPasswordChanged": "كلمة السر اتغيّرت.",
   "@authPasswordChanged": {
     "description": "Shown after a successful password change."
   },
-  "authPasswordsDoNotMatch": "كلمتا المرور غير متطابقتين.",
+  "authPasswordsDoNotMatch": "الكلمتين مش زي بعض.",
   "@authPasswordsDoNotMatch": {
     "description": "Validation: new and confirm differ."
   },
-  "authPasswordLength": "كلمة المرور من {min} إلى {max} حرفًا.",
+  "authPasswordLength": "كلمة السر من {min} لـ {max} حرف.",
   "@authPasswordLength": {
     "description": "Validation: password length bounds.",
     "placeholders": {
@@ -124,39 +124,39 @@
       }
     }
   },
-  "authFieldRequired": "هذا الحقل مطلوب.",
+  "authFieldRequired": "الخانة دي مطلوبة.",
   "@authFieldRequired": {
     "description": "Validation: empty field."
   },
-  "authInvalidEmail": "أدخل بريدًا إلكترونيًا صحيحًا.",
+  "authInvalidEmail": "الإيميل ده مش مظبوط.",
   "@authInvalidEmail": {
     "description": "Validation: malformed email."
   },
-  "authForgotTitle": "استعادة كلمة المرور",
+  "authForgotTitle": "نسيت كلمة السر",
   "@authForgotTitle": {
     "description": "Forgot-password screen title."
   },
-  "authForgotBody": "أدخل بريدك الإلكتروني وسنرسل لك رابط إعادة التعيين.",
+  "authForgotBody": "اكتب إيميلك وهنبعتلك رابط تختار بيه كلمة سر جديدة.",
   "@authForgotBody": {
     "description": "Forgot-password explanation."
   },
-  "authForgotSend": "إرسال",
+  "authForgotSend": "ابعت",
   "@authForgotSend": {
     "description": "Send reset request button."
   },
-  "authResetSent": "إذا كان البريد مسجلاً، ستصلك رسالة لإعادة تعيين كلمة المرور.",
+  "authResetSent": "لو الإيميل متسجّل عندنا، هيوصلك رابط تغيير كلمة السر.",
   "@authResetSent": {
     "description": "Shown after any reset request (no account enumeration)."
   },
-  "authBackToLogin": "العودة لتسجيل الدخول",
+  "authBackToLogin": "ارجع لتسجيل الدخول",
   "@authBackToLogin": {
     "description": "Back to login link."
   },
-  "authNetworkError": "تعذّر الاتصال بالخادم. تحقّق من الإنترنت وحاول مرة أخرى.",
+  "authNetworkError": "مقدرناش نوصل للسيرفر. اتأكد من النت وجرّب تاني.",
   "@authNetworkError": {
     "description": "No HTTP answer (offline, DNS, timeout)."
   },
-  "authOtherUserPending": "يوجد عمليات لم تُرسل بعد لحساب {name}. سجّل الدخول بنفس الحساب أولاً.",
+  "authOtherUserPending": "فيه عمليات لسه ماتبعتتش من حساب {name}. ادخل بنفس الحساب الأول.",
   "@authOtherUserPending": {
     "description": "Login refused: another staff user has unsent commands on this phone (Review Focus 1).",
     "placeholders": {
@@ -165,11 +165,11 @@
       }
     }
   },
-  "authSessionExpired": "انتهت الجلسة. سجّل الدخول مرة أخرى.",
+  "authSessionExpired": "خرجت من حسابك. سجّل الدخول تاني.",
   "@authSessionExpired": {
     "description": "The refresh token was refused."
   },
-  "authPinLockedOut": "تم إيقاف رمز القفل بعد محاولات خاطئة كثيرة. سجّل الدخول بكلمة المرور.",
+  "authPinLockedOut": "رمز القفل وقف بعد محاولات غلط كتير. ادخل بكلمة السر.",
   "@authPinLockedOut": {
     "description": "Five wrong PINs: a password login is required."
   },
@@ -177,7 +177,7 @@
   "@pinLockTitle": {
     "description": "PIN lock screen title."
   },
-  "pinLockBody": "أدخل رمز القفل للمتابعة.",
+  "pinLockBody": "اكتب رمز القفل عشان تكمّل.",
   "@pinLockBody": {
     "description": "PIN lock screen explanation."
   },
@@ -189,7 +189,7 @@
   "@pinUnlock": {
     "description": "Unlock button."
   },
-  "pinWrong": "رمز غير صحيح. المحاولات المتبقية: {remaining}",
+  "pinWrong": "الرمز غلط. المحاولات اللي فاضلة: {remaining}",
   "@pinWrong": {
     "description": "Wrong PIN; remaining tries before lockout (Western digits).",
     "placeholders": {
@@ -198,19 +198,19 @@
       }
     }
   },
-  "pinUsePassword": "الدخول بكلمة المرور",
+  "pinUsePassword": "ادخل بكلمة السر",
   "@pinUsePassword": {
     "description": "Leave the lock screen for a password login."
   },
-  "authOtherUserPendingUnknown": "يوجد عمليات لم تُرسل بعد لحساب مستخدم آخر. سجّل الدخول بنفس الحساب أولاً.",
+  "authOtherUserPendingUnknown": "فيه عمليات لسه ماتبعتتش من حساب تاني. ادخل بنفس الحساب الأول.",
   "@authOtherUserPendingUnknown": {
     "description": "Login refused: another user's unsent work, when that user's name is unknown."
   },
-  "authStartFailed": "تعذّر فتح الجلسة المحفوظة.",
+  "authStartFailed": "مقدرناش نفتح حسابك المحفوظ.",
   "@authStartFailed": {
     "description": "Startup could not read the stored session (retryable)."
   },
-  "authRetry": "إعادة المحاولة",
+  "authRetry": "جرّب تاني",
   "@authRetry": {
     "description": "Retry button."
   }

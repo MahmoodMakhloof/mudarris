@@ -6,6 +6,7 @@ import 'package:mudarris_teacher/app/app.dart';
 import 'package:mudarris_teacher/app/router.dart';
 import 'package:mudarris_teacher/data/repos/groups_repository.dart';
 import 'package:mudarris_teacher/features/exams/exam_control_page.dart';
+import 'package:mudarris_teacher/features/exams/exam_questions_picker.dart';
 import 'package:mudarris_teacher/features/exams/exam_routes.dart';
 import 'package:mudarris_teacher/features/exams/exams_list_page.dart';
 
@@ -32,10 +33,18 @@ Future<FakeExamsAccess> pumpControl(
   String kind = 'online',
   String role = 'assistant',
   List<String> perms = _runner,
+  int questions = 10,
 }) async {
   tallScreen(tester);
   final exams = FakeExamsAccess(
-    exams: [examEntry(fakeExamId, status: status, kind: kind)],
+    exams: [
+      examEntry(
+        fakeExamId,
+        status: status,
+        kind: kind,
+        questionCount: questions,
+      ),
+    ],
   );
   await tester.pumpWidget(
     wrapApp(
@@ -80,6 +89,20 @@ void main() {
       }
     });
 
+    testWidgets('an exam without questions offers them first, and no move', (
+      tester,
+    ) async {
+      await pumpControl(
+        tester,
+        status: 'draft',
+        questions: 0,
+        perms: const ['view_exams', 'create_exams', 'run_exams'],
+      );
+      expect(find.byKey(const Key('firstQuestions')), findsOneWidget);
+      expect(find.byKey(const Key('pickQuestions')), findsNothing);
+      expect(statusButtons(), isEmpty);
+    });
+
     testWidgets('a draft paper exam cannot jump to finished', (tester) async {
       await pumpControl(tester, status: 'draft', kind: 'paper');
       expect(statusButtons(), {'ready'});
@@ -107,7 +130,7 @@ void main() {
       exams.saveError = ArgumentError('English text');
       await tester.tap(find.byKey(const Key('status:running')));
       await tester.pumpAndSettle();
-      expect(find.text('تعذّر تغيير الحالة. حاول مرة أخرى.'), findsOneWidget);
+      expect(find.text('الحالة متغيّرتش. جرّب تاني.'), findsOneWidget);
       expect(find.textContaining('English'), findsNothing);
     });
   });
@@ -159,7 +182,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('أول'), findsOneWidget);
       expect(find.text('ثان'), findsOneWidget);
-      expect(find.text('قيد المزامنة'), findsOneWidget);
+      expect(find.text('لسه بيتزامن'), findsOneWidget);
       expect(find.byKey(const Key('addExam')), findsNothing);
       await pumpList(const ['view_exams', 'create_exams']);
       await tester.pumpAndSettle();
@@ -188,7 +211,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('لا توجد امتحانات بعد'), findsOneWidget);
+      expect(find.text('لسه مفيش امتحانات'), findsOneWidget);
     });
   });
 
@@ -295,9 +318,9 @@ void main() {
       expect(find.byKey(const Key('save')), findsOneWidget);
       router.pop();
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('pickQuestions')));
+      await tester.tap(find.byKey(const Key('firstQuestions')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('saveQuestions')), findsOneWidget);
+      expect(find.byType(ExamQuestionsPicker), findsOneWidget);
     });
   });
 }

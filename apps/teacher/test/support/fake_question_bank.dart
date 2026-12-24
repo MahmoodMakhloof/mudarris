@@ -88,6 +88,13 @@ class FakeQuestionBankAccess implements QuestionBankAccess {
   List<LessonEntry> lessons;
   List<QuestionEntry> questions;
   final _changes = StreamController<void>.broadcast(sync: true);
+
+  /// A question that was written meanwhile.
+  void put(QuestionEntry e) {
+    questions = [...questions, e];
+    _changes.add(null);
+  }
+
   final createdLessons = <LessonDraft>[];
   final lessonPatches = <(String, Map<String, dynamic>)>[];
   final deletedLessons = <String>[];

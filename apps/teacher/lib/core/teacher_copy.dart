@@ -16,6 +16,10 @@ class TeacherCopy {
         : Honorific.ustaz;
   }
 
+  /// Whether verbs about the teacher take the feminine («المس وافقت»).
+  bool get she =>
+      _honorific == Honorific.miss || _honorific == Honorific.ustaza;
+
   /// `مستر`, `أستاذ`, `مس` or `أستاذة`.
   String get title => switch (_honorific) {
     Honorific.mister => 'مستر',

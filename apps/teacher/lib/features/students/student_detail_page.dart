@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
@@ -18,6 +19,7 @@ import '../../data/repos/students_repository.dart';
 import '../whatsapp/send_round.dart';
 import '../whatsapp/send_sheet.dart';
 import '../whatsapp/templates_repository.dart';
+import 'delete_student_dialog.dart';
 import 'student_header.dart';
 import 'student_tabs.dart';
 import 'tabs/profile_tab.dart' show statusLabel;
@@ -115,38 +117,22 @@ class _StudentDetailPageState extends State<StudentDetailPage> {
   }
 
   Future<void> _delete(StudentRow s) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      barrierColor: MdColors.of(context).scrim,
-      builder: (dialogContext) => Dialog(
-        backgroundColor: Colors.transparent,
-        child: MdDialog(
-          title: 'حذف الطالب؟',
-          body: 'سيتم حذف «${s.name}» وتعطيل أكواد العائلة الخاصة به.',
-          actions: [
-            MdButton(
-              label: 'إلغاء',
-              kind: MdButtonKind.ghost,
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-            ),
-            MdButton(
-              key: const Key('confirmDelete'),
-              label: 'حذف',
-              kind: MdButtonKind.danger,
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-            ),
-          ],
-        ),
-      ),
+    final how = await showDeleteStudent(
+      context,
+      name: s.name,
+      mayErase: context.canNow(kOwnerOnly),
     );
-    if (ok != true || !mounted) return;
+    if (how == null || !mounted) return;
     try {
-      await widget.students.delete(s.id);
+      await switch (how) {
+        StudentRemoval.delete => widget.students.delete(s.id),
+        StudentRemoval.erase => widget.students.erase(s.id),
+      };
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(content: Text('تعذّر الحذف. حاول مرة أخرى.')),
-        );
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(const SnackBar(content: Text('متحذفش. جرّب تاني.')));
       }
       return;
     }
@@ -179,16 +165,16 @@ class _StudentDetailPageState extends State<StudentDetailPage> {
         final s = entry?.student;
         final Widget? problem = !canView || visible.isEmpty
             ? const MdEmptyState(
-                title: 'غير متاح',
-                body: 'ليس لديك صلاحية عرض بيانات الطالب.',
+                title: 'مش متاح ليك',
+                body: 'معندكش صلاحية تشوف بيانات الطالب.',
               )
             : snap.hasError
-            ? const MdEmptyState(title: 'تعذّر تحميل بيانات الطالب')
+            ? const MdEmptyState(title: 'مقدرناش نحمّل بيانات الطالب')
             : snap.connectionState == ConnectionState.waiting &&
                   snap.data == null
             ? const CircularProgressIndicator()
             : s == null
-            ? const MdEmptyState(title: 'الطالب غير موجود')
+            ? const MdEmptyState(title: 'الطالب مش موجود')
             : null;
         if (problem != null) {
           return Scaffold(
@@ -209,6 +195,7 @@ class _StudentDetailPageState extends State<StudentDetailPage> {
           examResults: widget.examResults,
           exams: widget.exams,
           accessCodes: widget.accessCodes,
+          profile: widget.profile,
           copy: _copy,
           launch: widget.launch,
         );
@@ -227,6 +214,7 @@ class _StudentDetailPageState extends State<StudentDetailPage> {
                 key: ValueKey(visible.map((t) => t.id).join(',')),
                 tabs: visible,
                 ctx: ctx,
+                color: hue.color,
                 header: MdHeader(
                   title: 'الطالب',
                   color: hue.color,
@@ -289,7 +277,7 @@ class _Who extends StatelessWidget {
               style: MdType.headline.copyWith(color: hue.on, height: 1.3),
             ),
             Text(
-              group?.name ?? 'بدون مجموعة',
+              group?.name ?? 'من غير مجموعة',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: MdType.body.copyWith(color: hue.on),
@@ -309,22 +297,38 @@ class _Body extends StatelessWidget {
     required this.tabs,
     required this.ctx,
     required this.header,
+    required this.color,
     required this.onMessage,
   });
 
   final List<StudentTab> tabs;
   final StudentTabContext ctx;
   final Widget header;
+
+  /// The header's colour.
+  final Color color;
   final VoidCallback? onMessage;
 
   @override
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
+    final status = MediaQuery.paddingOf(context).top;
     return DefaultTabController(
       length: tabs.length,
       child: NestedScrollView(
         headerSliverBuilder: (context, _) => [
-          SliverToBoxAdapter(child: header),
+          // Stays under the clock and the battery, so nothing scrolls over them.
+          SliverPersistentHeader(
+            pinned: true,
+            delegate: _StatusStrip(color: color, height: status),
+          ),
+          SliverToBoxAdapter(
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              child: header,
+            ),
+          ),
           SliverToBoxAdapter(
             child: ColoredBox(
               color: c.surface,
@@ -352,6 +356,29 @@ class _Body extends StatelessWidget {
       ),
     );
   }
+}
+
+class _StatusStrip extends SliverPersistentHeaderDelegate {
+  const _StatusStrip({required this.color, required this.height});
+
+  final Color color;
+  final double height;
+
+  @override
+  double get minExtent => height;
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(BuildContext context, double shrink, bool overlaps) =>
+      AnnotatedRegion<SystemUiOverlayStyle>(
+        value: MdHeader.statusBarOn(color),
+        child: ColoredBox(color: color, child: const SizedBox.expand()),
+      );
+
+  @override
+  bool shouldRebuild(_StatusStrip old) =>
+      old.color != color || old.height != height;
 }
 
 class _PinnedTabs extends SliverPersistentHeaderDelegate {

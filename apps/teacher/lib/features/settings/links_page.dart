@@ -9,8 +9,8 @@ import '../../data/repos/profile_repository.dart';
 import 'settings_widgets.dart';
 
 const kSlugTaken = 'الرابط ده مستخدم';
-const kSlugInvalid = 'الرابط ده محجوز أو غير صالح';
-const kSlugOffline = 'تغيير الرابط يحتاج اتصال بالإنترنت';
+const kSlugInvalid = 'الرابط ده محجوز أو ماينفعش';
+const kSlugOffline = 'تغيير الرابط محتاج إنترنت';
 const kLinkInvalid = 'الرابط ده مش صحيح';
 
 /// The platforms a teacher can link, in display order.
@@ -97,7 +97,7 @@ class _LinksPageState extends State<LinksPage> {
       });
     } on Object {
       if (mounted) {
-        setState(() => _slugNote = 'اتصل بالإنترنت لعرض الرابط الحالي');
+        setState(() => _slugNote = 'افتح النت عشان تشوف الرابط الحالي');
       }
     }
   }

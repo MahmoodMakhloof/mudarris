@@ -183,7 +183,7 @@ void main() {
     tester,
   ) async {
     await pump(tester, 'owner', const []);
-    expect(find.text('فواتير غير مدفوعة'), findsOneWidget);
+    expect(find.text('فواتير لسه ماتدفعتش'), findsOneWidget);
     expect(find.textContaining('متأخرة'), findsNothing);
     money.views = [invoiceView(_s1, '2026-11', overdue: true)];
     money.notify();
@@ -243,7 +243,7 @@ void main() {
 
   test('startsInLabel uses the Arabic plural', () {
     expect(startsInLabel(-5), 'شغّالة دلوقتي');
-    expect(startsInLabel(5), 'بعد 5 دقائق');
+    expect(startsInLabel(5), 'بعد 5 دقايق');
     expect(startsInLabel(20), 'بعد 20 دقيقة');
     expect(startsInLabel(60), 'بعد ساعة');
     expect(startsInLabel(118), 'بعد ساعتين');

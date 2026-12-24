@@ -123,7 +123,7 @@ void main() {
 
     testWidgets('without view_invoices it is closed', (tester) async {
       await open(tester, role: 'assistant', perms: const ['collect_payments']);
-      expect(find.text('غير متاح'), findsOneWidget);
+      expect(find.text('مش متاح ليك'), findsOneWidget);
       expect(find.text('+20 ج.م'), findsNothing);
     });
   });
@@ -188,7 +188,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('percentField')), '١٠١');
       await tester.tap(find.byKey(const Key('percentSave')));
       await tester.pumpAndSettle();
-      expect(find.text('اكتب رقمًا صحيحًا من 0 إلى 100'), findsOneWidget);
+      expect(find.text('اكتب رقم صحيح من 0 لـ 100'), findsOneWidget);
       expect(money.calendarSets, isEmpty);
       await tester.enterText(find.byKey(const Key('percentField')), '٧٥');
       await tester.tap(find.byKey(const Key('percentSave')));
@@ -276,7 +276,7 @@ void main() {
     ) async {
       money = FakeMoneyAccess()
         ..reportError = const MoneyReportException(
-          'تعذّر تحميل التقرير. حاول مرة أخرى.',
+          'مقدرناش نحمّل التقرير. جرّب تاني.',
         );
       await open(tester);
       expect(find.byKey(const Key('reportError')), findsOneWidget);
@@ -294,7 +294,7 @@ void main() {
     testWidgets('without view_reports it is closed', (tester) async {
       money = FakeMoneyAccess()..report = report();
       await open(tester, role: 'assistant', perms: const ['view_invoices']);
-      expect(find.text('غير متاح'), findsOneWidget);
+      expect(find.text('مش متاح ليك'), findsOneWidget);
       expect(money.reportCalls, isEmpty);
     });
   });

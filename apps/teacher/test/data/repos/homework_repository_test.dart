@@ -251,7 +251,7 @@ void main() {
         isA<HomeworkDateTooFar>().having(
           (e) => e.message,
           'message',
-          'لا يمكن التسجيل لتاريخ بعد الغد',
+          'ماينفعش تسجّل ليوم بعد بكرة',
         ),
       ),
     );

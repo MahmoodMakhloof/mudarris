@@ -35,7 +35,7 @@ void main() {
 
   testWidgets('without view_students the page fails closed', (tester) async {
     await pump(tester, const [], printed: []);
-    expect(find.text('غير متاح'), findsOneWidget);
+    expect(find.text('مش متاح ليك'), findsOneWidget);
     expect(find.byKey(const Key('cardsPrint')), findsNothing);
   });
 

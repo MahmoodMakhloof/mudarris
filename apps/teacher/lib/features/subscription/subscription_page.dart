@@ -101,7 +101,7 @@ class _HostState extends State<_Host> with WidgetsBindingObserver {
               title: message,
               action: MdButton(
                 key: const Key('subRetry'),
-                label: 'إعادة المحاولة',
+                label: 'جرّب تاني',
                 onPressed: _cubit.load,
               ),
             ),
@@ -194,7 +194,7 @@ class _ReadyBody extends StatelessWidget {
               children: [
                 if (s.offline) ...[
                   Text(
-                    'مفيش اتصال بالإنترنت. دي آخر بيانات محفوظة على الجهاز.',
+                    'مفيش إنترنت. دي آخر بيانات محفوظة على الموبايل.',
                     key: const Key('offlineNote'),
                     style: MdType.body.copyWith(color: on),
                   ),
@@ -225,7 +225,7 @@ class _ReadyBody extends StatelessWidget {
                 if (status == SubStatus.trial && trialEnd != null)
                   Text(
                     days == null
-                        ? 'الفترة التجريبية تنتهي ${dateLabel(trialEnd)}'
+                        ? 'الفترة التجريبية لحد ${dateLabel(lastMomentOf(trialEnd))}'
                         : trialDaysLeftAr(days),
                     key: const Key('periodNote'),
                     style: MdType.titleM.copyWith(color: on),
@@ -233,8 +233,8 @@ class _ReadyBody extends StatelessWidget {
                 else if (end != null)
                   Text(
                     status == SubStatus.active
-                        ? 'ساري لحد ${dateLabel(end)}'
-                        : 'انتهى في ${dateLabel(end)}',
+                        ? 'ساري لحد ${dateLabel(lastMomentOf(end))}'
+                        : 'خلص يوم ${dateLabel(lastMomentOf(end))}',
                     key: const Key('periodNote'),
                     style: MdType.titleM.copyWith(color: on),
                   ),
@@ -420,7 +420,7 @@ class _AutoRenewRow extends StatelessWidget {
                       title: 'إلغاء الاشتراك',
                       body:
                           'هيفضل شغال لحد آخر يوم مدفوع، وبعدها مش هيتجدد. '
-                          'بياناتك فضلة محفوظة.',
+                          'بياناتك هتفضل محفوظة.',
                       confirmLabel: 'إلغاء الاشتراك',
                       cancelLabel: 'رجوع',
                       confirmKind: MdButtonKind.danger,
@@ -447,9 +447,9 @@ class _PaymentsSectionState extends State<_PaymentsSection> {
 
   static String _status(String s) => switch (s) {
     'success' => 'تم',
-    'pending' => 'بانتظار الدفع',
+    'pending' => 'مستنيين الدفع',
     'failed' => 'فشل',
-    'refunded' => 'مُسترد',
+    'refunded' => 'رجعت',
     _ => s,
   };
 
@@ -515,7 +515,7 @@ class _ReferralSectionState extends State<_ReferralSection> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'ادعُ مدرس زميلك',
+              'ادعي مدرس زميلك',
               style: MdType.titleL.copyWith(color: c.text),
             ),
             const SizedBox(height: MdSpace.s1),

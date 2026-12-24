@@ -75,7 +75,7 @@ class InvoiceCard extends StatelessWidget {
                   if (!view.overdue || row.status != InvoiceStatus.pending)
                     MdPill(
                       label: view.isPlaceholder
-                          ? 'بانتظار الفاتورة'
+                          ? 'الفاتورة لسه بتتحسب'
                           : invoiceStatusAr(row.status),
                       tone: invoiceStatusTone(row.status),
                     ),
@@ -155,7 +155,7 @@ class InvoiceCard extends StatelessWidget {
                 const SizedBox(width: MdSpace.s2),
                 Expanded(
                   child: Text(
-                    'منها ${egp(view.pendingCollected)} لم تصل للخادم بعد',
+                    'منها ${egp(view.pendingCollected)} لسه ماوصلتش السيرفر',
                     key: const Key('pendingNote'),
                     style: muted,
                   ),

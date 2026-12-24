@@ -11,11 +11,11 @@ const kHomeworkStatuses = [
 ];
 
 String homeworkLabelAr(HomeworkStatus s) => switch (s) {
-  HomeworkStatus.notSubmitted => 'لم يُسلَّم',
+  HomeworkStatus.notSubmitted => 'ماتسلّمش',
   HomeworkStatus.done => 'تم',
-  HomeworkStatus.notDone => 'لم يتم',
+  HomeworkStatus.notDone => 'ماتعملش',
   HomeworkStatus.late => 'متأخر',
-  HomeworkStatus.unknown => 'غير معروف',
+  HomeworkStatus.unknown => 'مش معروف',
 };
 
 MdPillTone homeworkTone(HomeworkStatus s) => switch (s) {

@@ -13,7 +13,7 @@ import 'profile_repository.dart';
 /// date)" sessions with the same strict server contract
 /// (`apps/api/src/sessions/session-commands.ts`).
 
-const kDateTooFarMessage = 'لا يمكن التسجيل لتاريخ بعد الغد';
+const kDateTooFarMessage = 'ماينفعش تسجّل ليوم بعد بكرة';
 
 /// A mark or clear for a date later than tomorrow (tenant time); the server
 /// would reject it, so it is refused before enqueueing.

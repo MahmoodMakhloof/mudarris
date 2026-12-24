@@ -50,7 +50,7 @@ void main() {
       tester,
     ) async {
       await pump(tester, 700, null);
-      expect(find.text('700 · بدون حد'), findsOneWidget);
+      expect(find.text('700 · من غير حد'), findsOneWidget);
       final fill = tester.widget<FractionallySizedBox>(
         find.byKey(const Key('usageFill:normal')),
       );

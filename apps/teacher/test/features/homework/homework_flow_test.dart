@@ -123,7 +123,7 @@ void main() {
       await open(tester, initialDate: '2026-12-06');
       await tester.tap(find.byKey(const Key('mark:$_s1:done')));
       await tester.pumpAndSettle();
-      expect(find.text('لا يمكن التسجيل لتاريخ بعد الغد'), findsOneWidget);
+      expect(find.text('ماينفعش تسجّل ليوم بعد بكرة'), findsOneWidget);
       expect(hw.marked, isEmpty);
     });
 
@@ -134,7 +134,7 @@ void main() {
       expect(find.byKey(const Key('date:2026-12-05')), findsOneWidget);
       await tester.tap(find.byKey(const Key('nextDay')));
       await tester.pumpAndSettle();
-      expect(find.text('لا يمكن التسجيل لتاريخ بعد الغد'), findsOneWidget);
+      expect(find.text('ماينفعش تسجّل ليوم بعد بكرة'), findsOneWidget);
       expect(find.byKey(const Key('date:2026-12-05')), findsOneWidget);
       expect(hw.marked, isEmpty);
     });

@@ -182,7 +182,7 @@ void main() {
       await tester.tap(find.byKey(const Key('confirmYes')));
       await tester.pumpAndSettle();
       expect(find.byKey(Key('ack:$over')), findsOneWidget);
-      expect(find.text('تعذّر تنفيذ العملية. حاول مرة أخرى.'), findsOneWidget);
+      expect(find.text('العملية متمتش. جرّب تاني.'), findsOneWidget);
     });
 
     testWidgets('without view_payments the page is closed (fail closed)', (
@@ -193,7 +193,7 @@ void main() {
         app(money, role: 'assistant', perms: const ['edit_invoices']),
       );
       await tester.pumpAndSettle();
-      expect(find.text('غير متاح'), findsOneWidget);
+      expect(find.text('مش متاح ليك'), findsOneWidget);
       expect(find.text('50 ج.م'), findsNothing);
     });
 

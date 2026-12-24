@@ -45,7 +45,7 @@ Future<void> showLogoutFlow(BuildContext context) async {
       context,
       title: 'تأكيد أخير',
       body:
-          'هيتم حذف ${entries.length} عملية نهائيًا وتسجيل الخروج. مفيش رجوع في ده.',
+          '${entries.length} عملية هتتحذف نهائيًا وهتخرج من الحساب. مفيش رجوع في ده.',
       cancelLabel: 'رجوع',
       cancelKey: const Key('forceBack'),
       confirmLabel: 'احذف وسجّل الخروج',
@@ -137,7 +137,7 @@ class _DroppedListDialogState extends State<_DroppedListDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'عمليات لم تُرسل بعد',
+            'عمليات لسه ماتبعتتش',
             style: MdType.titleL.copyWith(color: c.text),
           ),
           const SizedBox(height: MdSpace.s2),
@@ -174,7 +174,7 @@ class _DroppedListDialogState extends State<_DroppedListDialog> {
           const SizedBox(height: MdSpace.s4),
           MdTextField(
             key: const Key('forceWord'),
-            label: 'اكتب كلمة $kForceWord للمتابعة',
+            label: 'اكتب كلمة $kForceWord عشان تكمّل',
             controller: _word,
             onChanged: (_) => setState(() {}),
           ),

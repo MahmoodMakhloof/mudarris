@@ -25,8 +25,8 @@ class MoneyReportPage extends StatelessWidget {
     if (!context.can(kViewReports)) {
       return const Center(
         child: MdEmptyState(
-          title: 'غير متاح',
-          body: 'ليس لديك صلاحية عرض التقارير.',
+          title: 'مش متاح ليك',
+          body: 'معندكش صلاحية تشوف التقارير.',
         ),
       );
     }
@@ -93,7 +93,7 @@ class _ReportBodyState extends State<_ReportBody> {
       if (!mounted || mine != _request) return;
       setState(() {
         _report = null;
-        _error = 'تعذّر تحميل التقرير. حاول مرة أخرى.';
+        _error = 'مقدرناش نحمّل التقرير. جرّب تاني.';
         _loading = false;
       });
     }
@@ -174,7 +174,7 @@ class _ReportBodyState extends State<_ReportBody> {
                 children: [
                   MdHeaderButton(
                     key: const Key('reportPrev'),
-                    tooltip: 'الشهر السابق',
+                    tooltip: 'الشهر اللي قبله',
                     icon: Icons.chevron_left_rounded,
                     onTap: () => _shift(-1),
                   ),
@@ -188,7 +188,7 @@ class _ReportBodyState extends State<_ReportBody> {
                   ),
                   MdHeaderButton(
                     key: const Key('reportNext'),
-                    tooltip: 'الشهر التالي',
+                    tooltip: 'الشهر اللي بعده',
                     icon: Icons.chevron_right_rounded,
                     onTap: () => _shift(1),
                   ),
@@ -222,14 +222,14 @@ class _ReportBodyState extends State<_ReportBody> {
                   key: Key(_offline ? 'reportOffline' : 'reportError'),
                   title: _offline
                       ? 'مفيش اتصال بالإنترنت'
-                      : 'تعذّر تحميل التقرير',
+                      : 'مقدرناش نحمّل التقرير',
                   body: _error,
                 ),
                 const SizedBox(height: MdSpace.s3),
                 Center(
                   child: MdButton(
                     key: const Key('reportRetry'),
-                    label: 'إعادة المحاولة',
+                    label: 'جرّب تاني',
                     onPressed: _load,
                   ),
                 ),
@@ -241,7 +241,7 @@ class _ReportBodyState extends State<_ReportBody> {
                       _count('فواتير الشهر', r.counts.invoices, 'cInvoices'),
                       _count('مسددة', r.counts.paid, 'cPaid'),
                       _count('مسددة جزئيًا', r.counts.partial, 'cPartial'),
-                      _count('غير مسددة', r.counts.pending, 'cPending'),
+                      _count('لسه ماتسددتش', r.counts.pending, 'cPending'),
                       _count('متأخرة', r.counts.overdue, 'cOverdue'),
                       _count('ملغاة', r.counts.cancelled, 'cCancelled'),
                     ],

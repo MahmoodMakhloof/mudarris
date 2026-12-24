@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
+import '../../app/env.dart';
 import '../../app/permission_gate.dart';
 import '../subscription/subscription_routes.dart';
 import 'logout_flow.dart';
@@ -17,6 +18,7 @@ const kSettingsRoutes = {
   '/more/settings/links',
   '/more/settings/lan',
   '/more/settings/calendar',
+  '/more/settings/data',
 };
 
 /// Settings home: the setting groups, staff entry and the logout row. Logout
@@ -58,7 +60,7 @@ class SettingsPage extends StatelessWidget {
               ),
               _row(
                 'المواد والمراحل',
-                'ما تدرّسه',
+                'بتدرّس إيه',
                 Icons.menu_book_outlined,
                 '/more/settings/teaching',
               ),
@@ -71,7 +73,7 @@ class SettingsPage extends StatelessWidget {
               ),
               _row(
                 'تقويم الحساب',
-                'شهور كاملة أو نصف أو إجازة',
+                'شهور كاملة أو نص شهر أو إجازة',
                 Icons.calendar_month_outlined,
                 '/more/settings/calendar',
                 MdSection.money,
@@ -98,7 +100,7 @@ class SettingsPage extends StatelessWidget {
               ),
               _row(
                 'سر شبكة الامتحانات',
-                'للامتحانات على الشبكة المحلية',
+                'للامتحانات على الواي فاي من غير نت',
                 Icons.wifi_lock_outlined,
                 '/more/settings/lan',
                 MdSection.exam,
@@ -114,6 +116,22 @@ class SettingsPage extends StatelessWidget {
             ],
           ),
         ),
+        PermissionGate(
+          perm: kManageBackup,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(top: MdSpace.s4),
+            child: MdListGroup(
+              children: [
+                _row(
+                  'بياناتك',
+                  'نسخة منها على Excel، ومسح الحساب',
+                  Icons.folder_shared_outlined,
+                  '/more/settings/data',
+                ),
+              ],
+            ),
+          ),
+        ),
         const SizedBox(height: MdSpace.s4),
         MdButton(
           label: 'تسجيل الخروج',
@@ -122,6 +140,17 @@ class SettingsPage extends StatelessWidget {
           expand: true,
           onPressed: () => showLogoutFlow(context),
         ),
+        // The first thing support asks for.
+        if (Env.appVersion.isNotEmpty) ...[
+          const SizedBox(height: MdSpace.s4),
+          Text(
+            'النسخة ${Env.appVersion}',
+            textAlign: TextAlign.center,
+            style: MdType.caption.copyWith(
+              color: MdColors.of(context).textMuted,
+            ),
+          ),
+        ],
       ],
     ),
   );

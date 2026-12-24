@@ -214,9 +214,9 @@ abstract class SessionBoardState<W extends StatefulWidget, E> extends State<W>
       if (mounted) setState(() => dateError = e.message);
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(content: Text('تعذّر الحفظ. حاول مرة أخرى.')),
-        );
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(const SnackBar(content: Text('متحفظش. جرّب تاني.')));
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -250,7 +250,7 @@ abstract class SessionBoardState<W extends StatefulWidget, E> extends State<W>
       children: [
         MdHeaderButton(
           key: const Key('prevDay'),
-          tooltip: 'اليوم السابق',
+          tooltip: 'اليوم اللي قبله',
           icon: Icons.chevron_left_rounded,
           onTap: () => step(-1),
         ),
@@ -284,7 +284,7 @@ abstract class SessionBoardState<W extends StatefulWidget, E> extends State<W>
         ),
         MdHeaderButton(
           key: const Key('nextDay'),
-          tooltip: 'اليوم التالي',
+          tooltip: 'اليوم اللي بعده',
           icon: Icons.chevron_right_rounded,
           onTap: () => step(1),
         ),

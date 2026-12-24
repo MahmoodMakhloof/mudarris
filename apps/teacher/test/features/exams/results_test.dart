@@ -115,7 +115,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('قيد المزامنة'), findsOneWidget);
+      expect(find.text('لسه بيتزامن'), findsOneWidget);
     });
 
     testWidgets('the summary card shows the server numbers', (tester) async {
@@ -269,7 +269,7 @@ void main() {
     ) async {
       results.entries = [];
       await pumpDetail(tester);
-      expect(find.text('لا توجد نتيجة لهذا الطالب'), findsOneWidget);
+      expect(find.text('الطالب ده مالوش نتيجة'), findsOneWidget);
     });
 
     testWidgets('without view_results nothing is shown', (tester) async {
@@ -438,7 +438,7 @@ void main() {
       await pumpHost(tester, perms: const ['view_students', ..._viewer]);
       await tester.tap(find.text('الامتحانات'));
       await tester.pumpAndSettle();
-      expect(find.text('لا توجد نتائج امتحانات'), findsOneWidget);
+      expect(find.text('مفيش نتايج امتحانات'), findsOneWidget);
     });
 
     testWidgets('the tab body itself fails closed', (tester) async {
@@ -581,7 +581,7 @@ void main() {
         await tester.enterText(find.byKey(const Key('bonusField')), '-1');
         await tester.tap(find.byKey(const Key('saveBonus')));
         await tester.pumpAndSettle();
-        expect(find.textContaining('سالبة'), findsOneWidget);
+        expect(find.textContaining('بالسالب'), findsOneWidget);
         expect(find.byKey(const Key('bonusField')), findsOneWidget);
         await tester.enterText(find.byKey(const Key('bonusField')), 'abc');
         await tester.tap(find.byKey(const Key('saveBonus')));
@@ -665,7 +665,7 @@ void main() {
   });
 
   test('the finished-only essays message is Arabic and mentions finishing', () {
-    expect(examFilesErrorAr(const EssaysNotAvailableYet()), contains('ينتهي'));
+    expect(examFilesErrorAr(const EssaysNotAvailableYet()), contains('يخلص'));
     expect(
       examFilesErrorAr(
         const ApiException(status: 404, code: 'not_found', message: 'x'),
@@ -704,18 +704,8 @@ void _followUps() {
       return ExamResultRow.fromJson(j);
     }
 
-    test('a no-essay result is ready to approve until it is approved', () {
-      expect(readyToApprove(row(source: 'online', total: '10.00')), isTrue);
-      expect(
-        readyToApprove(
-          row(
-            source: 'online',
-            total: '10.00',
-            approvedAt: '2026-12-01T10:00:00.000Z',
-          ),
-        ),
-        isFalse,
-      );
+    test('a result without essays waits for nobody', () {
+      expect(readyToApprove(row(source: 'online', total: '10.00')), isFalse);
     });
 
     test(

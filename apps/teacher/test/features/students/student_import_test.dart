@@ -160,7 +160,7 @@ void main() {
       );
       await tester.pump();
       // Hoda is in the group already.
-      expect(find.text('أضف طالبين'), findsOneWidget);
+      expect(find.text('ضيف طالبين'), findsOneWidget);
       expect(find.text('موجود قبل كده'), findsOneWidget);
       await save(tester);
       final [a, m] = students.created;
@@ -203,7 +203,7 @@ void main() {
       await tester.enterText(box, 'سارة');
       await tester.tap(find.byKey(const Key('pasteLines')));
       await tester.pumpAndSettle();
-      expect(find.text('أضف 3 طلاب'), findsOneWidget);
+      expect(find.text('ضيف 3 طلاب'), findsOneWidget);
     });
 
     testWidgets('without edit_students there is no list', (tester) async {

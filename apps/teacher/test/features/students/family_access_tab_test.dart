@@ -85,7 +85,104 @@ void main() {
     expect(find.text('AAAA-BBBB-CCCC'), findsOneWidget);
     expect(find.text('DDDD-EEEE-FFFF'), findsOneWidget);
     expect(find.text('Pixel'), findsOneWidget);
-    expect(find.text('جهاز غير مسمّى'), findsOneWidget);
+    expect(find.text('موبايل'), findsOneWidget);
+    // Nobody is asked for his consent: nothing about it.
+    expect(find.byKey(const Key('consentCard')), findsNothing);
+  });
+
+  group('while guardians are asked for their consent', () {
+    Future<void> press(WidgetTester tester, String key) async {
+      await tester.tap(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the link goes to him, and the paper can be printed', (
+      tester,
+    ) async {
+      tallScreen(tester);
+      final launched = <Uri>[];
+      await tester.pumpWidget(
+        tab(FakeAccessCodes()..consentStatus = 'none', launched: launched),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('لسه'), findsOneWidget);
+      await press(tester, 'sendConsent');
+      expect(launched.single.host, 'wa.me');
+      expect(
+        Uri.splitQueryString(launched.single.query)['text'],
+        allOf(contains('موافقة'), endsWith('/parent#AAAA-BBBB-CCCC')),
+      );
+      await press(tester, 'printConsent');
+      expect(launched.last.toString(), 'https://mudarris.online/consent');
+    });
+
+    testWidgets('a signed paper is recorded with the name on it', (
+      tester,
+    ) async {
+      tallScreen(tester);
+      final codes = FakeAccessCodes()..consentStatus = 'none';
+      await tester.pumpWidget(tab(codes));
+      await tester.pumpAndSettle();
+      await press(tester, 'paperConsent');
+      await tester.enterText(find.byKey(const Key('guardianName')), 'ط');
+      await press(tester, 'savePaperConsent');
+      expect(codes.recorded, isEmpty);
+      await tester.enterText(find.byKey(const Key('guardianName')), 'طارق حسن');
+      await press(tester, 'savePaperConsent');
+      expect(codes.recorded.single, (given: true, guardianName: 'طارق حسن'));
+      expect(find.text('وافق'), findsOneWidget);
+      expect(
+        find.text('طارق حسن، 24 ديسمبر 2026، على ورقة ممضية'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('sendConsent')), findsNothing);
+    });
+
+    testWidgets('a consent taken back asks first', (tester) async {
+      tallScreen(tester);
+      final codes = FakeAccessCodes()..consentStatus = 'given';
+      await tester.pumpWidget(tab(codes));
+      await tester.pumpAndSettle();
+      await press(tester, 'withdrawConsent');
+      await tester.tap(find.text('إلغاء'));
+      await tester.pumpAndSettle();
+      expect(codes.recorded, isEmpty);
+      await press(tester, 'withdrawConsent');
+      await press(tester, 'confirmWithdraw');
+      expect(codes.recorded.single, (given: false, guardianName: null));
+      expect(find.text('سحبها'), findsOneWidget);
+      expect(find.byKey(const Key('sendConsent')), findsOneWidget);
+    });
+
+    testWidgets('who may not edit students sends the link, no more', (
+      tester,
+    ) async {
+      tallScreen(tester);
+      await tester.pumpWidget(
+        tab(
+          FakeAccessCodes()..consentStatus = 'none',
+          role: 'assistant',
+          perms: const ['view_students', 'manage_access_codes'],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('sendConsent')), findsOneWidget);
+      expect(find.byKey(const Key('paperConsent')), findsNothing);
+    });
+
+    testWidgets('the codes do not wait for it', (tester) async {
+      tallScreen(tester);
+      await tester.pumpWidget(
+        tab(
+          FakeAccessCodes()
+            ..consentStatus = 'none'
+            ..consentError = Exception('x'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('AAAA-BBBB-CCCC'), findsOneWidget);
+      expect(find.byKey(const Key('consentCard')), findsNothing);
+    });
   });
 
   testWidgets('rotate asks first, then shows the new code', (tester) async {

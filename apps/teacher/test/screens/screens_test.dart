@@ -5,15 +5,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
+import 'package:mudarris_kit/mudarris_kit.dart';
 import 'package:mudarris_teacher/app/app.dart';
 import 'package:mudarris_teacher/app/router.dart';
 import 'package:mudarris_teacher/data/repos/exam_results_repository.dart';
 import 'package:mudarris_teacher/data/repos/groups_repository.dart';
 import 'package:mudarris_teacher/data/repos/students_repository.dart';
 import 'package:mudarris_teacher/features/auth/auth_cubit.dart';
+import 'package:mudarris_teacher/features/exam_server/presentation/exam_server_bloc.dart';
 import 'package:mudarris_teacher/features/subscription/subscription_page.dart';
 import 'package:mudarris_teacher/features/sync/sync_controls.dart';
 
+import '../support/fake_account.dart';
 import '../support/fake_alerts.dart';
 import '../support/fake_attendance.dart';
 import '../support/fake_auth_cubit.dart';
@@ -22,6 +25,7 @@ import '../support/fake_exam_results.dart';
 import '../support/fake_exams.dart';
 import '../support/fake_groups.dart';
 import '../support/fake_homework.dart';
+import '../support/fake_lan.dart';
 import '../support/fake_money.dart';
 import '../support/fake_profile.dart';
 import '../support/fake_question_bank.dart';
@@ -257,6 +261,7 @@ final _owner = <String, String>{
   '58-exam-edit': '/more/exams/${_id(601)}/edit',
   '59-lan': '/more/settings/lan',
   '60-exemptions': '/more/settings/exemptions',
+  '82-data': '/more/settings/data',
 };
 
 Future<void> _show(
@@ -287,6 +292,7 @@ Future<void> _show(
         info: subscriptionJson(status: 'trial', plan: 'pro', maxStudents: 400, maxAssistants: 5),
       ),
       accessCodes: FakeAccessCodes(),
+      account: FakeAccountApi(),
     ),
   );
   for (var i = 0; i < 6; i++) {
@@ -382,6 +388,8 @@ void main() {
     WidgetTester tester, {
     FakeSyncAccess? sync,
     String location = '/home',
+    AppUpdates? updates,
+    FakeAccessCodes? accessCodes,
   }) async {
     usePhone(tester);
     final auth = FakeAuthCubit(readyAs('owner'));
@@ -392,6 +400,8 @@ void main() {
         auth: auth,
         sync: sync ?? _sync(),
         scannerFactory: FakeQrScanner.new,
+        updates: updates,
+        accessCodes: accessCodes,
       ),
     );
     await tester.pumpAndSettle();
@@ -456,6 +466,87 @@ void main() {
     await tester.enterText(box('unpaidSearch'), 'احمد');
     await tester.pumpAndSettle();
     await saveScreen(tester, '68-who-pays');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the family tab, while guardians are asked for their consent', (
+    tester,
+  ) async {
+    final codes = FakeAccessCodes(devices: [device('d1')])
+      ..consentStatus = 'none'
+      ..withoutConsent = {_id(101), _id(102)};
+    await start(tester, location: '/more/whatsapp', accessCodes: codes);
+    await saveScreen(tester, '77-messages-consent');
+    Future<void> family(String status, String name) async {
+      codes.consentStatus = status;
+      await tester.pumpWidget(const SizedBox());
+      await start(tester, location: '/students/${_id(101)}', accessCodes: codes);
+      await tester.ensureVisible(find.text('العائلة'));
+      await tester.tap(find.text('العائلة'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('consentCard')));
+      await tester.pumpAndSettle();
+      await saveScreen(tester, name);
+    }
+
+    await family('none', '78-family-asked');
+    await tapKey(tester, 'paperConsent');
+    await saveScreen(tester, '79-family-paper');
+    await tester.enterText(box('guardianName'), 'طارق عبد العزيز السيد');
+    await tapKey(tester, 'savePaperConsent');
+    await family('given', '80-family-agreed');
+    await family('withdrawn', '81-family-took-back');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('deleting a student, and asking to be erased', (tester) async {
+    await start(tester, location: '/students/${_id(101)}');
+    await tapKey(tester, 'deleteStudent');
+    await tapKey(tester, 'eraseToo');
+    await saveScreen(tester, '83-delete-student');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('an exam runs while the teacher looks at something else', (
+    tester,
+  ) async {
+    final server = FakeLanServer()
+      ..isRunning = true
+      ..examStarted = true
+      ..examId = fakeExamId
+      ..sessionInfos = [session(_id(101), 'أحمد علي محمود')];
+    final exam = ExamServerCubit(server: server, exams: FakeExamsAccess());
+    addTearDown(exam.close);
+    await start(tester, location: '/students', sync: _sync()..examControl = exam);
+    await saveScreen(tester, '84-exam-strip');
+    server.sessionInfos = [
+      session(_id(101), 'أحمد علي محمود', hand: true),
+      session(_id(102), 'منى سعيد إبراهيم', pending: true),
+    ];
+    exam.syncFromServer();
+    await tester.pumpAndSettle();
+    await saveScreen(tester, '85-exam-strip-asking');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('a newer version is out', (tester) async {
+    final updates = AppUpdates(
+      app: 'teacher',
+      build: 0,
+      site: Uri.parse('https://mudarris.online'),
+    )..offerForTest(const AppUpdate(version: '1.0.1', required: false));
+    await start(tester, updates: updates);
+    await saveScreen(tester, '73-home-update');
+    updates.offerForTest(const AppUpdate(version: '1.0.2', required: true));
+    await tester.pumpAndSettle();
+    expect(find.text('النسخة دي قديمة ولازم تتحدّث'), findsOneWidget);
+    await saveScreen(tester, '74-home-update-now');
     expect(tester.takeException(), isNull);
   });
 

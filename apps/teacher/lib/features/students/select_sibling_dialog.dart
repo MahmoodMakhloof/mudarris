@@ -38,7 +38,7 @@ class _SelectSiblingDialogState extends State<SelectSiblingDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'اختر الأخ أو الأخت',
+                'اختار الأخ أو الأخت',
                 style: MdType.titleM.copyWith(color: c.text),
               ),
               const SizedBox(height: MdSpace.s3),
@@ -68,7 +68,7 @@ class _SelectSiblingDialogState extends State<SelectSiblingDialog> {
                       if (list.isEmpty) {
                         return Center(
                           child: Text(
-                            'لا يوجد طلاب مطابقون.',
+                            'مفيش طلاب كده.',
                             style: MdType.bodyS.copyWith(color: c.textMuted),
                           ),
                         );

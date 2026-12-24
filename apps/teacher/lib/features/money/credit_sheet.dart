@@ -136,7 +136,7 @@ class _CreditSheetState extends State<CreditSheet> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = 'تعذّر الحفظ. حاول مرة أخرى.';
+        _error = 'متحفظش. جرّب تاني.';
       });
       return;
     }

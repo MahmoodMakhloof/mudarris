@@ -17,9 +17,9 @@ abstract final class BillingDefaults {
   static const siblingDiscountPercent = 50;
 }
 
-const _rangeDay = 'من 1 إلى 28';
-const _rangeGrace = 'من 0 إلى 27';
-const _rangePercent = 'من 0 إلى 100 وبحد أقصى رقمين بعد العلامة';
+const _rangeDay = 'من 1 لـ 28';
+const _rangeGrace = 'من 0 لـ 27';
+const _rangePercent = 'من 0 لـ 100، ورقمين بعد العلامة على الأكتر';
 
 /// The state of the billing fields, shared by the billing page and onboarding.
 class BillingForm extends ChangeNotifier {

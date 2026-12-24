@@ -161,7 +161,7 @@ class _HomeBody extends StatelessWidget {
       if (s.showUnpaid)
         _Tile(
           key: const Key('tile:unpaid'),
-          title: 'فواتير غير مدفوعة',
+          title: 'فواتير لسه ماتدفعتش',
           subtitle: (s.overdueCount ?? 0) > 0
               ? '${s.overdueCount} متأخرة'
               : null,
@@ -194,7 +194,7 @@ class _HomeBody extends StatelessWidget {
       if (s.showAttendance)
         _Tile(
           key: const Key('tile:attendance'),
-          title: 'حصص لم يُسجَّل حضورها',
+          title: 'حصص حضورها لسه',
           count: s.missingAttendance,
           failed: s.loadFailed,
           icon: Icons.fact_check_outlined,
@@ -231,18 +231,21 @@ class _HomeBody extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'تعذّر تحميل بعض الأرقام.',
+                    'فيه أرقام مقدرناش نحمّلها.',
                     style: MdType.bodyStrong.copyWith(color: c.warn),
                   ),
                 ),
                 TextButton(
                   key: const Key('retryHome'),
                   onPressed: () => context.read<HomeCubit>().retry(),
-                  child: const Text('إعادة المحاولة'),
+                  child: const Text('جرّب تاني'),
                 ),
               ],
             ),
           ),
+        const AppUpdateNotice(
+          padding: EdgeInsetsDirectional.fromSTEB(16, 14, 16, 0),
+        ),
         _Shortcuts(onOpen: onOpen),
         if (s.showCollected)
           _Collected(
@@ -336,6 +339,8 @@ List<Widget> _billingStrip(HomeState s, void Function(String route) onOpen) {
     ?banner,
     if (o != null && !o.complete && o.items.isNotEmpty)
       MdBand(
+        // The strip above it is dark: the card stands free of it.
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 16, 20),
         child: OnboardingChecklistCard(
           onboarding: o,
           onOpen: (key) => onOpen(milestoneRoute(key)),
@@ -592,7 +597,7 @@ String startsInLabel(int minutes) {
   if (minutes <= 0) return 'شغّالة دلوقتي';
   if (minutes < 60) {
     return minutes >= 3 && minutes <= 10
-        ? 'بعد $minutes دقائق'
+        ? 'بعد $minutes دقايق'
         : 'بعد $minutes دقيقة';
   }
   final h = (minutes / 60).round();

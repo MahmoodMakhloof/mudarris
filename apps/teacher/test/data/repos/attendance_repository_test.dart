@@ -253,7 +253,7 @@ void main() {
         isA<AttendanceDateTooFar>().having(
           (e) => e.message,
           'message',
-          'لا يمكن التسجيل لتاريخ بعد الغد',
+          'ماينفعش تسجّل ليوم بعد بكرة',
         ),
       ),
     );
@@ -388,7 +388,7 @@ void main() {
       'an access-code URL or anything else is rejected with the message',
       () async {
         for (final bad in [
-          'https://mudarris.online/k/ABCD-EFGH-JKMN',
+          'https://mudarris.online/p#ABCD-EFGH-JKMN',
           'ABCD-EFGH-JKMN',
           'ABCD234',
           'ABCD23456',
@@ -402,7 +402,7 @@ void main() {
               isA<ScanRejected>().having(
                 (e) => e.message,
                 'message',
-                'هذا ليس كارت طالب',
+                'ده مش كارت طالب',
               ),
             ),
             reason: bad,

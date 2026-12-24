@@ -51,6 +51,7 @@ import '../features/registrations/convert_registration_page.dart';
 import '../features/registrations/registrations_page.dart';
 import '../features/registrations/registrations_routes.dart';
 import '../features/settings/billing_rules_page.dart';
+import '../features/settings/data_page.dart';
 import '../features/settings/exemption_reasons_page.dart';
 import '../features/settings/lan_exam_settings_page.dart';
 import '../features/settings/links_page.dart';
@@ -267,6 +268,7 @@ GoRouter buildRouter({required AuthCubit auth}) {
               recovery: services.recovery,
               alerts: services.alerts,
               nested: state.uri.pathSegments.length > 1,
+              onExamPage: isExamLivePage(state.uri.path),
             ),
           );
         },
@@ -414,6 +416,11 @@ GoRouter buildRouter({required AuthCubit auth}) {
                                 : ExamFilesLanSecretSource(api),
                           );
                         },
+                      ),
+                      GoRoute(
+                        path: 'data',
+                        builder: (context, state) =>
+                            DataPage(account: AppServices.of(context).account),
                       ),
                     ],
                   ),
@@ -788,6 +795,7 @@ Widget _sendCenter(BuildContext context) {
             groups: groups,
             attendance: sync?.attendance,
             money: sync?.money,
+            accessCodes: AppServices.of(context).accessCodes,
           ),
         );
 }
@@ -804,7 +812,7 @@ Widget _sendRound(BuildContext context, Map<String, String> query) {
   final missing = switch (to) {
     SendTo.absent => sync?.attendance == null,
     SendTo.owing => sync?.money == null,
-    SendTo.codes => services.accessCodes == null,
+    SendTo.codes || SendTo.consent => services.accessCodes == null,
     SendTo.results =>
       sync?.exams == null || sync?.examResults == null || query['exam'] == null,
     SendTo.group => false,
@@ -927,6 +935,7 @@ Widget _examControl(BuildContext context, String id) {
           groups: sync?.groups,
           prep: sync?.examPrep,
           lan: sync?.examControl,
+          syncNow: sync?.controls?.syncNow,
         );
 }
 
@@ -1099,6 +1108,8 @@ Widget _scan(BuildContext context, {String? fromGroupId}) {
 Widget _groupForm(BuildContext context, String? id) {
   final sync = AppServices.of(context).sync;
   final groups = sync?.groups;
+  // «أضف طلابها» is pressed after the form has closed, when its context is gone.
+  final router = GoRouter.of(context);
   return groups == null
       ? const _SyncUnavailable()
       : GroupFormPage(
@@ -1108,7 +1119,7 @@ Widget _groupForm(BuildContext context, String? id) {
           planPreflight: () =>
               planPreflight(AppServices.of(context).billing, 'group'),
           onAddStudents: (groupId) =>
-              GoRouter.of(context).push('/students/new?group=$groupId'),
+              router.push('/students/new?group=$groupId'),
           onDeleted: () => context.go('/groups'),
         );
 }
@@ -1250,8 +1261,8 @@ class _SyncUnavailable extends StatelessWidget {
     appBar: const MdAppBar(title: 'حالة المزامنة'),
     body: Center(
       child: MdEmptyState(
-        title: 'المزامنة غير متاحة الآن',
-        body: 'ستعمل المزامنة بعد تسجيل الدخول.',
+        title: 'المزامنة مش متاحة دلوقتي',
+        body: 'المزامنة هتشتغل بعد ما تسجّل الدخول.',
         action: MdButton(label: 'رجوع', onPressed: () => context.go('/home')),
       ),
     ),
@@ -1278,10 +1289,10 @@ class _StartFailed extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     body: Center(
       child: MdEmptyState(
-        title: 'تعذّر فتح الجلسة',
-        body: 'حدثت مشكلة أثناء قراءة بيانات الدخول المحفوظة. لم يُمسح شيء.',
+        title: 'مقدرناش نفتح حسابك',
+        body: 'حصلت مشكلة في قراية بيانات الدخول المحفوظة. مفيش حاجة اتمسحت.',
         action: MdButton(
-          label: 'إعادة المحاولة',
+          label: 'جرّب تاني',
           onPressed: () => context.read<AuthCubit>().start(),
         ),
       ),

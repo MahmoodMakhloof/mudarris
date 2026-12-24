@@ -119,7 +119,7 @@ void main() {
       expect(find.text('3'), findsOneWidget);
       await tester.tap(find.byType(SyncBadge));
       await tester.pumpAndSettle();
-      expect(find.text('مزامنة الآن'), findsOneWidget);
+      expect(find.text('زامن دلوقتي'), findsOneWidget);
     });
 
     testWidgets('no controls yet: no badge, no crash', (tester) async {
@@ -136,11 +136,11 @@ void main() {
         RecoveryNotice(at: DateTime(2026, 12, 1), lost: 3),
       );
       await pump(tester, FakeAuthCubit(readyAs('owner')), recovery: store);
-      expect(find.textContaining('لم نتمكن من استرجاعها'), findsOneWidget);
-      expect(find.textContaining('عددها 3'), findsOneWidget);
-      await tester.tap(find.text('حسنًا'));
+      expect(find.textContaining('مقدرناش نرجّعه'), findsOneWidget);
+      expect(find.textContaining('عدده 3'), findsOneWidget);
+      await tester.tap(find.text('تمام'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('لم نتمكن من استرجاعها'), findsNothing);
+      expect(find.textContaining('مقدرناش نرجّعه'), findsNothing);
       expect(store.dismissed, 1);
     });
 
@@ -151,7 +151,7 @@ void main() {
         RecoveryNotice(at: DateTime(2026, 12, 1), lost: null),
       );
       await pump(tester, FakeAuthCubit(readyAs('owner')), recovery: store);
-      expect(find.textContaining('غير معروف'), findsOneWidget);
+      expect(find.textContaining('مش معروف'), findsOneWidget);
     });
 
     testWidgets('no flag, no notice', (tester) async {
@@ -160,7 +160,7 @@ void main() {
         FakeAuthCubit(readyAs('owner')),
         recovery: FakeRecoveryStore(null),
       );
-      expect(find.textContaining('لم نتمكن من استرجاعها'), findsNothing);
+      expect(find.textContaining('مقدرناش نرجّعه'), findsNothing);
     });
   });
 }

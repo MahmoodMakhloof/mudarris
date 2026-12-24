@@ -121,9 +121,9 @@ void main() {
       'an access-code URL is rejected with the message, nothing marked',
       (tester) async {
         await open(tester);
-        scanner.scan('https://mudarris.online/k/ABCD-EFGH-JKMN');
+        scanner.scan('https://mudarris.online/p#ABCD-EFGH-JKMN');
         await tester.pumpAndSettle();
-        expect(find.text('هذا ليس كارت طالب'), findsOneWidget);
+        expect(find.text('ده مش كارت طالب'), findsOneWidget);
         expect(attendance.marked, isEmpty);
       },
     );
@@ -132,7 +132,7 @@ void main() {
       await open(tester);
       scanner.scan('QQQQ2345');
       await tester.pumpAndSettle();
-      expect(find.text('لا يوجد طالب بهذا الكارت'), findsOneWidget);
+      expect(find.text('مفيش طالب بالكارت ده'), findsOneWidget);
       expect(attendance.marked, isEmpty);
     });
 
@@ -166,7 +166,7 @@ void main() {
       scanner.scan('ABCD2345');
       await tester.pumpAndSettle();
       expect(
-        find.text('هذا الطالب غير نشط، ولا يمكن تسجيل حضوره'),
+        find.text('الطالب ده متوقف، فماينفعش يتسجّل حضوره'),
         findsOneWidget,
       );
       scanner.scan('WXYZ2345');
@@ -398,7 +398,7 @@ void main() {
       await open(tester, initialDate: '2026-12-06');
       await tester.tap(find.byKey(const Key('mark:$_s1:present')));
       await tester.pumpAndSettle();
-      expect(find.text('لا يمكن التسجيل لتاريخ بعد الغد'), findsOneWidget);
+      expect(find.text('ماينفعش تسجّل ليوم بعد بكرة'), findsOneWidget);
       expect(attendance.marked, isEmpty);
     });
 
@@ -409,7 +409,7 @@ void main() {
       expect(find.byKey(const Key('date:2026-12-05')), findsOneWidget);
       await tester.tap(find.byKey(const Key('nextDay')));
       await tester.pumpAndSettle();
-      expect(find.text('لا يمكن التسجيل لتاريخ بعد الغد'), findsOneWidget);
+      expect(find.text('ماينفعش تسجّل ليوم بعد بكرة'), findsOneWidget);
       expect(find.byKey(const Key('date:2026-12-05')), findsOneWidget);
       expect(attendance.marked, isEmpty);
     });

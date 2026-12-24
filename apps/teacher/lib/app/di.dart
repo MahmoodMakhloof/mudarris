@@ -93,6 +93,7 @@ SyncSession buildSyncSession(
             files: examFilesRepo,
             secretStore: (t) => LanSecretStore(kv, t),
             loadAsset: rootBundle.loadString,
+            loadBytes: rootBundle.load,
             sink: SubmissionSink(db: db, outbox: outbox),
           ),
           prep: ExamPrepService(
@@ -261,8 +262,12 @@ void configureDependencies() {
     ..registerSingleton<AuthCubit>(auth)
     ..registerSingleton<SyncHost>(sync)
     ..registerSingleton<ExamFilesApi>(ExamFilesApi(clients.api))
+    ..registerSingleton<AccountApi>(AccountApi(clients.api))
     ..registerSingleton<AccessCodesAccess>(
-      AccessCodesRepository(AccessCodesApi(clients.api)),
+      AccessCodesRepository(
+        AccessCodesApi(clients.api),
+        ConsentApi(clients.api),
+      ),
     )
     ..registerSingleton<AlertsAccess>(AlertsRepository(AlertsApi(clients.api)))
     ..registerSingleton<StaffAccess>(StaffRepository(StaffApi(clients.api)))

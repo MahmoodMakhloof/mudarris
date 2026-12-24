@@ -100,7 +100,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(field('discountValue'), '150');
       await save(tester);
-      expect(find.text('النسبة لا تزيد عن 100'), findsOneWidget);
+      expect(find.text('النسبة مبتزيدش عن 100'), findsOneWidget);
       expect(students.created, isEmpty);
     });
 
@@ -316,4 +316,4 @@ void main() {
 }
 
 const kAmountInvalidMessageForTest =
-    'اكتب مبلغًا صحيحًا (جنيه، رقمين عشريين بحد أقصى)';
+    'اكتب مبلغ صحيح بالجنيه، ورقمين بعد العلامة على الأكتر';

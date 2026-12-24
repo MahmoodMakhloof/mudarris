@@ -27,6 +27,7 @@ String sendTitleAr(SendTo to) => switch (to) {
   SendTo.group => 'رسالة لمجموعة',
   SendTo.results => 'نتيجة الامتحان',
   SendTo.codes => 'أكواد المتابعة',
+  SendTo.consent => 'موافقة ولي الأمر',
 };
 
 /// One message to many parents, one tap each: the button at the bottom always holds the next parent, opens WhatsApp on
@@ -87,10 +88,12 @@ class _SendRoundPageState extends State<SendRoundPage> {
   String? _busy;
   String? _error;
 
-  /// These two let the teacher choose the group here.
+  /// The text is the app's own: a link with the parent's code in it.
+  bool get _hasLink => widget.to == SendTo.codes || widget.to == SendTo.consent;
+
+  /// These let the teacher choose the group here.
   bool get _picksGroup =>
-      widget.groupId == null &&
-      (widget.to == SendTo.group || widget.to == SendTo.codes);
+      widget.groupId == null && (widget.to == SendTo.group || _hasLink);
 
   @override
   void initState() {
@@ -125,6 +128,7 @@ class _SendRoundPageState extends State<SendRoundPage> {
         money: widget.money,
         exams: widget.exams,
         results: widget.results,
+        accessCodes: widget.accessCodes,
         examId: widget.examId,
         groupId: _groupId,
         date: widget.date,
@@ -133,7 +137,7 @@ class _SendRoundPageState extends State<SendRoundPage> {
       if (_text.text.isEmpty && widget.to == SendTo.group) {
         _text.text = sent.text ?? '';
         _editing = sent.text == null;
-      } else if (_text.text.isEmpty && widget.to != SendTo.codes) {
+      } else if (_text.text.isEmpty && !_hasLink) {
         final all = await widget.templates.list();
         final t = all.where((t) => t.kind == round.kind);
         if (t.isNotEmpty) _text.text = t.first.body;
@@ -155,22 +159,25 @@ class _SendRoundPageState extends State<SendRoundPage> {
 
   WaRecipient? _recipient(SendItem i) => whatsAppRecipient(
     i.student,
-    parentAddressed:
-        widget.to == SendTo.codes ||
-        isParentAddressed(_round!.kind, _text.text),
+    parentAddressed: _hasLink || isParentAddressed(_round!.kind, _text.text),
   );
 
   Future<Uri?> _uri(SendItem i) async {
-    if (widget.to == SendTo.codes) {
+    if (_hasLink) {
       final codes = await widget.accessCodes!.codes(i.student.id);
-      return whatsAppShareUri(i.student, codes, _copy!);
+      return whatsAppShareUri(
+        i.student,
+        codes,
+        _copy!,
+        forConsent: widget.to == SendTo.consent,
+      );
     }
     return whatsAppUri(_recipient(i), renderTemplate(_text.text, i.values));
   }
 
   Future<void> _send(SendItem i) async {
     if (_busy != null) return;
-    if (widget.to != SendTo.codes && _text.text.trim().isEmpty) {
+    if (!_hasLink && _text.text.trim().isEmpty) {
       setState(() {
         _editing = true;
         _error = 'اكتب الرسالة الأول.';
@@ -196,9 +203,7 @@ class _SendRoundPageState extends State<SendRoundPage> {
         error = kWhatsAppOpenFailedAr;
       }
     } on ApiException catch (e) {
-      error = e.status == 0
-          ? 'لا يوجد اتصال بالإنترنت.'
-          : errorMessageAr(e.code);
+      error = e.status == 0 ? 'مفيش إنترنت.' : errorMessageAr(e.code);
     } on Object {
       error = kWhatsAppOpenFailedAr;
     }
@@ -238,10 +243,10 @@ class _SendRoundPageState extends State<SendRoundPage> {
     if (_failed) {
       return Center(
         child: MdEmptyState(
-          title: 'تعذّر تحميل الأسماء',
+          title: 'مقدرناش نحمّل الأسامي',
           action: MdButton(
             key: const Key('retryRound'),
-            label: 'إعادة المحاولة',
+            label: 'جرّب تاني',
             onPressed: _load,
           ),
         ),
@@ -294,7 +299,7 @@ class _SendRoundPageState extends State<SendRoundPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (widget.to != SendTo.codes) ...[
+                    if (!_hasLink) ...[
                       _message(context, round),
                       const SizedBox(height: MdSpace.s3),
                     ],
@@ -356,7 +361,12 @@ class _SendRoundPageState extends State<SendRoundPage> {
     ),
     SendTo.results => const MdEmptyState(
       icon: Icons.quiz_outlined,
-      title: 'لا توجد نتائج بعد',
+      title: 'لسه مفيش نتايج',
+    ),
+    SendTo.consent => const MdEmptyState(
+      icon: Icons.check_rounded,
+      title: 'الكل وافق',
+      body: 'مفيش ولي أمر ناقص موافقته هنا.',
     ),
     SendTo.group when _groupId == null => const MdEmptyState(
       icon: Icons.layers_outlined,
@@ -364,7 +374,7 @@ class _SendRoundPageState extends State<SendRoundPage> {
     ),
     _ => const MdEmptyState(
       icon: Icons.people_outline_rounded,
-      title: 'لا يوجد طلاب في المجموعة',
+      title: 'المجموعة لسه من غير طلاب',
     ),
   };
 

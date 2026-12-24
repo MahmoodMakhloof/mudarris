@@ -80,8 +80,8 @@ class _UnpaidPageState extends State<UnpaidPage> {
     if (!context.can(kViewInvoices)) {
       return const Center(
         child: MdEmptyState(
-          title: 'غير متاح',
-          body: 'ليس لديك صلاحية عرض الفواتير.',
+          title: 'مش متاح ليك',
+          body: 'معندكش صلاحية تشوف الفواتير.',
         ),
       );
     }
@@ -91,6 +91,7 @@ class _UnpaidPageState extends State<UnpaidPage> {
       money: widget.money,
       student: s,
       groups: widget.groups,
+      profile: widget.profile,
       copy: _copy,
       launch: widget.launch,
     );
@@ -103,7 +104,7 @@ class _UnpaidPageState extends State<UnpaidPage> {
           builder: (context, snap) {
             if (snap.hasError) {
               return const Center(
-                child: MdEmptyState(title: 'تعذّر تحميل المتأخرات'),
+                child: MdEmptyState(title: 'مقدرناش نحمّل المتأخرات'),
               );
             }
             final all = snap.data;
@@ -191,7 +192,7 @@ class _UnpaidPageState extends State<UnpaidPage> {
                   children: [
                     MdChip(
                       key: const Key('scope:overdue'),
-                      label: 'المتأخرة فقط',
+                      label: 'المتأخرة بس',
                       selected: _scope == UnpaidScope.overdue,
                       onTap: () => setState(
                         () => _scope = _scope == UnpaidScope.overdue
@@ -240,6 +241,8 @@ class _UnpaidPageState extends State<UnpaidPage> {
                               student: byId[v.row.studentId]!.student,
                               month: v.row.month,
                               remaining: v.displayRemaining,
+                              groups: widget.groups,
+                              profile: widget.profile,
                               copy: _copy,
                               launch: widget.launch,
                             )

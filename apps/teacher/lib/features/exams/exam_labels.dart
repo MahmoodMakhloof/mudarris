@@ -4,9 +4,9 @@ import 'package:mudarris_design/mudarris_design.dart';
 String examStatusLabel(ExamStatus s) => switch (s) {
   ExamStatus.draft => 'مسودة',
   ExamStatus.ready => 'جاهز',
-  ExamStatus.running => 'جارٍ',
+  ExamStatus.running => 'شغّال',
   ExamStatus.paused => 'متوقف مؤقتًا',
-  ExamStatus.finished => 'منتهٍ',
+  ExamStatus.finished => 'خلص',
   ExamStatus.deleted => 'محذوف',
   ExamStatus.unknown => '—',
 };
@@ -30,7 +30,7 @@ String examKindLabel(ExamKind k) => k == ExamKind.paper ? 'ورقي' : 'أونل
 
 /// The button label of the move [from] -> [to].
 String transitionLabel(ExamStatus from, ExamStatus to) => switch (to) {
-  ExamStatus.draft => 'إرجاع إلى مسودة',
+  ExamStatus.draft => 'رجّعه مسودة',
   ExamStatus.ready => 'تجهيز الامتحان',
   ExamStatus.running =>
     from == ExamStatus.ready ? 'بدء الامتحان' : 'استئناف الامتحان',

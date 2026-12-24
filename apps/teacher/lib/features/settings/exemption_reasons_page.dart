@@ -51,7 +51,7 @@ class _FormState extends State<_Form> {
     final err =
         validateExemptionLabel(_input.text) ??
         (_reasons.length >= kMaxExemptionReasons
-            ? 'الحد الأقصى $kMaxExemptionReasons سببًا'
+            ? 'على الأكتر $kMaxExemptionReasons سبب'
             : null);
     if (err != null) {
       setState(() => _error = err);
@@ -59,7 +59,7 @@ class _FormState extends State<_Form> {
     }
     final label = _input.text.trim();
     if (_reasons.any((r) => r.label == label)) {
-      setState(() => _error = 'السبب مضاف بالفعل');
+      setState(() => _error = 'السبب ده موجود قبل كده');
       return;
     }
     final key = exemptionKeyFor(label, {for (final r in _reasons) r.key});
@@ -126,7 +126,7 @@ class _FormState extends State<_Form> {
         ),
         if (_reasons.isEmpty)
           Text(
-            'لا توجد أسباب بعد.',
+            'لسه مفيش أسباب.',
             style: MdType.body.copyWith(color: c.textMuted),
           )
         else

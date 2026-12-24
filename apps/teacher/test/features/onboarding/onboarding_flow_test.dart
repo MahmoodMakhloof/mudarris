@@ -120,7 +120,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('onboardingFinish')));
     await tester.pumpAndSettle();
-    expect(find.text('من 1 إلى 28'), findsOneWidget);
+    expect(find.text('من 1 لـ 28'), findsOneWidget);
     expect(fake.patches, isEmpty);
   });
 

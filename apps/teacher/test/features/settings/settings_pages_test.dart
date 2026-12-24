@@ -57,7 +57,7 @@ void main() {
       await tester.enterText(phone, '123');
       await tester.tap(find.text('حفظ'));
       await tester.pumpAndSettle();
-      expect(find.text('رقم موبايل مصري غير صالح'), findsOneWidget);
+      expect(find.text('ده مش رقم موبايل مصري'), findsOneWidget);
       expect(fake.patches, isEmpty);
       await tester.enterText(phone, '٠١٠١٢٣٤٥٦٧٨');
       await tester.tap(find.text('حفظ'));
@@ -126,7 +126,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('subjectInput')), 'زيادة');
       await tester.tap(find.byKey(const Key('addSubject')));
       await tester.pump();
-      expect(find.text('الحد الأقصى 30 مادة'), findsOneWidget);
+      expect(find.text('على الأكتر 30 مادة'), findsOneWidget);
       await tester.tap(find.text('حفظ'));
       await tester.pumpAndSettle();
       expect(fake.patches, isEmpty);
@@ -157,10 +157,7 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('حفظ'));
       await tester.pumpAndSettle();
-      expect(
-        find.text('تعذّر الحفظ. راجع البيانات وحاول مرة أخرى.'),
-        findsOneWidget,
-      );
+      expect(find.text('متحفظش. راجع البيانات وجرّب تاني.'), findsOneWidget);
     });
   });
 
@@ -224,11 +221,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(fake.patches, isEmpty);
       expect(
-        find.text('من 0 إلى 100 وبحد أقصى رقمين بعد العلامة'),
+        find.text('من 0 لـ 100، ورقمين بعد العلامة على الأكتر'),
         findsOneWidget,
       );
-      expect(find.text('من 1 إلى 28'), findsOneWidget);
-      expect(find.text('من 0 إلى 27'), findsOneWidget);
+      expect(find.text('من 1 لـ 28'), findsOneWidget);
+      expect(find.text('من 0 لـ 27'), findsOneWidget);
     });
 
     testWidgets('switching to per-session sends billingMode per_session', (
@@ -312,7 +309,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('save')));
       await tester.pumpAndSettle();
-      expect(find.text('اختر بداية ونهاية مختلفتين'), findsOneWidget);
+      expect(find.text('اختار بداية ونهاية مختلفين'), findsOneWidget);
       expect(fake.patches, isEmpty);
     });
 
@@ -375,7 +372,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('تأكيد التغيير'));
       await tester.pumpAndSettle();
-      expect(find.text('الرابط ده محجوز أو غير صالح'), findsOneWidget);
+      expect(find.text('الرابط ده محجوز أو ماينفعش'), findsOneWidget);
     });
 
     testWidgets('offline slug change says it needs internet', (tester) async {
@@ -389,7 +386,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('تأكيد التغيير'));
       await tester.pumpAndSettle();
-      expect(find.text('تغيير الرابط يحتاج اتصال بالإنترنت'), findsOneWidget);
+      expect(find.text('تغيير الرابط محتاج إنترنت'), findsOneWidget);
     });
 
     testWidgets('a bad slug is refused before any request', (tester) async {
@@ -400,7 +397,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('slugInput')), '-ab');
       await tester.tap(find.byKey(const Key('saveSlug')));
       await tester.pumpAndSettle();
-      expect(find.text('الرابط ده محجوز أو غير صالح'), findsOneWidget);
+      expect(find.text('الرابط ده محجوز أو ماينفعش'), findsOneWidget);
       expect(fake.slugs, isEmpty);
     });
 

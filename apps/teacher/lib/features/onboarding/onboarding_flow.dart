@@ -108,7 +108,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     } on Object {
       if (mounted) {
         setState(
-          () => _saveError = 'تعذّر الحفظ. راجع البيانات وحاول مرة أخرى.',
+          () => _saveError = 'متحفظش. راجع البيانات وجرّب تاني.',
         );
       }
     } finally {
@@ -161,7 +161,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         ),
         const SizedBox(height: MdSpace.s2),
         Text(
-          'لو عندك مجموعة بنظام تاني تقدر تحدده وانت بتعملها.',
+          'لو عندك مجموعة بنظام تاني تقدر تحدده وإنت بتعملها.',
           style: MdType.bodyS.copyWith(color: MdColors.of(context).textMuted),
         ),
         const SizedBox(height: MdSpace.s3),

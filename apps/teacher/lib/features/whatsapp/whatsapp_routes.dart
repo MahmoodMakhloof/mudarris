@@ -30,7 +30,10 @@ enum SendTo {
   results('view_results'),
 
   /// Every parent, with the code that opens the family app.
-  codes('manage_access_codes');
+  codes('manage_access_codes'),
+
+  /// The guardians who have not agreed to the student's data being kept, with the page where they do.
+  consent('manage_access_codes');
 
   const SendTo(this.perm);
 

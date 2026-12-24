@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
+import '../../data/repos/access_codes_repository.dart';
 import '../../data/repos/attendance_repository.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/money_repository.dart';
@@ -19,12 +20,14 @@ class SendCenterPage extends StatefulWidget {
     required this.groups,
     this.attendance,
     this.money,
+    this.accessCodes,
   });
 
   final StudentsAccess students;
   final GroupsAccess groups;
   final AttendanceAccess? attendance;
   final MoneyAccess? money;
+  final AccessCodesAccess? accessCodes;
 
   @override
   State<SendCenterPage> createState() => _SendCenterPageState();
@@ -33,6 +36,9 @@ class SendCenterPage extends StatefulWidget {
 class _SendCenterPageState extends State<SendCenterPage> {
   int? _absent;
   int? _owing;
+
+  /// Null while guardians are not asked for their consent (or it is not known): then there is no line about it.
+  int? _noConsent;
 
   @override
   void initState() {
@@ -60,6 +66,15 @@ class _SendCenterPageState extends State<SendCenterPage> {
       }
     } on Object {
       // Without a count the line still opens.
+    }
+    if (!mounted || !context.canNow(SendTo.consent.perm)) return;
+    try {
+      final c = await widget.accessCodes?.missingConsents();
+      if (mounted && c != null) {
+        setState(() => _noConsent = c.asked ? c.studentIds.length : null);
+      }
+    } on Object {
+      // Online only; the line comes with the next visit.
     }
   }
 
@@ -119,6 +134,15 @@ class _SendCenterPageState extends State<SendCenterPage> {
               'ميعاد اتغيّر، امتحان، أي حاجة',
               Icons.layers_outlined,
               MdSection.people,
+            ),
+          if (_noConsent != null)
+            line(
+              SendTo.consent,
+              'موافقة ولي الأمر',
+              'اللي لسه ما وافقوش',
+              Icons.verified_user_outlined,
+              MdSection.people,
+              _noConsent,
             ),
           if (context.can(SendTo.codes.perm))
             line(

@@ -65,6 +65,7 @@ void main() {
     SendTo to, {
     FakeAttendanceAccess? attendance,
     List<InvoiceView> invoices = const [],
+    FakeAccessCodes? codes,
     String? groupId,
     String role = 'owner',
     List<String> perms = const [],
@@ -82,7 +83,7 @@ void main() {
           profile: FakeProfileAccess(profileJson(name: 'سامي')),
           attendance: attendance ?? FakeAttendanceAccess(),
           money: FakeMoneyAccess(initial: invoices),
-          accessCodes: FakeAccessCodes(),
+          accessCodes: codes ?? FakeAccessCodes(),
           exams: FakeExamsAccess(
             exams: [
               examEntry(
@@ -242,6 +243,22 @@ void main() {
     await pump(tester, SendTo.codes);
     await tap(tester, 'sendNext');
     expect(body(opened.single), contains('AAAA-BBBB-CCCC'));
+    expect(body(opened.single), endsWith('/parent#AAAA-BBBB-CCCC'));
+  });
+
+  testWidgets('the consent round is for who has not agreed', (tester) async {
+    final codes = FakeAccessCodes()
+      ..consentStatus = 'none'
+      ..withoutConsent = {_s2};
+    await pump(tester, SendTo.consent, codes: codes);
+    expect(progress(tester), 'اتبعت 0 من 1');
+    expect(find.text('أحمد علي'), findsNothing);
+    await tap(tester, 'sendNext');
+    expect(opened.single.path, '/201112345678');
+    expect(body(opened.single), startsWith('محتاجين موافقة ولي الأمر'));
+    codes.withoutConsent = {};
+    await pump(tester, SendTo.consent, codes: codes);
+    expect(find.text('الكل وافق'), findsOneWidget);
   });
 
   testWidgets('needs send_whatsapp and what the round is about', (
@@ -286,5 +303,41 @@ void main() {
     expect(on(SendTo.absent, '2'), findsOneWidget);
     expect(on(SendTo.owing, '1'), findsOneWidget);
     expect(find.byKey(const Key('openTemplates')), findsOneWidget);
+    expect(find.byKey(const Key('send:consent')), findsNothing);
+  });
+
+  testWidgets('the centre has a line for the consent only while it is asked', (
+    tester,
+  ) async {
+    tallScreen(tester);
+    Future<void> centre(FakeAccessCodes codes, [List<String>? perms]) async {
+      await tester.pumpWidget(
+        wrapApp(
+          FakeAuthCubit(
+            perms == null ? readyAs('owner') : readyAs('assistant', perms),
+          ),
+          SendCenterPage(
+            key: UniqueKey(),
+            students: students(),
+            groups: groups(),
+            accessCodes: codes,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    final line = find.byKey(const Key('send:consent'));
+    await centre(FakeAccessCodes());
+    expect(line, findsNothing);
+    final asked = FakeAccessCodes()
+      ..consentStatus = 'none'
+      ..withoutConsent = {_s1, _s2};
+    await centre(asked);
+    expect(find.descendant(of: line, matching: find.text('2')), findsOneWidget);
+    await centre(asked, ['send_whatsapp', 'view_students']);
+    expect(line, findsNothing);
+    await centre(asked..consentError = Exception('offline'));
+    expect(line, findsNothing);
   });
 }

@@ -130,7 +130,7 @@ class _ScanPageState extends State<ScanPage> {
     await _run(() async {
       final student = await widget.resolver.resolve(raw);
       return student == null
-          ? const _Outcome.error('لا يوجد طالب بهذا الكارت')
+          ? const _Outcome.error('مفيش طالب بالكارت ده')
           : _mark(student);
     });
   }
@@ -146,7 +146,7 @@ class _ScanPageState extends State<ScanPage> {
     } on AttendanceDateTooFar catch (e) {
       out = _Outcome.error(e.message);
     } on Object {
-      out = const _Outcome.error('تعذّر التسجيل. حاول مرة أخرى.');
+      out = const _Outcome.error('متسجّلش. جرّب تاني.');
     } finally {
       _busy = false;
     }
@@ -159,11 +159,11 @@ class _ScanPageState extends State<ScanPage> {
 
   Future<_Outcome> _mark(StudentRow s) async {
     if (s.status != StudentStatus.active) {
-      return const _Outcome.error('هذا الطالب غير نشط، ولا يمكن تسجيل حضوره');
+      return const _Outcome.error('الطالب ده متوقف، فماينفعش يتسجّل حضوره');
     }
     final group = s.groupId;
     if (group == null) {
-      return const _Outcome.error('هذا الطالب غير مسجّل في مجموعة');
+      return const _Outcome.error('الطالب ده مش في مجموعة');
     }
     await widget.attendance.mark(
       studentId: s.id,
@@ -215,6 +215,7 @@ class _ScanPageState extends State<ScanPage> {
         student: s,
         month: owing.month,
         remaining: owing.left,
+        profile: widget.profile,
         copy: _copy,
       );
     } finally {
@@ -263,8 +264,8 @@ class _ScanPageState extends State<ScanPage> {
       return const Scaffold(
         body: Center(
           child: MdEmptyState(
-            title: 'غير متاح',
-            body: 'ليس لديك صلاحية تسجيل الحضور.',
+            title: 'مش متاح ليك',
+            body: 'معندكش صلاحية تسجّل الحضور.',
           ),
         ),
       );

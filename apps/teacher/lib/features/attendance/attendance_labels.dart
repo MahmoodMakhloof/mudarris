@@ -13,7 +13,7 @@ String statusLabelAr(AttendanceStatus s) => switch (s) {
   AttendanceStatus.present => 'حاضر',
   AttendanceStatus.absent => 'غائب',
   AttendanceStatus.late => 'متأخر',
-  AttendanceStatus.unknown => 'غير معروف',
+  AttendanceStatus.unknown => 'مش معروف',
 };
 
 MdPillTone statusTone(AttendanceStatus s) => switch (s) {

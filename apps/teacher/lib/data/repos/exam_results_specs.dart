@@ -36,7 +36,7 @@ final Map<String, CommandSpec> examResultSpecs = {
   'exam_result.approve': const CommandSpec(
     type: 'exam_result.approve',
     permission: _createExams,
-    labelAr: 'اعتماد النتائج',
+    labelAr: 'اعتماد النتايج',
     applyLocal: _applyApprove,
   ),
   'exam_result.record_paper': const CommandSpec(

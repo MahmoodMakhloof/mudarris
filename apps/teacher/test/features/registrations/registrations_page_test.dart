@@ -143,7 +143,7 @@ void main() {
       await tester.tap(find.byKey(const Key('reg:$_r1')));
       await tester.tap(find.byKey(const Key('reg:$_r3')));
       await tester.pumpAndSettle();
-      expect(find.text('تم اختيار 2'), findsOneWidget);
+      expect(find.text('اخترت 2'), findsOneWidget);
       await tester.tap(find.byKey(const Key('deleteSelected')));
       await tester.pumpAndSettle();
       expect(find.textContaining('2'), findsWidgets);
@@ -168,7 +168,7 @@ void main() {
     ) async {
       await pump(tester, role: 'staff', perms: ['view_groups']);
       expect(find.byKey(const Key('reg:$_r1')), findsNothing);
-      expect(find.text('غير متاح'), findsOneWidget);
+      expect(find.text('مش متاح ليك'), findsOneWidget);
     });
   });
 

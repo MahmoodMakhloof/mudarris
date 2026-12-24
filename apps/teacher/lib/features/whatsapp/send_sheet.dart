@@ -8,8 +8,8 @@ import '../money/receipt_share.dart';
 import 'template_vars.dart';
 import 'templates_repository.dart';
 
-const kWhatsAppOpenFailedAr = 'تعذّر فتح واتساب. اتأكد إنه متسطّب.';
-const kSendSheetFailedAr = 'تعذّر فتح شاشة الإرسال. حاول مرة أخرى.';
+const kWhatsAppOpenFailedAr = 'واتساب مفتحش. اتأكد إنه متسطّب.';
+const kSendSheetFailedAr = 'شاشة الإرسال مفتحتش. جرّب تاني.';
 
 /// What the send sheet knows about one message beyond the student.
 class SendContext {
@@ -300,11 +300,11 @@ class _SendSheetState extends State<SendSheet> {
                 Column(
                   key: const Key('templatesError'),
                   children: [
-                    const MdEmptyState(title: 'تعذّر تحميل القوالب'),
+                    const MdEmptyState(title: 'مقدرناش نحمّل الرسايل الجاهزة'),
                     const SizedBox(height: MdSpace.s2),
                     MdButton(
                       key: const Key('retryTemplates'),
-                      label: 'إعادة المحاولة',
+                      label: 'جرّب تاني',
                       kind: MdButtonKind.secondary,
                       onPressed: _load,
                     ),

@@ -9,10 +9,12 @@ import 'package:mudarris_teacher/data/repos/groups_repository.dart';
 import 'package:mudarris_teacher/features/auth/auth_cubit.dart';
 import 'package:mudarris_teacher/features/groups/group_form_page.dart';
 import 'package:mudarris_teacher/features/groups/groups_list_page.dart';
+import 'package:mudarris_teacher/features/students/student_form_page.dart';
 
 import '../../support/fake_auth_cubit.dart';
 import '../../support/fake_groups.dart';
 import '../../support/fake_profile.dart';
+import '../../support/fake_students.dart';
 import '../../support/fake_sync.dart';
 import '../../support/pump_app.dart';
 
@@ -99,7 +101,7 @@ void main() {
         [('saturday', '17:00', 90), ('tuesday', '17:00', 90)],
       );
       // What comes next is offered.
-      await tester.tap(find.text('أضف طلابها'));
+      await tester.tap(find.text('ضيف طلابها'));
       expect(added, hasLength(1));
     });
 
@@ -172,7 +174,7 @@ void main() {
         await tester.tap(find.byKey(const Key('save')));
         await tester.pumpAndSettle();
         expect(find.text('اكتب اسم المجموعة'), findsOneWidget);
-        expect(find.text('اختر الصف'), findsOneWidget);
+        expect(find.text('اختار الصف'), findsOneWidget);
         expect(groups.created, isEmpty);
       },
     );
@@ -273,7 +275,7 @@ void main() {
       await tester.pumpWidget(app(GroupsListPage(groups: groups)));
       await tester.pumpAndSettle();
       expect(find.text('ثالثة ثانوي'), findsOneWidget);
-      expect(find.text('قيد المزامنة'), findsOneWidget);
+      expect(find.text('لسه بيتزامن'), findsOneWidget);
       expect(find.byKey(const Key('addGroup')), findsOneWidget);
 
       await tester.pumpWidget(
@@ -299,7 +301,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('ثالثة ثانوي'), findsNothing);
-      expect(find.text('ليس لديك صلاحية عرض المجموعات.'), findsOneWidget);
+      expect(find.text('معندكش صلاحية تشوف المجموعات.'), findsOneWidget);
     });
   });
 
@@ -315,6 +317,7 @@ void main() {
       groups = FakeGroupsAccess([entry()]);
       final sync = FakeSyncAccess()
         ..groups = groups
+        ..students = FakeStudentsAccess()
         ..profile = FakeProfileAccess(profileJson());
       await tester.pumpWidget(
         TeacherApp(router: router, auth: auth, sync: sync),
@@ -348,7 +351,31 @@ void main() {
       expect(groups.deleted, [_id]);
       expect(find.byKey(const Key('deleteGroup')), findsNothing);
       expect(location(), '/groups');
-      expect(find.text('لا توجد مجموعات بعد'), findsOneWidget);
+      expect(find.text('لسه مفيش مجموعات'), findsOneWidget);
+    });
+
+    // The form is closed when the button is pressed: its own context leads
+    // nowhere any more.
+    testWidgets('«أضف طلابها» opens the student form in the new group', (
+      tester,
+    ) async {
+      await pump(tester, readyAs('owner'));
+      router.push('/groups/new');
+      await tester.pumpAndSettle();
+      await tester.enterText(textField('name'), 'مجموعة جديدة');
+      await tester.enterText(textField('pricePerMonth'), '300');
+      await tester.tap(find.byKey(const Key('save')));
+      await tester.pumpAndSettle();
+      expect(groups.created, hasLength(1));
+      expect(location(), '/groups');
+      await tester.tap(find.text('ضيف طلابها'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(StudentFormPage), findsOneWidget);
+      expect(
+        tester.widget<StudentFormPage>(find.byType(StudentFormPage)).groupId,
+        isNotNull,
+      );
     });
 
     testWidgets('cancelling the dialog keeps the group', (tester) async {

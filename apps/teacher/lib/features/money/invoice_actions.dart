@@ -81,7 +81,7 @@ class InvoiceActionsMenu extends StatelessWidget {
             enabled: a != InvoiceAction.reopen || canViewPayments,
             child: Text(
               a == InvoiceAction.reopen && !canViewPayments
-                  ? '${invoiceActionLabel(a)} (تحتاج عرض المدفوعات)'
+                  ? '${invoiceActionLabel(a)} (محتاج صلاحية عرض المدفوعات)'
                   : invoiceActionLabel(a),
             ),
           ),
@@ -160,7 +160,7 @@ Future<void> runInvoiceAction(
         if (context.mounted) {
           _toast(
             context,
-            paid.piastres > 0 ? kCancelPaidQueuedToast : 'تم تسجيل الإلغاء',
+            paid.piastres > 0 ? kCancelPaidQueuedToast : 'الإلغاء اتسجّل',
           );
         }
       } on Object catch (e) {
@@ -176,7 +176,7 @@ Future<void> runInvoiceAction(
       if (!sure || !context.mounted) return;
       try {
         await money.uncancelInvoice(studentId: row.studentId, month: row.month);
-        if (context.mounted) _toast(context, 'تم تسجيل الاسترجاع');
+        if (context.mounted) _toast(context, 'الاسترجاع اتسجّل');
       } on Object catch (e) {
         if (context.mounted) _toast(context, moneyErrorAr(e));
       }
@@ -295,7 +295,7 @@ class _AdjustInvoiceDialogState extends State<AdjustInvoiceDialog> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _errors['delta'] = 'تعذّر الحفظ. حاول مرة أخرى.';
+        _errors['delta'] = 'متحفظش. جرّب تاني.';
       });
       return;
     }
@@ -482,7 +482,7 @@ class _CreateInvoiceDialogState extends State<CreateInvoiceDialog> {
           children: [
             IconButton(
               key: const Key('createPrevMonth'),
-              tooltip: 'الشهر السابق',
+              tooltip: 'الشهر اللي قبله',
               onPressed: _busy
                   ? null
                   : () => setState(() => _month = shiftMonth(_month, -1)),
@@ -498,7 +498,7 @@ class _CreateInvoiceDialogState extends State<CreateInvoiceDialog> {
             ),
             IconButton(
               key: const Key('createNextMonth'),
-              tooltip: 'الشهر التالي',
+              tooltip: 'الشهر اللي بعده',
               onPressed: _busy
                   ? null
                   : () => setState(() => _month = shiftMonth(_month, 1)),

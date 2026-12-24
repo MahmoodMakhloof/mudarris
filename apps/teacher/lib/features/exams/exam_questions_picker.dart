@@ -11,13 +11,14 @@ import '../../data/repos/exam_snapshot.dart';
 import '../../data/repos/exams_repository.dart';
 import '../../data/repos/question_bank_repository.dart';
 import '../../data/repos/students_repository.dart' show normalizeArabic;
+import '../question_bank/question_bank_routes.dart';
 import '../question_bank/question_labels.dart';
 import 'exam_routes.dart';
 import 'result_labels.dart';
 
 /// The text shown when the exam's earlier answer-key fixes (`exam.regrade`) would be
 /// lost: a new `exam.set_questions` snapshot is copied from the bank again.
-const kRegradeWarningAr = 'سيتم إلغاء أي تصحيح سابق لمفتاح الإجابة';
+const kRegradeWarningAr = 'أي تصحيح قديم لمفتاح الإجابة هيتلغي';
 
 final _marksFormat = RegExp(r'^\d{1,4}(\.\d{1,2})?$');
 
@@ -158,7 +159,7 @@ class _PickerState extends State<_Picker> {
         _unknownPicks = picks == null && (_exam?.questionCount ?? 0) > 0;
       }
     } on Object {
-      if (mounted) setState(() => _loadError = 'تعذّر تحميل الامتحان');
+      if (mounted) setState(() => _loadError = 'مقدرناش نحمّل الامتحان');
       return;
     }
     if (mounted) setState(() => _loading = false);
@@ -184,7 +185,7 @@ class _PickerState extends State<_Picker> {
     setState(() {
       if (on) {
         if (_order.length >= 300) {
-          _saveError = 'الحد الأقصى 300 سؤال في الامتحان';
+          _saveError = 'على الأكتر 300 سؤال في الامتحان';
           return;
         }
         if (!_order.contains(id)) _order.add(id);
@@ -211,7 +212,7 @@ class _PickerState extends State<_Picker> {
   void _pickRandom(List<QuestionEntry> visible) {
     final n = int.tryParse(normalizeDigits(_randomCount.text.trim()));
     if (n == null || n < 1) {
-      setState(() => _randomError = 'اكتب عددًا أكبر من صفر');
+      setState(() => _randomError = 'اكتب عدد أكبر من صفر');
       return;
     }
     final pool = [
@@ -224,6 +225,22 @@ class _PickerState extends State<_Picker> {
     });
   }
 
+  /// Questions written for this exam come back already chosen, in the order they were written.
+  Future<void> _write(List<QuestionEntry> bank) async {
+    final before = {for (final e in bank) e.question.id};
+    await context.push<void>(kNewBankQuestionRoute);
+    if (!mounted) return;
+    final now = await widget.bank.watchQuestions().first;
+    if (!mounted) return;
+    final fresh = [
+      for (final e in now)
+        if (!before.contains(e.question.id)) e.question,
+    ]..sort((a, b) => a.id.compareTo(b.id));
+    for (final q in fresh) {
+      _toggle(q.id, true);
+    }
+  }
+
   Future<void> _save() async {
     if (_busy) return;
     _marksErrors.clear();
@@ -233,7 +250,7 @@ class _PickerState extends State<_Picker> {
       Marks? marks;
       if (t.isNotEmpty) {
         if (!_marksFormat.hasMatch(t) || Marks.parse(t).hundredths <= 0) {
-          _marksErrors[id] = 'الدرجة رقم أكبر من صفر وحتى 9999.99';
+          _marksErrors[id] = 'الدرجة رقم أكبر من صفر لحد 9999.99';
         } else {
           marks = Marks.parse(t);
         }
@@ -253,11 +270,11 @@ class _PickerState extends State<_Picker> {
       if (mounted && context.canPop()) context.pop();
     } on ExamLockedException {
       if (mounted) {
-        setState(() => _saveError = 'لا يمكن تغيير الأسئلة بعد بدء الامتحان.');
+        setState(() => _saveError = 'الأسئلة مبتتغيّرش بعد ما الامتحان بدأ.');
       }
     } on Object {
       if (mounted) {
-        setState(() => _saveError = 'تعذّر الحفظ. حاول مرة أخرى.');
+        setState(() => _saveError = 'متحفظش. جرّب تاني.');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -284,16 +301,15 @@ class _PickerState extends State<_Picker> {
     }
     final exam = _exam;
     if (exam == null) {
-      return const Center(child: MdEmptyState(title: 'الامتحان غير موجود'));
+      return const Center(child: MdEmptyState(title: 'الامتحان مش موجود'));
     }
     final c = MdColors.of(context);
     if (!examEditable(exam.status.wire)) {
       return const Center(
         child: MdEmptyState(
           key: Key('questionsLocked'),
-          title: 'لا يمكن تغيير الأسئلة',
-          body:
-              'بدأ الامتحان، فأسئلته ثابتة. يمكنك تصحيح مفتاح إجابة سؤال بدل ذلك.',
+          title: 'الأسئلة مبتتغيّرش',
+          body: 'الامتحان بدأ، فأسئلته ثابتة. تقدر تصلّح إجابة سؤال بدل كده.',
         ),
       );
     }
@@ -303,8 +319,8 @@ class _PickerState extends State<_Picker> {
         if (snap.hasError) {
           return const Center(
             child: MdEmptyState(
-              title: 'تعذّر تحميل البنك',
-              body: 'حاول مرة أخرى بعد قليل.',
+              title: 'مقدرناش نحمّل البنك',
+              body: 'جرّب تاني بعد شوية.',
             ),
           );
         }
@@ -328,113 +344,35 @@ class _PickerState extends State<_Picker> {
                     ),
                   if (_unknownPicks)
                     _banner(
-                      'أسئلة هذا الامتحان الحالية غير معروفة على هذا الجهاز. '
-                      'الحفظ سيستبدلها بما تختاره هنا.',
+                      'الموبايل ده مش عارف أسئلة الامتحان الحالية. '
+                      'لو حفظت، اللي تختاره هنا هياخد مكانها.',
                       c.textMuted,
                       key: const Key('unknownPicks'),
                     ),
-                  Text(
-                    'المختارة (${_order.length})',
-                    style: MdType.titleM.copyWith(color: c.text),
-                  ),
-                  const SizedBox(height: MdSpace.s2),
+                  if (_order.isNotEmpty || all.isNotEmpty) ...[
+                    Text(
+                      'المختارة (${_order.length})',
+                      style: MdType.titleM.copyWith(color: c.text),
+                    ),
+                    const SizedBox(height: MdSpace.s2),
+                  ],
                   for (var i = 0; i < _order.length; i++)
                     _selectedRow(i, byId[_order[i]], c),
-                  const SizedBox(height: MdSpace.s5),
-                  MdSearchField(
-                    key: const Key('search'),
-                    hint: 'كلمة من السؤال',
-                    controller: _search,
-                    onChanged: (v) => setState(() => _query = v),
-                  ),
-                  const SizedBox(height: MdSpace.s2),
-                  Wrap(
-                    spacing: MdSpace.s2,
-                    children: [
-                      ChoiceChip(
-                        key: const Key('type:all'),
-                        label: const Text('الكل'),
-                        selected: _type == null,
-                        onSelected: (_) => setState(() => _type = null),
+                  if (all.isEmpty)
+                    MdEmptyState(
+                      icon: Icons.edit_note_rounded,
+                      section: MdSection.exam,
+                      title: 'اكتب أسئلة الامتحان',
+                      body:
+                          'هتفضل في بنك الأسئلة عندك، وتختار منها لأي امتحان بعده.',
+                      action: MdButton(
+                        key: const Key('writeQuestion'),
+                        label: 'اكتب أول سؤال',
+                        onPressed: () => _write(all),
                       ),
-                      for (final t in kQuestionTypeLabels.entries)
-                        ChoiceChip(
-                          key: Key('type:${t.key}'),
-                          label: Text(t.value),
-                          selected: _type == t.key,
-                          onSelected: (_) => setState(() => _type = t.key),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: MdSpace.s3),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Expanded(
-                        child: MdTextField(
-                          key: const Key('randomCount'),
-                          label: 'اختيار عشوائي من القائمة (العدد)',
-                          controller: _randomCount,
-                          error: _randomError,
-                          keyboardType: TextInputType.number,
-                        ),
-                      ),
-                      const SizedBox(width: MdSpace.s2),
-                      MdButton(
-                        key: const Key('randomPick'),
-                        label: 'اختيار',
-                        kind: MdButtonKind.secondary,
-                        onPressed: () => _pickRandom(visible),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: MdSpace.s2),
-                  if (visible.isEmpty)
-                    const MdEmptyState(title: 'لا توجد أسئلة مطابقة'),
-                  if (visible.isNotEmpty)
-                    MdListGroup(
-                      children: [
-                        for (final e in visible)
-                          Material(
-                            type: MaterialType.transparency,
-                            child: ListTile(
-                              contentPadding:
-                                  const EdgeInsetsDirectional.fromSTEB(
-                                    6,
-                                    2,
-                                    16,
-                                    2,
-                                  ),
-                              horizontalTitleGap: MdSpace.s1,
-                              leading: Checkbox(
-                                key: Key('pick:${e.question.id}'),
-                                value: _order.contains(e.question.id),
-                                onChanged: (v) =>
-                                    _toggle(e.question.id, v ?? false),
-                              ),
-                              title: Text(
-                                e.question.text ?? 'سؤال بصورة',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: MdType.bodyStrong.copyWith(
-                                  color: c.text,
-                                ),
-                              ),
-                              subtitle: Text(
-                                '${questionTypeLabel(e.question.type)} · '
-                                '${markText(e.question.defaultMarks)}',
-                                style: MdType.bodyS.copyWith(
-                                  color: c.textMuted,
-                                ),
-                              ),
-                              onTap: () => _toggle(
-                                e.question.id,
-                                !_order.contains(e.question.id),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
+                    )
+                  else
+                    ..._bankRows(c, all, visible),
                 ],
               ),
             ),
@@ -448,22 +386,125 @@ class _PickerState extends State<_Picker> {
                   style: MdType.bodyS.copyWith(color: c.warn),
                 ),
               ),
-            SafeArea(
-              child: Padding(
-                padding: const EdgeInsetsDirectional.all(MdSpace.s4),
-                child: MdButton(
-                  key: const Key('saveQuestions'),
-                  label: 'حفظ الأسئلة (${_order.length})',
-                  expand: true,
-                  onPressed: _busy ? null : _save,
+            if (all.isNotEmpty || _order.isNotEmpty)
+              SafeArea(
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.all(MdSpace.s4),
+                  child: MdButton(
+                    key: const Key('saveQuestions'),
+                    label: 'حفظ الأسئلة (${_order.length})',
+                    expand: true,
+                    onPressed: _busy ? null : _save,
+                  ),
                 ),
               ),
-            ),
           ],
         );
       },
     );
   }
+
+  List<Widget> _bankRows(
+    MdColors c,
+    List<QuestionEntry> all,
+    List<QuestionEntry> visible,
+  ) => [
+    const SizedBox(height: MdSpace.s3),
+    MdButton(
+      key: const Key('writeQuestion'),
+      label: 'اكتب سؤال جديد',
+      icon: Icons.add_rounded,
+      kind: MdButtonKind.secondary,
+      expand: true,
+      onPressed: () => _write(all),
+    ),
+    const SizedBox(height: MdSpace.s5),
+    MdSearchField(
+      key: const Key('search'),
+      hint: 'كلمة من السؤال',
+      controller: _search,
+      onChanged: (v) => setState(() => _query = v),
+    ),
+    const SizedBox(height: MdSpace.s2),
+    Wrap(
+      spacing: MdSpace.s2,
+      children: [
+        ChoiceChip(
+          key: const Key('type:all'),
+          label: const Text('الكل'),
+          selected: _type == null,
+          onSelected: (_) => setState(() => _type = null),
+        ),
+        for (final t in kQuestionTypeLabels.entries)
+          ChoiceChip(
+            key: Key('type:${t.key}'),
+            label: Text(t.value),
+            selected: _type == t.key,
+            onSelected: (_) => setState(() => _type = t.key),
+          ),
+      ],
+    ),
+    const SizedBox(height: MdSpace.s3),
+    Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Expanded(
+          child: MdTextField(
+            key: const Key('randomCount'),
+            label: 'اختيار عشوائي من القايمة (العدد)',
+            controller: _randomCount,
+            error: _randomError,
+            keyboardType: TextInputType.number,
+          ),
+        ),
+        const SizedBox(width: MdSpace.s2),
+        MdButton(
+          key: const Key('randomPick'),
+          label: 'اختيار',
+          kind: MdButtonKind.secondary,
+          onPressed: () => _pickRandom(visible),
+        ),
+      ],
+    ),
+    const SizedBox(height: MdSpace.s2),
+    if (visible.isEmpty) const MdEmptyState(title: 'مفيش أسئلة كده'),
+    if (visible.isNotEmpty)
+      MdListGroup(
+        children: [
+          for (final e in visible)
+            Material(
+              type: MaterialType.transparency,
+              child: ListTile(
+                contentPadding: const EdgeInsetsDirectional.fromSTEB(
+                  6,
+                  2,
+                  16,
+                  2,
+                ),
+                horizontalTitleGap: MdSpace.s1,
+                leading: Checkbox(
+                  key: Key('pick:${e.question.id}'),
+                  value: _order.contains(e.question.id),
+                  onChanged: (v) => _toggle(e.question.id, v ?? false),
+                ),
+                title: MdReadText(
+                  e.question.text ?? 'سؤال بصورة',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: MdType.bodyStrong.copyWith(color: c.text),
+                ),
+                subtitle: Text(
+                  '${questionTypeLabel(e.question.type)} · '
+                  '${markText(e.question.defaultMarks)}',
+                  style: MdType.bodyS.copyWith(color: c.textMuted),
+                ),
+                onTap: () =>
+                    _toggle(e.question.id, !_order.contains(e.question.id)),
+              ),
+            ),
+        ],
+      ),
+  ];
 
   Widget _banner(String text, Color color, {required Key key}) => Padding(
     padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s3),
@@ -493,9 +534,9 @@ class _PickerState extends State<_Picker> {
                 ),
                 const SizedBox(width: MdSpace.s3),
                 Expanded(
-                  child: Text(
+                  child: MdReadText(
                     q == null
-                        ? 'سؤال غير موجود في البنك'
+                        ? 'سؤال مش موجود في البنك'
                         : (q.text ?? 'سؤال بصورة'),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -532,7 +573,7 @@ class _PickerState extends State<_Picker> {
                     key: Key('marks:$id'),
                     label: q == null
                         ? 'الدرجة'
-                        : 'الدرجة (فارغ = ${markText(q.defaultMarks)})',
+                        : 'الدرجة (فاضي = ${markText(q.defaultMarks)})',
                     controller: _marksOf(id),
                     error: _marksErrors[id],
                     keyboardType: const TextInputType.numberWithOptions(

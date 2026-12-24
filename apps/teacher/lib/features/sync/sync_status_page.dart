@@ -17,24 +17,24 @@ import 'sync_controls.dart';
 bool isKnownRejectionCode(String? code) => _messages.containsKey(code);
 
 String rejectionMessageAr(String? code) {
-  if (code == null || code.isEmpty) return 'تعذّر تنفيذ العملية';
-  return _messages[code] ?? 'تعذّر تنفيذ العملية ($code)';
+  if (code == null || code.isEmpty) return 'العملية متمتش';
+  return _messages[code] ?? 'العملية متمتش ($code)';
 }
 
 const Map<String, String> _messages = {
-  'forbidden': 'ليس لديك صلاحية لهذه العملية',
-  'not_found': 'العنصر غير موجود أو تم حذفه',
-  'entity_deleted': 'تم حذف هذا العنصر',
-  'validation_failed': 'بيانات غير صالحة',
-  'already_exists': 'موجود بالفعل',
-  'invalid_transition': 'لا يمكن تغيير الحالة بهذا الشكل',
-  'invoice_has_payments': 'لا يمكن إلغاء فاتورة عليها مدفوعات',
-  'insufficient_credit': 'الرصيد غير كافٍ',
+  'forbidden': 'معندكش صلاحية للعملية دي',
+  'not_found': 'مش موجود أو اتحذف',
+  'entity_deleted': 'ده اتحذف',
+  'validation_failed': 'البيانات مش مظبوطة',
+  'already_exists': 'موجود قبل كده',
+  'invalid_transition': 'الحالة مبتتغيّرش كده',
+  'invoice_has_payments': 'الفاتورة اللي عليها مدفوعات مبتتلغيش',
+  'insufficient_credit': 'الرصيد مش كفاية',
   'exceeds_remaining': 'المبلغ أكبر من المتبقي',
-  'net_would_be_negative': 'الصافي سيصبح بالسالب',
-  'adjustment_not_open': 'تم البت في هذا التعديل بالفعل',
-  'conflict_not_open': 'تم حل هذا التعارض بالفعل',
-  'not_billable': 'لا يوجد ما يُحاسب عليه لهذا الشهر',
+  'net_would_be_negative': 'الصافي هيبقى بالسالب',
+  'adjustment_not_open': 'التعديل ده اتقرر فيه قبل كده',
+  'conflict_not_open': 'التعارض ده اتحل قبل كده',
+  'not_billable': 'الشهر ده مفيش حاجة تتحاسب',
   'plan_limit_reached': 'وصلت للحد الأقصى في باقتك',
   'subscription_suspended': 'الاشتراك متوقف مؤقتًا',
 };
@@ -139,16 +139,16 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
                 children: [
                   Text(
                     quiet
-                        ? 'كل شيء مُرسل ومحدّث'
+                        ? 'كل حاجة اتبعتت ومتحدّثة'
                         : st.pending > 0
-                        ? 'بانتظار الإرسال: ${st.pending}'
-                        : 'لا توجد عمليات بانتظار الإرسال',
+                        ? 'مستنية تتبعت: ${st.pending}'
+                        : 'مفيش حاجة مستنية تتبعت',
                     style: MdType.headline.copyWith(color: on),
                   ),
                   const SizedBox(height: MdSpace.s1),
                   Text(
                     snap.lastPullAt == null
-                        ? 'لم يتم تحديث البيانات بعد'
+                        ? 'البيانات لسه ماتحدّثتش'
                         : StaleBanner.ageLabel(
                             snap.lastPullAt!,
                             DateTime.now(),
@@ -157,7 +157,7 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
                   ),
                   const SizedBox(height: MdSpace.s4),
                   MdButton(
-                    label: 'مزامنة الآن',
+                    label: 'زامن دلوقتي',
                     icon: Icons.sync,
                     loading: _syncing,
                     expand: true,
@@ -175,32 +175,32 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
             children: [
               if (st.updateRequired)
                 const _Notice(
-                  'يلزم تحديث التطبيق لمتابعة المزامنة. حدّث مدرِس من المتجر.',
+                  'لازم تحدّث التطبيق عشان المزامنة تكمّل. نزّل آخر نسخة من mudarris.online.',
                   tone: _Tone.warn,
                 ),
               if (st.blockedPermanent)
                 _Notice(
-                  'المزامنة متوقفة لأن الخادم يرفض الإرسال (رمز ${st.blockedCode ?? '-'}). '
-                  'بياناتك محفوظة على الجهاز. تواصل مع الدعم.',
+                  'المزامنة واقفة عشان السيرفر مش بيقبل الإرسال (رمز ${st.blockedCode ?? '-'}). '
+                  'بياناتك محفوظة على الموبايل. كلّم الدعم.',
                   tone: _Tone.warn,
                 ),
               if (st.pullError != null)
                 const _Notice(
-                  'تعذّر تحديث البيانات من الخادم. سنحاول مرة أخرى تلقائيًا.',
+                  'مقدرناش نحدّث البيانات من السيرفر. هنجرّب تاني لوحدنا.',
                   tone: _Tone.warn,
                 ),
               if (st.stuckPhotos > 0)
-                _Notice('عمليات بانتظار رفع الصور: ${st.stuckPhotos}'),
+                _Notice('عمليات مستنية رفع الصور: ${st.stuckPhotos}'),
         if (parked.isNotEmpty) ...[
-          const _Heading('عمليات متوقفة تحتاج إلى انتباه'),
+          const _Heading('عمليات واقفة محتاجة تبص عليها'),
           for (final q in parked) _quarantinedRow(context, q),
         ],
         if (snap.log.isNotEmpty) ...[
-          const _Heading('عمليات لم تُنفَّذ'),
+          const _Heading('عمليات متمتش'),
           for (final l in snap.log) _logRow(context, l),
         ],
         if (snap.pending.isNotEmpty) ...[
-          const _Heading('بانتظار الإرسال'),
+          const _Heading('مستنية تتبعت'),
           for (final p in snap.pending) _pendingRow(context, p),
         ],
             ],
@@ -247,7 +247,7 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
                     // codes are translated, never raw text.
                     isKnownRejectionCode(q.lastError)
                         ? rejectionMessageAr(q.lastError)
-                        : 'تعذّر إرسال هذه العملية. حاول مرة أخرى.',
+                        : 'العملية دي ماتبعتتش. جرّب تاني.',
                     style: MdType.caption.copyWith(color: c.textMuted),
                   ),
                 ],
@@ -256,7 +256,7 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
           ),
           const SizedBox(width: MdSpace.s3),
           MdButton(
-            label: 'إعادة المحاولة',
+            label: 'جرّب تاني',
             dense: true,
             loading: _busy.contains(q.commandId),
             onPressed: _busy.contains(q.commandId)
@@ -310,7 +310,7 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
                   const SizedBox(height: MdSpace.s1),
                   Text(
                     l.isExpired
-                        ? 'انتهت مهلة هذه العملية قبل إرسالها'
+                        ? 'العملية دي وقتها فات قبل ما تتبعت'
                         : rejectionMessageAr(l.code),
                     style: MdType.caption.copyWith(color: c.warn),
                   ),
@@ -356,12 +356,12 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
     if (l.type == kNeverExpireType) {
       final sure = await showMdConfirm(
         context,
-        title: 'دفعة لم تُسجَّل',
+        title: 'دفعة متسجّلتش',
         body:
             '${l.detail ?? commandLabelAr(l.type)}\n'
             'الدفعة دي ما اتسجّلتش على السيرفر. اتأكد إنك سجّلتها تاني أو '
             'رجّعت المبلغ للطالب قبل ما تخفي الرسالة.',
-        confirmLabel: 'تم، اخفِ الرسالة',
+        confirmLabel: 'تمام، اخفي الرسالة',
         cancelLabel: 'رجوع',
         cancelKey: const Key('keepRejected'),
         confirmKey: const Key('dismissRejected'),

@@ -10,7 +10,7 @@ export 'attendance_specs.dart'
     show attendanceSpecs, kMarkAttendance, kViewAttendance;
 export 'session_support.dart' show kDateTooFarMessage, SessionDateTooFar;
 
-const kNotACardMessage = 'هذا ليس كارت طالب';
+const kNotACardMessage = 'ده مش كارت طالب';
 
 /// A mark or clear for a date later than tomorrow (tenant time).
 typedef AttendanceDateTooFar = SessionDateTooFar;

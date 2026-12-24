@@ -151,7 +151,7 @@ class _FormState extends State<_Form> {
         key: const Key('registrationOpen'),
         contentPadding: EdgeInsetsDirectional.zero,
         title: const Text('التسجيل مفتوح'),
-        subtitle: const Text('يسمح لأولياء الأمور بطلب التسجيل من الصفحة العامة'),
+        subtitle: const Text('ولي الأمر يقدر يطلب التسجيل من صفحتك'),
         value: _open,
         onChanged: (v) => setState(() => _open = v),
       ),

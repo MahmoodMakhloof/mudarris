@@ -8,6 +8,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_teacher/app/app.dart';
 import 'package:mudarris_teacher/app/router.dart';
 import 'package:mudarris_teacher/core/teacher_copy.dart';
+import 'package:mudarris_teacher/data/repos/groups_repository.dart';
 import 'package:mudarris_teacher/data/repos/money_repository.dart';
 import 'package:mudarris_teacher/features/auth/auth_cubit.dart';
 import 'package:mudarris_teacher/features/money/collect_payment_sheet.dart';
@@ -85,6 +86,200 @@ class _LauncherState extends State<_Launcher> {
 }
 
 void main() {
+  group('what a month still costs', () {
+    const g = '00000000-0000-4000-8000-0000000000e1';
+    late FakeMoneyAccess money;
+    setUp(() => money = FakeMoneyAccess());
+
+    Future<MonthFigures> figures(
+      String month, {
+      Map<String, dynamic> student = const {},
+      Map<String, dynamic> group = const {},
+      int halfFrom = 15,
+    }) => monthFigures(
+      money: money,
+      student: StudentRow.fromJson({
+        ...studentJson(_s1, groupId: g),
+        'joinDate': '2026-10-20',
+        ...student,
+      }),
+      month: month,
+      groups: FakeGroupsAccess([
+        GroupEntry(
+          GroupRow.fromJson({...groupJson(g), ...group}),
+          pending: false,
+        ),
+      ]),
+      profile: FakeProfileAccess({
+        ...profileJson(),
+        'billing': {
+          ...profileJson()['billing'] as Map<String, dynamic>,
+          'halfMonthThreshold': halfFrom,
+        },
+      }),
+    );
+
+    Future<String?> usual(
+      String month, {
+      Map<String, dynamic> student = const {},
+      Map<String, dynamic> group = const {},
+      int halfFrom = 15,
+    }) async => (await figures(
+      month,
+      student: student,
+      group: group,
+      halfFrom: halfFrom,
+    )).usual?.price.toWire();
+
+    /// What the button that types it says it is.
+    Future<String?> name(
+      String month, {
+      Map<String, dynamic> student = const {},
+    }) async => (await figures(month, student: student)).usual?.name;
+
+    test('an invoice answers first', () async {
+      money = FakeMoneyAccess(
+        initial: [invoiceView(_s1, '2026-12', net: '180.00')],
+      );
+      final f = await figures('2026-12');
+      expect(f.remaining?.toWire(), '180.00');
+      expect(f.usual, isNull);
+      // Another month has none yet: the price is the group's.
+      expect(await usual('2027-01'), '250.00');
+    });
+
+    // The server's own rules (apps/api/src/money/pricing.ts): the sheet must not
+    // suggest what the invoice will not say.
+    test('half a month for who joined late in it, and only in it', () async {
+      const late = {'joinDate': '2026-12-15'};
+      expect(await usual('2026-12', student: late), '125.00');
+      expect(await usual('2027-01', student: late), '250.00');
+      expect(await usual('2026-12', student: late, halfFrom: 16), '250.00');
+      expect(
+        await usual('2026-12', student: const {'joinDate': null}),
+        '250.00',
+      );
+      // Half of what he set the group to: it says so.
+      expect(await name('2026-12', student: late), 'نص الشهر');
+      expect(await name('2027-01', student: late), 'سعر الشهر');
+    });
+
+    test('a private fee counts for a private student only', () async {
+      const fee = {'customMonthlyFee': '400.00'};
+      expect(await usual('2026-12', student: fee), '250.00');
+      expect(
+        await usual('2026-12', student: {...fee, 'isPrivate': true}),
+        '400.00',
+      );
+    });
+
+    test('the calendar takes its share, to the pound', () async {
+      money.calendar = {'2027-01': 50, '2027-02': 0, '2027-03': 33};
+      expect(await usual('2027-01'), '125.00');
+      expect(await usual('2027-02'), isNull);
+      expect(await usual('2027-03'), '83.00');
+      expect(await name('2027-03'), '33% من الشهر');
+      expect(
+        await name('2027-03', student: const {'joinDate': '2027-03-20'}),
+        '33% من نص الشهر',
+      );
+    });
+
+    test('nothing is suggested when only the server can tell', () async {
+      expect(
+        await usual('2026-12', student: const {'discountType': 'sibling'}),
+        isNull,
+      );
+      expect(
+        await usual('2026-12', group: const {'billingMode': 'per_session'}),
+        isNull,
+      );
+      expect(await usual('2026-12', student: const {'groupId': null}), isNull);
+    });
+  });
+
+  testWidgets('another month brings its own figure; a typed amount stays', (
+    tester,
+  ) async {
+    tallScreen(tester);
+    final money = FakeMoneyAccess();
+    await tester.pumpWidget(
+      app(
+        CollectPaymentSheet(
+          money: money,
+          studentId: _s1,
+          studentName: 'أحمد',
+          month: '2026-12',
+          remaining: Money.parse('300.00'),
+          figures: (month) async => (
+            remaining: month == '2026-11' ? Money.parse('120.00') : null,
+            usual: (price: Money.parse('125.00'), name: 'نص الشهر'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    String typed() => tester
+        .widget<EditableText>(
+          find.descendant(
+            of: find.byKey(const Key('amountField')),
+            matching: find.byType(EditableText),
+          ),
+        )
+        .controller
+        .text;
+    expect(typed(), '300');
+    await tester.tap(find.byKey(const Key('prevMonth')));
+    await tester.pumpAndSettle();
+    expect(typed(), '120');
+    expect(find.byKey(const Key('collectRemaining')), findsOneWidget);
+    // Nothing billed for January: nothing typed, and no rest on the band.
+    await tester.tap(find.byKey(const Key('nextMonth')));
+    await tester.tap(find.byKey(const Key('nextMonth')));
+    await tester.pumpAndSettle();
+    expect(typed(), '');
+    expect(find.byKey(const Key('collectRemaining')), findsNothing);
+    expect(find.text('نص الشهر 125'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('amountField')), '75');
+    await tester.tap(find.byKey(const Key('prevMonth')));
+    await tester.tap(find.byKey(const Key('prevMonth')));
+    await tester.pumpAndSettle();
+    expect(typed(), '75');
+    await tester.tap(find.byKey(const Key('collectConfirm')));
+    await tester.pumpAndSettle();
+    expect(money.collected.single.month, '2026-11');
+    expect(money.collected.single.amount, '75.00');
+  });
+
+  testWidgets('the collect button stays over the keyboard of a small phone', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(360, 640);
+    addTearDown(tester.view.reset);
+    final money = FakeMoneyAccess(
+      initial: [invoiceView(_s1, '2026-12', net: '300.00')],
+    );
+    await tester.pumpWidget(
+      app(_Launcher(money, remaining: Money.parse('300.00'))),
+    );
+    await tester.tap(find.byKey(const Key('open')));
+    await tester.pumpAndSettle();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    await tester.pumpAndSettle();
+
+    final button = tester.getRect(find.byKey(const Key('collectConfirm')));
+    expect(button.bottom, lessThanOrEqualTo(640 - 280));
+    // The amount is still in sight above it.
+    final amount = tester.getRect(find.byKey(const Key('amountField')));
+    expect(amount.bottom, lessThanOrEqualTo(button.top));
+    await tester.tap(find.byKey(const Key('collectConfirm')));
+    await tester.pumpAndSettle();
+    expect(money.collected.single.amount, '300.00');
+  });
+
   group('collect sheet', () {
     late FakeMoneyAccess money;
 
@@ -200,7 +395,7 @@ void main() {
         money.collectError = StateError('db');
         await type(tester, '100');
         await confirm(tester);
-        expect(find.text('تعذّر حفظ الدفعة. حاول مرة أخرى.'), findsOneWidget);
+        expect(find.text('الدفعة متسجّلتش. جرّب تاني.'), findsOneWidget);
         expect(find.byKey(const Key('collectConfirm')), findsOneWidget);
         money.collectError = null;
         await confirm(tester);
@@ -696,7 +891,7 @@ void main() {
 
     testWidgets('without view_invoices the page is closed', (tester) async {
       await open(tester, role: 'cashier', perms: const ['collect_payments']);
-      expect(find.text('غير متاح'), findsOneWidget);
+      expect(find.text('مش متاح ليك'), findsOneWidget);
       expect(find.text('أحمد'), findsNothing);
     });
   });
@@ -789,7 +984,7 @@ void main() {
         findsNothing,
       );
       await open(tester, role: 'cashier', perms: const ['collect_payments']);
-      expect(find.text('غير متاح'), findsOneWidget);
+      expect(find.text('مش متاح ليك'), findsOneWidget);
     });
   });
 

@@ -123,8 +123,8 @@ class _StudentImportPageState extends State<StudentImportPage> {
       if (mounted) {
         setState(
           () => _error = done == 0
-              ? 'تعذّر الحفظ. حاول مرة أخرى.'
-              : 'اتضاف ${studentsAr(done)}، والباقي لأ. حاول مرة أخرى.',
+              ? 'متحفظش. جرّب تاني.'
+              : 'اتضاف ${studentsAr(done)}، والباقي لأ. جرّب تاني.',
         );
         await _readNames();
       }
@@ -136,7 +136,7 @@ class _StudentImportPageState extends State<StudentImportPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: const MdAppBar(
-      title: 'إضافة قائمة طلاب',
+      title: 'إضافة قايمة طلاب',
       section: MdSection.people,
     ),
     body: PermissionGate(
@@ -241,7 +241,7 @@ class _StudentImportPageState extends State<StudentImportPage> {
             style: MdType.bodyStrong.copyWith(color: c.warn),
           ),
         SaveButton(
-          label: good.isEmpty ? 'أضف الطلاب' : 'أضف ${studentsAr(good.length)}',
+          label: good.isEmpty ? 'ضيف الطلاب' : 'ضيف ${studentsAr(good.length)}',
           loading: _saving,
           onPressed: good.isEmpty || _saving ? null : () => _save(good),
         ),

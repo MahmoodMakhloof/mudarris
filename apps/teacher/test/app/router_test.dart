@@ -166,10 +166,10 @@ void main() {
       tester,
     ) async {
       await pump(tester, const AuthStartFailed());
-      expect(find.text('تعذّر فتح الجلسة'), findsOneWidget);
-      expect(find.text('إعادة المحاولة'), findsOneWidget);
+      expect(find.text('مقدرناش نفتح حسابك'), findsOneWidget);
+      expect(find.text('جرّب تاني'), findsOneWidget);
       expect(auth.starts, 0);
-      await tester.tap(find.text('إعادة المحاولة'));
+      await tester.tap(find.text('جرّب تاني'));
       await tester.pumpAndSettle();
       expect(auth.starts, 1);
     });
@@ -178,7 +178,7 @@ void main() {
       await pump(tester, const AuthStartFailed());
       router.go('/home');
       await tester.pumpAndSettle();
-      expect(find.text('إعادة المحاولة'), findsOneWidget);
+      expect(find.text('جرّب تاني'), findsOneWidget);
       expect(location(), '/start-failed');
     });
   });
@@ -557,7 +557,7 @@ void main() {
     await pump(tester, readyAs('owner'));
     router.push('/sync');
     await tester.pumpAndSettle();
-    expect(find.text('المزامنة غير متاحة الآن'), findsOneWidget);
+    expect(find.text('المزامنة مش متاحة دلوقتي'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 

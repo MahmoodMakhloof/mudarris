@@ -1,6 +1,7 @@
 import 'package:mudarris_api/mudarris_api.dart';
 
 import '../../core/teacher_copy.dart';
+import '../../data/repos/access_codes_repository.dart';
 import '../../data/repos/attendance_repository.dart';
 import '../../data/repos/exam_results_repository.dart';
 import '../../data/repos/exams_repository.dart';
@@ -141,6 +142,7 @@ Future<SendRound> loadSendRound({
   MoneyAccess? money,
   ExamsAccess? exams,
   ExamResultsAccess? results,
+  AccessCodesAccess? accessCodes,
   String? examId,
   String? groupId,
   String? date,
@@ -230,6 +232,17 @@ Future<SendRound> loadSendRound({
         key: 'codes',
         kind: TemplateKind.custom,
         items: [for (final s in await active()) item(s)],
+      );
+    case SendTo.consent:
+      final missing = (await accessCodes!.missingConsents()).studentIds;
+      return SendRound(
+        // One record a day: who was asked yesterday and has not answered is asked again.
+        key: 'consent:$today',
+        kind: TemplateKind.custom,
+        items: [
+          for (final s in await active())
+            if (missing.contains(s.id)) item(s),
+        ],
       );
   }
 }

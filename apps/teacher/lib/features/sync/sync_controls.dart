@@ -221,7 +221,7 @@ class DbSyncControls implements SyncControls {
           final d = jsonDecode(rows.first['data']! as String);
           if (d is Map && d['name'] is String) name = d['name'] as String;
         }
-        parts.add(name ?? 'طالب غير معروف');
+        parts.add(name ?? 'طالب مش معروف');
       }
       final month = p['month'];
       if (month is String) parts.add(monthLabelAr(month));

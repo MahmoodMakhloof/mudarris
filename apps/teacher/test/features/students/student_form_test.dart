@@ -236,7 +236,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('أحمد علي'), findsOneWidget);
         expect(find.text('منى'), findsOneWidget);
-        expect(find.text('قيد المزامنة'), findsOneWidget);
+        expect(find.text('لسه بيتزامن'), findsOneWidget);
         expect(find.byKey(const Key('addStudent')), findsOneWidget);
         await tester.enterText(find.byKey(const Key('search')), 'احمد');
         await tester.pumpAndSettle();
@@ -274,7 +274,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('overLimit:$_id')), findsOneWidget);
-      expect(find.text('أُنشئ بعد تجاوز الحد'), findsOneWidget);
+      expect(find.text('اتضاف بعد ما الباقة اتملت'), findsOneWidget);
       expect(find.byKey(const Key('overLimit:$_id2')), findsNothing);
     });
 
@@ -289,7 +289,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('أحمد علي'), findsNothing);
-      expect(find.text('ليس لديك صلاحية عرض الطلاب.'), findsOneWidget);
+      expect(find.text('معندكش صلاحية تشوف الطلاب.'), findsOneWidget);
     });
   });
 
@@ -411,13 +411,46 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('deleteStudent')));
       await tester.pumpAndSettle();
-      expect(find.text('حذف الطالب؟'), findsOneWidget);
+      expect(find.text('تحذف أحمد علي؟'), findsOneWidget);
       await tester.tap(find.byKey(const Key('confirmDelete')));
       await tester.pumpAndSettle();
       expect(students.deleted, [_id]);
+      expect(students.erased, isEmpty);
       expect(find.byKey(const Key('deleteStudent')), findsNothing);
       expect(find.text('منى'), findsOneWidget);
       expect(find.text('أحمد علي'), findsNothing);
+    });
+
+    testWidgets('the owner may have him forgotten too, and only the owner', (
+      tester,
+    ) async {
+      await pump(tester, readyAs('owner'));
+      await tester.tap(find.text('أحمد علي'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('deleteStudent')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('eraseToo')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('احذف وامسح'));
+      await tester.pumpAndSettle();
+      expect(students.erased, [_id]);
+      expect(students.deleted, isEmpty);
+      expect(find.text('أحمد علي'), findsNothing);
+    });
+
+    testWidgets('an assistant who deletes is not offered the erasing', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        readyAs('supervisor', ['view_students', 'delete_students']),
+      );
+      await tester.tap(find.text('أحمد علي'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('deleteStudent')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('confirmDelete')), findsOneWidget);
+      expect(find.byKey(const Key('eraseToo')), findsNothing);
     });
 
     testWidgets('cancelling the delete dialog keeps the student', (

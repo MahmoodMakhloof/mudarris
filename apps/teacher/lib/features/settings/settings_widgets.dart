@@ -84,19 +84,65 @@ class FormList extends StatelessWidget {
   final List<Widget> children;
   final ScrollController? controller;
 
+  /// Not a [ListView]: it would drop what is far above, and [showFirstError] could not find it.
   @override
-  Widget build(BuildContext context) => ListView(
+  Widget build(BuildContext context) => SingleChildScrollView(
     controller: controller,
     padding: const EdgeInsetsDirectional.all(MdSpace.s4),
-    children: [
-      for (final c in children)
-        Padding(
-          padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s4),
-          child: c,
-        ),
-    ],
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final c in children)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s4),
+            child: c,
+          ),
+      ],
+    ),
   );
 }
+
+/// What is wrong with a choice, which has no box of its own to say it under.
+class FieldError extends StatelessWidget {
+  const FieldError(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.only(top: MdSpace.s1),
+    child: Text(
+      text,
+      style: MdType.caption.copyWith(color: MdColors.of(context).warn),
+    ),
+  );
+}
+
+/// Brings the first thing that is wrong in the form at [form] into view. On a small phone it is often above what shows, and
+/// then the save button seems to do nothing.
+void showFirstError(BuildContext form) =>
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!form.mounted) return;
+      Element? first;
+      void look(Element e) {
+        if (first != null) return;
+        final w = e.widget;
+        if (w is FieldError || (w is MdTextField && w.error != null)) {
+          first = e;
+        } else {
+          e.visitChildElements(look);
+        }
+      }
+
+      form.visitChildElements(look);
+      final found = first;
+      if (found == null) return;
+      Scrollable.ensureVisible(
+        found,
+        alignment: 0.2,
+        duration: mdDuration(form, MdMotion.base),
+      );
+    });
 
 class SectionTitle extends StatelessWidget {
   const SectionTitle(this.text, {super.key});
@@ -216,20 +262,24 @@ class SaveButton extends StatelessWidget {
 void savedFeedback(
   BuildContext context, {
   bool pop = true,
-  String message = 'تم الحفظ',
+  String message = 'اتحفظ',
   SnackBarAction? action,
 }) {
   final messenger = ScaffoldMessenger.maybeOf(context);
   messenger
     ?..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message), action: action));
+    ..showSnackBar(
+      action == null
+          ? SnackBar(content: Text(message))
+          : mdActionSnackBar(message: message, action: action),
+    );
   if (pop) Navigator.of(context).maybePop();
 }
 
 void noChangesFeedback(BuildContext context) {
   ScaffoldMessenger.maybeOf(
     context,
-  )?.showSnackBar(const SnackBar(content: Text('لا توجد تغييرات')));
+  )?.showSnackBar(const SnackBar(content: Text('مفيش تغييرات')));
 }
 
 /// The four honorifics as chips. Choosing one also fixes the gender.
@@ -326,9 +376,7 @@ class GradeCells extends StatelessWidget {
         if (i > 0) const SizedBox(height: MdSpace.s2),
         Row(
           spacing: MdSpace.s2,
-          children: [
-            for (final w in cells.skip(i).take(3)) Expanded(child: w),
-          ],
+          children: [for (final w in cells.skip(i).take(3)) Expanded(child: w)],
         ),
       ],
     ],

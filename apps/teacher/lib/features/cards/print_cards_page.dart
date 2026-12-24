@@ -100,7 +100,7 @@ class _PrintCardsPageState extends State<PrintCardsPage> {
       if (mounted) setState(() => _partial = null);
     } on Object {
       if (mounted) {
-        setState(() => _error = 'تعذّر تجهيز البطاقات. حاول مرة أخرى.');
+        setState(() => _error = 'مقدرناش نجهّز البطاقات. جرّب تاني.');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -112,8 +112,8 @@ class _PrintCardsPageState extends State<PrintCardsPage> {
     if (!context.can(kViewStudents)) {
       return const Center(
         child: MdEmptyState(
-          title: 'غير متاح',
-          body: 'ليس لديك صلاحية طباعة البطاقات.',
+          title: 'مش متاح ليك',
+          body: 'معندكش صلاحية تطبع البطاقات.',
         ),
       );
     }
@@ -154,14 +154,14 @@ class _PrintCardsPageState extends State<PrintCardsPage> {
               snap.hasData
                   ? '${list.length} طالب نشط، '
                         '${(list.length / kCardsPerPage).ceil()} ورقة'
-                  : 'جارٍ التحميل…',
+                  : 'بنحمّل…',
               key: const Key('cardsSummary'),
               style: TextStyle(color: colors.textMuted),
             ),
             if (!canCodes) ...[
               const SizedBox(height: MdSpace.s2),
               Text(
-                'ستُطبع البطاقة بكود الحضور فقط، بدون أكواد تطبيق العائلة.',
+                'البطاقة هتتطبع بكود الحضور بس، من غير أكواد تطبيق العائلة.',
                 key: const Key('cardsNoCodes'),
                 style: TextStyle(color: colors.textMuted),
               ),
@@ -174,8 +174,8 @@ class _PrintCardsPageState extends State<PrintCardsPage> {
               ),
             if (_partial != null) ...[
               Text(
-                'تعذّر جلب أكواد العائلة لـ ${_partial!.missing.length} طالب. '
-                'لم تُجهَّز بطاقاتهم:',
+                'أكواد العائلة ماجتش لـ ${_partial!.missing.length} طالب. '
+                'بطاقاتهم لسه:',
                 key: const Key('cardsMissing'),
                 style: TextStyle(color: colors.warn),
               ),
@@ -187,7 +187,7 @@ class _PrintCardsPageState extends State<PrintCardsPage> {
               const SizedBox(height: MdSpace.s3),
               MdButton(
                 key: const Key('cardsRetry'),
-                label: 'إعادة المحاولة',
+                label: 'جرّب تاني',
                 loading: _busy,
                 onPressed: _busy
                     ? null
@@ -197,7 +197,7 @@ class _PrintCardsPageState extends State<PrintCardsPage> {
                 const SizedBox(height: MdSpace.s2),
                 MdButton(
                   key: const Key('cardsPrintComplete'),
-                  label: 'طباعة المكتملة فقط',
+                  label: 'اطبع الجاهزة بس',
                   kind: MdButtonKind.secondary,
                   onPressed: _busy
                       ? null
@@ -239,4 +239,15 @@ class _NoAccess implements AccessCodesAccess {
   @override
   Future<void> revoke(String studentId, String deviceId) =>
       throw UnsupportedError('none');
+  @override
+  Future<StudentConsent> consent(String studentId) =>
+      throw UnsupportedError('none');
+  @override
+  Future<StudentConsent> recordConsent(
+    String studentId, {
+    required bool given,
+    String? guardianName,
+  }) => throw UnsupportedError('none');
+  @override
+  Future<MissingConsents> missingConsents() => throw UnsupportedError('none');
 }

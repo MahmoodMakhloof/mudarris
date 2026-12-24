@@ -22,8 +22,8 @@ class GroupsListPage extends StatelessWidget {
     if (!context.can(kViewGroups)) {
       return const Center(
         child: MdEmptyState(
-          title: 'غير متاح',
-          body: 'ليس لديك صلاحية عرض المجموعات.',
+          title: 'مش متاح ليك',
+          body: 'معندكش صلاحية تشوف المجموعات.',
         ),
       );
     }
@@ -36,8 +36,8 @@ class GroupsListPage extends StatelessWidget {
             if (snap.hasError) {
               return const Center(
                 child: MdEmptyState(
-                  title: 'تعذّر تحميل المجموعات',
-                  body: 'حاول مرة أخرى بعد قليل.',
+                  title: 'مقدرناش نحمّل المجموعات',
+                  body: 'جرّب تاني بعد شوية.',
                 ),
               );
             }
@@ -49,8 +49,8 @@ class GroupsListPage extends StatelessWidget {
               return Center(
                 child: MdEmptyState(
                   icon: Icons.layers_outlined,
-                  title: 'لا توجد مجموعات بعد',
-                  body: canEdit ? 'أضف أول مجموعة لتبدأ.' : null,
+                  title: 'لسه مفيش مجموعات',
+                  body: canEdit ? 'ضيف أول مجموعة عشان تبدأ.' : null,
                   action: canEdit
                       ? MdButton(
                           label: 'مجموعة جديدة',
@@ -138,9 +138,9 @@ class GroupTile extends StatelessWidget {
     ];
     final pills = [
       if (g.isOnline) const MdPill(label: 'أونلاين', tone: MdPillTone.info),
-      if (archived) const MdPill(label: 'مؤرشفة'),
+      if (archived) const MdPill(label: 'متشالة'),
       if (entry.pending)
-        const MdPill(label: 'قيد المزامنة', tone: MdPillTone.caution),
+        const MdPill(label: 'لسه بيتزامن', tone: MdPillTone.caution),
     ];
     return MdListRow(
       title: g.name,

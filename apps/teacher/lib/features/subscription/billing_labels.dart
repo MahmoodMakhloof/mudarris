@@ -21,7 +21,7 @@ bool isOwnerOfContext(BuildContext context) {
 }
 
 /// `120` or `بدون حد` for a null (unlimited) cap.
-String limitLabelAr(int? limit) => limit == null ? 'بدون حد' : '$limit';
+String limitLabelAr(int? limit) => limit == null ? 'من غير حد' : '$limit';
 
 /// `لحد 120 طالب`, `طلاب من غير حد`: what a plan offers, in the website's words.
 String studentsOfferAr(int? max) => switch (max) {
@@ -53,7 +53,7 @@ String statusLabelAr(SubStatus s) => switch (s) {
 
 /// `باقي يوم` / `باقي يومين` / `باقي 5 أيام` (Western digits).
 String daysLeftAr(int days) {
-  if (days <= 0) return 'ينتهي النهارده';
+  if (days <= 0) return 'آخر يوم النهارده';
   if (days == 1) return 'باقي يوم';
   if (days == 2) return 'باقي يومين';
   if (days <= 10) return 'باقي $days أيام';
@@ -79,7 +79,11 @@ String dateLabel(DateTime d, {String zone = EgyptDefaults.timezone}) {
   return '${l.day} ${kMonthsAr[l.month - 1]} ${l.year}';
 }
 
-/// Calendar days from today to [end] on the tenant's calendar (never negative).
+/// The last day before [end]. An end at midnight belongs to the day it closes, not to the next.
+DateTime lastMomentOf(DateTime end) =>
+    end.subtract(const Duration(milliseconds: 1));
+
+/// Whole days after today before [end] on the tenant's calendar: 0 on the last one.
 int daysUntil(
   DateTime end, {
   String zone = EgyptDefaults.timezone,
@@ -92,7 +96,7 @@ int daysUntil(
 
   final n = day(
     tenantToday(zone, now: now),
-  ).difference(day(tenantToday(zone, now: end)));
+  ).difference(day(tenantToday(zone, now: lastMomentOf(end))));
   final d = -n.inDays;
   return d < 0 ? 0 : d;
 }

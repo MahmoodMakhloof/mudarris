@@ -67,6 +67,7 @@ class StudentSummary extends StatelessWidget {
                         money: money,
                         student: ctx.student,
                         groups: ctx.groups,
+                        profile: ctx.profile,
                         copy: ctx.copy,
                         launch: ctx.launch,
                       ),
@@ -195,7 +196,7 @@ class _ExamFact extends StatelessWidget {
         label: 'آخر امتحان',
         value: r == null ? '—' : shortScore(r),
         note: r == null
-            ? 'مفيش نتائج لسه'
+            ? 'مفيش نتايج لسه'
             : r.rank == null
             ? percentShort(r)
             : 'الترتيب ${r.rank}',

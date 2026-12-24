@@ -9,8 +9,8 @@ import '../money/receipt_share.dart' show LinkLauncher, launchExternal;
 
 /// The message the owner sends the new assistant.
 String initialPasswordShareText(String email, String password) =>
-    'تم إضافتك مساعدًا في مدرِس. البريد: $email كلمة المرور المؤقتة: $password '
-    'حمّل تطبيق مدرِس وسجّل الدخول، وسيُطلب منك تغيير كلمة المرور.';
+    'بقيت مساعد على مدرِس. الإيميل: $email كلمة السر المؤقتة: $password '
+    'نزّل تطبيق مدرِس وسجّل الدخول، وهيطلب منك تغيّر كلمة السر.';
 
 /// The wa.me link of the message: to `20` followed by [phone] without its leading 0.
 /// Null without a valid phone: the temporary password is never put in a link that
@@ -116,7 +116,7 @@ class InitialPasswordSheet extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'كلمة المرور المؤقتة',
+                'كلمة السر المؤقتة',
                 style: MdType.titleL.copyWith(color: c.text),
               ),
               const SizedBox(height: MdSpace.s2),
@@ -138,7 +138,7 @@ class InitialPasswordSheet extends StatelessWidget {
               const SizedBox(height: MdSpace.s4),
               MdButton(
                 key: const Key('copyPassword'),
-                label: 'نسخ كلمة المرور',
+                label: 'نسخ كلمة السر',
                 kind: MdButtonKind.secondary,
                 expand: true,
                 onPressed: () =>
@@ -155,7 +155,7 @@ class InitialPasswordSheet extends StatelessWidget {
                 )
               else
                 Text(
-                  'مفيش رقم واتساب صحيح للمساعد. انسخ كلمة المرور وابعتها له بنفسك.',
+                  'مفيش رقم واتساب صحيح للمساعد. انسخ كلمة السر وابعتها له بنفسك.',
                   key: const Key('noSharePhone'),
                   style: MdType.bodyS.copyWith(color: c.textMuted),
                 ),

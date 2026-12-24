@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:mudarris_design/mudarris_design.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../app/env.dart';
@@ -318,7 +319,7 @@ class LocalPushNotifier implements PushNotifier {
   Future<void> init() async {
     await _plugin.initialize(
       settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        android: AndroidInitializationSettings('ic_stat_mudarris'),
       ),
       onDidReceiveNotificationResponse: (r) {
         final payload = r.payload;
@@ -372,6 +373,7 @@ class LocalPushNotifier implements PushNotifier {
           priority: Priority.high,
           // The same id replaces its banner (a resend), like the server's tag.
           tag: m.id,
+          color: mdLight.primary,
         ),
       ),
       payload: jsonEncode(m.data),

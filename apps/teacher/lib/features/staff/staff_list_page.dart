@@ -153,12 +153,10 @@ class _ListBodyState extends State<_ListBody> {
       return Center(
         child: MdEmptyState(
           title: _loadError!,
-          body: _loadError == kStaffOfflineAr
-              ? 'اتصل بالإنترنت وحاول مرة أخرى.'
-              : null,
+          body: _loadError == kStaffOfflineAr ? 'افتح النت وجرّب تاني.' : null,
           action: MdButton(
             key: const Key('retry'),
-            label: 'إعادة المحاولة',
+            label: 'جرّب تاني',
             onPressed: _load,
           ),
         ),

@@ -33,8 +33,8 @@ class ExamsListPage extends StatelessWidget {
                 if (snap.hasError) {
                   return const Center(
                     child: MdEmptyState(
-                      title: 'تعذّر تحميل الامتحانات',
-                      body: 'حاول مرة أخرى بعد قليل.',
+                      title: 'مقدرناش نحمّل الامتحانات',
+                      body: 'جرّب تاني بعد شوية.',
                     ),
                   );
                 }
@@ -47,8 +47,8 @@ class ExamsListPage extends StatelessWidget {
                     child: MdEmptyState(
                       icon: Icons.quiz_outlined,
                       section: MdSection.exam,
-                      title: 'لا توجد امتحانات بعد',
-                      body: canAuthor ? 'أضف أول امتحان لتبدأ.' : null,
+                      title: 'لسه مفيش امتحانات',
+                      body: canAuthor ? 'ضيف أول امتحان عشان تبدأ.' : null,
                     ),
                   );
                 }
@@ -122,7 +122,7 @@ class _ExamTiles extends StatelessWidget {
                           MdPill(label: examKindLabel(e.exam.kind)),
                         if (e.pending)
                           const MdPill(
-                            label: 'قيد المزامنة',
+                            label: 'لسه بيتزامن',
                             tone: MdPillTone.caution,
                           ),
                       ],

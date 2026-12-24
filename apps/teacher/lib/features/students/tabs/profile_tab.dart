@@ -23,7 +23,7 @@ String statusLabel(StudentStatus s) => switch (s) {
   StudentStatus.active => 'منتظم',
   StudentStatus.inactive => 'متوقف',
   StudentStatus.suspended => 'موقوف',
-  StudentStatus.unknown => 'غير معروف',
+  StudentStatus.unknown => 'مش معروف',
 };
 
 class ProfileTab extends StatefulWidget {
@@ -89,12 +89,12 @@ class _ProfileTabState extends State<ProfileTab> {
       setState(() => _siblings = null);
       ScaffoldMessenger.maybeOf(
         context,
-      )?.showSnackBar(const SnackBar(content: Text('تم ربط الأخ أو الأخت')));
+      )?.showSnackBar(const SnackBar(content: Text('اتربطوا ببعض')));
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(content: Text('تعذّر الربط. حاول مرة أخرى.')),
-        );
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(const SnackBar(content: Text('متربطوش. جرّب تاني.')));
       }
     }
   }
@@ -179,7 +179,7 @@ class _ProfileTabState extends State<ProfileTab> {
             ];
             if (others.isEmpty) {
               return Text(
-                'لا يوجد إخوة مرتبطون.',
+                'مفيش إخوة مربوطين بيه.',
                 style: MdType.bodyS.copyWith(color: c.textMuted),
               );
             }

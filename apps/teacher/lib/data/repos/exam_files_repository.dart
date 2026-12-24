@@ -62,16 +62,16 @@ class ExamFileFetchError implements Exception {
 /// The Arabic line for a failed exam-file call (never the server's English text).
 String examFilesErrorAr(Object e) => switch (e) {
   EssaysNotAvailableYet() =>
-    'مقالات الطلاب بتفتح بعد ما الامتحان ينتهي. لو محتاج تصحّح دلوقتي اطلب صلاحية إدارة الامتحان.',
+    'مقالات الطلاب بتفتح بعد ما الامتحان يخلص. لو محتاج تصحّح دلوقتي، اطلب صلاحية إدارة الامتحان.',
   ExamFileStaleHash() =>
-    'الامتحان اتعدّل ولسه التعديل ما وصلش للجهاز. استنى المزامنة وجرّب تاني.',
+    'الامتحان اتعدّل ولسه التعديل ما وصلش لموبايلك. استنى المزامنة وجرّب تاني.',
   ExamFileIntegrityError() =>
-    'ملف الامتحان اتغيّر أو اتلف أثناء التحميل. جرّب تاني بإنترنت أحسن.',
+    'ملف الامتحان اتغيّر أو ما نزلش كامل. جرّب تاني بإنترنت أحسن.',
   ExamFileMissing() =>
-    'ملف الأسئلة مش موجود على الجهاز. افتح الصفحة بالإنترنت مرة واحدة.',
+    'ملف الأسئلة مش على الموبايل. افتح الصفحة بالإنترنت مرة واحدة.',
   NetworkException() => 'محتاج اتصال بالإنترنت.',
   ApiException(:final code) => errorMessageAr(code),
-  ExamFileFetchError() => 'تعذّر تحميل الملف. جرّب تاني.',
+  ExamFileFetchError() => 'مقدرناش نحمّل الملف. جرّب تاني.',
   _ => kGenericErrorAr,
 };
 
