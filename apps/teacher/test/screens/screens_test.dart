@@ -9,6 +9,7 @@ import 'package:mudarris_kit/mudarris_kit.dart';
 import 'package:mudarris_teacher/app/app.dart';
 import 'package:mudarris_teacher/app/router.dart';
 import 'package:mudarris_teacher/data/repos/exam_results_repository.dart';
+import 'package:mudarris_teacher/data/repos/follow_up_repository.dart';
 import 'package:mudarris_teacher/data/repos/groups_repository.dart';
 import 'package:mudarris_teacher/data/repos/students_repository.dart';
 import 'package:mudarris_teacher/features/auth/auth_cubit.dart';
@@ -23,6 +24,7 @@ import '../support/fake_auth_cubit.dart';
 import '../support/fake_billing.dart';
 import '../support/fake_exam_results.dart';
 import '../support/fake_exams.dart';
+import '../support/fake_follow_up.dart';
 import '../support/fake_groups.dart';
 import '../support/fake_homework.dart';
 import '../support/fake_lan.dart';
@@ -52,6 +54,15 @@ const _names = [
   'نور الدين هشام',
 ];
 
+StudentRow _student(int i) => StudentRow.fromJson(
+  studentJson(
+    _id(100 + i),
+    name: _names[i],
+    groupId: _id(1 + i % 2),
+    parentPhone: '01012345678',
+  ),
+);
+
 final _groups = [
   GroupEntry(
     GroupRow.fromJson(groupJson(_id(1), name: 'ثالثة ثانوي – السبت')),
@@ -69,16 +80,9 @@ FakeSyncAccess _sync() => FakeSyncAccess()
   ..profile = FakeProfileAccess(profileJson(name: 'أحمد حسن'))
   ..groups = FakeGroupsAccess(_groups)
   ..students = FakeStudentsAccess([
-    for (final (i, n) in _names.indexed)
+    for (var i = 0; i < _names.length; i++)
       StudentEntry(
-        StudentRow.fromJson(
-          studentJson(
-            _id(100 + i),
-            name: n,
-            groupId: _id(1 + i % 2),
-            parentPhone: '01012345678',
-          ),
-        ),
+        _student(i),
         pending: i == 3,
       ),
   ])
@@ -137,6 +141,38 @@ FakeSyncAccess _sync() => FakeSyncAccess()
     ),
   )
   ..templates = FakeTemplatesAccess()
+  ..followUp = FakeFollowUpAccess(
+    list: [
+      FollowUp(
+        _student(2),
+        absentInRow: 3,
+        homework: (missed: 3, of: 4),
+      ),
+      FollowUp(_student(4), marks: (now: 61, before: 84)),
+      FollowUp(_student(3), money: (months: 2, left: Money.parse('600.00'))),
+    ],
+    months: {
+      '2026-11': {
+        for (var i = 0; i < _names.length; i++)
+          _id(100 + i): MonthRecord(
+            classes: 8,
+            absent: i % 3,
+            late: i % 2,
+            homework: 6,
+            homeworkMissed: i % 4,
+            exams: [
+              ExamMark(
+                title: 'امتحان شهر نوفمبر',
+                date: '2026-11-25',
+                percent: 87.5,
+                score: Marks.parse('17.50'),
+                of: Marks.parse('20.00'),
+              ),
+            ],
+          ),
+      },
+    },
+  )
   ..questionBank = FakeQuestionBankAccess(
     lessons: [lessonEntry(_id(400)), lessonEntry(_id(401), name: 'الفصل الثاني: الحركة الدائرية')],
     questions: [questionEntry(_id(500), lessonId: _id(400))],
@@ -262,6 +298,8 @@ final _owner = <String, String>{
   '59-lan': '/more/settings/lan',
   '60-exemptions': '/more/settings/exemptions',
   '82-data': '/more/settings/data',
+  '92-follow-up': '/students/follow-up',
+  '93-month-report': '/more/whatsapp/send?to=report',
 };
 
 Future<void> _show(

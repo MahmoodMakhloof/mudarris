@@ -29,6 +29,9 @@ enum SendTo {
   /// Every parent of an exam's students, with their mark.
   results('view_results'),
 
+  /// Every parent, with their child's month: attendance, homework, marks and what is left to pay.
+  report('view_results'),
+
   /// Every parent, with the code that opens the family app.
   codes('manage_access_codes'),
 
@@ -41,13 +44,19 @@ enum SendTo {
   final String perm;
 }
 
-String sendRoute(SendTo to, {String? groupId, String? date, String? examId}) =>
-    Uri(
-      path: kWhatsAppSendRoute,
-      queryParameters: {
-        'to': to.name,
-        'group': ?groupId,
-        'date': ?date,
-        'exam': ?examId,
-      },
-    ).toString();
+String sendRoute(
+  SendTo to, {
+  String? groupId,
+  String? date,
+  String? examId,
+  String? month,
+}) => Uri(
+  path: kWhatsAppSendRoute,
+  queryParameters: {
+    'to': to.name,
+    'group': ?groupId,
+    'date': ?date,
+    'exam': ?examId,
+    'month': ?month,
+  },
+).toString();

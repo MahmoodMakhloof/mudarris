@@ -7,6 +7,7 @@ import '../data/repos/billing_repository.dart';
 import '../data/repos/exam_files_repository.dart';
 import '../data/repos/exam_results_repository.dart';
 import '../data/repos/exams_repository.dart';
+import '../data/repos/follow_up_repository.dart';
 import '../data/repos/groups_repository.dart';
 import '../data/repos/homework_repository.dart';
 import '../data/repos/money_repository.dart';
@@ -55,6 +56,9 @@ abstract class SyncAccess {
   /// Device-local WhatsApp templates (null before a session exists).
   TemplatesAccess? get templates;
 
+  /// Who needs attention and each student's month, read from this phone's data.
+  FollowUpAccess? get followUp;
+
   /// Lessons and the question bank of the current session.
   QuestionBankAccess? get questionBank;
 
@@ -92,6 +96,7 @@ class SyncSession {
     this.registrations,
     this.billingSummary,
     this.templates,
+    this.followUp,
     this.questionBank,
     this.exams,
     this.examResults,
@@ -134,6 +139,9 @@ class SyncSession {
 
   /// The local WhatsApp templates of the same database.
   final TemplatesAccess? templates;
+
+  /// The attention list and month records of the same database.
+  final FollowUpAccess? followUp;
 
   /// The lessons and question bank repository of the same database and outbox.
   final QuestionBankAccess? questionBank;
@@ -208,6 +216,8 @@ class SyncHost implements SyncAccess {
   BillingSummaryAccess? get billingSummary => _session?.billingSummary;
   @override
   TemplatesAccess? get templates => _session?.templates;
+  @override
+  FollowUpAccess? get followUp => _session?.followUp;
   @override
   QuestionBankAccess? get questionBank => _session?.questionBank;
   @override

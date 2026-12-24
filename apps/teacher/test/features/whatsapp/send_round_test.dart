@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mudarris_api/mudarris_api.dart';
+import 'package:mudarris_teacher/data/repos/follow_up_repository.dart';
 import 'package:mudarris_teacher/data/repos/groups_repository.dart';
 import 'package:mudarris_teacher/data/repos/money_repository.dart';
 import 'package:mudarris_teacher/data/repos/students_repository.dart';
@@ -12,6 +13,7 @@ import '../../support/fake_attendance.dart';
 import '../../support/fake_auth_cubit.dart';
 import '../../support/fake_exam_results.dart';
 import '../../support/fake_exams.dart';
+import '../../support/fake_follow_up.dart';
 import '../../support/fake_groups.dart';
 import '../../support/fake_money.dart';
 import '../../support/fake_profile.dart';
@@ -66,6 +68,7 @@ void main() {
     FakeAttendanceAccess? attendance,
     List<InvoiceView> invoices = const [],
     FakeAccessCodes? codes,
+    FakeFollowUpAccess? followUp,
     String? groupId,
     String role = 'owner',
     List<String> perms = const [],
@@ -98,6 +101,7 @@ void main() {
           results: FakeExamResultsAccess([
             resultEntry(_s1, source: 'paper', autoScore: '4.00'),
           ]),
+          followUp: followUp ?? FakeFollowUpAccess(),
           examId: fakeExamId,
           groupId: groupId,
           launch: (uri) async {
@@ -128,6 +132,42 @@ void main() {
           attendanceEntry(_s2, _g1, '2026-12-01', AttendanceStatus.absent),
         ],
       );
+
+  testWidgets('the month report: the month that just ended first, a group at a '
+      'time, and only who has something in it', (tester) async {
+    const month = MonthRecord(classes: 8, absent: 1, homework: 6);
+    await pump(
+      tester,
+      SendTo.report,
+      followUp: FakeFollowUpAccess(
+        months: {
+          '2026-11': {_s1: month, _s3: month},
+          '2026-12': {_s2: const MonthRecord(classes: 1)},
+        },
+      ),
+      invoices: [invoiceView(_s1, '2026-11')],
+    );
+    expect(find.byKey(const Key('to:$_s1')), findsOneWidget);
+    expect(find.byKey(const Key('to:$_s2')), findsNothing);
+    expect(find.text('حضور 7 من 8 حصص، واجب اتعمل كله (6)'), findsNWidgets(2));
+    await tap(tester, 'sendNext');
+    expect(body(opened.single), contains('تقرير نوفمبر 2026'));
+    expect(body(opened.single), contains('المتبقي من المصروفات:'));
+    // Kept under the month's own name, so December starts from nobody.
+    expect(templates.sent.keys, ['report:2026-11']);
+    await tap(tester, 'month:2026-12');
+    expect(find.byKey(const Key('to:$_s2')), findsOneWidget);
+    expect(progress(tester), 'اتبعت 0 من 1');
+    await tap(tester, 'toGroup:$_g2');
+    expect(find.text('مفيش حاجة في الشهر ده'), findsOneWidget);
+  });
+
+  test('which month a report is for', () {
+    expect(reportMonths('2026-12-04'), ['2026-11', '2026-12']);
+    expect(reportMonths('2026-12-24'), ['2026-12', '2026-11']);
+    expect(reportMonths('2027-01-05'), ['2026-12', '2027-01']);
+    expect(reportMonths(''), isEmpty);
+  });
 
   testWidgets('one tap a parent: the next one waits on the button', (
     tester,

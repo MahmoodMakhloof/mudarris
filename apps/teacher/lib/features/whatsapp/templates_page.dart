@@ -177,7 +177,7 @@ class _EditDialogState extends State<_EditDialog> {
                 spacing: MdSpace.s1,
                 runSpacing: MdSpace.s1,
                 children: [
-                  for (final v in kTemplateVariables)
+                  for (final v in variablesOf(t?.kind ?? TemplateKind.custom))
                     InkWell(
                       key: Key('var:$v'),
                       borderRadius: BorderRadius.circular(MdRadius.pill),

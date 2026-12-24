@@ -7,10 +7,12 @@ import '../../core/egypt_defaults.dart';
 import '../../core/tenant_clock.dart';
 import '../../data/repos/attendance_repository.dart';
 import '../../data/repos/billing_repository.dart';
+import '../../data/repos/follow_up_repository.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../../data/repos/profile_repository.dart';
 import '../../data/repos/registrations_repository.dart';
+import '../followup/follow_up_page.dart' show concernsFor, loadFollowUps;
 import '../subscription/billing_labels.dart';
 
 /// How this month's invoices split: what is in, and what is still out.
@@ -53,12 +55,14 @@ class HomeState {
     this.openConflicts,
     this.pendingRegistrations,
     this.missingAttendance,
+    this.followUps,
     this.overdueCount,
     this.showCollected = false,
     this.showUnpaid = false,
     this.showConflicts = false,
     this.showRegistrations = false,
     this.showAttendance = false,
+    this.showFollowUps = false,
     this.loadFailed = false,
     this.billing,
     this.trialDaysLeft,
@@ -88,6 +92,7 @@ class HomeState {
   final bool showConflicts;
   final bool showRegistrations;
   final bool showAttendance;
+  final bool showFollowUps;
 
   /// Of [unpaidCount], the invoices truly past their due date plus grace.
   final int? overdueCount;
@@ -125,6 +130,9 @@ class HomeState {
 
   /// Public sign-ups waiting (needs `view_students`).
   final int? pendingRegistrations;
+
+  /// Students who need a word with the family (needs `view_students`, and for each reason its own permission).
+  final int? followUps;
 
   /// Groups with a session today that has already started (tenant time) and no
   /// attendance row for today (needs `view_attendance` and `view_groups`).
@@ -166,9 +174,11 @@ class HomeCubit extends Cubit<HomeState> {
     ProfileAccess? profile,
     BillingSummaryAccess? billingSummary,
     BillingAccess? billing,
+    FollowUpAccess? followUp,
     bool isOwner = false,
     DateTime Function()? now,
   }) : _perms = permissions,
+       _followUp = followUp,
        _billingSummary = billingSummary,
        _billing = billing,
        _isOwner = isOwner,
@@ -190,6 +200,7 @@ class HomeCubit extends Cubit<HomeState> {
   final ProfileAccess? _profile;
   final BillingSummaryAccess? _billingSummary;
   final BillingAccess? _billing;
+  final FollowUpAccess? _followUp;
   final bool _isOwner;
   final DateTime Function() _now;
   BillingSummary? _summary;
@@ -261,6 +272,7 @@ class HomeCubit extends Cubit<HomeState> {
           ];
           _unpaid = owing.length;
           _overdue = owing.where((v) => v.overdue).length;
+          _countFollowUps();
           _publish();
         },
       );
@@ -292,7 +304,36 @@ class HomeCubit extends Cubit<HomeState> {
     }
     unawaited(_loadOnboarding());
     _watchDay();
+    if (_seeStudents && _followUp != null) {
+      _listen(_followUp.changes, (_) => _countFollowUps());
+      _countFollowUps();
+    }
     _publish();
+  }
+
+  int? _followUps;
+  Timer? _counting;
+
+  /// Counted a moment after the last change: a roll call marks a whole class in a minute.
+  void _countFollowUps() {
+    final followUp = _followUp;
+    if (!_seeStudents || followUp == null) return;
+    _counting?.cancel();
+    _counting = Timer(const Duration(milliseconds: 700), () async {
+      try {
+        final list = await loadFollowUps(
+          followUp: followUp,
+          today: _today!,
+          concerns: concernsFor(_perms.has),
+          money: _money,
+        );
+        if (isClosed) return;
+        _followUps = list.length;
+        _publish();
+      } on Object {
+        // The page itself says what is wrong; here it is only a count.
+      }
+    });
   }
 
   /// Owner only, online only: a failure just leaves the card out, and the trial's days as they were.
@@ -406,6 +447,7 @@ class HomeCubit extends Cubit<HomeState> {
       _sessionSubs.add(
         _attendance.watchSession(g.id, _today!).listen((rows) {
           _sessionRows[g.id] = rows.length;
+          _countFollowUps();
           _publish();
         }, onError: _fail),
       );
@@ -430,6 +472,7 @@ class HomeCubit extends Cubit<HomeState> {
     }
     // A session may have started since the last emission.
     _publish();
+    _countFollowUps();
     unawaited(_loadOnboarding());
   }
 
@@ -455,6 +498,8 @@ class HomeCubit extends Cubit<HomeState> {
         showConflicts: _seeMoney,
         showRegistrations: _seeStudents,
         showAttendance: _seeAttendance,
+        showFollowUps: _seeStudents && _followUp != null,
+        followUps: _followUps,
         loadFailed: _failed,
         billing: _summary,
         isOwner: _isOwner,
@@ -509,6 +554,7 @@ class HomeCubit extends Cubit<HomeState> {
 
   @override
   Future<void> close() async {
+    _counting?.cancel();
     [..._subs, ..._dayScoped, ..._sessionSubs].forEach(_cancel);
     return super.close();
   }

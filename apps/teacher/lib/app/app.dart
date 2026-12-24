@@ -16,6 +16,7 @@ import '../data/repos/billing_repository.dart';
 import '../data/repos/exam_files_repository.dart';
 import '../data/repos/exam_results_repository.dart';
 import '../data/repos/exams_repository.dart';
+import '../data/repos/follow_up_repository.dart';
 import '../data/repos/groups_repository.dart';
 import '../data/repos/homework_repository.dart';
 import '../data/repos/money_repository.dart';
@@ -118,6 +119,8 @@ class _NoSync implements SyncAccess {
   BillingSummaryAccess? get billingSummary => null;
   @override
   TemplatesAccess? get templates => null;
+  @override
+  FollowUpAccess? get followUp => null;
   @override
   QuestionBankAccess? get questionBank => null;
   @override

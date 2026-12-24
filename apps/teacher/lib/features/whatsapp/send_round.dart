@@ -5,6 +5,7 @@ import '../../data/repos/access_codes_repository.dart';
 import '../../data/repos/attendance_repository.dart';
 import '../../data/repos/exam_results_repository.dart';
 import '../../data/repos/exams_repository.dart';
+import '../../data/repos/follow_up_repository.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../../data/repos/students_repository.dart';
@@ -100,6 +101,7 @@ Future<SendContext> sendAboutStudent(
   MoneyAccess? money,
   ExamResultsAccess? results,
   ExamsAccess? exams,
+  FollowUpAccess? followUp,
 }) async {
   final groupId = s.groupId;
   final session = attendance == null || groupId == null
@@ -120,10 +122,19 @@ Future<SendContext> sendAboutStudent(
   final exam = last == null || exams == null
       ? null
       : (await exams.watchOne(last.examId).first)?.exam;
+  final month = followUp == null || attendance == null
+      ? null
+      : (await attendance.today()).substring(0, 7);
   return SendContext(
     kind: !away && owing != null
         ? TemplateKind.paymentReminder
         : TemplateKind.absence,
+    report: month == null
+        ? null
+        : (
+            month: month,
+            record: (await followUp!.month(month))[s.id] ?? const MonthRecord(),
+          ),
     months: owing?.months ?? const [],
     remaining: owing?.left,
     examName: exam?.title,
@@ -143,9 +154,11 @@ Future<SendRound> loadSendRound({
   ExamsAccess? exams,
   ExamResultsAccess? results,
   AccessCodesAccess? accessCodes,
+  FollowUpAccess? followUp,
   String? examId,
   String? groupId,
   String? date,
+  String? month,
 }) async {
   final names = _groupNames(await groups.watchAll().first);
   SendItem item(
@@ -154,14 +167,18 @@ Future<SendRound> loadSendRound({
     Money? remaining,
     String? examName,
     String? score,
+    String? month,
+    MonthRecord? record,
   }) => SendItem(s, {
     ...templateValues(
       student: s,
       copy: copy,
       groupName: names[s.groupId],
+      month: month,
       remaining: remaining,
       examName: examName,
       score: score,
+      record: record,
     ),
     if (months.isNotEmpty) kVarMonth: monthsAr(months),
   });
@@ -225,6 +242,22 @@ Future<SendRound> loadSendRound({
                 examName: exam?.title,
                 score: resultSummaryLine(r),
               ),
+        ],
+      );
+    case SendTo.report:
+      final of = month ?? today.substring(0, 7);
+      final records = await followUp!.month(of);
+      final owing = money == null
+          ? const <String, ({List<String> months, Money left})>{}
+          : await owingByStudent(money);
+      return SendRound(
+        // One record a month: the round can be done over several days, a group at a time.
+        key: 'report:$of',
+        kind: TemplateKind.monthReport,
+        items: [
+          for (final s in await active())
+            if (records[s.id] case final r?)
+              item(s, month: of, remaining: owing[s.id]?.left, record: r),
         ],
       );
     case SendTo.codes:

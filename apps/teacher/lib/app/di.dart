@@ -13,6 +13,7 @@ import '../data/repos/billing_repository.dart';
 import '../data/repos/exam_files_repository.dart';
 import '../data/repos/exam_results_repository.dart';
 import '../data/repos/exams_repository.dart';
+import '../data/repos/follow_up_repository.dart';
 import '../data/repos/groups_repository.dart';
 import '../data/repos/homework_repository.dart';
 import '../data/repos/money_repository.dart';
@@ -178,6 +179,7 @@ SyncSession buildSyncSession(
       changes: coordinator.status.map((_) {}),
     ),
     templates: TemplatesRepository(db: db),
+    followUp: FollowUpRepository(db: db),
     questionBank: QuestionBankRepository(
       db: db,
       outbox: outbox,

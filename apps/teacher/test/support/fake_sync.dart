@@ -6,6 +6,7 @@ import 'package:mudarris_teacher/data/repos/billing_repository.dart';
 import 'package:mudarris_teacher/data/repos/exam_files_repository.dart';
 import 'package:mudarris_teacher/data/repos/exam_results_repository.dart';
 import 'package:mudarris_teacher/data/repos/exams_repository.dart';
+import 'package:mudarris_teacher/data/repos/follow_up_repository.dart';
 import 'package:mudarris_teacher/data/repos/groups_repository.dart';
 import 'package:mudarris_teacher/data/repos/homework_repository.dart';
 import 'package:mudarris_teacher/data/repos/money_repository.dart';
@@ -125,6 +126,8 @@ class FakeSyncAccess implements SyncAccess {
   BillingSummaryAccess? billingSummary;
   @override
   TemplatesAccess? templates;
+  @override
+  FollowUpAccess? followUp;
   @override
   QuestionBankAccess? questionBank;
   @override

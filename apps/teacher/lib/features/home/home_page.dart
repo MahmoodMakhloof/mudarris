@@ -13,6 +13,7 @@ import '../../core/quick_tiles.dart';
 import '../../core/time_label.dart';
 import '../../data/repos/attendance_repository.dart';
 import '../../data/repos/billing_repository.dart';
+import '../../data/repos/follow_up_repository.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../../data/repos/profile_repository.dart';
@@ -20,6 +21,7 @@ import '../../data/repos/registrations_repository.dart';
 import '../attendance/attendance_routes.dart';
 import '../auth/auth_cubit.dart';
 import '../exams/exam_routes.dart';
+import '../followup/follow_up_page.dart' show kFollowUpRoute;
 import '../money/money_labels.dart';
 import '../money/money_routes.dart';
 import '../registrations/registrations_routes.dart';
@@ -48,6 +50,7 @@ class HomePage extends StatefulWidget {
     this.profile,
     this.billingSummary,
     this.billing,
+    this.followUp,
     this.now,
   });
 
@@ -62,6 +65,9 @@ class HomePage extends StatefulWidget {
 
   /// The onboarding checklist source (owner only); no card without it.
   final BillingAccess? billing;
+
+  /// The attention list; no line about it without it.
+  final FollowUpAccess? followUp;
   final DateTime Function()? now;
 
   /// Navigate to a route (a tab or a /more page).
@@ -123,6 +129,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             profile: widget.profile,
             billingSummary: widget.billingSummary,
             billing: widget.billing,
+            followUp: widget.followUp,
             isOwner: claims.role == 'owner',
             now: widget.now,
           );
@@ -158,6 +165,16 @@ class _HomeBody extends StatelessWidget {
     String groupRoute(GroupRow g) =>
         seesAttendance ? attendanceRouteFor(g.id) : kHomeGroupsRoute;
     final tiles = <Widget>[
+      if (s.showFollowUps)
+        _Tile(
+          key: const Key('tile:followUps'),
+          title: 'محتاجين متابعة',
+          subtitle: (s.followUps ?? 0) > 0 ? 'غياب، درجات، واجب، فلوس' : null,
+          count: s.followUps,
+          icon: Icons.favorite_border_rounded,
+          section: MdSection.people,
+          onTap: () => onOpen(kFollowUpRoute),
+        ),
       if (s.showUnpaid)
         _Tile(
           key: const Key('tile:unpaid'),

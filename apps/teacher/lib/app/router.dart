@@ -35,6 +35,7 @@ import '../features/exams/exams_list_page.dart';
 import '../features/exams/paper_entry_page.dart';
 import '../features/exams/result_detail_page.dart';
 import '../features/exams/results_page.dart';
+import '../features/followup/follow_up_page.dart';
 import '../features/groups/group_form_page.dart';
 import '../features/groups/group_page.dart';
 import '../features/groups/groups_list_page.dart';
@@ -169,11 +170,11 @@ String? _groupsRedirect(Claims claims, String location) {
 }
 
 /// `/students/new`, `/students/import` and `/students/<id>/edit` need `edit_students`;
-/// `/students/print-cards` needs `view_students`; without it the user goes back
+/// `/students/print-cards` and `/students/follow-up` need `view_students`; without it the user goes back
 /// to the list (fails closed). Null for any other location.
 String? _studentsRedirect(Claims claims, String location) {
   if (!location.startsWith('/students/')) return null;
-  if (location == '/students/print-cards') {
+  if (location == '/students/print-cards' || location == kFollowUpRoute) {
     return PermissionSet.fromClaims(claims).has('view_students')
         ? null
         : '/students';
@@ -319,6 +320,10 @@ GoRouter buildRouter({required AuthCubit auth}) {
                   GoRoute(
                     path: 'print-cards',
                     builder: (context, state) => _printCards(context),
+                  ),
+                  GoRoute(
+                    path: 'follow-up',
+                    builder: (context, state) => _followUp(context),
                   ),
                   GoRoute(
                     path: ':id',
@@ -716,6 +721,20 @@ Widget _invoices(BuildContext context) {
         );
 }
 
+Widget _followUp(BuildContext context) {
+  final sync = AppServices.of(context).sync;
+  final followUp = sync?.followUp;
+  final attendance = sync?.attendance;
+  return followUp == null || attendance == null
+      ? const _SyncUnavailable()
+      : FollowUpPage(
+          followUp: followUp,
+          attendance: attendance,
+          groups: sync?.groups,
+          money: sync?.money,
+        );
+}
+
 Widget _unpaid(BuildContext context) {
   final sync = AppServices.of(context).sync;
   final money = sync?.money;
@@ -832,6 +851,7 @@ Widget _sendRound(BuildContext context, Map<String, String> query) {
     SendTo.codes || SendTo.consent => services.accessCodes == null,
     SendTo.results =>
       sync?.exams == null || sync?.examResults == null || query['exam'] == null,
+    SendTo.report => sync?.followUp == null || sync?.attendance == null,
     SendTo.group => false,
   };
   return templates == null ||
@@ -851,9 +871,11 @@ Widget _sendRound(BuildContext context, Map<String, String> query) {
           accessCodes: services.accessCodes,
           exams: sync?.exams,
           results: sync?.examResults,
+          followUp: sync?.followUp,
           examId: query['exam'],
           groupId: query['group'],
           date: query['date'],
+          month: query['month'],
         );
 }
 
@@ -1270,6 +1292,7 @@ Widget _studentDetail(BuildContext context, String id) {
           exams: sync?.exams,
           accessCodes: services.accessCodes,
           profile: sync?.profile,
+          followUp: sync?.followUp,
         );
 }
 
@@ -1295,8 +1318,11 @@ Widget _home(BuildContext context) {
     profile: sync?.profile,
     billingSummary: sync?.billingSummary,
     billing: AppServices.of(context).billing,
-    onOpen: (route) =>
-        route.startsWith('/more/') ? context.push(route) : context.go(route),
+    followUp: sync?.followUp,
+    // Pages are opened over the home page, tabs are switched to.
+    onOpen: (route) => route.startsWith('/more/') || route == kFollowUpRoute
+        ? context.push(route)
+        : context.go(route),
   );
 }
 

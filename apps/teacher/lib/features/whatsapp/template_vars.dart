@@ -1,6 +1,8 @@
 import 'package:mudarris_api/mudarris_api.dart';
 
 import '../../core/teacher_copy.dart';
+import '../../data/repos/follow_up_repository.dart';
+import '../followup/record_words.dart';
 import '../money/money_labels.dart';
 import 'templates_repository.dart';
 
@@ -17,6 +19,12 @@ const kVarTeacher = '{المدرس}';
 const kVarExam = '{الامتحان}';
 const kVarScore = '{الدرجة}';
 
+/// A month report's figures, and what a student is followed up about.
+const kVarAttendance = '{الحضور}';
+const kVarHomework = '{الواجب}';
+const kVarExams = '{الامتحانات}';
+const kVarConcern = '{المتابعة}';
+
 const kTemplateVariables = <String>[
   kVarStudent,
   kVarGuardian,
@@ -27,6 +35,42 @@ const kTemplateVariables = <String>[
   kVarTeacher,
   kVarExam,
   kVarScore,
+  kVarAttendance,
+  kVarHomework,
+  kVarExams,
+  kVarConcern,
+];
+
+/// The variables that can have a value in a text of [kind], which are the ones offered while it is edited.
+List<String> variablesOf(TemplateKind kind) => [
+  kVarStudent,
+  kVarGuardian,
+  kVarGroup,
+  ...switch (kind) {
+    TemplateKind.paymentReminder => const [
+      kVarMonth,
+      kVarAmount,
+      kVarRemaining,
+    ],
+    TemplateKind.absence => const <String>[],
+    TemplateKind.examResult => const [kVarExam, kVarScore],
+    TemplateKind.followUp => const [kVarConcern, kVarRemaining],
+    TemplateKind.monthReport => const [
+      kVarMonth,
+      kVarAttendance,
+      kVarHomework,
+      kVarExams,
+      kVarRemaining,
+    ],
+    TemplateKind.custom => const [
+      kVarMonth,
+      kVarAmount,
+      kVarRemaining,
+      kVarExam,
+      kVarScore,
+    ],
+  },
+  kVarTeacher,
 ];
 
 /// Shown when neither the guardian's nor the student's number is a valid
@@ -43,19 +87,23 @@ final _token = RegExp(r'\{[^{}\s][^{}]*\}');
 /// - A line that held a variable and is blank after filling is dropped, with
 ///   the label line above it (one ending in `:`) and the blank separator the
 ///   removed block would leave, so an absent value never leaves a dangling
-///   «الشهر:».
+///   «الشهر:». So is a line whose own label is all that is left of it.
 /// - A value is inserted as is; it is never scanned for variables again.
 String renderTemplate(String template, Map<String, String?> values) {
   final out = <String>[];
   for (final line in template.split('\n')) {
-    var hadKnown = false;
+    var hadKnown = false, filled = false;
     final rendered = line.replaceAllMapped(_token, (m) {
       final token = m.group(0)!;
       if (!kTemplateVariables.contains(token)) return token;
       hadKnown = true;
-      return values[token] ?? '';
+      final value = values[token] ?? '';
+      if (value.isNotEmpty) filled = true;
+      return value;
     });
-    if (hadKnown && rendered.trim().isEmpty) {
+    final bare = rendered.trim();
+    if (hadKnown && !filled && bare.isNotEmpty && bare.endsWith(':')) continue;
+    if (hadKnown && bare.isEmpty) {
       if (out.isNotEmpty && out.last.trimRight().endsWith(':')) {
         out.removeLast();
       }
@@ -81,6 +129,8 @@ Map<String, String> templateValues({
   Money? remaining,
   String? examName,
   String? score,
+  MonthRecord? record,
+  String? concern,
 }) => {
   kVarStudent: student.name,
   kVarGuardian: student.parentName ?? '',
@@ -91,6 +141,10 @@ Map<String, String> templateValues({
   kVarTeacher: copy.titleWithName,
   kVarExam: examName ?? '',
   kVarScore: score ?? '',
+  kVarAttendance: record == null ? '' : attendanceWordsAr(record),
+  kVarHomework: record == null ? '' : homeworkWordsAr(record),
+  kVarExams: record == null ? '' : examsWordsAr(record),
+  kVarConcern: concern ?? '',
 };
 
 /// Shown when a message addressed to the parent has no usable guardian number.

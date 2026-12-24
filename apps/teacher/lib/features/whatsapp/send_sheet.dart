@@ -4,6 +4,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/app.dart';
 import '../../core/teacher_copy.dart';
+import '../../data/repos/follow_up_repository.dart';
 import '../money/receipt_share.dart';
 import 'template_vars.dart';
 import 'templates_repository.dart';
@@ -22,6 +23,8 @@ class SendContext {
     this.remaining,
     this.examName,
     this.score,
+    this.report,
+    this.concern,
   });
 
   /// The template chosen first.
@@ -35,12 +38,31 @@ class SendContext {
   final Money? remaining;
   final String? examName;
   final String? score;
+
+  /// A month of the student, for the report. Its month is not the [month] of a payment.
+  final ({String month, MonthRecord record})? report;
+
+  /// What the family is followed up about.
+  final String? concern;
+
+  SendContext named(String? groupName) => SendContext(
+    kind: kind,
+    groupName: groupName,
+    month: month,
+    months: months,
+    amount: amount,
+    remaining: remaining,
+    examName: examName,
+    score: score,
+    report: report,
+    concern: concern,
+  );
 }
 
-/// Opens the send sheet for [studentId]. [canSend] is the caller's
+/// Opens the send sheet for [studentId]. True once WhatsApp was opened from it. [canSend] is the caller's
 /// `send_whatsapp` check; without it nothing opens (fail closed). The student,
 /// group, templates and the teacher's title come from the sync layer.
-Future<void> showSendSheet(
+Future<bool> showSendSheet(
   BuildContext context, {
   required bool canSend,
   required String studentId,
@@ -48,20 +70,20 @@ Future<void> showSendSheet(
   LinkLauncher? launch,
   Duration loadTimeout = const Duration(seconds: 10),
 }) async {
-  if (!canSend) return;
+  if (!canSend) return false;
   final sync = AppServices.of(context).sync;
   final templates = sync?.templates;
   final students = sync?.students;
   final profile = sync?.profile;
   final messenger = ScaffoldMessenger.maybeOf(context);
-  if (templates == null || students == null || profile == null) return;
+  if (templates == null || students == null || profile == null) return false;
   try {
     final entry = await students.watchOne(studentId).first.timeout(loadTimeout);
     final row = await profile
         .watch()
         .firstWhere((r) => r != null)
         .timeout(loadTimeout);
-    if (entry == null || !context.mounted) return;
+    if (entry == null || !context.mounted) return false;
     var groupName = send.groupName;
     final groupId = entry.student.groupId;
     final groups = sync?.groups;
@@ -71,8 +93,8 @@ Future<void> showSendSheet(
         if (g.group.id == groupId) groupName = g.group.name;
       }
     }
-    if (!context.mounted) return;
-    await showModalBottomSheet<void>(
+    if (!context.mounted) return false;
+    final sent = await showModalBottomSheet<bool>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
@@ -83,22 +105,15 @@ Future<void> showSendSheet(
         student: entry.student,
         copy: TeacherCopy(row!),
         canSend: canSend,
-        context: SendContext(
-          kind: send.kind,
-          groupName: groupName,
-          month: send.month,
-          months: send.months,
-          amount: send.amount,
-          remaining: send.remaining,
-          examName: send.examName,
-          score: send.score,
-        ),
+        context: send.named(groupName),
         launch: launch,
-        onClose: () => Navigator.of(sheetContext).pop(),
+        onClose: () => Navigator.of(sheetContext).pop(true),
       ),
     );
+    return sent ?? false;
   } on Object {
     messenger?.showSnackBar(const SnackBar(content: Text(kSendSheetFailedAr)));
+    return false;
   }
 }
 
@@ -148,6 +163,8 @@ class _SendSheetState extends State<SendSheet> {
       remaining: widget.context.remaining,
       examName: widget.context.examName,
       score: widget.context.score,
+      record: widget.context.report?.record,
+      concern: widget.context.concern,
     ),
     if (widget.context.months.isNotEmpty)
       kVarMonth: monthsAr(widget.context.months),
@@ -204,7 +221,12 @@ class _SendSheetState extends State<SendSheet> {
 
   void _pick(WhatsAppTemplate t) {
     _selected = t.id;
-    _text.text = renderTemplate(t.body, _values);
+    final report = widget.context.report;
+    _text.text = renderTemplate(t.body, {
+      ..._values,
+      if (t.kind == TemplateKind.monthReport && report != null)
+        kVarMonth: monthsAr([report.month]),
+    });
   }
 
   Future<void> _send() async {

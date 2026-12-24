@@ -11,6 +11,7 @@ import '../../data/repos/access_codes_repository.dart';
 import '../../data/repos/attendance_repository.dart';
 import '../../data/repos/exam_results_repository.dart';
 import '../../data/repos/exams_repository.dart';
+import '../../data/repos/follow_up_repository.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/homework_repository.dart';
 import '../../data/repos/money_repository.dart';
@@ -40,6 +41,7 @@ class StudentDetailPage extends StatefulWidget {
     this.exams,
     this.accessCodes,
     this.profile,
+    this.followUp,
     this.launch,
   });
 
@@ -56,6 +58,9 @@ class StudentDetailPage extends StatefulWidget {
 
   /// Supplies the teacher's title for the WhatsApp message.
   final ProfileAccess? profile;
+
+  /// The student's month, for a report to the family.
+  final FollowUpAccess? followUp;
   final Future<bool> Function(Uri uri)? launch;
 
   @override
@@ -102,6 +107,7 @@ class _StudentDetailPageState extends State<StudentDetailPage> {
         money: money,
         results: results,
         exams: widget.exams,
+        followUp: widget.followUp,
       ).timeout(const Duration(seconds: 3));
     } on Object {
       // The sheet opens anyway; what is missing is typed.

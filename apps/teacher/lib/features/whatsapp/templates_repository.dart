@@ -9,6 +9,8 @@ enum TemplateKind {
   paymentReminder('payment_reminder'),
   absence('absence'),
   examResult('exam_result'),
+  followUp('follow_up'),
+  monthReport('month_report'),
   custom('custom');
 
   const TemplateKind(this.wire);
@@ -48,16 +50,16 @@ class TemplateInputError implements Exception {
 }
 
 /// The built-in texts (Egyptian Arabic, no teacher or centre names). An optional
-/// fact sits on its own line under a label so it disappears when unknown.
+/// fact sits on a line of its own with its label, so it disappears when unknown.
 const kDefaultTemplates = <TemplateKind, ({String title, String body})>{
   TemplateKind.paymentReminder: (
     title: 'تذكير بالمصروفات',
     body:
         'ولي أمر الطالب/ـة {اسم_الطالب}،\n'
         'نذكّركم بمصروفات الشهر.\n'
-        'الشهر:\n{الشهر}\n'
-        'المجموعة:\n{المجموعة}\n'
-        'المبلغ المتبقي:\n{المتبقي}\n'
+        'الشهر: {الشهر}\n'
+        'المجموعة: {المجموعة}\n'
+        'المبلغ المتبقي: {المتبقي}\n'
         'شكرًا لتعاونكم.\n'
         '{المدرس}',
   ),
@@ -66,7 +68,7 @@ const kDefaultTemplates = <TemplateKind, ({String title, String body})>{
     body:
         'ولي أمر الطالب/ـة {اسم_الطالب}،\n'
         'نفيدكم بأن الطالب/ـة تغيّب عن الحصة.\n'
-        'المجموعة:\n{المجموعة}\n'
+        'المجموعة: {المجموعة}\n'
         'برجاء الاطمئنان على الطالب/ـة.\n'
         '{المدرس}',
   ),
@@ -74,13 +76,35 @@ const kDefaultTemplates = <TemplateKind, ({String title, String body})>{
     title: 'نتيجة امتحان',
     body:
         'ولي أمر الطالب/ـة {اسم_الطالب}،\n'
-        'نتيجة الطالب/ـة في الامتحان:\n{الامتحان}\n'
-        'الدرجة:\n{الدرجة}\n'
+        'نتيجة الطالب/ـة في امتحان: {الامتحان}\n'
+        'الدرجة: {الدرجة}\n'
+        '{المدرس}',
+  ),
+  TemplateKind.followUp: (
+    title: 'متابعة طالب',
+    body:
+        'ولي أمر الطالب/ـة {اسم_الطالب}،\n'
+        'حابين نطمّن معاكم على مستوى الطالب/ـة:\n{المتابعة}\n'
+        'محتاجين تعاونكم نتابع سوا، وتحت أمركم في أي وقت.\n'
+        '{المدرس}',
+  ),
+  TemplateKind.monthReport: (
+    title: 'تقرير الشهر',
+    body:
+        'ولي أمر الطالب/ـة {اسم_الطالب}،\n'
+        'تقرير {الشهر}\n'
+        'الحضور: {الحضور}\n'
+        'الواجب: {الواجب}\n'
+        'الامتحانات:\n{الامتحانات}\n'
+        'المتبقي من المصروفات: {المتبقي}\n'
         '{المدرس}',
   ),
 };
 
+/// Which texts a phone already has: `1` is the first three, each later number added its own.
 const _seededKey = 'whatsapp_templates_seeded';
+const _seededNow = 2;
+const _seededSince = {TemplateKind.followUp: 2, TemplateKind.monthReport: 2};
 const _maxBody = 1000;
 const _sentPrefix = 'whatsapp_sent:';
 
@@ -132,8 +156,9 @@ class TemplatesRepository implements TemplatesAccess {
 
   static String _defaultId(TemplateKind k) => 'default-${k.wire}';
 
-  /// Idempotent: guarded by a `local_prefs` flag (so a deliberately removed row
-  /// never returns) and `INSERT OR IGNORE` on the fixed default ids.
+  /// Idempotent: guarded by a number in `local_prefs` (so a deliberately removed row
+  /// never returns, and a phone from before a new text gets that one alone) and
+  /// `INSERT OR IGNORE` on the fixed default ids.
   Future<void> _ensureSeeded() => _seeding ??= _seed().catchError((Object e) {
     // A failed seeding is not cached: the next call tries again.
     _seeding = null;
@@ -146,8 +171,12 @@ class TemplatesRepository implements TemplatesAccess {
       where: 'key = ?',
       whereArgs: [_seededKey],
     );
-    if (flag.isNotEmpty) return;
+    final had = flag.isEmpty
+        ? 0
+        : int.tryParse('${flag.first['value']}') ?? _seededNow;
+    if (had >= _seededNow) return;
     for (final e in kDefaultTemplates.entries) {
+      if ((_seededSince[e.key] ?? 1) <= had) continue;
       await tx.insert(LocalTables.whatsappTemplates, {
         'id': _defaultId(e.key),
         'data': jsonEncode({
@@ -160,8 +189,8 @@ class TemplatesRepository implements TemplatesAccess {
     }
     await tx.insert(LocalTables.localPrefs, {
       'key': _seededKey,
-      'value': '1',
-    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      'value': '$_seededNow',
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   });
 
   WhatsAppTemplate _decode(Map<String, Object?> r) {

@@ -144,6 +144,14 @@ class _SendCenterPageState extends State<SendCenterPage> {
               MdSection.people,
               _noConsent,
             ),
+          if (context.can(SendTo.report.perm))
+            line(
+              SendTo.report,
+              'تقرير الشهر',
+              'حضور وواجب ودرجات',
+              Icons.assignment_outlined,
+              MdSection.exam,
+            ),
           if (context.can(SendTo.codes.perm))
             line(
               SendTo.codes,

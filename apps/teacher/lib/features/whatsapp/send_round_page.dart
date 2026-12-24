@@ -6,10 +6,12 @@ import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/permission_gate.dart';
 import '../../core/teacher_copy.dart';
+import '../../core/tenant_clock.dart' show addDays;
 import '../../data/repos/access_codes_repository.dart';
 import '../../data/repos/attendance_repository.dart';
 import '../../data/repos/exam_results_repository.dart';
 import '../../data/repos/exams_repository.dart';
+import '../../data/repos/follow_up_repository.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../../data/repos/profile_repository.dart';
@@ -26,9 +28,21 @@ String sendTitleAr(SendTo to) => switch (to) {
   SendTo.owing => 'تذكير بالمصروفات',
   SendTo.group => 'رسالة لمجموعة',
   SendTo.results => 'نتيجة الامتحان',
+  SendTo.report => 'تقرير الشهر',
   SendTo.codes => 'أكواد المتابعة',
   SendTo.consent => 'موافقة ولي الأمر',
 };
+
+/// The months a report can be sent for, the likely one first: the month that just ended in its first ten days, else this
+/// one.
+List<String> reportMonths(String today) {
+  if (today.length < 10) return const [];
+  final now = today.substring(0, 7);
+  final before = addDays('$now-01', -1).substring(0, 7);
+  return int.parse(today.substring(8, 10)) <= 10
+      ? [before, now]
+      : [now, before];
+}
 
 /// One message to many parents, one tap each: the button at the bottom always holds the next parent, opens WhatsApp on
 /// their number with the text ready, and moves on. Nothing is sent from here: the teacher presses send in WhatsApp.
@@ -47,9 +61,11 @@ class SendRoundPage extends StatefulWidget {
     this.accessCodes,
     this.exams,
     this.results,
+    this.followUp,
     this.examId,
     this.groupId,
     this.date,
+    this.month,
     this.launch,
   });
 
@@ -63,6 +79,7 @@ class SendRoundPage extends StatefulWidget {
   final AccessCodesAccess? accessCodes;
   final ExamsAccess? exams;
   final ExamResultsAccess? results;
+  final FollowUpAccess? followUp;
 
   /// The exam whose marks are sent.
   final String? examId;
@@ -70,6 +87,9 @@ class SendRoundPage extends StatefulWidget {
 
   /// The day of the absent; the tenant's today when null.
   final String? date;
+
+  /// The month (`YYYY-MM`) of the report; the one that is ending when null.
+  final String? month;
   final LinkLauncher? launch;
 
   @override
@@ -79,6 +99,8 @@ class SendRoundPage extends StatefulWidget {
 class _SendRoundPageState extends State<SendRoundPage> {
   final _text = TextEditingController();
   late String? _groupId = widget.groupId;
+  late String? _month = widget.month;
+  String _today = '';
   List<GroupEntry> _groups = const [];
   TeacherCopy? _copy;
   SendRound? _round;
@@ -93,7 +115,8 @@ class _SendRoundPageState extends State<SendRoundPage> {
 
   /// These let the teacher choose the group here.
   bool get _picksGroup =>
-      widget.groupId == null && (widget.to == SendTo.group || _hasLink);
+      widget.groupId == null &&
+      (widget.to == SendTo.group || widget.to == SendTo.report || _hasLink);
 
   @override
   void initState() {
@@ -118,6 +141,7 @@ class _SendRoundPageState extends State<SendRoundPage> {
       final copy = TeacherCopy(row!);
       final groups = await widget.groups.watchAll().first;
       final today = await (widget.attendance?.today() ?? Future.value(''));
+      if (widget.to == SendTo.report) _month ??= reportMonths(today).first;
       final round = await loadSendRound(
         to: widget.to,
         students: widget.students,
@@ -129,9 +153,11 @@ class _SendRoundPageState extends State<SendRoundPage> {
         exams: widget.exams,
         results: widget.results,
         accessCodes: widget.accessCodes,
+        followUp: widget.followUp,
         examId: widget.examId,
         groupId: _groupId,
         date: widget.date,
+        month: _month,
       );
       final sent = await widget.templates.sentIn(round.key);
       if (_text.text.isEmpty && widget.to == SendTo.group) {
@@ -145,6 +171,7 @@ class _SendRoundPageState extends State<SendRoundPage> {
       if (!mounted) return;
       setState(() {
         _copy = copy;
+        _today = today;
         _groups = [
           for (final g in groups)
             if (g.group.status == GroupStatus.active) g,
@@ -273,6 +300,24 @@ class _SendRoundPageState extends State<SendRoundPage> {
                   done: reachable.length - left.length,
                   total: reachable.length,
                 ),
+              if (widget.to == SendTo.report)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(top: MdSpace.s3),
+                  child: MdChipBar(
+                    children: [
+                      for (final m in reportMonths(_today).reversed)
+                        MdChip(
+                          key: Key('month:$m'),
+                          label: monthsAr([m]),
+                          selected: _month == m,
+                          onTap: () {
+                            _month = m;
+                            _load();
+                          },
+                        ),
+                    ],
+                  ),
+                ),
               if (_picksGroup)
                 Padding(
                   padding: const EdgeInsetsDirectional.only(top: MdSpace.s3),
@@ -363,6 +408,11 @@ class _SendRoundPageState extends State<SendRoundPage> {
       icon: Icons.quiz_outlined,
       title: 'لسه مفيش نتايج',
     ),
+    SendTo.report => const MdEmptyState(
+      icon: Icons.assignment_outlined,
+      title: 'مفيش حاجة في الشهر ده',
+      body: 'التقرير بيتعمل من الحضور والواجب والامتحانات اللي سجّلتها.',
+    ),
     SendTo.consent => const MdEmptyState(
       icon: Icons.check_rounded,
       title: 'الكل وافق',
@@ -414,8 +464,16 @@ class _SendRoundPageState extends State<SendRoundPage> {
     final s = i.student;
     final reachable = _recipient(i) != null;
     final sent = _sent.contains(s.id);
-    final owed = i.values[kVarRemaining] ?? '';
-    final score = i.values[kVarScore] ?? '';
+    final report = widget.to == SendTo.report;
+    final owed = report ? '' : i.values[kVarRemaining] ?? '';
+    final score = report
+        ? [
+            if (i.values[kVarAttendance] case final v? when v.isNotEmpty)
+              'حضور $v',
+            if (i.values[kVarHomework] case final v? when v.isNotEmpty)
+              'واجب $v',
+          ].join('، ')
+        : i.values[kVarScore] ?? '';
     return MdListRow(
       key: Key('to:${s.id}'),
       title: s.name,
