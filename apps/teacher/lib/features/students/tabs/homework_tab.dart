@@ -98,25 +98,30 @@ class _HomeworkTabState extends State<HomeworkTab> {
                 style: MdType.titleM.copyWith(color: c.text),
               ),
               const SizedBox(height: MdSpace.s2),
-              Row(
-                children: [
-                  for (final s in kHomeworkStatuses)
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsetsDirectional.only(
-                          end: MdSpace.s2,
+              // Two and two: in one line the longer words shrink to nothing on a phone.
+              for (final pair in [
+                kHomeworkStatuses.sublist(0, 2),
+                kHomeworkStatuses.sublist(2),
+              ])
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s2),
+                  child: Row(
+                    spacing: MdSpace.s2,
+                    children: [
+                      for (final s in pair)
+                        Expanded(
+                          child: MdButton(
+                            key: Key('today:${s.wire}'),
+                            label: homeworkLabelAr(s),
+                            kind: MdButtonKind.ghost,
+                            dense: true,
+                            expand: true,
+                            onPressed: _busy ? null : () => _markToday(h, s),
+                          ),
                         ),
-                        child: MdButton(
-                          key: Key('today:${s.wire}'),
-                          label: homeworkLabelAr(s),
-                          kind: MdButtonKind.ghost,
-                          dense: true,
-                          onPressed: _busy ? null : () => _markToday(h, s),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+                    ],
+                  ),
+                ),
             ],
             const SizedBox(height: MdSpace.s4),
             if (list.isEmpty) const MdEmptyState(title: 'لسه مفيش واجب متسجّل'),

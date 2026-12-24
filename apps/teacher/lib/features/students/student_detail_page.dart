@@ -323,72 +323,74 @@ class _Body extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
     final status = MediaQuery.paddingOf(context).top;
+    final pinned = tabs.length > 1;
     return DefaultTabController(
       length: tabs.length,
-      child: NestedScrollView(
-        headerSliverBuilder: (context, _) => [
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           // Stays under the clock and the battery, so nothing scrolls over them.
-          SliverPersistentHeader(
-            pinned: true,
-            delegate: _StatusStrip(color: color, height: status),
+          AnnotatedRegion<SystemUiOverlayStyle>(
+            value: MdHeader.statusBarOn(color),
+            child: ColoredBox(
+              color: color,
+              child: SizedBox(height: status),
+            ),
           ),
-          SliverToBoxAdapter(
+          Expanded(
             child: MediaQuery.removePadding(
               context: context,
               removeTop: true,
-              child: header,
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: ColoredBox(
-              color: c.surface,
-              child: StudentSummary(ctx: ctx, onMessage: onMessage),
-            ),
-          ),
-          if (tabs.length > 1)
-            SliverPersistentHeader(
-              pinned: true,
-              delegate: _PinnedTabs(
-                color: c.surface,
-                line: c.hairline,
-                child: MdSectionTabs(
-                  tabs: [
-                    for (final t in tabs)
-                      (label: t.title, icon: t.icon, section: t.section),
-                  ],
+              child: NestedScrollView(
+                headerSliverBuilder: (context, _) => [
+                  SliverToBoxAdapter(child: header),
+                  SliverToBoxAdapter(
+                    child: ColoredBox(
+                      color: c.surface,
+                      child: StudentSummary(ctx: ctx, onMessage: onMessage),
+                    ),
+                  ),
+                  if (pinned)
+                    // The tabs lie over the top of the tab's page, which is moved down by their height below: without this
+                    // the page scrolls under them, and another tab opens with its first lines hidden.
+                    SliverOverlapAbsorber(
+                      handle: NestedScrollView.sliverOverlapAbsorberHandleFor(
+                        context,
+                      ),
+                      sliver: SliverPersistentHeader(
+                        pinned: true,
+                        delegate: _PinnedTabs(
+                          color: c.surface,
+                          line: c.hairline,
+                          child: MdSectionTabs(
+                            tabs: [
+                              for (final t in tabs)
+                                (
+                                  label: t.title,
+                                  icon: t.icon,
+                                  section: t.section,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+                body: Padding(
+                  padding: EdgeInsetsDirectional.only(
+                    top: pinned ? _PinnedTabs.height : 0,
+                  ),
+                  child: TabBarView(
+                    children: [for (final t in tabs) t.builder(context, ctx)],
+                  ),
                 ),
               ),
             ),
+          ),
         ],
-        body: TabBarView(
-          children: [for (final t in tabs) t.builder(context, ctx)],
-        ),
       ),
     );
   }
-}
-
-class _StatusStrip extends SliverPersistentHeaderDelegate {
-  const _StatusStrip({required this.color, required this.height});
-
-  final Color color;
-  final double height;
-
-  @override
-  double get minExtent => height;
-  @override
-  double get maxExtent => height;
-
-  @override
-  Widget build(BuildContext context, double shrink, bool overlaps) =>
-      AnnotatedRegion<SystemUiOverlayStyle>(
-        value: MdHeader.statusBarOn(color),
-        child: ColoredBox(color: color, child: const SizedBox.expand()),
-      );
-
-  @override
-  bool shouldRebuild(_StatusStrip old) =>
-      old.color != color || old.height != height;
 }
 
 class _PinnedTabs extends SliverPersistentHeaderDelegate {
@@ -402,10 +404,12 @@ class _PinnedTabs extends SliverPersistentHeaderDelegate {
   final Color color;
   final Color line;
 
+  static const height = 80.0;
+
   @override
-  double get minExtent => 80;
+  double get minExtent => height;
   @override
-  double get maxExtent => 80;
+  double get maxExtent => height;
 
   @override
   Widget build(BuildContext context, double shrink, bool overlaps) => Container(
