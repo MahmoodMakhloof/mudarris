@@ -282,7 +282,9 @@ Scope: both
 
 One call for the home screen. No query keys. `attendance` and `homework` cover the current month: counts plus the last 5 days (newest first, no notes). `latestExam` is `null` when there is none. Parent: `money.currentInvoice` is the current month's non-cancelled invoice or `null`, `lastPayment` is the latest counted event of kind `payment`: never a `refund` and never a `credit_applied`; `null` when there is none. Student: no `money` key; `subscription` instead.
 
-Nullable: `teacher.slug`, `teacher.slogan`, `teacher.bio`, `teacher.contactPhone`, `teacher.branding.logoUrl`, `student.joinDate`, `student.group`, `student.privateSchedule`, `latestExam`, `latestExam.subject`, `latestExam.examDate`, `latestExam.score`, `latestExam.totalMarks`, `latestExam.percent`, `latestExam.submittedAt`, `money.currentInvoice`, `money.currentInvoice.sessionCount`, `money.currentInvoice.cancelReason`, `money.lastPayment`, `money.lastPayment.method`, `subscription.month` (null exactly when `subscription.state` is `none`)
+`classChanges`: the classes of the group that are not held as `student.group.schedule` says, from today to 14 days ahead, by day. `plan` is `cancelled` (off), `moved` (held on `newDate` at `newTime` instead of `date`; both days may be the same) or `extra` (one more class, on `date` at `newTime`). `durationMinutes` is `null` when it is the usual one. `lastClass`: the newest class (two months back at most) with something written: what was taught, the homework.
+
+Nullable: `teacher.slug`, `teacher.slogan`, `teacher.bio`, `teacher.contactPhone`, `teacher.branding.logoUrl`, `student.joinDate`, `student.group`, `student.privateSchedule`, `latestExam`, `latestExam.subject`, `latestExam.examDate`, `latestExam.score`, `latestExam.totalMarks`, `latestExam.percent`, `latestExam.submittedAt`, `classChanges[].newDate`, `classChanges[].newTime`, `classChanges[].durationMinutes`, `classChanges[].note`, `lastClass`, `lastClass.topic`, `lastClass.homework`, `money.currentInvoice`, `money.currentInvoice.sessionCount`, `money.currentInvoice.cancelReason`, `money.lastPayment`, `money.lastPayment.method`, `subscription.month` (null exactly when `subscription.state` is `none`)
 
 Response (parent):
 
@@ -377,6 +379,21 @@ Response (parent):
     "totalMarks": "20.00",
     "percent": 85,
     "submittedAt": "2026-12-01T10:30:00.000Z"
+  },
+  "classChanges": [
+    {
+      "date": "2026-12-12",
+      "plan": "moved",
+      "newDate": "2026-12-13",
+      "newTime": "18:30",
+      "durationMinutes": null,
+      "note": "The hall is closed on Saturday"
+    }
+  ],
+  "lastClass": {
+    "date": "2026-12-05",
+    "topic": "Quadratic equations",
+    "homework": "Page 40, 1 to 10"
   },
   "scope": "parent",
   "money": {
@@ -504,6 +521,21 @@ Response (student):
     "percent": 85,
     "submittedAt": "2026-12-01T10:30:00.000Z"
   },
+  "classChanges": [
+    {
+      "date": "2026-12-12",
+      "plan": "moved",
+      "newDate": "2026-12-13",
+      "newTime": "18:30",
+      "durationMinutes": null,
+      "note": "The hall is closed on Saturday"
+    }
+  ],
+  "lastClass": {
+    "date": "2026-12-05",
+    "topic": "Quadratic equations",
+    "homework": "Page 40, 1 to 10"
+  },
   "scope": "student",
   "subscription": {
     "state": "due",
@@ -609,6 +641,37 @@ Response (student):
       "date": "2026-12-04",
       "groupId": "09ac477e-da9a-4cc7-8013-cca6ddce4bd4",
       "status": "late"
+    }
+  ]
+}
+```
+## GET /family/classes
+
+Scope: both
+
+Query: optional `month`. What the teacher wrote about the classes of the student's group, newest first, only the days with something to say: `topic` (what was taught), `homework` (in words), and `change` when the class is not held as the timetable says (see `classChanges` of the home). A class moved into the month from another one is listed under its old day. No group, no days. The same for both scopes.
+
+Nullable: `days[].topic`, `days[].homework`, `days[].change`, `days[].change.newDate`, `days[].change.newTime`, `days[].change.durationMinutes`, `days[].change.note`
+
+Response (parent):
+
+```json
+{
+  "month": "2026-12",
+  "today": "2026-12-10",
+  "days": [
+    {
+      "date": "2026-12-12",
+      "topic": null,
+      "homework": null,
+      "change": {
+        "date": "2026-12-12",
+        "plan": "moved",
+        "newDate": "2026-12-13",
+        "newTime": "18:30",
+        "durationMinutes": null,
+        "note": "The hall is closed on Saturday"
+      }
     }
   ]
 }

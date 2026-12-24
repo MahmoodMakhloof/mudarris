@@ -1,6 +1,15 @@
 import { Permission } from '../permissions/permission.enum';
 
-export const FAMILY_KINDS = ['attendance_present', 'attendance_absent', 'homework', 'payment_recorded', 'exam_result', 'daily_summary'] as const;
+export const FAMILY_KINDS = [
+  'attendance_present',
+  'attendance_absent',
+  'homework',
+  'homework_set',
+  'class_change',
+  'payment_recorded',
+  'exam_result',
+  'daily_summary',
+] as const;
 export const STAFF_KINDS = ['pending_registration', 'plan_limit', 'billing', 'billing_notice'] as const;
 export type NotificationKind = (typeof FAMILY_KINDS)[number] | (typeof STAFF_KINDS)[number];
 
@@ -15,6 +24,8 @@ export const CHANNEL: Record<NotificationKind, 'money' | 'school' | 'staff'> = {
   attendance_present: 'school',
   attendance_absent: 'school',
   homework: 'school',
+  homework_set: 'school',
+  class_change: 'school',
   payment_recorded: 'money',
   exam_result: 'school',
   daily_summary: 'school',

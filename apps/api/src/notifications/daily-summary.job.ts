@@ -82,7 +82,7 @@ export class DailySummaryJob {
 
     const students = await trx
       .selectFrom('students')
-      .select(['id', 'name'])
+      .select(['id', 'name', 'group_id'])
       .where('deleted_at', 'is', null)
       .where('status', '=', 'active')
       .orderBy('id')
@@ -104,6 +104,9 @@ export class DailySummaryJob {
       homework.set(h.student_id, list);
     }
     const results = await this.exams.forDay(trx, allIds, today, p.timezone);
+    const classes = new Map(
+      (await trx.selectFrom('class_days').select(['group_id', 'topic', 'homework']).where('date', '=', today).execute()).map((c) => [c.group_id, c]),
+    );
 
     const active = students.filter((s) => attendance.has(s.id) || homework.has(s.id) || (results.get(s.id)?.length ?? 0) > 0);
     if (active.length === 0) return 0;
@@ -125,6 +128,9 @@ export class DailySummaryJob {
           audience,
           attendance: attendance.get(s.id) ?? null,
           homework: homework.get(s.id) ?? [],
+          // Only who had the class is told what was in it.
+          topic: attendance.has(s.id) || homework.has(s.id) ? (classes.get(s.group_id ?? '')?.topic ?? null) : null,
+          homeworkText: attendance.has(s.id) || homework.has(s.id) ? (classes.get(s.group_id ?? '')?.homework ?? null) : null,
           results: results.get(s.id) ?? [],
           dues: audience === 'parent' ? (dues.get(s.id) ?? []) : [],
         });

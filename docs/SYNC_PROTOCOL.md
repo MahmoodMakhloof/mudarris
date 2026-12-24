@@ -172,6 +172,8 @@ Some entities converge across offline devices through a key instead of a server-
   `kind` is the literal `attendance` or `homework`. Reference implementation: `sessionRowId` in
   `apps/api/src/sessions/session-ids.ts` (unit tested). Use this namespace constant verbatim in Dart.
   The mark/clear result `entityId` is this id, and it is the id in the feed.
+- **Class rows** (`class_days`) are keyed by `(groupId, date)`: uuid v5 of `class|<groupId lowercase>|<YYYY-MM-DD>` in the same
+  namespace (`classDayId` in the same file).
 - **Invoices** are keyed by `(studentId, month)`; **billing calendar rows** by `month`. See "Money" for the ids and
   the namespace.
 - **Lessons** converge on `(subject, stage, gradeYear, term, name)` compared case-insensitively on subject and
@@ -725,6 +727,50 @@ Same as `attendance.clear` for homework rows.
 Result: `applied`, `entityId` = the natural-key id.
 Rejections: `validation_failed`, `forbidden`, `not_found`.
 
+### `class.log`
+
+Permission: `mark_homework`
+
+Payload (strict): `groupId` (uuid), `date` (date), and at least one of `topic` (what was taught; string or null, trimmed, max 200)
+and `homework` (the homework in words; string or null, trimmed, max 1000). An empty string is `null`.
+
+What a class of a group was about. One row per `(groupId, date)`; its id is uuid v5 of `class|<groupId>|<date>` in the namespace of the
+marks (`classDayId`). `date` is the day the class was held: for a moved class, the day it was moved to. Only the keys that are sent are
+written, so two people can write the topic and the homework, and neither touches a change of plan (`class.plan`); per key the last
+arrival wins. A row with no topic, no homework and no plan is deleted (`op:"delete"` in the feed).
+
+Constraints: as `attendance.mark` (`date` at most tomorrow; an archived or deleted group is accepted).
+
+Side effect: the first time a class has a homework, the family of every active student of the group is told (`homework_set`), unless the
+class is more than 2 days back.
+
+Result: `applied`, `entityId` = the natural-key id.
+Rejections: `validation_failed`, `forbidden`, `not_found` (group).
+
+### `class.plan`
+
+Permission: `edit_groups`
+
+Payload (strict): `groupId` (uuid), `date` (the day the timetable has the class, or the day of an extra one), `plan`:
+
+| `plan` | Meaning | Also |
+|---|---|---|
+| `cancelled` | The class is off | optional `note` |
+| `moved` | Held on `newDate` at `newTime` instead; `newDate` may be the same day | `newDate`, `newTime` (`HH:MM`) required; optional `durationMinutes` (15..480), `note` |
+| `extra` | One more class than the timetable has, on `date` at `newTime` | `newTime` required; optional `durationMinutes`, `note` |
+| `null` | As the timetable says (undoes any of the above) | nothing |
+
+`note` (trimmed, max 300) is told to the families. All of these are replaced together; the topic and the homework stay. `date` and
+`newDate` are at most 366 days ahead. The timetable itself (`groups.schedule`) is not touched: this is about one day. Which classes a day
+has is therefore: the slots of its weekday, without the ones cancelled or moved away, with the ones moved to it and the extra ones.
+Clients share one implementation of that rule: `packages/mudarris_api/lib/src/classes/classes_on.dart`.
+
+Side effect: the family of every active student of the group is told (`class_change`) when this is not what they were last told about the
+class; nothing for a class that is over.
+
+Result: `applied`, `entityId` = the natural-key id.
+Rejections: `validation_failed`, `forbidden`, `not_found` (group).
+
 ### `entity.delete`
 
 Permission: per entity (checked by the handler; the owner passes all)
@@ -1145,6 +1191,27 @@ refreshSkipped }` (invoice counts; `refreshSkipped: true` when the month's repri
 see Repricing; the counts are then 0).
 Rejections: `validation_failed`, `forbidden`.
 
+### `expense.save`
+
+Permission: `view_reports`
+
+Payload (strict): `id` (uuid, made on the device), `date` (at most 31 days ahead), `category` (`rent`/`staff`/`printing`/`transport`/
+`other`), `amount` (money string, more than zero, at most `1000000.00`), optional `note` (string or null, trimmed, max 200). Writes the
+whole expense, new or corrected; the last arrival wins. It touches no invoice and no family sees it. Audited `expense.saved`
+(`before`, `after`).
+
+Result: `applied`, `entityId` = `id`.
+Rejections: `validation_failed`, `forbidden`, `already_exists` (the id belongs to somebody else).
+
+### `expense.delete`
+
+Permission: `view_reports`
+
+Payload (strict): `id`. Deletes it (`op:"delete"` in the feed); one that is not there is `applied`. Audited `expense.deleted`.
+
+Result: `applied`, `entityId` = `id`.
+Rejections: `validation_failed`, `forbidden`.
+
 ## Money
 
 Phase 2b: invoices, payments, student credit, repricing proposals, the billing calendar and conflicts. Command
@@ -1510,6 +1577,7 @@ Entity names are table names. "View permission": the permission the user needs t
 | `teacher_links` | any staff | `id` | `id`, `platform`, `url`, `sortOrder` |
 | `attendance` | `view_attendance` | natural-key id | `id`, `studentId`, `groupId`, `date`, `status`, `notes`, `markedBy` |
 | `homework` | `view_homework` | natural-key id | `id`, `studentId`, `groupId`, `date`, `status`, `notes`, `markedBy` |
+| `class_days` | `view_groups` | natural-key id (`classDayId`) | `id`, `groupId`, `date`, `topic`, `homework`, `plan` (`cancelled`/`moved`/`extra` or null), `newDate`, `newTime`, `durationMinutes`, `note` (null when not given; see `class.plan`), `updatedBy` |
 | `pending_registrations` | `view_students` | `id` | `id`, `name`, `gradeYear`, `phone`, `parentPhone`, `areaName`, `exemptionReason`, `guardianName` (who agreed to the data being kept; null when nobody was asked), `submittedAt` |
 | `invoices` | `view_invoices` | natural-key id (`invoiceId`) | `id`, `studentId`, `month`, `groupId`, `mode`, `sessionCount`, `pricing` (snapshot object), `gross`, `discount`, `adjustmentsTotal`, `net`, `collected`, `overpaid`, `remaining` (money strings; `remaining` is `"0.00"` when cancelled), `status` (`pending`/`partial`/`paid`/`cancelled`; overdue is never stored), `lastReopenTs` (ISO or null), `issuedOn`, `dueOn`, `origin`, `cancelledAt`, `cancelReason`, `updatedAt` |
 | `invoice_adjustments` | `view_invoices` | `id` | `id`, `invoiceId`, `studentId`, `month`, `kind` (`rules`/`manual`), `delta` (signed money string), `proposedGross`, `proposedDiscount` (money strings; null for `manual`), `reason` (`student_changed`/`group_changed`/`rules_changed`/`calendar_changed`/`manual`), `note`, `status` (`proposed`/`confirmed`/`dismissed`/`superseded`), `createdBy` (null = system), `decidedBy`, `decidedAt`, `createdAt`. At most one `proposed` per invoice |
@@ -1517,6 +1585,7 @@ Entity names are table names. "View permission": the permission the user needs t
 | `payment_events` | `view_payments` | `id` (= commandId) | `id`, `studentId`, `invoiceId`, `month`, `kind` (`payment`/`credit`/`reopen`/`refund`), `amount` (money string; null for `reopen`), `method` (`cash`/`instapay`/`wallet`/`other`; `restore` on a payment appended by `money_conflict.resolve` `restore_payment`; null for credit/reopen/refund), `note`, `seenCollected` (money string on `reopen` only, else null), `seenEventIds` (uuid array on `reopen` only, else null; R13), `restoresEventId` (on a `restore` payment: the voided event it re-adds, else null), `clientTs`, `effectiveTs`, `receivedAt`, `actorId`. Append-only. An event counts toward its invoice iff `effectiveTs >= invoice.lastReopenTs` (or `lastReopenTs` is null) |
 | `student_credits` | `view_payments` | student id | `studentId`, `balance` (signed money string) |
 | `money_conflicts` | `view_payments` | `id` | `id`, `studentId`, `invoiceId`, `kind` (`overpayment`/`voided_payment`/`credit_overdrawn`), `amount`, `paymentEventId`, `status` (`open`/`resolved`), `resolution` (`acknowledged`/`payment_restored`/`cleared`), `resolvedBy`, `resolvedAt`, `acknowledgedAmount` (money string on staff-resolved `overpayment`/`credit_overdrawn` rows, else null), `eventIds` (`voided_payment` only: the payment event ids it covers, `amount` = their sum; else null), `acknowledgedEventIds` (`voided_payment` resolved `acknowledged` only, else null); see `money_conflict.resolve`, `createdAt` |
+| `expenses` | `view_reports` | `id` | `id`, `date`, `category` (`rent`/`staff`/`printing`/`transport`/`other`), `amount` (money string), `note`, `createdBy` |
 | `tenant_billing_summary` | any staff | `id` (= tenant id) | `id`, `planCode`, `planName` (Arabic; the platform admin names the plans, so show this and never the code), `status` (`trial`/`active`/`past_due`/`suspended`/`cancelled`), `trialEndsAt`, `currentPeriodEnd`, `cancelAtPeriodEnd`, `pastDueSince` (ISO timestamps or null), `maxStudents` (null = unlimited), `maxAssistants`; no usage (see `GET /billing/subscription`) |
 
 A cashier without `view_attendance` never receives attendance rows; if their permissions later grow, `permsKey`
@@ -1675,7 +1744,7 @@ page can take up to 10 minutes to appear. 10 calls per minute per client IP (`42
 
 - Every write is a command; never write rows over REST (REST reads exist only for web/admin).
 - Money: strings. Dates: `YYYY-MM-DD`. Phones: canonical `01xxxxxxxxx`.
-- Attendance/homework ids: derive with uuid v5; send commands in the order the user acted.
+- Attendance/homework/class ids: derive with uuid v5; send commands in the order the user acted.
 - After a rejected command (any code, including unknown ones), drop it from the outbox and show the reason; after
   `retry`, stop and back off. On 401 refresh and resend the identical batch; on 5xx/timeout resend it; on 413 split it.
 - Cursor: advance with `next`; on `cursor_ahead` or a `permsKey` change reset to `0`.

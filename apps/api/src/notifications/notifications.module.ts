@@ -4,6 +4,7 @@ import { ENV, type Env } from '../config/env.module';
 import { ExamsModule } from '../exams/exams.module';
 import { MoneyModule } from '../money/money.module';
 import { SyncModule } from '../sync/sync.module';
+import { ClassNotifier } from './class-notifier';
 import { DailySummaryJob } from './daily-summary.job';
 import { DailySummaryScheduler } from './daily-summary.scheduler';
 import { DevicesController } from './devices.controller';
@@ -41,6 +42,7 @@ function pushSenderFactory(env: Env): PushSender {
     StaffNotificationWriteThrottleGuard,
     NotificationService,
     NotificationHooks,
+    ClassNotifier,
     ExamResultNotifier,
     PushWorker,
     PushScheduler,

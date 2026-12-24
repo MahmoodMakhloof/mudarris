@@ -15,10 +15,10 @@ import { invoiceOf, seedBillableStudent } from '../support/money';
 import { cmd, postCommands, signupTeacher } from '../support/sync';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const FAMILY_GET_ROUTES = ['/family/me', '/family/home', '/family/teacher', '/family/student', '/family/attendance', '/family/homework', '/family/money', '/family/exams', '/family/notifications', '/family/notification-preferences', '/family/invite-link'];
+const FAMILY_GET_ROUTES = ['/family/me', '/family/home', '/family/teacher', '/family/student', '/family/attendance', '/family/homework', '/family/classes', '/family/money', '/family/exams', '/family/notifications', '/family/notification-preferences', '/family/invite-link'];
 // Parent-scope only: a student-scope token gets 403 forbidden_scope.
 const PARENT_ONLY_ROUTES = new Set(['/family/money', '/family/invite-link']);
-const MONTH_ROUTES = ['/family/home', '/family/attendance', '/family/homework', '/family/money'];
+const MONTH_ROUTES = ['/family/home', '/family/attendance', '/family/homework', '/family/classes', '/family/money'];
 
 const examOf = (n: number): FamilyExamResultSummary => ({
   examId: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, title: `Exam ${n}`, subject: 'math', examDate: '2026-11-01', status: 'graded',

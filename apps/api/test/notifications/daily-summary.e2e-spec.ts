@@ -117,6 +117,17 @@ describe('daily summary job', () => {
       for (const r of rows) expect(r).toMatchObject({ tenant_id: a.tenantId, student_id: s.studentId, title: 'ملخص اليوم', data: { studentId: s.studentId, date: DAY } });
     });
 
+    it('tells who had the class what was taught and the homework, and nobody else', async () => {
+      const a = await signupTeacher(app, 'a@mail.com');
+      const s = await student(a.accessToken);
+      const away = await student(a.accessToken, { active: false });
+      await applied(a.accessToken, 'class.log', { groupId: s.groupId, date: DAY, topic: 'المعادلات', homework: 'صفحة 40' });
+      await applied(a.accessToken, 'class.log', { groupId: away.groupId, date: DAY, topic: 'حاجة تانية' });
+      expect((await job.runOnce(AT_21)).sent).toBe(2);
+      const rows = await summaries();
+      expect(rows.every((r) => r.student_id === s.studentId && r.body.includes('اتشرح: المعادلات') && r.body.includes('واجب المرة الجاية: صفحة 40'))).toBe(true);
+    });
+
     it('Cairo hour 21, summer (UTC+3): 17:59Z → none, 18:00Z → sent', async () => {
       const a = await signupTeacher(app, 'a@mail.com');
       await student(a.accessToken, { date: '2026-07-15' });

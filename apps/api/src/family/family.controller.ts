@@ -61,6 +61,11 @@ export class FamilyController {
     return this.reads.homework(req.family, query);
   }
 
+  @Get('classes')
+  classes(@Req() req: { family: FamilyContext }, @Query() query: unknown) {
+    return this.reads.classes(req.family, query);
+  }
+
   @Get('money')
   money(@Req() req: { family: FamilyContext }, @Query() query: unknown) {
     return this.reads.money(req.family, query);

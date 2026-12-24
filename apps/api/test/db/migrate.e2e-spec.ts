@@ -24,6 +24,10 @@ const APP_GRANTS: Record<string, string[]> = {
   lesson_aliases: ['SELECT', 'INSERT', 'DELETE'],
   attendance: CRUD,
   homework: CRUD,
+  // A class's log and its changes (0047): a row with nothing left to say is deleted.
+  class_days: CRUD,
+  // What a teacher spends (0048): his own notes, corrected and deleted freely.
+  expenses: CRUD,
   pending_registrations: CRUD,
   // Phase 2b (money). payment_events is append-only: no UPDATE/DELETE, ever.
   billing_calendar: CRUD,

@@ -22,6 +22,8 @@ const STUDENT = { active: 'منتظم', inactive: 'متوقف', suspended: 'مو
 const GROUP = { active: 'شغالة', archived: 'مؤرشفة', deleted: 'محذوفة' };
 const ATTENDANCE = { present: 'حاضر', absent: 'غائب', late: 'متأخر' };
 const HOMEWORK = { done: 'تم', not_done: 'ماتعملش', late: 'متأخر', not_submitted: 'ماتسلّمش' };
+const PLAN = { cancelled: 'اتلغت', moved: 'اتنقلت لـ', extra: 'حصة زيادة' };
+const EXPENSE = { rent: 'إيجار', staff: 'مساعدين', printing: 'طباعة وورق', transport: 'مواصلات', other: 'حاجة تانية' };
 const INVOICE = { pending: 'غير مسدد', partial: 'مسدد جزئيًا', paid: 'مسدد', cancelled: 'ملغاة' };
 const EVENT = { payment: 'دفعة', credit: 'من رصيد الطالب', refund: 'فلوس رجعت للطالب', reopen: 'إلغاء اللي اتحصّل قبلها' };
 const METHOD = { cash: 'كاش', instapay: 'إنستا باي', wallet: 'محفظة', other: 'أخرى' };
@@ -68,6 +70,11 @@ const discount = (r: StudentRow): Cell => {
   return `${Number(r.discount)}${r.is_percent ? '%' : ' ج.م'}`;
 };
 
+interface ClassRow {
+  date: string; group_name: string; topic: string | null; homework: string | null; plan: string | null; new_date: string | null;
+  new_time: string | null; note: string | null;
+}
+interface ExpenseRow { date: string; category: string; amount: string; note: string | null; by: string }
 interface GroupRow { name: string; subject: string; grade: string; schedule: Slot[] | null; mode: string; month: string; session: string; status: string }
 interface InvoiceRow {
   month: string; student: string; group_name: string | null; gross: string; discount: string; adjustments: string; net: string;
@@ -131,6 +138,25 @@ const PARTS: Part<never>[] = [
   }),
   marks('الحضور', 'attendance', ATTENDANCE),
   marks('الواجب', 'homework', HOMEWORK),
+  part<ClassRow>({
+    name: 'الحصص',
+    columns: [
+      ['التاريخ', 12, (r) => r.date],
+      ['المجموعة', 24, (r) => r.group_name],
+      ['اتشرح إيه', 40, (r) => r.topic],
+      ['الواجب', 50, (r) => r.homework],
+      ['الميعاد', 24, (r) => (r.plan === null ? null : [word(PLAN, r.plan), r.new_date, r.new_time].filter(Boolean).join(' '))],
+      ['ملاحظات', 30, (r) => r.note],
+    ],
+    rows: async (trx) =>
+      (
+        await sql<ClassRow>`
+          select to_char(c.date, 'YYYY-MM-DD') as date, g.name as group_name, c.topic, c.homework, c.plan,
+                 to_char(c.new_date, 'YYYY-MM-DD') as new_date, c.new_time, c.plan_note as note
+          from class_days c join groups g on g.tenant_id = c.tenant_id and g.id = c.group_id
+          order by c.date, g.name, c.id`.execute(trx)
+      ).rows,
+  }),
   part<InvoiceRow>({
     name: 'الفواتير',
     columns: [
@@ -178,6 +204,23 @@ const PARTS: Part<never>[] = [
           join students s on s.tenant_id = e.tenant_id and s.id = e.student_id
           join staff_users u on u.id = e.actor_id
           order by e.effective_ts, e.id`.execute(trx)
+      ).rows,
+  }),
+  part<ExpenseRow>({
+    name: 'المصروفات',
+    columns: [
+      ['التاريخ', 12, (r) => r.date],
+      ['البند', 16, (r) => word(EXPENSE, r.category)],
+      ['المبلغ', 11, (r) => money(r.amount)],
+      ['ملاحظات', 40, (r) => r.note],
+      ['سجّلها', 20, (r) => r.by],
+    ],
+    rows: async (trx) =>
+      (
+        await sql<ExpenseRow>`
+          select to_char(e.date, 'YYYY-MM-DD') as date, e.category, e.amount, e.note, u.display_name as by
+          from expenses e join staff_users u on u.id = e.created_by
+          order by e.date, e.id`.execute(trx)
       ).rows,
   }),
   part<ExamRow>({

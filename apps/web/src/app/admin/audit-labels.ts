@@ -50,6 +50,8 @@ const ACTION: Record<string, string> = {
   'money_conflict.raised': 'تعارض في الدفع محتاج مراجعة',
   'money_conflict.resolved': 'حل تعارض في الدفع',
   'billing_calendar.changed': 'تغيير شهور الدراسة',
+  'expense.saved': 'تسجيل مصروف',
+  'expense.deleted': 'حذف مصروف',
   'question.created': 'إضافة سؤال',
   'question.patched': 'تعديل سؤال',
   'question.deleted': 'حذف سؤال',

@@ -82,6 +82,9 @@ describe('a copy of the data', () => {
     await applied(t.accessToken, 'attendance.mark', { studentId: omar, groupId: group, date: `${month}-01`, status: 'late', notes: 'الزحمة' });
     await applied(t.accessToken, 'homework.mark', { studentId: omar, groupId: group, date: `${month}-01`, status: 'done' });
     await applied(t.accessToken, 'payment.record', { studentId: omar, month, amount: '100.50', method: 'instapay', note: 'الباقي بكرة' });
+    await applied(t.accessToken, 'class.log', { groupId: group, date: `${month}-01`, topic: 'المعادلات', homework: 'صفحة 40' });
+    await applied(t.accessToken, 'class.plan', { groupId: group, date: `${month}-01`, plan: 'moved', newDate: `${month}-02`, newTime: '18:00' });
+    await applied(t.accessToken, 'expense.save', { id: randomUUID(), date: `${month}-01`, category: 'rent', amount: '1500.00', note: 'القاعة' });
     const [q] = await seedQuestions(app, t.accessToken, [mcqSpec()]);
     const exam = await seedExam(app, t.accessToken, { groupId: group, questions: [q], status: 'finished' });
     await applied(t.accessToken, 'exam_result.submit', {
@@ -94,7 +97,7 @@ describe('a copy of the data', () => {
     expect(r.headers['content-type']).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     expect(r.headers['cache-control']).toBe('no-store');
     const book = read(r.body as Buffer);
-    expect(Object.keys(book)).toEqual(['الطلاب', 'المجموعات', 'الحضور', 'الواجب', 'الفواتير', 'المدفوعات', 'الامتحانات', 'الدرجات', 'بنك الأسئلة']);
+    expect(Object.keys(book)).toEqual(['الطلاب', 'المجموعات', 'الحضور', 'الواجب', 'الحصص', 'الفواتير', 'المدفوعات', 'المصروفات', 'الامتحانات', 'الدرجات', 'بنك الأسئلة']);
     const rows = (name: string) => book[name].slice(1).map((row) => Object.fromEntries(row.map((v, i) => [book[name][0][i] as string, v])));
     expect(rows('الطلاب')).toEqual([
       expect.objectContaining({
@@ -108,6 +111,10 @@ describe('a copy of the data', () => {
     ]);
     expect(rows('الحضور')).toEqual([{ التاريخ: `${month}-01`, الطالب: 'عمر طارق', 'كود البطاقة': 'ABCD2345', المجموعة: 'سبت 5', الحالة: 'متأخر', ملاحظات: 'الزحمة' }]);
     expect(rows('الواجب')).toEqual([expect.objectContaining({ الحالة: 'تم' })]);
+    expect(rows('الحصص')).toEqual([
+      expect.objectContaining({ التاريخ: `${month}-01`, المجموعة: 'سبت 5', 'اتشرح إيه': 'المعادلات', الواجب: 'صفحة 40', الميعاد: `اتنقلت لـ ${month}-02 18:00` }),
+    ]);
+    expect(rows('المصروفات')).toEqual([expect.objectContaining({ البند: 'إيجار', المبلغ: 1500, ملاحظات: 'القاعة', سجّلها: 'Owner' })]);
     expect(rows('الفواتير')).toEqual(expect.arrayContaining([expect.objectContaining({ الشهر: month, الطالب: 'عمر طارق', المطلوب: 180, اتحصّل: 100.5, الحالة: 'مسدد جزئيًا' })]));
     expect(rows('المدفوعات')).toEqual([
       expect.objectContaining({ الطالب: 'عمر طارق', 'عن شهر': month, الحركة: 'دفعة', المبلغ: 100.5, الطريقة: 'إنستا باي', سجّلها: 'Owner', ملاحظات: 'الباقي بكرة' }),

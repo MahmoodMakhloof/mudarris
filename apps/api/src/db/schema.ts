@@ -501,6 +501,35 @@ export interface HomeworkTable {
   updated_at: Timestamp;
 }
 
+export interface ClassDaysTable {
+  id: Uuid;
+  tenant_id: Uuid;
+  group_id: Uuid;
+  date: ColumnType<string, string, string>;
+  topic: string | null;
+  homework: string | null;
+  plan: 'cancelled' | 'moved' | 'extra' | null;
+  new_date: ColumnType<string | null, string | null, string | null>;
+  new_time: string | null;
+  duration_minutes: number | null;
+  plan_note: string | null;
+  updated_by: Uuid;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+export interface ExpensesTable {
+  id: Uuid;
+  tenant_id: Uuid;
+  date: ColumnType<string, string, string>;
+  category: 'rent' | 'staff' | 'printing' | 'transport' | 'other';
+  amount: string;
+  note: string | null;
+  created_by: Uuid;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
 export interface AccessCodesTable {
   id: Uuid;
   tenant_id: Uuid;
@@ -921,6 +950,8 @@ export interface DB {
   exam_lan_secrets: ExamLanSecretsTable;
   attendance: AttendanceTable;
   homework: HomeworkTable;
+  class_days: ClassDaysTable;
+  expenses: ExpensesTable;
   pending_registrations: PendingRegistrationsTable;
   access_codes: AccessCodesTable;
   family_devices: FamilyDevicesTable;

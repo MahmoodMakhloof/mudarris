@@ -46,6 +46,8 @@ export const AUDIT_ACTIONS = [
   'money_conflict.raised',
   'money_conflict.resolved',
   'billing_calendar.changed',
+  'expense.saved',
+  'expense.deleted',
   // Phase 2c (exams)
   'question.created',
   'question.patched',

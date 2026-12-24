@@ -205,6 +205,12 @@ describe('docs/FAMILY_API.md matches the live family responses', () => {
         [randomUUID(), t.tenantId, A.studentId, A.groupId, date, status, t.userId],
       );
     }
+    await tdb.owner.query(
+      `insert into class_days (id, tenant_id, group_id, date, topic, homework, plan, new_date, new_time, plan_note, updated_by)
+       values ($1,$2,$3,'2026-12-05','Quadratic equations','Page 40, 1 to 10',null,null,null,null,$5),
+              ($4,$2,$3,'2026-12-12',null,null,'moved','2026-12-13','18:30','The hall is closed on Saturday',$5)`,
+      [randomUUID(), t.tenantId, A.groupId, randomUUID(), t.userId],
+    );
     // A notification both scopes see (attendance at the fixture CLOCK day), so the student notifications example is live.
     // Enqueued directly with the attendance hook's exact shape: an attendance.mark command cannot be used here, because
     // the command checks the date against the DB clock (real today + 1) while the hook's backfill rule uses the fixture

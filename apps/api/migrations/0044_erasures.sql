@@ -129,13 +129,14 @@ BEGIN
   IF NOT FOUND THEN RETURN false; END IF;
   PERFORM set_config('app.tenant_id', p_tenant::text, true);
 
-  -- What hangs on something goes before it. The change feed is last: every line above writes to it.
+  -- What hangs on something goes before it. The change feed is last: every line above writes to it. (class_days and expenses are
+  -- made by 0047 and 0048.)
   FOREACH t IN ARRAY ARRAY[
     'notification_deliveries', 'notifications', 'staff_devices', 'family_devices', 'access_codes', 'guardian_consents',
     'pending_registrations', 'essay_grade_events', 'exam_result_submissions', 'exam_results', 'exam_questions', 'exams',
-    'exam_lan_secrets', 'question_bank', 'lesson_aliases', 'lessons', 'homework', 'attendance', 'invoice_adjustments',
-    'money_conflicts', 'student_credits', 'payment_events', 'invoices', 'billing_calendar', 'students', 'groups',
-    'teacher_links', 'teacher_profiles', 'family_invite_links', 'onboarding_milestones', 'lifecycle_events',
+    'exam_lan_secrets', 'question_bank', 'lesson_aliases', 'lessons', 'homework', 'attendance', 'class_days', 'expenses',
+    'invoice_adjustments', 'money_conflicts', 'student_credits', 'payment_events', 'invoices', 'billing_calendar',
+    'students', 'groups', 'teacher_links', 'teacher_profiles', 'family_invite_links', 'onboarding_milestones', 'lifecycle_events',
     'tenant_billing_summary', 'billing_cards', 'audit_log', 'sync_commands', 'sync_changes', 'tenant_sync_state'
   ] LOOP
     EXECUTE format('DELETE FROM public.%I WHERE tenant_id = $1', t) USING p_tenant;

@@ -10,7 +10,9 @@ import type { FamilyContext } from './family-auth.guard';
 import { assertFamilyMonth, zFamilyMonthQuery } from './family-query';
 import { parseBody } from '../common/validate';
 import { z } from 'zod';
-import { lastDayOfMonth } from '../common/dates';
+import { addDays, lastDayOfMonth } from '../common/dates';
+import { classDaysOf } from '../sessions/class-days';
+import { familyClassChange, familyClassesView, type FamilyClassesView } from './views/classes.view';
 import { familyDays, type AttendanceStatus, type HomeworkStatus } from './views/sessions.view';
 import { familyMoneyView, type FamilyMoneyView, type MoneyEventRow, type MoneyInvoiceRow } from './views/money.parent';
 import { subscriptionOf, type FamilySubscriptionView } from './views/money.student';
@@ -29,6 +31,10 @@ export interface TenantReadContext {
   currentMonth: string;
   now: Date;
 }
+
+/** How far ahead the home tells of a cancelled, moved or extra class, and how far back the last class is looked for. */
+const CLASS_CHANGE_DAYS = 14;
+const LAST_CLASS_DAYS = 60;
 
 @Injectable()
 export class FamilyReadService {
@@ -160,7 +166,33 @@ export class FamilyReadService {
     const att = await this.loadDays<AttendanceStatus>(trx, f, 'attendance', ctx.currentMonth, ctx);
     const hw = await this.loadDays<HomeworkStatus>(trx, f, 'homework', ctx.currentMonth, ctx);
     const latestExam = await this.exams.latest(trx, f);
-    return { today: ctx.today, month: ctx.currentMonth, teacher, student, attendance: homeDays(att), homework: homeDays(hw), latestExam };
+    // One read for both: the last class with something written, and the changes from today on.
+    const classes = student.group ? await classDaysOf(trx, f.tenantId, student.group.id, addDays(ctx.today, -LAST_CLASS_DAYS), addDays(ctx.today, CLASS_CHANGE_DAYS)) : [];
+    const last = classes.filter((c) => c.date <= addDays(ctx.today, 1) && (c.topic !== null || c.homework !== null)).at(-1);
+    return {
+      today: ctx.today,
+      month: ctx.currentMonth,
+      teacher,
+      student,
+      attendance: homeDays(att),
+      homework: homeDays(hw),
+      latestExam,
+      classChanges: classes.filter((c) => c.date >= ctx.today || (c.newDate ?? '') >= ctx.today).flatMap(familyClassChange),
+      lastClass: last ? { date: last.date, topic: last.topic, homework: last.homework } : null,
+    };
+  }
+
+  /** A month of the student's group: what was taught, the homework, and the changes. Same for both scopes. */
+  classes(f: FamilyContext, query: unknown): Promise<FamilyClassesView> {
+    const q = parseBody(zFamilyMonthQuery, query);
+    return withTenant(this.db, f.tenantId, async (trx) => {
+      const ctx = await this.tenantContext(trx, f);
+      const month = q.month ?? ctx.currentMonth;
+      assertFamilyMonth(month, ctx.currentMonth);
+      const student = await this.loadStudent(trx, f);
+      const rows = student.group ? await classDaysOf(trx, f.tenantId, student.group.id, `${month}-01`, lastDayOfMonth(month)) : [];
+      return familyClassesView(rows, month, ctx.today);
+    });
   }
 
   attendance(f: FamilyContext, query: unknown) {

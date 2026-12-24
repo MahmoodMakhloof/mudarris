@@ -52,6 +52,24 @@ export function arabicMonth(month: string): string {
   return `${MONTHS[m - 1]} ${y}`;
 }
 
+/** `18:30` as people say it: `6:30 م`. */
+export function arabicClock(time: string): string {
+  const [h, m] = time.split(':').map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'ص' : 'م'}`;
+}
+
+/** What a family is told about one class: a change of it, or that it is back as it was. */
+export interface ClassPlan {
+  plan: 'cancelled' | 'moved' | 'extra' | null;
+  date: string;
+  newDate: string | null;
+  newTime: string | null;
+  note: string | null;
+}
+
+/** A homework longer than this is read in the app. */
+const MAX_HOMEWORK = 400;
+
 const ATTENDANCE_LABEL = { present: 'حاضر', late: 'متأخر', absent: 'غائب' } as const;
 export const HOMEWORK_LABEL = { done: 'اتسلّم', not_submitted: 'ماتسلّمش', not_done: 'ماتعملش', late: 'اتسلّم متأخر' } as const;
 
@@ -84,6 +102,32 @@ export const copy = {
     return { title: 'الواجب', body: `واجب ${h.student} يوم ${arabicDate(h.date)}: ${HOMEWORK_LABEL[h.status]}`, containsMoney: false };
   },
 
+  homeworkSet(t: TeacherVoice, h: { date: string; homework: string }): Rendered {
+    const text = [...h.homework].length > MAX_HOMEWORK ? `${[...h.homework].slice(0, MAX_HOMEWORK).join('')}…` : h.homework;
+    return { title: 'واجب جديد', body: `واجب حصة ${teacherRef(t)} يوم ${arabicDate(h.date)}: ${text}`, containsMoney: false };
+  },
+
+  /** `was`: what the family was last told about this class, when it is `null` again now. */
+  classChange(t: TeacherVoice, c: ClassPlan, was: ClassPlan['plan']): Rendered {
+    const d = arabicDate(c.date);
+    const who = teacherRef(t);
+    const at = c.newTime ? ` الساعة ${arabicClock(c.newTime)}` : '';
+    const note = c.note ? ` ${c.note}` : '';
+    const say = (title: string, body: string): Rendered => ({ title, body: `${body}${note}`, containsMoney: false });
+    switch (c.plan) {
+      case 'cancelled':
+        return say('حصة اتلغت', `حصة ${who} يوم ${d} اتلغت.`);
+      case 'moved':
+        return say('ميعاد حصة اتغيّر', `حصة ${who} يوم ${d} بقت${c.newDate !== c.date ? ` ${arabicDate(c.newDate!)}` : ''}${at}.`);
+      case 'extra':
+        return say('حصة زيادة', `فيه حصة زيادة مع ${who} يوم ${d}${at}.`);
+      case null:
+        return was === 'extra'
+          ? say('حصة اتلغت', `الحصة الزيادة مع ${who} يوم ${d} اتلغت.`)
+          : say('الحصة في ميعادها', `حصة ${who} يوم ${d} رجعت لميعادها العادي.`);
+    }
+  },
+
   paymentRecorded(_t: TeacherVoice, p: { student: string; month: string; amount: string; remaining: string }): Rendered {
     const tail = p.remaining === '0.00' ? ' كده الشهر اتدفع كله.' : ` المتبقي ${p.remaining} ج.م.`;
     return {
@@ -109,13 +153,18 @@ export const copy = {
       audience: 'parent' | 'student';
       attendance: 'present' | 'late' | 'absent' | null;
       homework: string[];
+      /** What was taught and the homework in words, of the group's class today. */
+      topic?: string | null;
+      homeworkText?: string | null;
       results: { examTitle: string; score: string; total: string }[];
       dues: { month: string; remaining: string }[];
     },
   ): Rendered {
     const lines = [`ملخص يوم ${arabicDate(s.date)} — ${s.student}`];
     if (s.attendance) lines.push(`الحضور: ${ATTENDANCE_LABEL[s.attendance]}`);
+    if (s.topic) lines.push(`اتشرح: ${s.topic}`);
     if (s.homework.length) lines.push(`الواجب: ${s.homework.join('، ')}`);
+    if (s.homeworkText) lines.push(`واجب المرة الجاية: ${s.homeworkText}`);
     for (const r of s.results) lines.push(`الامتحانات: ${r.examTitle} ${r.score} من ${r.total}`);
     const dues = s.audience === 'parent' ? s.dues : [];
     for (const d of dues) lines.push(`مصاريف مستحقة: ${arabicMonth(d.month)} — المتبقي ${d.remaining} ج.م`);

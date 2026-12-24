@@ -13,6 +13,8 @@ Notifications are **not** feed entities (`docs/SYNC_PROTOCOL.md`): they are read
 | `attendance_present` | family | `both` | no | `school` | attendance `present` or `late` is marked |
 | `attendance_absent` | family | `both` | no | `school` | attendance `absent` is marked |
 | `homework` | family | `both` | no | `school` | a homework status is set |
+| `homework_set` | family | `both` | no | `school` | the homework of a class is written (`class.log`), once for a class, to every active student of the group |
+| `class_change` | family | `both` | no | `school` | a class is cancelled, moved or added, or is back as it was (`class.plan`), to every active student of the group; only a change from what the family was last told |
 | `payment_recorded` | family | `parent` | **yes** | `money` | a counted payment is recorded |
 | `exam_result` | family | `both` | no | `school` | a result becomes family-visible, or its visible grade changes |
 | `daily_summary` | family | `parent` and `student` (separate rows) | parent row only | `school` | once per day per student with activity |
@@ -26,7 +28,7 @@ Notifications are **not** feed entities (`docs/SYNC_PROTOCOL.md`): they are read
   (`contains_money` implies audience `parent`; `payment_recorded` is parent-only). Filtering also happens at fan-out
   and at read. **The CHECK does not cover staff rows** (their audience is NULL): the refusal in the enqueue code is the
   only money guard for staff alerts, so a staff alert must never carry money.
-- No notification is written for backfills older than 2 days (attendance, homework), for clears, for soft-deleted
+- No notification is written for backfills older than 2 days (attendance, homework, the homework of a class), for a class that is over, for clears, for soft-deleted
   students, for uncounted payments or for a payment on a cancelled invoice (the money is taken; staff resolve it, and
   the copy would otherwise wrongly say "paid in full"). Attendance and homework notify once per (row, status): a re-mark with the same
   status is silent, and a flip back to an earlier status is not re-sent.
