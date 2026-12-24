@@ -22,9 +22,11 @@ import '../support/fake_alerts.dart';
 import '../support/fake_attendance.dart';
 import '../support/fake_auth_cubit.dart';
 import '../support/fake_billing.dart';
+import '../support/fake_cash.dart';
 import '../support/fake_classes.dart';
 import '../support/fake_exam_results.dart';
 import '../support/fake_exams.dart';
+import '../support/fake_expenses.dart';
 import '../support/fake_follow_up.dart';
 import '../support/fake_groups.dart';
 import '../support/fake_homework.dart';
@@ -158,6 +160,69 @@ FakeSyncAccess _sync() => FakeSyncAccess()
         'cancelled': 2,
       },
     }))
+  ..cash = FakeCashAccess(
+    kept: const {'u2': 'سارة محمد'},
+    initial: [
+      cashEntry(_id(100), '2026-12-04', '300.00', time: '18:42', pending: true),
+      cashEntry(
+        _id(101),
+        '2026-12-04',
+        '120.00',
+        time: '17:55',
+        method: PaymentMethod.instapay,
+      ),
+      cashEntry(_id(102), '2026-12-04', '250.00', time: '17:31', by: 'u2'),
+      cashEntry(
+        _id(103),
+        '2026-12-04',
+        '300.00',
+        time: '17:30',
+        by: 'u2',
+        month: '2026-11',
+      ),
+      cashEntry(_id(104), '2026-12-04', '50.00', time: '17:10', back: true),
+      for (var i = 0; i < 9; i++)
+        cashEntry(
+          _id(100 + i % 6),
+          '2026-12-0${1 + i % 3}',
+          '300.00',
+          by: i.isEven ? 'u1' : 'u2',
+          method: i % 4 == 1 ? PaymentMethod.wallet : PaymentMethod.cash,
+        ),
+    ],
+  )
+  ..expenses = FakeExpensesAccess(
+    initial: [
+      expenseEntry(
+        _id(800),
+        '2026-12-04',
+        ExpenseCategory.printing,
+        '85.00',
+        note: 'تصوير ملزمة الباب التاني',
+      ),
+      expenseEntry(
+        _id(801),
+        '2026-12-01',
+        ExpenseCategory.rent,
+        '1200.00',
+        note: 'قاعة سنتر النور',
+      ),
+      expenseEntry(
+        _id(802),
+        '2026-11-01',
+        ExpenseCategory.rent,
+        '1200.00',
+        note: 'قاعة سنتر النور',
+      ),
+      expenseEntry(
+        _id(803),
+        '2026-11-28',
+        ExpenseCategory.staff,
+        '900.00',
+        note: 'سارة',
+      ),
+    ],
+  )
   ..registrations = FakeRegistrationsAccess([
     registrationRow(_id(300)),
     registrationRow(_id(301), name: 'كريم مصطفى عبد الحميد'),
@@ -301,6 +366,8 @@ final _owner = <String, String>{
   '25-exam-questions': '/more/exams/bank/questions',
   '26-question-new': '/more/exams/bank/questions/new',
   '27-report': '/more/reports',
+  '27b-report-month': '/more/reports?view=month',
+  '27c-report-invoices': '/more/reports?view=invoices',
   '28-adjustments': '/more/unpaid/adjustments',
   '29-staff-new': '/more/employees/new',
   '33-sync': '/sync',
@@ -624,6 +691,42 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('the drawer, the month and an expense', (tester) async {
+    final router = await start(tester, location: '/more/reports');
+    Future<void> down(Finder to) async {
+      await tester.scrollUntilVisible(
+        to,
+        160,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await down(find.text('الدفعات (5)'));
+    await tester.drag(find.byType(ListView).last, const Offset(0, -900));
+    await tester.pumpAndSettle();
+    await saveScreen(tester, '101-day-payments');
+    router.go('/more/reports?view=month');
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'report:month');
+    await down(find.text('اتحصّل إزاي'));
+    await saveScreen(tester, '102-month-spent');
+    await tester.drag(find.byType(ListView).last, const Offset(0, -900));
+    await tester.pumpAndSettle();
+    await saveScreen(tester, '103-month-days');
+    await tapKey(tester, 'report:day');
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('addExpense')),
+      120,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tapKey(tester, 'addExpense');
+    await tester.enterText(box('expenseAmount'), '85');
+    await tapKey(tester, 'category:printing');
+    await saveScreen(tester, '104-expense');
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a pasted list, and who is paying', (tester) async {

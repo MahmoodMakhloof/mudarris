@@ -4,6 +4,7 @@ import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../data/repos/attendance_repository.dart';
 import '../data/repos/billing_repository.dart';
+import '../data/repos/cash_repository.dart';
 import '../data/repos/classes_repository.dart';
 import '../data/repos/exam_files_repository.dart';
 import '../data/repos/exam_results_repository.dart';
@@ -51,6 +52,9 @@ abstract class SyncAccess {
 
   /// Invoices and payment collection of the current session.
   MoneyAccess? get money;
+
+  /// What was taken and given back, by the day it moved.
+  CashAccess? get cash;
 
   /// What was spent (null before a session exists).
   ExpensesAccess? get expenses;
@@ -102,6 +106,7 @@ class SyncSession {
     this.homework,
     this.classes,
     this.money,
+    this.cash,
     this.expenses,
     this.registrations,
     this.billingSummary,
@@ -143,6 +148,9 @@ class SyncSession {
 
   /// The money repository of the same database and outbox.
   final MoneyAccess? money;
+
+  /// The drawer, read from the same database.
+  final CashAccess? cash;
 
   /// The expenses repository of the same database and outbox.
   final ExpensesAccess? expenses;
@@ -228,6 +236,8 @@ class SyncHost implements SyncAccess {
   ClassesAccess? get classes => _session?.classes;
   @override
   MoneyAccess? get money => _session?.money;
+  @override
+  CashAccess? get cash => _session?.cash;
   @override
   ExpensesAccess? get expenses => _session?.expenses;
   @override

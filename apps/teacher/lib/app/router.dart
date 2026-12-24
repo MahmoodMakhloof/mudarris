@@ -20,6 +20,7 @@ import '../features/auth/login_page.dart';
 import '../features/auth/pin_lock_page.dart';
 import '../features/auth/signup_page.dart';
 import '../features/cards/print_cards_page.dart';
+import '../features/cash/reports_page.dart';
 import '../features/classes/group_classes.dart';
 import '../features/exam_paper/exam_paper_kit.dart';
 import '../features/exam_paper/load_paper_kit.dart';
@@ -46,7 +47,6 @@ import '../features/money/adjustments_page.dart';
 import '../features/money/billing_calendar_page.dart';
 import '../features/money/conflicts_page.dart';
 import '../features/money/invoices_page.dart';
-import '../features/money/money_report_page.dart';
 import '../features/money/money_routes.dart';
 import '../features/money/unpaid_page.dart';
 import '../features/onboarding/onboarding_flow.dart';
@@ -651,7 +651,8 @@ GoRouter buildRouter({required AuthCubit auth}) {
                   ),
                   GoRoute(
                     path: 'reports',
-                    builder: (context, state) => _report(context),
+                    builder: (context, state) =>
+                        _report(context, state.uri.queryParameters['view']),
                   ),
                   GoRoute(
                     path: ':section',
@@ -728,6 +729,8 @@ Widget _invoices(BuildContext context) {
           students: students,
           profile: sync?.profile,
           onOpenUnpaid: () => context.push('/more/unpaid'),
+          cash: sync?.cash,
+          onOpenCash: () => context.push(kReportsRoute),
         );
 }
 
@@ -1163,16 +1166,23 @@ Widget _examEssays(BuildContext context, String id) {
         );
 }
 
-Widget _report(BuildContext context) {
-  final money = AppServices.of(context).sync?.money;
-  return money == null
+/// [view] is a [ReportView] by name; the day without one.
+Widget _report(BuildContext context, String? view) {
+  final services = AppServices.of(context);
+  final sync = services.sync;
+  final money = sync?.money, cash = sync?.cash, expenses = sync?.expenses;
+  return money == null || cash == null || expenses == null
       ? const _SyncUnavailable()
       : Scaffold(
-          appBar: const MdAppBar(
-            title: 'تقرير الشهر',
-            section: MdSection.money,
+          appBar: const MdAppBar(title: 'التقارير', section: MdSection.money),
+          body: ReportsPage(
+            money: money,
+            cash: cash,
+            expenses: expenses,
+            students: sync?.students,
+            staff: services.staff,
+            initial: ReportView.values.asNameMap()[view] ?? ReportView.day,
           ),
-          body: MoneyReportPage(money: money),
         );
 }
 

@@ -4,9 +4,11 @@ import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
 import '../../core/teacher_copy.dart';
+import '../../data/repos/cash_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
+import '../cash/today_cash.dart';
 import 'collect_payment_sheet.dart';
 import 'invoice_actions.dart';
 import 'money_labels.dart';
@@ -38,6 +40,8 @@ class InvoicesPage extends StatefulWidget {
     this.profile,
     this.launch,
     this.onOpenUnpaid,
+    this.cash,
+    this.onOpenCash,
     this.initialMonth,
   });
 
@@ -46,6 +50,10 @@ class InvoicesPage extends StatefulWidget {
   final ProfileAccess? profile;
   final LinkLauncher? launch;
   final VoidCallback? onOpenUnpaid;
+
+  /// Today's drawer, in a row that opens the reports.
+  final CashAccess? cash;
+  final VoidCallback? onOpenCash;
 
   /// `YYYY-MM`; the tenant's current month when null.
   final String? initialMonth;
@@ -160,6 +168,19 @@ class _InvoicesPageState extends State<InvoicesPage> {
                     ],
                   ),
                 ),
+                if (widget.cash != null && widget.onOpenCash != null)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      16,
+                      12,
+                      16,
+                      0,
+                    ),
+                    child: TodayCash(
+                      cash: widget.cash!,
+                      onOpen: widget.onOpenCash!,
+                    ),
+                  ),
                 const SizedBox(height: MdSpace.s4),
                 MdChipBar(
                   children: [

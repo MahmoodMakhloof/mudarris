@@ -11,6 +11,8 @@ import 'package:mudarris_teacher/features/money/billing_calendar_page.dart';
 import 'package:mudarris_teacher/features/money/money_report_page.dart';
 
 import '../../support/fake_auth_cubit.dart';
+import '../../support/fake_cash.dart';
+import '../../support/fake_expenses.dart';
 import '../../support/fake_groups.dart';
 import '../../support/fake_money.dart';
 import '../../support/fake_profile.dart';
@@ -315,6 +317,8 @@ void main() {
         ..students = roster()
         ..groups = FakeGroupsAccess()
         ..money = money
+        ..cash = FakeCashAccess()
+        ..expenses = FakeExpensesAccess()
         ..profile = FakeProfileAccess(profileJson());
       await tester.pumpWidget(
         TeacherApp(router: router, auth: auth, sync: sync),
@@ -322,9 +326,9 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('/more/reports shows the report', (tester) async {
+    testWidgets('/more/reports?view=invoices shows the report', (tester) async {
       await pump(tester);
-      router.go('/more/reports');
+      router.go('/more/reports?view=invoices');
       await tester.pumpAndSettle();
       expect(find.byType(MoneyReportPage), findsOneWidget);
       expect(money.reportCalls, ['2026-12']);

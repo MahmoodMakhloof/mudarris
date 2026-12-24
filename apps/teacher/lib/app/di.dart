@@ -10,6 +10,7 @@ import '../data/repos/access_codes_repository.dart';
 import '../data/repos/alerts_repository.dart';
 import '../data/repos/attendance_repository.dart';
 import '../data/repos/billing_repository.dart';
+import '../data/repos/cash_repository.dart';
 import '../data/repos/classes_repository.dart';
 import '../data/repos/exam_files_repository.dart';
 import '../data/repos/exam_results_repository.dart';
@@ -167,6 +168,11 @@ SyncSession buildSyncSession(
     classes: ClassesRepository(
       db: db,
       outbox: outbox,
+      profile: profileRepo,
+      changes: coordinator.status.map((_) {}),
+    ),
+    cash: CashRepository(
+      db: db,
       profile: profileRepo,
       changes: coordinator.status.map((_) {}),
     ),
