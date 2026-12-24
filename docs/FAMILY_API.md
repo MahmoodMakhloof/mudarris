@@ -149,15 +149,19 @@ adapter (`src/exams/family-exams.source.ts`) over `ExamFamilyReads`, the single 
   inside a tie:** exams sharing the last item's `submittedAt` (to the millisecond, common when a teacher releases
   several results at once) are all returned on that page, so `items` may hold more than `limit` entries. Do not treat
   `items.length > limit` as an error, and stop paging when a page is empty or shorter than `limit`.
-- No question text, options or answer keys are ever returned: each answer carries only its `kind`, `correct`,
-  `marks` and `maxMarks`, in the exam's question order.
+- No question text, options or answer keys are ever returned. `answers` is the paper the student had: every question
+  of their own set in the order they saw it, `number` counting from 1, so "question 7" means the same thing to the
+  parent, the student and the teacher. A question left blank is there with `answered: false` and no marks.
+  `note` is what the teacher wrote about an essay. A paper whose mark was typed as one number has only the answers
+  that were entered, which is usually none.
 - `gradedPaperUrls` are signed GET URLs of the student's answer photos (in answer order), or `[]`. They are signed at
   the start of the current UTC hour and stay valid until 5 minutes after that hour ends, so the body (and its ETag) is
   identical for every request within the hour and a URL always works for at least 300 s after the response. Fetch
   them right away; on a `403` from storage, refetch the exam. A URL already handed out keeps working until it expires (up to 1 h + 300 s)
   even if the teacher hides the result in the meantime; the next response simply no longer contains it.
 
-`trend` is the last 10 graded percents, oldest first (for a chart).
+`trend` is the last 10 graded percents, oldest first (for a chart), each with the exam's title and `date` (its exam
+date), so the chart can say which end is the newest.
 
 ## GET /family/me
 
@@ -672,7 +676,7 @@ Scope: both
 
 Query: optional `limit` (1 to 50, default 20) and `before` (UTC `Z` ISO cursor, see "Exams"). Only released results (see "Exams").
 
-Nullable: `items[].subject`, `items[].examDate`, `items[].score`, `items[].totalMarks`, `items[].percent`, `items[].submittedAt`
+Nullable: `items[].subject`, `items[].examDate`, `items[].score`, `items[].totalMarks`, `items[].percent`, `items[].submittedAt`, `trend[].date`
 
 Response (parent):
 
@@ -694,6 +698,8 @@ Response (parent):
   "trend": [
     {
       "examId": "11111111-1111-4111-8111-111111111111",
+      "title": "Algebra quiz",
+      "date": "2026-12-01",
       "percent": 85
     }
   ]
@@ -703,9 +709,9 @@ Response (parent):
 
 Scope: both
 
-`examId` must be a uuid; anything else, or an exam that is not this student's or not released (see "Exams"), is `404 not_found`. No query keys. `answers[].kind` is `mcq | numeric | essay`; `correct` is `true` only at full marks and `null` for an essay not graded yet; `marks` is what the answer earned and `maxMarks` what the question is worth. `gradedPaperUrls`: see "Exams".
+`examId` must be a uuid; anything else, or an exam that is not this student's or not released (see "Exams"), is `404 not_found`. No query keys. `answers[].number` is the question's number on the student's own paper; `kind` is `mcq | numeric | essay`; `answered` is `false` for a question left blank; `correct` is `true` only at full marks and `null` for an essay not graded yet; `marks` is what the answer earned and `maxMarks` what the question is worth; `note` is the teacher's word about an essay. `gradedPaperUrls`: see "Exams".
 
-Nullable: `subject`, `examDate`, `score`, `totalMarks`, `percent`, `submittedAt`, `answers[].correct`, `answers[].marks`, `answers[].maxMarks`
+Nullable: `subject`, `examDate`, `score`, `totalMarks`, `percent`, `submittedAt`, `answers[].correct`, `answers[].marks`, `answers[].maxMarks`, `answers[].note`
 
 Response (parent):
 
@@ -723,10 +729,13 @@ Response (parent):
   "answers": [
     {
       "questionId": "22222222-2222-4222-8222-222222222222",
+      "number": 1,
       "kind": "mcq",
+      "answered": true,
       "correct": true,
       "marks": "2.00",
-      "maxMarks": "2.00"
+      "maxMarks": "2.00",
+      "note": null
     }
   ],
   "gradedPaperUrls": []

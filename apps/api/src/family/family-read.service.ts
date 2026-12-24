@@ -52,7 +52,7 @@ export class FamilyReadService {
         .filter((e) => e.status === 'graded' && e.percent !== null)
         .slice(0, 10)
         .reverse()
-        .map((e) => ({ examId: e.examId, percent: e.percent as number }));
+        .map((e) => ({ examId: e.examId, title: e.title, date: e.examDate, percent: e.percent as number }));
       return { items, trend };
     });
   }

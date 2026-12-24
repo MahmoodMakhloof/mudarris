@@ -1,6 +1,7 @@
 import type { Transaction } from 'kysely';
 import type { DB } from '../db/schema';
 import type { FamilyContext } from './family-auth.guard';
+import type { FamilyAnswerRow } from './views/exam.view';
 
 export const FAMILY_EXAMS_SOURCE = Symbol('FAMILY_EXAMS_SOURCE');
 
@@ -18,7 +19,7 @@ export interface FamilyExamResultSummary {
 }
 
 export interface FamilyExamDetail extends FamilyExamResultSummary {
-  answers: { questionId: string; kind: 'mcq' | 'numeric' | 'essay'; correct: boolean | null; marks: string | null; maxMarks: string | null }[];
+  answers: FamilyAnswerRow[];
   /** Signed GETs of the answer photos, stable within the UTC hour (R1: the ETag is a body hash); [] when none. */
   gradedPaperUrls: string[];
 }

@@ -59,8 +59,14 @@ class ExamSummary {
 class TrendPoint {
   TrendPoint.fromJson(Map<String, dynamic> j)
     : examId = j['examId'] as String,
+      title = j['title'] as String? ?? '',
+      date = j['date'] as String?,
       percent = j['percent'] as num?;
   final String examId;
+  final String title;
+
+  /// The exam's own date (`YYYY-MM-DD`).
+  final String? date;
   final num? percent;
 }
 
@@ -78,19 +84,31 @@ class ExamList {
 class ExamAnswer {
   ExamAnswer.fromJson(Map<String, dynamic> j)
     : questionId = j['questionId'] as String,
+      number = (j['number'] as num?)?.toInt(),
       kind = decodeEnum(
         FamilyAnswerKind.values,
         j['kind'],
         FamilyAnswerKind.unknown,
       ),
+      answered = j['answered'] as bool? ?? true,
       correct = j['correct'] as bool?,
       marks = _marks(j['marks']),
-      maxMarks = _marks(j['maxMarks']);
+      maxMarks = _marks(j['maxMarks']),
+      note = j['note'] as String?;
   final String questionId;
+
+  /// The question's number on this student's own paper, from 1.
+  final int? number;
   final FamilyAnswerKind kind;
+
+  /// False for a question left blank.
+  final bool answered;
   final bool? correct;
   final Marks? marks;
   final Marks? maxMarks;
+
+  /// What the teacher wrote about an essay.
+  final String? note;
 }
 
 /// `GET /family/exams/:examId`.

@@ -50,10 +50,13 @@ const examsSource: FamilyExamsSource = {
             answers: [
               {
                 questionId: '22222222-2222-4222-8222-222222222222',
+                number: 1,
                 kind: 'mcq',
+                answered: true,
                 correct: true,
                 marks: '2.00',
                 maxMarks: '2.00',
+                note: null,
               },
             ],
             gradedPaperUrls: [],

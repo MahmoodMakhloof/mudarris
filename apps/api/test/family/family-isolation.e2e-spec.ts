@@ -29,7 +29,7 @@ const EXAM_OWNER = new Map<string, string>(); // examId -> studentId (filled by 
 const examSource: FamilyExamsSource = {
   list: (_t, f) => Promise.resolve([...EXAM_OWNER].filter(([, sid]) => sid === f.studentId).map(([id]) => examOf(Number(id.slice(-12))))),
   detail: (_t, f, id): Promise<FamilyExamDetail | null> =>
-    Promise.resolve(EXAM_OWNER.get(id) === f.studentId ? { ...examOf(Number(id.slice(-12))), answers: [{ questionId: QUESTION_ID, kind: 'numeric', correct: true, marks: '2.00', maxMarks: '2.00' }], gradedPaperUrls: [] } : null),
+    Promise.resolve(EXAM_OWNER.get(id) === f.studentId ? { ...examOf(Number(id.slice(-12))), answers: [{ questionId: QUESTION_ID, number: 1, kind: 'numeric', answered: true, correct: true, marks: '2.00', maxMarks: '2.00', note: null }], gradedPaperUrls: [] } : null),
   latest: (_t, f) => {
     const mine = [...EXAM_OWNER].find(([, sid]) => sid === f.studentId);
     return Promise.resolve(mine ? examOf(Number(mine[0].slice(-12))) : null);
