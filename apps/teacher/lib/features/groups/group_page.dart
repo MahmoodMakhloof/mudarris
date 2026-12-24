@@ -13,6 +13,7 @@ import '../../data/repos/question_bank_repository.dart';
 import '../../data/repos/students_repository.dart';
 import '../attendance/attendance_routes.dart';
 import '../classes/group_classes.dart';
+import '../money/money_routes.dart';
 import '../money/receipt_share.dart' show LinkLauncher;
 import '../whatsapp/whatsapp_routes.dart';
 import 'group_labels.dart';
@@ -105,6 +106,14 @@ class GroupPage extends StatelessWidget {
           icon: Icons.chat_outlined,
           section: MdSection.message,
           onTap: () => context.push(sendRoute(SendTo.group, groupId: g.id)),
+        ),
+      if (context.can('edit_invoices'))
+        (
+          key: const Key('groupExtra'),
+          label: 'ملزمة',
+          icon: Icons.menu_book_outlined,
+          section: MdSection.money,
+          onTap: () => context.push(groupExtraRoute(g.id)),
         ),
       if (context.can(kEditStudents))
         (

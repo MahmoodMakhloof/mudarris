@@ -9,6 +9,7 @@ import 'package:mudarris_teacher/data/sync/command_specs.dart';
 import 'package:mudarris_teacher/data/sync/outbox.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
+import '../../support/eventually.dart';
 import '../../support/fake_profile.dart';
 import '../../support/ffi_db_opener.dart';
 
@@ -260,14 +261,14 @@ void main() {
     test('a list being watched follows each write', () async {
       final seen = <int>[];
       final sub = repo.watchGroup(_g1).listen((l) => seen.add(l.length));
-      await pumpEventQueue();
+      await eventually(() => seen.isNotEmpty);
       await repo.log(
         groupId: _g1,
         date: '2026-12-04',
         topic: 'س',
         homework: '',
       );
-      await pumpEventQueue();
+      await eventually(() => seen.length > 1);
       await sub.cancel();
       expect(seen, [0, 1]);
     });

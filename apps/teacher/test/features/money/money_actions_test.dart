@@ -375,12 +375,76 @@ void main() {
       expect(find.text('الفاتورة هتبقى 700 ج.م بدل 300 ج.م'), findsOneWidget);
       await tester.tap(find.byKey(const Key('adjustConfirm')));
       await tester.pumpAndSettle();
-      expect(find.text('اكتب سبب التعديل'), findsOneWidget);
+      expect(find.text('اكتب هو إيه: ملزمة، كتاب…'), findsOneWidget);
+      expect(find.text('هو إيه؟ (ولي الأمر هيقراها)'), findsOneWidget);
       await tester.tap(find.byKey(const Key('adjustWhy:كتاب')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('adjustConfirm')));
       await tester.pumpAndSettle();
-      expect(money.invoiceCalls.single, 'adjust:$_s1:2026-12:400.00:كتاب');
+      // Under a name the family reads, not as a correction.
+      expect(money.invoiceCalls, isEmpty);
+      final x = money.extrasAdded.single;
+      expect(
+        (x.students.single, x.month, x.title, x.amount),
+        (_s1, '2026-12', 'كتاب', '400.00'),
+      );
+    });
+
+    testWidgets('a booklet is named on the invoice and taken off by whoever may '
+        'edit it', (tester) async {
+      await pump(tester);
+      money.views = [
+        invoiceView(
+          _s1,
+          '2026-12',
+          net: '360.00',
+          collected: '330.00',
+          status: 'partial',
+          extras: [
+            extra('x1', 'ملزمة الباب الأول', '60.00'),
+            extra('x2', 'كتاب', '100.00', pending: true),
+          ],
+        ),
+      ];
+      money.notify();
+      await tester.pumpAndSettle();
+      Finder of(String id, String text) => find.descendant(
+        of: find.byKey(Key('extra:$id')),
+        matching: find.text(text),
+      );
+      expect(of('x1', 'ملزمة الباب الأول'), findsOneWidget);
+      expect(of('x1', '60 ج.م'), findsOneWidget);
+      expect(of('x2', 'كتاب (لسه ماتأكدتش)'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('displayNet'))).data,
+        'الصافي 460 ج.م',
+      );
+      await tester.tap(find.byKey(const Key('removeExtra:x1')));
+      await tester.pumpAndSettle();
+      expect(find.text('تشيل ملزمة الباب الأول؟'), findsOneWidget);
+      expect(find.textContaining('هيبقى رصيد'), findsNothing);
+      await tester.tap(find.byKey(const Key('confirmNo')));
+      await tester.pumpAndSettle();
+      expect(money.extrasRemoved, isEmpty);
+      // Without the book 330 is more than the 300 of the month and the booklet: 30 of it is the student's.
+      money.views = [
+        invoiceView(
+          _s1,
+          '2026-12',
+          net: '360.00',
+          collected: '330.00',
+          status: 'partial',
+          extras: [extra('x1', 'ملزمة الباب الأول', '60.00')],
+        ),
+      ];
+      money.notify();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('removeExtra:x1')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('(30 ج.م) هيبقى رصيد'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('confirmYes')));
+      await tester.pumpAndSettle();
+      expect(money.extrasRemoved, ['x1']);
     });
 
     testWidgets(
@@ -399,16 +463,9 @@ void main() {
 
     testWidgets('no credit balance: no apply credit', (tester) async {
       await pump(tester);
-      money.credits = {};
-      await tester.pumpWidget(
-        app(
-          InvoicesPage(
-            money: money,
-            students: roster(),
-            initialMonth: '2026-12',
-          ),
-        ),
-      );
+      money
+        ..credits = {}
+        ..notify();
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(Key('actions:$_inv')));
       await tester.pumpAndSettle();
@@ -538,7 +595,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('adjustReason')), 'كتاب');
       await tester.tap(find.byKey(const Key('adjustConfirm')));
       await tester.pumpAndSettle();
-      expect(money.invoiceCalls.single, 'adjust:$_s1:2026-12:10.00:كتاب');
+      expect(money.extrasAdded.single.amount, '10.00');
       expect(find.byKey(const Key('adjustConfirm')), findsNothing);
       expect(location(), '/more/unpaid');
     });

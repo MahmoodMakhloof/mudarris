@@ -42,6 +42,7 @@ class InvoicesPage extends StatefulWidget {
     this.onOpenUnpaid,
     this.cash,
     this.onOpenCash,
+    this.onAddExtra,
     this.initialMonth,
   });
 
@@ -54,6 +55,9 @@ class InvoicesPage extends StatefulWidget {
   /// Today's drawer, in a row that opens the reports.
   final CashAccess? cash;
   final VoidCallback? onOpenCash;
+
+  /// Puts a booklet or a book on everybody of a group; offered to whoever may edit invoices.
+  final VoidCallback? onAddExtra;
 
   /// `YYYY-MM`; the tenant's current month when null.
   final String? initialMonth;
@@ -116,6 +120,27 @@ class _InvoicesPageState extends State<InvoicesPage> {
     }
     if (_month == null) return const Center(child: CircularProgressIndicator());
     final canCollect = context.can(kCollectPayments);
+    final ways = [
+      if (widget.cash != null &&
+          widget.onOpenCash != null &&
+          TodayCash.isFor(context))
+        TodayCash(cash: widget.cash!, onOpen: widget.onOpenCash!),
+      if (widget.onAddExtra != null && context.can(kEditInvoices))
+        MdListRow(
+          key: const Key('addExtra'),
+          title: 'مبلغ على مجموعة',
+          subtitle: 'ملزمة، كتاب، مراجعة',
+          leading: const MdIconTile(
+            Icons.menu_book_outlined,
+            section: MdSection.money,
+          ),
+          trailing: Icon(
+            Icons.chevron_right_rounded,
+            color: MdColors.of(context).textMuted,
+          ),
+          onTap: widget.onAddExtra,
+        ),
+    ];
     return StudentsById(
       students: widget.students,
       builder: (context, byId) => CreditsBuilder(
@@ -168,7 +193,7 @@ class _InvoicesPageState extends State<InvoicesPage> {
                     ],
                   ),
                 ),
-                if (widget.cash != null && widget.onOpenCash != null)
+                if (ways.isNotEmpty)
                   Padding(
                     padding: const EdgeInsetsDirectional.fromSTEB(
                       16,
@@ -176,10 +201,7 @@ class _InvoicesPageState extends State<InvoicesPage> {
                       16,
                       0,
                     ),
-                    child: TodayCash(
-                      cash: widget.cash!,
-                      onOpen: widget.onOpenCash!,
-                    ),
+                    child: MdListGroup(children: ways),
                   ),
                 const SizedBox(height: MdSpace.s4),
                 MdChipBar(

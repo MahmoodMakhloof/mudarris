@@ -2,6 +2,7 @@ import 'package:mudarris_api/mudarris_api.dart';
 
 import '../../core/teacher_copy.dart';
 import '../../data/repos/follow_up_repository.dart';
+import '../../data/repos/money_repository.dart' show InvoiceExtra;
 import '../followup/record_words.dart';
 import '../money/money_labels.dart';
 import 'templates_repository.dart';
@@ -13,6 +14,9 @@ const kVarGroup = '{المجموعة}';
 const kVarMonth = '{الشهر}';
 const kVarAmount = '{المبلغ}';
 const kVarRemaining = '{المتبقي}';
+
+/// What of the remaining is a booklet or a book, by name.
+const kVarExtras = '{إضافي}';
 const kVarTeacher = '{المدرس}';
 
 /// Exam-result sends also know the exam and the score.
@@ -32,6 +36,7 @@ const kTemplateVariables = <String>[
   kVarMonth,
   kVarAmount,
   kVarRemaining,
+  kVarExtras,
   kVarTeacher,
   kVarExam,
   kVarScore,
@@ -51,6 +56,7 @@ List<String> variablesOf(TemplateKind kind) => [
       kVarMonth,
       kVarAmount,
       kVarRemaining,
+      kVarExtras,
     ],
     TemplateKind.absence => const <String>[],
     TemplateKind.homework => const [kVarHomework],
@@ -121,6 +127,13 @@ String renderTemplate(String template, Map<String, String?> values) {
 /// `نوفمبر 2026 وديسمبر 2026`.
 String monthsAr(List<String> months) => months.map(monthLabelAr).join(' و');
 
+/// `ملزمة 60 ج.م، كتاب 100 ج.م`. Nothing when a part of them is paid already: they are not inside what remains then.
+String _extrasAr(List<InvoiceExtra> extras, Money? remaining) {
+  final sum = extras.fold(Money.zero, (s, x) => s + x.amount);
+  if (remaining == null || sum.piastres > remaining.piastres) return '';
+  return [for (final x in extras) '${x.title} ${egp(x.amount)}'].join('، ');
+}
+
 Map<String, String> templateValues({
   required StudentRow student,
   required TeacherCopy copy,
@@ -128,6 +141,7 @@ Map<String, String> templateValues({
   String? month,
   Money? amount,
   Money? remaining,
+  List<InvoiceExtra> extras = const [],
   String? examName,
   String? score,
   MonthRecord? record,
@@ -140,6 +154,7 @@ Map<String, String> templateValues({
   kVarMonth: month == null ? '' : monthLabelAr(month),
   kVarAmount: amount == null ? '' : egp(amount),
   kVarRemaining: remaining == null ? '' : egp(remaining),
+  kVarExtras: _extrasAr(extras, remaining),
   kVarTeacher: copy.titleWithName,
   kVarExam: examName ?? '',
   kVarScore: score ?? '',

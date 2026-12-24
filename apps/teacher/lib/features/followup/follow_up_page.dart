@@ -10,7 +10,7 @@ import '../../data/repos/follow_up_repository.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../money/receipt_share.dart';
-import '../whatsapp/send_round.dart' show owingByStudent;
+import '../whatsapp/send_round.dart' show Owing, owingByStudent;
 import '../whatsapp/send_sheet.dart';
 import '../whatsapp/templates_repository.dart';
 import '../whatsapp/whatsapp_routes.dart';
@@ -35,7 +35,7 @@ Future<List<FollowUp>> loadFollowUps({
   MoneyAccess? money,
 }) async {
   final owing = money == null || !concerns.contains(Concern.money)
-      ? const <String, ({List<String> months, Money left})>{}
+      ? const <String, Owing>{}
       : await owingByStudent(money, overdue: true);
   return followUp.needing(
     today: today,

@@ -7,6 +7,7 @@ import '../../core/egypt_defaults.dart';
 import '../../core/tenant_clock.dart';
 import '../db/tables.dart';
 import '../sync/outbox.dart';
+import 'money_specs.dart' show kRemovingKey;
 import 'profile_repository.dart';
 
 export 'money_specs.dart'
@@ -104,8 +105,28 @@ Money parseDeltaInput(String typed) {
   return negative ? Money(-m.piastres) : m;
 }
 
+/// An amount with a name on a month's invoice: a booklet, a book. The family reads it too.
+class InvoiceExtra {
+  const InvoiceExtra({
+    required this.id,
+    required this.title,
+    required this.amount,
+    this.pending = false,
+  });
+
+  final String id;
+  final String title;
+  final Money amount;
+
+  /// Not on the server yet.
+  final bool pending;
+}
+
+/// The longest title of an extra.
+const kMaxExtraTitle = 60;
+
 /// One invoice as the screens show it: the server row plus the device's own
-/// unconfirmed payments.
+/// unconfirmed payments and extras.
 class InvoiceView {
   const InvoiceView({
     required this.row,
@@ -115,15 +136,18 @@ class InvoiceView {
     required this.overdue,
     this.isPlaceholder = false,
     this.pendingCount = 0,
-  });
+    this.extras = const [],
+    Money? displayNet,
+  }) : _net = displayNet;
 
-  /// A pending payment for a month the feed has no invoice for yet (the server
-  /// creates it when the payment arrives). All money zero except the pending sum.
+  /// A pending payment or extra for a month the feed has no invoice for yet (the server
+  /// creates it when either arrives). All money zero except what is pending.
   factory InvoiceView.placeholder(
     String studentId,
     String month, {
     Money pendingCollected = Money.zero,
     int pendingCount = 0,
+    List<InvoiceExtra> extras = const [],
   }) {
     final sid = studentId.toLowerCase();
     final p = month.split('-').map(int.parse).toList();
@@ -152,14 +176,18 @@ class InvoiceView {
       'cancelReason': null,
       'updatedAt': '',
     });
+    final net = extras.fold(Money.zero, (s, x) => s + x.amount);
+    final left = net - pendingCollected;
     return InvoiceView(
       row: row,
       pendingCollected: pendingCollected,
       displayCollected: pendingCollected,
-      displayRemaining: Money.zero,
+      displayRemaining: left.isNegative ? Money.zero : left,
       overdue: false,
       isPlaceholder: true,
       pendingCount: pendingCount,
+      extras: extras,
+      displayNet: net,
     );
   }
 
@@ -171,7 +199,15 @@ class InvoiceView {
   /// `row.collected + pendingCollected`.
   final Money displayCollected;
 
-  /// `max(0, row.net - displayCollected)`.
+  final Money? _net;
+
+  /// `row.net` with this device's own extras added, and the ones it took off taken out.
+  Money get displayNet => _net ?? row.net;
+
+  /// The extras that stand, oldest first.
+  final List<InvoiceExtra> extras;
+
+  /// `max(0, displayNet - displayCollected)`.
   final Money displayRemaining;
 
   /// `pending`/`partial` and tenant today is past `dueOn + graceDays`.
@@ -184,6 +220,14 @@ class InvoiceView {
   final int pendingCount;
 
   bool get hasPending => pendingCount > 0;
+
+  /// The server's status, unless an extra of this device put something back on a paid invoice.
+  InvoiceStatus get displayStatus =>
+      row.status != InvoiceStatus.paid || displayRemaining.piastres <= 0
+      ? row.status
+      : displayCollected.piastres > 0
+      ? InvoiceStatus.partial
+      : InvoiceStatus.pending;
 }
 
 /// What the money screens need; widget tests fake it.
@@ -259,6 +303,18 @@ abstract interface class MoneyAccess {
     required String delta,
     required String reason,
   });
+
+  /// Puts an amount under a name (a booklet, a book) on a month of each student; the family reads the name. An invoice is
+  /// made where there is none. Returns the ids of what was added, for [removeExtra].
+  Future<List<String>> addExtra({
+    required List<String> studentIds,
+    required String month,
+    required String title,
+    required String amount,
+  });
+
+  /// Takes an extra off again; what was paid for it becomes credit.
+  Future<void> removeExtra(String id);
 
   /// Month to percent (a full month has no entry).
   Stream<Map<String, int>> watchCalendar();
@@ -394,11 +450,11 @@ class MoneyRepository implements MoneyAccess {
       final p = pending[row.id];
       out.add(_view(row, p, tenant));
     }
-    // A payment whose month has no invoice row at all yet shows as a placeholder
+    // A payment or an extra whose month has no invoice row at all yet shows as a placeholder
     // (not when the row exists but a filter hides it).
     final orphans = [
       for (final e in pending.entries)
-        if (!await _invoiceExists(e.key)) e.value,
+        if (e.value.isPending && !await _invoiceExists(e.key)) e.value,
     ];
     final wantPending =
         statuses == null || statuses.contains(InvoiceStatus.pending);
@@ -414,6 +470,7 @@ class MoneyRepository implements MoneyAccess {
             o.month,
             pendingCollected: o.sum,
             pendingCount: o.count,
+            extras: o.extras,
           ),
         );
       }
@@ -432,7 +489,8 @@ class MoneyRepository implements MoneyAccess {
   ) {
     final pendingSum = p?.sum ?? Money.zero;
     final collected = row.collected + pendingSum;
-    final left = row.net - collected;
+    final net = row.net + (p?.onNet ?? Money.zero);
+    final left = net - collected;
     final open =
         row.status == InvoiceStatus.pending ||
         row.status == InvoiceStatus.partial;
@@ -447,6 +505,8 @@ class MoneyRepository implements MoneyAccess {
           left.piastres > 0 &&
           tenant.today.compareTo(addDays(row.dueOn, tenant.grace)) > 0,
       pendingCount: p?.count ?? 0,
+      extras: p?.extras ?? const [],
+      displayNet: net,
     );
   }
 
@@ -458,9 +518,9 @@ class MoneyRepository implements MoneyAccess {
     limit: 1,
   )).isNotEmpty;
 
-  /// The unconfirmed payments, grouped by invoice. Only `pending = 1` rows count
-  /// (ruling P3-8 c): the feed row of a confirmed payment is already inside the
-  /// server's `collected`.
+  /// What is said about an invoice beside its row, by invoice: the unconfirmed payments and the extras. Only `pending = 1`
+  /// rows count (ruling P3-8 c): the feed row of a confirmed payment is already inside the server's `collected`, and that
+  /// of a confirmed extra inside its `net`.
   Future<Map<String, _Pending>> _pendingByInvoice() async {
     final spec = feedTableFor('payment_events')!;
     final rows = await _db.query(
@@ -479,6 +539,46 @@ class MoneyRepository implements MoneyAccess {
       cur.sum = cur.sum + amount;
       cur.count++;
       out[id] = cur;
+    }
+    final adj = feedTableFor('invoice_adjustments')!;
+    final extras =
+        [
+          for (final r in await _db.query(
+            adj.table,
+            where: 'title IS NOT NULL',
+          ))
+            (
+              d: adj.decodeData(r),
+              id: r['id']! as String,
+              own: r[kPendingColumn] == 1,
+            ),
+        ]..sort((a, b) {
+          final c = (a.d['createdAt']! as String).compareTo(
+            b.d['createdAt']! as String,
+          );
+          return c != 0 ? c : a.id.compareTo(b.id);
+        });
+    for (final (:d, :id, :own) in extras) {
+      final stands = d['status'] == AdjustmentStatus.confirmed.wire;
+      if (!stands && d[kRemovingKey] != true) continue;
+      final cur = out[d['invoiceId']! as String] ??= _Pending(
+        d['studentId']! as String,
+        d['month']! as String,
+      );
+      final amount = Money.parse(d['delta']! as String);
+      if (!stands) {
+        cur.onNet = cur.onNet - amount;
+        continue;
+      }
+      if (own) cur.onNet = cur.onNet + amount;
+      cur.extras.add(
+        InvoiceExtra(
+          id: id,
+          title: d['title']! as String,
+          amount: amount,
+          pending: own,
+        ),
+      );
     }
     return out;
   }
@@ -922,6 +1022,47 @@ class MoneyRepository implements MoneyAccess {
     _ticks.add(null);
   }
 
+  @override
+  Future<List<String>> addExtra({
+    required List<String> studentIds,
+    required String month,
+    required String title,
+    required String amount,
+  }) async {
+    final name = title.trim();
+    if (name.isEmpty) {
+      throw const CollectInputError('title', 'اكتب هو إيه: ملزمة، كتاب…');
+    }
+    if (name.length > kMaxExtraTitle) {
+      throw const CollectInputError(
+        'title',
+        'الاسم أطول من $kMaxExtraTitle حرف',
+      );
+    }
+    final money = parseAmountInput(amount);
+    await _checkMonth(month);
+    final ids = [for (final s in studentIds) _studentUuid(s)];
+    final out = <String>[];
+    for (final sid in ids) {
+      out.add(
+        await _outbox.enqueue('invoice.add_extra', {
+          'studentId': sid,
+          'month': month,
+          'title': name,
+          'amount': money.toWire(),
+        }),
+      );
+    }
+    _ticks.add(null);
+    return out;
+  }
+
+  @override
+  Future<void> removeExtra(String id) async {
+    await _outbox.enqueue('invoice.remove_extra', {'id': id.toLowerCase()});
+    _ticks.add(null);
+  }
+
   // ---- billing calendar ----
 
   @override
@@ -989,6 +1130,15 @@ class _Pending {
 
   final String studentId;
   final String month;
+
+  /// The payments that wait, and how many.
   Money sum = Money.zero;
   int count = 0;
+
+  final extras = <InvoiceExtra>[];
+
+  /// What this device's own extras change in the server's `net`.
+  Money onNet = Money.zero;
+
+  bool get isPending => count > 0 || extras.any((x) => x.pending);
 }

@@ -4,6 +4,7 @@ import 'package:mudarris_teacher/data/db/tables.dart';
 import 'package:mudarris_teacher/data/repos/follow_up_repository.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
+import '../../support/eventually.dart';
 import '../../support/fake_exams.dart';
 import '../../support/fake_results.dart';
 import '../../support/fake_students.dart';
@@ -218,7 +219,7 @@ void main() {
     // And after two weeks the same thing is asked about again.
     now = now.add(const Duration(days: 15));
     expect(await needing(), hasLength(1));
-    await pumpEventQueue();
+    await eventually(() => told >= 4);
     expect(told, 4);
     await sub.cancel();
   });

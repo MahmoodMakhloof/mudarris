@@ -9,13 +9,16 @@ import '../money/money_labels.dart';
 import '../money/money_report_page.dart' show kViewReports;
 import 'cash_sums.dart';
 
-/// Today's drawer in one row over the month's invoices: what the teacher asks for at the end of a day. Nothing for whoever
-/// may not see the reports.
+/// Today's drawer in one row over the month's invoices: what the teacher asks for at the end of a day.
 class TodayCash extends StatefulWidget {
   const TodayCash({super.key, required this.cash, required this.onOpen});
 
   final CashAccess cash;
   final VoidCallback onOpen;
+
+  /// Whether the signed-in user may see it: the reports, and the payments they are made of.
+  static bool isFor(BuildContext context) =>
+      context.can(kViewReports) && context.can(kViewPayments);
 
   @override
   State<TodayCash> createState() => _TodayCashState();
@@ -34,9 +37,6 @@ class _TodayCashState extends State<TodayCash> {
 
   @override
   Widget build(BuildContext context) {
-    if (!context.can(kViewReports) || !context.can(kViewPayments)) {
-      return const SizedBox.shrink();
-    }
     final c = MdColors.of(context).paper;
     return StreamBuilder<List<CashEntry>>(
       stream: _stream,

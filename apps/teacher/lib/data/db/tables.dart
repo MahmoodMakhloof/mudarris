@@ -148,6 +148,8 @@ const List<FeedTableSpec> kFeedTables = [
     indexColumns: [
       IndexColumn('invoice_id', 'invoiceId'),
       IndexColumn('status', 'status'),
+      // Schema v3: only the extras have one.
+      IndexColumn('title', 'title'),
     ],
   ),
   FeedTableSpec(

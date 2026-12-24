@@ -145,10 +145,14 @@ void main() {
           onCreate: (db, _) async {
             for (final sql in schemaStatements()) {
               if (later.any(sql.contains)) continue;
+              // v3 gave an adjustment the title of an extra.
+              if (sql.contains('idx_invoice_adjustments_title')) continue;
+              var old = sql.contains('CREATE TABLE invoice_adjustments')
+                  ? sql.replaceFirst(', title TEXT', '')
+                  : sql;
               // v1 had no `details` column on command_log.
-              await db.execute(
-                version < 2 ? sql.replaceFirst('details TEXT, ', '') : sql,
-              );
+              if (version < 2) old = old.replaceFirst('details TEXT, ', '');
+              await db.execute(old);
             }
           },
         ),

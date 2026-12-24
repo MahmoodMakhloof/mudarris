@@ -8,6 +8,7 @@ import 'package:mudarris_teacher/data/repos/money_repository.dart';
 import 'package:mudarris_teacher/data/sync/outbox.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
+import '../../support/eventually.dart';
 import '../../support/fake_profile.dart';
 import '../../support/ffi_db_opener.dart';
 import 'money_repository_test.dart' show invoiceJson;
@@ -168,7 +169,7 @@ void main() {
     );
     final seen = <List<CashEntry>>[];
     final sub = repo.watch('2026-12-04', '2026-12-04').listen(seen.add);
-    await pumpEventQueue();
+    await eventually(() => seen.isNotEmpty);
     await money.collect(
       studentId: _s1,
       month: '2026-12',
@@ -176,7 +177,7 @@ void main() {
       method: PaymentMethod.wallet,
     );
     pulls.add(null);
-    await pumpEventQueue();
+    await eventually(() => seen.length > 1);
     await sub.cancel();
     expect(seen.first, isEmpty);
     final e = seen.last.single;

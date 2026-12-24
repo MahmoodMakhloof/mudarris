@@ -61,6 +61,7 @@ const kDefaultTemplates = <TemplateKind, ({String title, String body})>{
         'الشهر: {الشهر}\n'
         'المجموعة: {المجموعة}\n'
         'المبلغ المتبقي: {المتبقي}\n'
+        'منه: {إضافي}\n'
         'شكرًا لتعاونكم.\n'
         '{المدرس}',
   ),

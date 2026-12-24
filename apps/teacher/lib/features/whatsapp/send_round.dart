@@ -112,9 +112,12 @@ Future<Map<String, String>> _dueHomework(
   };
 }
 
+/// What a student owes: the months, their sum, and the booklets and books on them.
+typedef Owing = ({List<String> months, Money left, List<InvoiceExtra> extras});
+
 /// Everyone who still owes something ([studentId] alone when given), with the months and the sum. Overdue invoices only
 /// when [overdue].
-Future<Map<String, ({List<String> months, Money left})>> owingByStudent(
+Future<Map<String, Owing>> owingByStudent(
   MoneyAccess money, {
   bool overdue = false,
   String? studentId,
@@ -125,13 +128,14 @@ Future<Map<String, ({List<String> months, Money left})>> owingByStudent(
         statuses: {InvoiceStatus.pending, InvoiceStatus.partial},
       )
       .first;
-  final out = <String, ({List<String> months, Money left})>{};
+  final out = <String, Owing>{};
   for (final v in open) {
     if (v.displayRemaining.piastres <= 0 || (overdue && !v.overdue)) continue;
     final had = out[v.row.studentId];
     out[v.row.studentId] = (
       months: [...?had?.months, v.row.month]..sort(),
       left: (had?.left ?? Money.zero) + v.displayRemaining,
+      extras: [...?had?.extras, ...v.extras],
     );
   }
   return out;
@@ -190,6 +194,7 @@ Future<SendContext> sendAboutStudent(
           ),
     months: owing?.months ?? const [],
     remaining: owing?.left,
+    extras: owing?.extras ?? const [],
     examName: exam?.title,
     score: last == null ? null : resultSummaryLine(last),
   );
@@ -220,6 +225,7 @@ Future<SendRound> loadSendRound({
     StudentRow s, {
     List<String> months = const [],
     Money? remaining,
+    List<InvoiceExtra> extras = const [],
     String? examName,
     String? score,
     String? month,
@@ -232,6 +238,7 @@ Future<SendRound> loadSendRound({
       groupName: names[s.groupId],
       month: month,
       remaining: remaining,
+      extras: extras,
       examName: examName,
       score: score,
       record: record,
@@ -286,7 +293,12 @@ Future<SendRound> loadSendRound({
           for (final e in await students.watch().first)
             if (owing[e.student.id] case final o?)
               if (groupId == null || e.student.groupId == groupId)
-                item(e.student, months: o.months, remaining: o.left),
+                item(
+                  e.student,
+                  months: o.months,
+                  remaining: o.left,
+                  extras: o.extras,
+                ),
         ],
       );
     case SendTo.group:
@@ -320,7 +332,7 @@ Future<SendRound> loadSendRound({
       final of = month ?? today.substring(0, 7);
       final records = await followUp!.month(of);
       final owing = money == null
-          ? const <String, ({List<String> months, Money left})>{}
+          ? const <String, Owing>{}
           : await owingByStudent(money);
       return SendRound(
         // One record a month: the round can be done over several days, a group at a time.

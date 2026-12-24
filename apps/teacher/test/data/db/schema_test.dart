@@ -29,7 +29,7 @@ const _feedIndexColumns = <String, List<String>>{
   'homework': ['student_id', 'group_id', 'date'],
   'pending_registrations': ['submitted_at'],
   'invoices': ['student_id', 'month', 'status'],
-  'invoice_adjustments': ['invoice_id', 'status'],
+  'invoice_adjustments': ['invoice_id', 'status', 'title'],
   'billing_calendar': ['month'],
   'payment_events': ['invoice_id', 'student_id', 'kind', 'effective_ts'],
   'student_credits': [],

@@ -5,6 +5,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 import '../../app/app.dart';
 import '../../core/teacher_copy.dart';
 import '../../data/repos/follow_up_repository.dart';
+import '../../data/repos/money_repository.dart' show InvoiceExtra;
 import '../money/receipt_share.dart';
 import 'template_vars.dart';
 import 'templates_repository.dart';
@@ -21,6 +22,7 @@ class SendContext {
     this.months = const [],
     this.amount,
     this.remaining,
+    this.extras = const [],
     this.examName,
     this.score,
     this.report,
@@ -37,6 +39,9 @@ class SendContext {
   final List<String> months;
   final Money? amount;
   final Money? remaining;
+
+  /// The booklets and books inside [remaining].
+  final List<InvoiceExtra> extras;
   final String? examName;
   final String? score;
 
@@ -56,6 +61,7 @@ class SendContext {
     months: months,
     amount: amount,
     remaining: remaining,
+    extras: extras,
     examName: examName,
     score: score,
     report: report,
@@ -166,6 +172,7 @@ class _SendSheetState extends State<SendSheet> {
       month: widget.context.month,
       amount: widget.context.amount,
       remaining: widget.context.remaining,
+      extras: widget.context.extras,
       examName: widget.context.examName,
       score: widget.context.score,
       record: widget.context.report?.record,

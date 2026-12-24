@@ -135,9 +135,14 @@ FakeSyncAccess _sync() => FakeSyncAccess()
       invoiceView(
         _id(101),
         '2026-12',
+        net: '360.00',
         collected: '120.00',
         status: 'partial',
         overdue: true,
+        extras: [
+          extra(_id(901), 'ملزمة الباب التاني', '60.00'),
+          extra(_id(902), 'كتاب', '100.00', pending: true),
+        ],
       ),
       invoiceView(_id(102), '2026-12'),
       invoiceView(_id(104), '2026-12', overdue: true),
@@ -368,6 +373,7 @@ final _owner = <String, String>{
   '27-report': '/more/reports',
   '27b-report-month': '/more/reports?view=month',
   '27c-report-invoices': '/more/reports?view=invoices',
+  '28-group-extra': '/accounts/extra?group=${_id(1)}',
   '28-adjustments': '/more/unpaid/adjustments',
   '29-staff-new': '/more/employees/new',
   '33-sync': '/sync',
@@ -726,6 +732,31 @@ void main() {
     await tester.enterText(box('expenseAmount'), '85');
     await tapKey(tester, 'category:printing');
     await saveScreen(tester, '104-expense');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a booklet on a whole group', (tester) async {
+    final router = await start(
+      tester,
+      location: '/accounts/extra?group=${_id(1)}',
+    );
+    await tapKey(tester, 'recent:ملزمة الباب التاني');
+    await saveScreen(tester, '105-extra-typed');
+    await tester.drag(find.byType(ListView).last, const Offset(0, -900));
+    await tester.pumpAndSettle();
+    await saveScreen(tester, '106-extra-who');
+    await tapKey(tester, 'saveExtra');
+    await tester.pump(const Duration(seconds: 2));
+    await saveScreen(tester, '107-extra-done');
+    router.go('/accounts');
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(Key('removeExtra:${_id(902)}')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await saveScreen(tester, '108-extra-invoice');
     expect(tester.takeException(), isNull);
   });
 

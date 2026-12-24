@@ -4,6 +4,7 @@ import 'package:mudarris_teacher/features/whatsapp/template_vars.dart';
 import 'package:mudarris_teacher/features/whatsapp/templates_repository.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
+import '../../support/eventually.dart';
 import '../../support/ffi_db_opener.dart';
 
 void main() {
@@ -134,9 +135,9 @@ void main() {
   test('watch re-emits after a change', () async {
     final seen = <int>[];
     final sub = repo.watch().listen((l) => seen.add(l.length));
-    await pumpEventQueue();
+    await eventually(() => seen.isNotEmpty);
     await repo.create(title: 'ج', body: 'نص');
-    await pumpEventQueue();
+    await eventually(() => seen.last > builtin);
     await sub.cancel();
     expect(seen.first, builtin);
     expect(seen.last, builtin + 1);

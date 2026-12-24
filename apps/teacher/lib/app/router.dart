@@ -46,6 +46,7 @@ import '../features/homework/homework_page.dart';
 import '../features/money/adjustments_page.dart';
 import '../features/money/billing_calendar_page.dart';
 import '../features/money/conflicts_page.dart';
+import '../features/money/group_extra_page.dart';
 import '../features/money/invoices_page.dart';
 import '../features/money/money_routes.dart';
 import '../features/money/unpaid_page.dart';
@@ -116,6 +117,7 @@ String? authRedirect(AuthState state, String location) {
       _preReadyRoutes.contains(location)
           ? '/home'
           : _moreRedirect(claims, location) ??
+                _accountsRedirect(claims, location) ??
                 _groupsRedirect(claims, location) ??
                 _studentsRedirect(claims, location) ??
                 location,
@@ -159,6 +161,13 @@ String? _moreRedirect(Claims claims, String location) {
   }
   return section.route;
 }
+
+/// `/accounts/extra` changes invoices: without `edit_invoices` the user stays on the tab (fails closed).
+String? _accountsRedirect(Claims claims, String location) =>
+    location == kGroupExtraRoute &&
+        !PermissionSet.fromClaims(claims).has('edit_invoices')
+    ? '/accounts'
+    : null;
 
 /// `/groups/new` and `/groups/<id>/edit` (the form) need `edit_groups`, and a
 /// group's page `view_groups`; without it the user goes back to the list (fails
@@ -384,6 +393,15 @@ GoRouter buildRouter({required AuthCubit auth}) {
               GoRoute(
                 path: '/accounts',
                 builder: (context, state) => _invoices(context),
+                routes: [
+                  GoRoute(
+                    path: 'extra',
+                    builder: (context, state) => _groupExtra(
+                      context,
+                      state.uri.queryParameters['group'],
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -731,6 +749,29 @@ Widget _invoices(BuildContext context) {
           onOpenUnpaid: () => context.push('/more/unpaid'),
           cash: sync?.cash,
           onOpenCash: () => context.push(kReportsRoute),
+          onAddExtra: () => context.push(kGroupExtraRoute),
+        );
+}
+
+Widget _groupExtra(BuildContext context, String? groupId) {
+  final sync = AppServices.of(context).sync;
+  final money = sync?.money;
+  final groups = sync?.groups, students = sync?.students;
+  return money == null || groups == null || students == null
+      ? const _SyncUnavailable()
+      : Scaffold(
+          appBar: const MdAppBar(
+            title: 'مبلغ على مجموعة',
+            section: MdSection.money,
+          ),
+          body: GroupExtraPage(
+            money: money,
+            groups: groups,
+            students: students,
+            profile: sync?.profile,
+            groupId: groupId,
+            onDone: () => context.pop(),
+          ),
         );
 }
 

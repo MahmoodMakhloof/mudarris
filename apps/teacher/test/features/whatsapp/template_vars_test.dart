@@ -4,6 +4,7 @@ import 'package:mudarris_teacher/core/teacher_copy.dart';
 import 'package:mudarris_teacher/features/whatsapp/template_vars.dart';
 import 'package:mudarris_teacher/features/whatsapp/templates_repository.dart';
 
+import '../../support/fake_money.dart' show extra;
 import '../../support/fake_profile.dart';
 import '../../support/fake_students.dart';
 
@@ -110,6 +111,26 @@ void main() {
       expect(v[kVarMonth], '');
       expect(v[kVarAmount], '');
       expect(v[kVarRemaining], '');
+    });
+
+    test('a reminder names the booklets that are still owed', () {
+      String text(String remaining) => renderTemplate(
+        kDefaultTemplates[TemplateKind.paymentReminder]!.body,
+        templateValues(
+          student: _student(),
+          copy: _copy(),
+          month: '2026-12',
+          remaining: Money.parse(remaining),
+          extras: [extra('a', 'ملزمة', '60.00'), extra('b', 'كتاب', '100.00')],
+        ),
+      );
+      expect(
+        text('460.00'),
+        contains('المبلغ المتبقي: 460 ج.م\nمنه: ملزمة 60 ج.م، كتاب 100 ج.م\n'),
+      );
+      expect(text('160.00'), contains('منه:'));
+      // A part of them is paid: they are not inside what remains.
+      expect(text('159.00'), isNot(contains('منه')));
     });
   });
 
