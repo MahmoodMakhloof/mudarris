@@ -40,26 +40,26 @@ class AppLocalizationsAr extends AppLocalizations {
   String get codeScan => 'مسح الكود بالكاميرا';
 
   @override
-  String get codeErrInvalid => 'الكود غير صحيح: 12 حرفًا/رقمًا';
+  String get codeErrInvalid => 'الكود 12 حرف ورقم. راجعه تاني.';
 
   @override
-  String get codeErrCard => 'هذا كود الحضور. امسح كود ولي الأمر أو الطالب.';
+  String get codeErrCard => 'ده كود الحضور. امسح كود ولي الأمر أو الطالب.';
 
   @override
-  String get codeErrWrong => 'الكود غير صحيح أو تم تغييره';
+  String get codeErrWrong => 'الكود ده غلط أو اتغيّر';
 
   @override
-  String get codeErrRate => 'محاولات كثيرة، حاول بعد دقيقة';
+  String get codeErrRate => 'محاولات كتير. جرّب بعد دقيقة';
 
   @override
-  String get codeErrNetwork => 'تحقق من الاتصال بالإنترنت';
+  String get codeErrNetwork => 'اتأكد من النت وجرّب تاني';
 
   @override
-  String get codeErrUnknown => 'حصل خطأ غير متوقع، حاول تاني';
+  String get codeErrUnknown => 'حصلت مشكلة. جرّب تاني';
 
   @override
   String codeAdded(String student, String tenant) {
-    return 'تمت إضافة $student مع $tenant';
+    return '$student اتضاف مع $tenant';
   }
 
   @override
@@ -75,16 +75,17 @@ class AppLocalizationsAr extends AppLocalizations {
   String get lanTitle => 'امتحان على شبكة المدرس';
 
   @override
-  String get lanSearching => 'ابحث عن امتحان المدرس…';
+  String get lanSearching => 'بندوّر على امتحان المدرس…';
 
   @override
-  String get lanTimeoutHint => 'تأكد أنك متصل بشبكة الـ Hotspot الخاصة بالمدرس';
+  String get lanTimeoutHint =>
+      'اتأكد إنك على الواي فاي (الـ Hotspot) بتاع المدرس';
 
   @override
   String get lanPickTitle => 'اختار الابن والمدرس';
 
   @override
-  String get lanVerifying => 'بنتأكد إن ده سيرفر المدرس الحقيقي…';
+  String get lanVerifying => 'بنتأكد إن ده موبايل المدرس…';
 
   @override
   String get lanLoggingIn => 'بنفتحلك الامتحان…';
@@ -93,11 +94,11 @@ class AppLocalizationsAr extends AppLocalizations {
   String get lanAwaiting => 'مستنيين موافقة المدرس…';
 
   @override
-  String get lanUnverifiedTitle => 'مقدرناش نتأكد من السيرفر';
+  String get lanUnverifiedTitle => 'مقدرناش نتأكد من موبايل المدرس';
 
   @override
   String get lanUnverifiedBody =>
-      'مفيش بيانات كفاية على الموبايل نتأكد بيها إن ده سيرفر المدرس. كلمة السر الخاصة بيك مش بتتبعت للسيرفر في كل الأحوال، لأن الرد بيتربط بالامتحان والجهاز والرقم المؤقت. تكمّل؟';
+      'مفيش بيانات كفاية على موبايلك نتأكد بيها إن ده موبايل المدرس. كودك السري مش بيتبعت في كل الأحوال. تكمّل؟';
 
   @override
   String get lanUnverifiedContinue => 'كمّل';
@@ -107,7 +108,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get lanFakeServer =>
-      'ده مش سيرفر المدرس. اتأكد إنك على الـ Hotspot الصح وماتدخلش.';
+      'ده مش موبايل المدرس. ماتدخلش، واتأكد إنك على الـ Hotspot الصح.';
 
   @override
   String get lanUnknownVersion =>
@@ -115,7 +116,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get lanBadTicket =>
-      'بياناتك مش متطابقة مع السيرفر. افتح التطبيق وانت متصل بالإنترنت عشان تتحدّث وجرّب تاني.';
+      'بياناتك على الموبايل قديمة. افتح التطبيق وإنت على النت عشان تتحدّث، وجرّب تاني.';
 
   @override
   String get lanExamNotRunning => 'الامتحان لسه ماابتداش أو خلص.';
@@ -124,17 +125,18 @@ class AppLocalizationsAr extends AppLocalizations {
   String get lanRateLimited => 'محاولات كتير. استنى شوية وجرّب تاني.';
 
   @override
-  String get lanNetwork => 'مقدرناش نوصل للسيرفر. اتأكد من الشبكة وجرّب تاني.';
+  String get lanNetwork =>
+      'مقدرناش نوصل لموبايل المدرس. اتأكد من الشبكة وجرّب تاني.';
 
   @override
-  String get lanRetry => 'حاول تاني';
+  String get lanRetry => 'جرّب تاني';
 
   @override
   String get lanReady => 'تمام، هنفتحلك الامتحان.';
 
   @override
   String get lanUnreachable =>
-      'مش قادرين نوصل لجهاز المدرس. اتأكد إنك على شبكة الـ Hotspot وجرّب تاني';
+      'مش قادرين نوصل لموبايل المدرس. اتأكد إنك على شبكة الـ Hotspot وجرّب تاني';
 
   @override
   String get kioskOpening => 'بنفتح الامتحان…';
@@ -153,13 +155,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get kioskExit => 'خروج';
 
   @override
-  String get kioskDoneSubmitted => 'تم تسليم الامتحان';
+  String get kioskDoneSubmitted => 'الامتحان اتسلّم';
 
   @override
-  String get kioskDoneTimedOut => 'انتهى وقت الامتحان';
+  String get kioskDoneTimedOut => 'وقت الامتحان خلص';
 
   @override
-  String get kioskDoneBlocked => 'المدرس أوقفك عن الامتحان';
+  String get kioskDoneBlocked => 'المدرس وقّفك عن الامتحان';
 
   @override
   String get kioskDoneEnded => 'المدرس أنهى الامتحان';

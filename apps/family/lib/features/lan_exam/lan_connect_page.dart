@@ -27,6 +27,7 @@ class LanConnectPage extends StatelessWidget {
     LanProblem.blocked => lanBlocked,
     LanProblem.onPaper => lanOnPaper,
     LanProblem.alreadySubmitted => lanAlreadySubmitted,
+    LanProblem.rejected => lanRejected,
   };
 
   @override
@@ -78,7 +79,7 @@ class LanConnectPage extends StatelessWidget {
       case LanPhase.confirmUnverified:
         return _Busy(text: l.lanLoggingIn);
       case LanPhase.awaitingApproval:
-        return _Busy(text: l.lanAwaiting);
+        return _Busy(text: s.otherPhone ? lanOtherPhone : l.lanAwaiting);
       case LanPhase.ready:
         return Center(child: Text(l.lanReady));
       case LanPhase.choosing:

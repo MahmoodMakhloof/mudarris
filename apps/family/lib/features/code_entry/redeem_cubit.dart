@@ -29,6 +29,7 @@ class RedeemState {
     this.studentName,
     this.tenantName,
     this.groupId,
+    this.entryId,
   });
 
   final RedeemStatus status;
@@ -39,6 +40,9 @@ class RedeemState {
   final String? studentName;
   final String? tenantName;
   final String? groupId;
+
+  /// The key just stored, which the child's page opens on.
+  final String? entryId;
 
   bool get busy => status == RedeemStatus.submitting;
   bool get canSubmit => !busy && !coolingDown && status != RedeemStatus.success;
@@ -54,13 +58,9 @@ class RedeemState {
     studentName: studentName,
     tenantName: tenantName,
     groupId: groupId,
+    entryId: entryId,
   );
 }
-
-final _qrSegment = RegExp(
-  r'^https?://mudarris\.online/k/([^/?#]+)',
-  caseSensitive: false,
-);
 
 /// Redeems a typed or scanned code: normalise, redeem, store the key, group it,
 /// register push. Never logs or keeps the code or the token.
@@ -93,12 +93,10 @@ class RedeemCubit extends Cubit<RedeemState> {
   final Duration cooldown;
   Timer? _timer;
 
-  /// An 8-char card code (the attendance QR), bare or inside the QR URL.
-  static bool _isCard(String text) {
-    final t = text.trim();
-    final seg = _qrSegment.firstMatch(t)?.group(1) ?? t;
-    return isCardCode(seg.toUpperCase().replaceAll(RegExp(r'[-\s]'), ''));
-  }
+  /// An 8-char card code (the attendance QR), bare or inside a link.
+  static bool _isCard(String text) => isCardCode(
+    (codeInLink(text) ?? text).toUpperCase().replaceAll(RegExp(r'[-\s]'), ''),
+  );
 
   Future<void> submit(String raw) async {
     if (!state.canSubmit) return;
@@ -141,6 +139,7 @@ class RedeemCubit extends Cubit<RedeemState> {
           studentName: r.student.name,
           tenantName: r.tenant.displayName,
           groupId: gid,
+          entryId: entry.entryId,
         ),
       );
     } on ApiException catch (e) {

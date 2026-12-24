@@ -10,6 +10,7 @@ import '../core/paper_image_loader.dart';
 import '../core/url_opener.dart';
 import '../data/app_lifecycle_refresher.dart';
 import '../data/child_groups.dart';
+import '../data/consents.dart';
 import '../data/db.dart';
 import '../data/etag_cache.dart';
 import '../data/expired_keys.dart';
@@ -129,6 +130,7 @@ Future<void> configureDependencies({
     ..registerSingleton<InviteLinkRepository>(
       InviteLinkRepository(api: api, keyring: keyring, cache: EtagCache(db)),
     )
+    ..registerSingleton<Consents>(Consents(api: api, keyring: keyring))
     ..registerSingleton<ExpiredKeyNotices>(
       ExpiredKeyNotices(reads.dropped),
       dispose: (n) => n.dispose(),
@@ -175,7 +177,7 @@ Future<void> configureDependencies({
         scope: scopeRecheck,
       ),
     )
-    ..registerSingleton<GoRouter>(buildRouter());
+    ..registerSingleton<GoRouter>(buildRouter(child: await groups.toOpen()));
   final router = getIt<GoRouter>();
   push.onLink = (l) => router.push(l.location, extra: l.extra);
 }

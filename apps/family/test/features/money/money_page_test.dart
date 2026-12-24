@@ -218,7 +218,7 @@ void main() {
     );
     expect(find.text('ألغاها المدرس'), findsOneWidget);
     expect(find.text('إجازة'), findsOneWidget);
-    expect(find.text('لا حصص'), findsOneWidget);
+    expect(find.text('مفيش حصص'), findsOneWidget);
     expect(find.byKey(const Key('invoice-cancelled-c1')), findsOneWidget);
     // Muted by colour (contrast), never by Opacity.
     expect(

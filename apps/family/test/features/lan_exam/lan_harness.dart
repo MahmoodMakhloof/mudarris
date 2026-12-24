@@ -83,6 +83,7 @@ class LanHarness {
     List<int>? serverSecret,
     bool onRoster = true,
     bool fetch = true,
+    Duration maxWait = const Duration(minutes: 10),
   }) async {
     fake = FakeFamilyApi();
     db = await FfiDbOpener().open();
@@ -115,6 +116,7 @@ class LanHarness {
       store: store,
       deviceId: LanDeviceId(kv),
       delay: (d) async => delays.add(d),
+      maxWait: maxWait,
     );
   }
 

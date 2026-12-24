@@ -22,10 +22,11 @@ import '../features/shell/shell_cubit.dart' show ShellTab;
 import '../features/teacher/teacher_page.dart';
 import 'di.dart';
 
-/// The Phase 4 route table. Screens replace the placeholders task by task.
-/// `/child/:groupId` is the tabbed shell; the exam page nests under it.
-GoRouter buildRouter() => GoRouter(
-  initialLocation: '/welcome',
+/// `/child/:groupId` is the tabbed shell; the exam page nests under it. The app
+/// opens on [child] ([ChildGroups.toOpen]); the welcome is for a phone with no
+/// code yet.
+GoRouter buildRouter({String? child}) => GoRouter(
+  initialLocation: child == null ? '/welcome' : '/child/$child',
   routes: [
     GoRoute(path: '/welcome', builder: (context, state) => const WelcomePage()),
     GoRoute(

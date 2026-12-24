@@ -58,7 +58,7 @@ class _CodeEntryPageState extends State<CodeEntryPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(l.codeAdded(s.studentName!, s.tenantName!))),
         );
-        context.go('/child/${s.groupId}');
+        context.go('/child/${s.groupId}?entry=${s.entryId}');
       },
       builder: (context, s) {
         final error = s.status == RedeemStatus.failure && s.error != null

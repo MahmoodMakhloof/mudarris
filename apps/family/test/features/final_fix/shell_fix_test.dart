@@ -10,7 +10,7 @@ import 'package:mudarris_family/features/lan_exam/lan_connect_page.dart';
 import '../switcher/child_switcher_test.dart' show boot, settle;
 
 const expiredNotice =
-    'انتهت صلاحية هذا الكود. اطلب من المدرس كودًا جديدًا أو امسح الكارت مرة أخرى.';
+    'الكود ده وقف. اطلب من المدرس كود جديد أو امسح الكارت تاني.';
 
 void main() {
   setUp(() async => resetDependencies());

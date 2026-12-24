@@ -10,10 +10,12 @@ import 'package:mudarris_design/mudarris_design.dart';
 import '../../app/di.dart';
 import '../../app/teacher_theme.dart';
 import '../../core/labels.dart';
+import '../../data/consents.dart';
 import '../../data/expired_keys.dart';
 import '../../data/keyring_store.dart';
 import '../../data/recovery_notice.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../consent/consent_page.dart';
 import '../month/month_deep_link.dart';
 import '../notifications/unseen_totals.dart';
 import '../switcher/child_switcher.dart';
@@ -98,12 +100,32 @@ class _ChildShellState extends State<ChildShell> {
     }
     // After the shell's own reads: the badge follows the keys on the device.
     await _totals?.reload().catchError((Object _) {});
+    await _askConsent();
   }
 
+  /// A page of its own over this one, when a guardian still has to agree (see [Consents]).
+  Future<void> _askConsent() async {
+    if (!getIt.isRegistered<Consents>()) return;
+    final consents = getIt<Consents>();
+    final due = await consents.due().catchError((Object _) => <ConsentDue>[]);
+    if (due.isEmpty || !mounted) return;
+    await Navigator.of(context, rootNavigator: true).push<void>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => ConsentPage(due: due, consents: consents),
+      ),
+    );
+  }
+
+  /// The route changed under this same page: another child was picked, or a code was added from here, of a new child or one
+  /// more of this one. The list this page holds may not have it yet, so it is read again.
   @override
   void didUpdateWidget(ChildShell old) {
     super.didUpdateWidget(old);
-    if (old.groupId != widget.groupId) _cubit.selectGroup(widget.groupId);
+    if (old.groupId != widget.groupId ||
+        old.initialEntryId != widget.initialEntryId) {
+      unawaited(_load());
+    }
   }
 
   @override
@@ -304,7 +326,8 @@ class _Bell extends StatelessWidget {
           isLabelVisible: n > 0,
           label: Text(n > 99 ? '99+' : '$n'),
           alignment: AlignmentDirectional.topStart,
-          offset: const Offset(6, 6),
+          // Onto the bell's own corner; the button around it is twice its size.
+          offset: const Offset(-8, 8),
           child: button,
         );
       },

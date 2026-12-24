@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:mudarris_design/mudarris_design.dart';
 
 import 'push.dart';
 
@@ -54,7 +55,7 @@ class PlatformLocalNotifier implements LocalNotifier {
   Future<void> init(void Function(String? payload) onTap) async {
     await _plugin.initialize(
       settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        android: AndroidInitializationSettings('ic_stat_mudarris'),
       ),
       onDidReceiveNotificationResponse: (r) => onTap(r.payload),
     );
@@ -92,6 +93,7 @@ class PlatformLocalNotifier implements LocalNotifier {
         channelId,
         importance: Importance.high,
         priority: Priority.high,
+        color: mdLight.primary,
         styleInformation: BigTextStyleInformation(body ?? ''),
       ),
     ),

@@ -93,13 +93,13 @@ void main() {
     t,
   ) async {
     final p = await _open(t, timeout: const Duration(milliseconds: 50));
-    expect(find.text('ابحث عن امتحان المدرس…'), findsOneWidget);
+    expect(find.text('بندوّر على امتحان المدرس…'), findsOneWidget);
     await t.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 120)),
     );
     await settleMonth(t);
     expect(
-      find.text('تأكد أنك متصل بشبكة الـ Hotspot الخاصة بالمدرس'),
+      find.text('اتأكد إنك على الواي فاي (الـ Hotspot) بتاع المدرس'),
       findsOneWidget,
     );
     expect(p.cubit.state.phase, LanPhase.searching);
@@ -112,11 +112,11 @@ void main() {
     final p = await _open(t, drain: true);
     _hear(p);
     await settleMonth(t);
-    expect(find.text('مقدرناش نتأكد من السيرفر'), findsOneWidget);
-    expect(find.textContaining('مش بتتبعت للسيرفر'), findsOneWidget);
+    expect(find.text('مقدرناش نتأكد من موبايل المدرس'), findsOneWidget);
+    expect(find.textContaining('كودك السري مش بيتبعت'), findsOneWidget);
     await t.tap(find.byKey(const Key('lan-unverified-continue')));
     await settleMonth(t);
-    expect(find.text('مقدرناش نتأكد من السيرفر'), findsNothing);
+    expect(find.text('مقدرناش نتأكد من موبايل المدرس'), findsNothing);
     expect(p.cubit.state.phase, LanPhase.ready);
     expect(p.router.routeInformationProvider.value.uri.path, '/lan');
     await _done(t, p);
@@ -130,8 +130,8 @@ void main() {
     await settleMonth(t);
     await t.tap(find.byKey(const Key('lan-unverified-cancel')));
     await settleMonth(t);
-    expect(find.text('مقدرناش نتأكد من السيرفر'), findsNothing);
-    expect(find.text('ابحث عن امتحان المدرس…'), findsOneWidget);
+    expect(find.text('مقدرناش نتأكد من موبايل المدرس'), findsNothing);
+    expect(find.text('بندوّر على امتحان المدرس…'), findsOneWidget);
     expect(p.h.lanHttp.log, isEmpty);
     await _done(t, p);
   });
@@ -142,7 +142,7 @@ void main() {
       final p = await _open(t, serverSecret: List.filled(32, 9));
       _hear(p);
       await settleMonth(t);
-      expect(find.textContaining('ده مش سيرفر المدرس'), findsOneWidget);
+      expect(find.textContaining('ده مش موبايل المدرس'), findsOneWidget);
       // Not final: only that ip:port is skipped, the student can search again.
       expect(find.byKey(const Key('lan-retry')), findsOneWidget);
       expect(find.byKey(const Key('lan-unverified-continue')), findsNothing);
@@ -159,12 +159,12 @@ void main() {
     await settleMonth(t);
     expect(
       find.text(
-        'مش قادرين نوصل لجهاز المدرس. اتأكد إنك على شبكة الـ Hotspot وجرّب تاني',
+        'مش قادرين نوصل لموبايل المدرس. اتأكد إنك على شبكة الـ Hotspot وجرّب تاني',
       ),
       findsOneWidget,
     );
     expect(find.byKey(const Key('lan-retry')), findsOneWidget);
-    expect(find.textContaining('ده مش سيرفر المدرس'), findsNothing);
+    expect(find.textContaining('ده مش موبايل المدرس'), findsNothing);
     await _done(t, p);
   });
 

@@ -6,7 +6,7 @@ import 'package:mudarris_design/mudarris_design.dart';
 import '../../core/labels.dart';
 import '../../data/keyring_store.dart';
 
-/// `امتحان الآن`: the student's way into the LAN exam. A tab body with one
+/// `امتحان دلوقتي`: the student's way into the LAN exam. A tab body with one
 /// button that opens the connect page (`/lan`). Fail closed: only a student
 /// key gets it; the shell never offers the tab to a parent.
 Widget examNowTab(KeyEntry entry) {

@@ -134,9 +134,18 @@ class ChildSwitcher extends StatelessWidget {
 }
 
 /// One chip per teacher of the selected child, on the header's band; nothing
-/// for a child with a single teacher.
+/// for a child with a single teacher. A teacher whose parent's and student's
+/// codes are both here has two, told apart by the mode.
 class TeacherChips extends StatelessWidget {
   const TeacherChips({super.key});
+
+  static String _label(ChildGroup g, KeyEntry e) {
+    final codes = g.entries.where((x) => x.tenantId == e.tenantId).length;
+    if (codes == 1) return e.tenantName;
+    return codes == g.entries.length
+        ? modeLabel(e.scope)
+        : '${e.tenantName}، ${modeLabel(e.scope)}';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -152,7 +161,7 @@ class TeacherChips extends StatelessWidget {
             for (final e in g.entries)
               MdChip(
                 key: Key('teacher-chip-${e.entryId}'),
-                label: e.tenantName,
+                label: _label(g, e),
                 selected: e.entryId == state.entry?.entryId,
                 onTap: () => context.read<ShellCubit>().selectEntry(
                   g.groupId,

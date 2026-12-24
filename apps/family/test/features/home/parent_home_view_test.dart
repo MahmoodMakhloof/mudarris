@@ -69,7 +69,7 @@ void main() {
     expect(find.text('1 غائب، 2 متأخر'), findsOneWidget);
     expect(find.text('5 من 8'), findsOneWidget);
     expect(
-      find.text('2 لم يُسلَّم، 1 لم يتم، 1 متأخر'),
+      find.text('2 ماتسلّمش، 1 ماتعملش، 1 متأخر'),
       findsOneWidget,
     );
     expect(
@@ -119,7 +119,7 @@ void main() {
 
   testWidgets('no current invoice shows the empty line', (t) async {
     await pump(t, parentHome(noInvoice: true));
-    expect(find.text('لا توجد فاتورة لهذا الشهر'), findsOneWidget);
+    expect(find.text('الشهر ده من غير فاتورة'), findsOneWidget);
     expect(find.text(invoicePartial), findsNothing);
   });
 

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:mudarris_api/mudarris_api.dart' show FamilyScope;
 
 import '../../data/keyring_store.dart';
 import '../../platform/wifi_binder.dart';
@@ -35,6 +36,7 @@ enum LanProblem {
   blocked,
   onPaper,
   alreadySubmitted,
+  rejected,
 }
 
 class LanState {
@@ -47,9 +49,14 @@ class LanState {
     this.problem,
     this.examUrl,
     this.sessionToken,
+    this.otherPhone = false,
   });
 
   final LanPhase phase;
+
+  /// With [LanPhase.awaitingApproval]: the exam is open on another phone, and the
+  /// teacher was asked to let the student carry on here.
+  final bool otherPhone;
 
   /// 30 s passed with no server heard: the page shows the hotspot hint.
   final bool timedOut;
@@ -71,6 +78,7 @@ class LanState {
     LanProblem? problem,
     Uri? examUrl,
     String? sessionToken,
+    bool? otherPhone,
   }) => LanState(
     phase: phase ?? this.phase,
     timedOut: timedOut ?? this.timedOut,
@@ -80,6 +88,7 @@ class LanState {
     problem: problem,
     examUrl: examUrl ?? this.examUrl,
     sessionToken: sessionToken ?? this.sessionToken,
+    otherPhone: otherPhone ?? this.otherPhone,
   );
 }
 
@@ -189,10 +198,15 @@ class LanCubit extends Cubit<LanState> {
     final s = next.value;
     final List<KeyEntry> choices;
     try {
-      choices = [
-        for (final e in await _keyring.entries())
-          if (e.tenantId == s.tenantId) e,
-      ];
+      // The parent's and the student's codes of one child are one student to the exam.
+      final byStudent = <String, KeyEntry>{};
+      for (final e in await _keyring.entries()) {
+        if (e.tenantId != s.tenantId) continue;
+        if (byStudent[e.studentId]?.scope != FamilyScope.student) {
+          byStudent[e.studentId] = e;
+        }
+      }
+      choices = [...byStudent.values];
     } catch (_) {
       if (gen == _gen) _busy = false;
       return;
@@ -315,9 +329,14 @@ class LanCubit extends Cubit<LanState> {
         s,
         e,
         version: version,
-        onAwaitingApproval: () {
-          if (!isClosed && state.phase == LanPhase.loggingIn) {
-            emit(state.copyWith(phase: LanPhase.awaitingApproval));
+        onAwaitingApproval: (otherPhone) {
+          if (!isClosed && !_cancelled && state.phase == LanPhase.loggingIn) {
+            emit(
+              state.copyWith(
+                phase: LanPhase.awaitingApproval,
+                otherPhone: otherPhone,
+              ),
+            );
           }
         },
         isCancelled: () => _cancelled || isClosed,
@@ -346,6 +365,8 @@ class LanCubit extends Cubit<LanState> {
         _stop(LanPhase.failed, LanProblem.rateLimited);
       case LoginKind.alreadyInExam:
         _stop(LanPhase.failed, LanProblem.alreadyInExam);
+      case LoginKind.rejected:
+        _stop(LanPhase.failed, LanProblem.rejected);
       // Final for this student: nothing to retry (the teacher has to act).
       case LoginKind.blocked:
         _stop(LanPhase.refused, LanProblem.blocked);

@@ -98,7 +98,7 @@ void main() {
   test(
     'a QR URL redeems as the normalised code, with the device name',
     () async {
-      await cubit.submit('https://mudarris.online/k/k7m2-qx9p-abcd');
+      await cubit.submit('https://mudarris.online/p#k7m2-qx9p-abcd');
       expect(cubit.state.status, RedeemStatus.success);
       final body = jsonDecode(fake.redeems.single.body) as Map;
       expect(body['code'], 'K7M2QX9PABCD');
@@ -133,7 +133,7 @@ void main() {
     await cubit.submit('K7M2QX9P');
     expect(cubit.state.error, RedeemError.cardCode);
     expect(fake.log, isEmpty);
-    await cubit.submit('https://mudarris.online/k/K7M2QX9P');
+    await cubit.submit('https://mudarris.online/p#K7M2QX9P');
     expect(cubit.state.error, RedeemError.cardCode);
     expect(fake.log, isEmpty);
   });
