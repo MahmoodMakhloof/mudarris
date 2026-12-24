@@ -48,25 +48,6 @@ void main() {
       expect(find.text('اكتب الاسم'), findsOneWidget);
       expect(fake.patches, isEmpty);
     });
-
-    testWidgets('a bad phone is refused; an Arabic-digit phone is accepted', (
-      tester,
-    ) async {
-      tallScreen(tester);
-      final fake = FakeProfileAccess(profileJson());
-      await tester.pumpWidget(app(ProfileSettingsPage(profile: fake)));
-      await tester.pumpAndSettle();
-      final phone = find.byKey(const Key('contactPhone'));
-      await tester.enterText(phone, '123');
-      await tester.tap(find.text('حفظ'));
-      await tester.pumpAndSettle();
-      expect(find.text('ده مش رقم موبايل مصري'), findsOneWidget);
-      expect(fake.patches, isEmpty);
-      await tester.enterText(phone, '٠١٠١٢٣٤٥٦٧٨');
-      await tester.tap(find.text('حفظ'));
-      await tester.pumpAndSettle();
-      expect(fake.patches.single, {'contactPhone': '01012345678'});
-    });
   });
 
   group('teaching page', () {

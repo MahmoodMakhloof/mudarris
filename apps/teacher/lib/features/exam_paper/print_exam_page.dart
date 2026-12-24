@@ -9,6 +9,7 @@ import 'package:pdf/widgets.dart' as pw;
 import '../../app/permission_gate.dart';
 import '../../core/count_label.dart';
 import '../../core/pdf_out.dart';
+import '../../core/text_stamps.dart';
 import '../../data/repos/exam_files_repository.dart';
 import '../exams/exam_routes.dart';
 import 'answer_sheet_pdf.dart';
@@ -16,7 +17,6 @@ import 'exam_paper_kit.dart';
 import 'load_paper_kit.dart';
 import 'question_paper_pdf.dart';
 import 'sheet_layout.dart';
-import 'text_stamps.dart';
 
 enum _Part { papers, sheets, key }
 

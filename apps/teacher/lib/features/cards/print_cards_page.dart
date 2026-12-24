@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:mudarris_api/mudarris_api.dart';
@@ -63,6 +64,8 @@ class _PrintCardsPageState extends State<PrintCardsPage> {
   List<StudentRow>? _all;
   List<GroupRow> _groups = const [];
   TeacherCopy? _copy;
+  MdAccent _accent = MdAccent.green;
+  Uint8List? _logo;
 
   /// Who has a card already, as this phone remembers it; null while it is read.
   Set<String>? _have;
@@ -85,15 +88,25 @@ class _PrintCardsPageState extends State<PrintCardsPage> {
         if (mounted) setState(() => _groups = [for (final e in l) e.group]);
       }),
       widget.profile.watch().listen((p) {
-        if (p != null && mounted) setState(() => _copy = TeacherCopy(p));
+        if (p == null || !mounted) return;
+        setState(() {
+          _copy = TeacherCopy(p);
+          _accent = accentFromBranding(p.accent) ?? MdAccent.green;
+        });
       }),
     ]);
     unawaited(_readHave());
+    unawaited(_readLogo());
   }
 
   Future<void> _readHave() async {
     final have = await widget.rounds?.sentIn(_round);
     if (mounted) setState(() => _have = have?.ids ?? const {});
+  }
+
+  Future<void> _readLogo() async {
+    final logo = await widget.profile.media(PageMedia.logo);
+    if (logo != null && mounted) setState(() => _logo = logo);
   }
 
   @override
@@ -147,7 +160,12 @@ class _PrintCardsPageState extends State<PrintCardsPage> {
       }
       if (load.cards.isEmpty) return;
       final row = await widget.profile.watch().firstWhere((r) => r != null);
-      final pdf = await buildCardSheet(load.cards, TeacherCopy(row!));
+      final pdf = await buildCardSheet(
+        load.cards,
+        TeacherCopy(row!),
+        accent: _accent,
+        logo: _logo,
+      );
       if (!await out(pdf, 'student-cards')) return;
       final left = {for (final s in load.missing) s.id};
       final done = {
@@ -294,6 +312,8 @@ class _PrintCardsPageState extends State<PrintCardsPage> {
                 CardPreview(
                   student: first,
                   copy: copy,
+                  accent: _accent,
+                  logo: _logo,
                   groupName: group?.name,
                   subject: group?.subject,
                   withFamily: canCodes,

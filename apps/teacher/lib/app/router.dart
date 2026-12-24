@@ -51,6 +51,8 @@ import '../features/money/invoices_page.dart';
 import '../features/money/money_routes.dart';
 import '../features/money/unpaid_page.dart';
 import '../features/onboarding/onboarding_flow.dart';
+import '../features/public_page/page_words_page.dart';
+import '../features/public_page/public_page_page.dart';
 import '../features/question_bank/lessons_page.dart';
 import '../features/question_bank/question_bank_page.dart';
 import '../features/question_bank/question_bank_routes.dart';
@@ -451,6 +453,24 @@ GoRouter buildRouter({required AuthCubit auth}) {
                         (p) => NotificationsSettingsPage(profile: p),
                       ),
                       _settingsRoute('links', (p) => LinksPage(profile: p)),
+                      GoRoute(
+                        path: 'page',
+                        builder: (context, state) {
+                          final profile = AppServices.of(context).sync?.profile;
+                          return profile == null
+                              ? const _SyncUnavailable()
+                              : PublicPagePage(
+                                  profile: profile,
+                                  onOpen: (route) => context.push(route),
+                                );
+                        },
+                        routes: [
+                          _settingsRoute(
+                            'words',
+                            (p) => PageWordsPage(profile: p),
+                          ),
+                        ],
+                      ),
                       GoRoute(
                         path: 'calendar',
                         builder: (context, state) => _calendar(context),

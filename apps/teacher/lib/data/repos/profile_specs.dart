@@ -29,6 +29,8 @@ final Set<String> kProfilePatchFields = {
   'slogan',
   'bio',
   'registrationOpen',
+  'accent',
+  'pageShowSchedule',
   'dailySummaryEnabled',
   'dailySummaryHour',
   'quietHoursStart',

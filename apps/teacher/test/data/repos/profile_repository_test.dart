@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mudarris_api/mudarris_api.dart';
@@ -10,6 +11,7 @@ import 'package:mudarris_teacher/data/sync/command_specs.dart';
 import 'package:mudarris_teacher/data/sync/outbox.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
+import '../../support/eventually.dart';
 import '../../support/ffi_db_opener.dart';
 
 Map<String, dynamic> feedProfile() => {
@@ -44,6 +46,7 @@ void main() {
   late Outbox outbox;
   late ProfileRepository repo;
   late FakeApi fake;
+  late ProfileApi api;
 
   Future<void> seedProfile([Map<String, dynamic>? data]) async {
     final spec = feedTableFor('teacher_profiles')!;
@@ -55,12 +58,12 @@ void main() {
     fake = FakeApi();
     db = await FfiDbOpener().open('t1');
     outbox = Outbox(db, specs: profileSpecs);
-    final api = ApiClient(baseUrl: fake.baseUrl, http: fake.client);
-    final auth = StaffAuthApi(api);
+    final open = ApiClient(baseUrl: fake.baseUrl, http: fake.client);
+    final auth = StaffAuthApi(open);
     final s = await auth.login(FakeApi.ownerEmail, FakeApi.ownerPassword);
     final tokens = StaffTokenManager(
       store: MemoryRefreshTokenStore(),
-      refresh: StaffAuthApi(api).refresh,
+      refresh: StaffAuthApi(open).refresh,
     );
     await tokens.setSession(s.tokens);
     final authed = ApiClient(
@@ -68,7 +71,8 @@ void main() {
       http: fake.client,
       tokens: tokens,
     );
-    repo = ProfileRepository(db: db, outbox: outbox, api: ProfileApi(authed));
+    api = ProfileApi(authed);
+    repo = ProfileRepository(db: db, outbox: outbox, api: api);
   });
   tearDown(() => db.close());
 
@@ -305,6 +309,64 @@ void main() {
       <String>[],
     ]);
     await sub.cancel();
+  });
+
+  group('the page', () {
+    test('its colour and its classes are fields like the others', () async {
+      await seedProfile();
+      await repo.patch({'accent': 'violet', 'pageShowSchedule': true});
+      final p = (await repo.watch().first)!;
+      expect(p.accent, 'violet');
+      expect(p.pageShowSchedule, isTrue);
+    });
+
+    test('its address is known without the net once it was heard', () async {
+      expect(await repo.knownSlug(), isNull);
+      await repo.setSlug('ahmed-hassan');
+      expect(await repo.knownSlug(), 'ahmed-hassan');
+      fake.setOffline(true);
+      expect(await repo.knownSlug(), 'ahmed-hassan');
+      await expectLater(repo.currentSlug(), throwsA(isA<NetworkException>()));
+    });
+
+    test(
+      'a picture goes up, shows at once, and is fetched by its version',
+      () async {
+        await seedProfile();
+        await repo.setSlug('ahmed-hassan');
+        expect(await repo.media(PageMedia.logo), isNull);
+
+        final versions = <String?>[];
+        final sub = repo.watch().listen((p) => versions.add(p?.logoVersion));
+        final bytes = Uint8List.fromList([1, 2, 3]);
+        await repo.setMedia(PageMedia.logo, bytes, 'image/png');
+        expect(await repo.media(PageMedia.logo), bytes);
+        final version = fake.media['logo']!.version;
+        await eventually(() => versions.lastOrNull == version);
+
+        // Another phone, or this one after it was closed: from the server.
+        final fresh = ProfileRepository(db: db, outbox: outbox, api: api);
+        expect(await fresh.media(PageMedia.logo), bytes);
+        // Without the net there is nothing to show, and nothing breaks.
+        fake.setOffline(true);
+        expect(
+          await ProfileRepository(
+            db: db,
+            outbox: outbox,
+            api: api,
+          ).media(PageMedia.logo),
+          isNull,
+        );
+        expect(await fresh.media(PageMedia.logo), bytes);
+        fake.setOffline(false);
+
+        await repo.removeMedia(PageMedia.logo);
+        expect(await repo.media(PageMedia.logo), isNull);
+        expect(fake.media, isEmpty);
+        await eventually(() => versions.last == null);
+        await sub.cancel();
+      },
+    );
   });
 
   test('currentSlug reads GET /profile (online)', () async {

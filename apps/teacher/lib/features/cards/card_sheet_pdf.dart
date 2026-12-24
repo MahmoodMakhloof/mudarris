@@ -1,14 +1,15 @@
 import 'dart:math' as math;
-import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show ByteData, rootBundle;
+import 'package:flutter/painting.dart' show FontWeight;
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../../core/pdf_kit.dart';
 import '../../core/teacher_copy.dart';
+import '../../core/text_stamps.dart';
 import '../../data/repos/access_codes_repository.dart';
 
 /// Cards per A4 portrait sheet: 2 columns by 4 rows of 85 x 54 mm.
@@ -114,56 +115,60 @@ Future<CardLoad> loadStudentCards({
   );
 }
 
-PdfColor _pdfColor(Color c) => PdfColor.fromInt(c.toARGB32());
-
-const _fontDir = 'packages/mudarris_design/fonts/';
-
-/// An A4 portrait sheet of [cards], [kCardsPerPage] to a page, as PDF bytes.
-///
-/// Arabic text uses the bundled Zain, right to
-/// left; the codes are Latin in Courier. QR codes are drawn as vectors.
+/// An A4 portrait sheet of [cards], [kCardsPerPage] to a page, as PDF bytes: the teacher's own colour and [logo] on top, as
+/// in the family app the card opens. Names are stamps, the codes are Latin in Courier, and the QR codes are drawn as shapes.
 /// [compress] only exists so tests can read the Latin text out of the bytes.
 Future<Uint8List> buildCardSheet(
   List<StudentCard> cards,
   TeacherCopy copy, {
+  MdAccent accent = MdAccent.green,
+  Uint8List? logo,
+  TextStamps? stamps,
   @visibleForTesting bool compress = true,
-  @visibleForTesting Future<ByteData> Function(String key)? loadAsset,
 }) async {
   if (cards.isEmpty) throw ArgumentError('no cards to print');
-  final load = loadAsset ?? rootBundle.load;
-  final fonts = _Fonts(
-    body: pw.Font.ttf(await load('${_fontDir}Zain-Regular.ttf')),
-    bold: pw.Font.ttf(await load('${_fontDir}Zain-Bold.ttf')),
-    mono: pw.Font.courier(),
+  final t = stamps ?? TextStamps();
+  final look = _Look(
+    band: pdfColor(accent.color),
+    logo: logo == null ? null : pw.MemoryImage(logo),
+    title: await t.text(
+      copy.titleWithName,
+      size: 10,
+      weight: FontWeight.w700,
+      height: 1.2,
+      color: accent.on,
+      maxLines: 1,
+      clear: true,
+    ),
+    parent: await t.text('تطبيق العائلة: ولي الأمر', size: 6, height: 1.2),
+    student: await t.text('الطالب', size: 6, height: 1.2),
   );
   final doc = pw.Document(compress: compress);
   for (var start = 0; start < cards.length; start += kCardsPerPage) {
-    final chunk = cards.sublist(
-      start,
-      math.min(start + kCardsPerPage, cards.length),
-    );
+    final chunk = [
+      for (final c in cards.skip(start).take(kCardsPerPage))
+        await _card(c, look, t, accent),
+    ];
     doc.addPage(
       pw.Page(
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.symmetric(
-          horizontal: 12 * PdfPageFormat.mm,
-          vertical: 10 * PdfPageFormat.mm,
+          horizontal: 12 * pdfMm,
+          vertical: 10 * pdfMm,
         ),
         build: (_) => pw.Column(
           children: [
             for (var row = 0; row < kCardsPerPage ~/ 2; row++) ...[
-              if (row > 0) pw.SizedBox(height: 5 * PdfPageFormat.mm),
+              if (row > 0) pw.SizedBox(height: 5 * pdfMm),
               pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.center,
                 children: [
                   for (var col = 0; col < 2; col++) ...[
-                    if (col > 0) pw.SizedBox(width: 6 * PdfPageFormat.mm),
-                    _cell(
-                      row * 2 + col < chunk.length
-                          ? chunk[row * 2 + col]
-                          : null,
-                      fonts,
-                      copy,
+                    if (col > 0) pw.SizedBox(width: 6 * pdfMm),
+                    pw.SizedBox(
+                      width: 85 * pdfMm,
+                      height: 54 * pdfMm,
+                      child: chunk.elementAtOrNull(row * 2 + col),
                     ),
                   ],
                 ],
@@ -177,55 +182,63 @@ Future<Uint8List> buildCardSheet(
   return doc.save();
 }
 
-class _Fonts {
-  const _Fonts({required this.body, required this.bold, required this.mono});
+/// What every card of a sheet has the same.
+class _Look {
+  const _Look({
+    required this.band,
+    required this.logo,
+    required this.title,
+    required this.parent,
+    required this.student,
+  });
 
-  final pw.Font body;
-  final pw.Font bold;
-  final pw.Font mono;
+  final PdfColor band;
+  final pw.ImageProvider? logo;
+  final Stamp title;
+  final Stamp parent;
+  final Stamp student;
 }
 
-const _mm = PdfPageFormat.mm;
+/// The widest a line may be, a little inside the card's edges. A long name is written smaller before it is cut.
+const _line = 79 * pdfMm;
+const _longest = _line * 1.6;
 
-pw.Widget _cell(StudentCard? c, _Fonts f, TeacherCopy copy) => pw.SizedBox(
-  width: 85 * _mm,
-  height: 54 * _mm,
-  child: c == null ? null : _card(c, f, copy),
-);
-
-pw.Widget _arabic(String text, pw.Font font, double size, PdfColor color) =>
-    pw.Text(
-      text,
-      textDirection: pw.TextDirection.rtl,
-      textAlign: pw.TextAlign.center,
-      style: pw.TextStyle(font: font, fontSize: size, color: color),
-    );
-
-/// Error correction M: a smudged print still scans.
-@visibleForTesting
-pw.Barcode cardQrBarcode() =>
-    pw.Barcode.qrCode(errorCorrectLevel: pw.BarcodeQRCorrectionLevel.medium);
-
-pw.Widget _qr(String data, double size, PdfColor ink) => pw.BarcodeWidget(
-  barcode: cardQrBarcode(),
-  data: data,
-  width: size * _mm,
-  height: size * _mm,
-  color: ink,
-  drawText: false,
-);
-
-pw.Widget _code(String text, _Fonts f, double size, PdfColor ink) => pw.Text(
-  text,
-  style: pw.TextStyle(font: f.mono, fontSize: size, color: ink),
-);
-
-pw.Widget _card(StudentCard c, _Fonts f, TeacherCopy copy) {
-  final ink = _pdfColor(MdPalette.ink);
-  final green = _pdfColor(MdPalette.green);
-  final paper = _pdfColor(MdPalette.paper);
-  final hairline = _pdfColor(MdPalette.line);
-  final muted = _pdfColor(MdPalette.muted);
+Future<pw.Widget> _card(
+  StudentCard c,
+  _Look look,
+  TextStamps t,
+  MdAccent accent,
+) async {
+  final ink = pdfColor(MdPalette.ink);
+  final muted = pdfColor(MdPalette.muted);
+  final subject = c.subject.isEmpty
+      ? null
+      : await t.text(
+          c.subject,
+          size: 7.5,
+          height: 1.2,
+          color: accent.on,
+          maxLines: 1,
+          clear: true,
+        );
+  final name = await t.text(
+    c.name,
+    size: 11.5,
+    weight: FontWeight.w700,
+    height: 1.2,
+    maxWidth: _longest,
+    maxLines: 1,
+  );
+  final group = c.groupName.isEmpty
+      ? null
+      : await t.text(
+          c.groupName,
+          size: 8,
+          height: 1.2,
+          color: MdPalette.muted,
+          maxWidth: _longest,
+          maxLines: 1,
+        );
 
   final parent = c.parentCode == null
       ? null
@@ -238,46 +251,71 @@ pw.Widget _card(StudentCard c, _Fonts f, TeacherCopy copy) {
   pw.Widget qrColumn(
     String data,
     String codeText, {
-    String? caption,
+    Stamp? caption,
     double size = 18,
   }) => pw.Column(
     mainAxisSize: pw.MainAxisSize.min,
     children: [
-      _qr(data, size, ink),
-      pw.SizedBox(height: 0.8 * _mm),
-      if (caption != null) _arabic(caption, f.body, 5.5, ink),
-      _code(codeText, f, 5.5, muted),
+      pdfQr(data, size, ink),
+      pw.SizedBox(height: 0.8 * pdfMm),
+      ?caption?.at(),
+      pw.Text(
+        codeText,
+        style: pw.TextStyle(
+          font: pw.Font.courier(),
+          fontSize: 5.5,
+          color: muted,
+        ),
+      ),
     ],
   );
 
   return pw.Container(
     decoration: pw.BoxDecoration(
-      color: paper,
-      border: pw.Border.all(color: hairline, width: 0.6),
-      borderRadius: pw.BorderRadius.circular(2.5 * _mm),
+      color: pdfColor(MdPalette.paper),
+      border: pw.Border.all(color: pdfColor(MdPalette.line), width: 0.6),
+      borderRadius: pw.BorderRadius.circular(2.5 * pdfMm),
     ),
     child: pw.ClipRRect(
-      horizontalRadius: 2.5 * _mm,
-      verticalRadius: 2.5 * _mm,
+      horizontalRadius: 2.5 * pdfMm,
+      verticalRadius: 2.5 * pdfMm,
       child: pw.Column(
         children: [
           pw.Container(
-            width: 85 * _mm,
-            height: 11 * _mm,
-            color: green,
-            padding: const pw.EdgeInsets.symmetric(horizontal: 3 * _mm),
-            child: pw.Column(
-              mainAxisAlignment: pw.MainAxisAlignment.center,
+            width: 85 * pdfMm,
+            height: 11 * pdfMm,
+            color: look.band,
+            padding: const pw.EdgeInsets.symmetric(horizontal: 2 * pdfMm),
+            child: pw.Row(
               children: [
-                _arabic(copy.titleWithName, f.bold, 9, paper),
-                if (c.subject.isNotEmpty) _arabic(c.subject, f.body, 7, paper),
+                // As wide as the logo, so the name stays in the middle.
+                if (look.logo != null) pw.SizedBox(width: 8.4 * pdfMm),
+                pw.Expanded(
+                  child: pw.Column(
+                    mainAxisAlignment: pw.MainAxisAlignment.center,
+                    children: [
+                      look.title.at(62 * pdfMm),
+                      ?subject?.at(62 * pdfMm),
+                    ],
+                  ),
+                ),
+                if (look.logo case final logo?)
+                  pw.ClipRRect(
+                    horizontalRadius: 1.8 * pdfMm,
+                    verticalRadius: 1.8 * pdfMm,
+                    child: pw.Image(
+                      logo,
+                      width: 8.4 * pdfMm,
+                      height: 8.4 * pdfMm,
+                    ),
+                  ),
               ],
             ),
           ),
-          pw.SizedBox(height: 1.5 * _mm),
-          _arabic(c.name, f.bold, 10, ink),
-          if (c.groupName.isNotEmpty) _arabic(c.groupName, f.body, 7.5, muted),
-          pw.SizedBox(height: 1.5 * _mm),
+          pw.SizedBox(height: 1.5 * pdfMm),
+          name.at(_line),
+          ?group?.at(_line),
+          pw.SizedBox(height: 1.5 * pdfMm),
           pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceEvenly,
             crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -287,12 +325,12 @@ pw.Widget _card(StudentCard c, _Fonts f, TeacherCopy copy) {
                 qrColumn(
                   accessCodeQrPayload(parent),
                   formatAccessCode(parent),
-                  caption: 'تطبيق العائلة: ولي الأمر',
+                  caption: look.parent,
                 ),
                 qrColumn(
                   accessCodeQrPayload(student),
                   formatAccessCode(student),
-                  caption: 'الطالب',
+                  caption: look.student,
                 ),
               ],
             ],

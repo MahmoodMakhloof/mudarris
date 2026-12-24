@@ -6,9 +6,9 @@ import 'package:mudarris_design/mudarris_design.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../../core/text_stamps.dart';
 import '../exams/paper_sheet.dart' show kLatinOptionLetters, kOptionLetters;
 import 'sheet_layout.dart';
-import 'text_stamps.dart';
 
 /// A question with circles: its number on the question paper and how many options it has.
 typedef SheetRow = ({int number, int options});

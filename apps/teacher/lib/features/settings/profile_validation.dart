@@ -38,7 +38,7 @@ String? validateDisplayName(String v) {
 }
 
 String? validateSlogan(String v) =>
-    v.trim().length > 200 ? 'الشعار طويل (الحد 200 حرف)' : null;
+    v.trim().length > 200 ? 'الجملة طويلة (الحد 200 حرف)' : null;
 
 String? validateBio(String v) =>
     v.trim().length > 2000 ? 'النبذة طويلة (الحد 2000 حرف)' : null;

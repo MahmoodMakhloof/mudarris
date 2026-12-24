@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
@@ -13,12 +15,18 @@ class CardPreview extends StatelessWidget {
     required this.student,
     required this.copy,
     required this.withFamily,
+    this.accent = MdAccent.green,
+    this.logo,
     this.groupName,
     this.subject,
   });
 
   final StudentRow student;
   final TeacherCopy copy;
+
+  /// The teacher's own colour and picture.
+  final MdAccent accent;
+  final Uint8List? logo;
   final String? groupName;
   final String? subject;
 
@@ -50,26 +58,44 @@ class CardPreview extends StatelessWidget {
                     Container(
                       width: double.infinity,
                       height: 46,
-                      color: MdPalette.green,
+                      color: accent.color,
                       alignment: Alignment.center,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                      child: Stack(
+                        alignment: Alignment.center,
                         children: [
-                          Text(
-                            copy.titleWithName,
-                            maxLines: 1,
-                            style: MdType.bodyStrong.copyWith(
-                              color: MdPalette.paper,
-                              height: 1.2,
-                            ),
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                copy.titleWithName,
+                                maxLines: 1,
+                                style: MdType.bodyStrong.copyWith(
+                                  color: accent.on,
+                                  height: 1.2,
+                                ),
+                              ),
+                              if ((subject ?? '').isNotEmpty)
+                                Text(
+                                  subject!,
+                                  maxLines: 1,
+                                  style: MdType.caption.copyWith(
+                                    color: accent.on,
+                                    height: 1.2,
+                                  ),
+                                ),
+                            ],
                           ),
-                          if ((subject ?? '').isNotEmpty)
-                            Text(
-                              subject!,
-                              maxLines: 1,
-                              style: MdType.caption.copyWith(
-                                color: MdPalette.paper,
-                                height: 1.2,
+                          if (logo case final bytes?)
+                            PositionedDirectional(
+                              start: 12,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(7),
+                                child: Image.memory(
+                                  bytes,
+                                  width: 34,
+                                  height: 34,
+                                  fit: BoxFit.cover,
+                                ),
                               ),
                             ),
                         ],

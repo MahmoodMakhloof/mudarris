@@ -9,9 +9,9 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../../core/count_label.dart';
+import '../../core/text_stamps.dart';
 import '../exams/paper_sheet.dart';
 import '../exams/result_labels.dart' show markText;
-import 'text_stamps.dart';
 
 /// The questions as one student gets them, or a whole class when it is photocopied.
 class QuestionPaper {

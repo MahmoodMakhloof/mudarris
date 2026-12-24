@@ -342,6 +342,10 @@ class FakeApi {
 
   /// Slugs owned by other tenants (`409 slug_taken`).
   final Set<String> takenSlugs = {};
+
+  /// The pictures of the teacher's page, by `logo` and `cover`.
+  final Map<String, ({Uint8List bytes, String type, String version})> media =
+      {};
   String? _slug;
 
   /// The fake tenant's billing state served by `/billing/*` (tests mutate it directly).
@@ -689,6 +693,14 @@ class FakeApi {
         final email = _obj(req)['email'];
         if (email is String && sendsMail) passwordResetRequests.add(email);
         return _json({'status': sendsMail ? 'sent' : 'email_off'}, 202);
+      case ('GET', ['public', 't', final slug, 'media', final kind]):
+        final m = slug == _slug ? media[kind] : null;
+        if (m == null) throw FakeHttpError(404, 'not_found', 'No picture');
+        return http.Response.bytes(
+          m.bytes,
+          200,
+          headers: {'content-type': m.type},
+        );
     }
 
     final u = _auth(req);
@@ -943,6 +955,26 @@ class FakeApi {
         }
         _slug = slug;
         return _json({'slug': slug});
+      case ('POST', ['profile', 'media', final kind && ('logo' || 'cover')]):
+        _need(u, ['manage_settings']);
+        final type = req.headers['content-type'];
+        if (!const {'image/png', 'image/jpeg', 'image/webp'}.contains(type)) {
+          throw FakeHttpError(415, 'unsupported_media', 'Only pictures');
+        }
+        final version = sha256
+            .convert(req.bodyBytes)
+            .toString()
+            .substring(0, 16);
+        media[kind] = (bytes: req.bodyBytes, type: type!, version: version);
+        sync.patchProfile({'${kind}Version': version});
+        return _json({'kind': kind, 'version': version});
+      case ('DELETE', ['profile', 'media', final kind && ('logo' || 'cover')]):
+        _need(u, ['manage_settings']);
+        if (media.remove(kind) == null) {
+          throw FakeHttpError(404, 'not_found', 'No $kind is set');
+        }
+        sync.patchProfile({'${kind}Version': null});
+        return _empty();
 
       case ('PUT', ['devices', 'push-token']):
         final b = _obj(req);

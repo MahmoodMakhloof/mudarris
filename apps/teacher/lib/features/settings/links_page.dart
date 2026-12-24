@@ -126,7 +126,7 @@ class _LinksPageState extends State<LinksPage> {
     setState(() => _slugError = null);
     final ok = await showMdConfirm(
       context,
-      title: 'تغيير الرابط العام',
+      title: 'تغيير رابط صفحتك',
       body:
           'الرابط الجديد: mudarris.online/$slug\n'
           'الرابط القديم هيفضل يحوّل للرابط الجديد لمدة 90 يوم.',
@@ -207,10 +207,11 @@ class _LinksPageState extends State<LinksPage> {
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
     return SettingsScaffold(
-      title: 'الروابط والرابط العام',
+      title: 'الرابط وحساباتك',
+      section: MdSection.message,
       child: FormList(
         children: [
-          const SectionTitle('الرابط العام'),
+          const SectionTitle('رابط صفحتك'),
           if (_currentSlug != null)
             Text(
               'mudarris.online/$_currentSlug',
@@ -235,7 +236,7 @@ class _LinksPageState extends State<LinksPage> {
             onPressed: _slugBusy ? null : _saveSlug,
             expand: true,
           ),
-          const SectionTitle('روابط التواصل'),
+          const SectionTitle('حساباتك'),
           for (final e in kPlatformLabels.entries)
             MdTextField(
               key: Key('link_${e.key.wire}'),

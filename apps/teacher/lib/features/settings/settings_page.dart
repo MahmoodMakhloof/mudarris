@@ -5,6 +5,7 @@ import '../../app/contact.dart';
 import '../../app/env.dart';
 import '../../app/permission_gate.dart';
 import '../money/receipt_share.dart' show LinkLauncher, launchExternal;
+import '../public_page/public_page_page.dart';
 import '../subscription/subscription_routes.dart';
 import 'logout_flow.dart';
 import 'settings_widgets.dart';
@@ -12,6 +13,8 @@ import 'staff_settings_entry.dart';
 
 /// Nested settings routes, matched by section prefix in the router.
 const kSettingsRoutes = {
+  kPublicPageRoute,
+  kPageWordsRoute,
   '/more/settings/profile',
   '/more/settings/teaching',
   '/more/settings/billing',
@@ -47,6 +50,11 @@ class SettingsPage extends StatelessWidget {
     onTap: () => onOpen(route),
   );
 
+  Widget _title(String t) => Padding(
+    padding: const EdgeInsetsDirectional.only(top: 20, bottom: 10),
+    child: SectionTitle(t),
+  );
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: const MdAppBar(title: 'الإعدادات'),
@@ -55,69 +63,84 @@ class SettingsPage extends StatelessWidget {
       children: [
         PermissionGate(
           perm: kManageSettings,
-          child: MdListGroup(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _row(
-                'بيانات الحساب',
-                'الاسم واللقب والتواصل',
-                Icons.person_outline,
-                '/more/settings/profile',
+              MdListGroup(
+                children: [
+                  _row(
+                    'صفحتك',
+                    'لونك ولوجوك، ورابط يتبعت، وبوستر يتعلّق',
+                    Icons.storefront_outlined,
+                    kPublicPageRoute,
+                    MdSection.message,
+                  ),
+                  _row(
+                    'اسمك ولقبك',
+                    'زي ما بيتكتب في الرسايل والبطاقات',
+                    Icons.person_outline,
+                    '/more/settings/profile',
+                  ),
+                  _row(
+                    'المواد والمراحل',
+                    'بتدرّس إيه',
+                    Icons.menu_book_outlined,
+                    '/more/settings/teaching',
+                  ),
+                ],
               ),
-              _row(
-                'المواد والمراحل',
-                'بتدرّس إيه',
-                Icons.menu_book_outlined,
-                '/more/settings/teaching',
+              _title('الفلوس'),
+              MdListGroup(
+                children: [
+                  _row(
+                    'قواعد الحساب والفواتير',
+                    'يوم الفاتورة وخصم الإخوة',
+                    Icons.receipt_long_outlined,
+                    '/more/settings/billing',
+                    MdSection.money,
+                  ),
+                  _row(
+                    'تقويم الحساب',
+                    'شهور كاملة أو نص شهر أو إجازة',
+                    Icons.calendar_month_outlined,
+                    '/more/settings/calendar',
+                    MdSection.money,
+                  ),
+                  _row(
+                    'أسباب الإعفاء',
+                    'ليه طالب مابيدفعش مصاريف',
+                    Icons.volunteer_activism_outlined,
+                    '/more/settings/exemptions',
+                    MdSection.money,
+                  ),
+                ],
               ),
-              _row(
-                'قواعد الحساب والفواتير',
-                'يوم الفاتورة وخصم الإخوة',
-                Icons.receipt_long_outlined,
-                '/more/settings/billing',
-                MdSection.money,
+              _title('الشغل'),
+              MdListGroup(
+                children: [
+                  _row(
+                    'الإشعارات',
+                    'الملخص اليومي وساعات الهدوء',
+                    Icons.notifications_outlined,
+                    '/more/settings/notifications',
+                  ),
+                  _row(
+                    'سر شبكة الامتحانات',
+                    'للامتحانات على الواي فاي من غير نت',
+                    Icons.wifi_lock_outlined,
+                    '/more/settings/lan',
+                    MdSection.exam,
+                  ),
+                  StaffSettingsEntry(onOpen: onOpen),
+                  _row(
+                    'الاشتراك',
+                    'الباقة والاستخدام والدفع',
+                    Icons.workspace_premium_outlined,
+                    kSubscriptionRoute,
+                    MdSection.home,
+                  ),
+                ],
               ),
-              _row(
-                'تقويم الحساب',
-                'شهور كاملة أو نص شهر أو إجازة',
-                Icons.calendar_month_outlined,
-                '/more/settings/calendar',
-                MdSection.money,
-              ),
-              _row(
-                'أسباب الإعفاء',
-                'ليه طالب مابيدفعش مصاريف',
-                Icons.volunteer_activism_outlined,
-                '/more/settings/exemptions',
-                MdSection.money,
-              ),
-              _row(
-                'الإشعارات',
-                'الملخص اليومي وساعات الهدوء',
-                Icons.notifications_outlined,
-                '/more/settings/notifications',
-              ),
-              _row(
-                'الروابط والرابط العام',
-                'صفحتك العامة وحساباتك',
-                Icons.link,
-                '/more/settings/links',
-                MdSection.message,
-              ),
-              _row(
-                'سر شبكة الامتحانات',
-                'للامتحانات على الواي فاي من غير نت',
-                Icons.wifi_lock_outlined,
-                '/more/settings/lan',
-                MdSection.exam,
-              ),
-              _row(
-                'الاشتراك',
-                'الباقة والاستخدام والدفع',
-                Icons.workspace_premium_outlined,
-                kSubscriptionRoute,
-                MdSection.home,
-              ),
-              StaffSettingsEntry(onOpen: onOpen),
             ],
           ),
         ),

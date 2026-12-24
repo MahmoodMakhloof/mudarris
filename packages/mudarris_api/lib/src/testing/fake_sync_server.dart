@@ -439,6 +439,13 @@ class FakeSyncServer {
     return r == null ? null : _copy(r);
   }
 
+  /// What REST changes on the profile (its pictures): the feed carries it like any other change.
+  void patchProfile(Map<String, dynamic> fields) => _put(
+    'teacher_profiles',
+    tenantId,
+    {...row('teacher_profiles', tenantId)!, ...fields},
+  );
+
   /// Every current row of [entity].
   List<Map<String, dynamic>> rows(String entity) => [
     for (final r in (_tables[entity] ?? const {}).values) _copy(r),
@@ -871,6 +878,10 @@ class FakeSyncServer {
     'slogan': null,
     'bio': null,
     'registrationOpen': false,
+    'accent': 'green',
+    'pageShowSchedule': false,
+    'logoVersion': null,
+    'coverVersion': null,
     'dailySummaryEnabled': true,
     'dailySummaryHour': 21,
     'quietHoursStart': null,
@@ -1929,6 +1940,8 @@ class FakeSyncServer {
     'slogan',
     'bio',
     'registrationOpen',
+    'accent',
+    'pageShowSchedule',
     'dailySummaryEnabled',
     'dailySummaryHour',
     'quietHoursStart',

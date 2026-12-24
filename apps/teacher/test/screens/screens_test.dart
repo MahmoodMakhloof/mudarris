@@ -382,6 +382,8 @@ final _owner = <String, String>{
   '36-teaching': '/more/settings/teaching',
   '37-billing-rules': '/more/settings/billing',
   '38-links': '/more/settings/links',
+  '38b-page': '/more/settings/page',
+  '38c-page-words': '/more/settings/page/words',
   '39-notifications': '/more/settings/notifications',
   '45-group': '/groups/${_id(1)}',
   '46-group-edit': '/groups/${_id(1)}/edit',

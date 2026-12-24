@@ -53,6 +53,14 @@ class ApiResponse {
   }
 }
 
+/// A request body that is not JSON.
+class RawBody {
+  const RawBody(this.bytes, this.contentType);
+
+  final List<int> bytes;
+  final String contentType;
+}
+
 /// The HTTP core shared by every REST and sync client.
 ///
 /// [baseUrl] may carry a path prefix (`https://mudarris.online/api`, ruling X1): a
@@ -115,12 +123,15 @@ class ApiClient {
   /// for a body that must change after a refresh (change-password carries the
   /// refresh token, which the refresh has just rotated).
   ///
+  /// [raw] (exclusive with both) goes out as it is, under its own content type: a picture.
+  ///
   /// [timeout] replaces the client's own for an answer that is long to make.
   Future<ApiResponse> send(
     String method,
     String path, {
     Object? json,
     FutureOr<Object?> Function()? jsonBuilder,
+    RawBody? raw,
     Map<String, String>? query,
     Map<String, String>? headers,
     AuthMode auth = AuthMode.staff,
@@ -128,10 +139,12 @@ class ApiClient {
   }) async {
     final wait = timeout ?? _timeout;
     final url = urlFor(path, query);
-    if (json != null && jsonBuilder != null) {
-      throw ArgumentError('pass either json or jsonBuilder, not both');
+    if ([json, jsonBuilder, raw].nonNulls.length > 1) {
+      throw ArgumentError('pass one of json, jsonBuilder and raw');
     }
-    final fixed = json == null ? null : utf8.encode(jsonEncode(json));
+    final fixed =
+        raw?.bytes ?? (json == null ? null : utf8.encode(jsonEncode(json)));
+    final type = raw?.contentType ?? 'application/json; charset=utf-8';
     Future<List<int>?> body() async {
       if (jsonBuilder == null) return fixed;
       final j = await jsonBuilder();
@@ -148,6 +161,7 @@ class ApiClient {
       method,
       url,
       await body(),
+      type,
       headers,
       auth,
       token,
@@ -168,7 +182,7 @@ class ApiClient {
     }
     if (next == null) return _finish(first);
     return _finish(
-      await _once(method, url, await body(), headers, auth, next, wait),
+      await _once(method, url, await body(), type, headers, auth, next, wait),
     );
   }
 
@@ -189,6 +203,7 @@ class ApiClient {
     String method,
     Uri url,
     List<int>? body,
+    String contentType,
     Map<String, String>? extra,
     AuthMode auth,
     String? token,
@@ -201,7 +216,7 @@ class ApiClient {
       req.headers['authorization'] = 'Bearer $token';
     }
     if (body != null) {
-      req.headers['content-type'] = 'application/json; charset=utf-8';
+      req.headers['content-type'] = contentType;
       req.bodyBytes = body;
     }
     try {

@@ -59,6 +59,10 @@ class TeacherProfileRow extends FeedRow {
       slogan = raw['slogan'] as String?,
       bio = raw['bio'] as String?,
       registrationOpen = raw['registrationOpen'] as bool,
+      accent = raw['accent'] as String? ?? 'green',
+      pageShowSchedule = raw['pageShowSchedule'] as bool? ?? false,
+      logoVersion = raw['logoVersion'] as String?,
+      coverVersion = raw['coverVersion'] as String?,
       dailySummaryEnabled = raw['dailySummaryEnabled'] as bool,
       dailySummaryHour = raw['dailySummaryHour'] as int,
       quietHoursStart = raw['quietHoursStart'] as int?,
@@ -81,6 +85,14 @@ class TeacherProfileRow extends FeedRow {
   final String? slogan;
   final String? bio;
   final bool registrationOpen;
+
+  /// The colour of the teacher's page and of his part of the family app: a name of the shared accents.
+  final String accent;
+  final bool pageShowSchedule;
+
+  /// The `v` of the picture's public address; null when there is none.
+  final String? logoVersion;
+  final String? coverVersion;
   final bool dailySummaryEnabled;
   final int dailySummaryHour;
   final int? quietHoursStart;

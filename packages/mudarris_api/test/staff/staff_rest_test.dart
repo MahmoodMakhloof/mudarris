@@ -581,6 +581,56 @@ void main() {
       expect(rec.lastBody, {'slug': 'new-slug'});
     });
 
+    test(
+      'a picture goes out as it is, and one that is not there is gone',
+      () async {
+        final rec = Recorder(
+          (r) => ok({'kind': 'logo', 'version': '00112233445566aa'}),
+        );
+        final api = ProfileApi(rec.client());
+        expect(
+          await api.uploadMedia(PageMedia.logo, [1, 2, 3], 'image/png'),
+          '00112233445566aa',
+        );
+        expect(rec.last.method, 'POST');
+        expect(rec.lastPath, '/profile/media/logo');
+        expect(rec.last.headers['content-type'], 'image/png');
+        expect(rec.last.headers['authorization'], 'Bearer acc-1');
+        expect(rec.last.bodyBytes, [1, 2, 3]);
+
+        rec.answer = (r) => http.Response.bytes([1, 2, 3], 200);
+        expect(await api.publicMedia('ahmed', PageMedia.logo, '0011'), [
+          1,
+          2,
+          3,
+        ]);
+        expect(rec.last.method, 'GET');
+        expect(rec.lastPath, '/public/t/ahmed/media/logo');
+        expect(rec.last.url.queryParameters, {'v': '0011'});
+        expect(rec.last.headers, isNot(contains('authorization')));
+
+        rec.answer = (r) => http.Response('', 204);
+        await api.removeMedia(PageMedia.cover);
+        expect(rec.last.method, 'DELETE');
+        expect(rec.lastPath, '/profile/media/cover');
+
+        http.Response error(int status, String code) => http.Response(
+          jsonEncode({
+            'error': {'code': code, 'message': code},
+          }),
+          status,
+        );
+        rec.answer = (r) => error(404, 'not_found');
+        await api.removeMedia(PageMedia.cover);
+        expect(await api.publicMedia('ahmed', PageMedia.cover, '0011'), isNull);
+        rec.answer = (r) => error(403, 'forbidden');
+        await expectLater(
+          api.removeMedia(PageMedia.cover),
+          throwsA(isA<ApiException>()),
+        );
+      },
+    );
+
     test('slug_taken surfaces as ApiException', () async {
       final rec = Recorder(
         (r) => http.Response(

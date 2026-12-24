@@ -242,6 +242,25 @@ void main() {
       expect(p.billing.exemptionReasons.first.label, 'يتيم');
     });
 
+    test('TeacherProfileRow carries the look of his page', () {
+      final json = feedFixture('teacher_profiles');
+      final p = TeacherProfileRow.fromJson(json);
+      expect(p.accent, 'blue');
+      expect(p.pageShowSchedule, isTrue);
+      expect(p.logoVersion, '00112233445566aa');
+      expect(p.coverVersion, isNull);
+      // A row that was stored before the page had a look.
+      final old = TeacherProfileRow.fromJson(
+        {...json}
+          ..remove('accent')
+          ..remove('pageShowSchedule')
+          ..remove('logoVersion'),
+      );
+      expect(old.accent, 'green');
+      expect(old.pageShowSchedule, isFalse);
+      expect(old.logoVersion, isNull);
+    });
+
     test(
       'TeacherLinkRow, AttendanceRow, HomeworkRow, PendingRegistrationRow',
       () {
