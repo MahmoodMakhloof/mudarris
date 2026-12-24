@@ -15,6 +15,13 @@ enum FamilyNotificationKind implements WireEnum {
   const FamilyNotificationKind(this.wire);
   @override
   final String wire;
+
+  /// Money is a parent's alone: a key that is not a parent's never shows, lists or mutes one.
+  bool get isMoney => this == paymentRecorded || this == invoiceExtra;
+
+  /// The same for a kind as a push carries it.
+  static bool isMoneyWire(Object? wire) =>
+      values.any((k) => k.isMoney && k.wire == wire);
 }
 
 class FamilyNotification {

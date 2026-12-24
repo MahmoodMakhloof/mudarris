@@ -65,17 +65,16 @@ void main() {
     );
   });
 
-  test('payment_recorded opens money for a parent key only', () {
-    expect(
-      notificationLink(
-        _n('payment_recorded', {'invoiceId': 'i'}),
-        parent,
-      ).location,
-      '/child/g1/money?entry=e1',
-    );
-    final l = notificationLink(_n('payment_recorded'), student);
-    expect(l.location, isNot(contains('money')));
-    expect(l.location, '/child/g1?entry=e1');
+  test('a payment and an extra open money for a parent key only', () {
+    for (final kind in ['payment_recorded', 'invoice_extra']) {
+      expect(
+        notificationLink(_n(kind, {'invoiceId': 'i'}), parent).location,
+        '/child/g1/money?entry=e1',
+      );
+      final l = notificationLink(_n(kind), student);
+      expect(l.location, isNot(contains('money')));
+      expect(l.location, '/child/g1?entry=e1');
+    }
   });
 
   test('attendance_* opens the month of data.date, else data.month', () {

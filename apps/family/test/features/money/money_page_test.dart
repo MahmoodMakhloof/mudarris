@@ -34,6 +34,7 @@ Map<String, Object?> _inv(
   String paid = '0.00',
   String remaining = '300.00',
   String? cancelReason,
+  List<(String, String)> extras = const [],
 }) => {
   'id': id,
   'month': month,
@@ -43,6 +44,9 @@ Map<String, Object?> _inv(
   'gross': net,
   'discount': '0.00',
   'adjustmentsTotal': '0.00',
+  'extras': [
+    for (final (title, amount) in extras) {'title': title, 'amount': amount},
+  ],
   'net': net,
   'paid': paid,
   'remaining': remaining,
@@ -191,6 +195,37 @@ void main() {
     expect(find.textContaining('5 يناير 2027'), findsOneWidget);
     expect(find.text(methodInstapay), findsOneWidget);
     expect(find.text(paymentKindPayment), findsOneWidget);
+  });
+
+  testWidgets('an invoice with a booklet on it says what it is made of', (
+    t,
+  ) async {
+    await _open(
+      t,
+      money: _money(
+        invoices: [
+          _inv(
+            'x1',
+            '2026-12',
+            net: '440.00',
+            remaining: '440.00',
+            extras: [('ملزمة الباب الأول', '60.00'), ('كتاب', '100.00')],
+          ),
+          _inv('x2', '2026-11', status: 'overdue'),
+        ],
+      ),
+    );
+    Finder of(String id, String text) => find.descendant(
+      of: find.byKey(Key('invoice-$id')),
+      matching: find.text(text),
+    );
+    // 440 without the 60 and the 100, whatever discount is in it.
+    expect(of('x1', moneyMonthPart), findsOneWidget);
+    expect(of('x1', '280 ج.م'), findsOneWidget);
+    expect(of('x1', 'ملزمة الباب الأول'), findsOneWidget);
+    expect(of('x1', '60 ج.م'), findsOneWidget);
+    expect(of('x1', '100 ج.م'), findsOneWidget);
+    expect(of('x2', moneyMonthPart), findsNothing);
   });
 
   testWidgets('a negative credit balance is shown as is', (t) async {

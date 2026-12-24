@@ -22,6 +22,7 @@ MdSection kindSection(FamilyNotificationKind k) => switch (k) {
   FamilyNotificationKind.homeworkSet => MdSection.homework,
   FamilyNotificationKind.classChange => MdSection.attendance,
   FamilyNotificationKind.paymentRecorded => MdSection.money,
+  FamilyNotificationKind.invoiceExtra => MdSection.money,
   FamilyNotificationKind.examResult => MdSection.exam,
   _ => MdSection.info,
 };
@@ -34,6 +35,7 @@ IconData kindIcon(FamilyNotificationKind k) => switch (k) {
   FamilyNotificationKind.classChange => Icons.edit_calendar_outlined,
   FamilyNotificationKind.paymentRecorded =>
     Icons.account_balance_wallet_outlined,
+  FamilyNotificationKind.invoiceExtra => Icons.receipt_long_outlined,
   FamilyNotificationKind.examResult => Icons.quiz_outlined,
   FamilyNotificationKind.dailySummary => Icons.today_outlined,
   FamilyNotificationKind.unknown => Icons.notifications_none,

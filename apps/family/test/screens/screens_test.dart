@@ -30,8 +30,9 @@ Map<String, Object?> _invoice(
   String month,
   String status,
   String paid,
-  String remaining,
-) => {
+  String remaining, {
+  List<(String, String)> extras = const [],
+}) => {
   'id': id,
   'month': month,
   'status': status,
@@ -40,6 +41,9 @@ Map<String, Object?> _invoice(
   'gross': '300.00',
   'discount': '0.00',
   'adjustmentsTotal': '0.00',
+  'extras': [
+    for (final (title, amount) in extras) {'title': title, 'amount': amount},
+  ],
   'net': '300.00',
   'paid': paid,
   'remaining': remaining,
@@ -169,7 +173,14 @@ final Map<String, Object?> _bodies = {
     'creditBalance': '50.00',
     'outstandingTotal': '200.00',
     'invoices': [
-      _invoice('i1', '2026-12', 'partial', '100.00', '200.00'),
+      _invoice(
+        'i1',
+        '2026-12',
+        'partial',
+        '100.00',
+        '200.00',
+        extras: [('ملزمة الباب التاني', '60.00')],
+      ),
       _invoice('i2', '2026-11', 'paid', '300.00', '0.00'),
     ],
     'payments': [

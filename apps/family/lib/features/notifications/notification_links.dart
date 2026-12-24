@@ -40,7 +40,7 @@ String? _monthOf(Map<String, String> data, String? serverMonth) {
 /// | kind | opens |
 /// |---|---|
 /// | `exam_result` | the exam detail (`data.examId`), else the child home |
-/// | `payment_recorded` | money for a parent key; a student key goes home |
+/// | `payment_recorded` / `invoice_extra` | money for a parent key; a student key goes home |
 /// | `attendance_*` / `homework` | that tab at the month of `data.date` / `data.month` |
 /// | `homework_set` / `class_change` | the classes at the month of `data.date` |
 /// | `daily_summary` | the child home |
@@ -82,6 +82,7 @@ NotificationLink notificationLink(
         recheck == null ? null : ExamDetailArgs(entry.entryId, recheck),
       );
     case FamilyNotificationKind.paymentRecorded:
+    case FamilyNotificationKind.invoiceExtra:
       // Money is for a parent key only; a student key never reaches it.
       return entry.scope == FamilyScope.parent
           ? NotificationLink('$base/money?entry=$e')

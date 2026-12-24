@@ -154,6 +154,9 @@ const moneyPaymentsTitle = 'المدفوعات';
 const moneyNoInvoices = 'لسه مفيش فواتير';
 const moneyNoPayments = 'لسه مفيش مدفوعات';
 const moneyPaid = 'المدفوع';
+
+/// What an invoice with a booklet or a book on it is made of.
+const moneyMonthPart = 'مصاريف الشهر';
 const moneyOf = 'من';
 const moneyContactTeacher = 'تواصل مع المدرس';
 const moneyContactFailed = 'واتساب مفتحش';
@@ -273,6 +276,7 @@ String notificationKindLabel(String wire) => switch (wire) {
   'homework_set' => 'واجب جديد',
   'class_change' => 'حصة اتلغت أو ميعادها اتغيّر',
   'payment_recorded' => 'المدفوعات',
+  'invoice_extra' => 'مبلغ إضافي (ملزمة، كتاب)',
   'exam_result' => 'نتايج الامتحانات',
   'daily_summary' => 'الملخص اليومي',
   _ => genericUnknown,

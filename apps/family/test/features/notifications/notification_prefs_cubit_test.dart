@@ -17,6 +17,7 @@ const _all = [
   'homework_set',
   'class_change',
   'payment_recorded',
+  'invoice_extra',
   'exam_result',
   'daily_summary',
 ];
@@ -45,7 +46,7 @@ void main() {
   setUp(() async => resetDependencies());
   tearDown(() async => resetDependencies());
 
-  test("a student key's prefs never offer payment_recorded", () async {
+  test("a student key's prefs never offer money", () async {
     final b = await bootNotes([
       (
         scope: FamilyScope.student,
@@ -54,7 +55,7 @@ void main() {
         // Even a misbehaving server listing it must not surface it.
         bodies: {
           _prefsPath: {
-            'mutedKinds': ['payment_recorded'],
+            'mutedKinds': ['payment_recorded', 'invoice_extra'],
             'available': _all,
           },
         },
@@ -62,15 +63,12 @@ void main() {
     ]);
     final c = _cubit(b.entries.single);
     final s = await until<_S>(c.stream, c.state, (s) => s.hasData);
-    expect(
-      s.available,
-      isNot(contains(FamilyNotificationKind.paymentRecorded)),
-    );
+    expect(s.available.where((k) => k.isMoney), isEmpty);
     expect(s.available, hasLength(7));
-    expect(s.muted, isNot(contains(FamilyNotificationKind.paymentRecorded)));
+    expect(s.muted, isEmpty);
     await c.toggle(FamilyNotificationKind.homework, muted: true);
     final sent = _puts(b).single! as List;
-    expect(sent, ['homework'], reason: 'never payment_recorded');
+    expect(sent, ['homework'], reason: 'never a money kind');
     await c.close();
   });
 
