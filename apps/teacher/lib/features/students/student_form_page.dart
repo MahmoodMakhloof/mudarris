@@ -10,6 +10,7 @@ import '../../data/repos/money_repository.dart'
 import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
 import '../groups/week_slots.dart';
+import '../settings/exemption_reasons_page.dart' show askNewReason;
 import '../settings/settings_widgets.dart';
 import '../subscription/upgrade_sheet.dart';
 import 'tabs/profile_tab.dart' show statusLabel;
@@ -120,6 +121,7 @@ class _StudentFormPageState extends State<StudentFormPage> {
                 student: _student,
                 groups: _groups,
                 reasons: _reasons,
+                profile: widget.profile,
                 prefill: widget.prefill,
                 onCreate: widget.onCreate,
                 planPreflight: widget.planPreflight,
@@ -137,6 +139,7 @@ class _StudentForm extends StatefulWidget {
     required this.student,
     required this.groups,
     required this.reasons,
+    this.profile,
     this.prefill,
     this.onCreate,
     this.planPreflight,
@@ -150,6 +153,9 @@ class _StudentForm extends StatefulWidget {
   final StudentRow? student;
   final List<GroupEntry> groups;
   final List<ExemptionReason> reasons;
+
+  /// Where a new exemption reason is saved.
+  final ProfileAccess? profile;
   final StudentDraft? prefill;
   final Future<void> Function(StudentDraft draft)? onCreate;
   final Future<PlanLimitInfo?> Function()? planPreflight;
@@ -159,6 +165,7 @@ class _StudentForm extends StatefulWidget {
 }
 
 class _StudentFormState extends State<_StudentForm> {
+  late List<ExemptionReason> _reasons = widget.reasons;
   late final _name = TextEditingController(
     text: widget.student?.name ?? widget.prefill?.name,
   );
@@ -200,7 +207,7 @@ class _StudentFormState extends State<_StudentForm> {
   // A registration that asked for an exemption starts as a free student with
   // that reason (when the profile knows it); the teacher can change it.
   late final String? _prefillReason =
-      widget.reasons.any((r) => r.key == widget.prefill?.exemptionReason)
+      _reasons.any((r) => r.key == widget.prefill?.exemptionReason)
       ? widget.prefill?.exemptionReason
       : null;
   late DiscountType _discount =
@@ -280,7 +287,7 @@ class _StudentFormState extends State<_StudentForm> {
       }
     }
     if (_discount == DiscountType.free) {
-      final known = widget.reasons.any((r) => r.key == _reason);
+      final known = _reasons.any((r) => r.key == _reason);
       if (!known) _errors['exemptionReason'] = 'اختار سبب الإعفاء';
     }
     if (_isPrivate && _customFee.text.trim().isNotEmpty) {
@@ -293,6 +300,24 @@ class _StudentFormState extends State<_StudentForm> {
     return !_errors.containsKey('discountValue') &&
         !_errors.containsKey('exemptionReason') &&
         !_errors.containsKey('customMonthlyFee');
+  }
+
+  bool get _mayAddReason =>
+      widget.profile != null && context.can(kManageSettings);
+
+  /// Adds a reason from here: the teacher need not leave a half-filled form for the settings.
+  Future<void> _newReason() async {
+    final next = await askNewReason(
+      context,
+      profile: widget.profile!,
+      reasons: _reasons,
+    );
+    if (next == null || !mounted) return;
+    setState(() {
+      _reasons = next;
+      _reason = next.last.key;
+      _errors.remove('exemptionReason');
+    });
   }
 
   /// Empties the form for the next student and keeps the group.
@@ -404,7 +429,7 @@ class _StudentFormState extends State<_StudentForm> {
           await widget.students.patch(
             s.id,
             fields,
-            exemptionKeys: {for (final r in widget.reasons) r.key},
+            exemptionKeys: {for (final r in _reasons) r.key},
           );
           if (mounted) savedFeedback(context);
         }
@@ -489,9 +514,9 @@ class _StudentFormState extends State<_StudentForm> {
           ),
         if (_discount == DiscountType.free) ...[
           const SizedBox(height: MdSpace.s3),
-          if (widget.reasons.isEmpty)
+          if (_reasons.isEmpty && !_mayAddReason)
             Text(
-              'مفيش أسباب إعفاء متسجلة. ضيف أسباب من الإعدادات الأول.',
+              'مفيش أسباب إعفاء متسجلة. اللي معاه صلاحية الإعدادات يضيفها.',
               key: const Key('noReasons'),
               style: MdType.caption.copyWith(color: c.warn),
             )
@@ -500,7 +525,7 @@ class _StudentFormState extends State<_StudentForm> {
               spacing: MdSpace.s2,
               runSpacing: MdSpace.s2,
               children: [
-                for (final r in widget.reasons)
+                for (final r in _reasons)
                   ChoiceChip(
                     key: Key('reason:${r.key}'),
                     label: Text(r.label),
@@ -509,6 +534,13 @@ class _StudentFormState extends State<_StudentForm> {
                       _reason = r.key;
                       _errors.remove('exemptionReason');
                     }),
+                  ),
+                if (_mayAddReason)
+                  ActionChip(
+                    key: const Key('newReason'),
+                    avatar: Icon(Icons.add, size: 18, color: c.primaryText),
+                    label: Text(_reasons.isEmpty ? 'اكتب السبب' : 'سبب تاني'),
+                    onPressed: _newReason,
                   ),
               ],
             ),

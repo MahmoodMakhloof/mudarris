@@ -102,7 +102,7 @@ describe('OG input caps and cache (P5-OG I2)', () => {
     const c = capOgText({ name: 'ب'.repeat(500), subjects: ['أ', 'ب', 'ج', 'د', 'ه'] });
     expect(Array.from(new Intl.Segmenter('ar', { granularity: 'grapheme' }).segment(c.name))).toHaveLength(61);
     expect(c.name.endsWith('…')).toBe(true);
-    expect(c.subjects).toBe('أ · ب · ج');
+    expect(c.subjects).toBe('أ، ب، ج');
     const long = capOgText({ name: 'سامي', subjects: ['ف'.repeat(200)] });
     expect(long.name).toBe('سامي');
     expect(long.subjects).toHaveLength(61);

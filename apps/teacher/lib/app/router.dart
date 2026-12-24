@@ -329,7 +329,10 @@ GoRouter buildRouter({required AuthCubit auth}) {
                   ),
                   GoRoute(
                     path: 'print-cards',
-                    builder: (context, state) => _printCards(context),
+                    builder: (context, state) => _printCards(
+                      context,
+                      state.uri.queryParameters['student'],
+                    ),
                   ),
                   GoRoute(
                     path: 'follow-up',
@@ -409,7 +412,9 @@ GoRouter buildRouter({required AuthCubit auth}) {
             routes: [
               GoRoute(
                 path: '/more',
-                builder: (context, state) => const MorePage(),
+                builder: (context, state) => MorePage(
+                  registrations: AppServices.of(context).sync?.registrations,
+                ),
                 routes: [
                   GoRoute(
                     path: 'settings',
@@ -428,9 +433,18 @@ GoRouter buildRouter({required AuthCubit auth}) {
                         'billing',
                         (p) => BillingRulesPage(profile: p),
                       ),
-                      _settingsRoute(
-                        'exemptions',
-                        (p) => ExemptionReasonsPage(profile: p),
+                      GoRoute(
+                        path: 'exemptions',
+                        builder: (context, state) {
+                          final sync = AppServices.of(context).sync;
+                          final profile = sync?.profile;
+                          return profile == null
+                              ? const _SyncUnavailable()
+                              : ExemptionReasonsPage(
+                                  profile: profile,
+                                  students: sync?.students,
+                                );
+                        },
                       ),
                       _settingsRoute(
                         'notifications',
@@ -1336,7 +1350,7 @@ Widget _studentForm(BuildContext context, String? id, {String? groupId}) {
         );
 }
 
-Widget _printCards(BuildContext context) {
+Widget _printCards(BuildContext context, String? studentId) {
   final services = AppServices.of(context);
   final sync = services.sync;
   final students = sync?.students;
@@ -1353,6 +1367,8 @@ Widget _printCards(BuildContext context) {
             groups: sync?.groups,
             profile: profile,
             accessCodes: services.accessCodes,
+            rounds: sync?.templates,
+            studentId: studentId,
           ),
         );
 }

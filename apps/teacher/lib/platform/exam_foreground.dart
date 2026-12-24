@@ -221,10 +221,10 @@ class ExamForegroundCoordinator {
               !e.isBlocked,
         )
         .length;
-    final pause = s.paused ? ' · متوقف مؤقتًا' : '';
+    final pause = s.paused ? '، متوقف مؤقتًا' : '';
     final asks = s.waiting.isEmpty
         ? ''
-        : 'مستنيين موافقتك ${s.waiting.length} · ';
-    return '$asksالوقت ${clockText(s.remaining)} · بيحلّوا $working · سلّموا $submitted$pause';
+        : 'مستنيين موافقتك ${s.waiting.length}، ';
+    return '$asksالوقت ${clockText(s.remaining)}، بيحلّوا $working، سلّموا $submitted$pause';
   }
 }

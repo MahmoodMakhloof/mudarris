@@ -18,6 +18,7 @@ import '../../data/repos/homework_repository.dart';
 import '../../data/repos/money_repository.dart';
 import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
+import '../classes/class_words.dart' show chatPickerUri;
 import '../money/receipt_share.dart';
 import 'send_round.dart';
 import 'send_sheet.dart' show kWhatsAppOpenFailedAr;
@@ -47,8 +48,16 @@ List<String> reportMonths(String today) {
       : [now, before];
 }
 
+/// Stands among the students of a round whose text was put on the group's own chat.
+const _groupChat = 'chat';
+
+/// What a text on the group's chat can say; every other variable is about one student.
+const _forAll = {kVarGroup, kVarTeacher};
+
 /// One message to many parents, one tap each: the button at the bottom always holds the next parent, opens WhatsApp on
 /// their number with the text ready, and moves on. Nothing is sent from here: the teacher presses send in WhatsApp.
+///
+/// The same words for a whole group go first to the group's own chat, which is one message for everybody.
 ///
 /// Needs `send_whatsapp` and the permission of [to] (fails closed).
 class SendRoundPage extends StatefulWidget {
@@ -198,6 +207,25 @@ class _SendRoundPageState extends State<SendRoundPage> {
     parentAddressed: _hasLink || isParentAddressed(_round!.kind, _text.text),
   );
 
+  /// The same words for everybody, in one message.
+  bool get _fitsChat =>
+      widget.to == SendTo.group &&
+      _groupId != null &&
+      !kTemplateVariables.any(
+        (v) => !_forAll.contains(v) && _text.text.contains(v),
+      );
+
+  Uri get _chatUri => chatPickerUri(
+    renderTemplate(_text.text, {
+      kVarGroup: _groups
+          .where((g) => g.group.id == _groupId)
+          .firstOrNull
+          ?.group
+          .name,
+      kVarTeacher: _copy!.titleWithName,
+    }),
+  );
+
   Future<Uri?> _uri(SendItem i) async {
     if (_hasLink) {
       final codes = await widget.accessCodes!.codes(i.student.id);
@@ -211,8 +239,10 @@ class _SendRoundPageState extends State<SendRoundPage> {
     return whatsAppUri(_recipient(i), renderTemplate(_text.text, i.values));
   }
 
-  Future<void> _send(SendItem i) async {
+  /// To the parent of [i], or to the group's chat when null.
+  Future<void> _send(SendItem? i) async {
     if (_busy != null) return;
+    final id = i?.student.id ?? _groupChat;
     if (!_hasLink && _text.text.trim().isEmpty) {
       setState(() {
         _editing = true;
@@ -221,20 +251,20 @@ class _SendRoundPageState extends State<SendRoundPage> {
       return;
     }
     setState(() {
-      _busy = i.student.id;
+      _busy = id;
       _error = null;
     });
     String? error;
     try {
-      final uri = await _uri(i);
+      final uri = i == null ? _chatUri : await _uri(i);
       final ok = uri != null && await (widget.launch ?? launchExternal)(uri);
       if (ok) {
         await widget.templates.markSent(
           _round!.key,
-          i.student.id,
+          id,
           text: widget.to == SendTo.group ? _text.text : null,
         );
-        _sent = {..._sent, i.student.id};
+        _sent = {..._sent, id};
       } else {
         error = kWhatsAppOpenFailedAr;
       }
@@ -308,6 +338,7 @@ class _SendRoundPageState extends State<SendRoundPage> {
                 _Progress(
                   done: reachable.length - left.length,
                   total: reachable.length,
+                  onChat: _sent.contains(_groupChat),
                 ),
               if (widget.to == SendTo.report)
                 Padding(
@@ -382,24 +413,52 @@ class _SendRoundPageState extends State<SendRoundPage> {
             ],
           ),
         ),
-        if (left.isNotEmpty)
-          _BottomAction(
-            key: const Key('sendNext'),
-            label: 'ابعت لولي أمر ${left.first.student.name}',
-            icon: Icons.send_rounded,
-            busy: _busy != null,
-            onTap: () => _send(left.first),
-          )
-        else if (widget.to == SendTo.group && reachable.isNotEmpty)
-          _BottomAction(
-            key: const Key('newRound'),
-            label: 'رسالة تانية للمجموعة',
-            icon: Icons.edit_outlined,
-            busy: false,
-            onTap: _startOver,
-          ),
+        _BottomBar(_actions(left.firstOrNull)),
       ],
     );
+  }
+
+  /// The likely one first: the group's chat for a text that nobody got yet, else the [next] parent.
+  List<Widget> _actions(SendItem? next) {
+    final onChat = _sent.contains(_groupChat);
+    final chatFirst = _fitsChat && !onChat && _sent.isEmpty;
+    final again =
+        widget.to == SendTo.group &&
+        _sent.isNotEmpty &&
+        (onChat || next == null);
+    MdButtonKind kind({required bool first}) =>
+        first ? MdButtonKind.primary : MdButtonKind.secondary;
+    return [
+      if (_fitsChat && !onChat)
+        MdButton(
+          key: const Key('sendToChat'),
+          label: 'ابعت على جروب المجموعة',
+          icon: Icons.groups_outlined,
+          expand: true,
+          kind: kind(first: chatFirst || next == null),
+          loading: _busy == _groupChat,
+          onPressed: _busy == null ? () => _send(null) : null,
+        ),
+      if (again)
+        MdButton(
+          key: const Key('newRound'),
+          label: 'رسالة تانية للمجموعة',
+          icon: Icons.edit_outlined,
+          expand: true,
+          kind: kind(first: onChat || !_fitsChat),
+          onPressed: _busy == null ? _startOver : null,
+        ),
+      if (next != null)
+        MdButton(
+          key: const Key('sendNext'),
+          label: 'ابعت لولي أمر ${next.student.name}',
+          icon: Icons.send_rounded,
+          expand: true,
+          kind: kind(first: !chatFirst && !onChat),
+          loading: _busy != null && _busy != _groupChat,
+          onPressed: _busy == null ? () => _send(next) : null,
+        ),
+    ];
   }
 
   Widget _nobody() => switch (widget.to) {
@@ -519,10 +578,17 @@ class _SendRoundPageState extends State<SendRoundPage> {
 
 /// How far the round is, in figures.
 class _Progress extends StatelessWidget {
-  const _Progress({required this.done, required this.total});
+  const _Progress({
+    required this.done,
+    required this.total,
+    this.onChat = false,
+  });
 
   final int done;
   final int total;
+
+  /// It is on the group's own chat, whoever of the parents got it alone.
+  final bool onChat;
 
   @override
   Widget build(BuildContext context) => MdBand(
@@ -534,7 +600,9 @@ class _Progress extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              total > 0 && done == total
+              onChat
+                  ? 'اتبعت على الجروب'
+                  : total > 0 && done == total
                   ? 'اتبعت للكل'
                   : 'اتبعت $done من $total',
               key: const Key('roundProgress'),
@@ -542,7 +610,11 @@ class _Progress extends StatelessWidget {
             ),
             const SizedBox(height: MdSpace.s2),
             MdProgressBar(
-              value: total == 0 ? 0 : done / total,
+              value: onChat
+                  ? 1
+                  : total == 0
+                  ? 0
+                  : done / total,
               height: 14,
               color: on,
               track: on.withValues(alpha: 0.24),
@@ -554,22 +626,15 @@ class _Progress extends StatelessWidget {
   );
 }
 
-class _BottomAction extends StatelessWidget {
-  const _BottomAction({
-    super.key,
-    required this.label,
-    required this.icon,
-    required this.busy,
-    required this.onTap,
-  });
+/// The buttons that stay over the edge of the screen; nothing at all when there is nothing to press.
+class _BottomBar extends StatelessWidget {
+  const _BottomBar(this.buttons);
 
-  final String label;
-  final IconData icon;
-  final bool busy;
-  final VoidCallback onTap;
+  final List<Widget> buttons;
 
   @override
   Widget build(BuildContext context) {
+    if (buttons.isEmpty) return const SizedBox.shrink();
     final c = MdColors.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -578,12 +643,10 @@ class _BottomAction extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 10),
-        child: MdButton(
-          label: label,
-          icon: icon,
-          expand: true,
-          loading: busy,
-          onPressed: busy ? null : onTap,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: buttons,
         ),
       ),
     );

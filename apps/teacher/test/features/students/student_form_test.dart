@@ -8,6 +8,8 @@ import 'package:mudarris_teacher/data/repos/groups_repository.dart';
 import 'package:mudarris_teacher/data/repos/students_repository.dart';
 import 'package:mudarris_teacher/data/sync/outbox.dart';
 import 'package:mudarris_teacher/features/auth/auth_cubit.dart';
+import 'package:mudarris_teacher/features/cards/card_preview.dart';
+import 'package:mudarris_teacher/features/cards/print_cards_page.dart';
 import 'package:mudarris_teacher/features/students/student_detail_page.dart';
 import 'package:mudarris_teacher/features/students/student_form_page.dart';
 import 'package:mudarris_teacher/features/students/student_tabs.dart';
@@ -344,6 +346,39 @@ void main() {
       expect(find.text('العائلة'), findsOneWidget);
     });
 
+    testWidgets('the numbers call, and say so when no call can be made', (
+      tester,
+    ) async {
+      final opened = <Uri>[];
+      var works = true;
+      await tester.pumpWidget(
+        app(
+          StudentDetailPage(
+            students: FakeStudentsAccess([
+              studentEntry(_id, parentPhone: '01012345678'),
+            ]),
+            studentId: _id,
+            tabs: kStudentTabs,
+            launch: (uri) async {
+              opened.add(uri);
+              return works;
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // The student has no number of his own.
+      expect(find.byKey(const Key('call:student')), findsNothing);
+      await tester.tap(find.byKey(const Key('call:parent')));
+      await tester.pumpAndSettle();
+      expect(opened.single, Uri(scheme: 'tel', path: '01012345678'));
+      expect(find.byType(SnackBar), findsNothing);
+      works = false;
+      await tester.tap(find.byKey(const Key('call:parent')));
+      await tester.pumpAndSettle();
+      expect(find.text('المكالمة مافتحتش. الرقم 01012345678'), findsOneWidget);
+    });
+
     testWidgets('a tab with an unknown permission never shows', (tester) async {
       final students = FakeStudentsAccess([studentEntry(_id)]);
       await tester.pumpWidget(
@@ -419,6 +454,32 @@ void main() {
       expect(find.byKey(const Key('deleteStudent')), findsNothing);
       expect(find.text('منى'), findsOneWidget);
       expect(find.text('أحمد علي'), findsNothing);
+    });
+
+    testWidgets('from his data: his brother, and his own card to print', (
+      tester,
+    ) async {
+      await pump(tester, readyAs('owner'));
+      students.entries = [
+        studentEntry(_id, familyId: 'fam'),
+        studentEntry(_id2, name: 'منى', familyId: 'fam'),
+      ];
+      await tester.tap(find.text('أحمد علي'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('siblingRow:$_id2')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('siblingRow:$_id')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('printCard')));
+      await tester.pumpAndSettle();
+      expect(find.byType(PrintCardsPage), findsOneWidget);
+      expect(find.text('هتطبع لمين؟ (1 من 2)'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(CardPreview),
+          matching: find.text('منى'),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('the owner may have him forgotten too, and only the owner', (

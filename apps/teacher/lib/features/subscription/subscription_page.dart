@@ -496,9 +496,9 @@ class _PaymentsSectionState extends State<_PaymentsSection> {
             children: [
               for (final p in rows.take(10))
                 MdListRow(
-                  title: '${p.planName} · ${egp(p.amount)}',
+                  title: '${p.planName}، ${egp(p.amount)}',
                   subtitle:
-                      '${dateLabel(p.paidAt ?? p.createdAt)} · '
+                      '${dateLabel(p.paidAt ?? p.createdAt)}، '
                       '${_status(p.status)}',
                 ),
             ],

@@ -218,7 +218,7 @@ class _LessonTile extends StatelessWidget {
       subtitle: [
         l.subject,
         scopeLabel(grade: l.gradeYear, stage: l.stage.wire, term: l.term?.wire),
-      ].where((s) => s.isNotEmpty).join(' · '),
+      ].where((s) => s.isNotEmpty).join('، '),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

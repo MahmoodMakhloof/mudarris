@@ -50,6 +50,24 @@ String countAr(
 String pagesAr(int n) =>
     countAr(n, one: 'صفحة واحدة', two: 'صفحتين', few: 'صفحات', many: 'صفحة');
 
+/// `بطاقة واحدة`, `بطاقتين`, `3 بطاقات`, `12 بطاقة`.
+String cardsAr(int n) => countAr(
+  n,
+  one: 'بطاقة واحدة',
+  two: 'بطاقتين',
+  few: 'بطاقات',
+  many: 'بطاقة',
+);
+
+/// `ورقة واحدة`, `ورقتين`, `3 ورقات`, `12 ورقة`.
+String sheetsAr(int n) =>
+    countAr(n, one: 'ورقة واحدة', two: 'ورقتين', few: 'ورقات', many: 'ورقة');
+
+/// `فاتورة`, `فاتورتين`, `3 فواتير`, `12 فاتورة`; none is `مفيش فواتير`.
+String invoicesAr(int n) => n == 0
+    ? 'مفيش فواتير'
+    : countAr(n, one: 'فاتورة', two: 'فاتورتين', few: 'فواتير', many: 'فاتورة');
+
 /// `نسخة واحدة`, `نسختين`, `3 نسخ`, `12 نسخة`.
 String copiesAr(int n) =>
     countAr(n, one: 'نسخة واحدة', two: 'نسختين', few: 'نسخ', many: 'نسخة');

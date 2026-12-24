@@ -1,30 +1,28 @@
-import 'dart:typed_data';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
-import 'package:printing/printing.dart';
+import 'package:mudarris_kit/mudarris_kit.dart';
 
 import '../../app/permission_gate.dart';
+import '../../core/count_label.dart';
+import '../../core/pdf_out.dart';
 import '../../core/teacher_copy.dart';
 import '../../data/repos/access_codes_repository.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/profile_repository.dart';
 import '../../data/repos/students_repository.dart';
+import '../whatsapp/templates_repository.dart';
+import 'card_preview.dart';
 import 'card_sheet_pdf.dart';
 
 const kManageAccessCodes = 'manage_access_codes';
 
-/// Sends the finished PDF to the printer; tests replace it.
-typedef PrintPdf = Future<void> Function(Uint8List pdf, String name);
-
-Future<void> _systemPrint(Uint8List pdf, String name) =>
-    Printing.layoutPdf(name: name, onLayout: (_) async => pdf);
-
-/// Prints the student cards (A4, 8 to a page) for the active students, all or
-/// of one group. The card shows the card QR; with `manage_access_codes` it also
-/// shows the family QR codes, fetched online (a student whose codes could not be
-/// fetched is reported and gets no card, never a half-filled one).
+/// The student cards (A4, 8 to a page), to the printer or as a file for the copy shop. It starts with the active students who
+/// have no card yet; the teacher picks a group, everybody, or one who lost his. The card shows the card QR; with
+/// `manage_access_codes` it also shows the family QR codes, fetched online (a student whose codes could not be fetched is
+/// reported and gets no card, never a half-filled one).
 ///
 /// Needs `view_students` (the card carries the student's name and card code,
 /// which that permission already shows); fails closed without it.
@@ -35,44 +33,98 @@ class PrintCardsPage extends StatefulWidget {
     required this.profile,
     this.groups,
     this.accessCodes,
-    PrintPdf? print,
-  }) : _print = print ?? _systemPrint;
+    this.rounds,
+    this.studentId,
+    this.print = printPdf,
+    this.share = sharePdf,
+  });
 
   final StudentsAccess students;
   final GroupsAccess? groups;
   final ProfileAccess profile;
   final AccessCodesAccess? accessCodes;
-  final PrintPdf _print;
+
+  /// Remembers on this phone who has a card, so a new student is not printed with the whole class again.
+  final TemplatesAccess? rounds;
+
+  /// Only this one is picked: a card that was lost.
+  final String? studentId;
+  final PdfOut print;
+  final PdfOut share;
 
   @override
   State<PrintCardsPage> createState() => _PrintCardsPageState();
 }
 
+const _round = 'cards';
+
 class _PrintCardsPageState extends State<PrintCardsPage> {
+  final _subs = <StreamSubscription<Object?>>[];
+  List<StudentRow>? _all;
+  List<GroupRow> _groups = const [];
+  TeacherCopy? _copy;
+
+  /// Who has a card already, as this phone remembers it; null while it is read.
+  Set<String>? _have;
   String? _groupId;
-  bool _busy = false;
+
+  /// Turned on or off by hand.
+  final _picked = <String, bool>{};
+  PdfOut? _busy;
   String? _error;
   CardLoad? _partial;
-  late Stream<List<StudentEntry>> _stream = _open();
 
-  Stream<List<StudentEntry>> _open() =>
-      widget.students.watch(groupId: _groupId, status: StudentStatus.active);
-
-  Future<Map<String, GroupRow>> _groupMap() async {
-    final g = widget.groups;
-    if (g == null) return {};
-    final all = await g.watchAll().first;
-    return {for (final e in all) e.group.id: e.group};
+  @override
+  void initState() {
+    super.initState();
+    _subs.addAll([
+      widget.students.watch(status: StudentStatus.active).listen((l) {
+        if (mounted) setState(() => _all = [for (final e in l) e.student]);
+      }),
+      ?widget.groups?.watchAll().listen((l) {
+        if (mounted) setState(() => _groups = [for (final e in l) e.group]);
+      }),
+      widget.profile.watch().listen((p) {
+        if (p != null && mounted) setState(() => _copy = TeacherCopy(p));
+      }),
+    ]);
+    unawaited(_readHave());
   }
 
-  Future<void> _print(
+  Future<void> _readHave() async {
+    final have = await widget.rounds?.sentIn(_round);
+    if (mounted) setState(() => _have = have?.ids ?? const {});
+  }
+
+  @override
+  void dispose() {
+    for (final s in _subs) {
+      s.cancel();
+    }
+    super.dispose();
+  }
+
+  bool _on(StudentRow s) =>
+      _picked[s.id] ??
+      (widget.studentId != null
+          ? s.id == widget.studentId
+          : !_have!.contains(s.id));
+
+  void _choose(void Function() change) => setState(() {
+    change();
+    _partial = null;
+    _error = null;
+  });
+
+  Future<void> _send(
+    PdfOut out,
     List<StudentRow> list, {
     required bool canCodes,
     bool completeOnly = false,
   }) async {
     final access = widget.accessCodes;
     setState(() {
-      _busy = true;
+      _busy = out;
       _error = null;
     });
     try {
@@ -82,7 +134,7 @@ class _PrintCardsPageState extends State<PrintCardsPage> {
       } else {
         load = await loadStudentCards(
           students: list,
-          groups: await _groupMap(),
+          groups: {for (final g in _groups) g.id: g},
           access: access ?? _NoAccess(),
           canManageCodes: canCodes && access != null,
           // A retry keeps what was fetched and asks only for the missing ones.
@@ -96,15 +148,53 @@ class _PrintCardsPageState extends State<PrintCardsPage> {
       if (load.cards.isEmpty) return;
       final row = await widget.profile.watch().firstWhere((r) => r != null);
       final pdf = await buildCardSheet(load.cards, TeacherCopy(row!));
-      await widget._print(pdf, 'student-cards');
-      if (mounted) setState(() => _partial = null);
+      if (!await out(pdf, 'student-cards')) return;
+      final left = {for (final s in load.missing) s.id};
+      final done = {
+        for (final s in list)
+          if (!left.contains(s.id)) s.id,
+      };
+      final before = _have ?? const {};
+      await _keep(done.difference(before), have: true);
+      if (!mounted) return;
+      setState(() {
+        _partial = null;
+        // What was picked by hand is on paper: the next look starts from who is left.
+        _picked.clear();
+      });
+      _tell(done.difference(before));
     } on Object {
       if (mounted) {
         setState(() => _error = 'مقدرناش نجهّز البطاقات. جرّب تاني.');
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _busy = null);
     }
+  }
+
+  Future<void> _keep(Set<String> ids, {required bool have}) async {
+    await widget.rounds?.markAllSent(_round, ids, sent: have);
+    if (!mounted) return;
+    setState(
+      () => _have = have ? {...?_have, ...ids} : ({...?_have}..removeAll(ids)),
+    );
+  }
+
+  /// A file can be shared and never printed, and only the teacher knows.
+  void _tell(Set<String> ids) {
+    if (ids.isEmpty || widget.rounds == null) return;
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        mdActionSnackBar(
+          message: '${studentsAr(ids.length)} بقى معاهم بطاقات.',
+          above: 120,
+          action: SnackBarAction(
+            label: 'لسه ماتطبعتش',
+            onPressed: () => _keep(ids, have: false),
+          ),
+        ),
+      );
   }
 
   @override
@@ -117,110 +207,257 @@ class _PrintCardsPageState extends State<PrintCardsPage> {
         ),
       );
     }
+    final all = _all;
+    if (all == null || _have == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (all.isEmpty) {
+      return const Center(child: MdEmptyState(title: 'لسه مفيش طلاب'));
+    }
     final canCodes =
         context.can(kManageAccessCodes) && widget.accessCodes != null;
-    final colors = MdColors.of(context);
-    return StreamBuilder<List<StudentEntry>>(
-      stream: _stream,
-      builder: (context, snap) {
-        final list = [
-          for (final e in snap.data ?? const <StudentEntry>[]) e.student,
-        ];
-        return ListView(
-          padding: const EdgeInsetsDirectional.all(MdSpace.s4),
-          children: [
-            if (widget.groups != null)
-              StreamBuilder<List<GroupEntry>>(
-                stream: widget.groups!.watchAll(),
-                builder: (context, g) => Wrap(
-                  spacing: MdSpace.s2,
-                  children: [
-                    for (final e in g.data ?? const <GroupEntry>[])
-                      FilterChip(
-                        key: Key('cardsGroup:${e.group.id}'),
-                        label: Text(e.group.name),
-                        selected: _groupId == e.group.id,
-                        onSelected: (on) => setState(() {
-                          _groupId = on ? e.group.id : null;
-                          _partial = null;
-                          _stream = _open();
-                        }),
-                      ),
-                  ],
-                ),
+    final shown = [
+      for (final s in all)
+        if (_groupId == null || s.groupId == _groupId) s,
+    ];
+    final to = [
+      for (final s in shown)
+        if (_on(s)) s,
+    ];
+    return Column(
+      children: [
+        Expanded(
+          child: CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(
+                child: _head(context, shown, to, canCodes: canCodes),
               ),
-            const SizedBox(height: MdSpace.s3),
-            Text(
-              snap.hasData
-                  ? '${list.length} طالب نشط، '
-                        '${(list.length / kCardsPerPage).ceil()} ورقة'
-                  : 'بنحمّل…',
-              key: const Key('cardsSummary'),
-              style: TextStyle(color: colors.textMuted),
-            ),
-            if (!canCodes) ...[
-              const SizedBox(height: MdSpace.s2),
-              Text(
-                'البطاقة هتتطبع بكود الحضور بس، من غير أكواد تطبيق العائلة.',
-                key: const Key('cardsNoCodes'),
-                style: TextStyle(color: colors.textMuted),
+              SliverPadding(
+                padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 20),
+                sliver: SliverList.builder(
+                  itemCount: shown.length,
+                  itemBuilder: (context, i) => MdListGroup.item(
+                    index: i,
+                    count: shown.length,
+                    child: _row(shown[i]),
+                  ),
+                ),
               ),
             ],
-            const SizedBox(height: MdSpace.s4),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s3),
-                child: Text(_error!, style: TextStyle(color: colors.warn)),
+          ),
+        ),
+        _bar(context, to, canCodes: canCodes),
+      ],
+    );
+  }
+
+  Widget _head(
+    BuildContext context,
+    List<StudentRow> shown,
+    List<StudentRow> to, {
+    required bool canCodes,
+  }) {
+    final c = MdColors.of(context);
+    final copy = _copy;
+    final first = to.firstOrNull ?? shown.firstOrNull;
+    final group = _groups.where((g) => g.id == first?.groupId).firstOrNull;
+    final muted = MdType.bodyS.copyWith(color: c.textMuted);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 14),
+        if (_groups.length > 1)
+          MdChipBar(
+            children: [
+              MdChip(
+                key: const Key('cardsGroup:all'),
+                label: 'الكل',
+                selected: _groupId == null,
+                onTap: () => _choose(() => _groupId = null),
               ),
-            if (_partial != null) ...[
-              Text(
-                'أكواد العائلة ماجتش لـ ${_partial!.missing.length} طالب. '
-                'بطاقاتهم لسه:',
-                key: const Key('cardsMissing'),
-                style: TextStyle(color: colors.warn),
-              ),
-              for (final s in _partial!.missing)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(top: MdSpace.s1),
-                  child: Text('• ${s.name}'),
+              for (final g in _groups)
+                MdChip(
+                  key: Key('cardsGroup:${g.id}'),
+                  label: g.name,
+                  selected: _groupId == g.id,
+                  color: groupAccent(g.color, g.id).color,
+                  onTap: () => _choose(() => _groupId = g.id),
                 ),
-              const SizedBox(height: MdSpace.s3),
-              MdButton(
-                key: const Key('cardsRetry'),
-                label: 'جرّب تاني',
-                loading: _busy,
-                onPressed: _busy
-                    ? null
-                    : () => _print(list, canCodes: canCodes),
-              ),
-              if (_partial!.cards.isNotEmpty) ...[
-                const SizedBox(height: MdSpace.s2),
-                MdButton(
-                  key: const Key('cardsPrintComplete'),
-                  label: 'اطبع الجاهزة بس',
-                  kind: MdButtonKind.secondary,
-                  onPressed: _busy
-                      ? null
-                      : () => _print(
-                          list,
-                          canCodes: canCodes,
-                          completeOnly: true,
-                        ),
+            ],
+          ),
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 16, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (first != null && copy != null) ...[
+                CardPreview(
+                  student: first,
+                  copy: copy,
+                  groupName: group?.name,
+                  subject: group?.subject,
+                  withFamily: canCodes,
                 ),
+                const SizedBox(height: MdSpace.s3),
               ],
-            ] else
-              MdButton(
-                key: const Key('cardsPrint'),
-                label: 'طباعة البطاقات',
-                icon: Icons.print_outlined,
-                loading: _busy,
-                onPressed: _busy || list.isEmpty
-                    ? null
-                    : () => _print(list, canCodes: canCodes),
+              Text(
+                canCodes
+                    ? 'الكود الأول للحضور والامتحانات، والاتنين التانيين بيفتحوا تطبيق العائلة.'
+                    : 'البطاقة هتتطبع بكود الحضور بس، من غير أكواد تطبيق العائلة.',
+                key: canCodes ? null : const Key('cardsNoCodes'),
+                textAlign: TextAlign.center,
+                style: muted,
               ),
-          ],
-        );
-      },
+              const SizedBox(height: MdSpace.s4),
+              if (shown.isEmpty)
+                const MdEmptyState(title: 'لسه مفيش طلاب في المجموعة')
+              else ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'هتطبع لمين؟ (${to.length} من ${shown.length})',
+                        style: MdType.titleL.copyWith(color: c.text),
+                      ),
+                    ),
+                    TextButton(
+                      key: const Key('cardsAll'),
+                      onPressed: _busy != null
+                          ? null
+                          : () => _choose(() {
+                              final on = to.length < shown.length;
+                              for (final s in shown) {
+                                _picked[s.id] = on;
+                              }
+                            }),
+                      child: Text(
+                        to.length < shown.length ? 'علّم الكل' : 'شيل الكل',
+                      ),
+                    ),
+                  ],
+                ),
+                if (to.isEmpty && shown.every((s) => _have!.contains(s.id)))
+                  Text(
+                    'كلهم معاهم بطاقات. علّم على اللي بطاقته ضاعت.',
+                    key: const Key('cardsAllHave'),
+                    style: muted,
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _row(StudentRow s) {
+    final on = _on(s);
+    return MdListRow(
+      key: Key('card:${s.id}'),
+      title: s.name,
+      subtitle: _have!.contains(s.id) ? 'معاه بطاقة' : null,
+      leading: IgnorePointer(
+        child: Checkbox(
+          value: on,
+          onChanged: (_) {},
+          visualDensity: VisualDensity.compact,
+        ),
+      ),
+      onTap: _busy != null ? null : () => _choose(() => _picked[s.id] = !on),
+    );
+  }
+
+  Widget _bar(
+    BuildContext context,
+    List<StudentRow> to, {
+    required bool canCodes,
+  }) {
+    final c = MdColors.of(context);
+    final partial = _partial;
+    final idle = _busy == null;
+    void send(PdfOut out, {bool completeOnly = false}) =>
+        _send(out, to, canCodes: canCodes, completeOnly: completeOnly);
+    return Material(
+      color: c.surface,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            spacing: 8,
+            children: [
+              if (_error != null)
+                Text(_error!, style: MdType.body.copyWith(color: c.warn))
+              else if (partial != null)
+                Text(
+                  'أكواد العائلة ماجتش لـ${studentsAr(partial.missing.length)}: '
+                  '${partial.missing.take(3).map((s) => s.name).join('، ')}'
+                  '${partial.missing.length > 3 ? '…' : '.'}',
+                  key: const Key('cardsMissing'),
+                  style: MdType.body.copyWith(color: c.warn),
+                )
+              else if (to.isNotEmpty)
+                Text(
+                  '${cardsAr(to.length)} على '
+                  '${sheetsAr((to.length / kCardsPerPage).ceil())} A4',
+                  key: const Key('cardsSummary'),
+                  style: MdType.bodyStrong.copyWith(color: c.text),
+                ),
+              if (partial != null) ...[
+                MdButton(
+                  key: const Key('cardsRetry'),
+                  label: 'جرّب تاني',
+                  expand: true,
+                  loading: !idle,
+                  onPressed: idle ? () => send(widget.print) : null,
+                ),
+                if (partial.cards.isNotEmpty)
+                  MdButton(
+                    key: const Key('cardsPrintComplete'),
+                    label: 'اطبع الجاهزة بس',
+                    kind: MdButtonKind.secondary,
+                    expand: true,
+                    onPressed: idle
+                        ? () => send(widget.print, completeOnly: true)
+                        : null,
+                  ),
+              ] else
+                Row(
+                  spacing: 10,
+                  children: [
+                    Expanded(
+                      child: MdButton(
+                        key: const Key('cardsPrint'),
+                        label: 'اطبع',
+                        icon: Icons.print_outlined,
+                        expand: true,
+                        loading: _busy == widget.print,
+                        onPressed: idle && to.isNotEmpty
+                            ? () => send(widget.print)
+                            : null,
+                      ),
+                    ),
+                    Expanded(
+                      child: MdButton(
+                        key: const Key('cardsShare'),
+                        label: 'ابعت PDF',
+                        icon: Icons.ios_share_rounded,
+                        kind: MdButtonKind.secondary,
+                        expand: true,
+                        loading: _busy == widget.share,
+                        onPressed: idle && to.isNotEmpty
+                            ? () => send(widget.share)
+                            : null,
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

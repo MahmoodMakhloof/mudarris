@@ -119,7 +119,7 @@ class ExamPages {
 
   /// `مستر سامي · رياضيات`, or whichever half there is.
   String _who(ExamBrand b) =>
-      _esc([b.fullName, b.subject].where((s) => s.isNotEmpty).join(' · '));
+      _esc([b.fullName, b.subject].where((s) => s.isNotEmpty).join('، '));
 
   String _fill(
     String html,

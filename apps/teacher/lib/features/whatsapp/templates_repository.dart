@@ -124,9 +124,9 @@ const _seededSince = {
 const _maxBody = 1000;
 const _sentPrefix = 'whatsapp_sent:';
 
-/// Rounds older than this are forgotten; the codes are sent once, so that record stays.
+/// Rounds older than this are forgotten; the codes are sent once and a card is printed once, so those records stay.
 const _sentKept = Duration(days: 45);
-const _keptRounds = {'codes'};
+const _keptRounds = {'codes', 'cards'};
 
 /// What the templates page and the send sheet need; widget tests fake it.
 abstract interface class TemplatesAccess {
@@ -148,6 +148,13 @@ abstract interface class TemplatesAccess {
   /// Records that WhatsApp was opened for [studentId] in [round]. A [text] typed for this round is kept with it, so it
   /// is still there if the phone closes the app behind WhatsApp.
   Future<void> markSent(String round, String studentId, {String? text});
+
+  /// The same for many at once, or its undoing with [sent] false.
+  Future<void> markAllSent(
+    String round,
+    Iterable<String> studentIds, {
+    bool sent = true,
+  });
 
   /// Starts [round] over: a second message on the same day.
   Future<void> forgetRound(String round);
@@ -378,40 +385,58 @@ class TemplatesRepository implements TemplatesAccess {
 
   @override
   Future<void> markSent(String round, String studentId, {String? text}) =>
-      _db.transaction((tx) async {
-        final now = DateTime.now().toUtc();
-        final rows = await tx.query(
+      _mark(round, add: [studentId], text: text);
+
+  @override
+  Future<void> markAllSent(
+    String round,
+    Iterable<String> studentIds, {
+    bool sent = true,
+  }) => sent ? _mark(round, add: studentIds) : _mark(round, remove: studentIds);
+
+  Future<void> _mark(
+    String round, {
+    Iterable<String> add = const [],
+    Iterable<String> remove = const [],
+    String? text,
+  }) => _db.transaction((tx) async {
+    final now = DateTime.now().toUtc();
+    final rows = await tx.query(
+      LocalTables.localPrefs,
+      columns: ['key', 'value'],
+      where: 'key LIKE ?',
+      whereArgs: ['$_sentPrefix%'],
+    );
+    var ids = <String>{};
+    for (final r in rows) {
+      final name = (r['key']! as String).substring(_sentPrefix.length);
+      if (name == round) {
+        ids = _sentRound(r['value']).ids;
+        continue;
+      }
+      if (_keptRounds.contains(name)) continue;
+      final at = DateTime.tryParse(
+        '${(jsonDecode(r['value']! as String) as Map)['at']}',
+      );
+      if (at == null || now.difference(at) > _sentKept) {
+        await tx.delete(
           LocalTables.localPrefs,
-          columns: ['key', 'value'],
-          where: 'key LIKE ?',
-          whereArgs: ['$_sentPrefix%'],
+          where: 'key = ?',
+          whereArgs: [r['key']],
         );
-        var ids = <String>{};
-        for (final r in rows) {
-          final name = (r['key']! as String).substring(_sentPrefix.length);
-          if (name == round) {
-            ids = _sentRound(r['value']).ids;
-            continue;
-          }
-          if (_keptRounds.contains(name)) continue;
-          final at = DateTime.tryParse(
-            '${(jsonDecode(r['value']! as String) as Map)['at']}',
-          );
-          if (at == null || now.difference(at) > _sentKept) {
-            await tx.delete(
-              LocalTables.localPrefs,
-              where: 'key = ?',
-              whereArgs: [r['key']],
-            );
-          }
-        }
-        await tx.insert(LocalTables.localPrefs, {
-          'key': '$_sentPrefix$round',
-          'value': jsonEncode({
-            'at': now.toIso8601String(),
-            'ids': [...ids..add(studentId)],
-            'text': ?text,
-          }),
-        }, conflictAlgorithm: ConflictAlgorithm.replace);
-      });
+      }
+    }
+    await tx.insert(LocalTables.localPrefs, {
+      'key': '$_sentPrefix$round',
+      'value': jsonEncode({
+        'at': now.toIso8601String(),
+        'ids': [
+          ...ids
+            ..addAll(add)
+            ..removeAll(remove),
+        ],
+        'text': ?text,
+      }),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  });
 }

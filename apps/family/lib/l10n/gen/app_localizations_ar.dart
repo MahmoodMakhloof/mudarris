@@ -142,7 +142,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get kioskOpening => 'بنفتح الامتحان…';
 
   @override
-  String get kioskLost => 'الاتصال فصل · إجاباتك محفوظة';
+  String get kioskLost => 'الاتصال فصل، إجاباتك محفوظة';
 
   @override
   String get kioskCannotExit => 'مش هينفع تخرج والامتحان شغال. سلّم الأول.';

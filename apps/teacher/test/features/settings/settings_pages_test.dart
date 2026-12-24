@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mudarris_api/mudarris_api.dart';
+import 'package:mudarris_design/mudarris_design.dart';
+import 'package:mudarris_teacher/data/repos/students_repository.dart';
 import 'package:mudarris_teacher/features/settings/billing_rules_page.dart';
 import 'package:mudarris_teacher/features/settings/exemption_reasons_page.dart';
 import 'package:mudarris_teacher/features/settings/links_page.dart';
@@ -10,6 +12,7 @@ import 'package:mudarris_teacher/features/settings/teaching_settings_page.dart';
 
 import '../../support/fake_auth_cubit.dart';
 import '../../support/fake_profile.dart';
+import '../../support/fake_students.dart';
 import '../../support/pump_app.dart';
 
 Widget app(Widget page) => wrapApp(FakeAuthCubit(readyAs('owner')), page);
@@ -257,8 +260,6 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('reasonInput')), 'أخ لمعلم');
       await tester.tap(find.byKey(const Key('addReason')));
-      await tester.pump();
-      await tester.tap(find.text('حفظ'));
       await tester.pumpAndSettle();
       expect(fake.patches.single, {
         'exemptionReasons': [
@@ -266,6 +267,77 @@ void main() {
           {'key': 'reason_2', 'label': 'أخ لمعلم'},
         ],
       });
+      expect(find.widgetWithText(MdListRow, 'أخ لمعلم'), findsOneWidget);
+    });
+
+    testWidgets('a usual one in one tap, and a delete that can be undone', (
+      tester,
+    ) async {
+      tallScreen(tester);
+      final fake = FakeProfileAccess(profileJson());
+      await tester.pumpWidget(app(ExemptionReasonsPage(profile: fake)));
+      await tester.pumpAndSettle();
+      expect(find.text('لسه مفيش أسباب.'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('usual:يتيم')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('usual:يتيم')), findsNothing);
+      await tester.tap(find.byKey(const Key('deleteReason:reason_1')));
+      await tester.pumpAndSettle();
+      expect(fake.patches.last, {'exemptionReasons': <Object>[]});
+      await tester.tap(find.text('رجّعه'));
+      await tester.pumpAndSettle();
+      expect(fake.patches, hasLength(3));
+      expect(fake.patches.last, fake.patches.first);
+      expect(find.byKey(const Key('reason:reason_1')), findsOneWidget);
+    });
+
+    testWidgets('one that students have says so and stays', (tester) async {
+      tallScreen(tester);
+      final fake = FakeProfileAccess(
+        profileJson(
+          reasons: [
+            {'key': 'reason_1', 'label': 'يتيم'},
+            {'key': 'reason_2', 'label': 'متفوق'},
+          ],
+        ),
+      );
+      await tester.pumpWidget(
+        app(
+          ExemptionReasonsPage(
+            profile: fake,
+            students: FakeStudentsAccess([
+              for (final id in ['s1', 's2', 's3'])
+                StudentEntry(
+                  StudentRow.fromJson({
+                    ...studentJson(id),
+                    'discountType': 'free',
+                    'exemptionReason': 'reason_1',
+                  }),
+                  pending: false,
+                ),
+            ]),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('مع 3 طلاب'), findsOneWidget);
+      expect(find.byKey(const Key('deleteReason:reason_1')), findsNothing);
+      expect(find.byKey(const Key('deleteReason:reason_2')), findsOneWidget);
+    });
+
+    testWidgets('a change that was not saved is taken back', (tester) async {
+      tallScreen(tester);
+      final fake = FakeProfileAccess(profileJson())
+        ..patchError = Exception('full disk');
+      await tester.pumpWidget(app(ExemptionReasonsPage(profile: fake)));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('reasonInput')), 'قريب');
+      await tester.tap(find.byKey(const Key('addReason')));
+      await tester.pumpAndSettle();
+      expect(find.text('متحفظش. جرّب تاني.'), findsOneWidget);
+      expect(find.text('لسه مفيش أسباب.'), findsOneWidget);
+      // What was typed is still there to try again.
+      expect(find.text('قريب'), findsOneWidget);
     });
   });
 

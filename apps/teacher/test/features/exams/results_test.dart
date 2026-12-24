@@ -842,13 +842,13 @@ void _followUps() {
       expect(resultSummaryLine(row(eff: '7.50')), '7.5');
       expect(
         resultSummaryLine(row(total: '10.00', eff: '7.50', pct: '75.00')),
-        '7.5/10 · 75%',
+        '7.5/10 (75%)',
       );
       expect(
         resultSummaryLine(
           row(source: 'online', total: '10.00', eff: '0.00', pct: '0.00'),
         ),
-        '0/10 · 0%',
+        '0/10 (0%)',
       );
     });
   });

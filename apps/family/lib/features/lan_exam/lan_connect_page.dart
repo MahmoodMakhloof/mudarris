@@ -138,7 +138,7 @@ class _LanConnectPageState extends State<LanConnectPage>
                 padding: const EdgeInsetsDirectional.only(bottom: MdSpace.s3),
                 child: MdButton(
                   key: Key('lan-choice-${e.entryId}'),
-                  label: '${e.studentName} · ${e.tenantName}',
+                  label: '${e.studentName}، ${e.tenantName}',
                   kind: MdButtonKind.secondary,
                   expand: true,
                   onPressed: () => context.read<LanCubit>().choose(e),

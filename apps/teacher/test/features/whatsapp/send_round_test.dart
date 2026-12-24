@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mudarris_api/mudarris_api.dart';
+import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_teacher/data/repos/follow_up_repository.dart';
 import 'package:mudarris_teacher/data/repos/groups_repository.dart';
 import 'package:mudarris_teacher/data/repos/money_repository.dart';
@@ -293,10 +294,10 @@ void main() {
       ),
     );
     expect(preview.maxLines, isNull);
-    expect(preview.data, contains('4/10 · 40%'));
+    expect(preview.data, contains('4/10 (40%)'));
     await tap(tester, 'sendNext');
     expect(body(opened.single), contains('امتحان الشهر'));
-    expect(body(opened.single), contains('4/10 · 40%'));
+    expect(body(opened.single), contains('4/10 (40%)'));
   });
 
   group('a message to a group', () {
@@ -331,8 +332,77 @@ void main() {
       await pump(tester, SendTo.group);
       expect(find.text('اختار المجموعة'), findsOneWidget);
       expect(find.byKey(const Key('sendNext')), findsNothing);
+      expect(find.byKey(const Key('sendToChat')), findsNothing);
       await tap(tester, 'toGroup:$_g1');
       expect(progress(tester), 'اتبعت 0 من 2');
+    });
+
+    MdButtonKind kind(WidgetTester tester, String key) =>
+        tester.widget<MdButton>(find.byKey(Key(key))).kind;
+
+    testWidgets('one message on the group chat is for everybody', (
+      tester,
+    ) async {
+      await pump(tester, SendTo.group, groupId: _g1);
+      expect(kind(tester, 'sendToChat'), MdButtonKind.primary);
+      await tap(tester, 'sendToChat');
+      expect(find.text('اكتب الرسالة الأول.'), findsOneWidget);
+      expect(opened, isEmpty);
+      await tester.enterText(box, 'يا أهالي {المجموعة}، بكرة إجازة. {المدرس}');
+      await tester.pump();
+      await tap(tester, 'sendToChat');
+      // No number in it: the teacher picks the chat in WhatsApp.
+      expect(opened.single.path, '/');
+      expect(body(opened.single), 'يا أهالي السبت، بكرة إجازة. مستر سامي');
+      expect(progress(tester), 'اتبعت على الجروب');
+      expect(find.byKey(const Key('sendToChat')), findsNothing);
+
+      // Still known after the app was closed, and one parent can get it alone.
+      await pump(tester, SendTo.group, groupId: _g1);
+      expect(progress(tester), 'اتبعت على الجروب');
+      expect(kind(tester, 'newRound'), MdButtonKind.primary);
+      await tap(tester, 'sendNext');
+      expect(opened.last.path, '/201012345678');
+      await tap(tester, 'newRound');
+      expect(progress(tester), 'اتبعت 0 من 2');
+      expect(find.byKey(const Key('sendToChat')), findsOneWidget);
+    });
+
+    testWidgets('words about one student never go on the group chat', (
+      tester,
+    ) async {
+      await pump(tester, SendTo.group, groupId: _g1);
+      await tester.enterText(box, 'أهلًا بولي أمر {اسم_الطالب}');
+      await tester.pump();
+      expect(find.byKey(const Key('sendToChat')), findsNothing);
+      expect(kind(tester, 'sendNext'), MdButtonKind.primary);
+    });
+
+    testWidgets('begun one by one, the next parent stays the first button', (
+      tester,
+    ) async {
+      await pump(tester, SendTo.group, groupId: _g1);
+      await tester.enterText(box, 'بكرة إجازة');
+      await tester.pump();
+      await tap(tester, 'sendNext');
+      expect(kind(tester, 'sendNext'), MdButtonKind.primary);
+      expect(kind(tester, 'sendToChat'), MdButtonKind.secondary);
+    });
+
+    testWidgets('a group without one number still has its chat', (
+      tester,
+    ) async {
+      await pump(tester, SendTo.group, groupId: _g2);
+      expect(find.byKey(const Key('sendNext')), findsNothing);
+      expect(kind(tester, 'sendToChat'), MdButtonKind.primary);
+    });
+
+    testWidgets('a round that is not one text has no group chat', (
+      tester,
+    ) async {
+      await pump(tester, SendTo.codes, groupId: _g1);
+      expect(find.byKey(const Key('sendToChat')), findsNothing);
+      expect(find.byKey(const Key('sendNext')), findsOneWidget);
     });
   });
 

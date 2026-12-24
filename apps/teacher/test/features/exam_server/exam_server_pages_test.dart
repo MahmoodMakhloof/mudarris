@@ -19,7 +19,7 @@ void main() {
       await pages.examPage(brand),
     ]) {
       expect(html, isNot(contains('{{')));
-      expect(html, contains('مستر سامي · math'));
+      expect(html, contains('مستر سامي، math'));
       expect(html.toLowerCase(), isNot(contains('badawy')));
       expect(html, isNot(contains('<img src="/logo')));
     }

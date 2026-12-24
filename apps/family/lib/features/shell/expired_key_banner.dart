@@ -65,7 +65,7 @@ class ExpiredKeyBanner extends StatelessWidget {
                                 top: MdSpace.s2,
                               ),
                               child: Text(
-                                '${k.studentName} · ${k.tenantName}',
+                                '${k.studentName}، ${k.tenantName}',
                                 style: MdType.bodyStrong.copyWith(
                                   color: c.warn,
                                 ),

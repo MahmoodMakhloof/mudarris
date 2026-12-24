@@ -156,7 +156,7 @@ describe('pricing', () => {
     const { container } = showPricing(site());
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['أساسي', 'محترف', 'خبير', 'في كل الباقات']);
     expect([...container.querySelectorAll('.md-key-number')].map((n) => n.textContent)).toEqual(['199', '399', '699']);
-    for (const t of ['أو 1,990 ج في السنة · شهرين هدية', 'أو 3,990 ج في السنة · شهرين هدية', 'أو 6,990 ج في السنة · شهرين هدية']) expect(screen.getByText(t)).toBeTruthy();
+    for (const t of ['أو 1,990 ج في السنة، شهرين هدية', 'أو 3,990 ج في السنة، شهرين هدية', 'أو 6,990 ج في السنة، شهرين هدية']) expect(screen.getByText(t)).toBeTruthy();
     for (const t of ['لحد 120 طالب', 'لحد 400 طالب', 'طلاب من غير حد', 'مساعد واحد', '5 مساعدين', '15 مساعد', 'للمدرس اللي شغال لوحده']) expect(screen.getByText(t)).toBeTruthy();
     expect(screen.getByText('30 يوم تجربة مجانية')).toBeTruthy();
     expect(screen.getByText('بحدود باقة «محترف»، ومن غير كارت.')).toBeTruthy();

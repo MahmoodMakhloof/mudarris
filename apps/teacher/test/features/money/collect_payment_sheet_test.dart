@@ -954,7 +954,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('2 فاتورة'), findsOneWidget);
+      expect(find.text('فاتورتين'), findsOneWidget);
     });
 
     testWidgets('overdue only, search and sort', (tester) async {

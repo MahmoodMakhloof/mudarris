@@ -222,7 +222,7 @@ export function TenantDetail({ id }: { id: string }) {
             <li key={s.email} className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline py-2 text-[14px] last:border-0">
               <span dir="ltr">{s.email}</span>
               <span className="text-text-muted">
-                {roleAr(s.role)} · {memberStatusAr(s.status)}
+                {roleAr(s.role)}، {memberStatusAr(s.status)}
               </span>
             </li>
           ))}

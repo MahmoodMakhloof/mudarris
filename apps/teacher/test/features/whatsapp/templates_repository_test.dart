@@ -171,16 +171,26 @@ void main() {
       expect((await repo.sentIn('codes')).ids, {'s1'});
     });
 
-    test('old rounds are dropped, the codes never', () async {
+    test('many at once, and some of them taken back', () async {
+      await repo.markAllSent('cards', ['s1', 's2', 's3']);
+      await repo.markAllSent('cards', ['s2'], sent: false);
+      expect((await repo.sentIn('cards')).ids, {'s1', 's3'});
+      await repo.markAllSent('cards', ['s1', 's4']);
+      expect((await repo.sentIn('cards')).ids, {'s1', 's3', 's4'});
+    });
+
+    test('old rounds are dropped, the codes and the cards never', () async {
       Future<void> old(String round) => db.insert(LocalTables.localPrefs, {
         'key': 'whatsapp_sent:$round',
         'value': '{"at":"2020-01-01T00:00:00.000Z","ids":["s1"]}',
       });
       await old('absent:2020-01-01');
       await old('codes');
+      await old('cards');
       await repo.markSent('absent:2026-12-04', 's1');
       expect((await repo.sentIn('absent:2020-01-01')).ids, isEmpty);
       expect((await repo.sentIn('codes')).ids, {'s1'});
+      expect((await repo.sentIn('cards')).ids, {'s1'});
     });
   });
 }

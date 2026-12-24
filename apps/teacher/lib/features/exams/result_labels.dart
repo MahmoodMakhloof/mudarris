@@ -41,7 +41,7 @@ String scoreLine(ExamResultRow r) {
 /// `7.5/10 · 75%`, without the percentage while the total is unknown.
 String resultSummaryLine(ExamResultRow r) => totalUnknown(r)
     ? scoreLine(r)
-    : '${scoreLine(r)} · ${percentLine(r.percentage)}';
+    : '${scoreLine(r)} (${percentLine(r.percentage)})';
 
 /// `85%`, `87.5%`.
 String percentLine(Marks percentage) => '${markText(percentage)}%';

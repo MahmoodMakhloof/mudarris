@@ -41,8 +41,14 @@ void main() {
           examId: fakeExamId,
           load: () async => error == null ? kit : throw error,
           files: FakeExamFilesAccess(questionsFile: kit.file),
-          print: (pdf, name) async => printed.add((pdf, name)),
-          share: (pdf, name) async => shared.add((pdf, name)),
+          print: (pdf, name) async {
+            printed.add((pdf, name));
+            return true;
+          },
+          share: (pdf, name) async {
+            shared.add((pdf, name));
+            return true;
+          },
         ),
       ),
     );

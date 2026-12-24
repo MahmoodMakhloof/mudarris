@@ -85,7 +85,7 @@ class SettingsPage extends StatelessWidget {
               ),
               _row(
                 'أسباب الإعفاء',
-                'أسباب الإعفاء من المصاريف',
+                'ليه طالب مابيدفعش مصاريف',
                 Icons.volunteer_activism_outlined,
                 '/more/settings/exemptions',
                 MdSection.money,

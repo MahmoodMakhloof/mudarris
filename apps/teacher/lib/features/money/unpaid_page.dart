@@ -3,6 +3,7 @@ import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
+import '../../core/count_label.dart';
 import '../../core/teacher_copy.dart';
 import '../../data/repos/groups_repository.dart';
 import '../../data/repos/money_repository.dart';
@@ -316,7 +317,7 @@ class _Total extends StatelessWidget {
                 ),
               ),
             ),
-            Text('$count فاتورة', style: MdType.titleM.copyWith(color: on)),
+            Text(invoicesAr(count), style: MdType.titleM.copyWith(color: on)),
           ],
         ),
       ],

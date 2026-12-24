@@ -86,7 +86,7 @@ export function capOgText({ name, subjects }: { name: string; subjects: string[]
   // Pre-slice so the segmenter never walks a huge string (a grapheme is far below 16 code units).
   const graphemes = Array.from(new Intl.Segmenter('ar', { granularity: 'grapheme' }).segment(name.slice(0, NAME_MAX_GRAPHEMES * 16 + 16)), (g) => g.segment);
   const cappedName = graphemes.length > NAME_MAX_GRAPHEMES || name.length > NAME_MAX_GRAPHEMES * 16 + 16 ? graphemes.slice(0, NAME_MAX_GRAPHEMES).join('') + ELLIPSIS : name;
-  const joined = subjects.slice(0, SUBJECTS_MAX).map((x) => x.slice(0, SUBJECTS_MAX_CHARS + 1)).join(' · ');
+  const joined = subjects.slice(0, SUBJECTS_MAX).map((x) => x.slice(0, SUBJECTS_MAX_CHARS + 1)).join('، ');
   const cappedSubjects = joined.length > SUBJECTS_MAX_CHARS ? joined.slice(0, SUBJECTS_MAX_CHARS) + ELLIPSIS : joined;
   return { name: cappedName, subjects: cappedSubjects };
 }

@@ -5,10 +5,10 @@ import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 
 import '../../app/permission_gate.dart';
 import '../../core/count_label.dart';
+import '../../core/pdf_out.dart';
 import '../../data/repos/exam_files_repository.dart';
 import '../exams/exam_routes.dart';
 import 'answer_sheet_pdf.dart';
@@ -17,15 +17,6 @@ import 'load_paper_kit.dart';
 import 'question_paper_pdf.dart';
 import 'sheet_layout.dart';
 import 'text_stamps.dart';
-
-/// Hands a finished PDF to the phone: its print page, or its share sheet (WhatsApp, the copy shop's mail). Tests replace it.
-typedef PdfOut = Future<void> Function(Uint8List pdf, String name);
-
-Future<void> _systemPrint(Uint8List pdf, String name) =>
-    Printing.layoutPdf(name: name, onLayout: (_) async => pdf);
-
-Future<void> _systemShare(Uint8List pdf, String name) =>
-    Printing.sharePdf(bytes: pdf, filename: '$name.pdf');
 
 enum _Part { papers, sheets, key }
 
@@ -38,8 +29,8 @@ class PrintExamPage extends StatefulWidget {
     required this.examId,
     required this.load,
     required this.files,
-    this.print = _systemPrint,
-    this.share = _systemShare,
+    this.print = printPdf,
+    this.share = sharePdf,
   });
 
   final String examId;

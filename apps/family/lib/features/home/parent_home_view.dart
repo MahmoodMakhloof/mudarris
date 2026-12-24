@@ -128,7 +128,7 @@ class MoneyCard extends StatelessWidget {
                 [
                   fullDate(pay.paidOn),
                   if (_method(pay.method).isNotEmpty) _method(pay.method),
-                ].join(' · '),
+                ].join('، '),
                 style: muted,
               ),
             ),

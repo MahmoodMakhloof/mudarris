@@ -494,7 +494,7 @@ class _PickerState extends State<_Picker> {
                   style: MdType.bodyStrong.copyWith(color: c.text),
                 ),
                 subtitle: Text(
-                  '${questionTypeLabel(e.question.type)} · '
+                  '${questionTypeLabel(e.question.type)}، '
                   '${markText(e.question.defaultMarks)}',
                   style: MdType.bodyS.copyWith(color: c.textMuted),
                 ),

@@ -73,7 +73,7 @@ class PaymentTile extends StatelessWidget {
                     children: [
                       Text(fullDate(p.paidOn), style: muted),
                       if (method.isNotEmpty) ...[
-                        Text(' · ', style: muted),
+                        Text('، ', style: muted),
                         Text(method, style: muted),
                       ],
                     ],

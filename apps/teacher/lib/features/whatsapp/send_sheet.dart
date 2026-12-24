@@ -310,7 +310,7 @@ class _SendSheetState extends State<SendSheet> {
               Text(
                 recipient == null
                     ? widget.student.name
-                    : '${widget.student.name} · ${recipient.isGuardian ? 'ولي الأمر' : 'الطالب'}',
+                    : '${widget.student.name} (${recipient.isGuardian ? 'رقم ولي الأمر' : 'رقم الطالب'})',
                 style: MdType.body.copyWith(color: c.textMuted),
               ),
               if (recipient != null && !recipient.isGuardian) ...[

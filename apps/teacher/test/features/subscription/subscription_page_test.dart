@@ -144,8 +144,8 @@ void main() {
       ];
       await pump(tester);
       await openSheet(tester);
-      expect(find.text('لحد 150 طالب · من غير مساعدين'), findsOneWidget);
-      expect(find.text('طلاب من غير حد · 40 مساعد'), findsOneWidget);
+      expect(find.text('لحد 150 طالب، من غير مساعدين'), findsOneWidget);
+      expect(find.text('طلاب من غير حد، 40 مساعد'), findsOneWidget);
       expect(find.text('1,999.50 ج.م / شهر'), findsOneWidget);
       expect(find.text('سنوي (شهرين هدية)'), findsOneWidget);
       expect(find.text('الأنسب لأغلب المدرسين'), findsOneWidget);

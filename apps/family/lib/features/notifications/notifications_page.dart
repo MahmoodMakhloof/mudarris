@@ -100,7 +100,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
               ListTile(
                 key: Key('prefs-key-${k.entryId}'),
                 title: Text(k.studentName),
-                subtitle: Text('${k.tenantName} · ${_modeLabel(k.scope)}'),
+                subtitle: Text('${k.tenantName}، ${_modeLabel(k.scope)}'),
                 // The sheet's own context pops the sheet.
                 onTap: () => Navigator.of(sheet).pop(k),
               ),

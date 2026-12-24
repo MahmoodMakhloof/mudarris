@@ -85,6 +85,16 @@ class FakeTemplatesAccess implements TemplatesAccess {
   }
 
   @override
+  Future<void> markAllSent(
+    String round,
+    Iterable<String> studentIds, {
+    bool sent = true,
+  }) async {
+    final ids = this.sent[round] ??= {};
+    sent ? ids.addAll(studentIds) : ids.removeAll(studentIds);
+  }
+
+  @override
   Future<void> forgetRound(String round) async {
     sent.remove(round);
     sentText.remove(round);

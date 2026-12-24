@@ -260,7 +260,7 @@ class QuestionTile extends StatelessWidget {
         questionTypeLabel(q.type),
         difficultyLabel(q.difficulty),
         scopeLabel(grade: q.gradeYear, stage: q.stage.wire, term: q.term?.wire),
-      ].where((s) => s.isNotEmpty).join(' · '),
+      ].where((s) => s.isNotEmpty).join('، '),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

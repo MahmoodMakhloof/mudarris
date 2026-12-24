@@ -51,7 +51,7 @@
   "lanReady": "Done, opening your exam.",
   "lanUnreachable": "Cannot reach the teacher's device. Make sure you are on the teacher's hotspot and try again.",
   "kioskOpening": "Opening the exam…",
-  "kioskLost": "Connection lost · your answers are saved",
+  "kioskLost": "Connection lost, your answers are saved",
   "kioskCannotExit": "You cannot leave while the exam is running. Submit first.",
   "kioskError": "Could not open the exam. Check you are on the teacher's network and try again.",
   "kioskExit": "Exit",

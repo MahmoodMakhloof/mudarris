@@ -313,7 +313,7 @@ test.describe('platform admin', () => {
     const shown = refreshed();
     await dlg.getByRole('button', { name: 'اعرض الأسعار' }).click();
     await shown;
-    expect(await html()).toContain('أو 3,990 ج في السنة · شهرين هدية');
+    expect(await html()).toContain('أو 3,990 ج في السنة، شهرين هدية');
 
     const calls = (await mock.calls()).filter((c) => c.path.startsWith('/admin/') && ['POST', 'PUT'].includes(c.method) && !c.path.includes('auth')).map((c) => c.body);
     expect(calls).toEqual([

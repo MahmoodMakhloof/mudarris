@@ -144,7 +144,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get kioskOpening => 'Opening the exam…';
 
   @override
-  String get kioskLost => 'Connection lost · your answers are saved';
+  String get kioskLost => 'Connection lost, your answers are saved';
 
   @override
   String get kioskCannotExit =>

@@ -76,7 +76,7 @@ class ExamsTab extends StatelessWidget {
                         title: titles[e.row.examId] ?? 'امتحان',
                         subtitle:
                             '${resultSummaryLine(e.row)}'
-                            '${e.row.rank == null ? '' : ' · الترتيب ${e.row.rank}'}',
+                            '${e.row.rank == null ? '' : '، الترتيب ${e.row.rank}'}',
                         onTap: canOpen
                             ? () => context.push<void>(
                                 examResultRoute(e.row.examId, ctx.student.id),
