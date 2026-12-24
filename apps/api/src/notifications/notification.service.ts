@@ -3,7 +3,7 @@ import { sql, Transaction } from 'kysely';
 import { newId } from '../common/ids';
 import type { DB } from '../db/schema';
 import type { Rendered, TeacherVoice } from './copy';
-import { FAMILY_KINDS, STAFF_KIND_PERMISSION, STAFF_KINDS } from './kinds';
+import { CAN_WAIT, FAMILY_KINDS, STAFF_KIND_PERMISSION, STAFF_KINDS } from './kinds';
 
 export type FamilyEnqueue = {
   recipient: 'family';
@@ -84,6 +84,7 @@ export class NotificationService {
           device_id: d.id,
           status: 'pending' as const,
           next_attempt_at: release,
+          can_wait: CAN_WAIT.includes(n.kind),
           created_at: now,
         })),
       )

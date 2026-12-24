@@ -78,12 +78,24 @@ export class DailySummaryJob {
     const { today, hour } = rows[0];
     if (hour < p.daily_summary_hour) return 0;
 
+    // The job runs every few minutes until midnight, for whoever is marked late in the evening: who has today's summary is left out here,
+    // or every run would write it out again only to find it there.
     const students = await trx
-      .selectFrom('students')
-      .select(['id', 'name', 'group_id'])
-      .where('deleted_at', 'is', null)
-      .where('status', '=', 'active')
-      .orderBy('id')
+      .selectFrom('students as s')
+      .select(['s.id', 's.name', 's.group_id'])
+      .where('s.deleted_at', 'is', null)
+      .where('s.status', '=', 'active')
+      .where(({ not, exists, selectFrom }) =>
+        not(
+          exists(
+            selectFrom('notifications as n')
+              .select('n.id')
+              .whereRef('n.tenant_id', '=', 's.tenant_id')
+              .where('n.dedupe_key', '=', sql<string>`'daily_summary|' || s.id || '|' || ${today}`),
+          ),
+        ),
+      )
+      .orderBy('s.id')
       .execute();
     if (students.length === 0) return 0;
     const allIds = students.map((s) => s.id);

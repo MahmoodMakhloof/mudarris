@@ -297,10 +297,25 @@ describe('migrations', () => {
     const { rows } = await db.owner.query(
       `select tablename, cmd, roles::text as roles from pg_policies where policyname = 'admin_owner_select' order by tablename`,
     );
-    expect(rows.map((r) => `${r.tablename}.${r.cmd}`)).toEqual(['audit_log.SELECT', 'groups.SELECT', 'pending_registrations.SELECT', 'students.SELECT']);
+    expect(rows.map((r) => r.tablename)).toEqual([
+      'audit_log', 'groups', 'onboarding_milestones', 'pending_registrations', 'students', 'sync_commands', 'teacher_profiles',
+    ]);
+    expect(new Set(rows.map((r) => r.cmd))).toEqual(new Set(['SELECT']));
     for (const r of rows) expect(r.roles).not.toContain('mudarris_app');
     const idx = await db.owner.query(`select indexdef from pg_indexes where indexname = 'audit_log_tenant_created_idx'`);
     expect(idx.rows[0]?.indexdef).toMatch(/\(tenant_id, at DESC\)/);
+  });
+
+  it('a big table has the tenant rule alone: a second rule is joined by OR, and then a query that leaves the tenant to it reads every teacher', async () => {
+    const { rows } = await db.owner.query<{ tablename: string }>(
+      `select tablename from pg_policies where cmd in ('SELECT', 'ALL') and 'public' = any (roles)
+       group by tablename having count(*) > 1 or bool_or(qual like '% OR %') order by tablename`,
+    );
+    // The billing tables hold a few rows a teacher; audit_log and memberships are always asked for one tenant by name.
+    expect(rows.map((r) => r.tablename)).toEqual([
+      'audit_log', 'billing_cards', 'billing_events', 'billing_payments', 'erasures', 'family_invite_links', 'lifecycle_events', 'memberships',
+      'onboarding_milestones', 'referral_rewards', 'subscriptions', 'tenant_billing_summary',
+    ]);
   });
 
   it('notifications is append-only for the app role: UPDATE and DELETE fail with 42501', async () => {

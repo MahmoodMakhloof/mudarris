@@ -128,18 +128,26 @@ export interface AuditEvent {
 export class AuditService {
   /** Pass the caller's transaction so the entry commits/rolls back with the change it describes. */
   async record(trx: Transaction<DB> | Kysely<DB>, e: AuditEvent): Promise<void> {
+    await this.recordMany(trx, [e]);
+  }
+
+  /** Many entries of one change, in one statement. */
+  async recordMany(trx: Transaction<DB> | Kysely<DB>, events: AuditEvent[]): Promise<void> {
+    if (events.length === 0) return;
     await trx
       .insertInto('audit_log')
-      .values({
-        id: newId(),
-        tenant_id: e.tenantId,
-        actor_type: e.actorType,
-        actor_id: e.actorId,
-        action: e.action,
-        entity: e.entity,
-        entity_id: e.entityId ?? null,
-        data: JSON.stringify(e.data ?? {}),
-      })
+      .values(
+        events.map((e) => ({
+          id: newId(),
+          tenant_id: e.tenantId,
+          actor_type: e.actorType,
+          actor_id: e.actorId,
+          action: e.action,
+          entity: e.entity,
+          entity_id: e.entityId ?? null,
+          data: JSON.stringify(e.data ?? {}),
+        })),
+      )
       .execute();
   }
 }

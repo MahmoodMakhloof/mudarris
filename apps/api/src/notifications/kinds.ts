@@ -24,6 +24,9 @@ export const STAFF_KIND_PERMISSION: Record<(typeof STAFF_KINDS)[number], Permiss
   billing_notice: Permission.ManageSettings,
 };
 
+/** Told to every family at one hour, about a day or a month: behind whatever is happening now (0055). */
+export const CAN_WAIT: readonly NotificationKind[] = ['daily_summary', 'fees_due'];
+
 export const CHANNEL: Record<NotificationKind, 'money' | 'school' | 'staff'> = {
   attendance_present: 'school',
   attendance_absent: 'school',

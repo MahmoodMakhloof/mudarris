@@ -169,6 +169,8 @@ Documented in `docs/FAMILY_API.md` (authoritative for request and response shape
   arrive once.
 - **Quiet hours** (`quietHoursStart`/`quietHoursEnd`, tenant-local hours, may wrap midnight, set by `profile.patch`)
   defer the **push** to the next local `quietHoursEnd:00`. The in-app row is immediate. Nothing is lost.
+- **Order.** What is happening now goes first: `daily_summary` and `fees_due` are told to every family at one hour, so
+  their pushes wait behind any other that is due (`can_wait`).
 - **Retry.** A failed send retries with exponential backoff from 30 s, capped at 1 h (a provider `Retry-After` is
   honoured), up to 8 attempts, then `failed`. A push older than 24 h is `expired` and never sent.
 - **At-least-once.** A crash between send and ack resends after the lease; same collapse key, so one banner.

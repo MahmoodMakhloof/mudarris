@@ -104,6 +104,8 @@ export class FeeReminderJob {
         and i.net > i.collected
         and ${first} <= ${day}
         and s.deleted_at is null and s.status = 'active'
+        -- Written by an earlier run of the day (the dedupe key would only say so one student at a time).
+        and not exists (select 1 from notifications n where n.tenant_id = s.tenant_id and n.dedupe_key = 'fees_due|' || s.id || '|' || ${today})
       group by s.id, s.name
       having bool_or(
                ${first} = ${day}

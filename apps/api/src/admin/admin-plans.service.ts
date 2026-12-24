@@ -181,10 +181,9 @@ export class AdminPlansService {
     const assistants = after.maxAssistants < before.maxAssistants ? after.maxAssistants : null;
     if (students === null && assistants === null) return 0;
     const { rows } = await sql<{ n: number }>`
-      select count(*)::int as n from subscriptions s
-      where s.plan_code = ${after.code} and s.status <> 'cancelled' and (
-        (${students}::int is not null and (select count(*) from students st where st.tenant_id = s.tenant_id and st.status = 'active' and st.deleted_at is null) > ${students}::int)
-        or (${assistants}::int is not null and (select count(*) from memberships m where m.tenant_id = s.tenant_id and m.status = 'active' and m.role in ('assistant', 'supervisor', 'cashier')) > ${assistants}::int))`.execute(trx);
+      select count(*)::int as n from subscriptions s cross join lateral admin_usage(s.tenant_id) u
+      where s.plan_code = ${after.code} and s.status <> 'cancelled'
+        and (u.active_students > ${students}::int or u.assistants > ${assistants}::int)`.execute(trx);
     return rows[0].n;
   }
 

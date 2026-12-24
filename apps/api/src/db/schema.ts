@@ -609,6 +609,8 @@ export interface NotificationDeliveriesTable {
   status: Generated<DeliveryStatus>;
   attempts: Generated<number>;
   next_attempt_at: Timestamp;
+  /** A message to everybody at one hour: sent after what is happening now (0055). */
+  can_wait: Generated<boolean>;
   claim_id: Uuid | null;
   claimed_until: NullableTimestamp;
   sent_at: NullableTimestamp;

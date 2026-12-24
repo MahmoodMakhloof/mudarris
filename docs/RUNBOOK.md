@@ -295,11 +295,14 @@ no CSRF header. Errors are the usual `{error:{code,message}}`; a query or body t
 - **Audit data is sensitive.** A tenant's `audit_log.data` can hold student names, phones and money amounts. Only a platform admin
   reads it through the viewer (collapsed by default in the UI); do not copy it into tickets or chat. The viewer redacts credential and
   answer-key keys only, not personal data.
-- **How the cross-tenant reads work:** the app role stays under RLS. The list, detail, stats and new teachers come from
-  `SECURITY DEFINER` functions owned by the migrating role (migrations `0036` and `0053`: `admin_list_tenants`,
-  `admin_tenant_detail`, `admin_platform_stats`, `admin_newcomers`, `admin_owner`; `search_path` pinned, `EXECUTE` revoked from
-  `PUBLIC`, granted to `mudarris_app`) that return counts and tenant/staff identity only (the owner's own number included), never
-  student names, phones or money. The audit viewer and the status change run inside `withTenant(id)`.
+- **How the cross-tenant reads work:** the app role stays under RLS. The list, detail, stats, new teachers and a teacher's use of his
+  plan come from `SECURITY DEFINER` functions owned by the migrating role (migrations `0036`, `0053` and `0054`:
+  `admin_list_tenants`, `admin_tenant_detail`, `admin_platform_stats`, `admin_newcomers`, `admin_owner`, `admin_last_activity`,
+  `admin_usage`; `search_path` pinned, `EXECUTE` revoked from `PUBLIC`, granted to `mudarris_app`) that return counts and
+  tenant/staff identity only (the owner's own number included), never student names, phones or money. The audit viewer and the status
+  change run inside `withTenant(id)`. **Never open a big table to the admin with a second policy:** the two are joined by OR, no index
+  serves them, and every query of every teacher on that table reads all teachers' rows (`students` did until `0054`). A test in
+  `test/db/migrate.e2e-spec.ts` refuses it.
 - **A teacher who writes that he forgot his password:** search for him by the number he writes from. If it is not the number on his
   page of the panel, send the link to the registered number anyway, never to the one that asked.
 

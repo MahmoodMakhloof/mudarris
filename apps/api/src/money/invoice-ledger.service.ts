@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql, type Transaction } from 'kysely';
 import { OnboardingService } from '../billing/onboarding.service';
-import { AuditService, type AuditAction } from '../audit/audit.service';
+import { AuditService, type AuditEvent } from '../audit/audit.service';
 import { addMonths } from '../common/dates';
 import { newId } from '../common/ids';
 import { formatMoney, parseMoney, sumMoney } from '../common/money';
@@ -32,6 +32,15 @@ export interface EnsureInvoiceOptions {
   /** Who the audit entry names; default system. */
   actor?: AuditActor;
 }
+
+/** The billing rules of one student-month, as read from the database. */
+export interface Billing {
+  src: PricingSource;
+  billDay: number;
+}
+
+/** Invoices written by one statement of the monthly job. */
+const MONTH_CHUNK = 500;
 
 export const auditActor = (a: AuditActor) => (a.type === 'staff' ? { actorType: 'staff' as const, actorId: a.id } : { actorType: 'system' as const, actorId: null });
 
@@ -68,48 +77,59 @@ export class InvoiceLedger {
     const existing = await trx.selectFrom('invoices').select('id').where('id', '=', id).executeTakeFirst();
     if (existing) return { id, created: false };
 
-    const { src, billDay } = await this.loadPricingSource(trx, tenantId, studentId, month);
-    let pricing = pricingInputsFor(src);
+    const billing = await this.loadPricingSource(trx, tenantId, studentId, month);
+    let pricing = pricingInputsFor(billing.src);
     let sessionCount: number | null = null;
     if (!pricing) {
       if (!opts.allowUnbillable) return null;
-      pricing = unbillablePricing(src);
+      pricing = unbillablePricing(billing.src);
     } else if (pricing.mode === 'per_session') {
       sessionCount = await this.sessionCount(trx, studentId, month);
       if (sessionCount === 0 && opts.skipEmptySessions) return null;
     }
+    const created = await this.insert(trx, [this.draft(tenantId, studentId, billing, pricing, sessionCount, origin, opts.actor)]);
+    if (created.length === 0) return { id, created: false };
+    await this.onboarding.reachSafe(trx, tenantId, 'invoices_issued');
+    return { id, created: true };
+  }
+
+  /**
+   * The month's invoices of many students (the monthly job): the rows ensureInvoice would write one by one, but read and written a few
+   * hundred at a time, so that the first of a month holds the tenant's lock for a moment and not for seconds. A student-month that is
+   * not billable, and one by the class without a class, gets none. Returns the ids it created.
+   */
+  async ensureMonth(trx: Transaction<DB>, tenantId: string, studentIds: string[], month: string): Promise<string[]> {
+    const out: string[] = [];
+    for (let i = 0; i < studentIds.length; i += MONTH_CHUNK) {
+      const ids = studentIds.slice(i, i + MONTH_CHUNK);
+      const billing = await this.loadPricingSources(trx, tenantId, ids, month);
+      const priced = ids.flatMap((id) => {
+        const b = billing.get(id);
+        const pricing = b ? pricingInputsFor(b.src) : null;
+        return b && pricing ? [{ id, b, pricing }] : [];
+      });
+      const sessions = await this.sessionCounts(trx, priced.filter((x) => x.pricing.mode === 'per_session').map((x) => x.id), month);
+      const drafts = priced.flatMap(({ id, b, pricing }) => {
+        const count = pricing.mode === 'per_session' ? (sessions.get(id) ?? 0) : null;
+        return count === 0 ? [] : [this.draft(tenantId, id, b, pricing, count, 'job')];
+      });
+      out.push(...(await this.insert(trx, drafts)));
+    }
+    if (out.length > 0) await this.onboarding.reachSafe(trx, tenantId, 'invoices_issued');
+    return out;
+  }
+
+  /** One invoice from its rules: the row, and the line of the log that goes with it. */
+  private draft(tenantId: string, studentId: string, { src, billDay }: Billing, pricing: PricingInputs, sessionCount: number | null, origin: InvoiceOrigin, actor: AuditActor = { type: 'system' }) {
+    const { month } = src;
+    const id = invoiceId(studentId, month);
     const amount = computeInvoiceAmount(pricing, sessionCount ?? 0);
     // I1: the stored status is derived like any recompute (no events yet): net 0 → paid, else pending.
     const status = deriveInvoiceState(parseMoney(amount.net), false, []).status;
-
-    const inserted = await trx
-      .insertInto('invoices')
-      .values({
-        id,
-        tenant_id: tenantId,
-        student_id: studentId,
-        month,
-        group_id: pricing.groupId,
-        mode: pricing.mode,
-        session_count: sessionCount,
-        pricing: JSON.stringify(pricing),
-        gross: amount.gross,
-        discount: amount.discount,
-        issued_on: `${month}-${String(billDay).padStart(2, '0')}`,
-        due_on: dueDay(month, billDay, pricing.mode, src.student.joinDate),
-        origin,
-        status,
-      })
-      .onConflict((oc) => oc.columns(['tenant_id', 'student_id', 'month']).doNothing())
-      .returning(['id'])
-      .executeTakeFirst();
-    if (!inserted) return { id, created: false };
-
-    const action: AuditAction = origin === 'job' ? 'invoice.generated' : 'invoice.created';
-    await this.audit.record(trx, {
+    const event: AuditEvent = {
       tenantId,
-      ...auditActor(opts.actor ?? { type: 'system' }),
-      action,
+      ...auditActor(actor),
+      action: origin === 'job' ? 'invoice.generated' : 'invoice.created',
       entity: 'invoice',
       entityId: id,
       data: {
@@ -119,9 +139,39 @@ export class InvoiceLedger {
         before: null,
         after: { gross: amount.gross, discount: amount.discount, net: amount.net, collected: '0.00', status } satisfies InvoiceMoney,
       },
-    });
-    await this.onboarding.reachSafe(trx, tenantId, 'invoices_issued');
-    return { id, created: true };
+    };
+    const row = {
+      id,
+      tenant_id: tenantId,
+      student_id: studentId,
+      month,
+      group_id: pricing.groupId,
+      mode: pricing.mode,
+      session_count: sessionCount,
+      pricing: JSON.stringify(pricing),
+      gross: amount.gross,
+      discount: amount.discount,
+      issued_on: `${month}-${String(billDay).padStart(2, '0')}`,
+      due_on: dueDay(month, billDay, pricing.mode, src.student.joinDate),
+      origin,
+      status,
+    };
+    return { row, event };
+  }
+
+  /** Inserts the drafts whose month has no invoice yet, with their lines of the log; their ids, in the drafts' order. */
+  private async insert(trx: Transaction<DB>, drafts: ReturnType<InvoiceLedger['draft']>[]): Promise<string[]> {
+    if (drafts.length === 0) return [];
+    const inserted = await trx
+      .insertInto('invoices')
+      .values(drafts.map((d) => d.row))
+      .onConflict((oc) => oc.columns(['tenant_id', 'student_id', 'month']).doNothing())
+      .returning(['id'])
+      .execute();
+    const ids = new Set(inserted.map((r) => r.id));
+    const made = drafts.filter((d) => ids.has(d.row.id));
+    await this.audit.recordMany(trx, made.map((d) => d.event));
+    return made.map((d) => d.row.id);
   }
 
   /**
@@ -400,27 +450,27 @@ export class InvoiceLedger {
   }
 
   /** Billing inputs for one student-month, read under RLS (soft-deleted students included). */
-  async loadPricingSource(
-    trx: Transaction<DB>,
-    tenantId: string,
-    studentId: string,
-    month: string,
-  ): Promise<{ src: PricingSource; billDay: number }> {
-    const student = await trx
-      .selectFrom('students')
-      .select(['group_id', 'is_private', 'custom_monthly_fee', 'discount_type', 'discount_value', 'discount_is_percent'])
-      .select(sql<string | null>`to_char(join_date, 'YYYY-MM-DD')`.as('join_date'))
-      .where('id', '=', studentId)
-      .executeTakeFirst();
-    if (!student) throw new CommandRejection('not_found', 'Student not found');
+  async loadPricingSource(trx: Transaction<DB>, tenantId: string, studentId: string, month: string): Promise<Billing> {
+    const one = (await this.loadPricingSources(trx, tenantId, [studentId], month)).get(studentId.toLowerCase());
+    if (!one) throw new CommandRejection('not_found', 'Student not found');
+    return one;
+  }
 
-    const group = student.group_id
-      ? await trx
-          .selectFrom('groups')
-          .select(['id', 'status', 'billing_mode', 'price_per_month', 'price_per_session'])
-          .where('id', '=', student.group_id)
-          .executeTakeFirst()
-      : undefined;
+  /** The same for many students, by id; one that is not there is missing from the answer. */
+  private async loadPricingSources(trx: Transaction<DB>, tenantId: string, studentIds: string[], month: string): Promise<Map<string, Billing>> {
+    const students = await trx
+      .selectFrom('students')
+      .select(['id', 'group_id', 'is_private', 'custom_monthly_fee', 'discount_type', 'discount_value', 'discount_is_percent'])
+      .select(sql<string | null>`to_char(join_date, 'YYYY-MM-DD')`.as('join_date'))
+      .where('id', 'in', studentIds)
+      .execute();
+    if (students.length === 0) return new Map();
+
+    const groupIds = [...new Set(students.flatMap((s) => s.group_id ?? []))];
+    const groups = groupIds.length
+      ? await trx.selectFrom('groups').select(['id', 'status', 'billing_mode', 'price_per_month', 'price_per_session']).where('id', 'in', groupIds).execute()
+      : [];
+    const groupOf = new Map(groups.map((g) => [g.id, g]));
     const profile = await trx
       .selectFrom('teacher_profiles')
       .select(['half_month_threshold', 'sibling_discount_percent', 'bill_day'])
@@ -428,44 +478,59 @@ export class InvoiceLedger {
       .executeTakeFirstOrThrow();
     const cal = await trx.selectFrom('billing_calendar').select('percent').where('month', '=', month).executeTakeFirst();
 
-    return {
-      billDay: profile.bill_day,
-      src: {
-        month,
-        student: {
-          joinDate: student.join_date,
-          groupId: student.group_id,
-          isPrivate: student.is_private,
-          customMonthlyFee: student.custom_monthly_fee,
-          discountType: student.discount_type,
-          discountValue: student.discount_value,
-          discountIsPercent: student.discount_is_percent,
-        },
-        group: group
-          ? {
-              id: group.id,
-              status: group.status,
-              billingMode: group.billing_mode,
-              pricePerMonth: group.price_per_month,
-              pricePerSession: group.price_per_session,
-            }
-          : null,
-        profile: { halfMonthThreshold: profile.half_month_threshold, siblingDiscountPercent: profile.sibling_discount_percent },
-        calendarPercent: cal ? cal.percent : 100,
-      },
-    };
+    return new Map(
+      students.map((student): [string, Billing] => {
+        const group = student.group_id ? groupOf.get(student.group_id) : undefined;
+        return [
+          student.id,
+          {
+            billDay: profile.bill_day,
+            src: {
+              month,
+              student: {
+                joinDate: student.join_date,
+                groupId: student.group_id,
+                isPrivate: student.is_private,
+                customMonthlyFee: student.custom_monthly_fee,
+                discountType: student.discount_type,
+                discountValue: student.discount_value,
+                discountIsPercent: student.discount_is_percent,
+              },
+              group: group
+                ? {
+                    id: group.id,
+                    status: group.status,
+                    billingMode: group.billing_mode,
+                    pricePerMonth: group.price_per_month,
+                    pricePerSession: group.price_per_session,
+                  }
+                : null,
+              profile: { halfMonthThreshold: profile.half_month_threshold, siblingDiscountPercent: profile.sibling_discount_percent },
+              calendarPercent: cal ? cal.percent : 100,
+            },
+          },
+        ];
+      }),
+    );
   }
 
   /** Present or late attendance of the student in `month` (any group); an integer from SQL count. */
   async sessionCount(trx: Transaction<DB>, studentId: string, month: string): Promise<number> {
-    const row = await trx
+    return (await this.sessionCounts(trx, [studentId], month)).get(studentId.toLowerCase()) ?? 0;
+  }
+
+  /** The same for many students; one without a class is missing from the answer. */
+  private async sessionCounts(trx: Transaction<DB>, studentIds: string[], month: string): Promise<Map<string, number>> {
+    if (studentIds.length === 0) return new Map();
+    const rows = await trx
       .selectFrom('attendance')
-      .select(sql<number>`count(*)::int`.as('n'))
-      .where('student_id', '=', studentId)
+      .select(['student_id', sql<number>`count(*)::int`.as('n')])
+      .where('student_id', 'in', studentIds)
       .where('status', 'in', ['present', 'late'])
       .where('date', '>=', `${month}-01`)
       .where('date', '<', `${addMonths(month, 1)}-01`)
-      .executeTakeFirstOrThrow();
-    return row.n;
+      .groupBy('student_id')
+      .execute();
+    return new Map(rows.map((r) => [r.student_id, r.n]));
   }
 }

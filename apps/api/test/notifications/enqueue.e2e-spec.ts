@@ -76,7 +76,7 @@ describe('NotificationService.enqueue', () => {
   const deliveries = async (t: string) =>
     (
       await tdb.owner.query(
-        'select notification_id, target, device_id, status, next_attempt_at from notification_deliveries where tenant_id = $1 order by device_id',
+        'select notification_id, target, device_id, status, next_attempt_at, can_wait from notification_deliveries where tenant_id = $1 order by device_id',
         [t],
       )
     ).rows;
@@ -104,6 +104,18 @@ describe('NotificationService.enqueue', () => {
     data: { studentId: s },
     dedupeKey: `attendance|${randomUUID()}|present`,
     ...over,
+  });
+
+  it('only what is told to everybody at one hour can wait: the summary and the fees, not «he arrived»', async () => {
+    const f = await family();
+    const waits = async (kind: FamilyEnqueue['kind']) => {
+      const r = await enqueue(f.t, fam(f.s, { kind, audience: 'parent', dedupeKey: `k|${kind}` }));
+      return (await deliveries(f.t)).find((d) => d.notification_id === r!.id)!.can_wait;
+    };
+    expect(await waits('attendance_present')).toBe(false);
+    expect(await waits('class_change')).toBe(false);
+    expect(await waits('daily_summary')).toBe(true);
+    expect(await waits('fees_due')).toBe(true);
   });
 
   it('family "both": one pending delivery per tokened device (P, S), none for Q; the row carries the rendered copy', async () => {
