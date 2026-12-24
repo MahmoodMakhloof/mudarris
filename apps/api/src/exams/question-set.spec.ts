@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { SetQuestion, SetSettings, StudentSet, studentQuestionSet } from './question-set';
+import { paperModelSeed, sameQuestionsForAll, SetQuestion, SetSettings, StudentSet, studentQuestionSet } from './question-set';
 
 const EXAM = '0192f3a4-0000-7000-8000-00000000e001';
 const STUDENT = '0192f3a4-0000-7000-8000-000000005001';
@@ -40,6 +40,35 @@ const pool10 = (): SetQuestion[] =>
   range(1, 10).map((n) => q(n, { difficulty: n <= 4 ? 'hard' : n % 2 ? 'medium' : 'easy' }));
 const hardIn = (set: StudentSet, qs: SetQuestion[]): number =>
   set.questionIds.filter((id) => qs.find((x) => x.id === id)?.difficulty === 'hard').length;
+
+describe('printed models', () => {
+  it('are the order of a student who does not exist: the same everywhere, different from one another', () => {
+    const file = JSON.parse(readFileSync(join(__dirname, 'question-set.vectors.json'), 'utf8')) as {
+      paperModelSeeds: { examId: string; model: number; seed: string }[];
+    };
+    expect(file.paperModelSeeds.length).toBeGreaterThan(3);
+    for (const v of file.paperModelSeeds) expect(paperModelSeed(v.examId, v.model)).toBe(v.seed);
+    const qs = range(1, 12).map((n) => q(n));
+    const s = settings({ shuffleQuestions: true });
+    const orders = [1, 2, 3, 4].map((m) => studentQuestionSet(s, qs, paperModelSeed(EXAM, m), 0).questionIds);
+    expect(new Set(orders.map((o) => o.join())).size).toBe(4);
+    for (const o of orders) expect([...o].sort()).toEqual(qs.map((x) => x.id));
+  });
+
+  it('need every student to have the same questions', () => {
+    const qs = [...range(1, 6).map((n) => q(n)), q(7, { type: 'essay' }), q(8, { type: 'essay' })];
+    const same = (over: Partial<SetSettings>, list = qs) => sameQuestionsForAll(settings(over), list);
+    expect(same({})).toBe(true);
+    expect(same({ questionsPerStudent: 6, essaysPerStudent: 2 })).toBe(true);
+    expect(same({ questionsPerStudent: 5 })).toBe(false);
+    expect(same({ essaysPerStudent: 1 })).toBe(false);
+    // Bonus questions for everybody change nothing; for a few students they do.
+    const bonus = [...qs, q(9, { isBonus: true })];
+    expect(same({}, bonus)).toBe(true);
+    expect(same({ bonusStudentIds: [STUDENT] }, bonus)).toBe(false);
+    expect(same({ bonusStudentIds: [STUDENT] })).toBe(true);
+  });
+});
 
 describe('studentQuestionSet', () => {
   it('is deterministic and attempt-sensitive', () => {

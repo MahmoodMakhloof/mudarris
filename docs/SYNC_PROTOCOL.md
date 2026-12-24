@@ -507,6 +507,7 @@ Payload (strict):
 | `examId`, `studentId` | uuid | an exam / student of the tenant (soft-deleted included), else `not_found` |
 | `answers` | ≤ 300 answers, distinct `questionId` (else `validation_failed`) | see below |
 | `overrideScore`? | marks string | a typed total that replaces the computed score |
+| `model`? | int 1..26 | the printed model the student had (1 = أ), see "Printed models"; left out for a paper in the student's own order |
 
 An answer (strict): `questionId` (exam question id), and optionally `selectedOption` (int 0..5 or null) and
 `numericMarkedCorrect` (boolean: the teacher marked the numeric answer right or wrong). `selectedOption` uses the
@@ -520,6 +521,8 @@ This is the only command that stores `numericMarkedCorrect`.
 - `overrideScore` when the student's question set contains a (non-cancelled) essay → `typed_score_with_essays`.
   Essay marks on paper are entered with `essay.grade`; the result then waits for `exam_result.approve` as usual.
   A cancelled essay needs no grade, so it never blocks a typed score.
+- `model` on an exam that gives students different questions (a subset, or bonus questions for some) → `validation_failed`.
+  The result carries it as `paperModel` (null otherwise); it changes no mark, only which number each question had.
 - `overrideScore` above the student's total marks (the non-bonus questions of their set, or the exam's `paperTotal` when it has no questions) → `marks_exceed_exam`
   (a typo guard; extra marks go through `exam_result.set_bonus`).
 - Each entry is stored (append-only, id = the `commandId`) as a submission with `source: "paper"`, `attempt: 0`,
@@ -1267,6 +1270,11 @@ the `attempt`, so the LAN server, the student's device and the API compute the s
 **`apps/api/src/exams/question-set.vectors.json`**. A port must reproduce every vector exactly.
 
 - Lowercase every uuid input first (exam, student, question ids, `smartStudents[].studentId`, `bonusStudentIds`).
+- **Printed models.** An exam that is photocopied has a few models (أ, ب, ج, د) instead of one paper for each student.
+  Model `n` (from 1) is the set of a student who does not exist: `studentQuestionSet(settings, questions,
+  paperModelSeed(examId, n), 0)`, where `paperModelSeed` = `H("paper-model", examId, n)` cut to 32 hex digits and
+  written as a uuid (vectors: `paperModelSeeds` in the same file). Only for an exam where every student gets the same
+  questions (`sameQuestionsForAll`): a model changes the order, never the questions.
 - `H(parts…)` = lowercase hex SHA-256 of the UTF-8 parts joined by `|`. `seedKey` = `studentId` for attempt 0, else
   `studentId#<attempt>`. Sorting by key = ascending `H(<purpose>, examId, seedKey, questionId)`, compared by code
   unit; "by position" = `position`, then id.
@@ -1497,7 +1505,7 @@ Entity names are table names. "View permission": the permission the user needs t
 | `lessons` | `view_exams` | `id` | `id`, `subject`, `stage`, `gradeYear`, `term`, `name`, `sortOrder` |
 | `question_bank` | `create_exams` | `id` | `id`, `subject`, `stage`, `gradeYear`, `term`, `lessonId`, `type`, `text`, `textAr`, `imageId`, `optionCount`, `options`, `optionsAr`, `optionsInImage`, `correctOptions`, `acceptedAnswers` (the answer key: only `create_exams` holders receive this entity), `explanation`, `explanationImageId`, `difficulty`, `tags`, `defaultMarks` (marks string), `timesUsed`, `deletedAt` (ISO or null), `updatedAt` |
 | `exams` | `view_exams` | `id` | `id`, `groupId`, `kind`, `title`, `subject`, `term`, `examDate`, `durationMinutes`, `shuffleQuestions`, `shuffleOptions`, `allowBack`, `questionsPerStudent`, `essaysPerStudent`, `participantStudentIds`, `smartStudents`, `bonusStudentIds`, `showWrongAnswersStudentIds`, `essayGraders`, `status` (`draft`/`ready`/`running`/`paused`/`finished`/`deleted`), `questionsHash`, `essaysHash` (sha256 hex or null; see "Exam question files"), `questionCount`, `essayCount`, `bonusCount`, `marksPool` (marks string), `paperTotal` (marks string or null: the typed total of a paper exam without questions), `createdAt`, `updatedAt`. Never question content or answer keys |
-| `exam_results` | `view_results` | natural-key id (`examResultId`) | `id`, `examId`, `studentId`, the winning submission's `source` (`online`/`paper`), `attempt`, `revision`, `status` (`in_progress`/`submitted`/`timed_out`/`blocked`), `answers` (in `questionId` order, each answer as sent plus `isCorrect`, `awardedMarks` (marks string), `feedback`, `gradedBy`, `gradedAt`; null for an answer outside the student's set; for a non-essay answer `isCorrect`, `awardedMarks` and `numericMarkedCorrect` are null until the exam is `finished`), `unknownAnswerIds`, `startedAt`, `submittedAt`, `timeTakenSeconds`, `blockedReason`, `tabSwitches`, `tabSwitchCount`, `offRoster`, `totalMarks`, `autoScore`, `essayScore`, `score`, `bonusEarned`, `manualBonus`, `bonus`, `effectiveScore` (marks strings; `effectiveScore` = score + bonus capped to 0..totalMarks), `percentage` (string `0.00`..`100.00`), `rank` (int or null), `essayState` (`none`/`pending`/`approved`), `essaysTotal`, `essaysGraded`, `approvedBy`, `approvedAt`, `familyVisible`, `familyVisibleAt` (first time visible), `updatedAt`. Never answer keys |
+| `exam_results` | `view_results` | natural-key id (`examResultId`) | `id`, `examId`, `studentId`, the winning submission's `source` (`online`/`paper`), `attempt`, `revision`, `status` (`in_progress`/`submitted`/`timed_out`/`blocked`), `answers` (in `questionId` order, each answer as sent plus `isCorrect`, `awardedMarks` (marks string), `feedback`, `gradedBy`, `gradedAt`; null for an answer outside the student's set; for a non-essay answer `isCorrect`, `awardedMarks` and `numericMarkedCorrect` are null until the exam is `finished`), `unknownAnswerIds`, `startedAt`, `submittedAt`, `timeTakenSeconds`, `blockedReason`, `tabSwitches`, `tabSwitchCount`, `paperModel` (the printed model a paper was entered for, from 1, or null), `offRoster`, `totalMarks`, `autoScore`, `essayScore`, `score`, `bonusEarned`, `manualBonus`, `bonus`, `effectiveScore` (marks strings; `effectiveScore` = score + bonus capped to 0..totalMarks), `percentage` (string `0.00`..`100.00`), `rank` (int or null), `essayState` (`none`/`pending`/`approved`), `essaysTotal`, `essaysGraded`, `approvedBy`, `approvedAt`, `familyVisible`, `familyVisibleAt` (first time visible), `updatedAt`. Never answer keys |
 | `teacher_profiles` | any staff | tenant id | `id`, `displayName`, `honorific`, `gender`, `subjects`, `gradesTaught`, `timezone`, `currency`, `contactPhone`, `slogan`, `bio`, `registrationOpen`, `accent`, `pageShowSchedule`, `logoVersion`, `coverVersion` (16 lowercase hex, the `v` of the public media URL, or null when unset), `dailySummaryEnabled`, `dailySummaryHour`, `quietHoursStart`, `quietHoursEnd` (int or null), `billing` { `mode`, `billDay`, `halfMonthThreshold`, `graceDays`, `siblingDiscountPercent` (decimal string, 2 places), `exemptionReasons` }, plus `id` (= the tenant id, same as the entry's `id`) |
 | `teacher_links` | any staff | `id` | `id`, `platform`, `url`, `sortOrder` |
 | `attendance` | `view_attendance` | natural-key id | `id`, `studentId`, `groupId`, `date`, `status`, `notes`, `markedBy` |

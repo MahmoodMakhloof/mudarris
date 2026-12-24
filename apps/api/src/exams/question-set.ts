@@ -49,6 +49,32 @@ const H = (...parts: string[]): string => createHash('sha256').update(parts.join
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
+/**
+ * Printed models (أ, ب, ج…): model `n` (from 1) of an exam is the set of a student who does not exist, with this id. It is
+ * a uuid like any other, so `studentQuestionSet(settings, questions, paperModelSeed(examId, n), 0)` is the order of that
+ * model on every device and on the server. Only for an exam where `sameQuestionsForAll`: a model changes the order, never
+ * which questions somebody gets.
+ */
+export function paperModelSeed(examId: string, model: number): string {
+  const h = H('paper-model', examId.toLowerCase(), String(model));
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
+}
+
+/** Whether every student gets the same questions, in whatever order. */
+export function sameQuestionsForAll(
+  s: Pick<SetSettings, 'questionsPerStudent' | 'essaysPerStudent' | 'bonusStudentIds'>,
+  questions: readonly Pick<SetQuestion, 'type' | 'isBonus'>[],
+): boolean {
+  const auto = questions.filter((q) => !q.isBonus && q.type !== 'essay').length;
+  const essays = questions.filter((q) => !q.isBonus && q.type === 'essay').length;
+  const bonus = questions.length - auto - essays;
+  return (
+    (s.questionsPerStudent === null || s.questionsPerStudent < 1 || s.questionsPerStudent >= auto) &&
+    (s.essaysPerStudent === null || s.essaysPerStudent < 0 || s.essaysPerStudent >= essays) &&
+    (bonus === 0 || s.bonusStudentIds.length === 0)
+  );
+}
+
 function byPos<T extends SetQuestion>(xs: readonly T[]): T[] {
   return [...xs].sort((a, b) => a.position - b.position || cmp(a.id, b.id));
 }

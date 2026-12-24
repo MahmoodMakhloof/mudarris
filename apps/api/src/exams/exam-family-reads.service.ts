@@ -6,7 +6,7 @@ import type { FamilyAnswerRow, FamilyExamRow } from '../family/views/exam.view';
 import { stableGetWindow, TenantStorage } from '../storage/tenant-storage';
 import { type AnswerOut, latestGrades } from './grading';
 import { formatMarks, parseMarks } from './marks';
-import { studentQuestionSet } from './question-set';
+import { paperModelSeed, studentQuestionSet } from './question-set';
 
 /** submittedAt, or (a paper entry has none) the first time the result became family-visible. */
 const SHOWN_AT = sql<Date | null>`coalesce(r.submitted_at, r.family_visible_at)`;
@@ -77,7 +77,7 @@ export class ExamFamilyReads {
     examId: string,
   ): Promise<{ row: FamilyExamRow; answers: FamilyAnswerRow[]; photoUrls: string[] } | null> {
     const found = await this.visible(trx, tenantId, studentId)
-      .select(['r.id', 'r.source', 'r.attempt', 'r.answers', 'r.unknown_answer_ids'])
+      .select(['r.id', 'r.source', 'r.attempt', 'r.paper_model', 'r.answers', 'r.unknown_answer_ids'])
       .select(['e.questions_per_student', 'e.essays_per_student', 'e.shuffle_questions', 'e.smart_students', 'e.bonus_student_ids'])
       .select((eb) =>
         eb
@@ -91,7 +91,7 @@ export class ExamFamilyReads {
       .executeTakeFirst();
     if (!found) return null;
     const {
-      id: resultId, source, attempt, answers: raw, unknown_answer_ids, typedScore,
+      id: resultId, source, attempt, paper_model, answers: raw, unknown_answer_ids, typedScore,
       questions_per_student, essays_per_student, shuffle_questions, smart_students, bonus_student_ids, ...row
     } = found;
     const unknown = new Set(unknown_answer_ids);
@@ -116,7 +116,8 @@ export class ExamFamilyReads {
       qs.map((q) => ({
         id: q.id, position: q.position, type: q.type, isBonus: q.is_bonus, difficulty: q.difficulty ?? 'medium', optionCount: 0, optionsInImage: false,
       })),
-      studentId,
+      // A photocopied model has its own order, whoever sat with it.
+      paper_model === null ? studentId : paperModelSeed(examId, paper_model),
       attempt ?? 0,
     );
     const questions = new Map(qs.map((q) => [q.id, q]));

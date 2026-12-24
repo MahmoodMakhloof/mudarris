@@ -9,6 +9,7 @@ import { KYSELY } from '../../src/db/kysely';
 import type { DB } from '../../src/db/schema';
 import { examQuestionId } from '../../src/exams/exam-ids';
 import { ExamResults } from '../../src/exams/exam-results.service';
+import { paperModelSeed } from '../../src/exams/question-set';
 import { FamilyReadService } from '../../src/family/family-read.service';
 import { AMOUNT_KEYS } from '../../src/family/views/money.student';
 import { MemoryObjectStore } from '../../src/storage/memory-object-store';
@@ -16,7 +17,7 @@ import { OBJECT_STORE } from '../../src/storage/object-store';
 import { withTenant } from '../../src/tenancy/with-tenant';
 import { createTestApp } from '../support/app';
 import { createTestDb, TestDb } from '../support/db';
-import { essaySpec, mcqSpec, numericSpec, seedExam, seedGroup, seedQuestions } from '../support/exams';
+import { essaySpec, feedAll, mcqSpec, numericSpec, seedExam, seedGroup, seedQuestions } from '../support/exams';
 import { amountLeaks, deepKeys, familyGet, familyToken } from '../support/family';
 import { cmd, postCommands, signupTeacher } from '../support/sync';
 
@@ -210,6 +211,28 @@ describe('family exams over ExamFamilyReads', () => {
       await typed(w.other, [{ questionId: examQuestionId(plain, bank[1]), numericMarkedCorrect: true }]);
       expect(await answersOf(w.a.accessToken, w.sid, plain)).toEqual([]);
       expect(await answersOf(w.a.accessToken, w.other, plain)).toMatchObject([{ number: 2, correct: true }]);
+    });
+
+    it('a photocopied model has its own order, and is refused where students get different questions', async () => {
+      const w = await world();
+      const bank = await seedQuestions(app, w.a.accessToken, Array.from({ length: 6 }, () => mcqSpec()));
+      const paper = (settings: object) =>
+        seedExam(app, w.a.accessToken, { groupId: w.groupId, questions: bank, kind: 'paper', status: 'finished', settings: { shuffleQuestions: true, ...settings } });
+      const examId = await paper({});
+      const answers = [{ questionId: examQuestionId(examId, bank[0]), selectedOption: 1 }];
+      await one(w.a.accessToken, 'exam_result.record_paper', { examId, studentId: w.sid, answers, model: 2 });
+      await one(w.a.accessToken, 'exam_result.record_paper', { examId, studentId: w.other, answers });
+      const order = (id: string) =>
+        withTenant(app.get<Kysely<DB>>(KYSELY), w.a.tenantId, async (trx) => (await app.get(ExamResults).studentSet(trx, examId, id, 0)).set.questionIds);
+      expect((await answersOf(w.a.accessToken, w.sid, examId)).map((r) => r.questionId)).toEqual(await order(paperModelSeed(examId, 2)));
+      expect((await answersOf(w.a.accessToken, w.other, examId)).map((r) => r.questionId)).toEqual(await order(w.other));
+      const feed = await feedAll(app, w.a.accessToken);
+      const model = (studentId: string) => feed.changes.filter((c) => c.entity === 'exam_results' && c.data?.studentId === studentId && c.data?.examId === examId).pop()?.data?.paperModel;
+      expect([model(w.sid), model(w.other)]).toEqual([2, null]);
+
+      const subset = await paper({ questionsPerStudent: 4 });
+      const r = await postCommands(app, w.a.accessToken, [cmd('exam_result.record_paper', { examId: subset, studentId: w.sid, answers: [], model: 1 })]);
+      expect(r.body.results[0]).toMatchObject({ status: 'rejected', code: 'validation_failed' });
     });
 
     it('a cancelled question gives its marks to a student who left it blank', async () => {

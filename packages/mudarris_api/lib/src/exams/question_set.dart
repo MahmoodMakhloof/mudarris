@@ -159,6 +159,27 @@ List<FrozenQuestion> _byKey(
   ];
 }
 
+/// The id of a student who does not exist: the order of printed model [model]
+/// (from 1, `أ`) of a photocopied exam is their question set. As
+/// `paperModelSeed` in `apps/api/src/exams/question-set.ts`.
+String paperModelSeed(String examId, int model) {
+  final h = _h(['paper-model', examId.toLowerCase(), '$model']);
+  return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-'
+      '${h.substring(16, 20)}-${h.substring(20, 32)}';
+}
+
+/// Whether every student gets the same questions, in whatever order: only then
+/// can an exam be printed in a few models.
+bool sameQuestionsForAll(ExamSettings s, List<FrozenQuestion> questions) {
+  final bonus = questions.where((q) => q.isBonus).length;
+  final essays = questions.where((q) => !q.isBonus && q.type == 'essay').length;
+  final auto = questions.length - bonus - essays;
+  final n = s.questionsPerStudent, m = s.essaysPerStudent;
+  return (n == null || n < 1 || n >= auto) &&
+      (m == null || m < 0 || m >= essays) &&
+      (bonus == 0 || s.bonusStudentIds.isEmpty);
+}
+
 /// The deterministic per-student question set: a byte-for-byte port of
 /// `studentQuestionSet` in `apps/api/src/exams/question-set.ts`
 /// (docs/SYNC_PROTOCOL.md "Per-student question set"). It must reproduce every

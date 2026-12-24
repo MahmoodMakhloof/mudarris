@@ -11,7 +11,7 @@ import { marksOnly } from './exam.view';
 import { type AnswerIn, competitionRanks, deriveResult, type GradedQuestion, latestGrades, pickSubmission, type Submission } from './grading';
 import { FINAL_STATUSES, isFamilyVisible, refreshFamilyVisibility } from './family-visibility';
 import { formatMarks, parseMarks } from './marks';
-import { studentQuestionSet } from './question-set';
+import { sameQuestionsForAll, studentQuestionSet } from './question-set';
 
 export type { AuditActor };
 
@@ -60,6 +60,7 @@ const EMPTY_RESULT = {
   blocked_reason: null,
   tab_switches: '[]',
   tab_switch_count: 0,
+  paper_model: null,
   total_marks: '0.00',
   auto_score: '0.00',
   essay_score: '0.00',
@@ -257,6 +258,7 @@ export class ExamResults {
         blocked_reason: payload.blockedReason ?? null,
         tab_switches: JSON.stringify(tabSwitches),
         tab_switch_count: tabSwitches.filter((t) => t.event === 'hidden').length,
+        paper_model: payload.paperModel ?? null,
         off_roster: offRoster,
         total_marks: d.totalMarks,
         auto_score: d.autoScore,
@@ -363,7 +365,11 @@ export class ExamResults {
       studentId,
       attempt,
     );
-    return { examStatus: exam.status, set, snapshot, paperTotal: exam.paper_total };
+    const sameForAll = sameQuestionsForAll(
+      { questionsPerStudent: exam.questions_per_student, essaysPerStudent: exam.essays_per_student, bonusStudentIds: exam.bonus_student_ids },
+      snapshot,
+    );
+    return { examStatus: exam.status, set, snapshot, paperTotal: exam.paper_total, sameForAll };
   }
 
   /**
@@ -431,4 +437,6 @@ export interface SubmissionPayload {
   timeTakenSeconds?: number | null;
   blockedReason?: string | null;
   tabSwitches?: { ts: string; event: 'hidden' | 'visible' }[];
+  /** Paper only: the printed model. */
+  paperModel?: number | null;
 }

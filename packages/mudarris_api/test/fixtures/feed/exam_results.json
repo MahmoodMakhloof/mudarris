@@ -23,6 +23,7 @@
   "blockedReason": null,
   "tabSwitches": [ { "ts": "2026-11-29T12:10:00.000Z", "event": "hidden" }, { "ts": "2026-11-29T12:10:09.000Z", "event": "visible" } ],
   "tabSwitchCount": 1,
+  "paperModel": null,
   "offRoster": false,
   "totalMarks": "15.00",
   "autoScore": "8.00",

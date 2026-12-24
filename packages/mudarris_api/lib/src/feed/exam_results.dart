@@ -66,6 +66,7 @@ class ExamResultRow extends FeedRow {
       blockedReason = raw['blockedReason'] as String?,
       tabSwitches = mapList(raw['tabSwitches'], TabSwitch.fromJson),
       tabSwitchCount = raw['tabSwitchCount'] as int,
+      paperModel = raw['paperModel'] as int?,
       offRoster = raw['offRoster'] as bool,
       totalMarks = marks(raw['totalMarks']),
       autoScore = marks(raw['autoScore']),
@@ -110,6 +111,10 @@ class ExamResultRow extends FeedRow {
   final String? blockedReason;
   final List<TabSwitch> tabSwitches;
   final int tabSwitchCount;
+
+  /// The printed model a paper was entered for, from 1 (`أ`); null for an
+  /// online result and for a paper in the student's own order.
+  final int? paperModel;
   final bool offRoster;
   final Marks totalMarks;
   final Marks autoScore;

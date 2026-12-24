@@ -336,6 +336,8 @@ export interface ExamResultsTable {
   blocked_reason: ColumnType<string | null, string | null | undefined, string | null>;
   tab_switches: JsonCol<{ ts: string; event: 'hidden' | 'visible' }[]>;
   tab_switch_count: Generated<number>;
+  /** The printed model a paper was entered for, from 1; null for an online result or a paper of the student's own order. */
+  paper_model: ColumnType<number | null, number | null | undefined, number | null>;
   off_roster: Generated<boolean>;
   total_marks: MarksCol;
   auto_score: MarksCol;
