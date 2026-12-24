@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
+import '../../app/contact.dart';
 import '../../app/env.dart';
 import '../../app/permission_gate.dart';
+import '../money/receipt_share.dart' show LinkLauncher, launchExternal;
 import '../subscription/subscription_routes.dart';
 import 'logout_flow.dart';
 import 'settings_widgets.dart';
@@ -21,12 +23,15 @@ const kSettingsRoutes = {
   '/more/settings/data',
 };
 
-/// Settings home: the setting groups, staff entry and the logout row. Logout
+/// Settings home: the setting groups, staff entry, «كلّمنا» for everybody, and the logout row. Logout
 /// owns the typed-confirmation force logout (rulings P3-6 and P3-22).
 class SettingsPage extends StatelessWidget {
-  const SettingsPage({super.key, required this.onOpen});
+  const SettingsPage({super.key, required this.onOpen, this.launch});
 
   final void Function(String route) onOpen;
+
+  /// Opens «كلّمنا» (injected in tests).
+  final LinkLauncher? launch;
 
   Widget _row(
     String title,
@@ -131,6 +136,30 @@ class SettingsPage extends StatelessWidget {
               ],
             ),
           ),
+        ),
+        const SizedBox(height: MdSpace.s4),
+        MdListGroup(
+          children: [
+            MdListRow(
+              key: const Key('contactRow'),
+              title: kContactLabel,
+              subtitle: 'سؤال، أو حاجة وقفت معاك',
+              leading: const MdIconTile(
+                Icons.support_agent_outlined,
+                section: MdSection.message,
+              ),
+              trailing: const Icon(Icons.open_in_new_rounded, size: 20),
+              onTap: () => openContact(launch),
+            ),
+            MdListRow(
+              key: const Key('privacyRow'),
+              title: 'الخصوصية',
+              subtitle: 'بنسجّل إيه، ومين بيشوفه',
+              leading: const MdIconTile(Icons.shield_outlined),
+              trailing: const Icon(Icons.open_in_new_rounded, size: 20),
+              onTap: () => (launch ?? launchExternal)(privacyUri),
+            ),
+          ],
         ),
         const SizedBox(height: MdSpace.s4),
         MdButton(

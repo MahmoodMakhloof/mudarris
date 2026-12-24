@@ -86,7 +86,8 @@ const Set<String> kRestErrorCodes = {
 };
 
 /// Shown for any code without its own message (never crash, never retry a rejection).
-const String kGenericErrorAr = 'العملية متمتش. جرّب تاني أو كلّم الدعم.';
+const String kGenericErrorAr =
+    'العملية متمتش. جرّب تاني، ولو فضلت كده كلّمنا من الإعدادات.';
 
 /// Arabic messages for every code in [kCommandRejectionCodes] and [kRestErrorCodes]
 /// (plus `essays_ungraded`, reported per student in `exam_result.approve`'s `data.skipped`).

@@ -216,6 +216,7 @@ class _PasswordFieldState extends State<PasswordField> {
 String authFailureText(AppLocalizations l10n, AuthFailure f) => switch (f) {
   AuthApiFailure(:final code) => errorMessageAr(code),
   AuthNetworkFailure() => l10n.authNetworkError,
+  AuthMailOff() => l10n.authResetByHand,
   AuthOtherUserPending(:final displayName) =>
     displayName.trim().isEmpty
         ? l10n.authOtherUserPendingUnknown

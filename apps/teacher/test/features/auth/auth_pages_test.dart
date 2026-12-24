@@ -131,6 +131,33 @@ void main() {
     );
   });
 
+  testWidgets('no mail can be sent: nobody waits for one, he is led to help', (
+    tester,
+  ) async {
+    when(
+      () => cubit.requestReset(any()),
+    ).thenAnswer((_) async => const AuthFailure.mailOff());
+    final launched = <Uri>[];
+    await tester.pumpWidget(
+      _app(
+        cubit,
+        ForgotPasswordPage(
+          launch: (uri) async {
+            launched.add(uri);
+            return true;
+          },
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), 'who@b.test');
+    await tester.tap(find.text('ابعت'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('هيوصلك'), findsNothing);
+    expect(find.byKey(const Key('resetByHand')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('contactButton')));
+    expect(launched, [Uri.parse('https://mudarris.online/contact')]);
+  });
+
   testWidgets('change-password checks the confirmation', (tester) async {
     tallScreen(tester);
     when(

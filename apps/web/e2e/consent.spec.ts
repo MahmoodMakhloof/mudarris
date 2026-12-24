@@ -14,6 +14,13 @@ test.beforeEach(async () => {
   await mock.reset();
 });
 
+/** The admin panel, opened by somebody who is signed in. */
+const signedIn = () => {
+  const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: 'a1', email: 'admin@mudarris.online', exp: Math.floor(Date.now() / 1000) + 900 })}.sig`;
+  return mock.on('POST', '/admin/auth/refresh', { body: { accessToken: token } });
+};
+
 test.describe('the guardian', () => {
   test('opens the link from WhatsApp, agrees once, and finds the app; the code is in no address', async ({ page }) => {
     await mock.on('POST', '/public/family/welcome', { body: welcome });
@@ -58,10 +65,8 @@ test.describe('the guardian', () => {
 });
 
 test('the admin panel leads to the text and its switch', async ({ page }) => {
-  const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
-  const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: 'a1', email: 'admin@mudarris.online', exp: Math.floor(Date.now() / 1000) + 900 })}.sig`;
   const consent = { asked: false, version: 1, acceptedFrom: 1, text: TEXT, texts: [{ version: 1, text: TEXT, createdAt: '2026-12-24T01:00:00.000Z' }], history: [] };
-  await mock.on('POST', '/admin/auth/refresh', { body: { accessToken: token } });
+  await signedIn();
   await mock.on('GET', '/admin/consent', { body: consent });
   await mock.on('PUT', '/admin/consent', { body: { ...consent, asked: true } });
   await page.goto('/admin/consent');
@@ -74,4 +79,17 @@ test('the admin panel leads to the text and its switch', async ({ page }) => {
   await dlg.getByRole('button', { name: 'ابدأ اطلبها' }).click();
   await expect(page.getByText('من دلوقتي بنطلب موافقة ولي الأمر')).toBeVisible();
   expect((await mock.calls()).find((c) => c.method === 'PUT')?.body).toEqual({ asked: true, reason: 'المحامي وافق على النص' });
+});
+
+test('the admin panel takes the number whoever is stuck writes to', async ({ page }) => {
+  await signedIn();
+  await mock.on('GET', '/admin/contact', { body: { whatsapp: null, email: 'hello@mudarris.online' } });
+  await mock.on('PUT', '/admin/contact', { body: { whatsapp: '201012345678', email: 'hello@mudarris.online' } });
+  await page.goto('/admin/contact');
+  await expect(page.getByRole('link', { name: 'بيانات التواصل' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('alert').filter({ hasText: 'مفيش رقم واتساب' })).toBeVisible();
+  await page.getByLabel('رقم الواتساب').fill('01012345678');
+  await page.getByRole('button', { name: 'احفظ' }).click();
+  await expect(page.getByText('اتحفظت، وهتظهر على الموقع خلال دقيقة.')).toBeVisible();
+  expect((await mock.calls()).find((c) => c.method === 'PUT')?.body).toEqual({ whatsapp: '01012345678', email: 'hello@mudarris.online' });
 });

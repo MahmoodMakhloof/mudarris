@@ -23,6 +23,9 @@ AuthLocked lockedAs(String role, [List<String> perms = const []]) => AuthLocked(
 class FakeAuthCubit extends Cubit<AuthState> implements AuthCubit {
   FakeAuthCubit(super.initial);
 
+  /// What asking for a new password answers: null, a mail is on its way.
+  AuthFailure? resetAnswer;
+
   int starts = 0;
   int paused = 0;
   int resumed = 0;
@@ -38,6 +41,9 @@ class FakeAuthCubit extends Cubit<AuthState> implements AuthCubit {
 
   @override
   Future<void> appResumed() async => resumed++;
+
+  @override
+  Future<AuthFailure?> requestReset(String email) async => resetAnswer;
 
   @override
   Database? get database => db;

@@ -75,6 +75,12 @@ void main() {
       'a summary row upserts, replaces on change and reads back typed',
       () async {
         final repo = BillingSummaryRepository(db: h.db);
+        // Whether anybody can pay is the server's word, kept as it was said last.
+        expect(await repo.paymentsOpen(), isNull);
+        for (final open in [false, true]) {
+          await repo.keepPaymentsOpen(open);
+          expect(await repo.paymentsOpen(), open);
+        }
         expect(await repo.read(), isNull);
 
         api.script.add(_page([_summary(1, 'trial', maxStudents: 120)], 1));

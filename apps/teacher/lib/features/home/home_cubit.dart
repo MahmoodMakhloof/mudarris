@@ -195,6 +195,9 @@ class HomeCubit extends Cubit<HomeState> {
   BillingSummary? _summary;
   Onboarding? _onboarding;
 
+  /// Whether there is anything to subscribe to yet (null: the server never said).
+  bool? _paymentsOpen;
+
   late final bool _seeGroups = _perms.has(_kViewGroups);
   late final bool _seeInvoices = _perms.has(kViewInvoices);
   late final bool _seeMoney = _seeInvoices && _perms.has(kViewPayments);
@@ -276,6 +279,12 @@ class HomeCubit extends Cubit<HomeState> {
     }
     final summary = _billingSummary;
     if (summary != null) {
+      try {
+        _paymentsOpen = await summary.paymentsOpen();
+      } on Object {
+        // Not known, as before the first answer.
+      }
+      if (isClosed) return;
       _listen(summary.watch(), (s) {
         _summary = s;
         _publish();
@@ -286,7 +295,7 @@ class HomeCubit extends Cubit<HomeState> {
     _publish();
   }
 
-  /// Owner only, online only: a failure just leaves the card out.
+  /// Owner only, online only: a failure just leaves the card out, and the trial's days as they were.
   Future<void> _loadOnboarding() async {
     final billing = _billing;
     if (!_isOwner || billing == null) return;
@@ -294,7 +303,9 @@ class HomeCubit extends Cubit<HomeState> {
       final o = await billing.onboarding();
       if (isClosed) return;
       _onboarding = o;
+      _paymentsOpen = o.paymentsOpen;
       _publish();
+      await _billingSummary?.keepPaymentsOpen(o.paymentsOpen);
     } on Object {
       // Offline or refused: no card.
     }
@@ -487,7 +498,9 @@ class HomeCubit extends Cubit<HomeState> {
     return best;
   }
 
+  /// Null while nobody can pay: no trial ends then, so its days are not counted down.
   int? _trialDaysLeft() {
+    if (_paymentsOpen != true) return null;
     final s = _summary;
     final end = s?.trialEndsAt;
     if (s == null || s.status != SubStatus.trial || end == null) return null;

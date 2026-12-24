@@ -115,14 +115,16 @@ class StaffAuthApi {
     return Claims.fromJson(r.jsonMap);
   }
 
-  /// `POST /auth/password-reset/request` -> always `202 {"status":"sent"}` (no enumeration).
-  Future<void> requestPasswordReset(String email) async {
-    await _api.send(
+  /// `POST /auth/password-reset/request` -> always `202 {"status":"sent"}` (no enumeration). False when the answer is
+  /// `email_off`: the server sends no mail to anybody yet, so there is no link to wait for.
+  Future<bool> requestPasswordReset(String email) async {
+    final r = await _api.send(
       'POST',
       '/auth/password-reset/request',
       json: {'email': email},
       auth: AuthMode.none,
     );
+    return r.jsonMap['status'] != 'email_off';
   }
 
   static void _checkNewPassword(String p) {

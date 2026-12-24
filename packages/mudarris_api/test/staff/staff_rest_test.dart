@@ -97,6 +97,16 @@ void main() {
       );
       expect((rec.lastBody as Map)['permissions'], ['view_students']);
 
+      rec.answer = (r) => ok({
+        'id': member['id'],
+        'email': 'cashier@example.com',
+        'initialPassword': 'Again-456',
+      });
+      final again = await api.newPassword(member['id'] as String);
+      expect(rec.last.method, 'POST');
+      expect(rec.lastPath, '/staff/${member['id']}/password');
+      expect(again.initialPassword, 'Again-456');
+
       rec.answer = (r) => ok({...member, 'status': 'disabled'});
       final updated = await api.update(
         member['id'] as String,

@@ -29,6 +29,14 @@ describe('ForgotForm', () => {
     expect(await screen.findByText(SENT)).toBeTruthy();
   });
 
+  it('a server that sends no mail never says «wait for it»: it leads to who can help', async () => {
+    reply(202, { status: 'email_off' });
+    render(<ForgotForm />);
+    send();
+    expect((await screen.findByRole('link', { name: 'كلّمنا' })).getAttribute('href')).toBe('/contact');
+    expect(screen.queryByText(SENT)).toBeNull();
+  });
+
   it.each([500, 502, 503])('%i shows the general error, not «sent»', async (status) => {
     reply(status, { error: { code: 'internal', message: 'x' } });
     render(<ForgotForm />);

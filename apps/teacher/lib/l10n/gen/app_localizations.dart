@@ -308,6 +308,12 @@ abstract class AppLocalizations {
   /// **'لو الإيميل متسجّل عندنا، هيوصلك رابط تغيير كلمة السر.'**
   String get authResetSent;
 
+  /// Instead of authResetSent while the server sends no mail to anybody.
+  ///
+  /// In ar, this message translates to:
+  /// **'ابعتلنا الإيميل اللي بتدخل بيه، وهنبعتلك رابط تختار بيه كلمة سر جديدة. لو إنت مساعد، المدرس يقدر يعملك واحدة من التطبيق عنده.'**
+  String get authResetByHand;
+
   /// Back to login link.
   ///
   /// In ar, this message translates to:

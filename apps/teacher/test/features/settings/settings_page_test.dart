@@ -52,6 +52,31 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('everybody finds «كلّمنا», an assistant too', (tester) async {
+    tallScreen(tester);
+    when(() => cubit.state).thenReturn(readyAs('assistant'));
+    final launched = <Uri>[];
+    await tester.pumpWidget(
+      wrapApp(
+        cubit,
+        SettingsPage(
+          onOpen: (_) {},
+          launch: (uri) async {
+            launched.add(uri);
+            return true;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('contactRow')));
+    await tester.tap(find.byKey(const Key('privacyRow')));
+    expect(launched, [
+      Uri.parse('https://mudarris.online/contact'),
+      Uri.parse('https://mudarris.online/privacy'),
+    ]);
+  });
+
   testWidgets('logout with nothing queued signs out without a dialog', (
     tester,
   ) async {

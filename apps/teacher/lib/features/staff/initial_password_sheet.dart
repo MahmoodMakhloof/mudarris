@@ -7,18 +7,31 @@ import 'package:mudarris_design/mudarris_design.dart';
 
 import '../money/receipt_share.dart' show LinkLauncher, launchExternal;
 
-/// The message the owner sends the new assistant.
-String initialPasswordShareText(String email, String password) =>
-    'بقيت مساعد على مدرِس. الإيميل: $email كلمة السر المؤقتة: $password '
-    'نزّل تطبيق مدرِس وسجّل الدخول، وهيطلب منك تغيّر كلمة السر.';
+/// The message the owner sends the new assistant, or one who forgot his password ([again]).
+String initialPasswordShareText(
+  String email,
+  String password, {
+  bool again = false,
+}) => again
+    ? 'دي كلمة سر جديدة لحسابك على مدرِس. الإيميل: $email كلمة السر المؤقتة: $password '
+          'سجّل الدخول بيها، وهيطلب منك تغيّرها.'
+    : 'بقيت مساعد على مدرِس. الإيميل: $email كلمة السر المؤقتة: $password '
+          'نزّل تطبيق مدرِس وسجّل الدخول، وهيطلب منك تغيّر كلمة السر.';
 
 /// The wa.me link of the message: to `20` followed by [phone] without its leading 0.
 /// Null without a valid phone: the temporary password is never put in a link that
 /// opens the contact picker (a wrong pick would leak a login).
-Uri? initialPasswordShareUri(String email, String password, String? phone) {
+Uri? initialPasswordShareUri(
+  String email,
+  String password,
+  String? phone, {
+  bool again = false,
+}) {
   final canonical = canonicalPhone(phone);
   if (canonical == null) return null;
-  final text = Uri.encodeComponent(initialPasswordShareText(email, password));
+  final text = Uri.encodeComponent(
+    initialPasswordShareText(email, password, again: again),
+  );
   return Uri.parse('https://wa.me/20${canonical.substring(1)}?text=$text');
 }
 
@@ -30,6 +43,7 @@ Future<void> showInitialPasswordSheet(
   required String email,
   required String password,
   String? phone,
+  bool again = false,
   LinkLauncher? launch,
 }) async {
   try {
@@ -38,6 +52,7 @@ Future<void> showInitialPasswordSheet(
       email: email,
       password: password,
       phone: phone,
+      again: again,
       launch: launch,
     );
   } finally {
@@ -64,6 +79,7 @@ Future<void> _show(
   BuildContext context, {
   required String email,
   required String password,
+  required bool again,
   String? phone,
   LinkLauncher? launch,
 }) => showModalBottomSheet<void>(
@@ -78,39 +94,70 @@ Future<void> _show(
     email: email,
     password: password,
     phone: phone,
+    again: again,
     launch: launch,
     onClose: () => Navigator.of(sheetContext).pop(),
   ),
 );
 
-class InitialPasswordSheet extends StatelessWidget {
+class InitialPasswordSheet extends StatefulWidget {
   const InitialPasswordSheet({
     super.key,
     required this.email,
     required this.password,
     required this.onClose,
     this.phone,
+    this.again = false,
     this.launch,
   });
 
   final String email;
   final String password;
+
+  /// The number typed in the form. Without a valid one the sheet asks for it: it is needed for this message only and is
+  /// not kept.
   final String? phone;
+
+  /// A member who had a password before.
+  final bool again;
   final VoidCallback onClose;
   final LinkLauncher? launch;
 
   @override
+  State<InitialPasswordSheet> createState() => _InitialPasswordSheetState();
+}
+
+class _InitialPasswordSheetState extends State<InitialPasswordSheet> {
+  late final _phone = TextEditingController(text: widget.phone);
+  late final bool _askPhone = canonicalPhone(widget.phone) == null;
+
+  @override
+  void dispose() {
+    _phone.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final c = MdColors.of(context);
-    final shareUri = initialPasswordShareUri(email, password, phone);
+    final password = widget.password;
+    final shareUri = initialPasswordShareUri(
+      widget.email,
+      password,
+      _phone.text,
+      again: widget.again,
+    );
     return Material(
       color: c.surfaceRaised,
       borderRadius: const BorderRadius.vertical(
         top: Radius.circular(MdRadius.xl),
       ),
       child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsetsDirectional.all(MdSpace.s6),
+        child: SingleChildScrollView(
+          // Over the keyboard, while the number is typed.
+          padding: const EdgeInsets.all(MdSpace.s6).copyWith(
+            bottom: MdSpace.s6 + MediaQuery.viewInsetsOf(context).bottom,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -125,7 +172,10 @@ class InitialPasswordSheet extends StatelessWidget {
                 style: MdType.body.copyWith(color: c.textMuted),
               ),
               const SizedBox(height: MdSpace.s4),
-              Text(email, style: MdType.body.copyWith(color: c.textMuted)),
+              Text(
+                widget.email,
+                style: MdType.body.copyWith(color: c.textMuted),
+              ),
               const SizedBox(height: MdSpace.s2),
               Directionality(
                 textDirection: TextDirection.ltr,
@@ -144,27 +194,33 @@ class InitialPasswordSheet extends StatelessWidget {
                 onPressed: () =>
                     Clipboard.setData(ClipboardData(text: password)),
               ),
-              const SizedBox(height: MdSpace.s2),
-              if (shareUri != null)
-                MdButton(
-                  key: const Key('sharePassword'),
-                  label: 'مشاركة على واتساب',
-                  kind: MdButtonKind.secondary,
-                  expand: true,
-                  onPressed: () => (launch ?? launchExternal)(shareUri),
-                )
-              else
-                Text(
-                  'مفيش رقم واتساب صحيح للمساعد. انسخ كلمة السر وابعتها له بنفسك.',
-                  key: const Key('noSharePhone'),
-                  style: MdType.bodyS.copyWith(color: c.textMuted),
+              if (_askPhone) ...[
+                const SizedBox(height: MdSpace.s4),
+                MdTextField(
+                  key: const Key('sharePhone'),
+                  label: 'موبايله، عشان تبعتهاله على واتساب',
+                  controller: _phone,
+                  keyboardType: TextInputType.phone,
+                  textDirection: TextDirection.ltr,
+                  onChanged: (_) => setState(() {}),
                 ),
+              ],
+              const SizedBox(height: MdSpace.s2),
+              MdButton(
+                key: const Key('sharePassword'),
+                label: 'مشاركة على واتساب',
+                kind: MdButtonKind.secondary,
+                expand: true,
+                onPressed: shareUri == null
+                    ? null
+                    : () => (widget.launch ?? launchExternal)(shareUri),
+              ),
               const SizedBox(height: MdSpace.s2),
               MdButton(
                 key: const Key('closeSheet'),
                 label: 'تم',
                 expand: true,
-                onPressed: onClose,
+                onPressed: widget.onClose,
               ),
             ],
           ),

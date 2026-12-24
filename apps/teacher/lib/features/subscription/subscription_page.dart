@@ -5,6 +5,7 @@ import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../app/contact.dart';
 import '../../core/md_confirm.dart';
 import '../../data/repos/billing_repository.dart';
 import '../money/money_labels.dart';
@@ -145,6 +146,7 @@ class _ReadyBody extends StatelessWidget {
     final days = info?.daysLeft;
     final end = info?.currentPeriodEnd ?? summary?.currentPeriodEnd;
     final trialEnd = info?.trialEndsAt ?? summary?.trialEndsAt;
+    final paymentsOpen = info?.paymentsOpen ?? true;
     final on = MdSection.home.on;
     return RefreshIndicator(
       onRefresh: cubit.refresh,
@@ -222,7 +224,14 @@ class _ReadyBody extends StatelessWidget {
                     ),
                   ],
                 ),
-                if (status == SubStatus.trial && trialEnd != null)
+                if (status == SubStatus.trial && !paymentsOpen)
+                  // No trial ends while nobody can pay.
+                  Text(
+                    kErrorMessagesAr['payments_closed']!,
+                    key: const Key('periodNote'),
+                    style: MdType.body.copyWith(color: on),
+                  )
+                else if (status == SubStatus.trial && trialEnd != null)
                   Text(
                     days == null
                         ? 'الفترة التجريبية لحد ${dateLabel(lastMomentOf(trialEnd))}'
@@ -284,7 +293,8 @@ class _ReadyBody extends StatelessWidget {
     final status = info?.status ?? summary?.status ?? SubStatus.unknown;
     final planCode = info?.planCode ?? summary?.planCode ?? '';
     final planName = info?.planName ?? summary?.planName ?? '';
-    final canPay = isOwner && kBillingInAppCta;
+    final paymentsOpen = info?.paymentsOpen ?? true;
+    final canPay = isOwner && kBillingInAppCta && paymentsOpen;
     // A plan taken off sale is still renewed by whoever paid for it, and by nobody else.
     final canRenewSame =
         info?.currentPeriodEnd != null ||
@@ -296,6 +306,22 @@ class _ReadyBody extends StatelessWidget {
           s.notice!,
           key: const Key('subNotice'),
           style: MdType.body.copyWith(color: c.warn),
+        ),
+      ],
+      // A full plan, or one that has to start again: until payments open the platform does it by hand.
+      if (isOwner && !paymentsOpen) ...[
+        const SizedBox(height: MdSpace.s4),
+        Text(
+          'محتاج باقة أكبر، أو عندك سؤال عن اشتراكك؟',
+          style: MdType.body.copyWith(color: c.textMuted),
+        ),
+        const SizedBox(height: MdSpace.s2),
+        MdButton(
+          key: const Key('contactButton'),
+          label: kContactLabel,
+          expand: true,
+          onPressed: () =>
+              open(contactUri, mode: LaunchMode.externalApplication),
         ),
       ],
       if (canPay) ...[

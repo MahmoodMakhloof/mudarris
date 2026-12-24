@@ -148,6 +148,10 @@
   "@authResetSent": {
     "description": "Shown after any reset request (no account enumeration)."
   },
+  "authResetByHand": "ابعتلنا الإيميل اللي بتدخل بيه، وهنبعتلك رابط تختار بيه كلمة سر جديدة. لو إنت مساعد، المدرس يقدر يعملك واحدة من التطبيق عنده.",
+  "@authResetByHand": {
+    "description": "Instead of authResetSent while the server sends no mail to anybody."
+  },
   "authBackToLogin": "ارجع لتسجيل الدخول",
   "@authBackToLogin": {
     "description": "Back to login link."

@@ -64,8 +64,14 @@ export class PasswordResetService {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
+  /** Whether a link can be mailed at all: the same for everybody, so it says nothing about an account. */
+  get mailsLinks(): boolean {
+    return this.email.delivers;
+  }
+
   /** Always resolves (the caller answers 202). Issues a token and sends the email only for an active staff member. */
   async request(body: unknown): Promise<void> {
+    if (!this.mailsLinks) return;
     const parsed = requestBody.safeParse(body);
     if (!parsed.success) return;
     const user = await this.db

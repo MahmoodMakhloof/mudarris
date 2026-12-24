@@ -12,7 +12,15 @@ abstract interface class BillingSummaryAccess {
 
   /// The cached summary once.
   Future<BillingSummary?> read();
+
+  /// Whether the platform takes payments, as the server last said; null before it ever did. Kept on the device: the home
+  /// must not change under the teacher's thumb when the answer comes, a moment after it opened.
+  Future<bool?> paymentsOpen();
+  Future<void> keepPaymentsOpen(bool open);
 }
+
+/// `local_prefs` key of [BillingSummaryAccess.paymentsOpen] (`1` or `0`).
+const _paymentsOpenKey = 'payments_open';
 
 /// Reads the local `tenant_billing_summary` table. Read only: the row is written by the
 /// feed applier and by nothing else.
@@ -33,6 +41,22 @@ class BillingSummaryRepository implements BillingSummaryAccess {
         .cast<String, dynamic>();
     return BillingSummary.fromJson({'id': rows.first['id'], ...data});
   }
+
+  @override
+  Future<bool?> paymentsOpen() async {
+    final rows = await _db.query(
+      'local_prefs',
+      where: 'key = ?',
+      whereArgs: [_paymentsOpenKey],
+    );
+    return rows.isEmpty ? null : rows.first['value'] == '1';
+  }
+
+  @override
+  Future<void> keepPaymentsOpen(bool open) => _db.insert('local_prefs', {
+    'key': _paymentsOpenKey,
+    'value': open ? '1' : '0',
+  }, conflictAlgorithm: ConflictAlgorithm.replace);
 
   @override
   Stream<BillingSummary?> watch() {

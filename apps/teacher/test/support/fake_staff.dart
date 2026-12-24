@@ -42,6 +42,9 @@ class FakeStaffAccess implements StaffAccess {
   List<StaffMember> members;
   final creates = <CreateCall>[];
   final updates = <UpdateCall>[];
+
+  /// Who was given a new password.
+  final resets = <String>[];
   int lists = 0;
   Object? listError;
   Object? createError;
@@ -67,6 +70,17 @@ class FakeStaffAccess implements StaffAccess {
     return CreatedStaff.fromJson({
       'id': staffUuid3,
       'email': email,
+      'initialPassword': password,
+    });
+  }
+
+  @override
+  Future<CreatedStaff> newPassword(String id) async {
+    resets.add(id);
+    if (updateError != null) throw updateError!;
+    return CreatedStaff.fromJson({
+      'id': id,
+      'email': members.firstWhere((m) => m.id == id).email,
       'initialPassword': password,
     });
   }

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mudarris_api/mudarris_api.dart';
+import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_teacher/app/app.dart';
 import 'package:mudarris_teacher/app/router.dart';
 import 'package:mudarris_teacher/features/auth/auth_cubit.dart';
@@ -372,6 +373,33 @@ void main() {
       expectNoPasswordAnywhere(tester, 'Xk7mPq2Rtz');
     });
 
+    testWidgets('without a number in the form, the sheet asks for it', (
+      tester,
+    ) async {
+      final launched = <Uri>[];
+      await pumpForm(tester, FakeStaffAccess(), launched: launched);
+      await fillNew(tester);
+      await tester.tap(find.byKey(const Key('save')));
+      await tester.pumpAndSettle();
+      MdButton share() =>
+          tester.widget<MdButton>(find.byKey(const Key('sharePassword')));
+      expect(share().onPressed, isNull);
+      final phone = find.descendant(
+        of: find.byKey(const Key('sharePhone')),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(phone, '0101234');
+      await tester.pump();
+      expect(share().onPressed, isNull, reason: 'never the contact picker');
+      await tester.enterText(phone, '01012345678');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('sharePassword')));
+      expect(
+        launched.single.toString(),
+        startsWith('https://wa.me/201012345678?text='),
+      );
+    });
+
     group('clipboard hygiene', () {
       String? clip;
       void mockClipboard(WidgetTester tester) {
@@ -710,6 +738,34 @@ void main() {
       expect(u.role, 'cashier');
       expect(u.permissions, isNot(contains('view_students')));
       expect(location(), kStaffRoute);
+    });
+
+    testWidgets('a member who forgot his password gets a new one', (
+      tester,
+    ) async {
+      await pump(tester, kStaffRoute);
+      await tester.tap(find.byKey(const Key('edit:$staffUuid2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('newPassword')));
+      await tester.pumpAndSettle();
+      // Asked first: it ends the old one on every phone.
+      expect(staff.resets, isEmpty);
+      await tester.tap(find.byKey(const Key('newPasswordConfirm')));
+      await tester.pumpAndSettle();
+      expect(staff.resets, [staffUuid2]);
+      final sheet = tester.widget<InitialPasswordSheet>(
+        find.byType(InitialPasswordSheet),
+      );
+      expect((sheet.password, sheet.again), ('Xk7mPq2Rtz', true));
+      expect(
+        initialPasswordShareText(sheet.email, sheet.password, again: true),
+        startsWith('دي كلمة سر جديدة لحسابك على مدرِس.'),
+      );
+      await tester.tap(find.byKey(const Key('closeSheet')));
+      await tester.pumpAndSettle();
+      expectNoPasswordAnywhere(tester, 'Xk7mPq2Rtz');
+      expect(location(), staffEditRoute(staffUuid2));
+      expect(staff.updates, isEmpty);
     });
 
     testWidgets('editing the owner by a deep link is refused', (tester) async {

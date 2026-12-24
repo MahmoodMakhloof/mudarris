@@ -305,11 +305,19 @@ void main() {
 
     test('requestPasswordReset posts {email} and accepts 202', () async {
       reply = (_) => ok({'status': 'sent'}, 202);
-      await auth.requestPasswordReset('a@b.co');
+      expect(await auth.requestPasswordReset('a@b.co'), isTrue);
       expect(seen.single.url.path, '/api/auth/password-reset/request');
       expect(seen.single.headers.containsKey('authorization'), isFalse);
       expect(body(seen.single), {'email': 'a@b.co'});
     });
+
+    test(
+      'requestPasswordReset: no mail comes from a server that sends none',
+      () async {
+        reply = (_) => ok({'status': 'email_off'}, 202);
+        expect(await auth.requestPasswordReset('a@b.co'), isFalse);
+      },
+    );
   });
 
   group('PermissionSet', () {

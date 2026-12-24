@@ -70,6 +70,16 @@ test.describe('marketing', () => {
     await expect(page.getByText('قريباً', { exact: true })).toHaveCount(1);
   });
 
+  // The API answers nothing here; what it says otherwise is in test/contact.test.ts.
+  test('/contact always has a way to reach somebody, and it is linked from every page', async ({ page }) => {
+    await page.goto('/pricing');
+    await page.locator('footer a[href="/contact"]').click();
+    await expect(page.locator('h1')).toHaveText('كلّمنا');
+    await expect(page.getByRole('link', { name: 'ابعتلنا إيميل' })).toHaveAttribute('href', 'mailto:hello@mudarris.online');
+    await page.setViewportSize({ width: 360, height: 740 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+
   test('/sitemap.xml includes the teacher pages from /public/sitemap', async ({ request }) => {
     await mock.on('GET', '/public/sitemap', { body: { pages: [{ slug: 'ahmed-physics', updatedAt: '2026-11-30T10:00:00.000Z' }] } });
     const res = await request.get('/sitemap.xml');

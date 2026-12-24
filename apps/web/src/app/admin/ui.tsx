@@ -50,14 +50,16 @@ export function NumberField({ label, value, onChange, min, max }: { label: strin
 }
 
 /** One line of text with its own hint or error under it. */
-export function TextField({ label, value, onChange, hint, error, maxLength, inputMode, disabled }: {
+export function TextField({ label, value, onChange, hint, error, maxLength, inputMode, dir, disabled }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   hint?: string;
   error?: string;
   maxLength?: number;
-  inputMode?: 'text' | 'decimal' | 'numeric';
+  inputMode?: 'text' | 'decimal' | 'numeric' | 'tel' | 'email';
+  /** `ltr` for a number with a + or an address: it still starts on the right, like the fields around it. */
+  dir?: 'ltr';
   disabled?: boolean;
 }) {
   const id = useId();
@@ -71,13 +73,14 @@ export function TextField({ label, value, onChange, hint, error, maxLength, inpu
         id={id}
         type="text"
         inputMode={inputMode}
+        dir={dir}
         maxLength={maxLength}
         disabled={disabled}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         aria-invalid={error ? true : undefined}
         aria-describedby={note ? `${id}-note` : undefined}
-        className={`${CONTROL} min-h-11 px-3 aria-invalid:border-warn disabled:opacity-40`}
+        className={`${CONTROL} min-h-11 px-3 aria-invalid:border-warn disabled:opacity-40 ${dir ? 'text-right' : ''}`}
       />
       {note && (
         <p id={`${id}-note`} className={`text-[13px] ${error ? 'text-warn' : 'text-text-muted'}`}>

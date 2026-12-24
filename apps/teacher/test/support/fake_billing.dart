@@ -18,7 +18,9 @@ Map<String, dynamic> subscriptionJson({
   Map<String, dynamic>? card,
   String? interval = 'month',
   bool paid = true,
+  bool paymentsOpen = true,
 }) => {
+  'paymentsOpen': paymentsOpen,
   'status': status,
   'planCode': plan,
   'planName': _planName(plan),
@@ -73,18 +75,20 @@ PlanInfo planOf(
   'recommended': recommended,
 });
 
-Onboarding onboardingOf(int done) => Onboarding.fromJson({
-  'items': [
-    for (final (i, k) in const [
-      'group_created',
-      'students_added',
-      'attendance_taken',
-      'invoices_issued',
-      'family_code_shared',
-    ].indexed)
-      {'key': k, 'reachedAt': i < done ? '2026-12-01T10:00:00.000Z' : null},
-  ],
-});
+Onboarding onboardingOf(int done, {bool paymentsOpen = true}) =>
+    Onboarding.fromJson({
+      'paymentsOpen': paymentsOpen,
+      'items': [
+        for (final (i, k) in const [
+          'group_created',
+          'students_added',
+          'attendance_taken',
+          'invoices_issued',
+          'family_code_shared',
+        ].indexed)
+          {'key': k, 'reachedAt': i < done ? '2026-12-01T10:00:00.000Z' : null},
+      ],
+    });
 
 class FakeBillingAccess implements BillingAccess {
   FakeBillingAccess({Map<String, dynamic>? info})
@@ -181,8 +185,17 @@ class FakeBillingAccess implements BillingAccess {
 }
 
 class FakeBillingSummaryAccess implements BillingSummaryAccess {
-  FakeBillingSummaryAccess([this.value]);
+  FakeBillingSummaryAccess([this.value, this.open = true]);
   BillingSummary? value;
+
+  /// What the device remembers of [paymentsOpen].
+  bool? open;
+
+  @override
+  Future<bool?> paymentsOpen() async => open;
+
+  @override
+  Future<void> keepPaymentsOpen(bool open) async => this.open = open;
 
   @override
   Future<BillingSummary?> read() async => value;

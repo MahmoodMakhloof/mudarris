@@ -464,6 +464,15 @@ export interface ConsentSettingsTable {
   updated_at: Timestamp;
 }
 
+/** One row (0045): how to reach the people who run the platform. */
+export interface ContactSettingsTable {
+  id: Generated<boolean>;
+  /** Country code, then the number, digits only (as wa.me takes it); null when there is only the mail. */
+  whatsapp: string | null;
+  email: string;
+  updated_at: Timestamp;
+}
+
 export interface AttendanceTable {
   id: Uuid;
   tenant_id: Uuid;
@@ -930,6 +939,7 @@ export interface DB {
   billing_settings: BillingSettingsTable;
   consent_texts: ConsentTextsTable;
   consent_settings: ConsentSettingsTable;
+  contact_settings: ContactSettingsTable;
   guardian_consents: GuardianConsentsTable;
   erasures: ErasuresTable;
   subscriptions: SubscriptionsTable;

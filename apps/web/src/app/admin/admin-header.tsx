@@ -12,6 +12,7 @@ const LINKS = [
   { href: '/admin/plans', label: 'الباقات' },
   { href: '/admin/referrals', label: 'الإحالات' },
   { href: '/admin/consent', label: 'موافقة ولي الأمر' },
+  { href: '/admin/contact', label: 'بيانات التواصل' },
 ];
 /** The teachers' list owns its detail pages too. */
 const isHere = (href: string, pathname: string) => (href === '/admin' ? pathname === '/admin' || pathname.startsWith('/admin/tenants') : pathname.startsWith(href));

@@ -243,6 +243,7 @@ void main() {
         SyncSnapshot(status: status(blockedPermanent: true, blockedCode: 403)),
       );
       expect(find.textContaining('رمز 403'), findsOneWidget);
+      expect(find.byKey(const Key('syncContact')), findsOneWidget);
     });
 
     testWidgets('stuck photos are counted', (tester) async {

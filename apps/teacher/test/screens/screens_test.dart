@@ -347,6 +347,77 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  // What the first teachers meet: the platform takes no payments and sends no mails yet.
+  testWidgets('the first weeks fit a small phone', (tester) async {
+    usePhone(tester);
+    await tester.pumpWidget(
+      wrapApp(
+        FakeAuthCubit(readyAs('owner')),
+        SubscriptionPage(
+          billing: FakeBillingAccess(
+            info: subscriptionJson(status: 'trial', plan: 'pro', maxStudents: 400, maxAssistants: 5, paid: false, paymentsOpen: false),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await saveScreen(tester, '86-subscription-closed');
+    expect(tester.takeException(), isNull);
+
+    final auth = FakeAuthCubit(const AuthSignedOut())
+      ..resetAnswer = const AuthFailure.mailOff();
+    final router = buildRouter(auth: auth);
+    await tester.pumpWidget(TeacherApp(key: UniqueKey(), router: router, auth: auth));
+    await tester.pumpAndSettle();
+    router.go('/forgot-password');
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'ahmed@example.com');
+    await tester.tap(find.text('ابعت'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('resetByHand')), findsOneWidget);
+    await saveScreen(tester, '87-forgot-no-mail');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an assistant who forgot his password', (tester) async {
+    usePhone(tester);
+    final auth = FakeAuthCubit(readyAs('owner'));
+    final router = buildRouter(auth: auth);
+    await tester.pumpWidget(
+      TeacherApp(
+        router: router,
+        auth: auth,
+        sync: _sync(),
+        staff: FakeStaffAccess([member(staffUuid2, name: 'كريم عادل', role: 'assistant')]),
+      ),
+    );
+    await tester.pumpAndSettle();
+    router.go('/more/employees/$staffUuid2');
+    await tester.pumpAndSettle();
+    await saveScreen(tester, '88-staff-edit');
+    await tester.tap(find.byKey(const Key('newPassword')));
+    await tester.pumpAndSettle();
+    await saveScreen(tester, '89-new-password');
+    await tester.tap(find.byKey(const Key('newPasswordConfirm')));
+    await tester.pumpAndSettle();
+    await saveScreen(tester, '90-new-password-made');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the end of the settings', (tester) async {
+    usePhone(tester);
+    final auth = FakeAuthCubit(readyAs('owner'));
+    final router = buildRouter(auth: auth);
+    await tester.pumpWidget(TeacherApp(router: router, auth: auth, sync: _sync()));
+    await tester.pumpAndSettle();
+    router.go('/more/settings');
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byKey(const Key('privacyRow')), 200, scrollable: find.byType(Scrollable).last);
+    await tester.pumpAndSettle();
+    await saveScreen(tester, '91-settings-contact');
+    expect(tester.takeException(), isNull);
+  });
+
   // One frame in the middle of the moves that carry meaning, so a broken one shows up.
   testWidgets('motion: mark all, collect a payment', (tester) async {
     usePhone(tester);

@@ -60,6 +60,8 @@ export interface FakeEmail {
 }
 
 export class FakeEmailSender {
+  /** False: a server that sends no mail yet (EMAIL_PROVIDER=log). */
+  delivers = true;
   readonly sent: FakeEmail[] = [];
   private readonly pending = new Set<Promise<unknown>>();
 
@@ -83,5 +85,6 @@ export class FakeEmailSender {
 
   reset(): void {
     this.sent.length = 0;
+    this.delivers = true;
   }
 }

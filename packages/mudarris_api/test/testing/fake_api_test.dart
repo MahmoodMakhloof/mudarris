@@ -1234,6 +1234,12 @@ void main() {
         list.map((m) => m.email),
         containsAll([FakeApi.ownerEmail, 'a@mudarris.test']),
       );
+      final again = await api.newPassword(created.id);
+      expect(again.initialPassword, isNot(created.initialPassword));
+      await expectLater(
+        api.newPassword(FakeApi.ownerId),
+        throwsA(isA<ApiException>().having((e) => e.code, 'code', 'forbidden')),
+      );
       final updated = await api.update(created.id, status: 'disabled');
       expect(updated.status, 'disabled');
       await expectLater(
@@ -1241,7 +1247,7 @@ void main() {
         throwsA(isA<ApiException>().having((e) => e.code, 'code', 'forbidden')),
       );
       final s = await h.fake
-          .signIn(email: 'a@mudarris.test', password: created.initialPassword)
+          .signIn(email: 'a@mudarris.test', password: again.initialPassword)
           .then<Object?>((v) => v, onError: (Object e) => e);
       expect(
         s,

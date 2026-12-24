@@ -13,6 +13,7 @@ import { AdminAnyGuard } from './admin-any.guard';
 import { AdminController } from './admin.controller';
 import { AdminConsentController } from './admin-consent.controller';
 import { AdminConsentService } from './admin-consent.service';
+import { AdminContactController } from './admin-contact.controller';
 import { AdminPlansController } from './admin-plans.controller';
 import { AdminPlansService } from './admin-plans.service';
 import { AdminGuard } from './admin.guard';
@@ -27,7 +28,7 @@ import { AdminService } from './admin.service';
  */
 @Module({
   imports: [AuthModule, BillingModule],
-  controllers: [AdminAuthController, AdminTenantsController, AdminController, AdminPlansController, AdminConsentController],
+  controllers: [AdminAuthController, AdminTenantsController, AdminController, AdminPlansController, AdminConsentController, AdminContactController],
   providers: [
     AdminAuthService,
     AdminJwtGuard,

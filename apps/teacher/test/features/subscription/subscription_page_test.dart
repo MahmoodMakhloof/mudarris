@@ -61,6 +61,33 @@ void main() {
     expect(find.text('آخر يوم في الفترة التجريبية'), findsOneWidget);
   });
 
+  testWidgets('while nobody can pay: no days, no price, and who to talk to', (
+    tester,
+  ) async {
+    billing.info = subscriptionJson(
+      status: 'trial',
+      daysLeft: 0,
+      paid: false,
+      paymentsOpen: false,
+    );
+    await pump(tester);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('periodNote'))).data,
+      kErrorMessagesAr['payments_closed'],
+    );
+    for (final k in ['upgradeButton', 'renewSamePlan', 'autoRenewRow']) {
+      expect(find.byKey(Key(k)), findsNothing, reason: k);
+    }
+    await tester.tap(find.byKey(const Key('contactButton')));
+    expect(opened.single, (
+      Uri.parse('https://mudarris.online/contact'),
+      LaunchMode.externalApplication,
+    ));
+    // Who does not pay is not sent to talk about it.
+    await pump(tester, owner: false, role: 'assistant');
+    expect(find.byKey(const Key('contactButton')), findsNothing);
+  });
+
   testWidgets('shows plan, status, usage bars with tones and the period', (
     tester,
   ) async {

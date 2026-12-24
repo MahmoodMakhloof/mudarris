@@ -52,8 +52,7 @@ export const pricing = {
     body: 'مش قادرين نعرض الباقات دلوقتي. حدّث الصفحة بعد شوية، أو كلّمنا ونبعتهالك. وتقدر تبدأ وتجرّب مجاناً من دلوقتي.',
   },
   cta: 'ابدأ مجاناً',
-  // OWNER: confirm the public contact address before launch.
-  contact: { label: 'كلّمنا', href: 'mailto:hello@mudarris.online' },
+  contact: { label: 'كلّمنا', href: '/contact' },
   plan: {
     perMonth: 'في الشهر',
     perYear: 'في السنة',

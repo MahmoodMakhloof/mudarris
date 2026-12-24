@@ -67,7 +67,7 @@ export async function createTestDb(): Promise<TestDb> {
     async truncate() {
       const { rows } = await owner.query<{ t: string }>(
         `select format('%I.%I', schemaname, tablename) as t from pg_tables
-         where schemaname = 'public' and tablename not in ('schema_migrations', 'plans', 'billing_settings', 'consent_texts', 'consent_settings')`,
+         where schemaname = 'public' and tablename not in ('schema_migrations', 'plans', 'billing_settings', 'consent_texts', 'consent_settings', 'contact_settings')`,
       );
       if (rows.length === 0) return;
       await owner.query(`truncate ${rows.map((r) => r.t).join(', ')} restart identity cascade`);

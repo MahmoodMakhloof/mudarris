@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 import 'package:mudarris_kit/mudarris_kit.dart';
 
+import '../../app/contact.dart';
 import '../../core/md_confirm.dart';
 import '../../data/sync/command_specs.dart';
 import '../../data/sync/outbox.dart';
@@ -178,12 +179,20 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
                   'لازم تحدّث التطبيق عشان المزامنة تكمّل. نزّل آخر نسخة من mudarris.online.',
                   tone: _Tone.warn,
                 ),
-              if (st.blockedPermanent)
+              if (st.blockedPermanent) ...[
                 _Notice(
                   'المزامنة واقفة عشان السيرفر مش بيقبل الإرسال (رمز ${st.blockedCode ?? '-'}). '
-                  'بياناتك محفوظة على الموبايل. كلّم الدعم.',
+                  'بياناتك محفوظة على الموبايل. ابعتلنا الرمز ده ونحلّها.',
                   tone: _Tone.warn,
                 ),
+                const MdButton(
+                  key: Key('syncContact'),
+                  label: kContactLabel,
+                  kind: MdButtonKind.secondary,
+                  onPressed: openContact,
+                ),
+                const SizedBox(height: MdSpace.s3),
+              ],
               if (st.pullError != null)
                 const _Notice(
                   'مقدرناش نحدّث البيانات من السيرفر. هنجرّب تاني لوحدنا.',

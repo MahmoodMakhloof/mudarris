@@ -325,6 +325,9 @@ class FakeApi {
   /// Successful `POST /auth/refresh` calls.
   int refreshCount = 0;
 
+  /// False: a server that sends no mail yet, so nobody is told to wait for one.
+  bool sendsMail = true;
+
   /// Emails passed to `POST /auth/password-reset/request`.
   final List<String> passwordResetRequests = [];
 
@@ -684,8 +687,8 @@ class FakeApi {
         });
       case ('POST', ['auth', 'password-reset', 'request']):
         final email = _obj(req)['email'];
-        if (email is String) passwordResetRequests.add(email);
-        return _json({'status': 'sent'}, 202);
+        if (email is String && sendsMail) passwordResetRequests.add(email);
+        return _json({'status': sendsMail ? 'sent' : 'email_off'}, 202);
     }
 
     final u = _auth(req);
@@ -766,6 +769,9 @@ class FakeApi {
       case ('POST', ['staff']):
         _need(u, ['manage_employees']);
         return _createStaff(u, _obj(req));
+      case ('POST', ['staff', final id, 'password']):
+        _need(u, ['manage_employees']);
+        return _newStaffPassword(u, id);
       case ('PATCH', ['staff', final id]):
         _need(u, ['manage_employees']);
         return _updateStaff(u, id, _obj(req));
@@ -1149,6 +1155,43 @@ class FakeApi {
     return _json({'id': id, 'email': email, 'initialPassword': password}, 201);
   }
 
+  /// The member [me] may change (staff.service.ts `editable`): never the owner, never himself, never somebody who may do
+  /// more than he may.
+  FakeStaffUser _editable(FakeStaffUser me, String id) {
+    final target = _users[id.toLowerCase()];
+    if (target == null) {
+      throw FakeHttpError(404, 'not_found', 'Staff member not found');
+    }
+    if (target.role == 'owner') {
+      throw FakeHttpError(403, 'forbidden', 'The owner cannot be edited');
+    }
+    if (target.id == me.id) {
+      throw FakeHttpError(403, 'forbidden', 'You cannot edit your own access');
+    }
+    _assertWithinCaller(me, target.perms);
+    return target;
+  }
+
+  void _signOut(FakeStaffUser x) {
+    for (final r in _refresh.values) {
+      if (r.userId == x.id) r.revoked = true;
+    }
+    _pushTokens.remove(x.id);
+  }
+
+  /// `POST /staff/:id/password` (staff.service.ts `newPassword`).
+  http.Response _newStaffPassword(FakeStaffUser me, String id) {
+    final target = _editable(me, id)
+      ..password = 'init-${_random.nextInt(1 << 30)}'
+      ..mustChangePassword = true;
+    _signOut(target);
+    return _json({
+      'id': target.id,
+      'email': target.email,
+      'initialPassword': target.password,
+    });
+  }
+
   /// `PATCH /staff/:id` (staff.service.ts `update`): the owner and yourself are `403`; the
   /// caller must already cover the member's current permissions and the new ones; a real
   /// role change without `permissions` resets them to the new role's preset.
@@ -1166,17 +1209,7 @@ class FakeApi {
     if (role == null && perms == null && status == null) {
       throw FakeHttpError(400, 'validation_failed', 'nothing to update');
     }
-    final target = _users[id.toLowerCase()];
-    if (target == null) {
-      throw FakeHttpError(404, 'not_found', 'Staff member not found');
-    }
-    if (target.role == 'owner') {
-      throw FakeHttpError(403, 'forbidden', 'The owner cannot be edited');
-    }
-    if (target.id == me.id) {
-      throw FakeHttpError(403, 'forbidden', 'You cannot edit your own access');
-    }
-    _assertWithinCaller(me, target.perms);
+    final target = _editable(me, id);
     final nextRole = role ?? target.role;
     final roleChanged = role != null && role != target.role;
     final nextPerms =
@@ -1187,12 +1220,7 @@ class FakeApi {
       ..perms = List.of(nextPerms);
     if (status is String) {
       target.status = status;
-      if (status != 'active') {
-        for (final r in _refresh.values) {
-          if (r.userId == target.id) r.revoked = true;
-        }
-        _pushTokens.remove(target.id);
-      }
+      if (status != 'active') _signOut(target);
     }
     return _json(target.toJson());
   }

@@ -10,6 +10,7 @@ const GROUPS = [
     links: [
       { href: '/pricing', label: 'الأسعار' },
       { href: '/download', label: 'التطبيقات' },
+      { href: '/contact', label: 'كلّمنا' },
       { href: '/login', label: 'دخول' },
     ],
   },

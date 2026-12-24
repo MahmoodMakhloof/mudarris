@@ -150,6 +150,7 @@ void main() {
       String role = 'owner',
       BillingSummary? summary,
       FakeBillingAccess? billing,
+      FakeBillingSummaryAccess? summaries,
     }) async {
       tallScreen(tester);
       opened.clear();
@@ -162,7 +163,7 @@ void main() {
             attendance: FakeAttendanceAccess(),
             registrations: FakeRegistrationsAccess(const []),
             profile: FakeProfileAccess(profileJson()),
-            billingSummary: FakeBillingSummaryAccess(summary),
+            billingSummary: summaries ?? FakeBillingSummaryAccess(summary),
             billing: billing,
             now: () => _now,
             onOpen: opened.add,
@@ -190,6 +191,35 @@ void main() {
         expect(opened, [kSubscriptionRoute]);
       },
     );
+
+    testWidgets('while nobody can pay, no day is counted down', (tester) async {
+      final summaries = FakeBillingSummaryAccess(
+        summaryOf(status: 'trial', trialEndsAt: '2026-12-10T10:00:00.000Z'),
+        null,
+      );
+      // The server never said: nothing is offered before it is known.
+      await pump(tester, summaries: summaries);
+      expect(find.byType(HomeBillingBanner), findsNothing);
+      // It says no, and the phone remembers it for the next time it opens.
+      await tester.pumpWidget(const SizedBox());
+      final billing = FakeBillingAccess()
+        ..onboardingValue = onboardingOf(3, paymentsOpen: false);
+      await pump(tester, summaries: summaries, billing: billing);
+      expect(find.byType(HomeBillingBanner), findsNothing);
+      expect(summaries.open, isFalse);
+    });
+
+    testWidgets('payments open: the strip is back with the first answer', (
+      tester,
+    ) async {
+      final summaries = FakeBillingSummaryAccess(
+        summaryOf(status: 'trial', trialEndsAt: '2026-12-10T10:00:00.000Z'),
+        false,
+      );
+      await pump(tester, summaries: summaries, billing: FakeBillingAccess());
+      expect(find.byKey(const Key('billingBanner:trial')), findsOneWidget);
+      expect(summaries.open, isTrue);
+    });
 
     testWidgets('a trial that ends at midnight ends with the day before it', (
       tester,

@@ -40,7 +40,7 @@ function setup(state: Partial<SubState> = {}, o: { card?: boolean; students?: nu
   const alerts: { kind: string; title: string; dedupeKey: string }[] = [];
   const notifications = { enqueue: async (_t: unknown, _tenant: string, n: { kind: string; rendered: { title: string }; dedupeKey: string }) => { alerts.push({ kind: n.kind, title: n.rendered.title, dedupeKey: n.dedupeKey }); return { id: 'n', deliveries: 0 }; } } as unknown as NotificationService;
   const sent: EmailMessage[] = [];
-  const job = new BillingJob(store, gw, repo, usage(o.students ?? 10), subs, webhook, notifications, { send: async (m) => { sent.push(m); } }, KEY, plans);
+  const job = new BillingJob(store, gw, repo, usage(o.students ?? 10), subs, webhook, notifications, { delivers: true, send: async (m) => { sent.push(m); } }, KEY, plans);
   const run = (iso: string, opts?: { dryRun?: boolean }) => {
     nowRef = at(iso);
     store.clock = () => nowRef;

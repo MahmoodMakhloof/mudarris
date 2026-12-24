@@ -120,6 +120,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'If the email is registered, you will receive a password reset message.';
 
   @override
+  String get authResetByHand =>
+      'ابعتلنا الإيميل اللي بتدخل بيه، وهنبعتلك رابط تختار بيه كلمة سر جديدة. لو إنت مساعد، المدرس يقدر يعملك واحدة من التطبيق عنده.';
+
+  @override
   String get authBackToLogin => 'Back to sign in';
 
   @override

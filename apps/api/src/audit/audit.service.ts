@@ -14,6 +14,7 @@ export const AUDIT_ACTIONS = [
   'staff.permissions_changed',
   'staff.disabled',
   'staff.enabled',
+  'staff.password_reset',
   'access_code.rotated',
   'family_device.redeemed',
   'family_device.revoked',
@@ -95,6 +96,7 @@ export const AUDIT_ACTIONS = [
   // The consent page (tenant null)
   'admin.consent_text_added',
   'admin.consent_switched',
+  'admin.contact_changed',
   // Phase 5 (platform admin; tenant null, actorType 'admin')
   'admin.login',
   'admin.login_failed',

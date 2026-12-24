@@ -8,6 +8,8 @@ const TIMEOUT_MS = 10_000;
  * API key, the recipient's message body, or anything the response echoes back verbatim.
  */
 export class ResendEmailSender implements EmailSender {
+  readonly delivers = true;
+
   constructor(
     private readonly apiKey: string,
     private readonly from: string,

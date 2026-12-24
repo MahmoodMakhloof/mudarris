@@ -93,6 +93,9 @@ sealed class AuthFailure {
   const factory AuthFailure.api(String code) = AuthApiFailure;
   const factory AuthFailure.network() = AuthNetworkFailure;
 
+  /// No link can be mailed: the server sends no mail to anybody yet.
+  const factory AuthFailure.mailOff() = AuthMailOff;
+
   /// Another staff user of this tenant still has unsent commands on this phone.
   const factory AuthFailure.otherUserPending(String displayName) =
       AuthOtherUserPending;
@@ -124,6 +127,19 @@ final class AuthNetworkFailure extends AuthFailure {
 
   @override
   String toString() => 'AuthFailure.network';
+}
+
+final class AuthMailOff extends AuthFailure {
+  const AuthMailOff();
+
+  @override
+  bool operator ==(Object other) => other is AuthMailOff;
+
+  @override
+  int get hashCode => 5;
+
+  @override
+  String toString() => 'AuthFailure.mailOff';
 }
 
 final class AuthOtherUserPending extends AuthFailure {
@@ -453,11 +469,11 @@ class AuthCubit extends Cubit<AuthState> {
   }
 
   /// `POST /auth/password-reset/request`. The API always answers `202` (no account
-  /// enumeration).
+  /// enumeration); [AuthMailOff] when it sends no mail to anybody yet.
   Future<AuthFailure?> requestReset(String email) async {
     try {
-      await _auth.requestPasswordReset(email.trim());
-      return null;
+      final mailed = await _auth.requestPasswordReset(email.trim());
+      return mailed ? null : const AuthFailure.mailOff();
     } catch (e) {
       return _failureOf(e);
     }

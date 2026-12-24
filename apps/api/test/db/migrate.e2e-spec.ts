@@ -72,6 +72,8 @@ const APP_GRANTS: Record<string, string[]> = {
   guardian_consents: ['SELECT', 'INSERT'],
   // Who was erased, and which teacher waits to be (0044): ids only. DELETE is a teacher's request taken back (policy: only while it waits).
   erasures: ['SELECT', 'INSERT', 'DELETE'],
+  // How to reach the people who run the platform (0045): one row, changed on /admin/contact.
+  contact_settings: ['SELECT', 'UPDATE'],
 };
 /**
  * Column-level grants of mudarris_app (pg_attribute.attacl), as `table.column` -> privileges. Every column

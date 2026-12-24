@@ -91,6 +91,19 @@ describe('staff password reset', () => {
     expect(rows[0].n).toBe(1);
   });
 
+  it('a server that sends no mail says so to everybody alike, and makes no link that nobody would get', async () => {
+    await signup('ahmed@mail.com');
+    email().delivers = false;
+    for (const mail of ['ahmed@mail.com', 'nobody@mail.com', 'not-an-email']) {
+      const r = await requestReset({ email: mail });
+      expect(r.status).toBe(202);
+      expect(r.body).toEqual({ status: 'email_off' });
+    }
+    await email().settled();
+    expect(email().sent).toEqual([]);
+    expect((await tdb.owner.query('select count(*)::int n from password_reset_tokens')).rows[0].n).toBe(0);
+  });
+
   it('M2: a sender that throws synchronously never changes the 202', async () => {
     await signup();
     const spy = jest.spyOn(email(), 'send').mockImplementationOnce(() => {

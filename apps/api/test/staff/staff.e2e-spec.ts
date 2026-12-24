@@ -302,6 +302,31 @@ describe('staff & permissions', () => {
     expect(r.rows[1].data.after.permissions).toEqual(['view_students']);
   });
 
+  it('a member who forgot his password gets a new one from the teacher, and the old one is over everywhere', async () => {
+    const owner = await signup('owner@mail.com');
+    const c = await createStaff(owner.accessToken, { email: 'cash@mail.com', displayName: 'C', role: 'cashier' });
+    const his = await activeStaffSession('cash@mail.com', c.body.initialPassword);
+    await tdb.owner.query("insert into staff_devices(id, tenant_id, user_id, push_token) values (gen_random_uuid(), $1, $2, 'push-1')", [owner.tenant.id, c.body.id]);
+    const again = (id: string, token = owner.accessToken) => http().post(`/staff/${id}/password`).set(bearer(token)).send();
+
+    const r = await again(c.body.id);
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ id: c.body.id, email: 'cash@mail.com', initialPassword: expect.stringMatching(/^[A-Za-z0-9]{10}$/) });
+    expect((await http().post('/auth/login').send({ email: 'cash@mail.com', password: 'newsecret123' })).status).toBe(401);
+    expect((await http().post('/auth/refresh').send({ refreshToken: his.refreshToken })).status).toBe(401);
+    expect((await tdb.owner.query('select 1 from staff_devices where user_id = $1', [c.body.id])).rowCount).toBe(0);
+    // The new one works as the first did: he has to choose his own.
+    await activeStaffSession('cash@mail.com', r.body.initialPassword);
+    const log = await tdb.owner.query("select actor_id, entity_id, data from audit_log where action = 'staff.password_reset'");
+    expect(log.rows).toEqual([{ actor_id: owner.user.id, entity_id: c.body.id, data: expect.anything() }]);
+    expect(JSON.stringify(log.rows)).not.toContain(r.body.initialPassword);
+
+    // Not the owner's, not one's own, not another teacher's member.
+    expect((await again(owner.user.id)).status).toBe(403);
+    const other = await signup('other@mail.com');
+    expect((await again(c.body.id, other.accessToken)).status).toBe(404);
+  });
+
   describe('delegated manage_employees holder cannot escalate', () => {
     async function holder(owner: { accessToken: string }, perms = ['view_students', 'manage_employees']) {
       const c = await createStaff(owner.accessToken, { email: 'h@mail.com', displayName: 'H', role: 'cashier', permissions: perms });
@@ -341,6 +366,9 @@ describe('staff & permissions', () => {
       const self = await http().patch(`/staff/${h.id}`).set(bearer(h.accessToken)).send({ permissions: ['view_students'] });
       expect(self.status).toBe(403);
       expect(self.body.error.code).toBe('forbidden');
+      // A new password would be a way into the account of somebody who may do more.
+      for (const id of [strong.body.id, h.id]) expect((await http().post(`/staff/${id}/password`).set(bearer(h.accessToken))).status).toBe(403);
+      expect((await http().post(`/staff/${low.body.id}/password`).set(bearer(h.accessToken))).status).toBe(200);
     });
 
     it('owner revoking manage_employees takes effect on the very next request', async () => {

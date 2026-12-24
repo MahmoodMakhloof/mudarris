@@ -13,6 +13,7 @@ export const maskEmail = (to: string) => {
  * credential, and log sinks are not a safe place for one.
  */
 export class LogEmailSender implements EmailSender {
+  readonly delivers = false;
   private readonly logger = new Logger('LogEmailSender');
 
   constructor(private readonly nodeEnv?: string) {}

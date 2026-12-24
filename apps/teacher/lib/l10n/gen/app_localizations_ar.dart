@@ -118,6 +118,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'لو الإيميل متسجّل عندنا، هيوصلك رابط تغيير كلمة السر.';
 
   @override
+  String get authResetByHand =>
+      'ابعتلنا الإيميل اللي بتدخل بيه، وهنبعتلك رابط تختار بيه كلمة سر جديدة. لو إنت مساعد، المدرس يقدر يعملك واحدة من التطبيق عنده.';
+
+  @override
   String get authBackToLogin => 'ارجع لتسجيل الدخول';
 
   @override

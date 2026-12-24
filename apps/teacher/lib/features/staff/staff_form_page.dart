@@ -6,6 +6,7 @@ import 'package:mudarris_api/mudarris_api.dart';
 import 'package:mudarris_design/mudarris_design.dart';
 
 import '../../app/permission_gate.dart';
+import '../../core/md_confirm.dart';
 import '../../data/repos/staff_repository.dart';
 import '../auth/auth_cubit.dart';
 import '../money/receipt_share.dart' show LinkLauncher;
@@ -269,6 +270,40 @@ class _FormBodyState extends State<_FormBody> {
     }
   }
 
+  /// He forgot his password: a new temporary one, handed over as the first was.
+  Future<void> _newPassword() async {
+    if (_busy) return;
+    final yes = await showMdConfirm(
+      context,
+      title: 'كلمة سر جديدة',
+      body:
+          'كلمة السر القديمة هتبطل، وأي موبايل داخل بحساب «${_member!.displayName}» هيخرج منه.',
+      confirmLabel: 'اعملها',
+      confirmKey: const Key('newPasswordConfirm'),
+    );
+    if (yes != true || !mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final made = await widget.staff.newPassword(widget.memberId!);
+      if (!mounted) return;
+      setState(() => _busy = false);
+      await showInitialPasswordSheet(
+        context,
+        email: made.email,
+        password: made.initialPassword,
+        again: true,
+        launch: widget.launch,
+      );
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = staffErrorAr(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   void _leave() {
     final nav = Navigator.of(context);
     if (nav.canPop()) nav.pop();
@@ -365,7 +400,20 @@ class _FormBodyState extends State<_FormBody> {
       padding: const EdgeInsetsDirectional.all(MdSpace.s4),
       children: [
         if (_editing)
-          MdListRow(title: _member!.displayName, subtitle: _member!.email)
+          MdListGroup(
+            children: [
+              MdListRow(title: _member!.displayName, subtitle: _member!.email),
+              // Nobody signs in with a disabled account.
+              if (_member!.status == 'active')
+                MdListRow(
+                  key: const Key('newPassword'),
+                  title: 'نسي كلمة السر؟',
+                  subtitle: 'اعمله واحدة جديدة وابعتهاله',
+                  trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+                  onTap: _busy ? null : _newPassword,
+                ),
+            ],
+          )
         else ...[
           MdTextField(
             key: const Key('name'),

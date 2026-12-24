@@ -47,7 +47,7 @@ function lifecycleSetup(o: { done?: number; emailFails?: string[]; gender?: 'mal
   const keys = ['group_created', 'students_added', 'attendance_taken', 'invoices_issued', 'family_code_shared'];
   const onboarding = { checklist: async () => keys.map((key, i) => ({ key, reachedAt: i < done ? '2027-01-02T00:00:00Z' : null })) } as unknown as OnboardingService;
   const sent: EmailMessage[] = [];
-  const email = { send: async (m: EmailMessage) => { if (o.emailFails?.includes(m.to)) throw new Error('smtp down'); sent.push(m); } };
+  const email = { delivers: true, send: async (m: EmailMessage) => { if (o.emailFails?.includes(m.to)) throw new Error('smtp down'); sent.push(m); } };
   const referral = { summary: async () => ({ link: 'https://mudarris.online/join?ref=T-ABC123' }) } as never;
   const job = new LifecycleJob(billing, store, notifications, onboarding, email, referral);
   return { billing, store, alerts, sent, job, setDone: (n: number) => { done = n; } };
@@ -236,7 +236,7 @@ function bothJobs(state: Partial<SubState>) {
     enqueue: async () => ({ id: 'n', deliveries: 0 }),
   } as unknown as NotificationService;
   const sent: EmailMessage[] = [];
-  const email = { send: async (m: EmailMessage) => { sent.push(m); } };
+  const email = { delivers: true, send: async (m: EmailMessage) => { sent.push(m); } };
   const billingJob = new BillingJob(store, gw, repo, usage(10), subs, webhook, notifications, email, KEY, new MemPlans());
   const lstore = new MemLifecycleStore();
   const onboarding = { checklist: async () => [] } as unknown as OnboardingService;
