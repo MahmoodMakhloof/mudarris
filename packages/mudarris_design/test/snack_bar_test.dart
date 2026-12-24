@@ -45,4 +45,47 @@ void main() {
     expect(undone, 1);
     expect(find.text('اتسجّل'), findsNothing);
   });
+
+  testWidgets('over a bar of buttons it covers none of them', (tester) async {
+    var pressed = 0;
+    late BuildContext page;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: MdTheme.light(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              page = context;
+              return Align(
+                alignment: Alignment.bottomCenter,
+                child: SizedBox(
+                  height: 74,
+                  width: double.infinity,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => pressed++,
+                    child: const Text('الجاي'),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    ScaffoldMessenger.of(page).showSnackBar(
+      mdActionSnackBar(
+        message: 'اتسجّل',
+        above: 74,
+        action: SnackBarAction(label: 'تراجع', onPressed: () {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(400, 590));
+    expect(pressed, 1);
+    expect(
+      tester.getBottomLeft(find.text('اتسجّل')).dy,
+      lessThan(600 - 74),
+    );
+  });
 }
