@@ -78,10 +78,13 @@ class MonthView extends StatelessWidget {
                             height: 1.2,
                           ),
                         ),
-                        Text(
-                          k.label,
-                          textAlign: TextAlign.center,
-                          style: MdType.caption.copyWith(color: c.text),
+                        // One word: in large text it gets smaller, and never breaks in its middle.
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            k.label,
+                            style: MdType.caption.copyWith(color: c.text),
+                          ),
                         ),
                       ],
                     ),

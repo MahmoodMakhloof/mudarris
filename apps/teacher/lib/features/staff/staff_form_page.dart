@@ -481,6 +481,7 @@ class _FormBodyState extends State<_FormBody> {
                 key: Key('role:$r'),
                 title: roleLabelAr(r),
                 subtitle: roleNoteAr(r),
+                subtitleLines: 4, // What he may not do comes last.
                 trailing: Icon(
                   r == _role
                       ? Icons.radio_button_checked_rounded
