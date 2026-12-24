@@ -31,3 +31,29 @@ String daysAr(String n) => switch (int.tryParse(n)) {
   final v? when v >= 3 && v <= 10 => '$v أيام',
   _ => '$n يوم',
 };
+
+/// A count with its noun the way it is said: [one], [two], `3 [few]` up to ten, then `11 [many]`.
+String countAr(
+  int n, {
+  required String one,
+  required String two,
+  required String few,
+  required String many,
+}) => switch (n) {
+  1 => one,
+  2 => two,
+  >= 3 && <= 10 => '$n $few',
+  _ => '$n $many',
+};
+
+/// `صفحة واحدة`, `صفحتين`, `3 صفحات`, `12 صفحة`.
+String pagesAr(int n) =>
+    countAr(n, one: 'صفحة واحدة', two: 'صفحتين', few: 'صفحات', many: 'صفحة');
+
+/// `نسخة واحدة`, `نسختين`, `3 نسخ`, `12 نسخة`.
+String copiesAr(int n) =>
+    countAr(n, one: 'نسخة واحدة', two: 'نسختين', few: 'نسخ', many: 'نسخة');
+
+/// `مرة`, `مرتين`, `3 مرات`, `12 مرة`.
+String timesAr(int n) =>
+    countAr(n, one: 'مرة', two: 'مرتين', few: 'مرات', many: 'مرة');

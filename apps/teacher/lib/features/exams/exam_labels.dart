@@ -11,12 +11,16 @@ String examStatusLabel(ExamStatus s) => switch (s) {
   ExamStatus.unknown => '—',
 };
 
-/// The state of [e] in words. Marks by hand are being written or shown; they are never "ready" or "running".
-String examStateLabel(ExamRow e) => !e.marksOnly
-    ? examStatusLabel(e.status)
-    : e.status == ExamStatus.finished
-    ? 'النتيجة ظهرت'
-    : 'رصد الدرجات';
+/// The state of [e] in words. Marks by hand are being written or shown, they are never "ready" or "running"; and nothing
+/// runs when the exam is on paper.
+String examStateLabel(ExamRow e) {
+  if (e.kind != ExamKind.paper) return examStatusLabel(e.status);
+  if (e.status == ExamStatus.finished) return 'النتيجة ظهرت';
+  if (e.marksOnly) return 'رصد الدرجات';
+  return e.status == ExamStatus.running || e.status == ExamStatus.paused
+      ? 'بيتصحّح'
+      : examStatusLabel(e.status);
+}
 
 MdPillTone examStatusTone(ExamStatus s) => switch (s) {
   ExamStatus.running => MdPillTone.ok,

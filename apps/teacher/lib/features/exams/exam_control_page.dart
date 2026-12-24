@@ -8,8 +8,10 @@ import '../../app/permission_gate.dart';
 import '../../core/count_label.dart';
 import '../../core/day_label.dart';
 import '../../core/egypt_defaults.dart';
+import '../../data/repos/exam_results_repository.dart';
 import '../../data/repos/exams_repository.dart';
 import '../../data/repos/groups_repository.dart';
+import '../exam_paper/paper_steps.dart';
 import '../exam_server/data/exam_prep_service.dart';
 import '../exam_server/presentation/exam_server_bloc.dart';
 import '../exam_server/presentation/prep_card.dart';
@@ -29,6 +31,7 @@ class ExamControlPage extends StatefulWidget {
     this.prep,
     this.lan,
     this.syncNow,
+    this.results,
   });
 
   final ExamsAccess exams;
@@ -42,6 +45,9 @@ class ExamControlPage extends StatefulWidget {
 
   /// Sends what is waiting on this phone and fetches what is new.
   final Future<void> Function()? syncNow;
+
+  /// How many papers were marked so far.
+  final ExamResultsAccess? results;
 
   @override
   State<ExamControlPage> createState() => _ExamControlPageState();
@@ -346,6 +352,7 @@ class _ExamControlPageState extends State<ExamControlPage> {
         e.kind == ExamKind.online && canRun && prep != null && lan != null;
     final empty =
         e.status == ExamStatus.draft && !e.marksOnly && e.questionCount == 0;
+    final onPaper = e.kind == ExamKind.paper && !e.marksOnly && !empty;
     if (onPhones) {
       moves = [
         for (final to in moves)
@@ -370,6 +377,21 @@ class _ExamControlPageState extends State<ExamControlPage> {
             'لسه مفيش أسئلة في الامتحان ده.',
             style: MdType.body.copyWith(color: c.textMuted),
           ),
+      ] else if (onPaper) ...[
+        const SizedBox(height: MdSpace.s5),
+        PaperSteps(
+          exam: e,
+          busy: _busy,
+          results: widget.results,
+          onReady: () async {
+            setState(() => _busy = true);
+            await _sendReady(e);
+            if (mounted) setState(() => _busy = false);
+          },
+          onFinish: () => _move(e, ExamStatus.finished),
+          onHide: () => _move(e, ExamStatus.running),
+          onDraft: () => _move(e, ExamStatus.draft),
+        ),
       ] else if (onPhones) ...[
         _lanSection(e, prep, lan),
         if (moves.isNotEmpty) ...[
@@ -392,6 +414,7 @@ class _ExamControlPageState extends State<ExamControlPage> {
           moves.isNotEmpty &&
           !e.marksOnly &&
           !onPhones &&
+          !onPaper &&
           !empty) ...[
         const SizedBox(height: MdSpace.s6),
         Text('الحالة', style: MdType.titleM.copyWith(color: c.text)),
@@ -409,6 +432,25 @@ class _ExamControlPageState extends State<ExamControlPage> {
                 Icons.leaderboard_outlined,
                 () => context.push<void>(examResultsRoute(e.id)),
               ),
+            // Somebody always comes without a phone: an exam for phones can be printed and marked too.
+            if (e.kind == ExamKind.online &&
+                e.questionCount > 0 &&
+                e.status != ExamStatus.draft) ...[
+              if (canRun)
+                _row(
+                  'printExam',
+                  'طباعة ورق للي من غير موبايل',
+                  Icons.print_outlined,
+                  () => context.push<void>(examPrintRoute(e.id)),
+                ),
+              if (context.can(kGradeExams))
+                _row(
+                  'paperEntry',
+                  'تسجيل ورقة',
+                  Icons.edit_note_rounded,
+                  () => context.push<void>(examPaperRoute(e.id)),
+                ),
+            ],
             if (canAuthor) ...[
               if (!e.marksOnly && !empty)
                 _row(

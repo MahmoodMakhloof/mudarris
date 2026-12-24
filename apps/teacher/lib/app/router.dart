@@ -20,6 +20,11 @@ import '../features/auth/login_page.dart';
 import '../features/auth/pin_lock_page.dart';
 import '../features/auth/signup_page.dart';
 import '../features/cards/print_cards_page.dart';
+import '../features/exam_paper/exam_paper_kit.dart';
+import '../features/exam_paper/load_paper_kit.dart';
+import '../features/exam_paper/print_exam_page.dart';
+import '../features/exam_paper/scan_sheets_page.dart';
+import '../features/exam_paper/sheet_camera.dart';
 import '../features/exam_server/presentation/live_control_page.dart';
 import '../features/exams/essay_grading_page.dart';
 import '../features/exams/exam_control_page.dart';
@@ -616,6 +621,18 @@ GoRouter buildRouter({required AuthCubit auth}) {
                             builder: (context, state) =>
                                 _examLive(context, state.pathParameters['id']!),
                           ),
+                          GoRoute(
+                            path: 'print',
+                            builder: (context, state) => _examPrint(
+                              context,
+                              state.pathParameters['id']!,
+                            ),
+                          ),
+                          GoRoute(
+                            path: 'scan',
+                            builder: (context, state) =>
+                                _examScan(context, state.pathParameters['id']!),
+                          ),
                         ],
                       ),
                     ],
@@ -936,6 +953,7 @@ Widget _examControl(BuildContext context, String id) {
           prep: sync?.examPrep,
           lan: sync?.examControl,
           syncNow: sync?.controls?.syncNow,
+          results: sync?.examResults,
         );
 }
 
@@ -1048,6 +1066,48 @@ Widget _examPaperSheet(BuildContext context, String id, String studentId) {
           examId: id,
           studentId: studentId,
           students: sync?.students,
+        );
+}
+
+/// The exam on paper as the print and the camera pages need it; null while the phone's data is not open.
+Future<ExamPaperKit> Function()? _paperKit(BuildContext context, String id) {
+  final sync = AppServices.of(context).sync;
+  final exams = sync?.exams;
+  final files = sync?.examFiles;
+  final students = sync?.students;
+  final profile = sync?.profile;
+  return exams == null || files == null || students == null || profile == null
+      ? null
+      : () => loadPaperKit(
+          examId: id,
+          exams: exams,
+          files: files,
+          students: students,
+          profile: profile,
+          groups: sync?.groups,
+        );
+}
+
+Widget _examPrint(BuildContext context, String id) {
+  final load = _paperKit(context, id);
+  return load == null
+      ? const _SyncUnavailable()
+      : PrintExamPage(
+          examId: id,
+          load: load,
+          files: AppServices.of(context).sync!.examFiles!,
+        );
+}
+
+Widget _examScan(BuildContext context, String id) {
+  final load = _paperKit(context, id);
+  final results = AppServices.of(context).sync?.examResults;
+  return load == null || results == null
+      ? const _SyncUnavailable()
+      : ScanSheetsPage(
+          load: load,
+          results: results,
+          camera: MobileSheetCamera.new,
         );
 }
 

@@ -80,7 +80,9 @@ List<SheetAnswer> sheetAnswers(
     final set = studentQuestionSet(
       settings: exam.settings,
       questions: questions.toFrozen(),
-      studentId: r.studentId,
+      studentId: r.paperModel == null
+          ? r.studentId
+          : paperModelSeed(exam.id, r.paperModel!),
       attempt: r.attempt ?? 0,
     );
     final file = {for (final q in questions.questions) q.id: q};

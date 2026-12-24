@@ -22,12 +22,16 @@ String examPaperSheetRoute(String id, String studentId) =>
     '$kExamsRoute/$id/paper/$studentId';
 String examEssaysRoute(String id) => '$kExamsRoute/$id/essays';
 String examLiveRoute(String id) => '$kExamsRoute/$id/live';
+String examPrintRoute(String id) => '$kExamsRoute/$id/print';
+String examScanRoute(String id) => '$kExamsRoute/$id/scan';
 
 const _uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 final _viewPage = RegExp('^$kExamsRoute/$_uuid\$');
 final _authoringPage = RegExp('^$kExamsRoute/$_uuid/(edit|questions)\$');
 final _resultsPage = RegExp('^$kExamsRoute/$_uuid/results(/$_uuid)?\$');
 final _livePage = RegExp('^$kExamsRoute/$_uuid/live\$');
+final _printPage = RegExp('^$kExamsRoute/$_uuid/print\$');
+final _scanPage = RegExp('^$kExamsRoute/$_uuid/scan\$');
 final _gradingPage = RegExp('^$kExamsRoute/$_uuid/(paper(/$_uuid)?|essays)\$');
 
 /// Whether [location] is the page of an exam that is running.
@@ -40,6 +44,9 @@ String? examsNestedPermission(String location) {
     return kCreateExamsPerm;
   }
   if (_livePage.hasMatch(location)) return kRunExams;
+  // The questions with their answers are on it.
+  if (_printPage.hasMatch(location)) return kRunExams;
+  if (_scanPage.hasMatch(location)) return kGradeExams;
   if (_viewPage.hasMatch(location)) return kViewExams;
   if (_resultsPage.hasMatch(location)) return kViewResults;
   if (_gradingPage.hasMatch(location)) return kGradeExams;

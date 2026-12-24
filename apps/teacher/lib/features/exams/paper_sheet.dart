@@ -1,7 +1,22 @@
+import 'package:flutter/painting.dart' show TextDirection;
 import 'package:mudarris_api/mudarris_api.dart';
+import 'package:mudarris_design/mudarris_design.dart' show readingDirection;
 
-/// The printed letters of the options.
+/// The printed letters of the options, and those of an English paper.
 const kOptionLetters = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
+const kLatinOptionLetters = ['A', 'B', 'C', 'D', 'E', 'F'];
+
+/// Whether most of the questions are read from the left: the paper is an English one, and so are its letters.
+bool paperReadsLeft(ExamQuestionFile file) {
+  final texts = [
+    for (final q in file.questions)
+      if ((q.text ?? q.textAr ?? '').trim() case final t when t.isNotEmpty) t,
+  ];
+  final left = texts
+      .where((t) => readingDirection(t) == TextDirection.ltr)
+      .length;
+  return left * 2 > texts.length;
+}
 
 /// One question of a student's printed sheet, in sheet order.
 class PaperQuestion {
@@ -36,6 +51,22 @@ class PaperQuestion {
   }
 }
 
+/// The letter of printed model [model] (from 1): the one on the paper and on the answer sheet.
+String modelLetter(int model, {bool latin = false}) => latin
+    ? String.fromCharCode(0x40 + model)
+    : kOptionLetters[(model - 1) % kOptionLetters.length];
+
+/// The most models an exam is printed in: more cost paper and stop nobody.
+const kMostPaperModels = 4;
+
+/// How many orders an exam can be printed in: 1 when everybody has the same paper, [kMostPaperModels] when only the order
+/// changes, 0 when students get different questions and each needs their own.
+int paperModelsOf(ExamRow exam, ExamQuestionFile file) {
+  final s = exam.settings;
+  if (!sameQuestionsForAll(s, file.toFrozen())) return 0;
+  return s.shuffleQuestions || s.shuffleOptions ? kMostPaperModels : 1;
+}
+
 /// What the paper screen shows for one student: the deterministic question set
 /// (the algorithm of the API, ported in `mudarris_api`), its model number and the
 /// totals the typed-score checks need.
@@ -47,16 +78,18 @@ class PaperSheet {
     required this.hasEssays,
   });
 
+  /// The paper of [studentId], or of printed model [model] (from 1) whoever has it.
   factory PaperSheet.build({
     required ExamRow exam,
     required ExamQuestionFile file,
     required String studentId,
+    int? model,
   }) {
     // The server builds paper sets for attempt 0.
     final set = studentQuestionSet(
       settings: exam.settings,
       questions: file.toFrozen(),
-      studentId: studentId,
+      studentId: model == null ? studentId : paperModelSeed(exam.id, model),
       attempt: 0,
     );
     final byId = {for (final q in file.questions) q.id: q};

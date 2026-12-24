@@ -234,20 +234,11 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    int expectedModel(ExamEntry e) => studentQuestionSet(
-      settings: e.exam.settings,
-      questions: mixedFile().toFrozen(),
-      studentId: resStudent1,
-      attempt: 0,
-    ).modelNumber;
-
-    testWidgets('shows the model number and the total', (tester) async {
+    testWidgets('shows the total', (tester) async {
       await pump(tester);
-      expect(
-        find.text('رقم النموذج: ${expectedModel(paperExam())}'),
-        findsOneWidget,
-      );
       expect(find.text('الدرجة الكلية: 10'), findsOneWidget);
+      // Everybody has the same paper: nothing to ask.
+      expect(find.byKey(const Key('modelPicker')), findsNothing);
     });
 
     testWidgets(
@@ -261,6 +252,10 @@ void main() {
           studentId: resStudent1,
           attempt: 0,
         ).optionOrder[resQ1]!;
+        // The class may have been given models: nothing is marked before the page knows which paper this is.
+        expect(find.byKey(const Key('opt:$resQ1:2')), findsNothing);
+        await tester.tap(find.byKey(const Key('model:own')));
+        await tester.pump();
         // Printed position 2 ("ج").
         await tester.tap(find.byKey(const Key('opt:$resQ1:2')));
         await tester.pump();
@@ -278,6 +273,36 @@ void main() {
         expect(sent['override'], '');
       },
     );
+
+    testWidgets('a photocopied model: its own letters, and changing the model '
+        'keeps the same answers', (tester) async {
+      final entry = paperExam(shuffleOptions: true);
+      await pump(tester, entry: entry);
+      List<int> orderOf(int model) => studentQuestionSet(
+        settings: entry.exam.settings,
+        questions: mixedFile().toFrozen(),
+        studentId: paperModelSeed(fakeExamId, model),
+        attempt: 0,
+      ).optionOrder[resQ1]!;
+      await tester.tap(find.byKey(const Key('model:1')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('opt:$resQ1:2')));
+      await tester.pump();
+      final answer = orderOf(1)[2];
+      // It was the other paper: the answer is the same words under another letter.
+      await tester.tap(find.byKey(const Key('model:3')));
+      await tester.pump();
+      final chip = tester.widget<ChoiceChip>(
+        find.byKey(Key('opt:$resQ1:${orderOf(3).indexOf(answer)}')),
+      );
+      expect(chip.selected, isTrue);
+      await tester.tap(find.byKey(const Key('savePaper')));
+      await tester.pumpAndSettle();
+      expect(results.papers.single['model'], 3);
+      expect(results.papers.single['answers'], [
+        {'questionId': resQ1, 'selectedOption': answer},
+      ]);
+    });
 
     testWidgets(
       'tapping a chosen option again clears it; blank sheets send none',
@@ -411,7 +436,7 @@ void main() {
         files.questionsError = null;
         await tester.tap(find.byKey(const Key('retrySheet')));
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('modelNumber')), findsOneWidget);
+        expect(find.byKey(const Key('paperTotal')), findsOneWidget);
       },
     );
 
@@ -454,7 +479,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('paperStudent:$resStudent1')));
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('modelNumber')), findsOneWidget);
+        expect(find.byKey(const Key('paperTotal')), findsOneWidget);
         await tester.tap(find.byKey(const Key('opt:$resQ1:1')));
         await tester.pump();
         await tester.tap(find.byKey(const Key('savePaper')));
